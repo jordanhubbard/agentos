@@ -75,6 +75,13 @@ sDDF-shaped hub/loopback pump instead. Contract:
 `include/contracts/net_virt_contract.h`. Lint: `tests/platform/lint_source_invariants.c`
 (`inv2:` network checks).
 
+VNET routing is implemented inside `net_virt`, with boot-configured virtual
+NIC membership and per-domain IPv4 route tables. Scoped NICs exclusively use
+the router, bypassing host-NIC and fallback-hub paths. It introduces no PD,
+device or IRQ owner. See [`VNET.md`](VNET.md) for policy, bounds and protocol
+limits. Host queue-path coverage does not qualify guest-to-guest routing on
+seL4; that VNET acceptance remains unverified.
+
 Network descriptors remain untrusted even within an isolated client page.
 The virtualizer validates fixed-buffer alignment, offset and packet length
 before constructing payload pointers in both hardware and fallback paths.

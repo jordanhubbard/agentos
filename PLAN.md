@@ -55,6 +55,12 @@ fleet dispatch stays paused.
 
 ## Proof policy (unchanged)
 
+VNET task `task_82d75f1330984937a2e7f887473adbb7` adds boot-configured IPv4
+routing domains inside `net_virt`, scoped to assigned virtual NIC queue clients.
+The routing engine and queue path have host coverage; real guest-to-guest VNET
+routing and domain-isolation acceptance are still required. See
+[`docs/VNET.md`](docs/VNET.md) for configuration and version 1 limits.
+
 Host-only tests (`make test-host`) are a pre-filter. They are **not** proof of
 production IPC or I/O. `make test-host` also runs `make lint-source`, a source
 lint over headers, the compiled topology, and guest FDTs (see

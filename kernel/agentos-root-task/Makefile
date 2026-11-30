@@ -314,7 +314,7 @@ NET_SERVER_OBJS       := $(BUILD_DIR)/net_server.o \
                     $(call pd_objects,$(PD_NET_SERVER_SRCS))
 NET_PD_OBJS           := $(BUILD_DIR)/net_pd.o \
                     $(call pd_objects,$(PD_NET_PD_SRCS))
-NET_VIRT_OBJS         := $(BUILD_DIR)/net_virt.o $(BUILD_DIR)/net_virt_pump.pd.o \
+NET_VIRT_OBJS         := $(BUILD_DIR)/net_virt.o $(BUILD_DIR)/net_virt_pump.pd.o $(BUILD_DIR)/vnet.pd.o \
                     $(call pd_objects,$(PD_NET_VIRT_SRCS))
 BLK_VIRT_OBJS         := $(BUILD_DIR)/blk_virt.o $(BUILD_DIR)/blk_virt_pump.pd.o \
                     $(call pd_objects,$(PD_BLK_VIRT_SRCS))
@@ -471,6 +471,7 @@ $(GUEST_CONFIG_STAMP): FORCE
 		'$(ARCH)' '$(AGENTOS_BOARD)' '$(GUEST_PRIMARY_PROFILE)' '$(GUEST_SECONDARY_PROFILE)' '$(GUEST_PRIMARY_LARGE)' '$(FAULT_INJECT)' '$(SEL4_TEST_IMAGE)' > "$$tmp"; \
 	printf 'SEL4_PROFILE=%s\nCFLAGS=%s\nCFLAGS_ROOT_TASK=%s\n' \
 		'$(SEL4_PROFILE)' '$(CFLAGS)' '$(CFLAGS_ROOT_TASK)' >> "$$tmp"; \
+	printf 'VNET_CONFIG=%s\n' '$(abspath $(VNET_CONFIG))' >> "$$tmp"; \
 	if test -f "$@" && cmp -s "$$tmp" "$@"; then rm -f "$$tmp"; else mv "$$tmp" "$@"; fi
 
 $(BUILD_DIR)/rt_main.o: $(GUEST_CONFIG_STAMP)
@@ -537,7 +538,12 @@ $(BUILD_DIR)/net_pd.o: $(SERVICES_DIR)/net-service/net_pd.c
 # net_virt PD: the network virtualizer (docs/TCB.md invariant 2).  Built from
 # platform/net-virt/ with the plain PD toolchain; the .pd.o suffix keeps the
 # queue pump object apart from the VMM-slot copies vmm.mk compiles.
-$(BUILD_DIR)/net_virt.o: $(REPO_ROOT_MK)/platform/net-virt/net_virt.c
+VNET_CONFIG ?= $(REPO_ROOT_MK)/platform/include/platform/vnet_config.h
+$(BUILD_DIR)/net_virt.o: $(REPO_ROOT_MK)/platform/net-virt/net_virt.c $(VNET_CONFIG) $(REPO_ROOT_MK)/platform/include/platform/vnet.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) -c $(CFLAGS) -DAOS_VNET_CONFIG_HEADER='"$(abspath $(VNET_CONFIG))"' $< -o $@
+
+$(BUILD_DIR)/vnet.pd.o: $(REPO_ROOT_MK)/platform/net-virt/vnet.c $(REPO_ROOT_MK)/platform/include/platform/vnet.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
 

@@ -39,6 +39,7 @@ static int                      g_aos_net_driver_ok;
 static int                      g_aos_net_pumped;
 static int                      g_net_virt_attached;
 static uint32_t                 g_net_virt_hw;
+static uint8_t                  g_net_virt_mac[6];
 static int                      g_tx_kicked;
 static uint32_t                 g_rx_events;
 
@@ -82,6 +83,7 @@ static void net_virt_attach(uint32_t client_id)
         return;
     }
     g_net_virt_hw = net_rd32(rep.data, 8u);
+    for (uint32_t i = 0; i < 6u; i++) g_net_virt_mac[i] = rep.data[12u + i];
     g_net_virt_attached = 1;
     LOG_VMM("emulated virtio-net: attached to net_virt contract v%u client %u hw=%u\n",
             (unsigned)net_rd32(rep.data, 4u), (unsigned)client_id,
@@ -192,6 +194,9 @@ void aos_vmm_virtio_net_init(uint32_t client_id)
     mac[3] = AOS_VIRTIO_NET_MAC3;
     mac[4] = AOS_VIRTIO_NET_MAC4;
     mac[5] = (uint8_t)(AOS_VIRTIO_NET_MAC5 + client_id);
+    if (g_net_virt_attached && g_net_virt_hw == NET_VIRT_HW_VNET) {
+        for (uint32_t i = 0; i < 6u; i++) mac[i] = g_net_virt_mac[i];
+    }
 
     if (!virtio_mmio_net_init(&g_aos_net,
                               AOS_VIRTIO_NET_GUEST_IPA,

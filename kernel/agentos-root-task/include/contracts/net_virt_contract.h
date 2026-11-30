@@ -74,6 +74,7 @@
 /* ── Hardware state reported by ATTACH (net_virt_attach_reply_t.hw_state) */
 #define NET_VIRT_HW_NONE                0u   /* no host NIC: hub/loopback pump */
 #define NET_VIRT_HW_NET_PD              1u   /* frames reach net_pd's host NIC */
+#define NET_VIRT_HW_VNET                2u   /* isolated IPv4 routing domain */
 
 /* net_virt_attach_req_t.vmm_slot */
 #define NET_VIRT_VMM_SLOT_PRIMARY       0u
@@ -90,6 +91,6 @@ typedef struct __attribute__((packed)) {
     uint32_t status;     /* NET_VIRT_OK / NET_VIRT_ERR_* */
     uint32_t version;    /* NET_VIRT_CONTRACT_VERSION served by net_virt */
     uint32_t hw_state;   /* NET_VIRT_HW_* */
-    uint8_t  mac[6];     /* MAC net_pd assigned to this client (hw only) */
+    uint8_t  mac[6];     /* assigned MAC for NET_PD or VNET */
     uint8_t  _pad[2];
 } net_virt_attach_reply_t;

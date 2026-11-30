@@ -40,6 +40,12 @@
 #include <platform/net_layout.h>
 #include <platform/net_host_layout.h>
 #include <platform/net_virt_pump.h>
+#include <platform/vnet.h>
+#ifdef AOS_VNET_CONFIG_HEADER
+#include AOS_VNET_CONFIG_HEADER
+#else
+#include <platform/vnet_config.h>
+#endif
 
 _Static_assert(AOS_NET_SHMEM_VA == AGENTOS_NET_SHARED_VA,
                "guest net queues and net_pd slots share one frame");
@@ -74,6 +80,8 @@ typedef struct {
 
 static nv_client_t     g_clients[AOS_NET_QUEUE_CLIENTS];
 static aos_net_virt_t  g_hub;          /* loopback/hub pump for hw-less runs */
+static aos_vnet_t      g_vnet;
+static int             g_vnet_policy_valid;
 static int             g_hub_marked;
 static serial_log_t    g_log = { .ep = PD_CNODE_SLOT_SERIAL_EP };
 
@@ -348,7 +356,9 @@ static void nv_service(void)
             if (!c->attached) {
                 continue;
             }
-            if (c->hw) {
+            if (g_vnet.config.nics[i].enabled) {
+                continue; /* Exclusively serviced by the VNET router. */
+            } else if (c->hw) {
                 (void)nv_tx_to_net_pd(c);
                 /*
                  * Always probe once: a RX_READY from net_pd that landed
@@ -359,6 +369,13 @@ static void nv_service(void)
                 deliver[i] = nv_rx_from_net_pd(c);
             } else {
                 any_hub = 1;
+            }
+        }
+        (void)aos_vnet_pump(&g_vnet);
+        for (uint32_t i = 0u; i < AOS_NET_QUEUE_CLIENTS; i++) {
+            if (g_vnet.attached[i] &&
+                aos_net_queue_length(g_clients[i].q.rx_active) != 0u) {
+                deliver[i] = 1u;
             }
         }
         if (any_hub) {
@@ -415,6 +432,8 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
 
     if (version != NET_VIRT_CONTRACT_VERSION || req->length < 12u) {
         status = NET_VIRT_ERR_VERSION;
+    } else if (!g_vnet_policy_valid) {
+        status = NET_VIRT_ERR_UNAVAILABLE;
     } else if (!virt_net_authorized(badge, client_id, vmm_slot) ||
                client_id >= AOS_NET_QUEUE_CLIENTS || vmm_ep == 0u) {
         status = NET_VIRT_ERR_BAD_CLIENT;
@@ -432,7 +451,16 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
         /* The VMM initialised the buffers before attaching; only bind. */
         aos_net_client_bind((uint8_t *)AOS_NET_SHMEM_VA, client_id, &c->q);
 
-        if (net_pd_call(NET_SVC_OP_RAW_OPEN, client_id, 0u, &nrep) &&
+        if (g_vnet.config.nics[client_id].enabled) {
+            const aos_vnet_nic_t *nic = &g_vnet.config.nics[client_id];
+            for (uint32_t i = 0; i < 6u; i++) mac[i] = nic->mac[i];
+            /* Validated trusted policy and private queue binding. */
+            if (aos_vnet_attach(&g_vnet, client_id, &c->q) != 0) {
+                status = NET_VIRT_ERR_UNAVAILABLE;
+                goto reply;
+            }
+            hw_state = NET_VIRT_HW_VNET;
+        } else if (net_pd_call(NET_SVC_OP_RAW_OPEN, client_id, 0u, &nrep) &&
             nrep.length >= 18u) {
             uint32_t slot = rd32(nrep.data, 8u);
 
@@ -456,7 +484,7 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
             nv_puts("[net_virt] net_pd RAW_OPEN failed\n");
         }
 
-        if (!c->hw) {
+        if (!c->hw && !g_vnet.config.nics[client_id].enabled) {
             (void)aos_net_virt_add_client(&g_hub, &c->q);
         }
         /* Protocol state: want kicks for TX; no RX backpressure yet. */
@@ -471,7 +499,8 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
         nv_dec(vmm_slot);
         nv_puts(" net_pd contract v");
         nv_dec((uint32_t)NET_SVC_INTERFACE_VERSION);
-        nv_puts(c->hw ? " hw=1\n" : " hw=0 (hub/loopback pump)\n");
+        nv_puts(g_vnet.attached[client_id] ? " VNET routed\n" :
+                (c->hw ? " hw=1\n" : " hw=0 (hub/loopback pump)\n"));
         if (c->hw) {
             nv_puts("[net_pd] HOST_READY: virtio-net bus.16\n");
         }
@@ -481,6 +510,7 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
         nv_puts("\n");
     }
 
+reply:
     wr32(rep->data, 0u, status);
     wr32(rep->data, 4u, NET_VIRT_CONTRACT_VERSION);
     wr32(rep->data, 8u, hw_state);
@@ -535,6 +565,10 @@ void pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
 {
     agentos_log_boot("net_virt");
     aos_net_virt_reset(&g_hub);
+    g_vnet_policy_valid = aos_vnet_init(&g_vnet, &aos_vnet_boot_config) == 0;
+    if (!g_vnet_policy_valid) {
+        nv_puts("[net_virt] invalid VNET policy; refusing all attachments\n");
+    }
     register_with_nameserver(ns_ep);
     nv_puts("[net_virt] READY: contract v4, isolated capability-bound clients, no device caps\n");
     net_virt_run(my_ep);
