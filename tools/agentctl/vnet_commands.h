@@ -171,7 +171,8 @@ static int vnet_reconcile(vnet_desired_t *s, int apply, uint32_t *bound) {
   }
   s->observed_generation = s->generation;
   s->observed_hash = aos_vnet_hash(&s->config);
-  *bound = observed.g & 0xffffu;
+  *bound = observed.g & 0xffu;
+  s->link_mask = (observed.g >> 8) & 0xffu;
   s->runtime_revision = observed.id;
   rc = 0;
 done:
@@ -190,10 +191,11 @@ static void vnet_result(const vnet_desired_t *s, const char *phase,
     phase = (bound & required) == required ? "ready" : "waiting_ports";
   printf("{\"version\":2,\"generation\":%llu,\"observed_generation\":%llu,"
          "\"hash\":%u,\"next_id\":%u,\"phase\":\"%s\",\"bound_mask\":%u,"
-         "\"required_mask\":%u,\"runtime_revision\":%u,\"objects\":[",
+         "\"required_mask\":%u,\"runtime_revision\":%u,\"link_mask\":%u,"
+         "\"objects\":[",
          (unsigned long long)s->generation,
          (unsigned long long)s->observed_generation, aos_vnet_hash(&s->config),
-         s->next_id, phase, bound, required, s->runtime_revision);
+         s->next_id, phase, bound, required, s->runtime_revision, s->link_mask);
   unsigned count = 0;
   if (objects)
     for (uint32_t i = 0; i < s->config.count; i++)

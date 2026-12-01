@@ -10,7 +10,8 @@
  * and dependencies before one atomic replacement. Old generation or changed
  * bytes at an already applied generation are rejected for the same owner.
  * STATUS returns id=runtime revision, kind=count, parent/a=generation,
- * b=hash, c..f=owner UUID, g low16=bound transport mask, high16=immutable
+ * b=hash, c..f=owner UUID, g low8=bound transport mask, bits8..15=current
+ * managed link-up mask, high16=immutable
  * managed boot quarantine mask. GET id=record index,
  * kind=expected revision (0=latest). End is NOT_FOUND.
  * Object references are durable IDs chosen by the controller; 0 is null.

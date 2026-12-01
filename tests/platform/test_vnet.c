@@ -271,10 +271,10 @@ static void test_control(void) {
   apply(&cfg, 8, VNET_OK);
   assert(v.revision == rev + 1);
   vnet_control_reply_t state = call(VNET_STATUS, (vnet_object_t){0}, VNET_OK);
-  assert(state.object.parent == 8 && state.object.g == 7);
+  assert(state.object.parent == 8 && state.object.g == (3u << 8 | 7u));
   v.quarantine_mask = 3;
   state = call(VNET_STATUS, (vnet_object_t){0}, VNET_OK);
-  assert(state.object.g == (3u << 16 | 7u));
+  assert(state.object.g == (3u << 16 | 3u << 8 | 7u));
   call(VNET_BEGIN, (vnet_object_t){.id = 1}, VNET_CONFLICT);
   call(VNET_BEGIN,
        (vnet_object_t){.id = v.revision, .kind = 0, .parent = 9, .c = 99},

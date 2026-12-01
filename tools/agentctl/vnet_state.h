@@ -2,7 +2,7 @@
 #define AGENTCTL_VNET_STATE_H
 #include <platform/vnet.h>
 typedef struct {
-  uint32_t owner[4], next_id, observed_hash, runtime_revision;
+  uint32_t owner[4], next_id, observed_hash, runtime_revision, link_mask;
   uint64_t generation, observed_generation;
   aos_vnet_config_t config;
 } vnet_desired_t;

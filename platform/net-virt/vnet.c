@@ -278,9 +278,12 @@ static void state(const aos_vnet_t *v, vnet_object_t *o) {
                        .e = v->owner[2],
                        .f = v->owner[3],
                        .g = v->quarantine_mask << 16};
-  for (uint32_t i = 0; i < AOS_NET_QUEUE_CLIENTS; i++)
+  for (uint32_t i = 0; i < AOS_NET_QUEUE_CLIENTS; i++) {
     if (v->attached[i])
       o->g |= 1u << i;
+    if (v->attached[i] && aos_vnet_link_up(v, i))
+      o->g |= 1u << (8 + i);
+  }
 }
 void aos_vnet_control(aos_vnet_t *v, uint64_t badge,
                       const vnet_control_req_t *q, vnet_control_reply_t *r) {

@@ -133,7 +133,9 @@ rejects remaining dependencies. Batch graph replacement supports coordinated
 detach and route removal. `--offline` durably edits without contacting CC.
 
 JSON distinguishes desired and last observed generation, runtime revision,
-object records and bound/required queue masks. `pending` means desired state
+object records, bound/required queue masks and the current managed `link_mask`.
+The link mask distinguishes a start-disconnected attachment from configured
+connection intent; offline link observations are unavailable. `pending` means desired state
 exists but realization failed; `drift` means a read-only status found a
 mismatch; `waiting_ports` means policy is installed before required queues
 bind; `ready` means those queues are bound. It does not prove reachability.
