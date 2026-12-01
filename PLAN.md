@@ -60,6 +60,10 @@ routing domains inside `net_virt`, scoped to assigned virtual NIC queue clients.
 The routing engine and queue path have host coverage; real guest-to-guest VNET
 routing and domain-isolation acceptance are still required. See
 [`docs/VNET.md`](docs/VNET.md) for configuration and version 1 limits.
+Management task `task_b52f6461f2e24997a86e62cf5f0fe5ef` adds runtime VNET and
+route CRUD, NIC attach/detach/up/down, revision conflicts, management-badge
+authorization and virtio carrier reporting. `make test-vnet-control` covers
+the real seL4 control path; it does not replace two-guest routing acceptance.
 
 Host-only tests (`make test-host`) are a pre-filter. They are **not** proof of
 production IPC or I/O. `make test-host` also runs `make lint-source`, a source

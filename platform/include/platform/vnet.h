@@ -1,11 +1,12 @@
 /* Private net_virt routing contract. Addresses are host integer values in
  * network significance (10.0.0.1 == 0x0a000001), never native wire casts.
- * Configuration is trusted boot policy, copied only after full validation.
+ * Boot and runtime control policy is copied only after full validation.
  * A member is a point-to-point guest NIC with a static IPv4/MAC neighbour.
  * No guest-controlled learning, cross-domain routes, or implicit uplink. */
 #ifndef AOS_PLATFORM_VNET_H
 #define AOS_PLATFORM_VNET_H
 #include <platform/net_virt_pump.h>
+#include <contracts/vnet_control.h>
 #define AOS_VNET_VERSION 1u
 #define AOS_VNET_MAX_DOMAINS 8u
 #define AOS_VNET_MAX_ROUTES 32u
@@ -34,10 +35,19 @@ typedef struct {
     aos_vnet_config_t config;
     aos_net_virt_client_t queues[AOS_NET_QUEUE_CLIENTS];
     uint8_t attached[AOS_NET_QUEUE_CLIENTS];
+    uint8_t managed[AOS_NET_QUEUE_CLIENTS]; /* sticky: never fall back */
+    uint8_t up[AOS_NET_QUEUE_CLIENTS];
+    uint8_t start_connected[AOS_NET_QUEUE_CLIENTS];
+    struct { uint32_t key; uint8_t name[VNET_NAME_BYTES]; }
+        domains[AOS_VNET_MAX_DOMAINS];
+    uint32_t route_keys[AOS_VNET_MAX_ROUTES];
+    uint32_t revision, next_key;
 } aos_vnet_t;
 /* Failure clears state: malformed boot policy must never select legacy I/O. */
 int aos_vnet_init(aos_vnet_t *v, const aos_vnet_config_t *config);
 int aos_vnet_attach(aos_vnet_t *v, uint32_t nic, const aos_net_virt_client_t *q);
+void aos_vnet_control(aos_vnet_t *v, uint64_t badge,
+                      const vnet_control_req_t *req, vnet_control_reply_t *rep);
 /* Drains at most one private queue capacity per NIC. Returns RX deliveries.
  * Drops malformed/unsupported traffic, TTL expiry, misses and congestion.
  * TX buffers are recycled; invalid descriptors are quarantined. */

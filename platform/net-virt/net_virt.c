@@ -41,6 +41,8 @@
 #include <platform/net_host_layout.h>
 #include <platform/net_virt_pump.h>
 #include <platform/vnet.h>
+#include <platform/net_link.h>
+#include <contracts/vnet_control_ipc.h>
 #ifdef AOS_VNET_CONFIG_HEADER
 #include AOS_VNET_CONFIG_HEADER
 #else
@@ -75,6 +77,7 @@ typedef struct {
     seL4_CPtr             vmm_ep;      /* owning VMM listen EP (RX_READY) */
     uint32_t              rx_total;
     uint32_t              tx_total;
+    uint8_t               mac[6];
     aos_net_virt_client_t q;
 } nv_client_t;
 
@@ -185,6 +188,19 @@ static void nv_notify_vmm(const nv_client_t *c)
 
     if (c->vmm_ep != 0u) {
         seL4_NBSend(c->vmm_ep, event);
+    }
+}
+
+static void nv_publish_links(void)
+{
+    for (uint32_t i = 0; i < AOS_NET_QUEUE_CLIENTS; i++) {
+        if (!g_clients[i].attached) continue;
+        uint32_t *word = (uint32_t *)(AOS_NET_SHMEM_VA + i * AOS_NET_CLIENT_STRIDE + AOS_NET_LINK_OFF);
+        uint32_t state = AOS_NET_LINK_VALID |
+            ((!g_vnet.managed[i] || (g_vnet.config.nics[i].enabled && g_vnet.up[i])) ? AOS_NET_LINK_UP : 0u);
+        if (__atomic_exchange_n(word, state, __ATOMIC_SEQ_CST) != state &&
+            i < AOS_NET_GUEST_CLIENTS)
+            nv_notify_vmm(&g_clients[i]);
     }
 }
 
@@ -338,6 +354,7 @@ static int nv_rescan_needed(void)
 
 static void nv_service(void)
 {
+    nv_publish_links();
     for (uint32_t pass = 0u; pass < 4u; pass++) {
         uint32_t deliver[AOS_NET_QUEUE_CLIENTS] = {0};
         int any_hub = 0;
@@ -356,7 +373,7 @@ static void nv_service(void)
             if (!c->attached) {
                 continue;
             }
-            if (g_vnet.config.nics[i].enabled) {
+            if (g_vnet.managed[i]) {
                 continue; /* Exclusively serviced by the VNET router. */
             } else if (c->hw) {
                 (void)nv_tx_to_net_pd(c);
@@ -373,12 +390,16 @@ static void nv_service(void)
         }
         (void)aos_vnet_pump(&g_vnet);
         for (uint32_t i = 0u; i < AOS_NET_QUEUE_CLIENTS; i++) {
-            if (g_vnet.attached[i] &&
+            if (g_vnet.attached[i] && g_vnet.managed[i] &&
                 aos_net_queue_length(g_clients[i].q.rx_active) != 0u) {
                 deliver[i] = 1u;
             }
         }
         if (any_hub) {
+            aos_net_virt_reset(&g_hub);
+            for (uint32_t i = 0; i < AOS_NET_QUEUE_CLIENTS; i++)
+                if (g_clients[i].attached && !g_clients[i].hw && !g_vnet.managed[i])
+                    (void)aos_net_virt_add_client(&g_hub, &g_clients[i].q);
             uint32_t moved = aos_net_virt_pump(&g_hub);
 
             if (moved > 0u && !g_hub_marked) {
@@ -451,14 +472,10 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
         /* The VMM initialised the buffers before attaching; only bind. */
         aos_net_client_bind((uint8_t *)AOS_NET_SHMEM_VA, client_id, &c->q);
 
-        if (g_vnet.config.nics[client_id].enabled) {
+        if (g_vnet.managed[client_id]) {
             const aos_vnet_nic_t *nic = &g_vnet.config.nics[client_id];
             for (uint32_t i = 0; i < 6u; i++) mac[i] = nic->mac[i];
             /* Validated trusted policy and private queue binding. */
-            if (aos_vnet_attach(&g_vnet, client_id, &c->q) != 0) {
-                status = NET_VIRT_ERR_UNAVAILABLE;
-                goto reply;
-            }
             hw_state = NET_VIRT_HW_VNET;
         } else if (net_pd_call(NET_SVC_OP_RAW_OPEN, client_id, 0u, &nrep) &&
             nrep.length >= 18u) {
@@ -484,7 +501,18 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
             nv_puts("[net_virt] net_pd RAW_OPEN failed\n");
         }
 
-        if (!c->hw && !g_vnet.config.nics[client_id].enabled) {
+        if (aos_vnet_attach(&g_vnet, client_id, &c->q) != 0) {
+            status = NET_VIRT_ERR_UNAVAILABLE;
+            goto reply;
+        }
+        if (!c->hw && !g_vnet.managed[client_id]) {
+            const uint8_t fallback[6] = {AOS_VIRTIO_NET_MAC0, AOS_VIRTIO_NET_MAC1,
+                AOS_VIRTIO_NET_MAC2, AOS_VIRTIO_NET_MAC3, AOS_VIRTIO_NET_MAC4,
+                (uint8_t)(AOS_VIRTIO_NET_MAC5 + client_id)};
+            for (uint32_t i = 0; i < 6u; i++) mac[i] = fallback[i];
+        }
+        for (uint32_t i = 0; i < 6u; i++) c->mac[i] = mac[i];
+        if (!c->hw && !g_vnet.managed[client_id]) {
             (void)aos_net_virt_add_client(&g_hub, &c->q);
         }
         /* Protocol state: want kicks for TX; no RX backpressure yet. */
@@ -492,6 +520,7 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
         c->q.rx_free->consumer_signalled = 1u;
         nv_fence();
         c->attached = 1u;
+        nv_publish_links();
 
         nv_puts("[net_virt] ATTACH client=");
         nv_dec(client_id);
@@ -499,7 +528,7 @@ static void handle_attach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
         nv_dec(vmm_slot);
         nv_puts(" net_pd contract v");
         nv_dec((uint32_t)NET_SVC_INTERFACE_VERSION);
-        nv_puts(g_vnet.attached[client_id] ? " VNET routed\n" :
+        nv_puts(g_vnet.managed[client_id] ? " VNET routed\n" :
                 (c->hw ? " hw=1\n" : " hw=0 (hub/loopback pump)\n"));
         if (c->hw) {
             nv_puts("[net_pd] HOST_READY: virtio-net bus.16\n");
@@ -534,12 +563,39 @@ static void net_virt_run(seL4_CPtr ep)
 #else
         seL4_MessageInfo_t info = seL4_Recv(ep, &badge);
 #endif
-        seL4_Word label = seL4_MessageInfo_get_label(info);
         if (badge == NET_VIRT_NATIVE_WAKE_BADGE) {
             nv_service();
             continue;
         }
-
+        seL4_Word label = seL4_MessageInfo_get_label(info);
+        if (label == NET_VIRT_OP_CONTROL) {
+            vnet_control_req_t control = {0};
+            vnet_control_reply_t result = { .version = VNET_CONTROL_VERSION };
+            if (badge != VNET_CONTROL_BADGE) result.status = VNET_DENIED;
+            else if (seL4_MessageInfo_get_length(info) != VNET_CONTROL_WORDS)
+                result.status = VNET_BAD_SIZE;
+            else if (!g_vnet_policy_valid) result.status = VNET_INVALID;
+            else {
+                vnet_control_recv_bytes(&control);
+                int valid_mac = 1;
+                if (control.operation == VNET_NIC_ATTACH && control.key < AOS_NET_QUEUE_CLIENTS &&
+                    g_clients[control.key].attached) {
+                    for (uint32_t i = 0; i < 6; i++)
+                        if (control.data[i] != g_clients[control.key].mac[i]) valid_mac = 0;
+                }
+                if (valid_mac) aos_vnet_control(&g_vnet, badge, &control, &result);
+                else { result.status = VNET_INVALID; result.revision = g_vnet.revision; }
+            }
+            vnet_control_send_bytes(&result);
+            seL4_MessageInfo_t response = seL4_MessageInfo_new(NET_VIRT_OP_CONTROL, 0, 0, VNET_CONTROL_WORDS);
+#ifdef CONFIG_KERNEL_MCS
+            seL4_Send(AGENTOS_IPC_REPLY_CAP, response);
+#else
+            seL4_Reply(response);
+#endif
+            nv_service();
+            continue;
+        }
         if (label == NET_VIRT_OP_ATTACH) {
             _sel4_mrs_to_msg(&req);
             handle_attach(badge, &req, &rep);

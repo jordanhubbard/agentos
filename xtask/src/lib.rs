@@ -95,6 +95,9 @@ pub struct TestArgs {
     pub timeout_secs: u64,
     #[arg(long)]
     pub no_build: bool,
+    /// Exercise VNET management through CC and real seL4 IPC (empty boot policy).
+    #[arg(long)]
+    pub assert_vnet_control: bool,
     /// After a successful dual-guest SSH gate, print manual SSH commands and
     /// keep QEMU running until Enter is pressed.
     #[arg(long)]

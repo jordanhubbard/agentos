@@ -75,12 +75,14 @@ sDDF-shaped hub/loopback pump instead. Contract:
 `include/contracts/net_virt_contract.h`. Lint: `tests/platform/lint_source_invariants.c`
 (`inv2:` network checks).
 
-VNET routing is implemented inside `net_virt`, with boot-configured virtual
-NIC membership and per-domain IPv4 route tables. Scoped NICs exclusively use
+VNET routing is implemented inside `net_virt`, with boot policy and runtime
+CRUD for networks, virtual NIC membership/state and IPv4 routes. CC holds a
+dedicated root-minted management badge; guest queue badges grant no management
+authority. Scoped NICs, including detached managed NICs, exclusively use
 the router, bypassing host-NIC and fallback-hub paths. It introduces no PD,
 device or IRQ owner. See [`VNET.md`](VNET.md) for policy, bounds and protocol
-limits. Host queue-path coverage does not qualify guest-to-guest routing on
-seL4; that VNET acceptance remains unverified.
+limits. The seL4 management test exercises CC control and VMM carrier IRQs;
+guest-to-guest routing acceptance remains unverified.
 
 Network descriptors remain untrusted even within an isolated client page.
 The virtualizer validates fixed-buffer alignment, offset and packet length

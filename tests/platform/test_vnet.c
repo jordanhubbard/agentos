@@ -169,7 +169,7 @@ static void test_routes(void)
     assert(aos_vnet_init(&v, NULL) == -1 && !v.attached[0]);
     cfg = (aos_vnet_config_t){ .version = AOS_VNET_VERSION };
     assert(aos_vnet_init(&v, &cfg) == 0);
-    assert(aos_vnet_attach(&v, 0, &q[0]) == -1);
+    assert(aos_vnet_attach(&v, 0, &q[0]) == 0); /* legacy transport, unmanaged */
     assert(aos_vnet_pump(&v) == 0);
 }
 static void test_queues(void)
@@ -218,11 +218,149 @@ static void test_queues(void)
     assert(!memcmp(q[1].rx_data + rx.io_or_offset + 34, data + 34,
                    AOS_NET_BUFFER_SIZE - 34));
 }
+static vnet_control_req_t control_req;
+static vnet_control_reply_t control_reply;
+static void control(unsigned op, unsigned key, unsigned parent, unsigned expected)
+{
+    control_req.version = VNET_CONTROL_VERSION;
+    control_req.operation = op; control_req.key = key; control_req.parent = parent;
+    control_req.revision = v.revision;
+    aos_vnet_control(&v, VNET_CONTROL_BADGE, &control_req, &control_reply);
+    if (control_reply.status != expected)
+        fprintf(stderr, "control op=%u key=%u parent=%u: status=%u expected=%u\n",
+                op, key, parent, control_reply.status, expected);
+    assert(control_reply.status == expected);
+}
+static void test_management(void)
+{
+    reset();
+    uint32_t domain = v.domains[0].key, route1 = v.route_keys[1];
+    control_req = (vnet_control_req_t){0};
+    control(VNET_GET, domain, 0, VNET_OK);
+    assert(control_reply.arg0 == 2 && control_reply.arg1 == 2);
+    control(VNET_LIST, 0, 0, VNET_OK); assert(control_reply.key == domain);
+    control(VNET_ROUTE_LIST, 0, domain, VNET_OK);
+    assert(control_reply.parent == domain && control_reply.key == v.route_keys[0]);
+    control(VNET_NIC_LIST, 0, 0, VNET_OK);
+    assert(control_reply.parent == domain && control_reply.arg2 == 15);
+    control(VNET_DELETE, domain, 0, VNET_BUSY);
+    control(VNET_NIC_DETACH, 1, 0, VNET_BUSY);
+    control(VNET_NIC_ATTACH, 1, domain, VNET_BUSY);
+    control_req.operation = VNET_DELETE;
+    aos_vnet_t before = v;
+    aos_vnet_control(&v, UINT64_C(0xa0510001), &control_req, &control_reply);
+    assert(control_reply.status == VNET_DENIED && !memcmp(&before, &v, sizeof(v)));
+    control_req.version = 99;
+    aos_vnet_control(&v, VNET_CONTROL_BADGE, &control_req, &control_reply);
+    assert(control_reply.status == VNET_BAD_VERSION);
+    control_req.version = 1; control_req.revision--;
+    aos_vnet_control(&v, VNET_CONTROL_BADGE, &control_req, &control_reply);
+    assert(control_reply.status == VNET_CONFLICT && !memcmp(&before, &v, sizeof(v)));
+    control(999, 0, 0, VNET_INVALID);
+    control(VNET_GET, UINT32_MAX, 0, VNET_NOT_FOUND);
+    control(VNET_LIST, UINT32_MAX, 0, VNET_NOT_FOUND);
+    assert(control_reply.data[28] == 255);
+
+    /* Down flushes both directions, preserves membership/routes and drops TX. */
+    packet(cfg.nics[1].address); send_from(0, 60); assert(aos_vnet_pump(&v) == 1);
+    packet(cfg.nics[0].address);
+    memcpy(frame, cfg.nics[1].router_mac, 6); memcpy(frame + 6, cfg.nics[1].mac, 6);
+    put32(frame + 26, cfg.nics[1].address); fix_ip(); send_from(1, 60);
+    control(VNET_NIC_SET_DOWN, 1, 0, VNET_OK);
+    assert(v.config.nics[1].enabled && !v.up[1] && v.route_keys[1] == route1);
+    assert(!aos_net_queue_length(q[1].rx_active) && !aos_net_queue_length(q[1].tx_active));
+    packet(cfg.nics[1].address); expect_drop(60);
+    control_req.arg0 = 0; control(VNET_NIC_SET_START, 1, 0, VNET_OK);
+    assert(!v.start_connected[1] && !v.up[1]);
+    control(VNET_NIC_SET_UP, 1, 0, VNET_OK);
+    assert(v.up[1] && !v.start_connected[1]);
+    packet(cfg.nics[1].address); send_from(0, 60); assert(aos_vnet_pump(&v) == 1);
+    (void)receive(1);
+
+    /* Route update takes effect atomically and validates domain scope. */
+    before = v;
+    control_req.arg0 = cfg.nics[1].address; control_req.arg1 = 32; control_req.arg2 = 2;
+    control(VNET_ROUTE_UPDATE, route1, domain, VNET_INVALID);
+    assert(!memcmp(&before, &v, sizeof(v)));
+    control_req.arg2 = 1; control_req.arg0 = 0x0a280002;
+    control(VNET_ROUTE_UPDATE, route1, domain, VNET_OK);
+    packet(cfg.nics[1].address); expect_drop(60);
+    packet(0x0a280002); send_from(0, 60); assert(aos_vnet_pump(&v) == 1); (void)receive(1);
+    control(VNET_ROUTE_GET, route1, 0, VNET_OK); assert(control_reply.arg0 == 0x0a280002);
+    control(VNET_ROUTE_CREATE, 0, domain, VNET_EXISTS);
+    control(VNET_ROUTE_DELETE, route1, 0, VNET_OK);
+    control(VNET_ROUTE_GET, route1, 0, VNET_NOT_FOUND);
+    control(VNET_NIC_DETACH, 1, 0, VNET_OK);
+    assert(v.managed[1] && !v.config.nics[1].enabled && !v.up[1]);
+    control(VNET_NIC_GET, 1, 0, VNET_OK);
+    assert(!control_reply.parent && control_reply.arg2 == (VNET_NIC_MANAGED | VNET_NIC_BOUND));
+    /* Detached NIC remains consumed/dropped, never enters another network. */
+    packet(cfg.nics[0].address); memcpy(frame, cfg.nics[1].router_mac, 6);
+    memcpy(frame + 6, cfg.nics[1].mac, 6); put32(frame + 26, cfg.nics[1].address);
+    fix_ip(); send_from(1, 60); assert(aos_vnet_pump(&v) == 0);
+
+    control_req = (vnet_control_req_t){0}; memcpy(control_req.data, "new-net", 8);
+    control(VNET_CREATE, 0, 0, VNET_OK); uint32_t new_domain = control_reply.key;
+    control(VNET_CREATE, 0, 0, VNET_EXISTS);
+    memset(control_req.data, 0, sizeof(control_req.data)); memcpy(control_req.data, "renamed", 8);
+    control(VNET_UPDATE, new_domain, 0, VNET_OK);
+    control(VNET_GET, new_domain, 0, VNET_OK); assert(!strcmp((char *)control_reply.data, "renamed"));
+    control_req = (vnet_control_req_t){ .arg0 = cfg.nics[1].address,
+        .arg1 = cfg.nics[1].gateway, .arg2 = VNET_NIC_UP | VNET_NIC_START_CONNECTED };
+    memcpy(control_req.data, cfg.nics[1].mac, 6); memcpy(control_req.data + 6, cfg.nics[1].router_mac, 6);
+    control(VNET_NIC_ATTACH, 1, new_domain, VNET_OK);
+    packet(cfg.nics[1].address); expect_drop(60);
+    control(VNET_DELETE, new_domain, 0, VNET_BUSY);
+    control(VNET_NIC_DETACH, 1, 0, VNET_OK);
+    control(VNET_DELETE, new_domain, 0, VNET_OK);
+    control(VNET_GET, new_domain, 0, VNET_NOT_FOUND);
+    control_req = (vnet_control_req_t){0}; memcpy(control_req.data, "reused-slot", 12);
+    control(VNET_CREATE, 0, 0, VNET_OK); assert(control_reply.key != new_domain);
+    control(VNET_UPDATE, new_domain, 0, VNET_NOT_FOUND);
+
+    /* No key/revision wrap and no partially applied rejected edits. */
+    v.next_key = UINT32_MAX; before = v;
+    control(VNET_CREATE, 0, 0, VNET_CAPACITY); assert(!memcmp(&before, &v, sizeof(v)));
+    reset(); v.revision = UINT32_MAX;
+    control(VNET_NIC_SET_DOWN, 0, 0, VNET_CAPACITY);
+    reset(); q[0].tx_active->tail = AOS_NET_CAPACITY + 1;
+    before = v; control(VNET_NIC_SET_DOWN, 0, 0, VNET_BUSY);
+    assert(!memcmp(&before, &v, sizeof(v)));
+    cfg = (aos_vnet_config_t){ .version = AOS_VNET_VERSION };
+    assert(aos_vnet_init(&v, &cfg) == 0);
+    uint32_t first_domain = 0;
+    for (unsigned i = 0; i < AOS_VNET_MAX_DOMAINS; i++) {
+        control_req = (vnet_control_req_t){0};
+        snprintf((char *)control_req.data, VNET_NAME_BYTES, "net-%u", i);
+        control(VNET_CREATE, 0, 0, VNET_OK);
+        if (!i) first_domain = control_reply.key;
+    }
+    memset(control_req.data, 0, sizeof(control_req.data)); memcpy(control_req.data, "overflow", 9);
+    control(VNET_CREATE, 0, 0, VNET_CAPACITY);
+    control_req = (vnet_control_req_t){ .arg0 = aos_vnet_boot_config.nics[0].address,
+        .arg1 = aos_vnet_boot_config.nics[0].gateway, .arg2 = 1 };
+    memcpy(control_req.data, aos_vnet_boot_config.nics[0].mac, 6);
+    memcpy(control_req.data + 6, aos_vnet_boot_config.nics[0].router_mac, 6);
+    control(VNET_NIC_ATTACH, 0, first_domain, VNET_OK);
+    uint32_t first_route = 0;
+    for (unsigned i = 0; i < AOS_VNET_MAX_ROUTES; i++) {
+        control_req = (vnet_control_req_t){ .arg0 = 0x0a400000 + i, .arg1 = 32 };
+        control(VNET_ROUTE_CREATE, 0, first_domain, VNET_OK);
+        if (!i) first_route = control_reply.key;
+    }
+    control_req.arg0++;
+    control(VNET_ROUTE_CREATE, 0, first_domain, VNET_CAPACITY);
+    control(VNET_ROUTE_DELETE, first_route, 0, VNET_OK);
+    control(VNET_ROUTE_CREATE, 0, first_domain, VNET_OK);
+    assert(control_reply.key != first_route);
+    control(VNET_ROUTE_GET, first_route, 0, VNET_NOT_FOUND);
+}
 int main(void)
 {
     region = calloc(AOS_NET_QUEUE_CLIENTS, AOS_NET_CLIENT_STRIDE);
     assert(region);
     test_forward(); test_arp(); test_validation(); test_routes(); test_queues();
+    test_management();
     free(region);
     puts("PASS: VNET routing, ARP, domains, validation, queue bounds and recovery");
     return 0;

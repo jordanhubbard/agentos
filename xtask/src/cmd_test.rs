@@ -1,4 +1,6 @@
 use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
+#[path = "vnet_test.rs"]
+mod vnet_test;
 use crate::guest_scenario::{self, HostScenarioPlan, ScenarioGuestPlan};
 use crate::{rfb, QemuLaunchArgs, TestArgs};
 use anyhow::Context;
@@ -866,6 +868,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             }
             Err(error) => result = Err(error),
         }
+    }
+
+    if result.is_ok() && args.assert_vnet_control {
+        result = vnet_test::verify(&cc_sock, &log_path, &mut qemu, args.guest_os != "none")
+            .map(|()| "VNET control CRUD verified through seL4".to_string());
     }
 
     // Live-profile provisioning above establishes the guest's network and

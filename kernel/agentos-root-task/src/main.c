@@ -63,6 +63,7 @@
 #endif
 #include <contracts/virtualizer_authority.h>
 #include <contracts/net_virt_contract.h>
+#include <contracts/vnet_control.h>
 #if defined(AGENTOS_LOG_ISOLATION_PROBE)
 #define ROOT_FAULT_PROBE 1
 #define ROOT_PROBE_NATIVE 3
@@ -2247,6 +2248,9 @@ void root_task_main(const seL4_BootInfo *bi)
             } else if (pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE &&
                        ep_spec->service_id == SVC_ID_NET_VIRT) {
                 badge = VIRT_NET_BADGE_NATIVE;
+            } else if (pd->self_svc_id == SVC_ID_CC_PD &&
+                       ep_spec->service_id == SVC_ID_NET_VIRT) {
+                badge = VNET_CONTROL_BADGE;
             } else if (pd->self_svc_id == SVC_ID_CC_PD &&
                        ep_spec->service_id == SVC_ID_SERIAL_VIRT) {
                 badge = SERIAL_VIRT_FRONTEND_BADGE;

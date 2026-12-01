@@ -8,7 +8,9 @@
  * queues in separate client pages (platform/include/platform/net_layout.h).
  * Each VMM maps its own page, net_pd maps a separate transfer page, and
  * net_virt maps the complete region at AOS_NET_SHMEM_VA. This contract
- * carries only control (attach) and notifications (kicks).  There is no
+ * carries control (attach and vnet_control.h management) and notifications.
+ * Management uses its own exact 64-byte wire format and root-minted badge.
+ * There is no
  * per-frame IPC between a VMM and net_virt.
  *
  * Transport:
