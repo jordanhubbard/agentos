@@ -1,367 +1,410 @@
+#include "configs/vnet/routed-pair.h"
 #include <assert.h>
+#include <platform/vnet.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <platform/vnet.h>
-#include "configs/vnet/routed-pair.h"
-
 static aos_vnet_t v;
 static aos_vnet_config_t cfg;
-static uint8_t *region;
 static aos_net_virt_client_t q[AOS_NET_QUEUE_CLIENTS];
-static uint8_t frame[128];
-static void put16(uint8_t *p, unsigned x) { p[0] = x >> 8; p[1] = x; }
-static void put32(uint8_t *p, uint32_t x)
-{
-    put16(p, x >> 16); put16(p + 2, x);
+static uint8_t *region, frame[AOS_NET_BUFFER_SIZE];
+static void w16(uint8_t *p, unsigned x) {
+  p[0] = x >> 8;
+  p[1] = x;
 }
-static unsigned sum(const uint8_t *p, unsigned n)
-{
-    unsigned s = 0;
-    for (unsigned i = 0; i < n; i += 2) s += ((unsigned)p[i] << 8) + p[i+1];
-    while (s >> 16) s = (s & 65535) + (s >> 16);
-    return s;
+static void w32(uint8_t *p, uint32_t x) {
+  w16(p, x >> 16);
+  w16(p + 2, x);
 }
-static void fix_ip(void)
-{
-    put16(frame + 24, 0); put16(frame + 24, (~sum(frame + 14, 20)) & 65535);
+static unsigned u16(const uint8_t *p) { return (unsigned)p[0] << 8 | p[1]; }
+static uint32_t u32(const uint8_t *p) {
+  return (uint32_t)u16(p) << 16 | u16(p + 2);
 }
-static void reset(void)
-{
-    cfg = aos_vnet_boot_config;
-    /* Third leg belongs to a different VNET with an overlapping address. */
-    cfg.nics[2] = cfg.nics[1]; cfg.nics[2].domain = 1;
-    cfg.routes[2] = cfg.routes[1]; cfg.routes[2].domain = 1; cfg.routes[2].nic = 2;
-    assert(aos_vnet_init(&v, &cfg) == 0);
-    for (unsigned i = 0; i < AOS_NET_QUEUE_CLIENTS; i++) {
-        aos_net_client_bind(region, i, &q[i]);
-        aos_net_client_init_buffers(&q[i]);
-        assert(aos_vnet_attach(&v, i, &q[i]) == 0);
-    }
-    memset(frame, 0, sizeof(frame));
+static unsigned sum(const uint8_t *p, unsigned n) {
+  unsigned s = 0;
+  while (n >= 2) {
+    s += u16(p);
+    p += 2;
+    n -= 2;
+  }
+  if (n)
+    s += (unsigned)*p << 8;
+  while (s >> 16)
+    s = (s & 65535) + (s >> 16);
+  return s;
 }
-static void packet(uint32_t dst)
-{
-    const aos_vnet_nic_t *n = &cfg.nics[0];
-    memset(frame, 0, sizeof(frame));
-    memcpy(frame, n->router_mac, 6); memcpy(frame + 6, n->mac, 6);
-    put16(frame + 12, 0x0800);
-    frame[14] = 0x45; put16(frame + 16, 36); frame[22] = 64; frame[23] = 17;
-    put32(frame + 26, n->address); put32(frame + 30, dst);
-    for (unsigned i = 34; i < 50; i++) frame[i] = (uint8_t)(i * 7);
-    fix_ip();
+static void fix(void) {
+  w16(frame + 24, 0);
+  w16(frame + 24, ~sum(frame + 14, 20));
 }
-static void send_from(unsigned nic, unsigned len)
-{
-    aos_net_buff_desc_t b;
-    assert(aos_net_queue_dequeue(q[nic].tx_free, q[nic].capacity, &b) == 0);
-    memcpy(q[nic].tx_data + b.io_or_offset, frame, len);
-    b.len = len;
-    assert(aos_net_queue_enqueue(q[nic].tx_active, q[nic].capacity, b) == 0);
+static void bind(void) {
+  for (unsigned i = 0; i < AOS_NET_QUEUE_CLIENTS; i++) {
+    aos_net_client_bind(region, i, &q[i]);
+    aos_net_client_init_buffers(&q[i]);
+    assert(!aos_vnet_attach(&v, i, &q[i]));
+  }
 }
-static aos_net_buff_desc_t receive(unsigned nic)
-{
-    aos_net_buff_desc_t b;
-    assert(aos_net_queue_dequeue(q[nic].rx_active, q[nic].capacity, &b) == 0);
-    return b;
+static void reset(void) {
+  cfg = aos_vnet_boot_config;
+  assert(!aos_vnet_init(&v, &cfg));
+  bind();
+  memset(frame, 0, sizeof(frame));
 }
-static void expect_drop(unsigned len)
-{
-    send_from(0, len);
-    assert(aos_vnet_pump(&v) == 0);
-    for (unsigned i = 0; i < AOS_NET_QUEUE_CLIENTS; i++)
-        assert(aos_net_queue_length(q[i].rx_active) == 0);
-    assert(aos_net_queue_length(q[0].tx_free) == AOS_NET_CAPACITY);
+static void packet(unsigned nic, uint32_t src, uint32_t dst, unsigned total) {
+  memset(frame, 0, sizeof(frame));
+  const vnet_object_t *p = aos_vnet_port(&v, nic),
+                      *r = aos_vnet_find(&v.config, p->parent, VNET_RIF);
+  aos_vnet_mac(p, frame + 6);
+  aos_vnet_mac(r, frame);
+  w16(frame + 12, 0x800);
+  frame[14] = 0x45;
+  w16(frame + 16, total);
+  frame[22] = 64;
+  frame[23] = 17;
+  w32(frame + 26, src);
+  w32(frame + 30, dst);
+  for (unsigned i = 34; i < 14 + total; i++)
+    frame[i] = (uint8_t)(i * 7);
+  fix();
 }
-static void test_forward(void)
-{
-    reset(); packet(cfg.nics[1].address); send_from(0, 60);
-    assert(aos_vnet_pump(&v) == 1);
-    aos_net_buff_desc_t b = receive(1);
-    const uint8_t *p = q[1].rx_data + b.io_or_offset;
-    assert(b.len == 50 && p[22] == 63 && sum(p + 14, 20) == 65535);
-    assert(!memcmp(p, cfg.nics[1].mac, 6));
-    assert(!memcmp(p + 6, cfg.nics[1].router_mac, 6));
-    assert(!memcmp(p + 26, frame + 26, 24));
-    assert(aos_net_queue_length(q[0].rx_active) == 0);
-    assert(aos_net_queue_length(q[2].rx_active) == 0);
-    assert(aos_net_queue_length(q[0].tx_free) == AOS_NET_CAPACITY);
-    /* Reverse traffic uses a separate route and source identity. */
-    memcpy(frame, cfg.nics[1].router_mac, 6); memcpy(frame + 6, cfg.nics[1].mac, 6);
-    put32(frame + 26, cfg.nics[1].address); put32(frame + 30, cfg.nics[0].address);
-    fix_ip(); send_from(1, 50); assert(aos_vnet_pump(&v) == 1);
-    b = receive(0); p = q[0].rx_data + b.io_or_offset;
-    assert(!memcmp(p, cfg.nics[0].mac, 6) && p[22] == 63);
-    reset(); packet(cfg.nics[1].address);
-    frame[20] = 0x20; fix_ip(); /* ordinary first fragment */
-    send_from(0, 50); assert(aos_vnet_pump(&v) == 1);
-    b = receive(1); p = q[1].rx_data + b.io_or_offset;
-    assert(p[20] == 0x20 && p[22] == 63 && sum(p + 14, 20) == 65535);
+static void send(unsigned nic, unsigned n) {
+  aos_net_buff_desc_t b;
+  assert(!aos_net_queue_dequeue(q[nic].tx_free, q[nic].capacity, &b));
+  memcpy(q[nic].tx_data + b.io_or_offset, frame, n);
+  b.len = n;
+  assert(!aos_net_queue_enqueue(q[nic].tx_active, q[nic].capacity, b));
 }
-static void test_arp(void)
-{
-    reset();
-    memset(frame, 255, 6); memcpy(frame + 6, cfg.nics[0].mac, 6);
-    put16(frame + 12, 0x0806); put16(frame + 14, 1); put16(frame + 16, 0x0800);
-    frame[18] = 6; frame[19] = 4; put16(frame + 20, 1);
-    memcpy(frame + 22, cfg.nics[0].mac, 6);
-    put32(frame + 28, cfg.nics[0].address); put32(frame + 38, cfg.nics[0].gateway);
-    send_from(0, 60); assert(aos_vnet_pump(&v) == 1);
-    aos_net_buff_desc_t b = receive(0);
-    const uint8_t *p = q[0].rx_data + b.io_or_offset;
-    assert(b.len == 42 && p[21] == 2);
-    assert(!memcmp(p, cfg.nics[0].mac, 6));
-    assert(!memcmp(p + 6, cfg.nics[0].router_mac, 6));
-    assert(!memcmp(p + 22, cfg.nics[0].router_mac, 6));
-    uint8_t ip[4]; put32(ip, cfg.nics[0].gateway); assert(!memcmp(p + 28, ip, 4));
-    assert(!memcmp(p + 32, cfg.nics[0].mac, 6));
-    put32(ip, cfg.nics[0].address); assert(!memcmp(p + 38, ip, 4));
-    put32(frame + 38, cfg.nics[1].gateway); expect_drop(60);
-    put32(frame + 38, cfg.nics[0].gateway); frame[19] = 16; expect_drop(60);
-    frame[19] = 4; frame[22] ^= 1; expect_drop(60);
+static const uint8_t *recv(unsigned nic, unsigned *len) {
+  aos_net_buff_desc_t b;
+  assert(!aos_net_queue_dequeue(q[nic].rx_active, q[nic].capacity, &b));
+  *len = b.len;
+  return q[nic].rx_data + b.io_or_offset;
 }
-static void test_validation(void)
-{
-    reset(); packet(cfg.nics[1].address); expect_drop(13);
-    packet(cfg.nics[1].address); expect_drop(33);
-    packet(cfg.nics[1].address); expect_drop(49);
-    packet(cfg.nics[1].address); frame[6] ^= 2; expect_drop(60);
-    packet(cfg.nics[1].address); frame[0] ^= 2; expect_drop(60);
-    packet(cfg.nics[1].address); frame[22] = 1; fix_ip(); expect_drop(60);
-    packet(cfg.nics[1].address); frame[22] = 0; fix_ip(); expect_drop(60);
-    packet(cfg.nics[1].address); frame[24] ^= 1; expect_drop(60);
-    packet(cfg.nics[1].address); frame[26] ^= 1; fix_ip(); expect_drop(60);
-    packet(cfg.nics[1].address); put16(frame + 16, 19); fix_ip(); expect_drop(60);
-    packet(cfg.nics[1].address); frame[14] = 0x46; expect_drop(60);
-    packet(cfg.nics[1].address); frame[12] = 0x86; frame[13] = 0xdd; expect_drop(60);
-    packet(cfg.nics[1].address); frame[20] = 0x80; fix_ip(); expect_drop(60);
-    packet(0xe0000001); expect_drop(60);
-    packet(0x7f000001); expect_drop(60);
-    packet(cfg.nics[0].address); expect_drop(60); /* no reflection */
-    packet(0x0a280002); expect_drop(60); /* no route */
-    /* A packet in the other domain cannot use domain zero's route. */
-    packet(cfg.nics[0].address);
-    memcpy(frame, cfg.nics[2].router_mac, 6); memcpy(frame + 6, cfg.nics[2].mac, 6);
-    put32(frame + 26, cfg.nics[2].address); fix_ip(); send_from(2, 60);
-    assert(aos_vnet_pump(&v) == 0);
+static void expect_empty(void) {
+  for (unsigned i = 0; i < AOS_NET_QUEUE_CLIENTS; i++)
+    assert(!aos_net_queue_length(q[i].rx_active));
 }
-static void test_routes(void)
-{
-    reset();
-    /* /0 -> source NIC would drop; the /32 must win regardless of order. */
-    cfg.routes[3] = (aos_vnet_route_t){1, 0, 0, 0, 0};
-    assert(aos_vnet_init(&v, &cfg) == 0);
-    for (unsigned i = 0; i < 3; i++) assert(aos_vnet_attach(&v, i, &q[i]) == 0);
-    packet(cfg.nics[1].address); send_from(0, 60); assert(aos_vnet_pump(&v) == 1);
-    /* Selected detached next hop must not fall back to a less specific route. */
-    reset(); v.attached[1] = 0; packet(cfg.nics[1].address); expect_drop(60);
-    reset(); cfg.routes[0].nic = 2; assert(aos_vnet_init(&v, &cfg) == -1);
-    assert(!v.attached[0] && v.config.version == 0);
-    reset(); cfg.routes[0].prefix_length = 33; assert(aos_vnet_init(&v, &cfg) == -1);
-    reset(); cfg.routes[0].prefix_length = 24; assert(aos_vnet_init(&v, &cfg) == -1);
-    reset(); cfg.routes[3] = cfg.routes[0]; assert(aos_vnet_init(&v, &cfg) == -1);
-    reset(); cfg.nics[0].domain = AOS_VNET_MAX_DOMAINS; assert(aos_vnet_init(&v, &cfg) == -1);
-    reset(); cfg.nics[0].mac[0] = 1; assert(aos_vnet_init(&v, &cfg) == -1);
-    reset(); cfg.nics[1].address = cfg.nics[0].address; assert(aos_vnet_init(&v, &cfg) == -1);
-    reset(); cfg.version++; assert(aos_vnet_init(&v, &cfg) == -1);
-    reset(); assert(aos_vnet_attach(&v, 0, &q[0]) == -1);
-    assert(aos_vnet_attach(&v, AOS_NET_QUEUE_CLIENTS, &q[0]) == -1);
-    assert(aos_vnet_init(&v, NULL) == -1 && !v.attached[0]);
-    cfg = (aos_vnet_config_t){ .version = AOS_VNET_VERSION };
-    assert(aos_vnet_init(&v, &cfg) == 0);
-    assert(aos_vnet_attach(&v, 0, &q[0]) == 0); /* legacy transport, unmanaged */
-    assert(aos_vnet_pump(&v) == 0);
+static void test_forward(void) {
+  reset();
+  unsigned len;
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 60);
+  assert(aos_vnet_pump(&v) == 1);
+  const uint8_t *p = recv(1, &len);
+  assert(len == 50 && p[22] == 63 && sum(p + 14, 20) == 65535);
+  assert(memcmp(p, frame + 6, 6) != 0);
+  uint8_t mac[6];
+  aos_vnet_mac(aos_vnet_port(&v, 1), mac);
+  assert(!memcmp(p, mac, 6));
+  assert(!memcmp(p + 26, frame + 26, 24));
+  assert(aos_net_queue_length(q[0].tx_free) == AOS_NET_CAPACITY);
+  packet(1, 0x0a1e0002, 0x0a140002, 36);
+  send(1, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  p = recv(0, &len);
+  assert(p[22] == 63);
+  /* Next-hop address and allowed downstream source are independent of NIC IP.
+   */
+  reset();
+  cfg.objects[cfg.count++] = (vnet_object_t){
+      .id = 12, .kind = VNET_SOURCE, .parent = 9, .a = 0xc0a83200, .b = 24};
+  cfg.objects[cfg.count++] = (vnet_object_t){.id = 13,
+                                             .kind = VNET_ROUTE,
+                                             .parent = 1,
+                                             .a = 0xc0a83200,
+                                             .b = 24,
+                                             .c = 8,
+                                             .d = 0x0a1e0002,
+                                             .e = 10};
+  assert(!aos_vnet_init(&v, &cfg));
+  bind();
+  packet(0, 0x0a140002, 0xc0a83209, 36);
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  p = recv(1, &len);
+  assert(u32(p + 30) == 0xc0a83209);
+  aos_vnet_mac(aos_vnet_port(&v, 1), mac);
+  assert(!memcmp(p, mac, 6));
+  packet(1, 0xc0a83209, 0x0a140002, 36);
+  send(1, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  p = recv(0, &len);
+  assert(u32(p + 26) == 0xc0a83209);
+  packet(1, 0xc0a83309, 0x0a140002, 36);
+  send(1, 50);
+  assert(!aos_vnet_pump(&v));
+  expect_empty();
 }
-static void test_queues(void)
-{
-    reset(); packet(cfg.nics[1].address);
-    q[1].rx_free->head = q[1].rx_free->tail; expect_drop(60);
-    reset(); packet(cfg.nics[1].address);
-    q[1].rx_active->tail = AOS_NET_CAPACITY; send_from(0, 60);
-    assert(aos_vnet_pump(&v) == 0);
-    assert(aos_net_queue_length(q[1].rx_free) == AOS_NET_CAPACITY);
-    reset(); packet(cfg.nics[1].address);
-    q[0].tx_active->tail = AOS_NET_CAPACITY + 1;
-    assert(aos_vnet_pump(&v) == 0 && q[0].tx_active->head == 0);
-    reset(); packet(cfg.nics[1].address);
-    q[0].tx_free->buffers[0].io_or_offset = UINT64_MAX;
-    /* Inject directly; send_from intentionally forms only valid pointers. */
-    aos_net_buff_desc_t bad = { .io_or_offset = UINT64_MAX, .len = 60 };
-    assert(aos_net_queue_enqueue(q[0].tx_active, q[0].capacity, bad) == 0);
-    assert(aos_vnet_pump(&v) == 0 && aos_net_queue_length(q[1].rx_active) == 0);
-    bad.io_or_offset = 1; assert(aos_net_queue_enqueue(q[0].tx_active, q[0].capacity, bad) == 0);
-    bad.io_or_offset = 0; bad.len = AOS_NET_BUFFER_SIZE + 1;
-    assert(aos_net_queue_enqueue(q[0].tx_active, q[0].capacity, bad) == 0);
-    assert(aos_vnet_pump(&v) == 0);
-    reset(); packet(cfg.nics[1].address);
-    q[1].rx_free->buffers[0].io_or_offset = UINT64_MAX;
-    send_from(0, 60); assert(aos_vnet_pump(&v) == 0);
-    send_from(0, 60); assert(aos_vnet_pump(&v) == 1); /* recovery */
-    reset(); packet(cfg.nics[1].address);
-    q[0].tx_active->head = q[0].tx_active->tail = UINT16_MAX;
-    send_from(0, 60); assert(aos_vnet_pump(&v) == 1); /* cursor wrap */
-    reset(); packet(cfg.nics[1].address);
-    q[1].rx_free->tail = AOS_NET_CAPACITY + 1; expect_drop(60);
-    /* Largest accepted frame exercises the private snapshot and RX bounds. */
-    reset(); packet(cfg.nics[1].address);
-    put16(frame + 16, AOS_NET_BUFFER_SIZE - 14); fix_ip();
-    aos_net_buff_desc_t tx;
-    assert(aos_net_queue_dequeue(q[0].tx_free, q[0].capacity, &tx) == 0);
-    uint8_t *data = q[0].tx_data + tx.io_or_offset;
-    memcpy(data, frame, 50);
-    for (unsigned i = 50; i < AOS_NET_BUFFER_SIZE; i++) data[i] = (uint8_t)i;
-    tx.len = AOS_NET_BUFFER_SIZE;
-    assert(aos_net_queue_enqueue(q[0].tx_active, q[0].capacity, tx) == 0);
-    assert(aos_vnet_pump(&v) == 1);
-    aos_net_buff_desc_t rx = receive(1);
-    assert(rx.len == AOS_NET_BUFFER_SIZE);
-    assert(!memcmp(q[1].rx_data + rx.io_or_offset + 34, data + 34,
-                   AOS_NET_BUFFER_SIZE - 34));
+static void arp_reply(unsigned nic, uint32_t ip) {
+  memset(frame, 0, sizeof(frame));
+  const vnet_object_t *p = aos_vnet_port(&v, nic),
+                      *r = aos_vnet_find(&v.config, p->parent, VNET_RIF);
+  aos_vnet_mac(r, frame);
+  aos_vnet_mac(p, frame + 6);
+  w16(frame + 12, 0x806);
+  w16(frame + 14, 1);
+  w16(frame + 16, 0x800);
+  frame[18] = 6;
+  frame[19] = 4;
+  w16(frame + 20, 2);
+  aos_vnet_mac(p, frame + 22);
+  w32(frame + 28, ip);
+  aos_vnet_mac(r, frame + 32);
+  w32(frame + 38, r->a);
 }
-static vnet_control_req_t control_req;
-static vnet_control_reply_t control_reply;
-static void control(unsigned op, unsigned key, unsigned parent, unsigned expected)
-{
-    control_req.version = VNET_CONTROL_VERSION;
-    control_req.operation = op; control_req.key = key; control_req.parent = parent;
-    control_req.revision = v.revision;
-    aos_vnet_control(&v, VNET_CONTROL_BADGE, &control_req, &control_reply);
-    if (control_reply.status != expected)
-        fprintf(stderr, "control op=%u key=%u parent=%u: status=%u expected=%u\n",
-                op, key, parent, control_reply.status, expected);
-    assert(control_reply.status == expected);
+static void test_arp(void) {
+  reset();
+  cfg.count--;
+  assert(!aos_vnet_init(&v, &cfg));
+  bind();
+  unsigned len;
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  const uint8_t *p = recv(1, &len);
+  assert(len == 42 && u16(p + 12) == 0x806 && u16(p + 20) == 1 &&
+         u32(p + 38) == 0x0a1e0002 && u32(p + 28) == 0x0a1e0001);
+  arp_reply(1, 0x0a1e0002);
+  send(1, 42);
+  assert(aos_vnet_pump(&v) == 1);
+  p = recv(1, &len);
+  assert(len == 50 && u16(p + 12) == 0x800 && p[22] == 63);
+  expect_empty();
+  arp_reply(0, 0x0a140002);
+  memset(frame, 255, 6);
+  memset(frame + 32, 0, 6);
+  w16(frame + 20, 1);
+  send(0, 42);
+  assert(aos_vnet_pump(&v) == 1);
+  p = recv(0, &len);
+  assert(u16(p + 20) == 2 && u32(p + 28) == 0x0a140001 &&
+         u32(p + 38) == 0x0a140002);
 }
-static void test_management(void)
-{
-    reset();
-    uint32_t domain = v.domains[0].key, route1 = v.route_keys[1];
-    control_req = (vnet_control_req_t){0};
-    control(VNET_GET, domain, 0, VNET_OK);
-    assert(control_reply.arg0 == 2 && control_reply.arg1 == 2);
-    control(VNET_LIST, 0, 0, VNET_OK); assert(control_reply.key == domain);
-    control(VNET_ROUTE_LIST, 0, domain, VNET_OK);
-    assert(control_reply.parent == domain && control_reply.key == v.route_keys[0]);
-    control(VNET_NIC_LIST, 0, 0, VNET_OK);
-    assert(control_reply.parent == domain && control_reply.arg2 == 15);
-    control(VNET_DELETE, domain, 0, VNET_BUSY);
-    control(VNET_NIC_DETACH, 1, 0, VNET_BUSY);
-    control(VNET_NIC_ATTACH, 1, domain, VNET_BUSY);
-    control_req.operation = VNET_DELETE;
-    aos_vnet_t before = v;
-    aos_vnet_control(&v, UINT64_C(0xa0510001), &control_req, &control_reply);
-    assert(control_reply.status == VNET_DENIED && !memcmp(&before, &v, sizeof(v)));
-    control_req.version = 99;
-    aos_vnet_control(&v, VNET_CONTROL_BADGE, &control_req, &control_reply);
-    assert(control_reply.status == VNET_BAD_VERSION);
-    control_req.version = 1; control_req.revision--;
-    aos_vnet_control(&v, VNET_CONTROL_BADGE, &control_req, &control_reply);
-    assert(control_reply.status == VNET_CONFLICT && !memcmp(&before, &v, sizeof(v)));
-    control(999, 0, 0, VNET_INVALID);
-    control(VNET_GET, UINT32_MAX, 0, VNET_NOT_FOUND);
-    control(VNET_LIST, UINT32_MAX, 0, VNET_NOT_FOUND);
-    assert(control_reply.data[28] == 255);
-
-    /* Down flushes both directions, preserves membership/routes and drops TX. */
-    packet(cfg.nics[1].address); send_from(0, 60); assert(aos_vnet_pump(&v) == 1);
-    packet(cfg.nics[0].address);
-    memcpy(frame, cfg.nics[1].router_mac, 6); memcpy(frame + 6, cfg.nics[1].mac, 6);
-    put32(frame + 26, cfg.nics[1].address); fix_ip(); send_from(1, 60);
-    control(VNET_NIC_SET_DOWN, 1, 0, VNET_OK);
-    assert(v.config.nics[1].enabled && !v.up[1] && v.route_keys[1] == route1);
-    assert(!aos_net_queue_length(q[1].rx_active) && !aos_net_queue_length(q[1].tx_active));
-    packet(cfg.nics[1].address); expect_drop(60);
-    control_req.arg0 = 0; control(VNET_NIC_SET_START, 1, 0, VNET_OK);
-    assert(!v.start_connected[1] && !v.up[1]);
-    control(VNET_NIC_SET_UP, 1, 0, VNET_OK);
-    assert(v.up[1] && !v.start_connected[1]);
-    packet(cfg.nics[1].address); send_from(0, 60); assert(aos_vnet_pump(&v) == 1);
-    (void)receive(1);
-
-    /* Route update takes effect atomically and validates domain scope. */
-    before = v;
-    control_req.arg0 = cfg.nics[1].address; control_req.arg1 = 32; control_req.arg2 = 2;
-    control(VNET_ROUTE_UPDATE, route1, domain, VNET_INVALID);
-    assert(!memcmp(&before, &v, sizeof(v)));
-    control_req.arg2 = 1; control_req.arg0 = 0x0a280002;
-    control(VNET_ROUTE_UPDATE, route1, domain, VNET_OK);
-    packet(cfg.nics[1].address); expect_drop(60);
-    packet(0x0a280002); send_from(0, 60); assert(aos_vnet_pump(&v) == 1); (void)receive(1);
-    control(VNET_ROUTE_GET, route1, 0, VNET_OK); assert(control_reply.arg0 == 0x0a280002);
-    control(VNET_ROUTE_CREATE, 0, domain, VNET_EXISTS);
-    control(VNET_ROUTE_DELETE, route1, 0, VNET_OK);
-    control(VNET_ROUTE_GET, route1, 0, VNET_NOT_FOUND);
-    control(VNET_NIC_DETACH, 1, 0, VNET_OK);
-    assert(v.managed[1] && !v.config.nics[1].enabled && !v.up[1]);
-    control(VNET_NIC_GET, 1, 0, VNET_OK);
-    assert(!control_reply.parent && control_reply.arg2 == (VNET_NIC_MANAGED | VNET_NIC_BOUND));
-    /* Detached NIC remains consumed/dropped, never enters another network. */
-    packet(cfg.nics[0].address); memcpy(frame, cfg.nics[1].router_mac, 6);
-    memcpy(frame + 6, cfg.nics[1].mac, 6); put32(frame + 26, cfg.nics[1].address);
-    fix_ip(); send_from(1, 60); assert(aos_vnet_pump(&v) == 0);
-
-    control_req = (vnet_control_req_t){0}; memcpy(control_req.data, "new-net", 8);
-    control(VNET_CREATE, 0, 0, VNET_OK); uint32_t new_domain = control_reply.key;
-    control(VNET_CREATE, 0, 0, VNET_EXISTS);
-    memset(control_req.data, 0, sizeof(control_req.data)); memcpy(control_req.data, "renamed", 8);
-    control(VNET_UPDATE, new_domain, 0, VNET_OK);
-    control(VNET_GET, new_domain, 0, VNET_OK); assert(!strcmp((char *)control_reply.data, "renamed"));
-    control_req = (vnet_control_req_t){ .arg0 = cfg.nics[1].address,
-        .arg1 = cfg.nics[1].gateway, .arg2 = VNET_NIC_UP | VNET_NIC_START_CONNECTED };
-    memcpy(control_req.data, cfg.nics[1].mac, 6); memcpy(control_req.data + 6, cfg.nics[1].router_mac, 6);
-    control(VNET_NIC_ATTACH, 1, new_domain, VNET_OK);
-    packet(cfg.nics[1].address); expect_drop(60);
-    control(VNET_DELETE, new_domain, 0, VNET_BUSY);
-    control(VNET_NIC_DETACH, 1, 0, VNET_OK);
-    control(VNET_DELETE, new_domain, 0, VNET_OK);
-    control(VNET_GET, new_domain, 0, VNET_NOT_FOUND);
-    control_req = (vnet_control_req_t){0}; memcpy(control_req.data, "reused-slot", 12);
-    control(VNET_CREATE, 0, 0, VNET_OK); assert(control_reply.key != new_domain);
-    control(VNET_UPDATE, new_domain, 0, VNET_NOT_FOUND);
-
-    /* No key/revision wrap and no partially applied rejected edits. */
-    v.next_key = UINT32_MAX; before = v;
-    control(VNET_CREATE, 0, 0, VNET_CAPACITY); assert(!memcmp(&before, &v, sizeof(v)));
-    reset(); v.revision = UINT32_MAX;
-    control(VNET_NIC_SET_DOWN, 0, 0, VNET_CAPACITY);
-    reset(); q[0].tx_active->tail = AOS_NET_CAPACITY + 1;
-    before = v; control(VNET_NIC_SET_DOWN, 0, 0, VNET_BUSY);
-    assert(!memcmp(&before, &v, sizeof(v)));
-    cfg = (aos_vnet_config_t){ .version = AOS_VNET_VERSION };
-    assert(aos_vnet_init(&v, &cfg) == 0);
-    uint32_t first_domain = 0;
-    for (unsigned i = 0; i < AOS_VNET_MAX_DOMAINS; i++) {
-        control_req = (vnet_control_req_t){0};
-        snprintf((char *)control_req.data, VNET_NAME_BYTES, "net-%u", i);
-        control(VNET_CREATE, 0, 0, VNET_OK);
-        if (!i) first_domain = control_reply.key;
-    }
-    memset(control_req.data, 0, sizeof(control_req.data)); memcpy(control_req.data, "overflow", 9);
-    control(VNET_CREATE, 0, 0, VNET_CAPACITY);
-    control_req = (vnet_control_req_t){ .arg0 = aos_vnet_boot_config.nics[0].address,
-        .arg1 = aos_vnet_boot_config.nics[0].gateway, .arg2 = 1 };
-    memcpy(control_req.data, aos_vnet_boot_config.nics[0].mac, 6);
-    memcpy(control_req.data + 6, aos_vnet_boot_config.nics[0].router_mac, 6);
-    control(VNET_NIC_ATTACH, 0, first_domain, VNET_OK);
-    uint32_t first_route = 0;
-    for (unsigned i = 0; i < AOS_VNET_MAX_ROUTES; i++) {
-        control_req = (vnet_control_req_t){ .arg0 = 0x0a400000 + i, .arg1 = 32 };
-        control(VNET_ROUTE_CREATE, 0, first_domain, VNET_OK);
-        if (!i) first_route = control_reply.key;
-    }
-    control_req.arg0++;
-    control(VNET_ROUTE_CREATE, 0, first_domain, VNET_CAPACITY);
-    control(VNET_ROUTE_DELETE, first_route, 0, VNET_OK);
-    control(VNET_ROUTE_CREATE, 0, first_domain, VNET_OK);
-    assert(control_reply.key != first_route);
-    control(VNET_ROUTE_GET, first_route, 0, VNET_NOT_FOUND);
+static void test_errors(void) {
+  reset();
+  unsigned len;
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  frame[22] = 1;
+  fix();
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  const uint8_t *p = recv(0, &len);
+  assert(p[34] == 11 && p[35] == 0 && sum(p + 14, 20) == 65535 &&
+         sum(p + 34, len - 34) == 65535);
+  packet(0, 0x0a140002, 0x0a280002, 36);
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  p = recv(0, &len);
+  assert(p[34] == 3 && p[35] == 0);
+  cfg.objects[7].b = 96;
+  assert(!aos_vnet_init(&v, &cfg));
+  bind();
+  packet(0, 0x0a140002, 0x0a1e0002, 180);
+  w16(frame + 20, 0x4000);
+  fix();
+  send(0, 194);
+  assert(aos_vnet_pump(&v) == 1);
+  p = recv(0, &len);
+  assert(p[34] == 3 && p[35] == 4 && u16(p + 40) == 96);
+  packet(0, 0x0a140002, 0x0a1e0002, 180);
+  send(0, 194);
+  assert(aos_vnet_pump(&v) == 3);
+  unsigned offset = 0;
+  for (unsigned i = 0; i < 3; i++) {
+    p = recv(1, &len);
+    unsigned n = len - 34;
+    assert(u16(p + 16) == len - 14 && sum(p + 14, 20) == 65535 && p[22] == 63);
+    assert((u16(p + 20) & 8191) * 8 == offset);
+    assert(!memcmp(p + 34, frame + 34 + offset, n));
+    assert(!!(u16(p + 20) & 0x2000) == (i < 2));
+    offset += n;
+  }
+  assert(offset == 160);
+  packet(0, 0x0a140002, 0x0a140001, 28);
+  frame[23] = 1;
+  frame[34] = 8;
+  frame[35] = 0;
+  w16(frame + 36, 0);
+  w16(frame + 36, ~sum(frame + 34, 8));
+  fix();
+  send(0, 42);
+  assert(aos_vnet_pump(&v) == 1);
+  p = recv(0, &len);
+  assert(p[34] == 0 && u32(p + 26) == 0x0a140001 &&
+         sum(p + 34, len - 34) == 65535);
 }
-int main(void)
-{
-    region = calloc(AOS_NET_QUEUE_CLIENTS, AOS_NET_CLIENT_STRIDE);
-    assert(region);
-    test_forward(); test_arp(); test_validation(); test_routes(); test_queues();
-    test_management();
-    free(region);
-    puts("PASS: VNET routing, ARP, domains, validation, queue bounds and recovery");
-    return 0;
+static vnet_control_reply_t call(uint32_t op, vnet_object_t object,
+                                 unsigned status) {
+  vnet_control_req_t req = {.version = 2, .operation = op, .object = object};
+  vnet_control_reply_t reply;
+  for (unsigned i = 0; i < 4; i++)
+    req.token[i] = i + 1;
+  aos_vnet_control(&v, VNET_CONTROL_BADGE, &req, &reply);
+  if (reply.status != status)
+    fprintf(stderr, "op %u status %u expected %u\n", op, reply.status, status);
+  assert(reply.status == status);
+  return reply;
+}
+static void apply(const aos_vnet_config_t *c, uint64_t generation,
+                  unsigned expected) {
+  vnet_object_t begin = {.id = v.revision,
+                         .kind = c->count,
+                         .parent = (uint32_t)generation,
+                         .a = generation >> 32,
+                         .b = aos_vnet_hash(c),
+                         .c = 5};
+  call(VNET_BEGIN, begin, VNET_OK);
+  for (unsigned i = 0; i < c->count; i++)
+    call(VNET_PUT, c->objects[i], VNET_OK);
+  call(VNET_COMMIT, (vnet_object_t){0}, expected);
+}
+static void test_control(void) {
+  reset();
+  call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
+  apply(&cfg, 7, VNET_OK);
+  unsigned rev = v.revision;
+  apply(&cfg, 7, VNET_OK);
+  assert(v.revision == rev);
+  cfg.objects[0].a = 0x77656e;
+  apply(&cfg, 7, VNET_CONFLICT);
+  assert(v.revision == rev);
+  apply(&cfg, 8, VNET_OK);
+  assert(v.revision == rev + 1);
+  vnet_control_reply_t state = call(VNET_STATUS, (vnet_object_t){0}, VNET_OK);
+  assert(state.object.parent == 8 && state.object.g == 7);
+  v.quarantine_mask = 3;
+  state = call(VNET_STATUS, (vnet_object_t){0}, VNET_OK);
+  assert(state.object.g == (3u << 16 | 7u));
+  call(VNET_BEGIN, (vnet_object_t){.id = 1}, VNET_CONFLICT);
+  call(VNET_BEGIN,
+       (vnet_object_t){.id = v.revision, .kind = 0, .parent = 9, .c = 99},
+       VNET_DENIED);
+  cfg.objects[7].parent = 999;
+  apply(&cfg, 9, VNET_INVALID);
+  assert(v.generation == 8);
+  vnet_control_req_t req = {
+      .version = 2, .operation = VNET_COMMIT, .token = {1, 2, 3, 4}};
+  vnet_control_reply_t r;
+  aos_vnet_control(&v, UINT64_C(0xa0510001), &req, &r);
+  assert(r.status == VNET_DENIED);
+  req.token[0] = 99;
+  aos_vnet_control(&v, VNET_CONTROL_BADGE, &req, &r);
+  assert(r.status == VNET_CONFLICT);
+  call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
+  call(VNET_COMMIT, (vnet_object_t){0}, VNET_NOT_FOUND);
+  /* Atomic reconfiguration clears old queued packets and stays fail-closed. */
+  cfg = aos_vnet_boot_config;
+  cfg.count = 6;
+  apply(&cfg, 10, VNET_OK);
+  assert(v.managed[1] && !aos_vnet_link_up(&v, 1));
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  unsigned len;
+  (void)recv(0, &len);
+  expect_empty();
+  /* Overlapping IP space is legal only in a different routing domain. */
+  cfg = aos_vnet_boot_config;
+  cfg.objects[6].parent = 12;
+  cfg.objects[6].a = 0x0a140000;
+  cfg.objects[7].a = 0x0a140001;
+  cfg.objects[9].a = cfg.objects[10].a = 0x0a140002;
+  cfg.objects[cfg.count++] =
+      (vnet_object_t){.id = 12, .kind = VNET_VRF, .a = 0x6568746f};
+  assert(!aos_vnet_validate(&cfg));
+  apply(&cfg, 11, VNET_OK);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  aos_vnet_pump(&v);
+  assert(!aos_net_queue_length(q[1].rx_active));
+}
+static void test_connections(void) {
+  reset();
+  cfg.objects[3].b = VNET_PORT_UP;
+  assert(!aos_vnet_init(&v, &cfg));
+  bind();
+  assert(!aos_vnet_link_up(&v, 0));
+  call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
+  cfg.objects[3].b |= VNET_PORT_START;
+  apply(&cfg, 1, VNET_OK);
+  assert(!aos_vnet_link_up(&v, 0));
+  cfg.objects[3].e++;
+  apply(&cfg, 2, VNET_OK);
+  assert(aos_vnet_link_up(&v, 0));
+  cfg.objects[3].b &= ~VNET_PORT_START;
+  apply(&cfg, 3, VNET_OK);
+  assert(aos_vnet_link_up(&v, 0));
+}
+static void test_bounds(void) {
+  reset();
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  w16(frame + 20, 0x1fff);
+  fix();
+  send(0, 50);
+  assert(!aos_vnet_pump(&v));
+  expect_empty();
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  frame[6] ^= 2;
+  send(0, 50);
+  assert(!aos_vnet_pump(&v));
+  expect_empty();
+  packet(0, 0x0a140003, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(!aos_vnet_pump(&v));
+  expect_empty();
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  frame[24] ^= 1;
+  send(0, 50);
+  assert(!aos_vnet_pump(&v));
+  aos_net_buff_desc_t bad = {.io_or_offset = UINT64_MAX, .len = 50};
+  assert(!aos_net_queue_enqueue(q[0].tx_active, q[0].capacity, bad));
+  assert(!aos_vnet_pump(&v));
+  bad.io_or_offset = 1;
+  assert(!aos_net_queue_enqueue(q[0].tx_active, q[0].capacity, bad));
+  assert(!aos_vnet_pump(&v));
+  q[0].tx_active->head = q[0].tx_active->tail = UINT16_MAX;
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  reset();
+  q[0].tx_active->tail = AOS_NET_CAPACITY + 1;
+  assert(!aos_vnet_pump(&v));
+  assert(!q[0].tx_active->head);
+  reset();
+  q[1].rx_free->buffers[0].io_or_offset = UINT64_MAX;
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(!aos_vnet_pump(&v));
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  cfg.objects[8].a = 99;
+  assert(aos_vnet_validate(&cfg));
+  cfg = aos_vnet_boot_config;
+  cfg.objects[7].parent = 999;
+  assert(aos_vnet_validate(&cfg));
+  cfg = aos_vnet_boot_config;
+  cfg.objects[cfg.count++] = (vnet_object_t){.id = 12,
+                                             .kind = VNET_ROUTE,
+                                             .parent = 1,
+                                             .a = 0,
+                                             .b = 0,
+                                             .c = 8,
+                                             .d = 0x0a140002};
+  assert(aos_vnet_validate(&cfg));
+  cfg = aos_vnet_boot_config;
+  cfg.objects[6].b = 33;
+  assert(aos_vnet_validate(&cfg));
+}
+int main(void) {
+  region = calloc(AOS_NET_QUEUE_CLIENTS, AOS_NET_CLIENT_STRIDE);
+  assert(region);
+  test_forward();
+  test_arp();
+  test_errors();
+  test_control();
+  test_connections();
+  test_bounds();
+  free(region);
+  puts("PASS: VNET v2 graph, next hops, downstream prefixes, ARP, ICMP/MTU, "
+       "atomic fencing and isolation");
 }

@@ -328,7 +328,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     let initial_agentos_revision = agentos_revision(&repo_root)?;
     let timing_source_tree_clean = agentos_worktree_clean(&repo_root)?;
     let profile_root = repo_root.join("guest-profiles");
-    let scenario_plan = if args.guest_os == "both" {
+    let scenario_plan = if matches!(args.guest_os.as_str(), "both" | "vnet-dual") {
         Some(guest_scenario::resolve_alias(
             &repo_root.join("guest-scenarios"),
             &profile_root,
@@ -337,7 +337,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     } else {
         None
     };
-    let mut profile_plan = if matches!(args.guest_os.as_str(), "none" | "both") {
+    let mut profile_plan = if args.guest_os == "none" || scenario_plan.is_some() {
         None
     } else {
         let path = cmd_guest_profile::resolve_alias(&profile_root, &args.guest_os)?;
@@ -493,6 +493,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         }
         if let Some(slot) = args.virtualizer_authority_probe {
             make_args.push(format!("VIRT_AUTHORITY_PROBE={slot}"));
+        }
+        if args.assert_vnet_control || args.assert_vnet_two_guest {
+            make_args.push(String::from("VNET_MANAGED_BOOT=1"));
         }
         let make_arg_refs = make_args.iter().map(String::as_str).collect::<Vec<_>>();
         run_make(&make_arg_refs, &repo_root).context("profile-driven build step failed")?;
@@ -735,7 +738,24 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         );
         wait_for_emulated_blk(&log_path, Duration::from_secs(args.timeout_secs), &mut qemu)
     } else {
-        if args.guest_os == "both" {
+        if args.assert_vnet_two_guest {
+            wait_for_all_markers(
+                &log_path,
+                &["[cc_pd] VirtIO serial ready"],
+                Duration::from_secs(args.timeout_secs),
+                &mut qemu,
+            )?;
+            vnet_test::two_guests(
+                &repo_root,
+                &cc_sock,
+                &log_path,
+                scenario_plan
+                    .as_ref()
+                    .context("VNET proof needs vnet-dual scenario")?,
+                Duration::from_secs(args.timeout_secs),
+                &mut qemu,
+            )
+        } else if args.guest_os == "both" {
             println!(
                 "[xtask:test] Creating both configured profiles through CC-PD/vm_manager ({})...",
                 cc_sock.display()
@@ -2961,6 +2981,31 @@ fn run_guest_console_command(
     timeout: Duration,
     qemu: &mut Child,
 ) -> anyhow::Result<()> {
+    run_guest_console_command_capture(
+        _cc_sock,
+        cc,
+        guest_handle,
+        guest_os,
+        profile,
+        command,
+        marker,
+        timeout,
+        qemu,
+    )
+    .map(|_| ())
+}
+
+fn run_guest_console_command_capture(
+    _cc_sock: &Path,
+    cc: &mut CcClient,
+    guest_handle: u32,
+    guest_os: &str,
+    profile: Option<&HostProfilePlan>,
+    command: &str,
+    marker: &str,
+    timeout: Duration,
+    qemu: &mut Child,
+) -> anyhow::Result<String> {
     /*
      * Do not issue a speculative log drain here.  Immediately after a guest
      * handoff that extra synchronous RPC can consume the entire frame deadline
@@ -2978,7 +3023,7 @@ fn run_guest_console_command(
             Ok(chunk) => {
                 output.push_str(&chunk);
                 if output.contains(marker) {
-                    return Ok(());
+                    return Ok(output);
                 }
                 if output.contains(&failure_marker) {
                     anyhow::bail!(

@@ -36,8 +36,8 @@
  * Shared sDDF block region: root-task-provisioned large pages mapped at the
  * same VA into blk_virt (the block virtualizer PD). Each guest VMM maps only
  * its own client page; the RAM disk and other clients are absent from its
- * VSpace. Nothing else maps it. 0x28000000 sits above the secondary VMM image
- * reservation (0x20000000-0x22000000), the block-service DMA window
+ * VSpace. Nothing else maps it. 0x28000000 is disjoint from the secondary VMM
+ * image (0x34000000-0x38000000), the block-service DMA window
  * (0x22000000), net_pd's private DMA window (0x24000000) and the shared net
  * frame (0x26000000); see net_host_layout.h for the same rule.
  */

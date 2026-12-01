@@ -695,18 +695,29 @@ gate: test-host gate-aarch64 gate-x86_64 gate-guest-io
 # lint-source is a source lint (policy-check's sibling), not a test; it is
 # listed here so the invariants it protects are checked on every host run,
 # but it is not counted among the host tests below.
-test-host: policy-check guest-profile-check lint-source test-integration test-operator-host test-log-ring-host test-vnet-host
+test-host: policy-check guest-profile-check lint-source test-integration test-operator-host test-log-ring-host test-vnet-host test-vnet-store
 
 .PHONY: test-vnet-host
+.PHONY: test-vnet-store
+test-vnet-store:
+	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -DVNET_STORE_TEST -Iplatform/include -I. -idirafter kernel/agentos-root-task/include \
+		tests/platform/test_vnet_store.c tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c -o $(BUILD_TMP_DIR)/test_vnet_store
+	$(BUILD_TMP_DIR)/test_vnet_store
 .PHONY: test-vnet-control
+.PHONY: test-vnet-two-guest
+test-vnet-two-guest:
+	@$(MAKE) -C tools/agentctl
+	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os vnet-dual --assert-vnet-two-guest --timeout-secs $(QEMU_TEST_TIMEOUT)
+
 test-vnet-control:
 	@$(MAKE) -C tools/agentctl
-	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --assert-emulated-net --assert-vnet-control --timeout-secs $(QEMU_TEST_TIMEOUT)
+	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-vnet-control --timeout-secs $(QEMU_TEST_TIMEOUT)
 
 test-vnet-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -Iplatform/include -I. -idirafter kernel/agentos-root-task/include \
-		tests/platform/test_vnet.c platform/net-virt/vnet.c \
+		tests/platform/test_vnet.c platform/net-virt/vnet.c platform/net-virt/vnet_router.c \
 		platform/net-virt/net_virt_pump.c -o $(BUILD_TMP_DIR)/test_vnet
 	$(BUILD_TMP_DIR)/test_vnet
 
@@ -1427,7 +1438,8 @@ help:
 	@echo "  make run-tests        Run the seL4-target TAP test image in QEMU"
 	@echo "  make test-host        Host-only suite (alias of test-integration; NOT OS proof)"
 	@echo "  make test-vnet-host   IPv4 VNET routing/domain queue tests (host only)"
-	@echo "  make test-vnet-control  VNET CRUD via real seL4 IPC and guest carrier IRQs"
+	@echo "  make test-vnet-control  Durable VNET CRUD via real CC/seL4 IPC"
+	@echo "  make test-vnet-two-guest  Guest routing, isolation, carrier and reboot replay"
 	@echo "  make test-guest-net   Guest packet proof: emulated virtio-net (buildroot)"
 	@echo "  make test-guest-blk   Guest I/O proof: emulated virtio-blk (buildroot)"
 	@echo "  make test-guest-console Guest I/O proof: emulated virtio-console (Ubuntu)"

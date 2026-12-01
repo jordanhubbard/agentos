@@ -1,167 +1,428 @@
-/* Structured VNET control commands, included after the CC wire transport. */
-#include <arpa/inet.h>
-#include <contracts/vnet_control.h>
-static int vnet_usage(void)
-{
-    fprintf(stderr,
-        "vnet list | get KEY | create REV NAME | update REV KEY NAME | delete REV KEY\n"
-        "vnet nic list | get NIC | attach REV NIC VNET IP GATEWAY MAC ROUTER_MAC UP START\n"
-        "vnet nic detach|up|down REV NIC | start REV NIC 0|1\n"
-        "vnet route list [VNET] | get KEY | create REV VNET PREFIX/LENGTH NIC\n"
-        "vnet route update REV KEY VNET PREFIX/LENGTH NIC | delete REV KEY\n");
-    return 2;
+/* Durable host controller. The target PD never owns a filesystem or disk. */
+#include "vnet_state.h"
+#include <sys/socket.h>
+#include <sys/stat.h>
+static int vnet_usage(void) {
+  fprintf(
+      stderr,
+      "vnet --state FILE [--offline] init|status|list|get ID|reconcile|watch\n"
+      "  apply GENERATION MANIFEST | put GENERATION TYPE ID FIELDS...\n"
+      "  create GENERATION TYPE FIELDS... | update GENERATION TYPE ID "
+      "FIELDS...\n"
+      "  delete GENERATION ID | rename GENERATION VRF NAME\n"
+      "  port up|down GENERATION ID | port start GENERATION ID 0|1\n");
+  return 2;
 }
-static uint32_t vnet_ip(const char *s)
-{
-    struct in_addr a;
-    if (inet_pton(AF_INET, s, &a) != 1) { fprintf(stderr, "invalid IPv4 address: %s\n", s); exit(2); }
-    return ntohl(a.s_addr);
+static uint64_t vnet_generation(const char *s) {
+  char *end;
+  errno = 0;
+  unsigned long long n = strtoull(s, &end, 10);
+  if (errno || !*s || *s == '-' || *end) {
+    fprintf(stderr, "invalid generation\n");
+    exit(2);
+  }
+  return (uint64_t)n;
 }
-static void vnet_mac(const char *s, uint8_t *p)
-{
-    if (strlen(s) != 17) { fprintf(stderr, "invalid MAC: %s\n", s); exit(2); }
-    for (unsigned i = 0; i < 6; i++) {
-        char part[3] = { s[i * 3], s[i * 3 + 1], 0 };
-        char *end;
-        unsigned long n = strtoul(part, &end, 16);
-        if (*end || end == part || (i < 5 && s[i * 3 + 2] != ':') || n > 255) {
-            fprintf(stderr, "invalid MAC: %s\n", s); exit(2);
-        }
-        p[i] = (uint8_t)n;
+static const char *vnet_kind(uint32_t k) {
+  static const char *names[] = {"invalid", "vrf",    "subnet",   "rif",
+                                "port",    "source", "neighbor", "route"};
+  return k <= VNET_ROUTE ? names[k] : names[0];
+}
+static void vnet_print_ip(uint32_t a) {
+  printf("\"%u.%u.%u.%u\"", a >> 24, (a >> 16) & 255, (a >> 8) & 255, a & 255);
+}
+static void vnet_print_object(const vnet_object_t *o) {
+  printf("{\"id\":%u,\"type\":\"%s\",\"parent\":%u", o->id, vnet_kind(o->kind),
+         o->parent);
+  if (o->kind == VNET_VRF)
+    printf(",\"name\":\"%.*s\"", (int)VNET_NAME_BYTES, (const char *)&o->a);
+  else if (o->kind == VNET_SUBNET || o->kind == VNET_SOURCE ||
+           o->kind == VNET_ROUTE) {
+    printf(",\"prefix\":");
+    vnet_print_ip(o->a);
+    printf(",\"length\":%u", o->b);
+    if (o->kind == VNET_ROUTE) {
+      printf(",\"interface\":%u,\"next_hop\":", o->c);
+      vnet_print_ip(o->d);
+      printf(",\"metric\":%u,\"route_type\":%u", o->e, o->f);
     }
+  } else if (o->kind == VNET_RIF || o->kind == VNET_PORT) {
+    uint8_t mac[6];
+    aos_vnet_mac(o, mac);
+    printf(",\"mac\":\"%02x:%02x:%02x:%02x:%02x:%02x\"", mac[0], mac[1], mac[2],
+           mac[3], mac[4], mac[5]);
+    if (o->kind == VNET_RIF) {
+      printf(",\"ip\":");
+      vnet_print_ip(o->a);
+      printf(",\"mtu\":%u", o->b);
+    } else
+      printf(",\"nic\":%u,\"up\":%s,\"start_connected\":%s,\"uplink\":%s,"
+             "\"connection_sequence\":%u",
+             o->a, o->b & 1 ? "true" : "false", o->b & 2 ? "true" : "false",
+             o->b & 4 ? "true" : "false", o->e);
+  } else if (o->kind == VNET_NEIGHBOR) {
+    printf(",\"ip\":");
+    vnet_print_ip(o->a);
+    printf(",\"port\":%u", o->b);
+  }
+  printf("}");
 }
-static void vnet_prefix(const char *s, vnet_control_req_t *q)
-{
-    char ip[16]; const char *slash = strchr(s, '/');
-    if (!slash || slash == s || slash - s >= (int)sizeof(ip)) { fprintf(stderr, "invalid CIDR: %s\n", s); exit(2); }
-    memcpy(ip, s, (size_t)(slash - s)); ip[slash - s] = 0;
-    q->arg0 = vnet_ip(ip); q->arg1 = parse_u32(slash + 1, "prefix length");
+static int vnet_rpc(uint32_t op, const uint32_t token[4],
+                    const vnet_object_t *o, vnet_control_reply_t *r) {
+  vnet_control_req_t q = {.version = VNET_CONTROL_VERSION, .operation = op};
+  for (uint32_t i = 0; i < 4; i++)
+    q.token[i] = token[i];
+  if (o)
+    q.object = *o;
+  cc_reply_wire_t wire;
+  if (!cc_call(MSG_CC_VNET_CONTROL, VNET_CONTROL_VERSION, sizeof(q), 0, &q,
+               sizeof(q), &wire) ||
+      wire.mr[0] != CC_OK || wire.mr[1] != sizeof(*r))
+    return -1;
+  memcpy(r, wire.shmem, sizeof(*r));
+  if (r->version != VNET_CONTROL_VERSION || memcmp(r->token, token, 16) ||
+      r->status) {
+    fprintf(stderr, "VNET op %u rejected, status=%u\n", op, r->status);
+    return -1;
+  }
+  return 0;
 }
-static void vnet_print_ip(uint32_t ip)
-{
-    printf("\"%u.%u.%u.%u\"", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
-}
-static void vnet_print_mac(const uint8_t *p)
-{
-    printf("\"%02x:%02x:%02x:%02x:%02x:%02x\"", p[0],p[1],p[2],p[3],p[4],p[5]);
-}
-static void vnet_print(const vnet_control_reply_t *r, unsigned kind)
-{
-    static const char *names[] = {"OK", "INVALID", "NOT_FOUND", "EXISTS", "BUSY",
-        "CONFLICT", "CAPACITY", "DENIED", "BAD_VERSION", "BAD_SIZE"};
-    const char *name = r->status < sizeof(names) / sizeof(names[0]) ? names[r->status] : "UNKNOWN";
-    printf("{\"status\":%u,\"status_name\":\"%s\",\"revision\":%u,\"key\":%u",
-           r->status, name, r->revision, r->key);
-    if (!r->status) {
-        if (kind == 0) printf(",\"name\":\"%.*s\",\"nics\":%u,\"routes\":%u", VNET_NAME_BYTES, r->data, r->arg0, r->arg1);
-        else if (kind == 1) {
-            printf(",\"vnet\":%u,\"ip\":", r->parent); vnet_print_ip(r->arg0);
-            printf(",\"gateway\":"); vnet_print_ip(r->arg1);
-            printf(",\"up\":%s,\"start_connected\":%s,\"managed\":%s,\"bound\":%s,\"mac\":",
-                r->arg2 & VNET_NIC_UP ? "true" : "false", r->arg2 & VNET_NIC_START_CONNECTED ? "true" : "false",
-                r->arg2 & VNET_NIC_MANAGED ? "true" : "false", r->arg2 & VNET_NIC_BOUND ? "true" : "false");
-            vnet_print_mac(r->data); printf(",\"router_mac\":"); vnet_print_mac(r->data + 6);
-        } else {
-            printf(",\"vnet\":%u,\"prefix\":", r->parent); vnet_print_ip(r->arg0);
-            printf(",\"length\":%u,\"nic\":%u", r->arg1, r->arg2);
-        }
+static int vnet_reconcile(vnet_desired_t *s, int apply, uint32_t *bound) {
+  uint32_t token[4];
+  vnet_control_reply_t r;
+  int rc = -1;
+  if (vnet_random(token))
+    return -1;
+  g_stream_fd = connect_cc();
+  if (g_stream_fd < 0)
+    return -1;
+  struct timeval timeout = {10, 0};
+  if (setsockopt(g_stream_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout,
+                 sizeof(timeout)) ||
+      setsockopt(g_stream_fd, SOL_SOCKET, SO_SNDTIMEO, &timeout,
+                 sizeof(timeout)))
+    goto done;
+  if (vnet_rpc(VNET_HELLO, token, 0, &r))
+    goto done;
+  vnet_object_t observed = r.object;
+  uint32_t guest_ports = 0;
+  for (uint32_t i = 0; i < s->config.count; i++)
+    if (s->config.objects[i].kind == VNET_PORT &&
+        s->config.objects[i].a < AOS_NET_GUEST_CLIENTS)
+      guest_ports |= 1u << s->config.objects[i].a;
+  if ((guest_ports & (observed.g >> 16)) != guest_ports) {
+    fprintf(stderr, "VNET durable guest policy requires VNET_MANAGED_BOOT=1\n");
+    goto done;
+  }
+  uint64_t gen = (uint64_t)observed.parent | ((uint64_t)observed.a << 32);
+  uint32_t owner[4] = {observed.c, observed.d, observed.e, observed.f};
+  if ((owner[0] | owner[1] | owner[2] | owner[3]) &&
+      memcmp(owner, s->owner, 16)) {
+    fprintf(stderr, "VNET belongs to another durable controller\n");
+    goto done;
+  }
+  int equal = observed.kind == s->config.count &&
+              observed.b == aos_vnet_hash(&s->config) && gen == s->generation &&
+              !memcmp(owner, s->owner, 16);
+  if (equal) {
+    for (uint32_t i = 0; i < s->config.count; i++) {
+      vnet_object_t get = {.id = i, .kind = observed.id};
+      if (vnet_rpc(VNET_GET, token, &get, &r) ||
+          memcmp(&r.object, &s->config.objects[i], sizeof(r.object))) {
+        equal = 0;
+        break;
+      }
     }
-    printf("}");
-}
-static int vnet_call(const vnet_control_req_t *q, vnet_control_reply_t *r)
-{
-    cc_reply_wire_t wire;
-    if (!cc_call(MSG_CC_VNET_CONTROL, VNET_CONTROL_VERSION, sizeof(*q), 0, q, sizeof(*q), &wire)) return -1;
-    if (wire.mr[0] != CC_OK || wire.mr[1] != sizeof(*r)) return -1;
-    memcpy(r, wire.shmem, sizeof(*r));
-    return r->version == VNET_CONTROL_VERSION ? 0 : -1;
-}
-static int cmd_vnet(int n, char **a)
-{
-    unsigned kind = 0;
-    if (n && (!strcmp(a[0], "nic") || !strcmp(a[0], "route"))) {
-        kind = !strcmp(a[0], "nic") ? 1 : 2; n--; a++;
+  }
+  if (!equal) {
+    if (!apply) {
+      rc = 1;
+      goto done;
     }
-    if (!n) return vnet_usage();
-    const char *op = *a++; n--;
-    vnet_control_req_t q = { .version = VNET_CONTROL_VERSION };
-    int list = !strcmp(op, "list"), mutation = 1;
-    if (list) {
-        if (n > (kind == 2 ? 1 : 0)) return vnet_usage();
-        q.operation = kind == 0 ? VNET_LIST : kind == 1 ? VNET_NIC_LIST : VNET_ROUTE_LIST;
-        if (n) q.parent = parse_u32(a[0], "VNET key");
-        mutation = 0;
+    vnet_object_t begin = {.id = observed.id,
+                           .kind = s->config.count,
+                           .parent = (uint32_t)s->generation,
+                           .a = (uint32_t)(s->generation >> 32),
+                           .b = aos_vnet_hash(&s->config),
+                           .c = s->owner[0],
+                           .d = s->owner[1],
+                           .e = s->owner[2],
+                           .f = s->owner[3]};
+    if (vnet_rpc(VNET_BEGIN, token, &begin, &r))
+      goto done;
+    for (uint32_t i = 0; i < s->config.count; i++)
+      if (vnet_rpc(VNET_PUT, token, &s->config.objects[i], &r))
+        goto done;
+    if (vnet_rpc(VNET_COMMIT, token, 0, &r))
+      goto done;
+    observed = r.object;
+    if (observed.kind != s->config.count ||
+        observed.b != aos_vnet_hash(&s->config) ||
+        ((uint64_t)observed.parent | ((uint64_t)observed.a << 32)) !=
+            s->generation)
+      goto done;
+    /* Verify realized records, not just a hash or an accepted RPC. */
+    for (uint32_t i = 0; i < s->config.count; i++) {
+      vnet_object_t get = {.id = i, .kind = observed.id};
+      if (vnet_rpc(VNET_GET, token, &get, &r) ||
+          memcmp(&r.object, &s->config.objects[i], sizeof(r.object)))
+        goto done;
+    }
+  }
+  s->observed_generation = s->generation;
+  s->observed_hash = aos_vnet_hash(&s->config);
+  *bound = observed.g & 0xffffu;
+  s->runtime_revision = observed.id;
+  rc = 0;
+done:
+  close(g_stream_fd);
+  g_stream_fd = -1;
+  return rc;
+}
+static void vnet_result(const vnet_desired_t *s, const char *phase,
+                        uint32_t bound, uint32_t selected, int objects) {
+  uint32_t required = 0;
+  for (uint32_t i = 0; i < s->config.count; i++)
+    if (s->config.objects[i].kind == VNET_PORT &&
+        (s->config.objects[i].b & VNET_PORT_UP))
+      required |= 1u << s->config.objects[i].a;
+  if (!strcmp(phase, "applied"))
+    phase = (bound & required) == required ? "ready" : "waiting_ports";
+  printf("{\"version\":2,\"generation\":%llu,\"observed_generation\":%llu,"
+         "\"hash\":%u,\"next_id\":%u,\"phase\":\"%s\",\"bound_mask\":%u,"
+         "\"required_mask\":%u,\"runtime_revision\":%u,\"objects\":[",
+         (unsigned long long)s->generation,
+         (unsigned long long)s->observed_generation, aos_vnet_hash(&s->config),
+         s->next_id, phase, bound, required, s->runtime_revision);
+  unsigned count = 0;
+  if (objects)
+    for (uint32_t i = 0; i < s->config.count; i++)
+      if (!selected || s->config.objects[i].id == selected) {
+        if (count++)
+          printf(",");
+        vnet_print_object(&s->config.objects[i]);
+      }
+  printf("]}\n");
+  fflush(stdout);
+}
+static int cmd_vnet(int n, char **a) {
+  const char *path = 0;
+  int offline = 0;
+  while (n && a[0][0] == '-') {
+    if (!strcmp(a[0], "--state") && n >= 2) {
+      path = a[1];
+      a += 2;
+      n -= 2;
+    } else if (!strcmp(a[0], "--offline")) {
+      offline = 1;
+      a++;
+      n--;
+    } else
+      return vnet_usage();
+  }
+  if (!path || !n)
+    return vnet_usage();
+  const char *op = *a++;
+  n--;
+  int watch = !strcmp(op, "watch");
+  if (watch && offline)
+    return vnet_usage();
+  for (;;) {
+    int lock = vnet_store_lock(path);
+    if (lock < 0) {
+      perror("VNET state lock");
+      return 1;
+    }
+    vnet_desired_t s;
+    uint32_t bound = 0, selected = 0;
+    int rc = 0, changed = 0, objects = 0;
+    const char *phase = "unobserved";
+    if (!strcmp(op, "init")) {
+      struct stat st;
+      if (n || !lstat(path, &st) || errno != ENOENT) {
+        fprintf(stderr, "VNET state already exists or invalid init\n");
+        close(lock);
+        return 1;
+      }
+      s = (vnet_desired_t){.generation = 1,
+                           .next_id = 1,
+                           .config = {.version = AOS_VNET_VERSION}};
+      if (vnet_random(s.owner) || vnet_store_save(path, &s)) {
+        perror("VNET initialize");
+        close(lock);
+        return 1;
+      }
+    } else if (vnet_store_load(path, &s)) {
+      perror("VNET state (refusing corrupt/unknown store)");
+      close(lock);
+      return 1;
+    }
+    if (!strcmp(op, "list")) {
+      if (n)
+        rc = 2;
+      objects = 1;
     } else if (!strcmp(op, "get")) {
-        if (n != 1) return vnet_usage();
-        q.operation = kind == 0 ? VNET_GET : kind == 1 ? VNET_NIC_GET : VNET_ROUTE_GET;
-        q.key = parse_u32(a[0], "key"); mutation = 0;
+      if (n != 1)
+        rc = 2;
+      else {
+        selected = parse_u32(a[0], "id");
+        objects = 1;
+        int found = 0;
+        for (uint32_t i = 0; i < s.config.count; i++)
+          if (s.config.objects[i].id == selected)
+            found = 1;
+        if (!found || !selected)
+          rc = 1;
+      }
+    } else if (!strcmp(op, "reconcile") || !strcmp(op, "status") || watch ||
+               !strcmp(op, "init")) {
+      if (n)
+        rc = 2;
     } else {
-        if (n < 1) return vnet_usage();
-        q.revision = parse_u32(*a++, "revision"); n--;
-        if (!q.revision) return vnet_usage();
-        if (kind == 0 && (!strcmp(op, "create") || !strcmp(op, "update"))) {
-            int update = !strcmp(op, "update");
-            if (n != (update ? 2 : 1)) return vnet_usage();
-            q.operation = update ? VNET_UPDATE : VNET_CREATE;
-            if (update) { q.key = parse_u32(*a++, "key"); n--; }
-            if (strlen(*a) >= VNET_NAME_BYTES) return vnet_usage();
-            memcpy(q.data, *a, strlen(*a));
-        } else if (!strcmp(op, "delete") && kind != 1) {
-            if (n != 1) return vnet_usage();
-            q.operation = kind == 0 ? VNET_DELETE : VNET_ROUTE_DELETE;
-            q.key = parse_u32(*a, "key");
-        } else if (kind == 1 && !strcmp(op, "attach")) {
-            if (n != 8) return vnet_usage();
-            q.operation = VNET_NIC_ATTACH; q.key = parse_u32(a[0], "NIC"); q.parent = parse_u32(a[1], "VNET");
-            q.arg0 = vnet_ip(a[2]); q.arg1 = vnet_ip(a[3]);
-            vnet_mac(a[4], q.data); vnet_mac(a[5], q.data + 6);
-            uint32_t up = parse_u32(a[6], "up"), start = parse_u32(a[7], "start");
-            if (up > 1 || start > 1) return vnet_usage();
-            q.arg2 = up | start * VNET_NIC_START_CONNECTED;
-        } else if (kind == 1 && (!strcmp(op, "detach") || !strcmp(op, "up") || !strcmp(op, "down") || !strcmp(op, "start"))) {
-            int start = !strcmp(op, "start");
-            if (n != (start ? 2 : 1)) return vnet_usage();
-            q.operation = start ? VNET_NIC_SET_START : !strcmp(op, "detach") ? VNET_NIC_DETACH :
-                !strcmp(op, "up") ? VNET_NIC_SET_UP : VNET_NIC_SET_DOWN;
-            q.key = parse_u32(a[0], "NIC");
-            if (start) q.arg0 = parse_u32(a[1], "start");
-        } else if (kind == 2 && (!strcmp(op, "create") || !strcmp(op, "update"))) {
-            int update = !strcmp(op, "update");
-            if (n != (update ? 4 : 3)) return vnet_usage();
-            q.operation = update ? VNET_ROUTE_UPDATE : VNET_ROUTE_CREATE;
-            if (update) q.key = parse_u32(*a++, "route key");
-            q.parent = parse_u32(a[0], "VNET"); vnet_prefix(a[1], &q); q.arg2 = parse_u32(a[2], "NIC");
-        } else return vnet_usage();
+      const char *verb = op;
+      if (!strcmp(op, "port")) {
+        if (!n) {
+          close(lock);
+          return vnet_usage();
+        }
+        verb = *a++;
+        n--;
+      }
+      if (n < 1 || vnet_generation(a[0]) != s.generation) {
+        fprintf(stderr, "VNET desired generation conflict\n");
+        close(lock);
+        return 1;
+      }
+      a++;
+      n--;
+      aos_vnet_config_t next = s.config;
+      int valid = 0;
+      if (!strcmp(verb, "apply") && n == 1)
+        valid = !vnet_manifest(a[0], &next);
+      else if (!strcmp(verb, "put") || !strcmp(verb, "update") ||
+               !strcmp(verb, "create")) {
+        vnet_object_t record;
+        char *words[12];
+        unsigned count = (unsigned)n;
+        char id[16];
+        if (!strcmp(verb, "create")) {
+          if (n < 2 || n > 10)
+            rc = 2;
+          else {
+            snprintf(id, sizeof(id), "%u", s.next_id);
+            words[0] = a[0];
+            words[1] = id;
+            for (int i = 1; i < n; i++)
+              words[i + 1] = a[i];
+            count++;
+          }
+        } else {
+          if (n < 3 || n > 11)
+            rc = 2;
+          else
+            for (int i = 0; i < n; i++)
+              words[i] = a[i];
+        }
+        if (!rc && !vnet_record(count, words, &record)) {
+          uint32_t i = 0;
+          while (i < next.count && next.objects[i].id != record.id)
+            i++;
+          if (!strcmp(verb, "update") && i == next.count)
+            rc = 1;
+          else if (i == next.count && next.count == VNET_MAX_OBJECTS)
+            rc = 1;
+          else {
+            if (i == next.count)
+              next.count++;
+            next.objects[i] = record;
+            for (uint32_t j = i;
+                 j > 0 && next.objects[j].id < next.objects[j - 1].id; j--) {
+              vnet_object_t t = next.objects[j];
+              next.objects[j] = next.objects[j - 1];
+              next.objects[j - 1] = t;
+            }
+            selected = record.id;
+            valid = 1;
+          }
+        }
+      } else if ((!strcmp(verb, "delete") && n == 1) ||
+                 (!strcmp(verb, "rename") && n == 2) ||
+                 ((!strcmp(verb, "up") || !strcmp(verb, "down")) && n == 1) ||
+                 (!strcmp(verb, "start") && n == 2)) {
+        uint32_t id = parse_u32(a[0], "id"), i = 0;
+        while (i < next.count && next.objects[i].id != id)
+          i++;
+        if (i < next.count) {
+          vnet_object_t *o = &next.objects[i];
+          if (!strcmp(verb, "delete")) {
+            for (uint32_t j = i + 1; j < next.count; j++)
+              next.objects[j - 1] = next.objects[j];
+            next.count--;
+            valid = 1;
+          } else if (!strcmp(verb, "rename") && o->kind == VNET_VRF &&
+                     strlen(a[1]) < VNET_NAME_BYTES) {
+            memset(&o->a, 0, VNET_NAME_BYTES);
+            memcpy(&o->a, a[1], strlen(a[1]));
+            valid = 1;
+          } else if (o->kind == VNET_PORT) {
+            if (!strcmp(verb, "up")) {
+              o->b |= VNET_PORT_UP;
+              valid = o->e != UINT32_MAX;
+              if (valid)
+                o->e++;
+            } else if (!strcmp(verb, "down")) {
+              o->b &= ~VNET_PORT_UP;
+              valid = o->e != UINT32_MAX;
+              if (valid)
+                o->e++;
+            } else if (!strcmp(verb, "start")) {
+              uint32_t start = parse_u32(a[1], "start");
+              if (start <= 1) {
+                o->b =
+                    (o->b & ~VNET_PORT_START) | (start ? VNET_PORT_START : 0);
+                valid = 1;
+              }
+            }
+          }
+        }
+      }
+      if (!valid || vnet_store_import(&s, &next)) {
+        fprintf(stderr, "VNET edit rejected (invalid graph, dependency, stale "
+                        "ID or capacity)\n");
+        close(lock);
+        return rc ? rc : 1;
+      }
+      if (vnet_store_save(path, &s)) {
+        perror("VNET durable write");
+        close(lock);
+        return 1;
+      }
+      changed = 1;
+      objects = 1;
     }
-    vnet_control_reply_t r, items[32]; unsigned count = 0;
-    if (list && kind == 2 && q.parent) {
-        vnet_control_req_t parent = { .version = VNET_CONTROL_VERSION,
-            .operation = VNET_GET, .key = q.parent };
-        if (vnet_call(&parent, &r)) return 1;
-        if (r.status) { vnet_print(&r, 0); printf("%c", 10); return 1; }
-        q.revision = r.revision;
+    if (rc) {
+      close(lock);
+      return rc;
     }
-    for (;;) {
-        if (vnet_call(&q, &r)) { fprintf(stderr, "agentctl: VNET relay failed\n"); return 1; }
-        if (!list || r.status) break;
-        if (!q.revision) q.revision = r.revision;
-        items[count++] = r;
-        uint32_t next = (uint32_t)r.data[28] | (uint32_t)r.data[29] << 8 |
-                        (uint32_t)r.data[30] << 16 | (uint32_t)r.data[31] << 24;
-        if (next == VNET_CURSOR_END) { r.status = VNET_NOT_FOUND; break; }
-        if (next <= q.key || count == 32) { fprintf(stderr, "invalid VNET cursor\n"); return 1; }
-        q.key = next;
+    if (!offline && (changed || !strcmp(op, "reconcile") ||
+                     !strcmp(op, "status") || watch)) {
+      rc = vnet_reconcile(&s, changed || !strcmp(op, "reconcile") || watch,
+                          &bound);
+      if (!rc) {
+        phase = "applied";
+        if (vnet_store_save(path, &s)) {
+          perror("VNET observation write");
+          rc = 1;
+          phase = "pending";
+        }
+      } else
+        phase = rc == 1 ? "drift" : "pending";
     }
-    if (list && r.status == VNET_NOT_FOUND) {
-        printf("{\"revision\":%u,\"items\":[", r.revision);
-        for (unsigned i = 0; i < count; i++) { if (i) printf(","); vnet_print(&items[i], kind); }
-        printf("]}\n"); return 0;
-    }
-    if (!r.status && mutation && q.operation != VNET_DELETE && q.operation != VNET_ROUTE_DELETE) {
-        /* Return complete object state at exactly the mutation's revision. */
-        q.key = r.key; q.revision = r.revision;
-        q.operation = kind == 0 ? VNET_GET : kind == 1 ? VNET_NIC_GET : VNET_ROUTE_GET;
-        if (vnet_call(&q, &r)) return 1;
-    }
-    vnet_print(&r, kind); printf("\n"); return r.status ? 1 : 0;
+    vnet_result(&s, phase, bound, selected, objects);
+    close(lock);
+    if (!watch)
+      return rc ? 1 : 0;
+    struct timespec pause = {1, 0};
+    nanosleep(&pause, 0);
+  }
 }

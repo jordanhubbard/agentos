@@ -1,41 +1,67 @@
-//! Real seL4 management-path assertions through the privileged CC transport.
+//! End-to-end VNET tests through the shipped durable C controller and seL4.
 use super::*;
-struct Client {
-    cc: CcClient,
-    revision: u32,
+static TRANSCRIPT: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
+struct Controller {
+    root: PathBuf,
+    socket: PathBuf,
+    state: PathBuf,
 }
-impl Client {
-    fn call(
-        &mut self,
-        op: u32,
-        key: u32,
-        parent: u32,
-        args: [u32; 3],
-        data: &[u8],
-        status: u32,
-    ) -> anyhow::Result<Vec<u8>> {
-        let mut request = [0u8; 64];
-        for (i, value) in [1, op, self.revision, key, parent, args[0], args[1], args[2]]
-            .into_iter()
-            .enumerate()
-        {
-            wr32(&mut request, i * 4, value);
+impl Controller {
+    fn call(&self, args: &[&str], success: bool) -> anyhow::Result<serde_json::Value> {
+        let cli = self.root.join("tools/agentctl/agentctl");
+        let mut child = std::process::Command::new(cli)
+            .arg("--socket")
+            .arg(&self.socket)
+            .arg("vnet")
+            .arg("--state")
+            .arg(&self.state)
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while child.try_wait()?.is_none() {
+            if Instant::now() > deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                anyhow::bail!("durable VNET controller timed out: {args:?}");
+            }
+            std::thread::sleep(Duration::from_millis(50));
         }
-        request[32..32 + data.len()].copy_from_slice(data);
-        let wire = self.cc.call(0x261d, 1, 64, 0, &request)?;
+        let output = child.wait_with_output()?;
         anyhow::ensure!(
-            wire.mr[0] == 0 && wire.mr[1] == 64,
-            "VNET relay failed: {:?}",
-            wire.mr
+            output.status.success() == success,
+            "agentctl {args:?}: {}\n{}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
         );
-        let reply = wire.shmem[..64].to_vec();
-        anyhow::ensure!(
-            rd32(&reply, 0) == status && rd32(&reply, 4) == 1,
-            "VNET op={op} key={key}: got status {}, expected {status}",
-            rd32(&reply, 0)
-        );
-        self.revision = rd32(&reply, 8);
-        Ok(reply)
+        if output.stdout.is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        Ok(serde_json::from_slice(&output.stdout)?)
+    }
+    fn generation(&self) -> anyhow::Result<String> {
+        Ok(self.call(&["--offline", "status"], true)?["generation"].to_string())
+    }
+    fn apply(&self, path: &Path) -> anyhow::Result<serde_json::Value> {
+        self.call(
+            &["apply", &self.generation()?, path.to_str().unwrap()],
+            true,
+        )
+    }
+    fn watch(&self, log: &Path) -> anyhow::Result<ChildGuard> {
+        Ok(ChildGuard::new(
+            std::process::Command::new(self.root.join("tools/agentctl/agentctl"))
+                .arg("--socket")
+                .arg(&self.socket)
+                .arg("vnet")
+                .arg("--state")
+                .arg(&self.state)
+                .arg("watch")
+                .stdout(std::fs::File::create(log)?)
+                .stderr(Stdio::null())
+                .spawn()?,
+        ))
     }
 }
 pub(super) fn verify(
@@ -44,31 +70,27 @@ pub(super) fn verify(
     qemu: &mut Child,
     guest: bool,
 ) -> anyhow::Result<()> {
-    let mut c = Client {
-        cc: CcClient::connect(socket)?,
-        revision: 0,
+    let root = repo_root()?;
+    let dir = tempfile::Builder::new()
+        .prefix("vnet-control-")
+        .tempdir_in(root.join("build"))?
+        .keep();
+    let c = Controller {
+        root: root.clone(),
+        socket: socket.into(),
+        state: dir.join("desired.state"),
     };
-    c.call(3, 0, 0, [0; 3], &[], 2)?; // Default boot policy has no domains.
-    let created = c.call(1, 0, 0, [0; 3], b"control-test", 0)?;
-    let domain = rd32(&created, 12);
-    anyhow::ensure!(domain != 0, "zero VNET identity");
-    c.call(1, 0, 0, [0; 3], b"control-test", 3)?;
-    c.call(4, domain, 0, [0; 3], b"renamed", 0)?;
-    let got = c.call(2, domain, 0, [0; 3], &[], 0)?;
-    anyhow::ensure!(&got[32..40] == b"renamed\0", "VNET name update missing");
-    let revision = c.revision;
-    c.revision -= 1;
-    c.call(5, domain, 0, [0; 3], &[], 5)?;
-    anyhow::ensure!(c.revision == revision, "stale edit changed revision");
-    let mac = [2, 0, 0, 0, 0, 1, 2, 0, 0, 255, 0, 1];
-    c.call(6, 0, domain, [0x0a140002, 0x0a140001, 3], &mac, 0)?;
-    c.call(6, 0, domain, [0x0a140002, 0x0a140001, 3], &mac, 4)?;
-    let route = c.call(13, 0, domain, [0x0a140002, 32, 0], &[], 0)?;
-    let route_key = rd32(&route, 12);
-    c.call(13, 0, domain, [0x0a140002, 32, 0], &[], 3)?;
-    c.call(5, domain, 0, [0; 3], &[], 4)?;
-    c.call(7, 0, 0, [0; 3], &[], 4)?;
-    c.call(12, 0, 0, [0; 3], &[], 0)?;
+    c.call(&["--offline", "init"], true)?;
+    let applied = c.apply(&root.join("configs/vnet/routed-pair.vnet"))?;
+    anyhow::ensure!(
+        applied["observed_generation"] == applied["generation"],
+        "desired state not realized"
+    );
+    let generation = c.generation()?;
+    c.call(&["rename", &generation, "1", "renamed"], true)?;
+    c.call(&["rename", &generation, "1", "stale"], false)?;
+    c.call(&["delete", &c.generation()?, "3"], false)?; // RIF still has dependent ports.
+    c.call(&["port", "down", &c.generation()?, "4"], true)?;
     if guest {
         wait_for_all_markers(
             log,
@@ -77,12 +99,7 @@ pub(super) fn verify(
             qemu,
         )?;
     }
-    let down = c.call(8, 0, 0, [0; 3], &[], 0)?;
-    anyhow::ensure!(
-        rd32(&down, 16) == domain && rd32(&down, 28) & 1 == 0,
-        "NIC down lost membership"
-    );
-    c.call(11, 0, 0, [0; 3], &[], 0)?;
+    c.call(&["port", "up", &c.generation()?, "4"], true)?;
     if guest {
         wait_for_all_markers(
             log,
@@ -91,153 +108,373 @@ pub(super) fn verify(
             qemu,
         )?;
     }
-    c.call(10, 0, 0, [0; 3], &[], 0)?;
-    let up = c.call(8, 0, 0, [0; 3], &[], 0)?;
+    let first = c.call(&["status"], true)?;
+    let again = c.call(&["reconcile"], true)?;
     anyhow::ensure!(
-        rd32(&up, 28) & 3 == 1,
-        "start policy changed current connection state"
+        first["runtime_revision"] == again["runtime_revision"],
+        "reconciliation was not idempotent"
     );
-    c.call(16, route_key, domain, [0x0a280000, 24, 0], &[], 0)?;
-    let table = c.call(15, 0, domain, [0; 3], &[], 0)?;
-    anyhow::ensure!(
-        rd32(&table, 12) == route_key && rd32(&table, 20) == 0x0a280000,
-        "route update/list mismatch"
-    );
-    c.call(17, route_key, 0, [0; 3], &[], 0)?;
-    c.call(14, route_key, 0, [0; 3], &[], 2)?;
-    c.call(7, 0, 0, [0; 3], &[], 0)?;
-    let detached = c.call(8, 0, 0, [0; 3], &[], 0)?;
-    anyhow::ensure!(
-        rd32(&detached, 16) == 0 && rd32(&detached, 28) & 7 == 4,
-        "detached NIC escaped management"
-    );
-    c.call(5, domain, 0, [0; 3], &[], 0)?;
-    c.call(2, domain, 0, [0; 3], &[], 2)?;
-    let next = c.call(1, 0, 0, [0; 3], b"new-identity", 0)?;
-    let next_key = rd32(&next, 12);
-    anyhow::ensure!(next_key != domain, "VNET identity was reused");
-    c.call(4, domain, 0, [0; 3], b"stale", 2)?;
-    c.call(5, next_key, 0, [0; 3], &[], 0)?;
-    let cli_revision = c.revision;
-    drop(c); // The CC virtconsole transport accepts one connected frontend.
-             // Exercise the shipped consumer against the same real service.
-    let cli = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/agentctl/agentctl");
-    let invoke = |args: &[&str]| -> anyhow::Result<serde_json::Value> {
-        let mut child = std::process::Command::new(&cli)
-            .arg("--socket")
-            .arg(socket)
-            .arg("vnet")
-            .args(args)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        let limit = Instant::now() + Duration::from_secs(20);
-        while child.try_wait()?.is_none() {
-            if Instant::now() >= limit {
-                let _ = child.kill();
-                let _ = child.wait();
-                anyhow::bail!("agentctl timed out");
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let output = child.wait_with_output()?;
-        anyhow::ensure!(
-            output.status.success(),
-            "agentctl failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        Ok(serde_json::from_slice(&output.stdout)?)
-    };
-    let created = invoke(&["create", &cli_revision.to_string(), "cli-check"])?;
-    let cli_key = created["key"]
-        .as_u64()
-        .context("CLI omitted key")?
-        .to_string();
-    let listed = invoke(&["list"])?;
-    anyhow::ensure!(
-        listed["items"]
-            .as_array()
-            .is_some_and(|items| items.iter().any(|item| item["name"] == "cli-check")),
-        "CLI list omitted created object"
-    );
-    let updated = invoke(&[
-        "update",
-        &created["revision"].to_string(),
-        &cli_key,
-        "cli-renamed",
-    ])?;
-    anyhow::ensure!(updated["name"] == "cli-renamed", "CLI update not reflected");
-    let mut state = invoke(&[
-        "nic",
-        "attach",
-        &updated["revision"].to_string(),
-        "1",
-        &cli_key,
-        "10.30.0.2",
-        "10.30.0.1",
-        "02:00:00:00:00:02",
-        "02:00:00:ff:00:02",
-        "1",
-        "1",
-    ])?;
-    state = invoke(&[
-        "route",
-        "create",
-        &state["revision"].to_string(),
-        &cli_key,
-        "10.30.0.0/24",
-        "1",
-    ])?;
-    let cli_route = state["key"]
-        .as_u64()
-        .context("CLI omitted route key")?
-        .to_string();
-    let routes = invoke(&["route", "list", &cli_key])?;
-    anyhow::ensure!(
-        routes["items"]
-            .as_array()
-            .is_some_and(|items| items.iter().any(|item| item["prefix"] == "10.30.0.0")),
-        "CLI route list omitted route"
-    );
-    state = invoke(&[
-        "route",
-        "update",
-        &state["revision"].to_string(),
-        &cli_route,
-        &cli_key,
-        "10.40.0.0/24",
-        "1",
-    ])?;
-    anyhow::ensure!(state["prefix"] == "10.40.0.0", "CLI route update failed");
-    state = invoke(&["nic", "down", &state["revision"].to_string(), "1"])?;
-    anyhow::ensure!(
-        state["up"] == false
-            && state["vnet"]
-                .as_u64()
-                .is_some_and(|key| key.to_string() == cli_key),
-        "CLI NIC down lost membership"
-    );
-    state = invoke(&["nic", "up", &state["revision"].to_string(), "1"])?;
-    anyhow::ensure!(state["up"] == true, "CLI NIC up failed");
-    state = invoke(&["nic", "start", &state["revision"].to_string(), "1", "0"])?;
-    anyhow::ensure!(
-        state["up"] == true && state["start_connected"] == false,
-        "CLI start policy changed current state"
-    );
-    state = invoke(&[
-        "route",
-        "delete",
-        &state["revision"].to_string(),
-        &cli_route,
-    ])?;
-    state = invoke(&["nic", "detach", &state["revision"].to_string(), "1"])?;
-    anyhow::ensure!(
-        state["vnet"] == 0 && state["managed"] == true && state["up"] == false,
-        "CLI detached NIC escaped management"
-    );
-    invoke(&["delete", &state["revision"].to_string(), &cli_key])?;
-    println!(
-        "PASS: VNET seL4 control CRUD, revisions, NIC states, dependencies and stale identities"
-    );
+    println!("PASS: VNET v2 durable CRUD, graph dependencies and revisions");
     Ok(())
+}
+fn graph(isolated: bool) -> String {
+    let (vrf, prefix, router, guest, extra) = if isolated {
+        (14, "10.20.0.0/24", "10.20.0.1", "10.20.0.2", "10.20.0.3")
+    } else {
+        (1, "10.30.0.0/24", "10.30.0.1", "10.30.0.2", "10.30.0.3")
+    };
+    let route = if isolated {
+        "route 13 1 192.168.50.0/24 0 0.0.0.0 10 blackhole".to_string()
+    } else {
+        format!("route 13 1 192.168.50.0/24 8 {guest} 10 forward")
+    };
+    format!("vrf 1 pair\nsubnet 2 1 10.20.0.0/24\nrif 3 2 10.20.0.1 1500 02:00:00:ff:00:01\nport 4 3 0 02:00:00:00:00:01 1 1\nsource 5 4 10.20.0.2/32\nneighbor 6 3 10.20.0.2 4\nsubnet 7 {vrf} {prefix}\nrif 8 7 {router} 1500 02:00:00:ff:00:02\nport 9 8 1 02:00:00:00:00:02 1 1\nsource 10 9 {guest}/32\nsource 12 9 192.168.50.0/24\n{route}\nvrf 14 separate\nsource 15 9 {extra}/32\nneighbor 16 8 {extra} 9\n")
+}
+fn command(
+    cc: &mut CcClient,
+    socket: &Path,
+    handle: u32,
+    profile: &HostProfilePlan,
+    text: &str,
+    label: &str,
+    qemu: &mut Child,
+) -> anyhow::Result<()> {
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let label = format!(
+        "{label}_{}",
+        SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    let marker = format!("VNET_{label}_OK");
+    // Split marker construction prevents echoed command text satisfying proof.
+    let cmd = format!("{text} && printf 'VNET_%s_OK\\n' '{label}'");
+    let output = run_guest_console_command_capture(
+        socket,
+        cc,
+        handle,
+        &profile.id,
+        Some(profile),
+        &cmd,
+        &marker,
+        Duration::from_secs(60),
+        qemu,
+    )?;
+    if let Some(file) = TRANSCRIPT.lock().unwrap().as_mut() {
+        use std::io::Write;
+        writeln!(file, "guest={handle} command={cmd}\n{output}")?;
+        file.flush()?;
+    }
+    println!("[xtask:test] {marker}");
+    Ok(())
+}
+fn configure(
+    cc: &mut CcClient,
+    socket: &Path,
+    handles: &[u32; 2],
+    scenario: &HostScenarioPlan,
+    qemu: &mut Child,
+) -> anyhow::Result<()> {
+    for (i, handle) in handles.iter().enumerate() {
+        let (addr, gw) = if i == 0 {
+            ("10.20.0.2", "10.20.0.1")
+        } else {
+            ("10.30.0.2", "10.30.0.1")
+        };
+        let cmd=format!("mkdir -p /proc /sys /tmp; mount -t proc proc /proc 2>/dev/null; mount -t sysfs sys /sys 2>/dev/null; ip link set lo up; ip addr flush dev eth0; ip addr add {addr}/24 dev eth0; ip link set eth0 up; ip route replace default via {gw}; echo 64 >/proc/sys/net/ipv4/ip_default_ttl; command -v ip && command -v ping && test -r /sys/class/net/eth0/carrier");
+        command(
+            cc,
+            socket,
+            *handle,
+            &scenario.guests[i].profile,
+            &cmd,
+            &format!("SETUP_{i}"),
+            qemu,
+        )?;
+    }
+    command(cc,socket,handles[1],&scenario.guests[1].profile,"ip addr del 192.168.50.9/32 dev lo 2>/dev/null; ip addr del 192.168.51.9/32 dev lo 2>/dev/null; ip addr del 10.30.0.3/32 dev lo 2>/dev/null; ip addr del 10.20.0.3/32 dev lo 2>/dev/null; ip addr add 192.168.50.9/32 dev lo; ip addr add 192.168.51.9/32 dev lo; ip addr add 10.30.0.3/32 dev lo","ALIASES",qemu)
+}
+fn boot(
+    socket: &Path,
+    scenario: &HostScenarioPlan,
+    timeout: Duration,
+    qemu: &mut Child,
+) -> anyhow::Result<[u32; 2]> {
+    let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+    let mut handles = [0; 2];
+    for (i, guest) in scenario.guests.iter().enumerate() {
+        handles[i] = create_guest_via_cc_wait(
+            &mut cc,
+            guest.profile.control_type as u8,
+            guest.ram_mb,
+            &guest.profile.id,
+            timeout,
+            qemu,
+        )?;
+        wait_for_guest_console_login_on_cc(
+            socket,
+            &mut cc,
+            handles[i],
+            &guest.profile.id,
+            Some(&guest.profile),
+            timeout,
+            qemu,
+        )?;
+    }
+    anyhow::ensure!(handles[0] != handles[1], "guest handles alias");
+    configure(&mut cc, socket, &handles, scenario, qemu)?;
+    Ok(handles)
+}
+fn traffic(
+    socket: &Path,
+    handles: &[u32; 2],
+    scenario: &HostScenarioPlan,
+    label: &str,
+    qemu: &mut Child,
+) -> anyhow::Result<()> {
+    let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+    command(&mut cc,socket,handles[0],&scenario.guests[0].profile,"ping -c 2 -W 3 10.30.0.2 >/tmp/vnet-ping && cat /tmp/vnet-ping && grep -q 'ttl=63' /tmp/vnet-ping",&format!("{label}_A_TO_B_TTL"),qemu)?;
+    command(
+        &mut cc,
+        socket,
+        handles[1],
+        &scenario.guests[1].profile,
+        "ping -c 2 -W 3 10.20.0.2 >/tmp/vnet-ping && grep -q 'ttl=63' /tmp/vnet-ping",
+        &format!("{label}_B_TO_A"),
+        qemu,
+    )?;
+    command(
+        &mut cc,
+        socket,
+        handles[0],
+        &scenario.guests[0].profile,
+        "ping -c 2 -W 3 192.168.50.9 >/tmp/vnet-ping && grep -q 'ttl=63' /tmp/vnet-ping",
+        &format!("{label}_NEXT_HOP"),
+        qemu,
+    )?;
+    command(&mut cc,socket,handles[1],&scenario.guests[1].profile,"ping -I 192.168.50.9 -c 2 -W 3 10.20.0.2 >/tmp/vnet-ping && grep -q 'ttl=63' /tmp/vnet-ping",&format!("{label}_DOWNSTREAM_SOURCE"),qemu)?;
+    command(
+        &mut cc,
+        socket,
+        handles[1],
+        &scenario.guests[1].profile,
+        "if ping -I 192.168.51.9 -c 1 -W 2 10.20.0.2; then false; else true; fi",
+        &format!("{label}_SPOOF_DENIED"),
+        qemu,
+    )?;
+    Ok(())
+}
+pub(super) fn two_guests(
+    root: &Path,
+    socket: &Path,
+    log: &Path,
+    scenario: &HostScenarioPlan,
+    timeout: Duration,
+    qemu: &mut Child,
+) -> anyhow::Result<String> {
+    let source = agentos_revision(root)?;
+    let source_clean = agentos_worktree_clean(root)?;
+    let image_hash = sha256_file(&root.join("build/qemu_virt_aarch64/agentos.img"))?;
+    let dir = tempfile::Builder::new()
+        .prefix("vnet-two-guest-")
+        .tempdir_in(root.join("build"))?
+        .keep();
+    *TRANSCRIPT.lock().unwrap() = Some(std::fs::File::create(dir.join("guest-console.log"))?);
+    let c = Controller {
+        root: root.into(),
+        socket: socket.into(),
+        state: dir.join("desired.state"),
+    };
+    let routed = dir.join("routed.vnet");
+    let isolated = dir.join("isolated.vnet");
+    std::fs::write(&routed, graph(false))?;
+    std::fs::write(&isolated, graph(true))?;
+    c.call(&["--offline", "init"], true)?;
+    c.call(
+        &[
+            "--offline",
+            "apply",
+            &c.generation()?,
+            routed.to_str().unwrap(),
+        ],
+        true,
+    )?;
+    let handles = boot(socket, scenario, timeout, qemu)?;
+    {
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        command(&mut cc,socket,handles[0],&scenario.guests[0].profile,"test \"$(cat /sys/class/net/eth0/carrier)\" = 0 && if ping -c 1 -W 2 10.20.0.1; then false; else true; fi","BOOT_QUARANTINE",qemu)?;
+    }
+    c.call(&["reconcile"], true)?;
+    traffic(socket, &handles, scenario, "FIRST", qemu)?;
+    // Verify the actual guest kernel's view of carrier, not only a VMM IRQ.
+    c.call(&["port", "down", &c.generation()?, "4"], true)?;
+    {
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        command(&mut cc,socket,handles[0],&scenario.guests[0].profile,"for i in 1 2 3 4 5; do test \"$(cat /sys/class/net/eth0/carrier)\" = 0 && break; sleep 1; done; test \"$(cat /sys/class/net/eth0/carrier)\" = 0","GUEST_CARRIER_DOWN",qemu)?;
+    }
+    c.call(&["port", "up", &c.generation()?, "4"], true)?;
+    {
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        command(&mut cc,socket,handles[0],&scenario.guests[0].profile,"for i in 1 2 3 4 5; do test \"$(cat /sys/class/net/eth0/carrier)\" = 1 && break; sleep 1; done; test \"$(cat /sys/class/net/eth0/carrier)\" = 1","GUEST_CARRIER_UP",qemu)?;
+    }
+    c.apply(&isolated)?;
+    {
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        command(&mut cc,socket,handles[1],&scenario.guests[1].profile,"ip addr flush dev eth0; ip addr add 10.20.0.2/24 dev eth0; ip route replace default via 10.20.0.1; ip addr add 10.20.0.3/32 dev lo; ping -c 1 -W 2 10.20.0.3","OVERLAP_PEER_ALIVE",qemu)?;
+        command(
+            &mut cc,
+            socket,
+            handles[0],
+            &scenario.guests[0].profile,
+            "ping -c 1 -W 2 10.20.0.1 && if ping -c 1 -W 2 10.20.0.3; then false; else true; fi",
+            "OVERLAP_ISOLATED",
+            qemu,
+        )?;
+    }
+    c.apply(&routed)?;
+    {
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        configure(&mut cc, socket, &handles, scenario, qemu)?;
+    }
+    traffic(socket, &handles, scenario, "RESTORED", qemu)?;
+    // Restart the controller process, then leave it running over a full OS reboot.
+    let watch_log = dir.join("controller.log");
+    let mut watcher = c.watch(&watch_log)?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let text = std::fs::read_to_string(&watch_log).unwrap_or_default();
+        if text
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .any(|v| v["phase"] == "ready")
+        {
+            break;
+        }
+        anyhow::ensure!(
+            Instant::now() < deadline,
+            "controller did not converge before reboot"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let offset = std::fs::metadata(&watch_log)?.len() as usize;
+    qemu.kill()?;
+    qemu.wait()?;
+    let second_log = dir.join("second-boot.log");
+    *qemu = spawn_qemu_with_guest(
+        "qemu_virt_aarch64",
+        root,
+        &second_log,
+        socket,
+        None,
+        Some(scenario),
+        0,
+        true,
+        true,
+        false,
+        false,
+    )?;
+    wait_for_all_markers(&second_log, &["[cc_pd] VirtIO serial ready"], timeout, qemu)?;
+    let deadline = Instant::now() + Duration::from_secs(90);
+    loop {
+        ensure_qemu_running(qemu, "waiting for durable VNET reconciliation")?;
+        let text = std::fs::read_to_string(&watch_log).unwrap_or_default();
+        let tail = text.get(offset..).unwrap_or("");
+        if tail
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .any(|v| {
+                v["runtime_revision"] == 2
+                    && (v["phase"] == "ready" || v["phase"] == "waiting_ports")
+            })
+        {
+            break;
+        }
+        anyhow::ensure!(
+            Instant::now() < deadline,
+            "controller did not replay desired graph after OS restart; {tail}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    watcher.kill()?;
+    watcher.wait()?;
+    let status = c.call(&["status"], true)?;
+    anyhow::ensure!(
+        status["generation"] == status["observed_generation"],
+        "reboot lost durable generation"
+    );
+    let second_handles = boot(socket, scenario, timeout, qemu)?;
+    traffic(socket, &second_handles, scenario, "REBOOT", qemu)?;
+    // Detach the live NIC without deleting its RIF or next-hop route, then
+    // reattach using fresh durable identities; retired IDs are never reused.
+    let detached = dir.join("detached.vnet");
+    let reattached = dir.join("reattached.vnet");
+    let keep = graph(false)
+        .lines()
+        .filter(|l| {
+            ![
+                "port 9 ",
+                "source 10 ",
+                "source 12 ",
+                "source 15 ",
+                "neighbor 16 ",
+            ]
+            .iter()
+            .any(|prefix| l.starts_with(prefix))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&detached, &keep)?;
+    std::fs::write(&reattached, format!("{keep}\nport 17 8 1 02:00:00:00:00:02 1 1\nsource 18 17 10.30.0.2/32\nsource 19 17 192.168.50.0/24\nsource 20 17 10.30.0.3/32\nneighbor 21 8 10.30.0.3 17\n"))?;
+    c.apply(&detached)?;
+    {
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        command(&mut cc,socket,second_handles[1],&scenario.guests[1].profile,"for i in 1 2 3 4 5; do test \"$(cat /sys/class/net/eth0/carrier)\" = 0 && break; sleep 1; done; test \"$(cat /sys/class/net/eth0/carrier)\" = 0","DETACHED_CARRIER",qemu)?;
+        command(
+            &mut cc,
+            socket,
+            second_handles[0],
+            &scenario.guests[0].profile,
+            "if ping -c 1 -W 2 10.30.0.2; then false; else true; fi",
+            "DETACHED_TRAFFIC_DENIED",
+            qemu,
+        )?;
+    }
+    c.apply(&reattached)?;
+    {
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        command(&mut cc,socket,second_handles[1],&scenario.guests[1].profile,"for i in 1 2 3 4 5; do test \"$(cat /sys/class/net/eth0/carrier)\" = 1 && break; sleep 1; done; test \"$(cat /sys/class/net/eth0/carrier)\" = 1","REATTACHED_CARRIER",qemu)?;
+    }
+    traffic(socket, &second_handles, scenario, "REATTACHED", qemu)?;
+    let ready = c.call(&["status"], true)?;
+    anyhow::ensure!(ready["phase"] == "ready", "ports not realized after reboot");
+    let unchanged = c.call(&["reconcile"], true)?;
+    anyhow::ensure!(
+        ready["runtime_revision"] == unchanged["runtime_revision"],
+        "replay was not idempotent"
+    );
+    std::fs::copy(log, dir.join("first-boot.log"))?;
+    std::fs::copy(
+        root.join("build/qemu_virt_aarch64/agentos.img"),
+        dir.join("agentos.img"),
+    )?;
+    anyhow::ensure!(
+        image_hash == sha256_file(&dir.join("agentos.img"))?,
+        "image changed during proof"
+    );
+    anyhow::ensure!(
+        source == agentos_revision(root)?,
+        "source commit changed during proof"
+    );
+    std::fs::write(
+        dir.join("receipt.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "schema":"agentos.vnet-two-guest.v2","status":"pass","source":source,
+            "source_tree_clean":source_clean && agentos_worktree_clean(root)?,
+            "image_sha256":image_hash,"desired_generation":ready["generation"],
+            "first_handles":handles,"second_handles":second_handles,
+            "proofs":["bidirectional guest ICMP TTL 63","next-hop destination and downstream source prefix","spoof rejection","overlapping VRFs isolated","guest carrier down/up","managed boot quarantine","durable controller replay across OS restart","live NIC detach and reattach with fresh identities","idempotent reconciliation"]
+        }))?,
+    )?;
+    Ok(format!(
+        "two-guest VNET routing and durable reconciliation verified; evidence {}",
+        dir.display()
+    ))
 }

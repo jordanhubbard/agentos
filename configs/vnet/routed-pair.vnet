@@ -1,0 +1,12 @@
+# Stable IDs are owned by the durable controller. Connected routes are implicit.
+vrf 1 pair
+subnet 2 1 10.20.0.0/24
+rif 3 2 10.20.0.1 1500 02:00:00:ff:00:01
+port 4 3 0 02:00:00:00:00:01 1 1
+source 5 4 10.20.0.2/32
+neighbor 6 3 10.20.0.2 4
+subnet 7 1 10.30.0.0/24
+rif 8 7 10.30.0.1 1500 02:00:00:ff:00:02
+port 9 8 1 02:00:00:00:00:02 1 1
+source 10 9 10.30.0.2/32
+neighbor 11 8 10.30.0.2 9

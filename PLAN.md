@@ -57,13 +57,21 @@ fleet dispatch stays paused.
 
 VNET task `task_82d75f1330984937a2e7f887473adbb7` adds boot-configured IPv4
 routing domains inside `net_virt`, scoped to assigned virtual NIC queue clients.
-The routing engine and queue path have host coverage; real guest-to-guest VNET
-routing and domain-isolation acceptance are still required. See
-[`docs/VNET.md`](docs/VNET.md) for configuration and version 1 limits.
+See [`docs/VNET.md`](docs/VNET.md) for configuration and version 2 limits.
 Management task `task_b52f6461f2e24997a86e62cf5f0fe5ef` adds runtime VNET and
 route CRUD, NIC attach/detach/up/down, revision conflicts, management-badge
 authorization and virtio carrier reporting. `make test-vnet-control` covers
 the real seL4 control path; it does not replace two-guest routing acceptance.
+Task `task_fdfd9b2acf77468eb2b6891b759fe96a` replaces v1 with explicit VRF,
+subnet, router-interface, port, source-prefix, neighbor and route objects,
+IPv4 next-hop resolution and a durable C host controller. The dedicated
+`make test-vnet-two-guest` proof covers bidirectional routed ICMP, downstream
+next hops, source rejection, overlapping VRFs, guest carrier, NIC detach and
+reattach, managed boot quarantine and reconciliation over a complete target
+restart. Receipts retain the exact image, source identity and console output.
+DHCP/DNS follow-up: `task_25816b53224e4329bbc6de942a3ac05e`.
+ACL follow-up: `task_ae6a0d8024ce4b299f19ece3f5438712`.
+IPv6, overlays, BGP, load balancing and HA remain outside this increment.
 
 Host-only tests (`make test-host`) are a pre-filter. They are **not** proof of
 production IPC or I/O. `make test-host` also runs `make lint-source`, a source

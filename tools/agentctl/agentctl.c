@@ -46,7 +46,7 @@ static int g_stream_fd = -1;
 
 static void usage(FILE *out)
 {
-    fprintf(out, "VNET management: vnet [nic|route] list|get|create|update|delete|attach|detach|up|down|start ...%c", 10);
+    fprintf(out, "VNET v2: vnet --state FILE [--offline] init|status|list|get|apply|create|update|put|delete|rename|port|reconcile|watch ...%c", 10);
     fprintf(out,
             "agentctl v%s\n"
             "Usage: agentctl [--socket PATH] [--batch] COMMAND [ARGS...]\n\n"

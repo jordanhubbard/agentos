@@ -1,50 +1,90 @@
-/* VNET management v1. Trusted control only; packets stay in sDDF queues.
- * Wire: 64 little-endian bytes in eight seL4 MRs, label NET_VIRT_OP_CONTROL.
- * CC forwards the identical request via MSG_CC_VNET_CONTROL. No pointers.
- * Mutations require the exact current global revision (read via any query).
- * Object keys never repeat during a boot. NIC keys are root queue indices.
- * LIST: key is a slot cursor; reply data[28..31] is the next cursor or END.
- * Names occupy data[0..23], NUL terminated. Route data is reserved/zero.
- * NIC attach: parent=VNET key, arg0=IP, arg1=gateway, arg2=UP|START,
- * data[0..5]=guest MAC, data[6..11]=router MAC. GET returns same plus
- * MANAGED/BOUND flags. Detach requires routes through that NIC removed.
- * Route create/update: parent=VNET key, arg0=prefix, arg1=prefix length,
- * arg2=egress NIC. Route GET echoes them. VNET update only changes name.
- * GET/DELETE/UP/DOWN use key; LIST routes may filter by parent (0=all).
- * No implicit cascade, force delete, guest authority, or durable storage. */
+/* VNET v2: capability-authorized, atomic desired topology replacement.
+ * 64 little-endian bytes in seL4 MRs, NET_VIRT_OP_CONTROL label. CC relays
+ * identical bytes via MSG_CC_VNET_CONTROL; packet data remains in queues.
+ * HELLO installs a fresh caller-generated 128-bit session token, invalidating
+ * staging (not live state). All other calls require that token. A reconnect
+ * must HELLO/read/reconcile; never blindly retry a mutation after lost reply.
+ * BEGIN: id=observed runtime revision; kind=expected record count;
+ * parent/a=desired generation low/high; b=topology hash; c..f=owner UUID.
+ * PUT appends one record in increasing ID order. COMMIT validates all records
+ * and dependencies before one atomic replacement. Old generation or changed
+ * bytes at an already applied generation are rejected for the same owner.
+ * STATUS returns id=runtime revision, kind=count, parent/a=generation,
+ * b=hash, c..f=owner UUID, g low16=bound transport mask, high16=immutable
+ * managed boot quarantine mask. GET id=record index,
+ * kind=expected revision (0=latest). End is NOT_FOUND.
+ * Object references are durable IDs chosen by the controller; 0 is null.
+ * An existing owner cannot be replaced by another controller implicitly.
+ */
 #ifndef AGENTOS_VNET_CONTROL_H
 #define AGENTOS_VNET_CONTROL_H
 #include <stdint.h>
-#define VNET_CONTROL_VERSION 1u
+#define VNET_CONTROL_VERSION 2u
 #define NET_VIRT_OP_CONTROL 0x2220u
 #define VNET_CONTROL_BADGE UINT64_C(0xa0511000)
 #define VNET_NAME_BYTES 24u
-#define VNET_CURSOR_END UINT32_MAX
-#define VNET_NIC_UP 1u
-#define VNET_NIC_START_CONNECTED 2u
-#define VNET_NIC_MANAGED 4u
-#define VNET_NIC_BOUND 8u
-
+#define VNET_MAX_OBJECTS 96u
+#define VNET_PORT_UP 1u
+#define VNET_PORT_START 2u
+#define VNET_PORT_UPLINK 4u
+#define VNET_ROUTE_FORWARD 0u
+#define VNET_ROUTE_BLACKHOLE 1u
+#define VNET_ROUTE_UNREACHABLE 2u
+/* Fields not specified below must be zero. MACs occupy c,d as six LE bytes.
+ * VRF: name in a..f (NUL-terminated, padded), parent=0.
+ * SUBNET: parent=VRF, a=network prefix, b=prefix length.
+ * RIF: parent=SUBNET, a=router IPv4, b=MTU (68..2034), c,d=router MAC.
+ * PORT: parent=RIF, a=root queue index, b=UP|START[|UPLINK], c,d=guest MAC,
+ * e=connection command sequence. Change e to reassert UP after attachment;
+ * changes to START alone preserve current connection state.
+ * SOURCE: parent=PORT, a=allowed source prefix, b=length (multiple allowed).
+ * NEIGHBOR: parent=RIF, a=on-link neighbor IP, b=PORT ID (MAC from port).
+ * ROUTE: parent=VRF, a=destination prefix, b=length, c=egress RIF ID,
+ * d=on-link next-hop IPv4 (0=destination/on-link), e=metric, f=route type.
+ * Connected routes are derived from RIF subnets; never reference guest NICs.
+ */
 enum {
-    VNET_CREATE = 1, VNET_GET, VNET_LIST, VNET_UPDATE, VNET_DELETE,
-    VNET_NIC_ATTACH, VNET_NIC_DETACH, VNET_NIC_GET, VNET_NIC_LIST,
-    VNET_NIC_SET_START, VNET_NIC_SET_UP, VNET_NIC_SET_DOWN,
-    VNET_ROUTE_CREATE, VNET_ROUTE_GET, VNET_ROUTE_LIST,
-    VNET_ROUTE_UPDATE, VNET_ROUTE_DELETE,
+  VNET_VRF = 1,
+  VNET_SUBNET,
+  VNET_RIF,
+  VNET_PORT,
+  VNET_SOURCE,
+  VNET_NEIGHBOR,
+  VNET_ROUTE
 };
 enum {
-    VNET_OK = 0, VNET_INVALID, VNET_NOT_FOUND, VNET_EXISTS,
-    VNET_BUSY, VNET_CONFLICT, VNET_CAPACITY, VNET_DENIED,
-    VNET_BAD_VERSION, VNET_BAD_SIZE,
+  VNET_HELLO = 1,
+  VNET_STATUS,
+  VNET_GET,
+  VNET_BEGIN,
+  VNET_PUT,
+  VNET_COMMIT,
+  VNET_ABORT
 };
+enum {
+  VNET_OK = 0,
+  VNET_INVALID,
+  VNET_NOT_FOUND,
+  VNET_EXISTS,
+  VNET_BUSY,
+  VNET_CONFLICT,
+  VNET_CAPACITY,
+  VNET_DENIED,
+  VNET_BAD_VERSION,
+  VNET_BAD_SIZE
+};
+typedef struct {
+  uint32_t id, kind, parent, a, b, c, d, e, f, g;
+} vnet_object_t;
 typedef struct __attribute__((packed)) {
-    uint32_t version, operation, revision, key, parent, arg0, arg1, arg2;
-    uint8_t data[32];
+  uint32_t version, operation, token[4];
+  vnet_object_t object;
 } vnet_control_req_t;
 typedef struct __attribute__((packed)) {
-    uint32_t status, version, revision, key, parent, arg0, arg1, arg2;
-    uint8_t data[32];
+  uint32_t status, version, token[4];
+  vnet_object_t object;
 } vnet_control_reply_t;
+_Static_assert(sizeof(vnet_object_t) == 40, "VNET object ABI");
 _Static_assert(sizeof(vnet_control_req_t) == 64, "VNET request ABI");
 _Static_assert(sizeof(vnet_control_reply_t) == 64, "VNET reply ABI");
 #endif

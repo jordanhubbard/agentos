@@ -1,6 +1,6 @@
 # agentctl — agentOS C&C Reference Consumer
 #
-# External consumer of cc_contract.h — zero kernel/ or services/ dependencies.
+# Host consumer of wire contracts and the shared VNET graph validator.
 #
 # Usage:
 #   make              Build agentctl
@@ -12,17 +12,18 @@ PREFIX ?= /usr/local
 
 CC      ?= cc
 CFLAGS  := -O2 -Wall -Wextra -std=c11 -DAGENTOS_TEST_HOST \
-           -I../../kernel/agentos-root-task/include -I../../platform/include
+           -idirafter ../../kernel/agentos-root-task/include -I../../platform/include
 LDFLAGS :=
 
 TARGET  := agentctl
-SRC     := agentctl.c ../../platform/inspect/inspect_snapshot.c
+SRC     := agentctl.c vnet_state.c ../../platform/inspect/inspect_snapshot.c \
+           ../../platform/net-virt/vnet.c ../../platform/net-virt/net_virt_pump.c
 
 .PHONY: all test install clean
 
 all: $(TARGET)
 
-$(TARGET): $(SRC) vnet_commands.h ../../kernel/agentos-root-task/include/contracts/vnet_control.h ../../platform/include/platform/inspect.h ../../platform/include/platform/operator_session.h ../../kernel/agentos-root-task/include/contracts/cc_contract.h
+$(TARGET): $(SRC) vnet_commands.h vnet_state.h ../../platform/include/platform/vnet.h ../../kernel/agentos-root-task/include/contracts/vnet_control.h ../../platform/include/platform/inspect.h ../../platform/include/platform/operator_session.h ../../kernel/agentos-root-task/include/contracts/cc_contract.h
 	$(CC) $(CFLAGS) -o $@ $(SRC) $(LDFLAGS)
 	@echo "Built: $(TARGET)"
 

@@ -1,20 +1,41 @@
-/* Two guest NICs in VNET 0, on distinct routed legs. No external uplink.
- * MACs match net_pd's existing primary/secondary assignments. */
 #include <platform/vnet.h>
 static const aos_vnet_config_t aos_vnet_boot_config = {
     .version = AOS_VNET_VERSION,
-    .nics = {
-        { .enabled = 1, .domain = 0, .address = 0x0a140002,
-          .gateway = 0x0a140001, .mac = {2,0,0,0,0,1},
-          .router_mac = {2,0,0,0xff,0,1} },
-        { .enabled = 1, .domain = 0, .address = 0x0a1e0002,
-          .gateway = 0x0a1e0001, .mac = {2,0,0,0,0,2},
-          .router_mac = {2,0,0,0xff,0,2} },
-    },
-    .routes = {
-        { .enabled = 1, .domain = 0, .prefix = 0x0a140002,
-          .prefix_length = 32, .nic = 0 },
-        { .enabled = 1, .domain = 0, .prefix = 0x0a1e0002,
-          .prefix_length = 32, .nic = 1 },
-    },
-};
+    .count = 11,
+    .objects = {
+        {.id = 1, .kind = VNET_VRF, .a = 0x72696170}, /* pair */
+        {.id = 2, .kind = VNET_SUBNET, .parent = 1, .a = 0x0a140000, .b = 24},
+        {.id = 3,
+         .kind = VNET_RIF,
+         .parent = 2,
+         .a = 0x0a140001,
+         .b = 1500,
+         .c = 0xff000002,
+         .d = 0x0100},
+        {.id = 4,
+         .kind = VNET_PORT,
+         .parent = 3,
+         .a = 0,
+         .b = 3,
+         .c = 2,
+         .d = 0x0100},
+        {.id = 5, .kind = VNET_SOURCE, .parent = 4, .a = 0x0a140002, .b = 32},
+        {.id = 6, .kind = VNET_NEIGHBOR, .parent = 3, .a = 0x0a140002, .b = 4},
+        {.id = 7, .kind = VNET_SUBNET, .parent = 1, .a = 0x0a1e0000, .b = 24},
+        {.id = 8,
+         .kind = VNET_RIF,
+         .parent = 7,
+         .a = 0x0a1e0001,
+         .b = 1500,
+         .c = 0xff000002,
+         .d = 0x0200},
+        {.id = 9,
+         .kind = VNET_PORT,
+         .parent = 8,
+         .a = 1,
+         .b = 3,
+         .c = 2,
+         .d = 0x0200},
+        {.id = 10, .kind = VNET_SOURCE, .parent = 9, .a = 0x0a1e0002, .b = 32},
+        {.id = 11, .kind = VNET_NEIGHBOR, .parent = 8, .a = 0x0a1e0002, .b = 9},
+    }};

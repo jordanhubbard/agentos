@@ -104,6 +104,10 @@ ROOT_TASK_SRCS := src/main.c src/ep_alloc.c src/cap_accounting.c \
                   src/ut_alloc.c src/pd_vspace.c src/cap_audit.c \
                   src/vos_create.c src/pd_bundle_stub.c
 
+ifeq ($(VNET_MANAGED_BOOT),1)
+CFLAGS += -DAGENTOS_VNET_MANAGED_BOOT=1
+endif
+
 ifeq ($(ARCH),aarch64)
 CFLAGS += -DAGENTOS_LOG_RINGS=1
 ROOT_TASK_SRCS += src/system_desc_aarch64.c
@@ -314,7 +318,7 @@ NET_SERVER_OBJS       := $(BUILD_DIR)/net_server.o \
                     $(call pd_objects,$(PD_NET_SERVER_SRCS))
 NET_PD_OBJS           := $(BUILD_DIR)/net_pd.o \
                     $(call pd_objects,$(PD_NET_PD_SRCS))
-NET_VIRT_OBJS         := $(BUILD_DIR)/net_virt.o $(BUILD_DIR)/net_virt_pump.pd.o $(BUILD_DIR)/vnet.pd.o \
+NET_VIRT_OBJS         := $(BUILD_DIR)/net_virt.o $(BUILD_DIR)/net_virt_pump.pd.o $(BUILD_DIR)/vnet.pd.o $(BUILD_DIR)/vnet_router.pd.o \
                     $(call pd_objects,$(PD_NET_VIRT_SRCS))
 BLK_VIRT_OBJS         := $(BUILD_DIR)/blk_virt.o $(BUILD_DIR)/blk_virt_pump.pd.o \
                     $(call pd_objects,$(PD_BLK_VIRT_SRCS))
@@ -544,6 +548,10 @@ $(BUILD_DIR)/net_virt.o: $(REPO_ROOT_MK)/platform/net-virt/net_virt.c $(VNET_CON
 	$(CC) -c $(CFLAGS) -DAOS_VNET_CONFIG_HEADER='"$(abspath $(VNET_CONFIG))"' $< -o $@
 
 $(BUILD_DIR)/vnet.pd.o: $(REPO_ROOT_MK)/platform/net-virt/vnet.c $(REPO_ROOT_MK)/platform/include/platform/vnet.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) -c $(CFLAGS) $< -o $@
+
+$(BUILD_DIR)/vnet_router.pd.o: $(REPO_ROOT_MK)/platform/net-virt/vnet_router.c $(REPO_ROOT_MK)/platform/include/platform/vnet.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
 

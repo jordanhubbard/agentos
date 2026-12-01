@@ -98,6 +98,9 @@ pub struct TestArgs {
     /// Exercise VNET management through CC and real seL4 IPC (empty boot policy).
     #[arg(long)]
     pub assert_vnet_control: bool,
+    /// Prove VNET routing and durable reconciliation with two Linux guests.
+    #[arg(long)]
+    pub assert_vnet_two_guest: bool,
     /// After a successful dual-guest SSH gate, print manual SSH commands and
     /// keep QEMU running until Enter is pressed.
     #[arg(long)]
