@@ -206,6 +206,6 @@ guest with fresh queues while retaining the same routing graph and revision.
 The fixtures boot unmodified Linux kernels into initramfs shells; this test
 does not qualify a multi-user distribution or FreeBSD networking.
 It retains both boot logs, controller output, desired store, exact image and
-source/image receipt under ignored `_build/vnet-two-guest-*` directories.
+source/image receipt under ignored `_build/evidence/vnet-two-guest-*` directories.
 `make gate` and CI's `VNET routing and CRUD with two guest VMs` include these
 target tests; the aggregate CI OS-claim check requires the VNET job.

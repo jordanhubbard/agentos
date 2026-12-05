@@ -2037,8 +2037,8 @@ static void cc_dispatch(const cc_req_wire_t *req, cc_reply_wire_t *rep)
     /* Relay API */
     case MSG_CC_INSPECT:            handle_inspect(req, rep);           break;
     case MSG_CC_AUTHORITY:          handle_authority(req, rep);         break;
-    case MSG_CC_VNET_CONTROL:       handle_vnet(req, rep);              break;
     case MSG_CC_ENTROPY_GET:        handle_entropy_get(req, rep);       break;
+    case MSG_CC_VNET_CONTROL:       handle_vnet(req, rep);              break;
     case MSG_CC_OPERATOR_WRITE:     handle_operator(req, rep, true);    break;
     case MSG_CC_OPERATOR_READ:      handle_operator(req, rep, false);   break;
     case MSG_CC_LIST_GUESTS:        handle_list_guests(rep);             break;

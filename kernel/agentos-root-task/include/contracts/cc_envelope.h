@@ -78,8 +78,6 @@ static inline bool cc_envelope_admits(cc_envelope_t envelope, uint32_t opcode)
     case MSG_CC_LOG_STREAM:
     case MSG_CC_INSPECT:
     case MSG_CC_AUTHORITY:
-    /* Managed virtual routing, bounded by the root-provisioned NIC queues. */
-    case MSG_CC_VNET_CONTROL:
     /* Relay-only: forwards MSG_ENTROPY_GET to entropy_pd so the qemu-test
      * harness can exercise its reachability and absent-device/range
      * behavior (make test-entropy-unavailable). entropy_pd performs every
@@ -99,6 +97,8 @@ static inline bool cc_envelope_admits(cc_envelope_t envelope, uint32_t opcode)
     case MSG_CC_SUSPEND_GUEST:
     case MSG_CC_RESUME_GUEST:
     case MSG_CC_DESTROY_GUEST:
+    /* Administrative networking uses CC's dedicated net_virt badge. */
+    case MSG_CC_VNET_CONTROL:
         return true;
 
     /* Deliberately absent, each for a stated reason:

@@ -744,8 +744,8 @@ jobs:
         with:
           name: vnet-guest-proof
           path: |
-            _build/vnet-control-*/
-            _build/vnet-two-guest-*/
+            _build/evidence/vnet-control-*/
+            _build/evidence/vnet-two-guest-*/
             _build/tmp/agentos-qemu-*
           if-no-files-found: error
 

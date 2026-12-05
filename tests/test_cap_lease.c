@@ -63,6 +63,11 @@ int main(void)
     /* Exactly AOS_LEASE_MAX_ACTIVE - 2 more should have succeeded, since
      * id0 and id1 already occupy two slots. */
     assert(opened == AOS_LEASE_MAX_ACTIVE - 2);
+    for (uint32_t i = 0; i < opened; i++) {
+        const aos_lease_t *extra = aos_lease_get(&table, extra_ids[i]);
+        assert(extra != NULL && extra->borrower_pd == 300 + i);
+        assert(extra->state == AOS_LEASE_ACTIVE);
+    }
     {
         uint32_t out_id;
         assert(aos_lease_open(&table, 999, 0x8, &out_id) != 0);

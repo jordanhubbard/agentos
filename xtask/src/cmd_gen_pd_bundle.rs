@@ -406,7 +406,11 @@ fn boot_manifest_repo_root(system_toml: &std::path::Path) -> Result<PathBuf> {
     fn walk_up_for_git(start: &std::path::Path) -> Option<PathBuf> {
         let mut dir = start.to_path_buf();
         loop {
-            if dir.join(".git").exists() {
+            if dir.join(".git").exists()
+                && dir
+                    .join(crate::boot_manifest::DEV_SIGNING_KEY_REL_PATH)
+                    .is_file()
+            {
                 return Some(dir);
             }
             if !dir.pop() {

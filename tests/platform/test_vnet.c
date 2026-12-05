@@ -466,6 +466,50 @@ static void test_detach_rebind(void) {
   unsigned len;
   assert(recv(1, &len)[22] == 63);
 }
+static void test_attach_restarts_unresolved_neighbor(void) {
+  reset();
+  cfg.count--; /* Learn the secondary neighbor dynamically. */
+  assert(!aos_vnet_init(&v, &cfg));
+  bind();
+  aos_vnet_detach(&v, 1);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(!aos_vnet_pump(&v));
+  assert(v.pending[0].len); /* No attached peer could receive the ARP probe. */
+  aos_net_client_init_buffers(&q[1]);
+  assert(!aos_vnet_attach(&v, 1, &q[1]));
+  assert(!v.pending[0].len);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+  unsigned len;
+  const uint8_t *probe = recv(1, &len);
+  assert(len == 42 && u16(probe + 12) == 0x806 && u32(probe + 38) == 0x0a1e0002);
+  arp_reply(1, 0x0a1e0002);
+  send(1, 42);
+  assert(aos_vnet_pump(&v) == 1);
+  assert(recv(1, &len)[22] == 63);
+}
+static void test_queue_recreation(void) {
+  reset();
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  aos_vnet_detach(&v, 0);
+  aos_vnet_detach(&v, 1);
+  /* Retired mappings may be revoked immediately after detach. */
+  assert(!v.attached[0] && !v.attached[1]);
+  assert(!v.queues[0].tx_active && !v.queues[1].rx_active);
+  assert(!aos_vnet_pump(&v));
+  assert(!aos_vnet_link_up(&v, 0));
+  aos_net_client_init_buffers(&q[0]);
+  aos_net_client_init_buffers(&q[1]);
+  assert(!aos_vnet_attach(&v, 0, &q[0]));
+  assert(!aos_vnet_attach(&v, 1, &q[1]));
+  assert(aos_vnet_link_up(&v, 0));
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1);
+}
 int main(void) {
   region = calloc(AOS_NET_QUEUE_CLIENTS, AOS_NET_CLIENT_STRIDE);
   assert(region);
@@ -478,6 +522,8 @@ int main(void) {
   test_reconfigure_preserves_rx_ownership();
   test_attach_restarts_neighbor_resolution();
   test_detach_rebind();
+  test_queue_recreation();
+  test_attach_restarts_unresolved_neighbor();
   free(region);
   puts("PASS: VNET v2 graph, next hops, downstream prefixes, ARP, ICMP/MTU, "
        "atomic control, RX ownership and isolation");
