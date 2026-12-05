@@ -60,6 +60,8 @@ int main(void)
     CHECK(!aos_net_rebind_reply_valid(&reply, sizeof(reply), 3u));
     reply.hw_state = NET_VIRT_HW_NONE;
     CHECK(aos_net_rebind_reply_valid(&reply, sizeof(reply), 3u));
+    reply.hw_state = NET_VIRT_HW_VNET;
+    CHECK(aos_net_rebind_reply_valid(&reply, sizeof(reply), 3u));
     reply._pad[0] = 1u;
     CHECK(!aos_net_rebind_reply_valid(&reply, sizeof(reply), 3u));
     reply._pad[0] = 0u;

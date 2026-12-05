@@ -17,6 +17,7 @@ int main(void)
     assert(cc_envelope_admits(CC_ENVELOPE_OPERATOR, MSG_CC_FRAME_CAPTURE));
     assert(cc_envelope_admits(CC_ENVELOPE_OPERATOR, MSG_CC_INPUT_SUBMIT));
     assert(cc_envelope_admits(CC_ENVELOPE_OPERATOR, MSG_CC_OPERATOR_WRITE));
+    assert(cc_envelope_admits(CC_ENVELOPE_OPERATOR, MSG_CC_VNET_CONTROL));
     /* Session management: ordinary admitted opcodes now, since the
      * envelope is established at CONNECTION_SYNC, before any dispatched
      * frame, rather than bypassing admission as a preauth special case. */
@@ -39,6 +40,7 @@ int main(void)
     assert(!cc_envelope_admits(CC_ENVELOPE_NONE, MSG_CC_FRAME_CAPTURE));
     assert(!cc_envelope_admits(CC_ENVELOPE_NONE, MSG_CC_INPUT_SUBMIT));
     assert(!cc_envelope_admits(CC_ENVELOPE_NONE, MSG_CC_OPERATOR_WRITE));
+    assert(!cc_envelope_admits(CC_ENVELOPE_NONE, MSG_CC_VNET_CONTROL));
     assert(!cc_envelope_admits(CC_ENVELOPE_NONE, MSG_CC_CONNECT));
     assert(!cc_envelope_admits(CC_ENVELOPE_NONE, MSG_CC_DISCONNECT));
 

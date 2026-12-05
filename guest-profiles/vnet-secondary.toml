@@ -1,0 +1,41 @@
+schema = 2
+id = "vnet-secondary-buildroot"
+status = "runtime"
+extends = "buildroot.toml"
+aliases = ["vnet-secondary"]
+[boot]
+command_line = "console=hvc0 panic=-1 rdinit=/bin/sh"
+[target]
+control_type = 2
+guest_id = 1
+network_client = 1
+block_media = 1
+[artifacts.dtb]
+cache = "_build/qemu_virt_aarch64/vnet-secondary.dtb"
+[artifacts.initrd]
+max_bytes = 33554432
+[placements.default]
+guest_gpa_base = 0x40000000
+vmm_hva_base = 0x80000000
+ram_size = 0x10000000
+kernel_load_address = 0x40000000
+dtb_load_address = 0x4f000000
+initrd_load_address = 0x48000000
+dtb_sha256 = "83d036f09f06af6b905474204170fc71c70b13e77bae20c28c93ac563beabb0b"
+[placements.dual-secondary]
+guest_gpa_base = 0x40000000
+vmm_hva_base = 0x80000000
+ram_size = 0x10000000
+kernel_load_address = 0x40000000
+dtb_load_address = 0x4f000000
+initrd_load_address = 0x48000000
+dtb_sha256 = "83d036f09f06af6b905474204170fc71c70b13e77bae20c28c93ac563beabb0b"
+[host.console]
+adapter = "expect"
+success = ["# "]
+[[host.console.interaction]]
+when = ["login:"]
+send = "root\r"
+[[host.console.interaction]]
+when = ["Password:"]
+send = "\r"

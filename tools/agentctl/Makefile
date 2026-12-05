@@ -1,6 +1,6 @@
 # agentctl — agentOS C&C Reference Consumer
 #
-# External consumer of cc_contract.h — zero kernel/ or services/ dependencies.
+# Host consumer of wire contracts and the shared VNET graph validator.
 #
 # Usage:
 #   make              Build agentctl
@@ -12,7 +12,7 @@ PREFIX ?= /usr/local
 
 CC      ?= cc
 CFLAGS  := -O2 -Wall -Wextra -std=c11 -DAGENTOS_TEST_HOST \
-           -iquote ../../kernel/agentos-root-task/include -I../../platform/include
+           -iquote ../../kernel/agentos-root-task/include -idirafter ../../kernel/agentos-root-task/include -I../../platform/include
 LDFLAGS :=
 
 # Must match the credential the cc_pd image was built with (see
@@ -24,13 +24,14 @@ endif
 BUILD_DIR := $(abspath ../../_build/tools/agentctl)
 TARGET  := $(BUILD_DIR)/agentctl
 SRC     := agentctl.c ../../platform/inspect/inspect_snapshot.c ../../platform/inspect/authority.c \
-           ../../libs/pd-support/trust_anchor.c
+           ../../libs/pd-support/trust_anchor.c vnet_state.c \
+           ../../platform/net-virt/vnet.c ../../platform/net-virt/net_virt_pump.c
 
 .PHONY: all test install clean
 
 all: $(TARGET)
 
-$(TARGET): $(SRC) ../../platform/include/platform/inspect.h ../../platform/include/platform/authority.h ../../platform/include/platform/operator_session.h ../../platform/include/platform/framebuffer_observer.h ../../platform/include/platform/framebuffer.h ../../platform/include/platform/input.h ../../kernel/agentos-root-task/include/contracts/cc_contract.h ../../kernel/agentos-root-task/include/contracts/cc_transport.h ../../kernel/agentos-root-task/include/contracts/vibeos_contract.h ../../kernel/agentos-root-task/include/cc_operator_credential.h ../../kernel/agentos-root-task/include/contracts/trust_anchor.h
+$(TARGET): $(SRC) vnet_commands.h vnet_state.h ../../platform/include/platform/vnet.h ../../kernel/agentos-root-task/include/contracts/vnet_control.h ../../platform/include/platform/inspect.h ../../platform/include/platform/authority.h ../../platform/include/platform/operator_session.h ../../platform/include/platform/framebuffer_observer.h ../../platform/include/platform/framebuffer.h ../../platform/include/platform/input.h ../../kernel/agentos-root-task/include/contracts/cc_contract.h ../../kernel/agentos-root-task/include/contracts/cc_transport.h ../../kernel/agentos-root-task/include/contracts/vibeos_contract.h ../../kernel/agentos-root-task/include/cc_operator_credential.h ../../kernel/agentos-root-task/include/contracts/trust_anchor.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ $(SRC) $(LDFLAGS)
 	@echo "Built: $(TARGET)"

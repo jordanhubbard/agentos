@@ -224,6 +224,12 @@ pub struct TestArgs {
     pub timeout_secs: u64,
     #[arg(long)]
     pub no_build: bool,
+    /// Exercise VNET management through CC and real seL4 IPC (empty boot policy).
+    #[arg(long)]
+    pub assert_vnet_control: bool,
+    /// Prove VNET routing and durable reconciliation with two Linux guests.
+    #[arg(long)]
+    pub assert_vnet_two_guest: bool,
     /// After successful live-guest qualification, print client connection details and
     /// keep QEMU running until Enter is pressed.
     #[arg(long)]

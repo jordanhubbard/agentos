@@ -28,6 +28,7 @@
 #define AGENTOS_DEBUG 1
 #include "agentos.h"
 #include "contracts/cc_contract.h"
+#include <contracts/vnet_control_ipc.h>
 #include "contracts/vibeos_contract.h"
 #include "contracts/guest_contract.h"
 #include "contracts/framebuffer_contract.h"
@@ -1720,6 +1721,25 @@ static void handle_native_network(const cc_req_wire_t *req, cc_reply_wire_t *rep
 }
 #endif
 
+static void handle_vnet(const cc_req_wire_t *req, cc_reply_wire_t *rep)
+{
+    rep->mr[0] = CC_ERR_INVALID_ARG;
+    if (req->mr[0] != VNET_CONTROL_VERSION || req->mr[1] != sizeof(vnet_control_req_t) || req->mr[2]) return;
+#if defined(__aarch64__)
+    vnet_control_send_bytes(req->shmem);
+    seL4_MessageInfo_t info = seL4_Call(PD_CNODE_SLOT_NET_VIRT_EP,
+        seL4_MessageInfo_new(NET_VIRT_OP_CONTROL, 0, 0, VNET_CONTROL_WORDS));
+    rep->mr[0] = CC_ERR_RELAY_FAULT;
+    if (seL4_MessageInfo_get_label(info) != NET_VIRT_OP_CONTROL ||
+        seL4_MessageInfo_get_length(info) != VNET_CONTROL_WORDS) return;
+    vnet_control_recv_bytes(rep->shmem);
+    rep->mr[0] = CC_OK;
+    rep->mr[1] = sizeof(vnet_control_reply_t);
+#else
+    rep->mr[0] = CC_ERR_RELAY_FAULT;
+#endif
+}
+
 static void handle_inspect(const cc_req_wire_t *req, cc_reply_wire_t *rep)
 {
     rep->mr[0] = CC_ERR_INVALID_ARG;
@@ -2018,6 +2038,7 @@ static void cc_dispatch(const cc_req_wire_t *req, cc_reply_wire_t *rep)
     case MSG_CC_INSPECT:            handle_inspect(req, rep);           break;
     case MSG_CC_AUTHORITY:          handle_authority(req, rep);         break;
     case MSG_CC_ENTROPY_GET:        handle_entropy_get(req, rep);       break;
+    case MSG_CC_VNET_CONTROL:       handle_vnet(req, rep);              break;
     case MSG_CC_OPERATOR_WRITE:     handle_operator(req, rep, true);    break;
     case MSG_CC_OPERATOR_READ:      handle_operator(req, rep, false);   break;
     case MSG_CC_LIST_GUESTS:        handle_list_guests(rep);             break;

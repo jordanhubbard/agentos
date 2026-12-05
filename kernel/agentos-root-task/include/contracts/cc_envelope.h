@@ -97,6 +97,8 @@ static inline bool cc_envelope_admits(cc_envelope_t envelope, uint32_t opcode)
     case MSG_CC_SUSPEND_GUEST:
     case MSG_CC_RESUME_GUEST:
     case MSG_CC_DESTROY_GUEST:
+    /* Administrative networking uses CC's dedicated net_virt badge. */
+    case MSG_CC_VNET_CONTROL:
         return true;
 
     /* Deliberately absent, each for a stated reason:

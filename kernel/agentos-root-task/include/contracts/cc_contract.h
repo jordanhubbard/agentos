@@ -80,6 +80,12 @@
 #define CC_CONNECTION_MAGIC 0x43435244u
 #define CC_CONNECTION_VERSION 1u
 
+/* MSG_CC_VNET_CONTROL: MR1=VNET_CONTROL_VERSION, MR2=64, MR3=0.
+ * shmem contains vnet_control_req_t. Reply MR0=CC_OK, MR1=64, other MRs=0,
+ * shmem=vnet_control_reply_t (inspect its status separately). The existing
+ * privileged CC host transport holds the only root-minted management badge.
+ * This does not add per-user credentials to the host socket. */
+
 /* MSG_CC_INSPECT: MR1=AOS_INSPECT_VERSION, MR2=MR3=0; no input payload.
  * Reply MR0=CC_OK, MR1=sizeof(aos_inspect_snapshot_t), MR2=flags, MR3=version;
  * the packed snapshot is in shmem. On error, no payload is returned.

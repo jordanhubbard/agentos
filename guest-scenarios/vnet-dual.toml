@@ -1,0 +1,16 @@
+schema = 1
+id = "vnet-dual-buildroot"
+aliases = ["vnet-dual"]
+board = "qemu_virt_aarch64"
+machine = "virt,virtualization=on,highmem=off,secure=off,acpi=off"
+memory = "3G"
+[[guests]]
+profile = "vnet-primary.toml"
+ram_mb = 512
+ssh_host_port = 12222
+ssh_guest_address = "10.0.2.15"
+[[guests]]
+profile = "vnet-secondary.toml"
+ram_mb = 256
+ssh_host_port = 12223
+ssh_guest_address = "10.0.2.16"

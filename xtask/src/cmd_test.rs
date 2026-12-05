@@ -1,4 +1,6 @@
 use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
+#[path = "vnet_test.rs"]
+mod vnet_test;
 use crate::guest_scenario::{self, HostScenarioPlan, ScenarioGuestPlan};
 use crate::guest_session;
 use crate::{rfb, QemuLaunchArgs, TestArgs};
@@ -1586,10 +1588,10 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     let timing_source_tree_clean = agentos_worktree_clean(&repo_root)?;
     let profile_root = repo_root.join("guest-profiles");
     anyhow::ensure!(
-        args.scenario.is_none() || args.guest_os == "both",
-        "a test scenario requires --guest-os both"
+        args.scenario.is_none() || matches!(args.guest_os.as_str(), "both" | "vnet-dual"),
+        "a test scenario requires --guest-os both or vnet-dual"
     );
-    let mut scenario_plan = if args.guest_os == "both" {
+    let mut scenario_plan = if matches!(args.guest_os.as_str(), "both" | "vnet-dual") {
         Some(guest_scenario::resolve_alias(
             &repo_root.join("guest-scenarios"),
             &profile_root,
@@ -1600,7 +1602,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     };
     let mut profile_plan = if let Some(path) = &args.x86_boot_profile {
         Some(cmd_guest_profile::host_profile_plan(&profile_root, path)?)
-    } else if matches!(args.guest_os.as_str(), "none" | "both") {
+    } else if args.guest_os == "none" || scenario_plan.is_some() {
         None
     } else {
         let path = cmd_guest_profile::resolve_alias(&profile_root, &args.guest_os)?;
@@ -1955,6 +1957,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             make_args.extend(cmd_guest_profile::prepare_x86_boot_profile(
                 &repo_root, path,
             )?);
+        }
+        if args.assert_vnet_control || args.assert_vnet_two_guest {
+            make_args.push(String::from("VNET_MANAGED_BOOT=1"));
         }
         let make_arg_refs = make_args.iter().map(String::as_str).collect::<Vec<_>>();
         match args.trust_anchor_probe {
@@ -2689,7 +2694,24 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         );
         wait_for_emulated_blk(&log_path, Duration::from_secs(args.timeout_secs), &mut qemu)
     } else {
-        if args.guest_os == "both" {
+        if args.assert_vnet_two_guest {
+            wait_for_all_markers(
+                &log_path,
+                &["[cc_pd] VirtIO serial ready"],
+                Duration::from_secs(args.timeout_secs),
+                &mut qemu,
+            )?;
+            vnet_test::two_guests(
+                &repo_root,
+                &cc_sock,
+                &log_path,
+                scenario_plan
+                    .as_ref()
+                    .context("VNET proof needs vnet-dual scenario")?,
+                Duration::from_secs(args.timeout_secs),
+                &mut qemu,
+            )
+        } else if args.guest_os == "both" {
             println!(
                 "[xtask:test] Creating both configured profiles through CC-PD/vm_manager ({})...",
                 cc_sock.display()
@@ -3093,6 +3115,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 0,
             );
         }
+    }
+
+    if result.is_ok() && args.assert_vnet_control {
+        result = vnet_test::verify(&cc_sock, &log_path, &mut qemu, args.guest_os != "none")
+            .map(|()| "VNET control CRUD verified through seL4".to_string());
     }
 
     // Live-profile provisioning above establishes the guest's network and
@@ -8656,6 +8683,31 @@ fn run_guest_console_command(
     timeout: Duration,
     qemu: &mut Child,
 ) -> anyhow::Result<()> {
+    run_guest_console_command_capture(
+        _cc_sock,
+        cc,
+        guest_handle,
+        guest_os,
+        profile,
+        command,
+        marker,
+        timeout,
+        qemu,
+    )
+    .map(|_| ())
+}
+
+fn run_guest_console_command_capture(
+    _cc_sock: &Path,
+    cc: &mut CcClient,
+    guest_handle: u32,
+    guest_os: &str,
+    profile: Option<&HostProfilePlan>,
+    command: &str,
+    marker: &str,
+    timeout: Duration,
+    qemu: &mut Child,
+) -> anyhow::Result<String> {
     /*
      * Do not issue a speculative log drain here.  Immediately after a guest
      * handoff that extra synchronous RPC can consume the entire frame deadline
@@ -8673,7 +8725,7 @@ fn run_guest_console_command(
             Ok(chunk) => {
                 output.push_str(&chunk);
                 if output.contains(marker) {
-                    return Ok(());
+                    return Ok(output);
                 }
                 if output.contains(&failure_marker) {
                     anyhow::bail!(

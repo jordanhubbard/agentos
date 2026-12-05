@@ -99,16 +99,16 @@
  * guest_vmm_primary, vm_manager, cc_pd, fault_handler, entropy_pd. */
 #if defined(AGENTOS_FAULT_INJECT) && defined(AGENTOS_GUEST_DUAL)
 #define AOS_AARCH64_PD_COUNT (17u + AOS_TEST_PD_EXTRA)
-#define AOS_CC_INIT_EP_COUNT 8u
+#define AOS_CC_INIT_EP_COUNT 9u
 #elif defined(AGENTOS_FAULT_INJECT)
 #define AOS_AARCH64_PD_COUNT (16u + AOS_TEST_PD_EXTRA)
-#define AOS_CC_INIT_EP_COUNT 8u
+#define AOS_CC_INIT_EP_COUNT 9u
 #elif defined(AGENTOS_GUEST_DUAL)
 #define AOS_AARCH64_PD_COUNT (16u + AOS_TEST_PD_EXTRA)
-#define AOS_CC_INIT_EP_COUNT 7u
+#define AOS_CC_INIT_EP_COUNT 8u
 #else
 #define AOS_AARCH64_PD_COUNT (15u + AOS_TEST_PD_EXTRA)
-#define AOS_CC_INIT_EP_COUNT 7u
+#define AOS_CC_INIT_EP_COUNT 8u
 #endif
 
 /* VMM wakeups use send-only notifications granted by root, not their
@@ -492,6 +492,7 @@ const system_desc_t system_desc_aarch64 = {
                 { SVC_ID_GUEST_VMM_PRIMARY,   PD_CNODE_SLOT_GUEST_VMM_EP },
 #endif
                 { SVC_ID_VM_MANAGER,  PD_CNODE_SLOT_VM_MANAGER_EP  },
+                { SVC_ID_NET_VIRT,    PD_CNODE_SLOT_NET_VIRT_EP    },
                 { SVC_ID_SERIAL_VIRT, PD_CNODE_SLOT_SERIAL_VIRT_EP },
                 /* Relay-only: lets the host-side QEMU test harness reach
                  * entropy_pd's absent-device/range behavior through the

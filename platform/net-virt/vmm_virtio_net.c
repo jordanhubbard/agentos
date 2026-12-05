@@ -19,6 +19,8 @@
 #include <platform/net_layout.h>
 #include <platform/net_host_layout.h>
 #include <platform/net_virt_pump.h>
+#include <platform/net_link.h>
+#include <libvmm/virq.h>
 #include <platform/vmm_virtio_net.h>
 #include <platform/guest_ram.h>
 #include <platform/virtio_net_rx_accounting.h>
@@ -41,6 +43,7 @@ static int                      g_aos_net_driver_ok;
 static int                      g_aos_net_pumped;
 static int                      g_net_virt_attached;
 static uint32_t                 g_net_virt_hw;
+static uint8_t                  g_net_virt_mac[6];
 static int                      g_tx_kicked;
 static uint32_t                 g_rx_events;
 static uintptr_t                g_guest_base;
@@ -71,6 +74,55 @@ uint32_t aos_vmm_virtio_net_diagnostic(void)
         ((uint32_t)g_tx_consumed << 16) | ((uint32_t)!!g_tx_kicked << 17) |
         ((uint32_t)!!g_rx_events << 18) |
         ((net_queue_length(g_rx.active) & 255u) << 24);
+}
+
+static uint32_t                 *g_link_word;
+static uint32_t                 g_link_up = 1;
+static int                      g_link_negotiated, g_link_irq_pending;
+static virtio_device_funs_t      g_net_base_funs, g_net_link_funs;
+
+static bool net_link_features(struct virtio_device *dev, uint32_t *features)
+{
+    if (!g_net_base_funs.get_device_features(dev, features)) return false;
+    if (!dev->regs.DeviceFeaturesSel) *features |= 1u << VIRTIO_NET_F_STATUS;
+    return true;
+}
+static bool net_link_driver_features(struct virtio_device *dev, uint32_t features)
+{
+    int status = !dev->regs.DriverFeaturesSel && !!(features & (1u << VIRTIO_NET_F_STATUS));
+    uint32_t base = !dev->regs.DriverFeaturesSel ? features & ~(1u << VIRTIO_NET_F_STATUS) : features;
+    bool ok = g_net_base_funs.set_driver_features(dev, base);
+    if (ok && !dev->regs.DriverFeaturesSel) g_link_negotiated = status;
+    return ok;
+}
+static bool net_link_config(struct virtio_device *dev, uint32_t offset, uint32_t *value)
+{
+    if (!g_net_base_funs.get_device_config(dev, offset, value)) return false;
+    if (offset / 4u == 1u) *value = (*value & 0xffffu) | (g_link_up << 16);
+    return true;
+}
+static void net_link_reset(struct virtio_device *dev)
+{
+    g_link_negotiated = g_link_irq_pending = 0;
+    g_net_base_funs.device_reset(dev);
+}
+static void net_link_service(void)
+{
+    uint32_t word = __atomic_load_n(g_link_word, __ATOMIC_SEQ_CST);
+    uint32_t up = (word & AOS_NET_LINK_VALID) ? !!(word & AOS_NET_LINK_UP) : 1u;
+    struct virtio_device *dev = &g_aos_net.virtio_device;
+    if (up != g_link_up) {
+        g_link_up = up;
+        dev->regs.ConfigGeneration++;
+        g_link_irq_pending = 1;
+    }
+    if (g_link_irq_pending && g_link_negotiated && (dev->regs.Status & VIRTIO_CONFIG_S_DRIVER_OK)) {
+        dev->regs.InterruptStatus |= 2u;
+        if (virq_inject(dev->virq)) {
+            g_link_irq_pending = 0;
+            LOG_VMM("emulated virtio-net: carrier %s, config IRQ injected\n", g_link_up ? "up" : "down");
+        }
+    }
 }
 
 static uint32_t net_rd32(const uint8_t *p, uint32_t off)
@@ -114,6 +166,7 @@ static void net_virt_attach(uint32_t client_id)
     }
     g_net_virt_hw = net_rd32(rep.data, 8u);
     for (unsigned i = 0; i < sizeof(g_host_mac); i++) g_host_mac[i] = rep.data[12u + i];
+    for (uint32_t i = 0; i < 6u; i++) g_net_virt_mac[i] = rep.data[12u + i];
     g_net_virt_attached = 1;
     g_client_id = client_id;
     LOG_VMM("emulated virtio-net: attached to net_virt contract v%u client %u hw=%u\n",
@@ -153,6 +206,7 @@ static void net_virt_service(void)
     if (g_quiesced || !g_net_virt_attached) {
         return;
     }
+    net_link_service();
 
     /* Dropped packets also return backend buffers. Preserve the wake path
      * independently of how many guest descriptor chains were completed. */
@@ -242,6 +296,7 @@ bool aos_vmm_virtio_net_init_at(uint32_t client_id, uintptr_t guest_base,
     }
     aos_net_client_bind(region, client_id, &client);
     aos_net_client_init_buffers(&client);
+    g_link_word = (uint32_t *)(region + client_id * AOS_NET_CLIENT_STRIDE + AOS_NET_LINK_OFF);
 
     net_queue_init(&g_rx, (net_queue_t *)client.rx_free,
                    (net_queue_t *)client.rx_active, AOS_NET_CAPACITY);
@@ -264,6 +319,9 @@ bool aos_vmm_virtio_net_init_at(uint32_t client_id, uintptr_t guest_base,
     mac[5] = (uint8_t)(AOS_VIRTIO_NET_MAC5 + client_id);
     if (g_net_virt_hw == NET_VIRT_HW_NET_PD)
         for (unsigned i = 0; i < sizeof(g_host_mac); i++) mac[i] = g_host_mac[i];
+    if (g_net_virt_attached && g_net_virt_hw == NET_VIRT_HW_VNET) {
+        for (uint32_t i = 0; i < 6u; i++) mac[i] = g_net_virt_mac[i];
+    }
 
     if (!virtio_mmio_net_init(&g_aos_net,
                               guest_base,
@@ -277,6 +335,14 @@ bool aos_vmm_virtio_net_init_at(uint32_t client_id, uintptr_t guest_base,
         return false;
     }
 
+    g_net_base_funs = *g_aos_net.virtio_device.funs;
+    g_net_link_funs = g_net_base_funs;
+    g_net_link_funs.get_device_features = net_link_features;
+    g_net_link_funs.set_driver_features = net_link_driver_features;
+    g_net_link_funs.get_device_config = net_link_config;
+    g_net_link_funs.device_reset = net_link_reset;
+    g_aos_net.virtio_device.funs = &g_net_link_funs;
+    net_link_service();
     g_aos_net_ready = 1;
     g_guest_base = guest_base;
     g_virq = virq;
@@ -325,11 +391,21 @@ bool aos_vmm_virtio_net_adopt(uint32_t client_id, void *shared_region,
         AOS_VIRTIO_NET_MAC0, AOS_VIRTIO_NET_MAC1, AOS_VIRTIO_NET_MAC2,
         AOS_VIRTIO_NET_MAC3, AOS_VIRTIO_NET_MAC4,
         (uint8_t)(AOS_VIRTIO_NET_MAC5 + client_id)};
-    if (g_net_virt_hw == NET_VIRT_HW_NET_PD)
+    if (g_net_virt_hw == NET_VIRT_HW_NET_PD || g_net_virt_hw == NET_VIRT_HW_VNET)
         for (unsigned i = 0; i < sizeof(mac); i++) mac[i] = g_host_mac[i];
     if (!virtio_mmio_net_init(&g_aos_net, g_guest_base, AOS_VIRTIO_NET_MMIO_SIZE,
             g_virq, &g_rx, &g_tx, (uintptr_t)client.rx_data,
             (uintptr_t)client.tx_data, 0, 0, mac)) return false;
+    g_net_base_funs = *g_aos_net.virtio_device.funs;
+    g_net_link_funs = g_net_base_funs;
+    g_net_link_funs.get_device_features = net_link_features;
+    g_net_link_funs.set_driver_features = net_link_driver_features;
+    g_net_link_funs.get_device_config = net_link_config;
+    g_net_link_funs.device_reset = net_link_reset;
+    g_aos_net.virtio_device.funs = &g_net_link_funs;
+    g_link_negotiated = g_link_irq_pending = 0;
+    g_link_word = (uint32_t *)((uint8_t *)shared_region + client_id * AOS_NET_CLIENT_STRIDE + AOS_NET_LINK_OFF);
+    net_link_service();
     g_aos_net_ready = 1;
     g_quiesced = false;
     return true;

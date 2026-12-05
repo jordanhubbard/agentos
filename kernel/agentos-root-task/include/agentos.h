@@ -991,6 +991,7 @@ static inline void log_drain_write(uint32_t slot, uint32_t pd_id, const char *ms
 #define MSG_CC_AUTHORITY                0x2620  /* versioned read-only boot authority snapshot; cc_contract.h */
 #define MSG_CC_ENTROPY_GET              0x2621  /* MR1=version MR2=length -> relays MSG_ENTROPY_GET to entropy_pd;
                                                    * MR0=status(AOS_ENTROPY_*) MR1=length; data in shmem */
+#define MSG_CC_VNET_CONTROL             0x2622  /* vnet_control.h request/reply in shmem */
 
 /* ─── Guest OS lifecycle opcodes (0x2A00) ───────────────────────────────── */
 #define MSG_GUEST_CREATE                0x2A01  /* guest_create_req in shmem → MR0=ok MR1=guest_id */

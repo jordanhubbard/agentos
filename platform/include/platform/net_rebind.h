@@ -44,7 +44,8 @@ static inline bool aos_net_rebind_reply_valid(const net_virt_rebind_reply_t *rep
     return reply && length == sizeof(*reply) && generation != 0u &&
         reply->status == NET_VIRT_OK && reply->version == NET_VIRT_REBIND_VERSION &&
         reply->generation == generation &&
-        (reply->hw_state == NET_VIRT_HW_NONE || reply->hw_state == NET_VIRT_HW_NET_PD) &&
+        (reply->hw_state == NET_VIRT_HW_NONE || reply->hw_state == NET_VIRT_HW_NET_PD ||
+         reply->hw_state == NET_VIRT_HW_VNET) &&
         reply->_pad[0] == 0u && reply->_pad[1] == 0u;
 }
 #endif
