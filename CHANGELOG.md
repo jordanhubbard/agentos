@@ -5,6 +5,42 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
+### Added
+
+- VNET v2 provides isolated IPv4 routing domains, subnets, router interfaces,
+  ports, source prefixes, neighbors and routes. Operators can change routes
+  while guests keep their NIC identities and addresses. A durable C controller
+  reconciles desired policy through the operator-authorized CC contract.
+- Managed boot quarantines guest NIC queues until policy arrives. Desired
+  topology survives controller and OS restarts, and guest reconstruction binds
+  fresh queues without rebuilding the routing graph.
+
+### Fixed
+
+- Queue detach and attach invalidate volatile neighbor and pending-packet state,
+  allowing fresh ARP resolution after traffic targets an absent guest.
+- Signed PD bundle generation locates the correct checkout when build scratch
+  lives outside the repository beneath an unrelated Git repository.
+- VNET qualification preserves ping failure status, checks the Linux shell boot
+  marker and retains additional NIC diagnostics under `_build/evidence`.
+
+### Qualification and migration
+
+- The release requires `make test-host`, `make gate` and `make demo-test` at
+  the checked revision. The gate includes real CC/seL4 VNET CRUD and two Linux
+  fixture VMs checking routed TTL, route edits with unchanged NIC configuration,
+  isolation, restart replay and guest reconstruction. The fixture kernels boot
+  initramfs shells. Debian/FreeBSD multi-user acceptance is a separate demo gate.
+- VNET v2 replaces the v1 RAM-only control API and boot graph. Rebuild callers
+  and convert policies to v2. There is no automatic v1 import. Without managed
+  boot or an explicit boot graph, legacy guest networking remains the default.
+- Routing remains bounded IPv4 software forwarding. Physical uplinks, NAT,
+  DHCP/DNS, ACLs, IPv6, overlays and HA remain outside this release. FreeBSD
+  live-media writes remain ephemeral. Historical hardware and graphics receipts
+  retain their original revision boundaries.
+
 ## [0.7.0] - 2026-12-04
 
 ### Release artifacts and qualification

@@ -3,7 +3,7 @@
 Refresh this ledger from the named authority before rendering a release
 edition. “Planned” and “under qualification” are not synonyms for shipped.
 
-Release narrative refresh: 2026-12-04 for the v0.7.0 edition. The historical
+Release narrative refresh: 2026-12-05 for the v0.8.0 edition. The historical
 receipts below qualify only their named revisions. The new edition requires
 its own clean-commit release check and published receipt.
 
@@ -16,6 +16,8 @@ remain distinct from the final release receipt.
 | --- | --- | --- | --- |
 | seL4 is the only kernel-mode component | Current invariant | `CLAUDE.md`, `AGENTS.md`, root-task architecture | Does not make all userspace code formally verified. |
 | Guest kernel privilege grants no host kernel authority | Current architecture | Root-created guest VSpaces and VCPUs, host user-mode PDs, `docs/TCB.md` | Device capabilities grant specific authority to host drivers. User mode does not mean absence of authority. |
+| VNET routing changes independently of guest NICs | Implemented in merged PRs #315 and #316, with target qualification | `docs/VNET.md`, `platform/net-virt/`, `make test-vnet-control`, `make test-vnet-two-guest`, included in `make gate` | Two Linux initramfs fixtures assert TTL 63, route CRUD with unchanged NIC configuration, VRF isolation, restart replay and fresh queues after reconstruction. This is not FreeBSD routing or a multi-user fixture proof. The final release receipt binds this edition's qualification. |
+| VNET policy survives controller and target restarts | Current bounded IPv4 design | Durable `agentctl` store, operator CC envelope, root-minted management badge and queue quarantine | V2 requires rebuilt callers and converted policies. No automatic v1 import, physical uplink, NAT, IPv6 or HA claim. |
 | Guest acceptance checks normal multi-user startup | Release acceptance requirement | `guest-profiles/freebsd.toml`, `debian-scenario.toml`, `xtask/src/guest_session.rs`; focused FreeBSD test and `make demo-test` | FreeBSD requires normal boot flags, rc output and a console login record. Debian requires systemd's active multi-user target. Manual sshd startup alone is insufficient. FreeBSD live writes remain ephemeral. |
 | RISC-V boots native protection domains | Implemented with dedicated CI build/boot paths | `docs/TCB.md`, `make test-riscv64`, `riscv64-root-task-build` | A published SDK without the board skips loudly. No RISC-V Linux/FreeBSD guest support, H-extension implementation or inherited formal proof claim. |
 | Services and VMMs communicate through explicit capability-bearing IPC | Current architecture | System descriptions, contract headers, PD implementations | Audit individual shared-memory channels and capability rights before making a least-authority claim. |
