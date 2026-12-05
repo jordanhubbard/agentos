@@ -6,9 +6,10 @@ devices emulated by agentOS. Their kernels do not own the host NIC, disk, or
 UART. A native Rust PD now uses the network virtualizer directly, with an
 isolated queue page and target-qualified coexistence with Ubuntu.
 
-This diagram describes the AArch64 topology after the direct CC-to-VM-manager
-lifecycle change (`task_d2cfd8f55cb64e4b91e4c45ead3df6f7`). It is an implementation snapshot,
-not evidence of bare-metal or x86 guest qualification. Solid arrows show
+This is the detailed AArch64 view accompanying the authoritative current
+[DESIGN.md](../DESIGN.md), reviewed for v0.8.0. Optional services and historical
+qualification retain their stated boundaries. It is not evidence of universal
+bare-metal or x86 guest support. Solid arrows show
 current paths; dashed arrows show bootstrap authority or planned paths.
 
 ## Current device and control paths
@@ -25,7 +26,7 @@ flowchart TB
     native[Native Rust client PD — test image<br/>no guest kernel<br/>private heap and bounded executor]
     netq[Isolated network client pages<br/>VMM 0, VMM 1, native 2<br/>separate driver-transfer page]
     blkq[Isolated block client pages<br/>sDDF requests and responses]
-    nv[net_virt PD<br/>network multiplexing]
+    nv[net_virt PD<br/>network multiplexing and VNET v2 routing]
     bv[blk_virt PD<br/>block multiplexing]
     sv[serial_virt PD<br/>bounded byte queues<br/>only mux maps all serial pages]
     nd[net_pd PD<br/>host NIC MMIO and IRQ]
@@ -58,6 +59,8 @@ flowchart TB
   secondary <-->|own serial page<br/>persistent notifications| sv
   sv <-->|separate frontend page| cc
   operator <-->|framed control and console API| cc
+  operator -->|durable VNET controller intent| cc
+  cc -->|operator-authorized VNET CRUD<br/>root-minted management badge| nv
   cc -->|public handle to VM slot<br/>dynamic create and lifecycle| manager
   manager --> primary
   manager --> secondary
@@ -186,7 +189,7 @@ does not prove the correctness of agentOS C/Rust code, the generated capability
 policy, device firmware, QEMU, or all hardware configurations. Availability,
 side channels, malicious DMA, and recovery need their own evidence.
 
-## Target topology and remaining work
+## Current topology and remaining work
 
 ```mermaid
 flowchart LR
@@ -201,15 +204,22 @@ flowchart LR
 
 Network, block and console now have separate virtualizer boundaries. The
 Ubuntu console gate proves transfer through `serial_virt` and echoed guest
-input. The dual-guest test also passed concurrent Ubuntu/FreeBSD authenticated
-SSH and FreeBSD suspend/resume; the tested image is identified in `TCB.md`.
-Destroyed slots cannot yet be recreated in the same image. Dynamic lifecycle
+input. The v0.8.0 dual-guest acceptance passed concurrent Debian/FreeBSD authenticated
+SSH and explicit multi-user functional assertions. Historical Ubuntu and
+managed Debian receipts retain their named revisions in `TCB.md`.
+Supported managed Debian compositions and the v0.8.0 Linux VNET fixtures can
+reconstruct destroyed slots with fresh handles and queue backing. This does
+not establish FreeBSD reconstruction. Dynamic lifecycle
 calls `vm_manager` directly; `vibe_engine` is retired from the image.
 The native Rust network client also passed ten fault probes denying reads and
 writes to both guest queue pages, driver transfers, NIC MMIO and driver DMA.
 The combined Ubuntu/native image and its three fresh traffic rounds are
-identified in `TCB.md`. Other native device classes, physical boards, and x86
-guest execution require independent target evidence.
+identified in `TCB.md`. VNET v2 adds a durable routing graph independent of
+guest NIC identity, managed boot quarantine and policy replay after target
+restart. Its two Linux initramfs fixtures are separate from multi-user guest
+acceptance. See [VNET.md](VNET.md) for migration and forwarding limits.
+Other native device classes and physical boards require independent evidence;
+scoped Intel guest qualification has its own revision-specific receipts.
 
 ## Evidence and source map
 
@@ -221,7 +231,8 @@ guest execution require independent target evidence.
 | Network and block queue contracts | [`platform/include/platform/`](../platform/include/platform/), [`contracts/`](../kernel/agentos-root-task/include/contracts/) |
 | Guest-visible device proofs | `make gate`: host tests, both stub-boot architectures, guest net/block/console proofs |
 | Native runtime, denied mappings, and live guest coexistence | `make test-native-rust`, `make test-native-network-isolation`, `make test-native-with-guest`; exact image and scope in [`TCB.md`](TCB.md) |
-| Concurrent authenticated Linux/FreeBSD acceptance | `make demo-test` passed at `d3da13e1`; retained image hash and qualification scope in [`TCB.md`](TCB.md) |
+| Concurrent authenticated Linux/FreeBSD acceptance | v0.8.0 `make demo-test` at `619652b3`: Debian/FreeBSD multi-user functional sessions; earlier compositions remain in [`TCB.md`](TCB.md) |
+| Durable IPv4 routing and independent route CRUD | v0.8.0 `make gate`, including real CC/seL4 management and two Linux fixture VMs; [`VNET.md`](VNET.md) |
 | Release-level claims | [`RELEASES.md`](RELEASES.md): exact revision, gate receipt, checksums and remote verification |
 
 The detailed diagram is an evidence-backed snapshot, not a generated

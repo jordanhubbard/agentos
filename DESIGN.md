@@ -1,512 +1,279 @@
-# agentOS — Design Document
+# agentOS — Current System Design
 
-**Version:** 0.1.0-draft
-**Author:** Jordan Hubbard
-**Date:** 2026-03-28
-**Status:** DESIGN PHASE
+**Design baseline:** v0.8.0
 
-> **Current truth lives elsewhere.** This is the March 2026 vision document.
-> The implementation status table below predates the 2026-09 trust-baseline
-> audit and still names services (CapStore, MsgBus, VibeOS, usb-service,
-> trace_recorder, the WASM hot-swap path) that are museum code and not in the
-> booted image. For what agentOS is and what is proven today, read
-> [`docs/TCB.md`](docs/TCB.md) (binding), then [`README.md`](README.md),
-> [`docs/ROADMAP.md`](docs/ROADMAP.md), and
-> [`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md). Where this file and
-> `docs/TCB.md` disagree, `docs/TCB.md` is correct.
+**Reviewed:** 2026-12-05
 
-> **Read this first — design vs. proof.** This document describes the *intended*
-> architecture. Much of it is aspirational. The implementation status of each
-> subsystem is tracked by **proof level** in the table below; do not read prose
-> in this document as a claim that something is finished on a booted target.
+**Status:** Authoritative architecture and implementation design
 
----
+This document describes the implemented system and its supported composition
+boundaries. It replaces the original March 2026 vision document, which remains
+in Git history. Review and update this design for every release, including
+patch releases, following [the release protocol](docs/RELEASES.md).
 
-## 0. Implementation Status (Proof Levels)
+`DESIGN.md` is the architecture authority. [TCB.md](docs/TCB.md) is the binding
+inventory of device, IRQ, guest-execution and shared-memory authority, including
+revision-specific qualification limits. Wire and queue headers define the
+actual interfaces. These sources must agree; resolve discrepancies before
+shipping. [ROADMAP.md](docs/ROADMAP.md) records future work, not implemented
+behavior. [CHANGELOG.md](CHANGELOG.md) records release changes.
 
-agentOS is **alpha**. Per the project proof policy (`PLAN.md`), host-only mocks
-may exist but **cannot** be cited as proof of production IPC or bare-metal
-behavior. Each subsystem below is labeled by how strongly it is actually proven,
-not by whether code exists. When a level is uncertain, the more conservative
-label is chosen.
+## 1. Purpose and execution model
 
-| Level | Meaning |
-|-------|---------|
-| **boot-proven** | Run on a booted seL4 target under QEMU (or hardware) and asserted by an automated E2E/boot test. |
-| **target-tested** | Built into the seL4 target image and validated against the target, short of full end-to-end boot of the feature. |
-| **host-tested** | Validated only by host-compiled tests (`-DAGENTOS_TEST_HOST`) with seL4/Microkit IPC stubbed. Proves contract/logic shape, not IPC or hardware. |
-| **stubbed** | Links and returns a defined value, but the behavior is a placeholder / `not implemented` / no-op. |
-| **planned** | Described here; little or no implementation. |
+agentOS is an I/O and isolation operating system built on seL4. It owns host
+devices in separate user-mode protection domains (PDs), multiplexes their I/O
+through explicit queues, and runs Linux and FreeBSD behind emulated virtio
+devices. Native application PDs can consume the same virtualizer contracts
+without booting a guest OS. There is no host POSIX userland requirement.
 
-| Subsystem | Proof level | Evidence / notes |
-|-----------|-------------|------------------|
-| seL4/Microkit boot (AArch64, x86_64) | boot-proven | `xtask qemu-test`, `tests/end_to_end_boot_test.sh` wait for boot markers; RISC-V builds but is not regularly boot-asserted |
-| Linux/Ubuntu guest boot | boot-proven | `make demo-test` requires concurrent guest boot and authenticated SSH; `make test-guest-login` proves the CC-PD console path |
-| Emulated virtio-net (sDDF pump, IPA `0x0A010000`) | target-tested | `make test-guest-net` boots Buildroot and requires `DRIVER_OK` plus a guest packet through the agentOS virtualizer; guests do not receive the host QEMU transport |
-| FreeBSD 15.0 guest boot | boot-proven | `make demo-test` requires concurrent FreeBSD boot and authenticated SSH |
-| Guest VMM slot mux (create/switch/list/status) | target-tested | Per-guest VMM slots (`470679f`); contract exercised |
-| Guest snapshot / restore | stubbed | `vm_manager.c`: "SNAPSHOT/RESTORE: not implemented (Phase 1)"; `cc_pd.c` returns `CC_ERR_RELAY_FAULT` |
-| Guest live-migrate (`MSG_VIBEOS_MIGRATE`) | planned | Contract defined; no target-validated implementation |
-| Guest virtual IRQ injection | stubbed | `vm_manager.c` `vmm_inject_irq` logs `(stub)` |
-| Dynamic guest CREATE/LIST/DESTROY via vibe_engine | host-tested | AArch64 links `vmm_mux_stub.c`; vibe_engine surfaces "phantom" `RUNNING` guests (`e70d955`) — lifecycle UX works against stubbed VM backing only |
-| serial-mux / serial PD | boot-proven | Guest console login over the serial path |
-| net-service / net_isolator | host-tested | `tests/contracts/net_*`; not boot-asserted |
-| block-service / emulated virtio-blk | target-tested | `make test-guest-blk` boots Buildroot and requires a guest block request through the agentOS virtualizer; host contract tests provide additional logic coverage |
-| usb-service | stubbed | `usb_pd.c` "stub mode" unless built with `AGENTOS_USB_PD` and real MMIO |
-| timer-service | host-tested | `tests/contracts/timer_test.c` |
-| entropy-service | host-tested | `services/entropy-service/`; not target-validated |
-| CC-PD host API (list/status/console) | boot-proven | `build/cc_pd.sock`; proven by guest-login E2E |
-| CC-PD snapshot relay | stubbed | Returns `CC_ERR_RELAY_FAULT` for the boot guest |
-| VibeOS lifecycle API (`VOS_*`) | host-tested | `make test-vibeos-contract`, `tests/api/test_vibeos*.c` (`-DAGENTOS_TEST_HOST`) |
-| vibe-engine WASM hot-swap | host-tested | `tests/integration/vibe_hotswap_test.c` exercises read/probe paths only |
-| Tracing (trace_recorder PD) | host-tested | 512-entry ring (START/STOP/QUERY/DUMP); host contract tests |
-| Agent-facing services (CapStore, MsgBus, MemFS, ToolSvc, ModelSvc, NetStack, BlobSvc, LogSvc) | host-tested | Contracts in `contracts/`; host tests; not boot-proven as live PDs |
-| Vibe-coded service swap (`aos_service_propose`/`aos_service_swap`) | host-tested → planned | Read/probe proven on host; real propose+validate+swap not proven on target |
+QEMU supplies hardware stand-ins for development and qualification. Bare metal
+is the deployment target. A QEMU result qualifies the recorded composition;
+it does not establish support for every physical board or device.
 
----
+Describe privilege in terms of the host:
 
-## 1. Vision
+| Component | Host privilege and authority |
+| --- | --- |
+| seL4 | Only host kernel-mode component; enforces capabilities, address spaces, scheduling, IPC and guest-execution mechanisms |
+| Root task | Host user mode with initial object-allocation and capability-distribution authority |
+| Drivers and virtualizers | Isolated host user-mode PDs with explicitly granted resources; drivers hold their assigned hardware capabilities |
+| VMMs | Host user-mode PDs with authority over their assigned guest execution and memory |
+| Guest kernels | Kernel privilege within their own VMs, with no host kernel authority over PDs or devices |
+| Guest applications | User privilege within their guest OS |
 
-agentOS is the world's first real operating system built *for* agents, not humans. It's not a Python framework with "OS" in the name. It's a bootable, capability-secured, formally-verifiable microkernel OS where:
+On AArch64, seL4 runs at EL2, host PDs at EL0, and guest kernels at EL1 in
+guest address spaces. On x86 VMX compositions, guest ring 0 is distinct from
+host ring 0. Host user mode still carries consequential authority when a PD
+holds device, memory or guest-execution capabilities.
 
-- **Agents are first-class citizens** — not processes pretending to be agents
-- **Everything is a capability** — memory, IPC, tools, models, storage, comms
-- **Agents design their own environment** — pluggable filesystems, object stores, communication protocols, all vibe-coded by agents to suit their own needs
-- **The kernel trusts no one** — formally verified seL4 microkernel at the base, capability-based isolation between all components
-- **No human UI required** — the "desktop" is a capability graph, not pixels
+## 2. System composition and boot
 
-### Why seL4?
+The build selects a board, guest profiles and optional services. The root task
+loads the signed embedded PD bundle and starts the configured descriptor set.
+It creates private CSpaces/VSpaces, maps authorized memory, installs endpoints
+and notification capabilities, and assigns execution resources. Runtime
+services implement lifecycle and I/O policy using that delegated authority.
 
-seL4 is the only microkernel with:
-- **Formal verification** — mathematical proof that the implementation matches the spec
-- **Capability-based security** — fine-grained access control at the hardware level
-- **No dynamic kernel allocation** — deterministic, no heap, no surprises
-- **World-class IPC performance** — ~100 cycle IPC on ARM, critical for agent-to-agent communication
-- **Policy freedom** — the kernel provides mechanisms, not policies. Perfect for agents who want to define their own policies.
+The default AArch64 composition contains 15 PDs:
 
-### Why Not Just Another Framework?
+| Role | PDs |
+| --- | --- |
+| Foundation and observations | `nameserver`, `log_drain`, `fault_handler` |
+| Hardware-facing services | `serial_pd`, `net_pd`, `virtio_blk`, `cc_pd` |
+| I/O multiplexing and compatibility | `net_virt`, `blk_virt`, `serial_virt`, `block_pd` |
+| Guest execution and lifecycle | `guest_vmm_primary`, `vm_manager` |
+| Bounded native client | `operator_session` |
+| Entropy API with unavailable backend on QEMU virt | `entropy_pd` |
 
-Existing "agent OSes" (AIOS, OctopusOS, etc.) are Python libraries running on Linux. They:
-- Share a monolithic kernel with everything else
-- Have no real isolation between agents
-- Can't guarantee capability boundaries
-- Don't control the hardware
-- Are "OS" only in name
+A dual-guest image adds `guest_vmm_secondary`. Native Rust probes, framebuffer,
+input, display and fault-test PDs are selected image variants, not an implicit
+part of every build. Generic x86 boot and RISC-V native-PD images have their
+own descriptors; the AArch64 count and hardware assignments do not apply to
+them. Firmware x86 guest compositions also provision dedicated execution
+runners and per-guest resources.
 
-agentOS boots bare metal. Agents run in isolated address spaces with capability-mediated access to everything. An agent can't access a tool, model, or memory region it doesn't have a capability for. Period.
+The architecture-specific `system_desc_*.c` files under
+[kernel/agentos-root-task/src](kernel/agentos-root-task/src/) define the initial
+capability graph. The build's PD manifest must name the same selected PDs.
+A compiled source or a contract header alone does not make a service live.
 
----
+Signed-image verification checks the embedded manifest and each PD digest
+before spawn. Vendor and machine-owner trust anchors enforce mismatches.
+The explicitly selected development anchor reports mismatches without enforcing
+them. This establishes image authenticity under the selected key policy, not
+measured boot, attestation, or formal verification of agentOS services.
 
-## 2. Architecture Overview
+## 3. Device ownership and virtual I/O
 
-Binding TCB: `docs/TCB.md`. Binding plan: `PLAN.md`.
+Only the device owners listed in [TCB.md](docs/TCB.md) receive hardware frames
+or IRQ handlers. VMMs and virtualizers do not gain host-device access merely
+because a guest knows a virtio protocol.
 
-QEMU (or a physical SoC) is **hardware**. agentOS owns that hardware in
-user-mode driver PDs, muxes it in virtualizer PDs, and presents **emulated
-virtio** to Linux and FreeBSD. Native agents attach to the same virtualizers.
-
-```
- Hardware / QEMU stand-in
-        │
-        ▼
- seL4 (EL2) ──────────────────────────────────────────────
-        │
-        ├── root task (untyped, spawn, caps; no policy)
-        │
-        ├── driver PDs     (UART, NIC, disk)     EL0
-        ├── virtualizers   (sDDF queues)         EL0
-        └── VMM            (vCPU, vGIC, virtio device emu) EL0
-                │
-                ├── Linux guest     EL1  (in-tree virtio)
-                └── FreeBSD guest   EL1  (in-tree virtio)
-
- Native agent PDs ──queues──► virtualizers   (no guest OS required)
+```text
+Guest in-tree virtio driver
+    |
+    | emulated device access in guest address space
+    v
+VMM: libvmm device backend, descriptor validation, GPA translation
+    |
+    | private client queue pages and wakeups
+    v
+net_virt / blk_virt / serial_virt: separate host user-mode PDs
+    |
+    | driver contract or authorized frontend queues
+    v
+Canonical host driver / control transport
+    |
+    v
+QEMU hardware stand-in or a separately qualified physical device
 ```
 
-CapStore / MsgBus / ModelSvc are **optional clients**, not the OS. See the
-museum list in `docs/TCB.md`.
-
----
-
-## 3. Core Concepts
-
-### 3.1 Agent Identity (AgentID)
-
-Every agent has a cryptographic identity:
-- **AgentID**: Ed25519 keypair, generated at agent creation
-- **Capability badge**: seL4 badge on endpoint capabilities, tied to AgentID
-- **Trust level**: Assigned by the init task or a trust authority agent
-- All IPC messages carry the sender's badge — unforgeable by seL4 guarantee
-
-### 3.2 Capability Model
-
-seL4's capability system is extended with agentOS semantics:
-
-| Capability Type | Description |
-|----------------|-------------|
-| `ToolCap` | Right to invoke a specific tool/function |
-| `ModelCap` | Right to query a specific LLM/model endpoint |
-| `MemCap` | Right to read/write a memory region (shared or private) |
-| `MsgCap` | Right to send/receive on a message channel |
-| `StoreCap` | Right to access a storage namespace |
-| `SpawnCap` | Right to create new agents |
-| `NetCap` | Right to use network resources (with bandwidth/endpoint constraints) |
-| `SelfCap` | Right to introspect/modify own state |
-
-Capabilities are **delegatable** — an agent can grant a subset of its capabilities to another agent, but never escalate beyond what it holds.
-
-### 3.3 The Agent Lifecycle
-
-```
-CREATE → PROVISION → BOOT → RUN → SUSPEND/RESUME → TERMINATE
-  │          │         │       │         │               │
-  │    Assign caps  Load code  │    Save/restore      Revoke
-  │    + memory    + config    │    agent state       all caps
-  │                            │
-  │                       ┌────┴────┐
-  │                       │ RUNNING │
-  │                       │         │
-  │                       │ - IPC   │
-  │                       │ - Tools │
-  │                       │ - Model │
-  │                       │ - Store │
-  │                       └─────────┘
-```
-
-### 3.4 Message Bus (AgentIPC)
-
-Built on seL4's IPC primitives but with agent-native semantics:
-
-- **Synchronous call/reply** — for tool invocations, model queries
-- **Asynchronous notifications** — for events, signals, heartbeats
-- **Shared memory channels** — for bulk data (model weights, large context windows)
-- **Multicast groups** — for agent coordination (built on notification objects)
-
-Message format:
-```c
-typedef struct agent_msg {
-    agent_id_t sender;          // Verified by kernel badge
-    uint32_t   msg_type;        // text, blob, capability, event, rpc
-    uint32_t   schema_version;  // Protocol version
-    uint32_t   payload_len;
-    uint8_t    payload[];       // Structured (Cap'n Proto or similar)
-} agent_msg_t;
-```
-
-### 3.5 Pluggable Services (The "Vibe-Code" Layer)
-
-This is the key design idea: **agents design and hot-swap their own system
-services**. (Proof level: **host-tested** — the hot-swap pipeline's read/probe
-paths are validated; a real propose+validate+swap on a booted target is not yet
-proven. See Section 0.)
-
-Each system service is a CAmkES component with a well-defined interface. The agentOS SDK provides:
-
-1. **Service Interface Definitions (SIDs)** — like `.camkes` interface files but agent-oriented
-2. **Reference implementations** — basic FS, basic message bus, basic tool registry
-3. **Hot-swap protocol** — an agent can propose a replacement component, the trust authority validates it, and the init task swaps it in without rebooting
-
-Example: An agent decides the default flat filesystem sucks for its retrieval patterns. It vibe-codes a vector-indexed content-addressable store, packages it as a CAmkES component implementing the `StorageService` SID, and requests installation. If it passes validation (memory bounds, capability safety, no kernel violations), it gets swapped in — for that agent's namespace only, or system-wide if approved.
-
-**Pluggable service categories:**
-- **Storage** — filesystems, object stores, vector DBs, content-addressable stores
-- **Communication** — message formats, routing, pub/sub, consensus protocols
-- **Scheduling** — agent priority, resource allocation, deadline management
-- **Tools** — tool registries, discovery, composition, caching
-- **Models** — inference routing, model selection, context management, quantization
-- **Memory** — working memory, episodic memory, shared knowledge bases
-
----
-
-## 4. System Services (Reference Implementations)
-
-> Proof level for this entire section: **host-tested** unless Section 0 says
-> otherwise. These describe intended reference behavior; the implementations are
-> validated by host-compiled contract tests, not proven as live PDs on a booted
-> target.
-
-### 4.1 CapStore — Capability Database
-
-- Tracks all capability derivations
-- Supports queries: "which agents can access tool X?", "what can agent Y do?"
-- Built on seL4's Capability Derivation Tree (CDT)
-- Provides `grant`, `revoke`, `query`, `audit` operations
-
-### 4.2 MsgBus — Agent Communication Hub
-
-- Routes messages between agents
-- Supports named channels (like SquirrelBus topics)
-- Handles presence/heartbeat
-- Queue-backed for async delivery
-- Built on seL4 endpoints + notification objects + shared memory
-
-### 4.3 MemFS — Virtual Filesystem
-
-- Agent-local namespaces with capability-gated cross-namespace access
-- Content-addressable layer (Merkle-tree backed)
-- Semantic metadata support (agents can tag files with embeddings)
-- Reference implementation: flat namespace. Agents can replace with whatever they want.
-
-### 4.4 ToolSvc — Tool Registry & Dispatch
-
-- Agents register callable tools (functions with typed inputs/outputs)
-- MCP-compatible interface (Model Context Protocol)
-- Capability-gated: calling a tool requires the right `ToolCap`
-- Tools are themselves CAmkES components — isolated, sandboxed
-
-### 4.5 ModelSvc — LLM / Inference Service
-
-- Routes inference requests to available model endpoints
-- Manages model capabilities (which agent can use which model)
-- Handles context window management, token budgets
-- Reference implementation: HTTP proxy to external APIs
-- Future: on-device inference via GPU capabilities
-
-### 4.6 NetStack — Network Stack
-
-- lwIP-based TCP/IP (standard for seL4 projects)
-- Capability-gated network access (agent needs NetCap with endpoint allowlist)
-- TLS built-in
-- DNS resolution service
-
-### 4.7 BlobSvc — Object Store
-
-- S3-compatible API for large binary objects
-- Capability-gated per-bucket/per-object
-- Pluggable backends: RAM, virtio-blk, network-backed
-
-### 4.8 LogSvc — Audit & Logging
-
-- All capability operations logged
-- All IPC messages optionally logged (for debugging/audit)
-- Structured log format, queryable
-- Critical for agent accountability
-
----
-
-## 5. agentOS SDK (libagent)
-
-The SDK that agents use to interact with the OS:
-
-```c
-// Agent lifecycle
-agent_status_t aos_init(agent_config_t *config);
-agent_status_t aos_shutdown(void);
-
-// Messaging
-msg_handle_t   aos_msg_send(agent_id_t dest, agent_msg_t *msg);
-agent_msg_t*   aos_msg_recv(msg_handle_t channel, uint32_t timeout_ms);
-channel_t      aos_channel_create(const char *name, uint32_t flags);
-agent_status_t aos_channel_subscribe(channel_t ch);
-
-// Tool invocation
-tool_result_t  aos_tool_call(tool_cap_t cap, const char *method, 
-                              const uint8_t *args, size_t args_len);
-agent_status_t aos_tool_register(tool_def_t *def);
-
-// Model queries
-inference_t    aos_model_query(model_cap_t cap, const char *prompt,
-                                model_params_t *params);
-
-// Storage
-store_handle_t aos_store_open(store_cap_t cap, const char *path, uint32_t flags);
-ssize_t        aos_store_read(store_handle_t h, void *buf, size_t len);
-ssize_t        aos_store_write(store_handle_t h, const void *buf, size_t len);
-agent_status_t aos_store_close(store_handle_t h);
-
-// Capability management
-cap_t          aos_cap_derive(cap_t parent, cap_rights_t rights);
-agent_status_t aos_cap_grant(agent_id_t dest, cap_t cap);
-agent_status_t aos_cap_revoke(cap_t cap);
-
-// Self-modification (vibe-coding)
-agent_status_t aos_service_propose(service_id_t sid, const void *component_image,
-                                    size_t image_len);
-agent_status_t aos_service_swap(service_id_t sid, uint32_t validation_token);
-```
-
----
-
-## 6. Boot Sequence
-
-```
-1. UEFI/bootloader loads seL4 kernel + elfloader
-2. seL4 kernel initializes, creates init task
-3. Init task receives all system resources via BootInfo
-4. Init task starts system services (CAmkES components):
-   a. CapStore — capability database
-   b. MsgBus — message routing
-   c. MemFS — filesystem
-   d. ToolSvc — tool registry
-   e. ModelSvc — model proxy
-   f. NetStack — networking
-   g. BlobSvc — object store
-   h. LogSvc — audit logging
-5. Init task reads agent manifest from boot image
-6. For each declared agent:
-   a. Create address space
-   b. Allocate capabilities per manifest
-   c. Load agent code
-   d. Start agent thread
-7. System enters steady state — agents running, communicating, self-organizing
-8. Agents can now vibe-code new services and propose swaps
-```
-
----
-
-## 7. Target Platforms
-
-### Phase 1: QEMU/Simulation
-- **Platform:** QEMU ARM (virt) or x86_64
-- **Goal:** Boot to init task, start system services, run test agents
-- **Why:** Fast iteration, no hardware required, CI-friendly
-
-### Phase 2: Raspberry Pi 4 / RISC-V
-- **Platform:** Real hardware for validation
-- **Goal:** Network-connected agentOS node
-
-### Phase 3: Cloud / VM
-- **Platform:** KVM guests, cloud instances
-- **Goal:** Multi-node agentOS clusters, agent migration
-
----
-
-## 8. Build System
-
-Based on seL4's CMake + repo manifest system:
-
-```
-agentos/
-├── kernel/              # seL4 kernel (submodule)
-├── libs/
-│   ├── libagent/        # agentOS SDK
-│   ├── libsel4/         # seL4 bindings (from seL4)
-│   └── libmuslc/        # C library
-├── services/            # System service CAmkES components
-│   ├── capstore/
-│   ├── msgbus/
-│   ├── memfs/
-│   ├── toolsvc/
-│   ├── modelsvc/
-│   ├── netstack/
-│   ├── blobsvc/
-│   └── logsvc/
-├── agents/              # Reference agent implementations
-│   ├── init/            # Root/init task
-│   ├── hello/           # Hello world agent
-│   └── self-modify/     # Demo: agent that vibe-codes its own service
-├── tools/               # Build tools, codegen
-├── manifests/           # Agent manifests (what caps each agent gets)
-├── docs/                # Documentation
-├── CMakeLists.txt       # Top-level build
-└── DESIGN.md            # This file
-```
-
----
-
-## 9. Development Phases
-
-### Phase 1: Foundation (Weeks 1-2)
-- [x] Design document (this file)
-- [ ] Set up seL4 build environment
-- [ ] Boot seL4 on QEMU with custom init task
-- [ ] Implement basic CAmkES component for AgentIPC
-- [ ] "Hello World" agent that boots, sends a message, receives a reply
-
-### Phase 2: Core Services (Weeks 3-4)
-- [ ] CapStore — capability management service
-- [ ] MsgBus — inter-agent communication
-- [ ] MemFS — basic filesystem
-- [ ] ToolSvc — tool registration and dispatch
-- [ ] libagent v0.1 — basic SDK
-
-### Phase 3: Intelligence Layer (Weeks 5-6)
-- [ ] ModelSvc — inference proxy (HTTP to external LLM APIs)
-- [ ] NetStack — lwIP integration
-- [ ] BlobSvc — object storage
-- [ ] Agent manifest system
-
-### Phase 4: The Vibe Layer (Weeks 7-8)
-- [ ] Hot-swap protocol for pluggable services
-- [ ] Service validation framework
-- [ ] Self-modifying agent demo
-- [ ] Agent-designed filesystem demo
-
-### Phase 5: Real World (Weeks 9+)
-- [ ] Multi-agent coordination demos
-- [ ] Hardware port (RPi4 or RISC-V)
-- [ ] Network-connected multi-node cluster
-- [ ] Documentation, SDK guide, contribution guide
-
----
-
-## 10. Open Design Questions
-
-1. **Agent runtime**: Should agents be native (C/Rust compiled to CAmkES components) or should we support an interpreted runtime (WASM? Lua?) for dynamic vibe-coding?
-   - **Leaning:** WASM for vibe-coded services (sandboxed, portable, fast), native for system services
-   
-2. **Multi-node**: How do capabilities transfer across physical nodes?
-   - **Leaning:** Distributed capability protocol over authenticated channels, inspired by KeyKOS persistent capabilities
-
-3. **Model integration**: On-device inference vs. proxy to external APIs?
-   - **Leaning:** Both. ModelSvc as abstraction layer, backends pluggable (local GPU, HTTP API, peer agent)
-
-4. **Persistence**: seL4 has no persistence. How do we survive reboots?
-   - **Leaning:** Checkpoint/restore to storage, capability state serialization, agent state snapshots
-
-5. **Agent language**: What do agents "think" in?
-   - **Leaning:** Agents are LLM-powered. They receive structured messages (Cap'n Proto), reason via model queries, emit structured responses. The "language" is the model's, mediated by the SDK.
-
----
-
-## 11. Why This Matters
-
-Every "agent OS" today is a userland framework. A nice abstraction over Linux/macOS/Windows. The agents share a kernel with browsers, games, and desktop apps. There's no real isolation, no formal guarantees, no capability security.
-
-agentOS aims to be different because:
-
-1. **Agents own the machine.** There's no human desktop environment taking up resources. *(Design goal.)*
-2. **Capabilities are hardware-enforced.** seL4's model means an agent cannot access memory it doesn't have a capability for — the MMU enforces it, seL4 proves it. *(This is the seL4 foundation; the agentOS-level capability services on top are still host-tested — see Section 0.)*
-3. **Agents can redesign their own environment.** The vibe-coding layer is intended to free agents from human-designed abstractions. *(Proof level: host-tested; not yet proven on target.)*
-4. **Formally verified foundation.** The seL4 kernel has a mathematical proof of correctness. You can build trust from first principles.
-5. **It actually boots.** It's not a pip package — the seL4 boot path and Linux/FreeBSD guest boot are boot-proven under QEMU. The agent-facing layers above are still maturing (see Section 0).
-
----
-
-*"Hey Rocky, watch me pull an operating system out of my hat!"*
-*"Again? That trick never works!"*
-*"This time for sure!"* 🫎
-
-## GPU Shared Memory Channel (gpu_shmem)
-
-### Overview
-> Proof level: **planned / host-tested.** The ring layout and notify protocol
-> are defined and exercised on the host; the end-to-end GPU dispatch on Sparky's
-> GB10 is not boot-proven here.
-
-`gpu_tensor_buf` is a 64MB seL4 Memory Region mapped into both the
-`controller` PD (producer) and `linux_vmm` PD (consumer).  It is intended to
-provide a zero-copy path for tensor exchange between agentOS WASM agents and
-CUDA/PyTorch workloads running in the Linux guest on sparky's GB10 GPU.
-
-### Physical layout
-```
-[0x000000..0x000FFF]  gpu_shmem_ring_t  (4KB ring header + 64 descriptors)
-[0x001000..0x3FFFFF]  tensor payload area  (64MB - 4KB)
-```
-
-### Protocol
-1. agentOS agent calls `gpu_shmem_enqueue(&desc)` with tensor offset+size.
-2. `microkit_notify(ctrl_gpu_notify)` wakes `linux_vmm`.
-3. `linux_vmm` drains the ring; injects a virtual IRQ into Linux guest.
-4. Linux `gpu_shmem_linux` daemon reads descriptors, dispatches CUDA ops.
-5. Linux daemon writes result descriptor into result ring.
-6. `linux_vmm` notifies `controller` via `vmm_gpu_result` channel.
-7. Agent polls `gpu_shmem_dequeue_result()` for the result.
-
-### Files
-- `services/legacy-pds/gpu_shmem.c` — seL4 ring implementation
-- `kernel/agentos-root-task/include/gpu_shmem.h` — API header
-- `platform/guest-vmm/guest_vmm.c` — VMM notification handler
-- `userspace/gpu_shmem_linux/gpu_shmem_linux.c` — Linux side daemon
-- `tools/topology.yaml` — MR, PD, and channel definitions
+The guest device is emulated at an IPA that faults into the VMM. Guest DTBs
+and the x86 firmware/device model describe those guest devices. They do not
+expose the host QEMU virtio transport. Guest payload addresses pass through
+bounded GPA-to-host-address translation; a guest address is never assumed to
+be a host pointer.
+
+| Class | Implemented path | Boundary |
+| --- | --- | --- |
+| Network | libvmm virtio-net, client queues, `net_virt`, `net_pd` | Managed VNET ports use the routing graph; ordinary host-backed networking uses the NIC driver |
+| Block | libvmm virtio-blk, client queues, `blk_virt`, `virtio_blk` | Slot-badged attachment binds a guest to its assigned media and bounded driver transfers |
+| Console | libvmm virtio-console, `serial_virt`, separate CC frontend queues | `serial_virt` is a PD; VMM-side adaptation remains library code. `serial_pd` separately owns diagnostic UART output |
+| Optional graphics/input | libvmm virtio-gpu/input, `framebuffer_queue`, `input_virt`; optional `display_ramfb` | Composition-specific queue and device ownership; external consumers use the control contracts |
+
+Each guest maps only its own network, block and serial client pages. The
+virtualizer maps the client pages required for its class. Network driver
+transfer/DMA pages and block-driver DMA windows remain separate from guest
+client pages. Serial contract v2 separates the two VMM clients, native operator
+and CC frontend. A compromised mux therefore has broader class authority than
+a compromised individual client.
+
+Control calls negotiate attachment and report status. Packet, block and console
+payloads travel through shared queues. Wakeups and their retry/notification
+protocols are class-specific; use the contract and pump implementation rather
+than assuming that an endpoint NBSend is a persistent notification. Badge
+checks constrain attachment identities independently of page isolation.
+
+## 4. VNET v2 routing and durable intent
+
+VNET lives inside `net_virt` and introduces no hardware-owning PD. Its bounded
+IPv4 graph contains VRFs, subnets, router interfaces (RIFs), ports, allowed
+source prefixes, neighbors and routes. Routes reference RIFs independently of
+guest NIC identity. Ports bind already provisioned queue identities to RIFs.
+Deleting a VNET port does not destroy a guest NIC or retire its queue generation.
+
+The C `agentctl` controller stores desired state on the host and reconciles it
+through the operator-authorized CC relay. Root mints CC's management badge;
+guest queue badges cannot query or mutate policy. The v2 control protocol stages
+and validates a complete graph before atomic commit, checks revisions and
+owner/generation, and supports idempotent reconciliation after lost replies.
+
+The controller persists intent with a process lock, validated snapshots,
+fsync and atomic replacement. Runtime neighbors and pending packets are volatile.
+Queue detach and attach discard those caches and frame references while keeping
+the desired topology. Fresh queues must resolve neighbors again.
+
+`VNET_MANAGED_BOOT=1` quarantines guest queues until policy arrives. The controller
+can replay intent after controller or target restart. Guest destroy/recreate
+uses the existing lifecycle path and fresh queue bindings, independently of
+routing intent. Port administrative state, start-connected intent and current
+binding/carrier are separate states.
+
+The graph is bounded to 96 records and the current provisioned queue set.
+Addresses may overlap across VRFs. Forwarding includes IPv4 next-hop resolution,
+TTL/checksum handling and source-prefix enforcement. Physical uplinks, NAT,
+DHCP/DNS, ACLs, IPv6, overlays, dynamic routing and HA remain outside this
+release. Legacy networking remains the default without managed boot or an
+explicit boot graph. V2 replaces the v1 API and boot layout, requiring rebuilt
+callers and converted policies. There is no automatic v1 import.
+
+[VNET.md](docs/VNET.md) defines the object model, complete CLI, migration,
+authorization, recovery and packet-processing limits.
+
+## 5. Guest lifecycle and operating-system profiles
+
+External tools use the framed CC control API. CC validates its connection's
+authority envelope and public guest handles, then calls `vm_manager` for dynamic
+lifecycle operations. The manager binds each configured slot to its coordinator
+and validated returned guest identity. A public handle is not a backend slot
+or an authority capability. CC retains some direct VMM capabilities, so the
+actual descriptor, not a simplified routing diagram, defines its authority.
+
+VMM coordinators own their guests' execution objects, memory mappings and device
+state. Suspend/resume changes guest execution without lending authority over
+another guest. Managed destruction retires the guest's execution, RAM and private
+queue capabilities. Supported reconstruction paths allocate fresh backing and
+reject stale public handles. Capability retirement, retained disk identity and
+reset of volatile emulation state have separate assertions.
+
+[Guest profiles](docs/guest-profiles.md) are declarative host-side inputs:
+pinned kernels/media, placements, DTB or firmware choices, acquisition recipes,
+boot interactions and acceptance steps. Rust tooling validates and compiles
+bounded target manifests. The target does not interpret TOML. Scenarios compose
+profiles; changing guest distributions does not create a new host driver stack.
+
+The default AArch64 release scenario pairs pinned Debian with FreeBSD 15.
+Debian acceptance checks systemd's active `multi-user.target`. FreeBSD acceptance
+checks normal boot flags and a console login after rc startup. Both run declared
+SSH terminal, identity, filesystem/process, network and package checks. FreeBSD's
+DVD root and bounded writable RAM mounts remain ephemeral live media.
+
+The VNET routing fixtures are two Linux kernels booted into initramfs shells.
+Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
+does not establish FreeBSD VNET routing. Historical managed Debian and scoped
+Intel receipts establish reconstruction for their named compositions, not for
+every guest or FreeBSD reconstruction.
+
+## 6. Observability, native PDs and security boundaries
+
+AArch64 logging uses a private 4 KiB ring per participating client, read-only
+root-supplied identity/configuration, and a send-only drain notification.
+`log_drain` alone maps the combined log region and drains to the serial driver.
+Caller-provided text remains untrusted. Bounded draining and fault probes do not
+establish lossless delivery or fairness under arbitrary malicious load. Other
+architectures retain their documented reduced paths.
+
+The root task publishes immutable boot observations with read-only client
+mappings. CC and the native `operator_session` expose bounded observations;
+they do not turn the observer into an allocator or grant it guest/device caps.
+The fault handler has a private ring and a qualified storage/liveness test;
+that test alone does not establish automatic crash recovery.
+
+The native Rust test composition exercises real seL4 IPC, a private bounded
+heap/executor and a native network client through `net_virt`. Separate tests
+check unauthorized mapping faults and coexistence with a live Linux guest.
+These are scoped native-client proofs, not a production host network stack or
+a general POSIX personality. The host simulator and retired WASM/service code
+are not the booted platform architecture.
+
+The root task, drivers, muxes, VMMs and privileged control services remain
+security-sensitive. seL4 enforces their configured authority; it does not
+verify agentOS service logic, device firmware, the emulator, or every DMA and
+side-channel assumption. Formal seL4 claims depend on the architecture and
+kernel configuration. No blanket formally verified OS claim follows.
+
+`entropy_pd` reports unavailable on the current QEMU virt composition because
+it has no entropy device frame. A successful API rejection test is not an
+entropy source. Measured boot/attestation and stronger recovery guarantees
+need their own implementations and evidence.
+
+## 7. Architecture and evidence matrix
+
+The [v0.8.0 release](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0)
+selects source `619652b34fa9458338fd69514773a86a167ce992`. Its attached
+[receipt](https://github.com/jordanhubbard/agentos/releases/download/v0.8.0/receipt.json)
+binds `make test-host`, `make gate`, `make demo-test`, and asset hashes. The
+unchanged SDK baseline ships with its original v0.7.0 provenance archive.
+
+| Scope | Evidence and limit |
+| --- | --- |
+| AArch64 OS and virtual I/O | Release gate: boot, host tests, guest net/block/console, authorization, observations, image verification, capability and fault-ring checks |
+| VNET routing/control | Release gate: real CC/seL4 CRUD and two Linux fixtures; TTL 63, independent route edits, isolation, carrier, reboot/replay and reconstruction with fresh queues |
+| Debian/FreeBSD multi-user | Release `make demo-test`: concurrent authenticated SSH and every declared functional assertion; ephemeral FreeBSD root |
+| Generic x86 | Dedicated root-task/PD boot and signed-image checks; distinct from VMX guest execution |
+| Intel VMX guests | Opt-in firmware/runner composition with dated userspace, device, SMP, persistent-storage and recreation receipts in [TCB.md](docs/TCB.md); not newly requalified hardware by the v0.8.0 guest gate |
+| RISC-V | Native PD boot, no Linux/FreeBSD guests. The legacy local SDK skipped RISC-V in the release gate; supplemental boot, image and trust-anchor tests passed using the attached four-board SDK. Do not treat a skip as proof |
+| Graphics/input and physical systems | Named optional-composition receipts retain their dates, source and limitations; no universal physical GPU or board claim |
+
+Host tests establish logic and layout, source lint constrains configurations,
+and target tests establish only their asserted behavior. OS claims require
+`make gate`; guest-distribution claims additionally require their focused tests
+and `make demo-test`. A stub VMM boot proves neither guest startup nor I/O.
+
+## 8. Maintenance and extension rules
+
+Update contracts before callers. New I/O must follow device owner, queue mux,
+VMM emulation, guest description, host output assertions, and guest-visible
+qualification. Keep ownership changes in [TCB.md](docs/TCB.md), practical steps
+in the [developer guide](docs/DEVELOPER_GUIDE.md), and the architecture here.
+Museum services listed in TCB.md must not be extended or silently reintroduced.
+
+Every release preparation must review this entire design against the selected
+source and evidence, update the baseline version/date, reconcile README,
+roadmap and developer guidance, and commit the result through the release PR.
+For a patch without architectural changes, explicitly record that the existing
+design was reviewed for that patch. Update evidence scope rather than promoting
+older receipts to a new revision. This is a required editorial release step;
+the current Rust release tool does not automatically validate architectural
+prose. Published tags and attached narratives remain immutable. Corrections
+land on main and enter a later release.

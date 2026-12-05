@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation
+
+- Regenerated `DESIGN.md` as the authoritative current architecture for the
+  v0.8.0 baseline, with explicit composition, capability and evidence limits.
+  Every release, including patches, now requires a recorded design review.
+- Reconciled the overview, roadmap, developer and security guidance with
+  separate serial virtualization, isolated client queues, native networking,
+  managed reconstruction and durable VNET routing. Published v0.8.0 assets
+  and historical qualification receipts remain unchanged.
+
 ## [0.8.0] - 2026-12-05
 
 ### Added

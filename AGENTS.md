@@ -1,6 +1,8 @@
 # agentOS — Agent Development Guidelines
 
 **Mandatory.** Violations are rejected. Full constitution: `CLAUDE.md`. TCB: `docs/TCB.md`. Plan: `PLAN.md`.
+Current architecture: `DESIGN.md` (authoritative; review and update it for
+every release, including patches, under `docs/RELEASES.md`).
 
 ---
 

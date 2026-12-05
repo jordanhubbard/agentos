@@ -4,6 +4,15 @@
 and must not own a device frame, an IRQ, or guest RAM. QEMU is a hardware
 emulator for prototyping. On a board, the same PDs own the real devices.
 
+The authoritative current architecture is [DESIGN.md](../DESIGN.md), reviewed
+for v0.8.0. This document supplies the binding resource ownership details and
+revision-specific qualification boundaries that the design summarizes.
+The [v0.8.0 release](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0)
+at `619652b34fa9458338fd69514773a86a167ce992` qualifies VNET routing and CRUD
+with two Linux initramfs guests and, separately, Debian/FreeBSD multi-user
+functional sessions. It does not requalify every historical hardware or
+graphics result below. Review both documents for each release.
+
 September 22 qualification checkpoint: the [release evidence index](evidence/2026-09-22-release/README.md)
 adds final-SDK 2 GiB reclamation, concurrent guest recreation and paired native
 GUI results. Revision-specific paragraphs below preserve their original

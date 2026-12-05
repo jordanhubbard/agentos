@@ -5,7 +5,7 @@ acceptance. MAC is the execution authority: task state, ownership, and
 dependencies live in `mac task`. Releases are integration boundaries, not date
 promises, and close only when their runtime evidence matches their claims.
 
-The release line covered here is `v0.7.x`. New work lands on the default branch
+The current release line is `v0.8.x`. New work lands on the default branch
 first. Patch releases may carry bounded correctness and security fixes without
 changing the dependency order below.
 
@@ -14,7 +14,15 @@ shipped in its corresponding release. In particular, publishing v0.6.0 did
 not qualify official Omarchy. The changelog, factual claim ledger and exact
 release receipts define what each published revision actually proves.
 
-## Immediate guest usability qualification
+## Guest usability qualification and historical prerequisites
+
+The v0.8.0 release at `619652b34fa9458338fd69514773a86a167ce992`
+passed `make demo-test` with concurrent Debian/FreeBSD authenticated SSH,
+explicit multi-user checks and every declared functional session assertion.
+FreeBSD writes remain ephemeral. The earlier tasks and receipts below explain
+the acceptance requirements; their historical ledger state does not override
+the published release's evidence. [DESIGN.md](../DESIGN.md) describes the
+current implementation; release receipts establish its tested scope.
 
 The September 2026 dual-guest receipt checked authenticated remote execution
 of `uname -s`. It did not qualify PTY allocation, login-shell startup, ordinary
@@ -58,6 +66,7 @@ implementation and evidence; dispatch remains paused.
 | **0.5** | Persistent x86 desktop platform | A pinned Arch Linux x86_64 guest installs through UEFI, reboots from writable storage, reaches key-only SSH, and runs a Hyprland-class compositor through canonical graphics and input. |
 | **0.6** | Official Omarchy qualification | A reproducible official Omarchy artifact installs to encrypted persistent storage, reaches its normal Hyprland desktop, and survives evidence-bound update and recovery gates. |
 | **0.7** | Native RISC-V baseline and honest guest startup acceptance | Retain the dedicated RISC-V build/boot paths, require normal FreeBSD multi-user startup and Debian's active multi-user target in functional guest sessions, and publish clean-revision OS/dual-guest evidence with the refreshed systems/security narrative. RISC-V guests and official Omarchy remain outside this release's claims. |
+| **0.8** | Durable VNET routing independent of guest NICs — released | V2 VRF/subnet/RIF/port/source/neighbor/route graph, operator-authorized durable C controller, managed-boot quarantine and restart reconciliation. Two Linux fixture VMs qualify routed TTL, live route CRUD with unchanged NICs, isolation and reconstruction with fresh queues. Separate Debian/FreeBSD sessions qualify multi-user behavior. See [VNET](VNET.md) and [v0.8.0](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0). DHCP/DNS, ACLs, physical uplinks, NAT, IPv6 and HA remain follow-on scope. |
 | **1.0** | Dual-architecture qualification | AArch64 and x86_64 claims, contracts, isolation, lifecycle, guest I/O, release evidence, and maintained technical narrative agree on one immutable revision. |
 
 Dependency order:
@@ -671,6 +680,8 @@ its own merits; it should not be on the critical path for any agentOS release.
 
 ## Roadmap maintenance
 
+- Review and update the authoritative `DESIGN.md` for every release, including
+  patches, and reconcile overview and implementation guidance with it.
 - Human maintainers choose when a minor or major release is scheduled.
 - MAC tasks own execution. This file records ordering and product boundaries,
   not live completion state.

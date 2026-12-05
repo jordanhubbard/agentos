@@ -3,11 +3,17 @@
 For people building on agentOS: adding a protection domain, a virtualizer, a
 guest profile, or a native agent. Read `docs/TCB.md` first; it is binding.
 `CLAUDE.md` and `AGENTS.md` hold the rules this guide assumes.
+Read [DESIGN.md](../DESIGN.md) for the authoritative current architecture.
+This guide describes implementation procedures for that design.
 
 Paths are relative to the repository root. `RT` below means
 `kernel/agentos-root-task`.
 
 ## 1. Boot flow
+
+The following is the AArch64 loader/descriptor path. Generic x86, Intel
+firmware guest compositions and RISC-V use their architecture-specific
+loaders, descriptors and device bindings; see `DESIGN.md` and `docs/TCB.md`.
 
 ```
 QEMU -device loader
@@ -27,7 +33,7 @@ QEMU -device loader
 `make build` runs `RT/Makefile`, which compiles every PD ELF in its `IMAGES`
 list, packs the ELFs named in `RT/agentos.toml` into a `.pd_bundle` with
 `cargo xtask gen-pd-bundle`, links that into `root_task.elf`, and produces
-`build/<board>/agentos.img` with `cargo xtask gen-image`.
+`_build/<board>/agentos.img` with `cargo xtask gen-image`.
 
 **Parity rule.** `RT/agentos.toml` (what is bundled) and
 `RT/src/system_desc_aarch64.c` (what is spawned) must name the same PD set.
@@ -68,17 +74,18 @@ Two worked rows in the descriptor:
 - `serial_pd` (a driver): `irqs = { 33, "pl011-uart" }`,
   `device_frames = { 0x09000000, 12 bits, "pl011-mmio" }`, priority 225.
 - `net_virt` (a virtualizer): `irq_count = 0`, `device_frame_count = 0`,
-  priority 205 (below `net_pd` at 207, which it calls), `init_eps` holding
-  the nameserver, log_drain, serial, `net_pd`, and guest VMM endpoints.
+  priority 205 (below `net_pd` at 207, which it calls). Its initial endpoints
+  include nameserver and `net_pd`; root separately provisions the queue and
+  notification capabilities. Logging uses the common ring path.
 
 **Shared regions are mapped by name in `main.c`**, not by descriptor field.
-`RT/src/main.c` allocates the shared net frame and the shared block region
-once and maps them into the PDs whose names it checks (`net_pd`, `net_virt`,
-and every guest VMM for the net frame at `AGENTOS_NET_SHARED_VA`; the block
-region likewise; the serial transfer page into `serial_pd`, `log_drain`,
-`cc_pd`, `net_virt`, `test_runner`, and the VMMs). When a new PD needs one of
-these regions, add its name to the relevant condition in `main.c` and record
-the mapping in `docs/TCB.md`. Nothing else may map a device frame.
+`RT/src/main.c` provisions separate network and block client frames. A VMM
+maps only its own client frame for each class; the virtualizer maps the client
+set it serves. Network driver transfers/DMA and block-driver DMA windows are
+separate from guest client pages. Serial v2 likewise separates primary,
+secondary, native operator and CC frontend pages; only `serial_virt` maps all
+four. New mappings must follow these ownership boundaries and be recorded in
+`docs/TCB.md`. Do not restore a single shared frame mapped into every VMM.
 
 ## 3. PD skeleton
 
@@ -111,13 +118,14 @@ The loop is a plain `seL4_Recv(ep, &badge)`; the message label selects
 between a Call to reply to (`seL4_Reply`, or `seL4_Send` on the reply cap
 under MCS) and a notification to service. Unknown labels are ignored.
 
-**Logging.** Non-driver PDs must never map the UART. Use `serial_log_t` from
-`RT/include/serial_log.h`: a line buffer written into the shared serial
-transfer page and flushed to `serial_pd` with the `MSG_SERIAL_*` contract.
-`log_drain_write` is the generic path, but its `MSG_SERIAL_WRITE` request
-layout does not match `serial_pd`'s handler, so generic PD log output is
-silent on the release kernel (see `CHANGELOG.md`, Known limitations). Any
-marker a test must see goes through `serial_log`.
+**Logging.** Only the assigned serial driver maps the UART. On AArch64,
+participating PDs use the common logging path (`log_drain_write` and the
+platform log helpers), a private 4 KiB client ring, read-only root-provisioned
+configuration and a send-only drain notification. `log_drain` maps the combined
+region and owns the diagnostic serial path. Do not grant every logging client
+a serial endpoint or shared transfer page. Test that the selected composition
+actually emits its marker: other architectures retain reduced logging paths,
+and an unprovisioned fallback may be silent. See `docs/TCB.md`, Generic PD logging.
 
 Build rules: add `$(BUILD_DIR)/<pd>.o` and `$(BUILD_DIR)/<pd>.elf` rules to
 `RT/Makefile`, add `<pd>.elf` to `IMAGES`, and add a `PD_<PD>_SRCS` line for
@@ -176,11 +184,10 @@ Bulk data never crosses IPC. The rule is:
 - **One Call to attach.** The client (a VMM or a native agent) does a single
   `ATTACH` Call to the virtualizer, naming its queue stride (`client_id`) and
   the endpoint it wants events on (`vmm_slot`).
-- **Data in sDDF-shaped queues** in a shared region mapped by the root task
-  into the client and the virtualizer (`AGENTOS_NET_SHARED_VA`, one 512 KB
-  stride per client in a 2 MB frame for net; the shared block region for
-  blk).
-- **Kicks are `seL4_NBSend`** with a label and no payload. The sender never
+- **Data in sDDF-shaped queues** in independently mapped client frames.
+  Queue headers define offsets, sizes and indices. A logical client index
+  never authorizes mapping another client's physical frame.
+- **Network endpoint kicks use `seL4_NBSend`** with a label and no payload. The sender never
   blocks. A kick that lands while the receiver is not in `Recv` is dropped,
   so the protocol makes every kick re-sendable:
   - The consumer owns a `consumer_signalled` flag per queue (sDDF style;
@@ -193,6 +200,10 @@ Bulk data never crosses IPC. The rule is:
   - Before blocking, the virtualizer rescans every queue and polls the driver
     once more, so a lost notification from the driver costs latency, not
     data.
+- **Persistent notifications are distinct capabilities.** Block and serial
+  paths, native networking and driver wakeups use their documented notification
+  protocols. Follow each contract and pump; do not replace a persistent signal
+  with a lossy endpoint send or assume every class uses the network retry rule.
 - **The virtualizer alone speaks the driver's contract.** `net_virt` holds
   the only `net_pd` endpoint and does `RAW_SEND`/`RAW_RECV` Calls; `net_pd`
   NBSends `RX_READY` to `net_virt`, never to a VMM. No VMM holds a `net_pd`
@@ -222,7 +233,7 @@ The order that worked:
 2. **Contract.** Add `RT/include/contracts/<class>_virt_contract.h` with a
    version, `ATTACH`, `KICK`, and any event labels, plus packed structs.
 3. **PD source.** `platform/<class>-virt/<class>_virt.c` with `pd_main`,
-   nameserver registration, a `serial_log` READY marker, and the `Recv` loop
+   nameserver registration, a common-ring READY marker, and the `Recv` loop
    from section 3.
 4. **Descriptor row** in `RT/src/system_desc_aarch64.c`: no IRQs, no device
    frames, `self_svc_id` set, `init_eps` listing the driver endpoint and each
@@ -231,11 +242,11 @@ The order that worked:
    `RT/include/system_desc.h`.
 5. **Manifest.** Add the PD to `RT/agentos.toml` (same name, priority noted
    for parity).
-6. **Shared region.** In `RT/src/main.c`, add the PD name to the condition
-   that maps the class's shared region. Remove the driver endpoint from the
+6. **Client mappings.** In `RT/src/main.c`, provision private client frames
+   and map only the pages each participant needs. Remove the driver endpoint from the
    VMM rows so the VMM can no longer bypass the virtualizer.
 7. **Client side.** Change the VMM glue (`platform/<class>-virt/vmm_virtio_<class>.c`)
-   to do one `ATTACH` Call and then only `NBSend` kicks; drop any per-item
+   to do an authorized `ATTACH` Call and use the class's wakeup protocol; drop per-item
    IPC to the driver.
 8. **Build.** `RT/Makefile`: object and ELF rules, `IMAGES`, `PD_*_SRCS`;
    `RT/vmm.mk` if the VMM side changed.
@@ -247,9 +258,10 @@ The order that worked:
     virtualizer's host-backed markers. Update `docs/TCB.md` ("How I/O flows
     today", invariant 2) and `CHANGELOG.md`.
 
-For a **driver PD** the row differs: exactly one `device_frames` entry and
-one `irqs` entry, a `self_svc_id`, and no client endpoints other than the
-virtualizer's. `serial_pd` (`services/serial-mux/serial_pd.c`) and `net_pd`
+For a **driver PD** the row differs: only its assigned device class's frames,
+IRQs and DMA authority, a `self_svc_id`, and the necessary virtualizer-facing
+capabilities. Some x86 PCI paths poll instead of receiving a hardware IRQ;
+do not infer grants from the ARM example. `serial_pd` (`services/serial-mux/serial_pd.c`) and `net_pd`
 (`services/net-service/net_pd.c`) are the examples. Under QEMU the "device"
 is a QEMU virtio-mmio device on a bus that is never advertised to guests
 (bus.8 block, bus.16 net, bus.2 control console).
@@ -301,32 +313,36 @@ Steps:
 5. Multi-guest compositions go in `guest-scenarios/*.toml`
    (`dual-release.toml` is `GUEST_OS=both`).
 
-Adding a profile does not add a VMM personality; there is one guest-neutral
-`guest_vmm.c`. Do not add guest drivers: guests boot stock kernels with
-in-tree virtio drivers and an FDT.
+Adding an AArch64 profile reuses the guest-neutral `guest_vmm.c`; it does not
+add a distribution-specific VMM personality. Intel firmware compositions use
+their separate coordinator/runner backend and canonical device contracts.
+Do not add guest drivers: guests use in-tree virtio drivers and the platform's
+guest DTB or firmware/device description.
 
 ## 8. Writing a native agent
 
-The target shape (`docs/TCB.md`): a native agent is a client of `net_virt`
-and `blk_virt`, exactly like a VMM backend. It gets a queue stride in the
-shared region, does one `ATTACH` Call, and moves frames or block requests
-through the sDDF queues with kicks. It owns no device and is not in the TCB.
+Native agents consume virtualizer contracts like VMM backends. Give a client
+only its own queue page, assigned attachment badge and required notification
+caps. It owns no hardware and is outside the device-owning TCB.
 
 What exists today:
 
-- `RT/src/native_net_client.c` with `RT/include/native_net_client.h` and the
-  host test `tests/platform/test_native_net_client.c`. It is the client
-  described in the 0.2.0 changelog, but it speaks `net_pd`'s raw-frame
-  contract directly, which predates `net_virt`, and its only in-tree user
-  (`init_agent`) is no longer in the image. It is host-tested, not booted.
-- No native PD attaches to `net_virt` or `blk_virt` yet. PLAN.md step 9
-  (`task_ec992e5743354a538d1c3235a2e2c0da`) tracks it.
+- The `NATIVE_RUST_TEST` composition boots a Rust service and C client through
+  the normal PD entry/IPC bridge. Its native network client attaches to
+  `net_virt` as client 2 and performs notification-driven ARP exchanges.
+- `make test-native-rust`, `make test-native-network-isolation` and
+  `make test-native-with-guest` cover native IPC/runtime behavior, forbidden
+  mappings and coexistence with Linux. Qualification revisions and limits
+  are recorded in `docs/TCB.md`. These PDs are optional test composition
+  members, not a production TCP/IP stack or default native block client.
+- `operator_session` is a separate bounded native serial/observation client
+  with no device, guest-memory or lifecycle authority.
 
 To build one now, follow section 6 from the client side: a PD row with a
 `net_virt` (or `blk_virt`) endpoint in `init_eps`, its name added to the
-shared-region mapping condition in `main.c`, one `ATTACH` Call using the
-contract structs, then produce into `tx_active` / consume from `rx_active`
-with `platform/include/platform/net_layout.h` and kick per section 5.
+private-client mapping path in `main.c`, an `ATTACH` Call using the assigned
+badge and contract structs, then produce into `tx_active` / consume from
+`rx_active` with `platform/include/platform/net_layout.h` and wake per section 5.
 `platform/net-virt/vmm_virtio_net.c` is the reference client, minus the
 virtio emulation.
 
@@ -342,8 +358,10 @@ WASM is a guest or agent binary format only; the interpreter in
 | Host tests | `make test-host` (includes the two above, `guest-profile-check`, `test-integration`) | Logic and struct shapes with seL4 IPC stubbed (`-DAGENTOS_TEST_HOST`, `tests/microkit.h`). Cannot be cited for I/O or IPC |
 | Boot | `make test TARGET_ARCH=aarch64 GUEST_OS=none`, same for `x86_64` | PDs load, root task parks. Stub VMM |
 | Guest I/O | `make test-guest-net`, `test-guest-blk` (Buildroot), `test-guest-console`, `test-ubuntu-virtio` (Ubuntu) | A guest saw the emulated device, reached `DRIVER_OK`, and real I/O crossed the virtualizer |
-| Gate | `make gate` | All of the above except `test-ubuntu-virtio`. Required before any OS-level claim |
-| Acceptance | `make demo-test` | Concurrent Ubuntu + FreeBSD with key-only SSH |
+| VNET | `make test-vnet-host`, `make test-vnet-store`, `make test-vnet-control`, `make test-vnet-two-guest` | Host logic/store checks, real CC/seL4 CRUD, and two Linux initramfs fixtures asserting routed traffic and independent route edits |
+| RISC-V | `make test-riscv64` | Signed manifest and exact native PD set; requires an SDK carrying the board. No guest OS claim |
+| Gate | `make gate` | Host, stub boots, guest I/O, authority/capability/image/fault checks and real VNET CRUD/two-VM proofs. Required before OS-level claims; inspect SDK-dependent skips |
+| Acceptance | `make demo-test` | Pinned Debian + FreeBSD, concurrent key-only SSH, explicit multi-user and every declared functional check |
 | Nightly | `make test-ubuntu-live` | Casper live filesystem to login; not a per-push gate |
 
 A device-class claim needs its guest I/O assertion through the virtualizer,
@@ -351,7 +369,8 @@ not a host test and not QEMU bus ownership. `xtask qemu-test` fails a
 host-backed proof that satisfied itself with the VMM-local loopback.
 
 CI (`.github/workflows/ci.yml`) runs host tests, both boot gates, the
-Buildroot net and blk proofs, and the Ubuntu VirtIO proof, and folds them
+Buildroot net and blk proofs, the Ubuntu VirtIO proof, native isolation and
+VNET two-guest proofs, and folds them
 into the `OS-claim gate (boot + guest net/blk/console proofs)` summary job.
 
 ## 10. Language and UI policy
@@ -399,19 +418,26 @@ any change, `make gate` for anything that touches a booted PD, and update
 `docs/TCB.md` if the booted PD set or an I/O path changed. Work is not done
 until `git push` succeeds.
 
+For every release, review and update `DESIGN.md` and its version/date, reconcile
+this guide and the overview/TCB/roadmap, and include the review in the release
+preparation PR. See `docs/RELEASES.md`; a historical design snapshot is not a
+substitute for the current architecture.
+
 ## Reference map
 
 | Topic | Where |
 |-------|-------|
 | Trust boundary, invariants, museum list | `docs/TCB.md` |
+| Authoritative current system design | `DESIGN.md` |
 | Root task boot | `RT/src/main.c`, `RT/src/start_aarch64.S`, `docs/sel4-loader-format.md` |
 | PD descriptor | `RT/src/system_desc_aarch64.c`, `RT/include/system_desc.h` |
-| PD entry and logging | `RT/src/pd_entry.c`, `RT/include/serial_log.h` |
+| PD entry and logging | `RT/src/pd_entry.c`, `RT/src/log.c`, `platform/include/platform/log_ring.h`, `docs/TCB.md` |
 | IPC contracts | `RT/include/contracts/` |
 | Queue layouts, GPA translation | `platform/include/platform/` |
 | Virtualizers | `platform/net-virt/`, `platform/blk-virt/`, `platform/serial-virt/` |
 | VMM | `RT/src/guest_vmm.c`, `platform/guest-vmm/`, `libvmm/` |
 | Guest profiles | `docs/guest-profiles.md`, `guest-profiles/`, `guest-scenarios/` |
+| Durable VNET routing and NIC-independent CRUD | `docs/VNET.md`, `tools/agentctl/`, `platform/net-virt/` |
 | Test harness | `xtask/src/cmd_test.rs`, `tests/TARGET_TESTS.md` |
 | Roadmap and releases | `docs/ROADMAP.md`, `docs/RELEASES.md`, `PLAN.md` |
 | Operating notes per block | `skills/*/SKILL.md` |
