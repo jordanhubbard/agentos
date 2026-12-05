@@ -213,24 +213,26 @@ int aos_vnet_init(aos_vnet_t *v, const aos_vnet_config_t *c) {
   }
   return 0;
 }
+static void clear_forwarding_cache(aos_vnet_t *v) {
+  for (uint32_t i = 0; i < AOS_VNET_NEIGHBORS; i++)
+    v->neighbors[i] = (aos_vnet_neighbor_t){0};
+  for (uint32_t i = 0; i < AOS_VNET_PENDING; i++)
+    v->pending[i] = (aos_vnet_pending_t){0};
+}
 int aos_vnet_attach(aos_vnet_t *v, uint32_t nic,
                     const aos_net_virt_client_t *q) {
   aos_net_virt_t check = {0};
   if (!v || nic >= AOS_NET_QUEUE_CLIENTS || v->attached[nic] ||
       aos_net_virt_add_client(&check, q))
     return -1;
+  /* Traffic while this queue was absent may have left unresolved probes.
+   * They must not suppress ARP or retain packets across a new attachment. */
+  clear_forwarding_cache(v);
   v->queues[nic] = *q;
   v->attached[nic] = 1;
   const vnet_object_t *p = aos_vnet_port(v, nic);
-  if (p) {
+  if (p)
     v->up[nic] = !!(p->b & VNET_PORT_START);
-    /* Traffic received while this NIC was absent may have queued a lookup
-     * whose ARP probe reached no peer. Do not let it suppress fresh discovery
-     * or deliver cached packets into a new queue generation. */
-    for (uint32_t i = 0; i < AOS_VNET_PENDING; i++)
-      if (v->pending[i].rif == p->parent)
-        v->pending[i] = (aos_vnet_pending_t){0};
-  }
   return 0;
 }
 void aos_vnet_detach(aos_vnet_t *v, uint32_t nic) {
@@ -238,10 +240,7 @@ void aos_vnet_detach(aos_vnet_t *v, uint32_t nic) {
   v->attached[nic] = 0;
   v->queues[nic] = (aos_net_virt_client_t){0};
   /* Cached frames and learned neighbours cannot cross queue generations. */
-  for (uint32_t i = 0; i < AOS_VNET_NEIGHBORS; i++)
-    v->neighbors[i] = (aos_vnet_neighbor_t){0};
-  for (uint32_t i = 0; i < AOS_VNET_PENDING; i++)
-    v->pending[i] = (aos_vnet_pending_t){0};
+  clear_forwarding_cache(v);
 }
 int aos_vnet_link_up(const aos_vnet_t *v, uint32_t nic) {
   return nic < AOS_NET_QUEUE_CLIENTS && v->attached[nic] &&

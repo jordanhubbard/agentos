@@ -420,6 +420,27 @@ static void test_reconfigure_preserves_rx_ownership(void) {
   assert(!aos_vnet_pump(&v));
   assert(!aos_net_queue_length(q[1].rx_active));
 }
+static void test_attach_restarts_neighbor_resolution(void) {
+  reset();
+  assert(cfg.objects[cfg.count - 1].kind == VNET_NEIGHBOR);
+  cfg.count--; /* Resolve the second guest through ARP rather than statically. */
+  assert(!aos_vnet_init(&v, &cfg));
+  bind();
+  aos_vnet_detach(&v, 1);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 60);
+  assert(!aos_vnet_pump(&v));
+  assert(v.pending[0].len); /* Probe could not reach the detached transport. */
+  aos_net_client_init_buffers(&q[1]);
+  assert(!aos_vnet_attach(&v, 1, &q[1]));
+  assert(!v.pending[0].len);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 60);
+  assert(aos_vnet_pump(&v) == 1);
+  unsigned len;
+  const uint8_t *arp = recv(1, &len);
+  assert(len == 42 && u16(arp + 12) == 0x806 && u32(arp + 38) == 0x0a1e0002);
+}
 static void test_detach_rebind(void) {
   reset();
   aos_vnet_config_t topology = v.config;
@@ -499,6 +520,7 @@ int main(void) {
   test_connections();
   test_bounds();
   test_reconfigure_preserves_rx_ownership();
+  test_attach_restarts_neighbor_resolution();
   test_detach_rebind();
   test_queue_recreation();
   test_attach_restarts_unresolved_neighbor();

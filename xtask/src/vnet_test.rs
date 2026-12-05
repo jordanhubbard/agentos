@@ -42,6 +42,15 @@ impl Controller {
             std::thread::sleep(Duration::from_millis(50));
         }
         let output = child.wait_with_output()?;
+        if let Some(file) = TRANSCRIPT.lock().unwrap().as_mut() {
+            writeln!(
+                file,
+                "controller={args:?}\n{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            )?;
+            file.flush()?;
+        }
         anyhow::ensure!(
             output.status.success() == success,
             "agentctl {args:?}: {}\n{}",
@@ -250,7 +259,7 @@ fn traffic(
     if let Err(error) = command(&mut cc,socket,handles[0],&scenario.guests[0].profile,"ping -c 2 -W 3 10.30.0.2 >/tmp/vnet-ping; status=$?; cat /tmp/vnet-ping; test \"$status\" -eq 0 && grep -q 'ttl=63' /tmp/vnet-ping",&format!("{label}_A_TO_B_TTL"),qemu) {
         for (i, handle) in handles.iter().enumerate() {
             let _ = command(&mut cc, socket, *handle, &scenario.guests[i].profile,
-                "cat /proc/net/dev; ip -4 addr show dev eth0; ip route; ip neigh; cat /proc/net/arp; cat /tmp/vnet-ping; true",
+                "cat /proc/net/dev; ip -4 addr show dev eth0; ip route; ip neigh; cat /proc/net/arp; cat /tmp/vnet-ping; cat /sys/class/net/eth0/carrier; true",
                 &format!("{label}_FAILURE_DIAGNOSTICS_{i}"), qemu);
         }
         return Err(error);
@@ -297,6 +306,11 @@ fn route_crud(
             &format!("NIC_IDENTITY_{i}"), qemu)?;
     }
     let before = c.call(&["list"], true)?;
+    let before_live = c.call(&["status"], true)?;
+    anyhow::ensure!(
+        before_live["bound_mask"] == 3 && before_live["link_mask"] == 3,
+        "route CRUD requires two bound, connected NICs"
+    );
     let id = before["next_id"].to_string();
     let created = c.call(
         &[
@@ -382,10 +396,11 @@ fn route_crud(
         qemu,
     )?;
     let after = c.call(&["list"], true)?;
+    let after_live = c.call(&["status"], true)?;
     anyhow::ensure!(
         before["objects"] == after["objects"]
-            && before["bound_mask"] == after["bound_mask"]
-            && before["link_mask"] == after["link_mask"],
+            && before_live["bound_mask"] == after_live["bound_mask"]
+            && before_live["link_mask"] == after_live["link_mask"],
         "route CRUD changed NIC topology or binding"
     );
     for (i, handle) in handles.iter().enumerate() {
@@ -587,6 +602,7 @@ pub(super) fn two_guests(
     }
     traffic(socket, &second_handles, scenario, "REATTACHED", qemu)?;
     let topology = c.call(&["list"], true)?;
+    let topology_live = c.call(&["status"], true)?;
     let retired = second_handles[1];
     {
         let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
@@ -597,10 +613,11 @@ pub(super) fn two_guests(
         );
     }
     let detached = c.call(&["list"], true)?;
+    let detached_live = c.call(&["status"], true)?;
     anyhow::ensure!(
         topology["objects"] == detached["objects"]
-            && topology["runtime_revision"] == detached["runtime_revision"]
-            && detached["bound_mask"].as_u64().is_some_and(|m| m & 2 == 0),
+            && topology_live["runtime_revision"] == detached_live["runtime_revision"]
+            && detached_live["bound_mask"] == 1,
         "guest destruction changed topology or retained the old queue"
     );
     c.probe(
@@ -639,10 +656,12 @@ pub(super) fn two_guests(
         configure(&mut cc, socket, &second_handles, scenario, qemu)?;
     }
     let rebound = c.call(&["list"], true)?;
+    let rebound_live = c.call(&["status"], true)?;
     anyhow::ensure!(
         topology["objects"] == rebound["objects"]
-            && topology["runtime_revision"] == rebound["runtime_revision"]
-            && topology["bound_mask"] == rebound["bound_mask"],
+            && topology_live["runtime_revision"] == rebound_live["runtime_revision"]
+            && topology_live["bound_mask"] == rebound_live["bound_mask"]
+            && topology_live["link_mask"] == rebound_live["link_mask"],
         "guest reconstruction changed routing intent or failed to bind fresh queues"
     );
     traffic(socket, &second_handles, scenario, "RECREATED", qemu)?;

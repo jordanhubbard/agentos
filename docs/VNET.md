@@ -37,7 +37,9 @@ There is no guest-to-guest Ethernet flooding or shared L2 switch service.
 applied on the next backend queue attachment; changing it alone does not
 change current carrier. Queue binding is distinct from administrative state.
 A detached or down managed port drops traffic and never returns to the legacy
-hub. Topology replacement drains router-owned queued TX and invalidates
+hub. Backend queue detach and attach invalidate learned neighbors and pending
+packets, including unresolved probes accumulated while a peer was absent.
+Topology replacement drains router-owned queued TX and invalidates
 learned neighbors and pending packets. Frames already published into client
 RX queues have crossed the forwarding boundary and remain client-owned;
 they may be delivered after a topology change. The router never consumes a
@@ -174,10 +176,7 @@ not blindly replay a lost mutation reply.
 The durable owner is a single-writer identity, not HA fencing across competing
 copies of the same store. Keep one authoritative store and supervised writer.
 There is no implicit owner takeover or merge of multiple controllers. Dynamic
-ARP/pending state is volatile; desired topology is durable. A fresh queue
-attachment drops pending lookups for its router interface, so attempts made
-while the NIC was absent cannot suppress discovery or cross queue generations.
-Queue/carrier
+ARP/pending state is volatile; desired topology is durable. Queue/carrier
 binding is reconciled by the existing root/VMM lifecycle, not persisted guest
 handles. Policy replay does not recreate guest VMs.
 
