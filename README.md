@@ -114,7 +114,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 Then:
 
 ```bash
-make setup                     # build xtask, download Microkit SDK 2.1.0, check tools
+make setup                     # build xtask, install the pinned SDK, check tools
 make build TARGET_ARCH=aarch64 GUEST_OS=none
 make test  TARGET_ARCH=aarch64 GUEST_OS=none   # boot in QEMU, wait for "agentOS boot complete"
 make test-host                 # host-only suite + policy check + source lint
@@ -127,11 +127,27 @@ make test-guest-net            # Buildroot: one frame through emulated virtio-ne
 make test-guest-blk            # Buildroot: one request through emulated virtio-blk
 make test-guest-console        # Ubuntu initramfs: login over emulated virtio-console
 make test-vnet-two-guest       # two Linux VMs: routing, live route CRUD, isolation and replay
-make gate                      # the OS-claim gate: all of the above plus x86_64 boot
+make gate                      # host, boot, guest I/O, authority, image and VNET gates
 ```
 
-The Microkit SDK lands in `$HOME/.cache/agentos/microkit-sdk-2.1.0` unless
-`SEL4_SDK` points elsewhere. QEMU logs and control sockets go to `_build/tmp/`;
+The SDK version comes from `tools/sdk/default-version`; its default location
+is `$HOME/.cache/agentos/microkit-sdk-<version>` unless `SEL4_SDK` points
+elsewhere. The default archive URL still selects the older v0.4.0 package,
+which lacks the RISC-V board. To install the qualified v0.8.0 four-board
+archive, select its URL and digest explicitly in a fresh directory:
+
+```bash
+make sdk SEL4_SDK="$HOME/.cache/agentos/microkit-sdk-v0.8.0" \
+  MICROKIT_SDK_URL=https://github.com/jordanhubbard/agentos/releases/download/v0.8.0/agentos-sdk-targets.tar.gz \
+  SDK_CANDIDATE_ARCHIVE_SHA256=91d8ef2c199671a182322536d0b2822c4b362a67b33c4b621d49f9aca787478c
+make test-riscv64 SEL4_SDK="$HOME/.cache/agentos/microkit-sdk-v0.8.0"
+```
+
+Pass that same `SEL4_SDK` to subsequent builds and gates. `make sdk` reuses an
+existing installation rather than upgrading it. The release includes the
+unchanged SDK's original v0.7.0 provenance archive.
+
+QEMU logs and control sockets go to `_build/tmp/`;
 set `AGENTOS_TMP_DIR` to a short path when the checkout path is long (macOS
 caps Unix socket paths at 104 bytes). `make help` lists every target.
 
