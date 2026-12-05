@@ -33,6 +33,9 @@ dtb_sha256 = "83d036f09f06af6b905474204170fc71c70b13e77bae20c28c93ac563beabb0b"
 [host.console]
 adapter = "expect"
 success = ["# "]
+require = ["Run /bin/sh as init process"]
+probe_line = "printf 'agentos-vnet-console-%s\\n' ready"
+probe_marker = "agentos-vnet-console-ready"
 [[host.console.interaction]]
 when = ["login:"]
 send = "root\r"
