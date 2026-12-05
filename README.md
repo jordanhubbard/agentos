@@ -120,6 +120,7 @@ make test-operator-session     # native text protocol through serial_virt
 make test-guest-net            # Buildroot: one frame through emulated virtio-net
 make test-guest-blk            # Buildroot: one request through emulated virtio-blk
 make test-guest-console        # Ubuntu initramfs: login over emulated virtio-console
+make test-vnet-two-guest       # two Linux VMs: routing, live route CRUD, isolation and replay
 make gate                      # the OS-claim gate: all of the above plus x86_64 boot
 ```
 
@@ -221,6 +222,7 @@ image asserted by an automated QEMU test can.
 | Root task boots and spawns the PD set, AArch64 | boot-proven | `make test TARGET_ARCH=aarch64 GUEST_OS=none` waits for `agentOS boot complete`; CI `Build & boot test` |
 | Root task boots, x86_64 | boot-proven (reduced topology, no guest) | `make test TARGET_ARCH=x86_64 GUEST_OS=none` waits for `[rt] boot complete` with no `[rt] FAULT` |
 | Emulated virtio-net through `net_virt` | guest-proven | `make test-guest-net` (Buildroot); CI `Guest virtio-net packet proof` |
+| VNET IPv4 routing and route CRUD independent of guest NICs | guest-proven with Linux test VMs | `make test-vnet-two-guest`; [VNET contracts and limits](docs/VNET.md); CI `VNET routing and CRUD with two guest VMs` |
 | Emulated virtio-blk through `blk_virt` | guest-proven | `make test-guest-blk` (Buildroot); CI `Guest virtio-blk I/O proof` |
 | Emulated virtio-console (library path) | guest-proven | `make test-guest-console` (Ubuntu initramfs) |
 | Ubuntu on agentOS net + blk + console only, host-backed | guest-proven | `make test-ubuntu-virtio`; CI `Ubuntu agentOS VirtIO net + blk + console proof` |

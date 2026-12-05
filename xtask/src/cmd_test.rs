@@ -1,4 +1,6 @@
 use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
+#[path = "vnet_test.rs"]
+mod vnet_test;
 use crate::guest_scenario::{self, HostScenarioPlan, ScenarioGuestPlan};
 use crate::guest_session;
 use crate::{rfb, QemuLaunchArgs, TestArgs};
@@ -1401,6 +1403,20 @@ fn anchor_env_for_probe(
 
 pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     anyhow::ensure!(
+        !(args.assert_vnet_control || args.assert_vnet_two_guest)
+            || (args.board == "qemu_virt_aarch64" && !args.no_build),
+        "VNET qualification requires a fresh ARM image"
+    );
+    anyhow::ensure!(
+        !args.assert_vnet_control || (args.guest_os == "none" && !args.assert_vnet_two_guest),
+        "VNET control qualification requires --guest-os none"
+    );
+    anyhow::ensure!(
+        !args.assert_vnet_two_guest
+            || (args.guest_os == "both" && args.scenario.as_deref() == Some("vnet-dual")),
+        "VNET guest qualification requires --guest-os both --scenario vnet-dual"
+    );
+    anyhow::ensure!(
         !args.retain_failed_guest || (args.keep_running && std::io::stdin().is_terminal()),
         "--retain-failed-guest requires --keep-running and an interactive stdin"
     );
@@ -1922,6 +1938,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         }
         if let Some(slot) = args.virtualizer_authority_probe {
             make_args.push(format!("VIRT_AUTHORITY_PROBE={slot}"));
+        }
+        if args.assert_vnet_control || args.assert_vnet_two_guest {
+            make_args.push(String::from("VNET_MANAGED_BOOT=1"));
         }
         if args.assert_firmware_modes {
             make_args.push(String::from("X86_FIRMWARE_MODES=1"));
@@ -2689,7 +2708,24 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         );
         wait_for_emulated_blk(&log_path, Duration::from_secs(args.timeout_secs), &mut qemu)
     } else {
-        if args.guest_os == "both" {
+        if args.assert_vnet_two_guest {
+            wait_for_all_markers(
+                &log_path,
+                &["[cc_pd] VirtIO serial ready"],
+                Duration::from_secs(args.timeout_secs),
+                &mut qemu,
+            )?;
+            vnet_test::two_guests(
+                &repo_root,
+                &cc_sock,
+                &log_path,
+                scenario_plan
+                    .as_ref()
+                    .context("VNET proof needs vnet-dual scenario")?,
+                Duration::from_secs(args.timeout_secs),
+                &mut qemu,
+            )
+        } else if args.guest_os == "both" {
             println!(
                 "[xtask:test] Creating both configured profiles through CC-PD/vm_manager ({})...",
                 cc_sock.display()
@@ -3093,6 +3129,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 0,
             );
         }
+    }
+
+    if result.is_ok() && args.assert_vnet_control {
+        result = vnet_test::verify(&cc_sock, &log_path, &mut qemu, args.guest_os != "none")
+            .map(|()| "VNET control CRUD verified through seL4".to_string());
     }
 
     // Live-profile provisioning above establishes the guest's network and
@@ -8656,6 +8697,31 @@ fn run_guest_console_command(
     timeout: Duration,
     qemu: &mut Child,
 ) -> anyhow::Result<()> {
+    run_guest_console_command_capture(
+        _cc_sock,
+        cc,
+        guest_handle,
+        guest_os,
+        profile,
+        command,
+        marker,
+        timeout,
+        qemu,
+    )
+    .map(|_| ())
+}
+
+fn run_guest_console_command_capture(
+    _cc_sock: &Path,
+    cc: &mut CcClient,
+    guest_handle: u32,
+    guest_os: &str,
+    profile: Option<&HostProfilePlan>,
+    command: &str,
+    marker: &str,
+    timeout: Duration,
+    qemu: &mut Child,
+) -> anyhow::Result<String> {
     /*
      * Do not issue a speculative log drain here.  Immediately after a guest
      * handoff that extra synchronous RPC can consume the entire frame deadline
@@ -8673,7 +8739,7 @@ fn run_guest_console_command(
             Ok(chunk) => {
                 output.push_str(&chunk);
                 if output.contains(marker) {
-                    return Ok(());
+                    return Ok(output);
                 }
                 if output.contains(&failure_marker) {
                     anyhow::bail!(

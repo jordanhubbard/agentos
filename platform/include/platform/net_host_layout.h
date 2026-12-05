@@ -27,7 +27,7 @@
 #define AGENTOS_HOST_NET_MMIO_VA          0x06200000UL
 
 /*
- * Keep this above the secondary VMM image reservation (0x20000000-0x22000000),
+ * Disjoint from the secondary VMM image (0x34000000-0x38000000),
  * block-service shared window (0x22000000-0x22200000), and net_pd's private
  * host-DMA window (0x24000000-0x24200000). Frames retain their region-relative
  * VA in every authorized VSpace; unauthorized pages remain unmapped.

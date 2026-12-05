@@ -914,7 +914,7 @@ gate-guest-io:
 gate: test-host test-virtio-backends-build gate-aarch64 gate-x86_64 gate-guest-io \
       test-cc-envelope test-authority test-inspect test-image-verify \
       test-entropy-unavailable test-cap-lending test-child-spawn \
-      test-trust-anchor test-fault-handler test-riscv64
+      test-trust-anchor test-fault-handler test-riscv64 test-vnet-control test-vnet-two-guest
 
 # test-riscv64 — the riscv64 PD-set proof.
 #
@@ -1694,6 +1694,7 @@ test-host: policy-check guest-profile-check lint-source test-integration test-op
 
 .PHONY: test-framebuffer-host
 .PHONY: test-input-host
+AGENTCTL_VNET_SRCS := tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c
 test-input-host:
 	@mkdir -p $(ROOT_DIR)_build/tmp
 	$(CC) -std=gnu11 -Wall -Wextra -Werror \
@@ -1709,7 +1710,7 @@ test-input-host:
 	$(ROOT_DIR)_build/tmp/test_input_queue
 	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -I tests/platform/mmio-stubs -I platform/include -I libvmm/include tests/platform/test_virtio_input.c libvmm/src/virtio/input.c libvmm/src/virtio/mmio.c libvmm/src/arch/aarch64/virtio_mmio.c libvmm/src/virtio/gpa.c platform/input-virt/service.c -o $(BUILD_TMP_DIR)/test_virtio_input
 	$(BUILD_TMP_DIR)/test_virtio_input
-	$(CC) -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_input.c platform/input-virt/service.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c -o $(BUILD_TMP_DIR)/test_agentctl_input
+	$(CC) -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_input.c platform/input-virt/service.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c $(AGENTCTL_VNET_SRCS) -o $(BUILD_TMP_DIR)/test_agentctl_input
 	$(BUILD_TMP_DIR)/test_agentctl_input
 ifeq ($(UNAME_S),Linux)
 	$(CC) -std=c11 -Wall -Wextra -Werror tests/platform/test_guest_input_probe.c -o $(BUILD_TMP_DIR)/test_guest_input_probe
@@ -1738,13 +1739,13 @@ host-frame-pattern:
 .PHONY: test-agentctl-console-host
 test-agentctl-console-host:
 	@mkdir -p $(BUILD_TMP_DIR)
-	$(CC) -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_console.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c -o $(BUILD_TMP_DIR)/test_agentctl_console
+	$(CC) -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_console.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c $(AGENTCTL_VNET_SRCS) -o $(BUILD_TMP_DIR)/test_agentctl_console
 	$(BUILD_TMP_DIR)/test_agentctl_console
 
 .PHONY: test-agentctl-frame-host
 test-agentctl-frame-host:
 	@mkdir -p $(ROOT_DIR)_build/tmp
-	$(CC) -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_frame_capture.c platform/framebuffer/observer.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c -o $(ROOT_DIR)_build/tmp/test_agentctl_frame_capture
+	$(CC) -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_frame_capture.c platform/framebuffer/observer.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c $(AGENTCTL_VNET_SRCS) -o $(ROOT_DIR)_build/tmp/test_agentctl_frame_capture
 	$(ROOT_DIR)_build/tmp/test_agentctl_frame_capture
 
 test-framebuffer-host:
@@ -1773,6 +1774,30 @@ test-framebuffer-isolation:
 	done
 
 .PHONY: test-log-ring-host
+.PHONY: test-vnet-host test-vnet-store test-vnet-control test-vnet-two-guest
+test-host: test-vnet-host test-vnet-store
+
+test-vnet-store:
+	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -DVNET_STORE_TEST -Iplatform/include -I. -idirafter kernel/agentos-root-task/include \
+		tests/platform/test_vnet_store.c tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c -o $(BUILD_TMP_DIR)/test_vnet_store
+	$(BUILD_TMP_DIR)/test_vnet_store
+
+test-vnet-two-guest:
+	@$(MAKE) -C tools/agentctl
+	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os both --scenario vnet-dual --assert-vnet-two-guest --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+test-vnet-control:
+	@$(MAKE) -C tools/agentctl
+	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-vnet-control --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+test-vnet-host:
+	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -Iplatform/include -I. -idirafter kernel/agentos-root-task/include \
+		tests/platform/test_vnet.c platform/net-virt/vnet.c platform/net-virt/vnet_router.c \
+		platform/net-virt/net_virt_pump.c -o $(BUILD_TMP_DIR)/test_vnet
+	$(BUILD_TMP_DIR)/test_vnet
+
 test-log-ring-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o $(BUILD_TMP_DIR)/test_log_ring
@@ -2890,6 +2915,9 @@ help:
 	@echo "  make sel4-test-image  Build the seL4-target TAP test image"
 	@echo "  make run-tests        Run the seL4-target TAP test image in QEMU"
 	@echo "  make test-host        Host-only suite (alias of test-integration; NOT OS proof)"
+	@echo "  make test-vnet-host   IPv4 VNET routing/domain queue tests (host only)"
+	@echo "  make test-vnet-control  Durable VNET CRUD via real CC/seL4 IPC"
+	@echo "  make test-vnet-two-guest  Guest routing, isolation, carrier and reboot replay"
 	@echo "  make test-guest-net   Guest packet proof: emulated virtio-net (buildroot)"
 	@echo "  make test-guest-blk   Guest I/O proof: emulated virtio-blk (buildroot)"
 	@echo "  make test-guest-console Guest I/O proof: emulated virtio-console (Ubuntu)"

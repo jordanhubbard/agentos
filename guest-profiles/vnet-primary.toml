@@ -1,0 +1,23 @@
+schema = 2
+id = "vnet-primary-buildroot"
+status = "runtime"
+extends = "buildroot.toml"
+aliases = ["vnet-primary"]
+[boot]
+command_line = "console=hvc0 panic=-1 rdinit=/bin/sh"
+[placements.default]
+dtb_sha256 = "7c57eabbc92ee557763429c003aea6b84d3d9c4a7102eaaed436046a201a9a32"
+[placements.dual-primary]
+dtb_sha256 = "7c57eabbc92ee557763429c003aea6b84d3d9c4a7102eaaed436046a201a9a32"
+[host.console]
+adapter = "expect"
+success = ["# "]
+require = []
+probe_line = "printf 'vnet-shell-%s\\n' ready"
+probe_marker = "vnet-shell-ready"
+[[host.console.interaction]]
+when = ["login:"]
+send = "root\r"
+[[host.console.interaction]]
+when = ["Password:"]
+send = "\r"

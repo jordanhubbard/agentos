@@ -67,6 +67,7 @@ static void usage(FILE *out)
             "Commands:\n"
             "  inspect\n"
             "  authority\n"
+            "  vnet --state FILE [--offline] init|status|list|get|apply|create|update|put|delete|rename|port|reconcile|watch ...\n"
             "  session-inspect\n"
             "  list-guests\n"
             "  create primary|secondary aarch64|x86_64 RAM_MB\n"
@@ -652,6 +653,8 @@ static int cmd_trace_dump(int argc, char **argv)
     return r.mr[0] == CC_OK ? 0 : 1;
 }
 
+#include "vnet_commands.h"
+
 int main(int argc, char **argv)
 {
     const char *env_sock = getenv("CC_PD_SOCK");
@@ -683,6 +686,7 @@ int main(int argc, char **argv)
     const char *cmd = argv[i++];
     int n = argc - i;
     char **args = &argv[i];
+    if (strcmp(cmd, "vnet") == 0) return cmd_vnet(n, args);
 
     if (strcmp(cmd, "inspect") == 0) return n == 0 ? cmd_inspect() : 2;
     if (strcmp(cmd, "authority") == 0) return n == 0 ? cmd_authority() : 2;
