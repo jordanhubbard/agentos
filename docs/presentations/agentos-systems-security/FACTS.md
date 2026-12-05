@@ -3,13 +3,21 @@
 Refresh this ledger from the named authority before rendering a release
 edition. “Planned” and “under qualification” are not synonyms for shipped.
 
-Development checkpoint: 2026-09-22. Final metadata integration and publication
-are separate from the completed implementation qualification.
-The receipts below qualify their named revisions, not an unpublished v0.4 tag.
+Release narrative refresh: 2026-12-04 for the v0.7.0 candidate. The historical
+receipts below qualify only their named revisions. The new edition requires
+its own clean-commit release check and published receipt.
+
+The [December 4 local qualification](../../evidence/2026-12-04-multiuser/README.md)
+retains normal FreeBSD and Debian multi-user session output, the native
+RISC-V result and restored SDK build identity. Its stated revision boundaries
+remain distinct from the final release receipt.
 
 | Claim | State | Authority or required evidence | Boundary |
 | --- | --- | --- | --- |
 | seL4 is the only kernel-mode component | Current invariant | `CLAUDE.md`, `AGENTS.md`, root-task architecture | Does not make all userspace code formally verified. |
+| Guest kernel privilege grants no host kernel authority | Current architecture | Root-created guest VSpaces and VCPUs, host user-mode PDs, `docs/TCB.md` | Device capabilities grant specific authority to host drivers. User mode does not mean absence of authority. |
+| Guest acceptance checks normal multi-user startup | Release acceptance requirement | `guest-profiles/freebsd.toml`, `debian-scenario.toml`, `xtask/src/guest_session.rs`; focused FreeBSD test and `make demo-test` | FreeBSD requires normal boot flags, rc output and a console login record. Debian requires systemd's active multi-user target. Manual sshd startup alone is insufficient. FreeBSD live writes remain ephemeral. |
+| RISC-V boots native protection domains | Implemented with dedicated CI build/boot paths | `docs/TCB.md`, `make test-riscv64`, `riscv64-root-task-build` | A published SDK without the board skips loudly. No RISC-V Linux/FreeBSD guest support, H-extension implementation or inherited formal proof claim. |
 | Services and VMMs communicate through explicit capability-bearing IPC | Current architecture | System descriptions, contract headers, PD implementations | Audit individual shared-memory channels and capability rights before making a least-authority claim. |
 | Linux and FreeBSD guest lifecycle paths exist on AArch64 | Default Debian/FreeBSD scenario qualified at `67c2fe04`; Debian recreation qualified twice at `adcf5a80` | `docs/evidence/2026-09-19-spark/debian-default-scenario.json`, `graphics-recreation-adcf5a80.json`, `graphics-recreation-repeat.json` | Concurrent SSH and FreeBSD suspend/resume passed. Debian reconstruction retains disk and SSH identity with fresh handles; do not extend that reconstruction claim to FreeBSD or every profile. |
 | Guest GPA and VMM HVA are distinct | Current implementation | Guest memory layout, guest RAM mapper, GPA helpers, host tests | Verify every virtio device before claiming complete elimination of identity assumptions. |

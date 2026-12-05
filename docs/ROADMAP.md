@@ -5,9 +5,14 @@ acceptance. MAC is the execution authority: task state, ownership, and
 dependencies live in `mac task`. Releases are integration boundaries, not date
 promises, and close only when their runtime evidence matches their claims.
 
-The current published line is `v0.3.x`. New work lands on the default branch
+The current published line is `v0.6.x`; `v0.7.0` is under qualification. New work lands on the default branch
 first. Patch releases may carry bounded correctness and security fixes without
 changing the dependency order below.
+
+The numbered themes below record planning history, not proof that each theme
+shipped in its corresponding release. In particular, publishing v0.6.0 did
+not qualify official Omarchy. The changelog, factual claim ledger and exact
+release receipts define what each published revision actually proves.
 
 ## Immediate guest usability qualification
 
@@ -52,6 +57,7 @@ implementation and evidence; dispatch remains paused.
 | **0.4** | Reproducible Linux, guest graphics, and x86 guest foundation | A pinned Debian guest replaces Ubuntu as the cross-architecture integration baseline, the canonical framebuffer is live on target, generic virtio-gpu plus virtio-input virtualizers drive an AArch64 guest without host-device passthrough, the official Omarchy compatibility ledger is kept current, and a real VMX-backed x86_64 VMM boots Linux reusing canonical net, block, and console services with isolated GPA translation. |
 | **0.5** | Persistent x86 desktop platform | A pinned Arch Linux x86_64 guest installs through UEFI, reboots from writable storage, reaches key-only SSH, and runs a Hyprland-class compositor through canonical graphics and input. |
 | **0.6** | Official Omarchy qualification | A reproducible official Omarchy artifact installs to encrypted persistent storage, reaches its normal Hyprland desktop, and survives evidence-bound update and recovery gates. |
+| **0.7** | Native RISC-V baseline and honest guest startup acceptance | Retain the dedicated RISC-V build/boot paths, require normal FreeBSD multi-user startup and Debian's active multi-user target in functional guest sessions, and publish clean-revision OS/dual-guest evidence with the refreshed systems/security narrative. RISC-V guests and official Omarchy remain outside this release's claims. |
 | **1.0** | Dual-architecture qualification | AArch64 and x86_64 claims, contracts, isolation, lifecycle, guest I/O, release evidence, and maintained technical narrative agree on one immutable revision. |
 
 Dependency order:

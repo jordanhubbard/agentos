@@ -11809,8 +11809,13 @@ mod tests {
             rule.when.iter().all(|marker| transcript.contains(marker))
                 && rule.send == "/rescue/sh\r"
         });
-        assert!(rescue);
-        assert!(reject_profile_console(Some(&profile.console), transcript).is_ok());
+        assert!(!rescue);
+        assert!(reject_profile_console(Some(&profile.console), transcript).is_err());
+        assert!(reject_profile_console(
+            Some(&profile.console),
+            "When finished, type 'exit' to return to the installer.\n# "
+        )
+        .is_err());
         assert!(reject_profile_console(
             Some(&profile.console),
             "mountroot>\nManual root filesystem specification:"
@@ -11821,30 +11826,18 @@ mod tests {
     #[test]
     fn console_rules_require_all_markers_and_bound_retries() {
         let profile = test_profile("freebsd");
-        let rescue = profile
-            .console
-            .interaction
-            .iter()
-            .find(|rule| {
-                rule.when
-                    .iter()
-                    .any(|marker| marker == "Unsupported version")
-            })
-            .unwrap();
+        let rule = cmd_guest_profile::ConsoleInteractionPlan {
+            when: vec!["FreeBSD".into(), "login:".into()],
+            send: "root\r".into(),
+            max_fires: 1,
+            after_secs: 0,
+        };
         assert_eq!(
-            available_console_interactions(
-                rescue,
-                "Enter full pathname of shell",
-                Duration::from_secs(60)
-            ),
+            available_console_interactions(&rule, "login:", Duration::from_secs(60)),
             0
         );
         assert_eq!(
-            available_console_interactions(
-                rescue,
-                "Unsupported version\nEnter full pathname of shell",
-                Duration::from_secs(60)
-            ),
+            available_console_interactions(&rule, "FreeBSD\nlogin:", Duration::from_secs(60)),
             1
         );
 

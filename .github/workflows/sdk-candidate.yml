@@ -33,6 +33,22 @@ jobs:
             binutils-aarch64-linux-gnu binutils-x86-64-linux-gnu curl \
             gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf \
             qemu-system-arm qemu-system-misc ipxe-qemu device-tree-compiler
+          # Match the qualified kernel build. Noble's 2.42-4ubuntu2.11
+          # rejects the pinned x86 boot assembly's non-alloc .boot.text
+          # relocation. Keep seL4 and its artifact hash guards unchanged.
+          # APT verifies the snapshot's signed Ubuntu archive metadata.
+          echo 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg check-valid-until=no] https://snapshot.ubuntu.com/ubuntu/20261111T133000Z/ noble-updates main' \
+            | sudo tee /etc/apt/sources.list.d/agentos-sdk.list
+          sudo apt-get update -qq
+          sdk_binutils=2.42-4ubuntu2.10
+          sudo apt-get install -y --no-install-recommends --allow-downgrades \
+            binutils="$sdk_binutils" binutils-common="$sdk_binutils" \
+            binutils-x86-64-linux-gnu="$sdk_binutils" \
+            binutils-aarch64-linux-gnu="$sdk_binutils" \
+            libbinutils="$sdk_binutils" libctf0="$sdk_binutils" \
+            libctf-nobfd0="$sdk_binutils" libgprofng0="$sdk_binutils" \
+            libsframe1="$sdk_binutils"
+          sudo rm /etc/apt/sources.list.d/agentos-sdk.list
           mkdir -p "$RUNNER_TEMP/sdk-toolchain"
           ln -s /usr/bin/aarch64-linux-gnu-gcc-13 "$RUNNER_TEMP/sdk-toolchain/aarch64-linux-gnu-gcc"
           ln -s /usr/bin/x86_64-linux-gnu-gcc-13 "$RUNNER_TEMP/sdk-toolchain/x86_64-linux-gnu-gcc"
@@ -61,6 +77,11 @@ jobs:
           aarch64-linux-gnu-gcc --version > _build/sdk-evidence/toolchain.txt
           x86_64-linux-gnu-gcc --version >> _build/sdk-evidence/toolchain.txt
           riscv64-unknown-elf-gcc --version >> _build/sdk-evidence/toolchain.txt
+          ld --version >> _build/sdk-evidence/toolchain.txt
+          aarch64-linux-gnu-ld --version >> _build/sdk-evidence/toolchain.txt
+          riscv64-unknown-elf-ld --version >> _build/sdk-evidence/toolchain.txt
+          dpkg-query -W 'binutils*' 'libbinutils*' 'libctf*' 'libgprofng*' 'libsframe*' \
+            >> _build/sdk-evidence/toolchain.txt
           "$RUNNER_TEMP/sdk-venv/bin/pip" freeze > _build/sdk-evidence/python-requirements.txt
           make sdk-candidate GUEST_OS=none \
             SDK_CANDIDATE_PYTHON="$RUNNER_TEMP/sdk-venv/bin/python" \

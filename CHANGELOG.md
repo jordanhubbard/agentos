@@ -7,6 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- FreeBSD's AArch64 DVD profile now requests normal multi-user startup rather
+  than passing `-s`, and selects Live System rather than the installer shell.
+  Acceptance rejects maintenance-shell fallback and checks the
+  guest's single-user boot flag and console login record in addition to SSH,
+  filesystem, process, network and package operations. Live-media writes remain
+  ephemeral; this is not a persistent FreeBSD installation.
+- Functional guest sessions execute every declared `ssh-check` in profile
+  order. Additional assertions were previously ignored unless named `network`
+  or `packages`; duplicate, reserved and unsafe check names now fail validation.
+- SDK CI restores the last qualified Ubuntu binutils build from a signed
+  archive snapshot after a linker update rejected the pinned x86 boot
+  assembly. Kernel sources and artifact hash guards remain unchanged;
+  linker and package versions are retained with build evidence.
+
 - **Tamper probes located signed blobs by first magic match, which is not the
   same thing as finding them.** `tamper_zero_manifest()` scanned the root-task
   byte range for `AOS_BOOT_MANIFEST_MAGIC` and took the first hit. That magic

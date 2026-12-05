@@ -72,7 +72,30 @@ fn steps(profile: &HostProfilePlan) -> Result<Vec<(String, String)>> {
             "profile {} requires exactly one {name} ssh-check",
             profile.id
         );
-        steps.push((name.into(), checks[0].args["script"].clone()));
+    }
+    // Execute every declared check, including boot-state assertions. Silently
+    // ignoring a profile's additional checks would turn qualification into a
+    // weaker claim than the profile requests.
+    let mut names =
+        std::collections::BTreeSet::from(["ready", "terminal", "identity", "files-processes"]);
+    for check in profile.test.iter().filter(|s| s.action == "ssh-check") {
+        let name = check.args.get("name").context("ssh-check requires name")?;
+        ensure!(
+            !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+                && names.insert(name.as_str()),
+            "duplicate, reserved or invalid ssh-check name {name:?}"
+        );
+        steps.push((
+            name.clone(),
+            check
+                .args
+                .get("script")
+                .context("ssh-check requires script")?
+                .clone(),
+        ));
     }
     Ok(steps)
 }
@@ -451,7 +474,14 @@ mod tests {
                 );
             }
             let checks = steps(&profile).unwrap();
-            assert_eq!(checks.len(), 5);
+            assert_eq!(
+                checks.len(),
+                3 + profile
+                    .test
+                    .iter()
+                    .filter(|s| s.action == "ssh-check")
+                    .count()
+            );
             for (_, script) in checks {
                 // Allow the SSH marker wrapper and POSIX quoting expansion.
                 assert!(
@@ -467,6 +497,47 @@ mod tests {
             let mut incomplete = profile;
             incomplete.test.retain(|s| s.action != "ssh-check");
             assert!(steps(&incomplete).is_err());
+        }
+    }
+
+    #[test]
+    fn additional_checks_are_executed_and_ambiguous_names_are_rejected() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("guest-profiles");
+        let mut profile =
+            cmd_guest_profile::host_profile_plan(&root, Path::new("freebsd.toml")).unwrap();
+        let checks = steps(&profile).unwrap();
+        assert_eq!(checks[3].0, "multi-user");
+        assert!(checks[3].1.contains("debug.boothowto"));
+        let custom = crate::cmd_guest_profile::RecipeStep {
+            action: "ssh-check".into(),
+            args: [
+                ("name".into(), "custom-check".into()),
+                ("script".into(), "exit 17".into()),
+            ]
+            .into(),
+        };
+        profile.test.push(custom.clone());
+        assert_eq!(
+            steps(&profile).unwrap().last().unwrap(),
+            &("custom-check".into(), "exit 17".into())
+        );
+        for name in [
+            "custom-check",
+            "ready",
+            "terminal",
+            "identity",
+            "files-processes",
+            "../escape",
+            "bad name",
+        ] {
+            let mut duplicate = custom.clone();
+            duplicate.args.insert("name".into(), name.into());
+            profile.test.push(duplicate);
+            assert!(steps(&profile).is_err(), "{name}");
+            profile.test.pop();
         }
     }
 }
