@@ -16,7 +16,10 @@ ENTRY(_start);
 
 SECTIONS
 {
-    . = 0x20000000;
+    /* 64 MiB for Linux kernels as well as the smaller FreeBSD payload.
+     * Stay disjoint from block DMA (0x22000000), network (0x26000000),
+     * block queues (0x28000000), serial queues and guest HVA (0x80000000). */
+    . = 0x34000000;
 
     .text :
     {
@@ -73,7 +76,6 @@ SECTIONS
         __sel4_ipc_buffer_obj = .;
     } :NONE
 
-    /* 0x22000000 begins the root-provisioned block-service shared window. */
-    ASSERT(. <= 0x22000000,
+    ASSERT(. <= 0x38000000,
            "secondary guest VMM image exceeds its reserved host virtual-address window")
 }

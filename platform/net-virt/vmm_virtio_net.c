@@ -23,6 +23,8 @@
 #include <platform/guest_ram.h>
 #include <platform/virtio_net_rx_accounting.h>
 #include <platform/net_rebind.h>
+#include <platform/net_link.h>
+#include <libvmm/virq.h>
 
 _Static_assert(AOS_NET_BUFFER_SIZE == NET_BUFFER_SIZE,
                "platform net buffer size must match sDDF NET_BUFFER_SIZE");
@@ -50,6 +52,68 @@ static bool                     g_quiesced;
 static uint8_t                  g_host_mac[6];
 static uint32_t                 g_client_id;
 static uint32_t                 g_generation;
+static uint32_t                 *g_link_word;
+static uint32_t                 g_link_up = 1;
+static int                      g_link_negotiated, g_link_irq_pending;
+static virtio_device_funs_t      g_net_base_funs, g_net_link_funs;
+
+static bool net_link_features(struct virtio_device *dev, uint32_t *features)
+{
+    if (!g_net_base_funs.get_device_features(dev, features)) return false;
+    if (!dev->regs.DeviceFeaturesSel) *features |= 1u << VIRTIO_NET_F_STATUS;
+    return true;
+}
+static bool net_link_driver_features(struct virtio_device *dev, uint32_t features)
+{
+    int status = !dev->regs.DriverFeaturesSel && !!(features & (1u << VIRTIO_NET_F_STATUS));
+    uint32_t base = !dev->regs.DriverFeaturesSel ? features & ~(1u << VIRTIO_NET_F_STATUS) : features;
+    bool ok = g_net_base_funs.set_driver_features(dev, base);
+    if (ok && !dev->regs.DriverFeaturesSel) g_link_negotiated = status;
+    return ok;
+}
+static bool net_link_config(struct virtio_device *dev, uint32_t offset, uint32_t *value)
+{
+    if (!g_net_base_funs.get_device_config(dev, offset, value)) return false;
+    if (offset / 4u == 1u) *value = (*value & 0xffffu) | (g_link_up << 16);
+    return true;
+}
+static void net_link_reset(struct virtio_device *dev)
+{
+    g_link_negotiated = g_link_irq_pending = 0;
+    g_net_base_funs.device_reset(dev);
+}
+static void net_link_service(void)
+{
+    uint32_t word = __atomic_load_n(g_link_word, __ATOMIC_SEQ_CST);
+    uint32_t up = (word & AOS_NET_LINK_VALID) ? !!(word & AOS_NET_LINK_UP) : 1u;
+    struct virtio_device *dev = &g_aos_net.virtio_device;
+    if (up != g_link_up) {
+        g_link_up = up;
+        dev->regs.ConfigGeneration++;
+        g_link_irq_pending = 1;
+    }
+    if (g_link_irq_pending && g_link_negotiated && (dev->regs.Status & VIRTIO_CONFIG_S_DRIVER_OK)) {
+        dev->regs.InterruptStatus |= 2u;
+        if (virq_inject(dev->virq)) {
+            g_link_irq_pending = 0;
+            LOG_VMM("emulated virtio-net: carrier %s, config IRQ injected\n", g_link_up ? "up" : "down");
+        }
+    }
+}
+static void net_link_init(uint8_t *region, uint32_t client_id)
+{
+    g_link_word = (uint32_t *)(region + client_id * AOS_NET_CLIENT_STRIDE + AOS_NET_LINK_OFF);
+    g_link_negotiated = g_link_irq_pending = 0;
+    g_link_up = 1;
+    g_net_base_funs = *g_aos_net.virtio_device.funs;
+    g_net_link_funs = g_net_base_funs;
+    g_net_link_funs.get_device_features = net_link_features;
+    g_net_link_funs.set_driver_features = net_link_driver_features;
+    g_net_link_funs.get_device_config = net_link_config;
+    g_net_link_funs.device_reset = net_link_reset;
+    g_aos_net.virtio_device.funs = &g_net_link_funs;
+    net_link_service();
+}
 
 bool aos_vmm_virtio_net_host_ready(void)
 {
@@ -153,6 +217,7 @@ static void net_virt_service(void)
     if (g_quiesced || !g_net_virt_attached) {
         return;
     }
+    net_link_service();
 
     /* Dropped packets also return backend buffers. Preserve the wake path
      * independently of how many guest descriptor chains were completed. */
@@ -262,7 +327,7 @@ bool aos_vmm_virtio_net_init_at(uint32_t client_id, uintptr_t guest_base,
     mac[3] = AOS_VIRTIO_NET_MAC3;
     mac[4] = AOS_VIRTIO_NET_MAC4;
     mac[5] = (uint8_t)(AOS_VIRTIO_NET_MAC5 + client_id);
-    if (g_net_virt_hw == NET_VIRT_HW_NET_PD)
+    if (g_net_virt_hw == NET_VIRT_HW_NET_PD || g_net_virt_hw == NET_VIRT_HW_VNET)
         for (unsigned i = 0; i < sizeof(g_host_mac); i++) mac[i] = g_host_mac[i];
 
     if (!virtio_mmio_net_init(&g_aos_net,
@@ -277,6 +342,7 @@ bool aos_vmm_virtio_net_init_at(uint32_t client_id, uintptr_t guest_base,
         return false;
     }
 
+    net_link_init(region, client_id);
     g_aos_net_ready = 1;
     g_guest_base = guest_base;
     g_virq = virq;
@@ -325,11 +391,12 @@ bool aos_vmm_virtio_net_adopt(uint32_t client_id, void *shared_region,
         AOS_VIRTIO_NET_MAC0, AOS_VIRTIO_NET_MAC1, AOS_VIRTIO_NET_MAC2,
         AOS_VIRTIO_NET_MAC3, AOS_VIRTIO_NET_MAC4,
         (uint8_t)(AOS_VIRTIO_NET_MAC5 + client_id)};
-    if (g_net_virt_hw == NET_VIRT_HW_NET_PD)
+    if (g_net_virt_hw == NET_VIRT_HW_NET_PD || g_net_virt_hw == NET_VIRT_HW_VNET)
         for (unsigned i = 0; i < sizeof(mac); i++) mac[i] = g_host_mac[i];
     if (!virtio_mmio_net_init(&g_aos_net, g_guest_base, AOS_VIRTIO_NET_MMIO_SIZE,
             g_virq, &g_rx, &g_tx, (uintptr_t)client.rx_data,
             (uintptr_t)client.tx_data, 0, 0, mac)) return false;
+    net_link_init(shared_region, client_id);
     g_aos_net_ready = 1;
     g_quiesced = false;
     return true;

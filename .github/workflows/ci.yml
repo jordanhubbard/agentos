@@ -715,10 +715,44 @@ jobs:
   # claims are permitted".  It requires the dual-arch boot gate AND every
   # guest I/O proof through the virtualizer path (net, blk, console).
   # ---------------------------------------------------------------------------
+  vnet-guest-proof:
+    name: VNET routing and CRUD with two guest VMs
+    runs-on: ubuntu-24.04
+    needs: sdk-candidate
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install target build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang lld llvm qemu-system-arm device-tree-compiler libarchive-tools curl
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-none
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> _build/cargo"
+      - name: Install verified SDK artifact
+        uses: ./.github/actions/install-sdk
+      - name: Validate VNET control and guest forwarding
+        run: |
+          make test-vnet-control GUEST_OS=none QEMU_TEST_TIMEOUT=300
+          make test-vnet-two-guest GUEST_OS=none QEMU_TEST_TIMEOUT=300
+      - name: Retain VNET guest evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vnet-guest-proof
+          path: |
+            _build/vnet-control-*/
+            _build/vnet-two-guest-*/
+            _build/tmp/agentos-qemu-*
+          if-no-files-found: error
+
   os-claim-summary:
     name: OS-claim gate (boot + guest net/blk/console proofs)
     runs-on: ubuntu-latest
-    needs: [os-claim-gate, guest-net-proof, guest-blk-proof, ubuntu-agentos-virtio-proof, native-rust-proof]
+    needs: [os-claim-gate, guest-net-proof, guest-blk-proof, ubuntu-agentos-virtio-proof, native-rust-proof, vnet-guest-proof]
     steps:
       - name: Summary
         run: |
@@ -728,6 +762,7 @@ jobs:
           echo "   - buildroot guest request through emulated virtio-blk"
           echo "   - Ubuntu initramfs net + blk + console through agentOS VirtIO"
           echo "   - native Rust PD boot and checked seL4 IPC"
+          echo "   - two-guest VNET routing, independent route CRUD and durable replay"
           echo "OS-level completion claims are permitted for this commit."
 
   # ---------------------------------------------------------------------------

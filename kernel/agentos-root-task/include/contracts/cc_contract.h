@@ -54,6 +54,10 @@
  */
 
 #pragma once
+/* MSG_CC_VNET_CONTROL: MR1=VNET_CONTROL_VERSION, MR2=64, MR3=0.
+ * shmem=vnet_control_req_t; reply MR0=CC_OK, MR1=64, MR2=MR3=0,
+ * shmem=vnet_control_reply_t (its status is separate). Requires the
+ * connection's operator envelope and root-minted VNET management badge. */
 #include "../agentos.h"
 
 /* Binary socket bootstrap (not MSG_CC_CONNECT session allocation): the host
