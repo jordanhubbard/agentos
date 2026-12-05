@@ -133,6 +133,15 @@ references point at.
 
 ## What this establishes
 
+The SDK CI build also fixes Ubuntu's host/cross binutils to
+`2.42-4ubuntu2.10`, obtained through APT from the signed Ubuntu snapshot
+`20261111T133000Z`. The subsequent `.11` update rejects a relocation in the
+pinned seL4 x86 boot assembly's non-allocatable `.boot.text` section. Restoring
+the last qualified build tools avoids changing the kernel source or accepting
+new kernel hashes. Compiler, linker and installed binutils package versions
+are retained in the CI toolchain evidence. This pin applies to SDK build
+tools; these Ubuntu packages are not shipped as target code.
+
 - Which upstream repository and commit each dependency claims to be.
 - That this repository's tree is bound to exactly that commit, by gitlink.
 - That the sources the build uses exist independently of upstream's
