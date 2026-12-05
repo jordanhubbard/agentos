@@ -132,6 +132,32 @@ canonical NIC through its own client page beside a live Ubuntu guest.
 
 ---
 
+## 5a. VNET routes change independently of NICs
+
+**VNET v2 on AArch64**
+
+Operators manage IPv4 routing domains, subnets and router interfaces through
+the durable controller. Port bindings connect existing guest queues to that
+graph. Route CRUD preserves guest NIC identities and addresses.
+
+Managed boot quarantines guest queues until policy arrives. Controller replay
+restores topology after an OS restart. Guest reconstruction attaches fresh
+queues and restarts neighbor resolution.
+
+**Qualification boundary**
+
+Two Linux initramfs fixtures check routed TTL 63, live route edits, isolation
+and reconstruction. Debian/FreeBSD multi-user acceptance runs separately.
+Physical uplinks, NAT, IPv6 and HA remain outside this release.
+
+> Speaker notes: `docs/VNET.md` defines migration from v1 to v2 and the bounded
+> 96-record graph. Rebuild callers and convert policies. The operator envelope
+> and root-minted CC badge authorize changes. `net_virt` owns no hardware frame
+> or IRQ. `make gate` includes real CC CRUD and both guest fixtures. The final
+> checked release receipt binds the exact edition's results.
+
+---
+
 ## 6. Guest boot acceptance reaches multi-user
 
 **AArch64 release acceptance**

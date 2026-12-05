@@ -14,8 +14,8 @@ is available with read access for anyone with the link. It contains 19 slides
 with editable text and the original speaker notes. Import verification compared
 all slide text and notes after exporting the native deck back to PDF and PPTX,
 then visually reviewed every page and the dense evidence slides. The native
-edition retains the source revision in each slide footer and is refreshed
-against the final release revision before publication.
+edition retains its source revision in each slide footer. It is a historical
+edition; the v0.8.0 release PDF below is the current release narrative.
 
 The portable baseline is Markdown. The repository-owned Rust renderer writes a
 PDF and a checksum-bearing QA receipt beneath `build/`, preserves editable text
