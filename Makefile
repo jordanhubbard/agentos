@@ -914,7 +914,7 @@ gate-guest-io:
 gate: test-host test-virtio-backends-build gate-aarch64 gate-x86_64 gate-guest-io \
       test-cc-envelope test-authority test-inspect test-image-verify \
       test-entropy-unavailable test-cap-lending test-child-spawn \
-      test-trust-anchor test-fault-handler test-riscv64
+      test-trust-anchor test-fault-handler test-riscv64 test-vnet-control test-vnet-two-guest
 
 # test-riscv64 — the riscv64 PD-set proof.
 #
@@ -1695,7 +1695,6 @@ test-host: policy-check guest-profile-check lint-source test-integration test-op
 .PHONY: test-framebuffer-host
 .PHONY: test-input-host
 AGENTCTL_VNET_SRCS := tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c
-
 test-input-host:
 	@mkdir -p $(ROOT_DIR)_build/tmp
 	$(CC) -std=gnu11 -Wall -Wextra -Werror \
@@ -1773,20 +1772,20 @@ test-framebuffer-isolation:
 	        --framebuffer-isolation-probe $$mode --timeout-secs $(QEMU_TEST_TIMEOUT); \
 	    cp _build/qemu_virt_aarch64/agentos.img _build/evidence/framebuffer-isolation/mode-$$mode.img; \
 	done
-test-host: policy-check guest-profile-check lint-source test-integration test-operator-host test-log-ring-host test-vnet-host test-vnet-store
 
-.PHONY: test-vnet-host
-.PHONY: test-vnet-store
+.PHONY: test-log-ring-host
+.PHONY: test-vnet-host test-vnet-store test-vnet-control test-vnet-two-guest
+test-host: test-vnet-host test-vnet-store
+
 test-vnet-store:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -DVNET_STORE_TEST -Iplatform/include -I. -idirafter kernel/agentos-root-task/include \
 		tests/platform/test_vnet_store.c tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c -o $(BUILD_TMP_DIR)/test_vnet_store
 	$(BUILD_TMP_DIR)/test_vnet_store
-.PHONY: test-vnet-control
-.PHONY: test-vnet-two-guest
+
 test-vnet-two-guest:
 	@$(MAKE) -C tools/agentctl
-	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os vnet-dual --assert-vnet-two-guest --timeout-secs $(QEMU_TEST_TIMEOUT)
+	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os both --scenario vnet-dual --assert-vnet-two-guest --timeout-secs $(QEMU_TEST_TIMEOUT)
 
 test-vnet-control:
 	@$(MAKE) -C tools/agentctl
@@ -1799,7 +1798,6 @@ test-vnet-host:
 		platform/net-virt/net_virt_pump.c -o $(BUILD_TMP_DIR)/test_vnet
 	$(BUILD_TMP_DIR)/test_vnet
 
-.PHONY: test-log-ring-host
 test-log-ring-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o $(BUILD_TMP_DIR)/test_log_ring

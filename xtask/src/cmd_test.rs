@@ -1403,6 +1403,20 @@ fn anchor_env_for_probe(
 
 pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     anyhow::ensure!(
+        !(args.assert_vnet_control || args.assert_vnet_two_guest)
+            || (args.board == "qemu_virt_aarch64" && !args.no_build),
+        "VNET qualification requires a fresh ARM image"
+    );
+    anyhow::ensure!(
+        !args.assert_vnet_control || (args.guest_os == "none" && !args.assert_vnet_two_guest),
+        "VNET control qualification requires --guest-os none"
+    );
+    anyhow::ensure!(
+        !args.assert_vnet_two_guest
+            || (args.guest_os == "both" && args.scenario.as_deref() == Some("vnet-dual")),
+        "VNET guest qualification requires --guest-os both --scenario vnet-dual"
+    );
+    anyhow::ensure!(
         !args.retain_failed_guest || (args.keep_running && std::io::stdin().is_terminal()),
         "--retain-failed-guest requires --keep-running and an interactive stdin"
     );
@@ -1588,10 +1602,10 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     let timing_source_tree_clean = agentos_worktree_clean(&repo_root)?;
     let profile_root = repo_root.join("guest-profiles");
     anyhow::ensure!(
-        args.scenario.is_none() || matches!(args.guest_os.as_str(), "both" | "vnet-dual"),
-        "a test scenario requires --guest-os both or vnet-dual"
+        args.scenario.is_none() || args.guest_os == "both",
+        "a test scenario requires --guest-os both"
     );
-    let mut scenario_plan = if matches!(args.guest_os.as_str(), "both" | "vnet-dual") {
+    let mut scenario_plan = if args.guest_os == "both" {
         Some(guest_scenario::resolve_alias(
             &repo_root.join("guest-scenarios"),
             &profile_root,
@@ -1602,7 +1616,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     };
     let mut profile_plan = if let Some(path) = &args.x86_boot_profile {
         Some(cmd_guest_profile::host_profile_plan(&profile_root, path)?)
-    } else if args.guest_os == "none" || scenario_plan.is_some() {
+    } else if matches!(args.guest_os.as_str(), "none" | "both") {
         None
     } else {
         let path = cmd_guest_profile::resolve_alias(&profile_root, &args.guest_os)?;
@@ -1925,6 +1939,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         if let Some(slot) = args.virtualizer_authority_probe {
             make_args.push(format!("VIRT_AUTHORITY_PROBE={slot}"));
         }
+        if args.assert_vnet_control || args.assert_vnet_two_guest {
+            make_args.push(String::from("VNET_MANAGED_BOOT=1"));
+        }
         if args.assert_firmware_modes {
             make_args.push(String::from("X86_FIRMWARE_MODES=1"));
         } else if args.assert_vmx_exit {
@@ -1957,9 +1974,6 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             make_args.extend(cmd_guest_profile::prepare_x86_boot_profile(
                 &repo_root, path,
             )?);
-        }
-        if args.assert_vnet_control || args.assert_vnet_two_guest {
-            make_args.push(String::from("VNET_MANAGED_BOOT=1"));
         }
         let make_arg_refs = make_args.iter().map(String::as_str).collect::<Vec<_>>();
         match args.trust_anchor_probe {

@@ -7,6 +7,19 @@ struct Controller {
     state: PathBuf,
 }
 impl Controller {
+    fn probe(
+        &self,
+        handle: u32,
+        profile: &HostProfilePlan,
+        text: &str,
+        label: &str,
+        qemu: &mut Child,
+    ) -> anyhow::Result<()> {
+        // CC has one transport connection. Release it before invoking the
+        // separate controller process for the next topology edit.
+        let mut cc = connect_cc_client(&self.socket, Duration::from_secs(30), qemu)?;
+        command(&mut cc, &self.socket, handle, profile, text, label, qemu)
+    }
     fn call(&self, args: &[&str], success: bool) -> anyhow::Result<serde_json::Value> {
         let cli = self.root.join("_build/tools/agentctl/agentctl");
         let mut child = std::process::Command::new(cli)
@@ -265,6 +278,116 @@ fn traffic(
     )?;
     Ok(())
 }
+fn route_crud(
+    c: &Controller,
+    handles: &[u32; 2],
+    scenario: &HostScenarioPlan,
+    qemu: &mut Child,
+) -> anyhow::Result<()> {
+    for (i, handle) in handles.iter().enumerate() {
+        c.probe(*handle, &scenario.guests[i].profile,
+            "cat /sys/class/net/eth0/ifindex /sys/class/net/eth0/address /sys/class/net/eth0/carrier >/tmp/vnet-nic-before; ip -4 addr show dev eth0 >>/tmp/vnet-nic-before",
+            &format!("NIC_IDENTITY_{i}"), qemu)?;
+    }
+    let before = c.call(&["list"], true)?;
+    let id = before["next_id"].to_string();
+    let created = c.call(
+        &[
+            "create",
+            &c.generation()?,
+            "route",
+            "1",
+            "192.168.50.9/32",
+            "0",
+            "0.0.0.0",
+            "1",
+            "blackhole",
+        ],
+        true,
+    )?;
+    anyhow::ensure!(
+        created["objects"][0]["id"].to_string() == id,
+        "create returned wrong route identity"
+    );
+    let read = c.call(&["get", &id], true)?;
+    anyhow::ensure!(
+        read["objects"][0]["type"] == "route",
+        "GET did not return route"
+    );
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        "if ping -c 1 -W 2 192.168.50.9; then false; else true; fi",
+        "ROUTE_CREATE_DENIES",
+        qemu,
+    )?;
+    c.call(
+        &[
+            "update",
+            &c.generation()?,
+            "route",
+            &id,
+            "1",
+            "192.168.50.9/32",
+            "8",
+            "10.30.0.2",
+            "1",
+            "forward",
+        ],
+        true,
+    )?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        "ping -c 2 -W 3 192.168.50.9 >/tmp/vnet-crud-ping && grep -q 'ttl=63' /tmp/vnet-crud-ping",
+        "ROUTE_UPDATE_FORWARDS",
+        qemu,
+    )?;
+    c.call(
+        &[
+            "update",
+            &c.generation()?,
+            "route",
+            &id,
+            "1",
+            "192.168.50.9/32",
+            "0",
+            "0.0.0.0",
+            "1",
+            "blackhole",
+        ],
+        true,
+    )?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        "if ping -c 1 -W 2 192.168.50.9; then false; else true; fi",
+        "ROUTE_UPDATE_DENIES",
+        qemu,
+    )?;
+    c.call(&["delete", &c.generation()?, &id], true)?;
+    c.call(&["get", &id], false)?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        "ping -c 2 -W 3 192.168.50.9 >/tmp/vnet-crud-ping && grep -q 'ttl=63' /tmp/vnet-crud-ping",
+        "ROUTE_DELETE_RESTORES",
+        qemu,
+    )?;
+    let after = c.call(&["list"], true)?;
+    anyhow::ensure!(
+        before["objects"] == after["objects"]
+            && before["bound_mask"] == after["bound_mask"]
+            && before["link_mask"] == after["link_mask"],
+        "route CRUD changed NIC topology or binding"
+    );
+    for (i, handle) in handles.iter().enumerate() {
+        c.probe(*handle, &scenario.guests[i].profile,
+            "cat /sys/class/net/eth0/ifindex /sys/class/net/eth0/address /sys/class/net/eth0/carrier >/tmp/vnet-nic-after; ip -4 addr show dev eth0 >>/tmp/vnet-nic-after; cmp /tmp/vnet-nic-before /tmp/vnet-nic-after",
+            &format!("NIC_UNCHANGED_{i}"), qemu)?;
+    }
+    Ok(())
+}
 pub(super) fn two_guests(
     root: &Path,
     socket: &Path,
@@ -308,6 +431,7 @@ pub(super) fn two_guests(
     }
     c.call(&["reconcile"], true)?;
     traffic(socket, &handles, scenario, "FIRST", qemu)?;
+    route_crud(&c, &handles, scenario, qemu)?;
     // Verify the actual guest kernel's view of carrier, not only a VMM IRQ.
     c.call(&["port", "down", &c.generation()?, "4"], true)?;
     {
@@ -409,7 +533,7 @@ pub(super) fn two_guests(
         status["generation"] == status["observed_generation"],
         "reboot lost durable generation"
     );
-    let second_handles = boot(socket, scenario, timeout, qemu)?;
+    let mut second_handles = boot(socket, scenario, timeout, qemu)?;
     traffic(socket, &second_handles, scenario, "REBOOT", qemu)?;
     // Detach the live NIC without deleting its RIF or next-hop route, then
     // reattach using fresh durable identities; retired IDs are never reused.
@@ -431,8 +555,11 @@ pub(super) fn two_guests(
         .collect::<Vec<_>>()
         .join("\n");
     std::fs::write(&detached, &keep)?;
-    std::fs::write(&reattached, format!("{keep}\nport 17 8 1 02:00:00:00:00:02 1 1\nsource 18 17 10.30.0.2/32\nsource 19 17 192.168.50.0/24\nsource 20 17 10.30.0.3/32\nneighbor 21 8 10.30.0.3 17\n"))?;
     c.apply(&detached)?;
+    let next_id = c.call(&["--offline", "status"], true)?["next_id"]
+        .as_u64()
+        .context("missing durable next ID")?;
+    std::fs::write(&reattached, format!("{keep}\nport {next_id} 8 1 02:00:00:00:00:02 1 1\nsource {} {next_id} 10.30.0.2/32\nsource {} {next_id} 192.168.50.0/24\nsource {} {next_id} 10.30.0.3/32\nneighbor {} 8 10.30.0.3 {next_id}\n", next_id+1, next_id+2, next_id+3, next_id+4))?;
     {
         let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
         command(&mut cc,socket,second_handles[1],&scenario.guests[1].profile,"for i in 1 2 3 4 5; do test \"$(cat /sys/class/net/eth0/carrier)\" = 0 && break; sleep 1; done; test \"$(cat /sys/class/net/eth0/carrier)\" = 0","DETACHED_CARRIER",qemu)?;
@@ -452,6 +579,66 @@ pub(super) fn two_guests(
         command(&mut cc,socket,second_handles[1],&scenario.guests[1].profile,"for i in 1 2 3 4 5; do test \"$(cat /sys/class/net/eth0/carrier)\" = 1 && break; sleep 1; done; test \"$(cat /sys/class/net/eth0/carrier)\" = 1","REATTACHED_CARRIER",qemu)?;
     }
     traffic(socket, &second_handles, scenario, "REATTACHED", qemu)?;
+    let topology = c.call(&["list"], true)?;
+    let retired = second_handles[1];
+    {
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        destroy_guest_via_cc(&mut cc, retired, Some(&scenario.guests[1].profile))?;
+        anyhow::ensure!(
+            cc.call(MSG_CC_GUEST_STATUS, retired, 0, 0, &[])?.mr[0] == CC_ERR_BAD_HANDLE,
+            "destroyed VNET guest handle remained valid"
+        );
+    }
+    let detached = c.call(&["list"], true)?;
+    anyhow::ensure!(
+        topology["objects"] == detached["objects"]
+            && topology["runtime_revision"] == detached["runtime_revision"]
+            && detached["bound_mask"].as_u64().is_some_and(|m| m & 2 == 0),
+        "guest destruction changed topology or retained the old queue"
+    );
+    c.probe(
+        second_handles[0],
+        &scenario.guests[0].profile,
+        "if ping -c 1 -W 2 10.30.0.2; then false; else true; fi",
+        "DESTROYED_PEER_DENIED",
+        qemu,
+    )?;
+    {
+        let profile = &scenario.guests[1].profile;
+        let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
+        second_handles[1] = create_guest_via_cc_wait(
+            &mut cc,
+            profile.control_type as u8,
+            VIBEOS_ARCH_AARCH64,
+            scenario.guests[1].ram_mb,
+            &profile.id,
+            timeout,
+            qemu,
+        )?;
+        anyhow::ensure!(
+            second_handles[1] != retired,
+            "recreated VNET guest reused its handle"
+        );
+        wait_for_guest_console_login_on_cc(
+            socket,
+            &mut cc,
+            second_handles[1],
+            &profile.id,
+            Some(profile),
+            timeout,
+            qemu,
+            None,
+        )?;
+        configure(&mut cc, socket, &second_handles, scenario, qemu)?;
+    }
+    let rebound = c.call(&["list"], true)?;
+    anyhow::ensure!(
+        topology["objects"] == rebound["objects"]
+            && topology["runtime_revision"] == rebound["runtime_revision"]
+            && topology["bound_mask"] == rebound["bound_mask"],
+        "guest reconstruction changed routing intent or failed to bind fresh queues"
+    );
+    traffic(socket, &second_handles, scenario, "RECREATED", qemu)?;
     let ready = c.call(&["status"], true)?;
     anyhow::ensure!(ready["phase"] == "ready", "ports not realized after reboot");
     let unchanged = c.call(&["reconcile"], true)?;
@@ -479,7 +666,7 @@ pub(super) fn two_guests(
             "source_tree_clean":source_clean && agentos_worktree_clean(root)?,
             "image_sha256":image_hash,"desired_generation":ready["generation"],
             "first_handles":handles,"second_handles":second_handles,
-            "proofs":["bidirectional guest ICMP TTL 63","next-hop destination and downstream source prefix","spoof rejection","overlapping VRFs isolated","guest carrier down/up","managed boot quarantine","durable controller replay across OS restart","live NIC detach and reattach with fresh identities","idempotent reconciliation"]
+            "proofs":["bidirectional guest ICMP TTL 63","next-hop destination and downstream source prefix","route CRUD changes traffic with unchanged guest NIC identities","spoof rejection","overlapping VRFs isolated","guest carrier down/up","managed boot quarantine","durable controller replay across OS restart","live port detach and reattach with fresh identities","guest destroy and recreate with unchanged routing intent and fresh queues","idempotent reconciliation"]
         }))?,
     )?;
     Ok(format!(

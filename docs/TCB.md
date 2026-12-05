@@ -873,18 +873,18 @@ serial transfer page or log-drain Call endpoint. Nameserver, NIC-driver and
 VMM notification capabilities remain separate from logging. Release builds
 without log provisioning retain the common silent debug fallback.
 
-VNET v2 routing is implemented inside `net_virt`, with atomic topology
-replacement for VRFs, subnets, router interfaces, ports, source prefixes,
-neighbors and IPv4 routes. The C host controller persists desired graphs
-outside target PDs and reconciles them through CC. Managed boot quarantines
-guest queues until policy replay. CC holds a
-dedicated root-minted management badge; guest queue badges grant no management
-authority. Scoped NICs, including detached managed NICs, exclusively use
-the router, bypassing host-NIC and fallback-hub paths. It introduces no PD,
-device or IRQ owner. See [`VNET.md`](VNET.md) for policy, bounds and protocol
-limits. `make test-vnet-control` exercises CC/seL4 management;
-`make test-vnet-two-guest` checks two real kernels' routing, isolation,
-carrier, attach/detach and full target restart with durable policy replay.
+VNET v2 routing lives inside `net_virt`: VRFs, subnets, router interfaces,
+ports, source prefixes, neighbors and IPv4 routes form an atomically replaced
+graph. Routes reference router interfaces independently of guest NICs. The
+C host controller durably stores and reconciles intent through the operator
+CC envelope and a dedicated root-minted management badge. Guest queue badges
+grant no management authority. Managed boot quarantines guest queues until
+policy replay; managed ports bypass both the host-NIC and fallback-hub paths.
+Queue retirement clears VNET's frame references and volatile forwarding
+caches while preserving topology. This adds no PD, device or IRQ owner.
+See [`VNET.md`](VNET.md) for contracts and limits. `make test-vnet-control`
+checks CC/seL4 management; `make test-vnet-two-guest` checks real Linux VMs,
+route CRUD independent of NICs, isolation, carrier and durable replay.
 
 Network descriptors remain untrusted even within an isolated client page.
 The virtualizer validates fixed-buffer alignment, offset and packet length

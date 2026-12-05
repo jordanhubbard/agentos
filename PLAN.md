@@ -67,7 +67,8 @@ subnet, router-interface, port, source-prefix, neighbor and route objects,
 IPv4 next-hop resolution and a durable C host controller. The dedicated
 `make test-vnet-two-guest` proof covers bidirectional routed ICMP, downstream
 next hops, source rejection, overlapping VRFs, guest carrier, NIC detach and
-reattach, managed boot quarantine and reconciliation over a complete target
+reattach, route CRUD with unchanged guest NICs, guest reconstruction with
+unchanged routing intent, managed boot quarantine and reconciliation over a complete target
 restart. Receipts retain the exact image, source identity and console output.
 DHCP/DNS follow-up: `task_25816b53224e4329bbc6de942a3ac05e`.
 ACL follow-up: `task_ae6a0d8024ce4b299f19ece3f5438712`.

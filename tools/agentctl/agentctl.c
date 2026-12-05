@@ -61,13 +61,13 @@ static int g_stream_fd = -1;
 
 static void usage(FILE *out)
 {
-    fprintf(out, "VNET v2: vnet --state FILE [--offline] init|status|list|get|apply|create|update|put|delete|rename|port|reconcile|watch ...%c", 10);
     fprintf(out,
             "agentctl v%s\n"
             "Usage: agentctl [--socket PATH] [--batch] COMMAND [ARGS...]\n\n"
             "Commands:\n"
             "  inspect\n"
             "  authority\n"
+            "  vnet --state FILE [--offline] init|status|list|get|apply|create|update|put|delete|rename|port|reconcile|watch ...\n"
             "  session-inspect\n"
             "  list-guests\n"
             "  create primary|secondary aarch64|x86_64 RAM_MB\n"

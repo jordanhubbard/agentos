@@ -224,7 +224,7 @@ pub struct TestArgs {
     pub timeout_secs: u64,
     #[arg(long)]
     pub no_build: bool,
-    /// Exercise VNET management through CC and real seL4 IPC (empty boot policy).
+    /// Exercise VNET management through CC and real seL4 IPC.
     #[arg(long)]
     pub assert_vnet_control: bool,
     /// Prove VNET routing and durable reconciliation with two Linux guests.

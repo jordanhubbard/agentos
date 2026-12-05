@@ -18,7 +18,8 @@ device frame or IRQ. Guest kernels use the existing libvmm emulated NICs.
 | Route | VRF, destination prefix, metric, egress RIF and optional on-link next-hop IP; forward, blackhole or unreachable |
 
 A port attaches an existing queue to a RIF. Deleting the port detaches that
-NIC; adding a port attaches it. Updating its parent moves its backing.
+NIC from VNET; it does not destroy the guest's emulated NIC or retire its
+queue generation. Adding a port attaches it. Updating its parent moves its backing.
 Dependent objects must be removed or changed in the same transaction.
 The root still provisions two guest queues and one native queue; management
 does not create more guest hardware. A port's MAC must match an already
@@ -36,9 +37,12 @@ There is no guest-to-guest Ethernet flooding or shared L2 switch service.
 applied on the next backend queue attachment; changing it alone does not
 change current carrier. Queue binding is distinct from administrative state.
 A detached or down managed port drops traffic and never returns to the legacy
-hub. Topology replacement drains managed queued TX/RX and invalidates learned
-neighbors and pending packets. Bytes already delivered into a guest virtqueue
-cannot be recalled. Corrupt active rings reject replacement with BUSY.
+hub. Topology replacement drains router-owned queued TX and invalidates
+learned neighbors and pending packets. Frames already published into client
+RX queues have crossed the forwarding boundary and remain client-owned;
+they may be delivered after a topology change. The router never consumes a
+client's RX-active ring or produces to its RX-free ring. Corrupt active rings
+reject replacement with BUSY.
 
 ## Addressing and forwarding
 
@@ -76,7 +80,9 @@ it is not an ACL service.
 
 The shipped C `agentctl` controller stores desired state on the host running
 the CC socket. No filesystem or POSIX dependency enters a target PD. Build
-with `make -C tools/agentctl`. Deploy managed images with:
+with `make -C tools/agentctl`; the executable is
+`_build/tools/agentctl/agentctl` (or install it with the tool's `make install`).
+Deploy managed images with:
 
 ```sh
 make build TARGET_ARCH=aarch64 GUEST_OS=both VNET_MANAGED_BOOT=1
@@ -150,8 +156,10 @@ manager installation is implicit.
 `kernel/agentos-root-task/include/contracts/vnet_control.h` defines v2's
 64-byte messages. CC alone holds the root-minted management badge. Guest and
 native queue badges cannot query or change topology. The AArch64 CC relay
-uses the existing privileged host socket; access to it is administrative
-access. No new remote authentication surface is added.
+uses `MSG_CC_VNET_CONTROL` (`0x2622`) through the existing host socket and
+requires the connection's operator envelope, established by
+`MSG_CC_CONNECTION_SYNC`. The target relay holds the management capability;
+guest queue capabilities cannot authorize VNET changes.
 
 HELLO establishes a random 128-bit session and abandons incomplete staging.
 BEGIN checks the observed runtime revision and durable owner/generation;
@@ -189,6 +197,13 @@ emulated NICs, configures their addresses through virtio consoles, and checks
 bidirectional ICMP with TTL 63, downstream next-hop/source routing, spoof
 rejection, overlapping VRF isolation, guest-observed carrier down/up, managed
 boot quarantine, controller replay over a full OS restart, and idempotence.
+It creates, reads, updates and deletes a more-specific route while both
+guests remain running, asserting changed reachability and unchanged NIC
+indices, MACs, addresses and carrier. It also destroys and reconstructs a
+guest with fresh queues while retaining the same routing graph and revision.
+The fixtures boot unmodified Linux kernels into initramfs shells; this test
+does not qualify a multi-user distribution or FreeBSD networking.
 It retains both boot logs, controller output, desired store, exact image and
 source/image receipt under ignored `_build/evidence/vnet-two-guest-*` directories.
-General infrastructure acceptance still requires `make gate`.
+`make gate` and CI's `VNET routing and CRUD with two guest VMs` include these
+target tests; the aggregate CI OS-claim check requires the VNET job.

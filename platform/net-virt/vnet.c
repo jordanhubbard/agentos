@@ -1,5 +1,4 @@
 #include <platform/vnet.h>
-#include <string.h>
 static uint32_t mask(uint32_t n) { return n ? UINT32_MAX << (32 - n) : 0; }
 static int ip(uint32_t a) { return a >> 24 && a >> 24 != 127 && a >> 24 < 224; }
 static int prefix(uint32_t a, uint32_t n) {
@@ -231,13 +230,15 @@ void aos_vnet_detach(aos_vnet_t *v, uint32_t nic) {
   if (!v || nic >= AOS_NET_QUEUE_CLIENTS) return;
   v->attached[nic] = 0;
   v->queues[nic] = (aos_net_virt_client_t){0};
-  v->up[nic] = 0;
-  /* No neighbor or retained packet may outlive its queue attachment. */
-  memset(v->neighbors, 0, sizeof(v->neighbors));
-  memset(v->pending, 0, sizeof(v->pending));
+  /* Cached frames and learned neighbours cannot cross queue generations. */
+  for (uint32_t i = 0; i < AOS_VNET_NEIGHBORS; i++)
+    v->neighbors[i] = (aos_vnet_neighbor_t){0};
+  for (uint32_t i = 0; i < AOS_VNET_PENDING; i++)
+    v->pending[i] = (aos_vnet_pending_t){0};
 }
 int aos_vnet_link_up(const aos_vnet_t *v, uint32_t nic) {
-  return nic < AOS_NET_QUEUE_CLIENTS && aos_vnet_port(v, nic) && v->up[nic];
+  return nic < AOS_NET_QUEUE_CLIENTS && v->attached[nic] &&
+      aos_vnet_port(v, nic) && v->up[nic];
 }
 static int words_equal(const uint32_t *a, const uint32_t *b, uint32_t n) {
   for (uint32_t i = 0; i < n; i++)
@@ -265,15 +266,9 @@ static int purge(aos_vnet_t *v) {
           (void)aos_net_queue_enqueue(q->tx_free, q->capacity, b);
         }
       }
-      for (uint32_t n = 0; n < q->capacity; n++) {
-        aos_net_buff_desc_t b;
-        if (aos_net_queue_dequeue(q->rx_active, q->capacity, &b))
-          break;
-        if (aos_net_buffer_valid(b.io_or_offset, b.len)) {
-          b.len = 0;
-          (void)aos_net_queue_enqueue(q->rx_free, q->capacity, b);
-        }
-      }
+      /* RX-active belongs to the client consumer and RX-free to its
+       * producer. Published frames have crossed the forwarding boundary;
+       * reclaiming them here races the VMM and duplicates buffer ownership. */
     }
   return 0;
 }

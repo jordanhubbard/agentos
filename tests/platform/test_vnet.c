@@ -292,7 +292,7 @@ static void test_control(void) {
   assert(r.status == VNET_CONFLICT);
   call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
   call(VNET_COMMIT, (vnet_object_t){0}, VNET_NOT_FOUND);
-  /* Atomic reconfiguration clears old queued packets and stays fail-closed. */
+  /* Atomic reconfiguration clears router-owned TX and stays fail-closed. */
   cfg = aos_vnet_boot_config;
   cfg.count = 6;
   apply(&cfg, 10, VNET_OK);
@@ -395,6 +395,56 @@ static void test_bounds(void) {
   cfg.objects[6].b = 33;
   assert(aos_vnet_validate(&cfg));
 }
+static void test_reconfigure_preserves_rx_ownership(void) {
+  reset();
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 60);
+  assert(aos_vnet_pump(&v) == 1);
+  uint16_t rx_head = q[1].rx_active->head, free_tail = q[1].rx_free->tail;
+  aos_net_buff_desc_t published = q[1].rx_active->buffers[rx_head % q[1].capacity];
+  call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
+  cfg.objects[8].b &= ~VNET_PORT_UP;
+  apply(&cfg, 1, VNET_OK);
+  /* Only the VMM may advance RX-active head or RX-free tail. A topology
+   * edit must not become a competing consumer/producer of these rings. */
+  assert(q[1].rx_active->head == rx_head && q[1].rx_free->tail == free_tail);
+  aos_net_buff_desc_t received;
+  assert(!aos_net_queue_dequeue(q[1].rx_active, q[1].capacity, &received));
+  assert(received.io_or_offset == published.io_or_offset && received.len == published.len);
+  assert(q[1].rx_data[received.io_or_offset + 22] == 63);
+  received.len = 0;
+  assert(!aos_net_queue_enqueue(q[1].rx_free, q[1].capacity, received));
+  assert(aos_net_queue_length(q[1].rx_free) == AOS_NET_CAPACITY);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 60);
+  assert(!aos_vnet_pump(&v));
+  assert(!aos_net_queue_length(q[1].rx_active));
+}
+static void test_detach_rebind(void) {
+  reset();
+  aos_vnet_config_t topology = v.config;
+  uint32_t revision = v.revision;
+  v.neighbors[0] = (aos_vnet_neighbor_t){.rif = 8, .ip = 0x0a1e0002};
+  v.pending[0] = (aos_vnet_pending_t){.rif = 8, .len = 60};
+  aos_vnet_detach(&v, 1);
+  assert(!v.attached[1] && !v.queues[1].rx_active);
+  assert(!aos_vnet_link_up(&v, 1));
+  assert(!v.neighbors[0].rif && !v.pending[0].len);
+  assert(!memcmp(&v.config, &topology, sizeof(topology)) && v.revision == revision);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 60);
+  (void)aos_vnet_pump(&v);
+  assert(!aos_net_queue_length(q[1].rx_active));
+  aos_net_client_init_buffers(&q[1]);
+  assert(!aos_vnet_attach(&v, 1, &q[1]));
+  assert(aos_vnet_link_up(&v, 1));
+  assert(!memcmp(&v.config, &topology, sizeof(topology)));
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 60);
+  assert(aos_vnet_pump(&v) == 1);
+  unsigned len;
+  assert(recv(1, &len)[22] == 63);
+}
 static void test_queue_recreation(void) {
   reset();
   packet(0, 0x0a140002, 0x0a1e0002, 36);
@@ -424,8 +474,10 @@ int main(void) {
   test_control();
   test_connections();
   test_bounds();
+  test_reconfigure_preserves_rx_ownership();
+  test_detach_rebind();
   test_queue_recreation();
   free(region);
   puts("PASS: VNET v2 graph, next hops, downstream prefixes, ARP, ICMP/MTU, "
-       "atomic fencing and isolation");
+       "atomic control, RX ownership and isolation");
 }

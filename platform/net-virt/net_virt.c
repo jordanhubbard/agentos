@@ -38,8 +38,6 @@
 #include <platform/net_host_layout.h>
 #include <platform/net_virt_pump.h>
 #include <platform/net_rebind.h>
-#include "contracts/queue_rebind_caps.h"
-#include "boot_info.h"
 #include <platform/vnet.h>
 #include <platform/net_link.h>
 #include <contracts/vnet_control_ipc.h>
@@ -48,6 +46,8 @@
 #else
 #include <platform/vnet_config.h>
 #endif
+#include "contracts/queue_rebind_caps.h"
+#include "boot_info.h"
 
 _Static_assert(AOS_NET_SHMEM_VA == AGENTOS_NET_SHARED_VA,
                "guest net queues and net_pd slots share one frame");
@@ -86,7 +86,7 @@ static nv_client_t     g_clients[AOS_NET_QUEUE_CLIENTS];
 static uint32_t        g_generation[AOS_NET_GUEST_CLIENTS];
 static aos_net_virt_t  g_hub;          /* loopback/hub pump for hw-less runs */
 static aos_vnet_t      g_vnet;
-static int             g_vnet_policy_valid;
+static int            g_vnet_policy_valid;
 static int             g_hub_marked;
 
 /* ── diagnostics ────────────────────────────────────────────────────────── */
@@ -559,7 +559,8 @@ static void handle_detach(uint64_t badge, const sel4_msg_t *req, sel4_msg_t *rep
             c->raw_open = 0u;
             status = NET_VIRT_ERR_UNAVAILABLE;
         } else {
-            /* Release every private queue reference before root revokes it. */
+            /* Topology belongs to VNET, not the queue lifetime. Drop every
+             * reference to the retiring frame before rebind can replace it. */
             aos_vnet_detach(&g_vnet, client_id);
             *c = (nv_client_t){ .retired = 1u };
             nv_log("DETACH client=%u queues released", (unsigned)client_id);
@@ -645,7 +646,8 @@ static void net_virt_run(seL4_CPtr ep)
             vnet_control_req_t control = {0};
             vnet_control_reply_t result = { .version = VNET_CONTROL_VERSION };
             if (badge != VNET_CONTROL_BADGE) result.status = VNET_DENIED;
-            else if (seL4_MessageInfo_get_length(info) != VNET_CONTROL_WORDS)
+            else if (seL4_MessageInfo_get_length(info) != VNET_CONTROL_WORDS ||
+                     seL4_MessageInfo_get_extraCaps(info) != 0u)
                 result.status = VNET_BAD_SIZE;
             else if (!g_vnet_policy_valid) result.status = VNET_INVALID;
             else {
@@ -658,9 +660,8 @@ static void net_virt_run(seL4_CPtr ep)
                             g_clients[p->a].attached) {
                             uint8_t assigned[6];
                             aos_vnet_mac(p, assigned);
-                            for (uint32_t i = 0; i < 6; i++) {
+                            for (uint32_t i = 0; i < 6; i++)
                                 if (assigned[i] != g_clients[p->a].mac[i]) valid_mac = 0;
-                            }
                         }
                     }
                 }
@@ -736,14 +737,12 @@ void pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     aos_net_virt_reset(&g_hub);
     g_vnet_policy_valid = aos_vnet_init(&g_vnet, &aos_vnet_boot_config) == 0;
 #ifdef AGENTOS_VNET_MANAGED_BOOT
-    /* Guest queues cannot fall back to legacy networking during replay. */
     g_vnet.quarantine_mask = (1u << AOS_NET_GUEST_CLIENTS) - 1;
     for (uint32_t i = 0; i < AOS_NET_GUEST_CLIENTS; i++)
         g_vnet.managed[i] = 1;
 #endif
-    if (!g_vnet_policy_valid) {
+    if (!g_vnet_policy_valid)
         nv_log("invalid VNET policy; refusing all attachments");
-    }
     register_with_nameserver(ns_ep);
     nv_log("READY: contract v6, isolated capability-bound clients, no device caps");
     net_virt_run(my_ep);

@@ -1,3 +1,4 @@
+#define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "tools/agentctl/vnet_state.h"
 #include <assert.h>
