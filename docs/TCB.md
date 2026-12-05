@@ -46,8 +46,9 @@ An SSH daemon alone, or PID 1's command line alone, is not a multi-user proof.
 The DVD root and bounded RAM-backed writable mounts still provide ephemeral
 live userspace, not a persistent FreeBSD installation. The focused target
 proof is `make e2e-freebsd15`; release integration also requires
-`make demo-test`. Qualification is pending for this change until those gates
-complete on its committed revision.
+`make demo-test`. The [local qualification](evidence/2026-12-04-multiuser/README.md)
+retains both successful functional sessions and their revision boundaries;
+final release claims require the prepared revision's checked receipt.
 The paired Debian scenario also requires systemd as PID 1 and an active
 `multi-user.target`, rather than treating an SSH listener as sufficient.
 

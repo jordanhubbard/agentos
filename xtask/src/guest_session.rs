@@ -76,7 +76,8 @@ fn steps(profile: &HostProfilePlan) -> Result<Vec<(String, String)>> {
     // Execute every declared check, including boot-state assertions. Silently
     // ignoring a profile's additional checks would turn qualification into a
     // weaker claim than the profile requests.
-    let mut names = std::collections::BTreeSet::from(["terminal", "identity", "files-processes"]);
+    let mut names =
+        std::collections::BTreeSet::from(["ready", "terminal", "identity", "files-processes"]);
     for check in profile.test.iter().filter(|s| s.action == "ssh-check") {
         let name = check.args.get("name").context("ssh-check requires name")?;
         ensure!(
@@ -523,7 +524,15 @@ mod tests {
             steps(&profile).unwrap().last().unwrap(),
             &("custom-check".into(), "exit 17".into())
         );
-        for name in ["custom-check", "terminal", "../escape", "bad name"] {
+        for name in [
+            "custom-check",
+            "ready",
+            "terminal",
+            "identity",
+            "files-processes",
+            "../escape",
+            "bad name",
+        ] {
             let mut duplicate = custom.clone();
             duplicate.args.insert("name".into(), name.into());
             profile.test.push(duplicate);

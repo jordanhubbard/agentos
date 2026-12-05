@@ -7,6 +7,11 @@ Release narrative refresh: 2026-12-04 for the v0.7.0 candidate. The historical
 receipts below qualify only their named revisions. The new edition requires
 its own clean-commit release check and published receipt.
 
+The [December 4 local qualification](../../evidence/2026-12-04-multiuser/README.md)
+retains normal FreeBSD and Debian multi-user session output, the native
+RISC-V result and restored SDK build identity. Its stated revision boundaries
+remain distinct from the final release receipt.
+
 | Claim | State | Authority or required evidence | Boundary |
 | --- | --- | --- | --- |
 | seL4 is the only kernel-mode component | Current invariant | `CLAUDE.md`, `AGENTS.md`, root-task architecture | Does not make all userspace code formally verified. |
