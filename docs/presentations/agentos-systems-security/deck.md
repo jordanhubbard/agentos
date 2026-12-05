@@ -16,13 +16,15 @@ than the machine's trusted center.
 
 ---
 
-## 1. Protection domains separate workloads and device authority
+## 1. Host authority contains guest kernels
 
 **Current architecture**
 
-agentOS boots on seL4 and places the root task, system services, VMMs, and
-agents in separate protection domains. Linux and FreeBSD are workloads above
-that boundary.
+seL4 runs the host hypervisor. Hardware drivers, services and VMMs run in
+isolated host user space with explicitly granted capabilities.
+
+Linux and FreeBSD kernels have kernel privilege inside their own VMs.
+They have no host kernel authority over those drivers or services.
 
 Each agent, service and VMM receives explicit authority. Scoped AArch64 and
 Intel Debian tests now destroy and recreate guests in the same image, with
@@ -130,21 +132,25 @@ canonical NIC through its own client page beside a live Ubuntu guest.
 
 ---
 
-## 6. Two foreign kernels, one capability system
+## 6. Guest boot acceptance reaches multi-user
 
-**Default scenario qualified at a recorded revision**
+**AArch64 release acceptance**
 
-One AArch64 agentOS instance can create pinned Debian and FreeBSD guests through
-CC-PD and `vm_manager`. The acceptance gate requires both to
-remain live and accept distinct key-only SSH sessions concurrently.
+One agentOS image creates pinned Debian and FreeBSD guests through CC-PD and
+`vm_manager`. Acceptance checks normal guest startup before functional SSH
+sessions with terminal, file, process, network and package operations.
 
-**Why two guests matter**
+**Boot state is an explicit assertion**
 
-A second kernel is not a screenshot feature. It tests whether lifecycle,
-memory, console, network, and block abstractions are actually guest-neutral.
+Debian must report an active systemd multi-user target. FreeBSD must boot
+without its single-user flag and record a console login after rc startup.
+The harness rejects rescue and installer shells.
 
-> Speaker notes: The gate is `make demo-test`; retain its exact transcript
-> before changing this page to “proven in release.” The default scenario passed
+> Speaker notes: The focused FreeBSD gate is `make e2e-freebsd15`. The release
+> also requires `make demo-test` on the exact checked revision. FreeBSD's DVD
+> root and RAM-backed writable directories remain ephemeral. SSH alone and
+> PID 1's argument string alone do not establish multi-user startup.
+> Historical evidence: the default scenario passed
 > at `67c2fe04`; see `debian-default-scenario.json`. Release integration remains
 > pending, and managed Debian reconstruction is a separate proof.
 > September 22: the Ubuntu/FreeBSD reconstruction scenario additionally passed
@@ -293,12 +299,10 @@ source contract
 
 **Current policy**
 
-`make test-host` is a fast filter. `make gate` proves both stub-boot targets
-and guest network, block, and console behavior. `make demo-test` must pass
-before claiming concurrent authenticated dual-guest SSH. The Debian/FreeBSD
-scenario passed at `67c2fe04`, including FreeBSD suspend/resume. The full
-default-SDK gate passed at `b2b86f5c`. A release still requires evidence for
-its exact revision.
+`make test-host` is a fast filter. `make gate` checks both stub-boot targets
+and guest network, block and console behavior. Guest releases additionally
+require focused target tests and `make demo-test` at the exact checked commit.
+Functional sessions execute every declared profile assertion.
 
 > Speaker notes: This page is deliberately about epistemology. “Tests pass”
 > means little unless the audience knows what layer the tests execute.
@@ -353,18 +357,19 @@ through a documented API.
 
 ---
 
-## 14. x86 is a virtualization milestone, not a compiler flag
+## 14. Platform support and guest support
 
-**0.4 through 0.6 milestones — critical path**
+**Architecture-specific qualification**
 
-Intel Linux with nested VMX now runs Debian userspace through generated ACPI,
-pinned UEFI and canonical network, block and console services. Scoped tests
-cover managed recreation, bounded 2 GiB memory, two virtual CPUs, persistent
-writes and independent media.
+AArch64 has the Debian/FreeBSD guest acceptance path. Intel VMX/EPT has
+separate Linux userspace, device and lifecycle qualification receipts.
 
-Later milestones still require persistent Arch Linux, x86 graphics/input and a
-Hyprland-class compositor. Official Omarchy additionally requires reproducible
-artifacts, encrypted installation, update and recovery evidence.
+RISC-V boots native protection domains with signed image verification.
+It does not run Linux or FreeBSD guests. Guest support needs a future
+H-extension port and its own execution and isolation tests.
+
+Physical GPU/input, arbitrary x86 hardware and official Omarchy support
+remain outside these claims.
 
 > Speaker notes: Keep the generic x86 root smoke distinct from the Intel VMX
 > guest tests. The SDK uses an approved scoped CR2 preservation patch; its

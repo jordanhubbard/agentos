@@ -17,7 +17,7 @@ autostart = true
 entry_from_image = false
 
 [boot]
-command_line = "FreeBSD:vfs.root.mountfrom=cd9660:/dev/iso9660/15_0_RELEASE_AARCH64_DVD -s console=ttyu0 boot_serial=YES"
+command_line = "FreeBSD:vfs.root.mountfrom=cd9660:/dev/iso9660/15_0_RELEASE_AARCH64_DVD console=ttyu0 boot_serial=YES"
 
 [artifacts.kernel]
 source = "freebsd:15.0-RELEASE-arm64-aarch64-disc1.iso:/boot/kernel/kernel"
@@ -28,7 +28,7 @@ max_bytes = 134217728
 [artifacts.dtb]
 source = "generated:freebsd-direct.dts"
 cache = "_build/qemu_virt_aarch64/freebsd-direct.dtb"
-sha256 = "87f3626cf198e457da0d51b3b8bc356fe902704437cb1b33f2bd043d5cbb781e"
+sha256 = "546bc1ce041ca00e52bedc4bcfe28b9729a0d9271e310ba441ae36dae2d1ea54"
 max_bytes = 1048576
 
 [placements.default]
@@ -46,7 +46,7 @@ ram_size = 0x10000000
 kernel_load_address = 0x40000000
 kernel_entry_address = 0x40000000
 dtb_load_address = 0x4f000000
-dtb_sha256 = "c81a2082156f52c3f2ceeaf57578fac62978cf75bde5fb7308e286dca39de4a4"
+dtb_sha256 = "0566bb2475eb421dc967d504eeff24be921c73853bdfad5d1cc1ae2ea4b90d2f"
 
 [host.qemu]
 board = "qemu_virt_aarch64"
@@ -66,8 +66,9 @@ guest_address = "10.0.2.16"
 
 [host.console]
 adapter = "expect"
-success = ["root@:~ # ", "\n# ", "\r# "]
-reject = ["mountroot>", "Manual root filesystem specification"]
+success = ["root@:~ # "]
+require = ["Starting file system checks:", "Starting devd."]
+reject = ["mountroot>", "Manual root filesystem specification", "Enter full pathname of shell", "When finished, type 'exit' to return to the installer."]
 probe_line = "printf 'agentos-console-%s\\n' proof"
 probe_marker = "agentos-console-proof"
 
@@ -77,19 +78,7 @@ send = "\r"
 
 [[host.console.interaction]]
 when = ["begin an installation or use the live"]
-send = "\t\r"
-
-[[host.console.interaction]]
-when = ["Enter full pathname of shell", "Unsupported version"]
-send = "/rescue/sh\r"
-
-[[host.console.interaction]]
-when = ["Enter full pathname of shell", "ld-elf.so.1:"]
-send = "/rescue/sh\r"
-
-[[host.console.interaction]]
-when = ["Enter full pathname of shell"]
-send = "\n"
+send = "\t\t\r"
 
 [[host.console.interaction]]
 when = ["login:"]
@@ -116,13 +105,13 @@ args = { source = "freebsd-15.0-aarch64.iso", member = "boot/kernel/kernel", out
 
 [[host.provision]]
 action = "send-console"
-args = { text = "mkdir -p /tmp/agentos-ssh 2>/dev/null || { mount -t tmpfs tmpfs /tmp && mkdir -p /tmp/agentos-ssh; }" }
+args = { text = "mkdir -p /tmp/agentos-ssh 2>/dev/null || { mount -t tmpfs tmpfs /tmp && mkdir -p /tmp/agentos-ssh; }; mount -t tmpfs -o size=96m tmpfs /tmp/agentos-ssh && df -h / /tmp /tmp/agentos-ssh" }
 
 # Preserve DVD contents in bounded RAM-backed live mounts. These are ephemeral;
 # this profile does not claim a persistent installation or a writable DVD root.
 [[host.provision]]
 action = "send-console"
-args = { text = "for dir in etc var usr/local; do if touch /$dir/.agentos-write-test 2>/dev/null; then rm /$dir/.agentos-write-test; else tar -C /$dir -cf /tmp/agentos-seed.tar . && mount -t tmpfs -o size=96m tmpfs /$dir && tar -C /$dir -xf /tmp/agentos-seed.tar && rm /tmp/agentos-seed.tar || exit 1; fi; done" }
+args = { text = "for dir in etc var usr/local; do echo Preparing /$dir; if touch /$dir/.agentos-write-test 2>/dev/null; then rm /$dir/.agentos-write-test; else tar -C /$dir -cf /tmp/agentos-ssh/seed.tar . && mount -t tmpfs -o size=96m tmpfs /$dir && tar -C /$dir -xf /tmp/agentos-ssh/seed.tar && rm /tmp/agentos-ssh/seed.tar || exit 1; fi; done" }
 
 [[host.provision]]
 action = "send-console"
@@ -155,6 +144,10 @@ args = { marker = "# " }
 [[host.test]]
 action = "wait-ssh"
 args = { account = "root", marker = "FreeBSD", prompt = "# " }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "multi-user", script = "ps -p 1 -o pid,args; test \"$(ps -p 1 -o comm=)\" = init; test $(( $(sysctl -n debug.boothowto) & 2 )) -eq 0; who; who | awk '$1 == \"root\" && $2 == \"ttyu0\" { found=1 } END { exit !found }'" }
 
 [[host.test]]
 action = "ssh-check"

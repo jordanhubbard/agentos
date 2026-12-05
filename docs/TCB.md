@@ -38,6 +38,19 @@ Those receipts do not establish target peer-input mapping isolation.
 
 ## Privilege
 
+FreeBSD's AArch64 release profile requests normal multi-user startup, without
+the single-user `-s` argument. Its functional SSH session additionally checks
+that `RB_SINGLE` is absent from `debug.boothowto` and that `who` records the
+root console login on `ttyu0`; a rescue-shell prompt fails qualification.
+An SSH daemon alone, or PID 1's command line alone, is not a multi-user proof.
+The DVD root and bounded RAM-backed writable mounts still provide ephemeral
+live userspace, not a persistent FreeBSD installation. The focused target
+proof is `make e2e-freebsd15`; release integration also requires
+`make demo-test`. Qualification is pending for this change until those gates
+complete on its committed revision.
+The paired Debian scenario also requires systemd as PID 1 and an active
+`multi-user.target`, rather than treating an SSH listener as sufficient.
+
 `fault_handler` now receives a private fault-ring region. Root allocates one
 2 MiB frame and maps it into that PD's VSpace at `AOS_FAULT_RING_VA`
 (`platform/include/platform/fault_ring.h`) before starting its thread, and

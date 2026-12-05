@@ -18,6 +18,10 @@ args = { account = "debian", marker = "Linux", prompt = "$ " }
 
 [[host.test]]
 action = "ssh-check"
+args = { name = "multi-user", script = "test \"$(ps -p 1 -o comm=)\" = systemd; systemctl is-active --quiet multi-user.target; ps -p 1 -o pid,comm,args; systemctl show multi-user.target -p ActiveState -p SubState" }
+
+[[host.test]]
+action = "ssh-check"
 args = { name = "network", script = "ping -c 3 -W 5 10.0.2.2; getent ahostsv4 deb.debian.org" }
 
 [[host.test]]
