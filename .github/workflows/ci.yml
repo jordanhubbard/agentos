@@ -725,7 +725,7 @@ jobs:
       - name: Install target build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends clang lld llvm qemu-system-arm device-tree-compiler curl
+          sudo apt-get install -y --no-install-recommends clang lld llvm qemu-system-arm device-tree-compiler libarchive-tools curl
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-unknown-none
