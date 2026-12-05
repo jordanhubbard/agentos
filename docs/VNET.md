@@ -174,7 +174,10 @@ not blindly replay a lost mutation reply.
 The durable owner is a single-writer identity, not HA fencing across competing
 copies of the same store. Keep one authoritative store and supervised writer.
 There is no implicit owner takeover or merge of multiple controllers. Dynamic
-ARP/pending state is volatile; desired topology is durable. Queue/carrier
+ARP/pending state is volatile; desired topology is durable. A fresh queue
+attachment drops pending lookups for its router interface, so attempts made
+while the NIC was absent cannot suppress discovery or cross queue generations.
+Queue/carrier
 binding is reconciled by the existing root/VMM lifecycle, not persisted guest
 handles. Policy replay does not recreate guest VMs.
 

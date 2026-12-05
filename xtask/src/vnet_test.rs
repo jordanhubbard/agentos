@@ -247,7 +247,14 @@ fn traffic(
     qemu: &mut Child,
 ) -> anyhow::Result<()> {
     let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
-    command(&mut cc,socket,handles[0],&scenario.guests[0].profile,"ping -c 2 -W 3 10.30.0.2 >/tmp/vnet-ping && cat /tmp/vnet-ping && grep -q 'ttl=63' /tmp/vnet-ping",&format!("{label}_A_TO_B_TTL"),qemu)?;
+    if let Err(error) = command(&mut cc,socket,handles[0],&scenario.guests[0].profile,"ping -c 2 -W 3 10.30.0.2 >/tmp/vnet-ping; status=$?; cat /tmp/vnet-ping; test \"$status\" -eq 0 && grep -q 'ttl=63' /tmp/vnet-ping",&format!("{label}_A_TO_B_TTL"),qemu) {
+        for (i, handle) in handles.iter().enumerate() {
+            let _ = command(&mut cc, socket, *handle, &scenario.guests[i].profile,
+                "cat /proc/net/dev; ip -4 addr show dev eth0; ip route; ip neigh; cat /proc/net/arp; cat /tmp/vnet-ping; true",
+                &format!("{label}_FAILURE_DIAGNOSTICS_{i}"), qemu);
+        }
+        return Err(error);
+    }
     command(
         &mut cc,
         socket,

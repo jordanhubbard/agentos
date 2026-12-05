@@ -222,8 +222,15 @@ int aos_vnet_attach(aos_vnet_t *v, uint32_t nic,
   v->queues[nic] = *q;
   v->attached[nic] = 1;
   const vnet_object_t *p = aos_vnet_port(v, nic);
-  if (p)
+  if (p) {
     v->up[nic] = !!(p->b & VNET_PORT_START);
+    /* Traffic received while this NIC was absent may have queued a lookup
+     * whose ARP probe reached no peer. Do not let it suppress fresh discovery
+     * or deliver cached packets into a new queue generation. */
+    for (uint32_t i = 0; i < AOS_VNET_PENDING; i++)
+      if (v->pending[i].rif == p->parent)
+        v->pending[i] = (aos_vnet_pending_t){0};
+  }
   return 0;
 }
 void aos_vnet_detach(aos_vnet_t *v, uint32_t nic) {
