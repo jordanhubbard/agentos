@@ -3,7 +3,7 @@
 Refresh this ledger from the named authority before rendering a release
 edition. “Planned” and “under qualification” are not synonyms for shipped.
 
-Release narrative refresh: 2026-12-04 for the v0.7.0 candidate. The historical
+Release narrative refresh: 2026-12-04 for the v0.7.0 edition. The historical
 receipts below qualify only their named revisions. The new edition requires
 its own clean-commit release check and published receipt.
 
