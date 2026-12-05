@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
+### Release artifacts and qualification
+
+- The release receipt binds the source revision, OS and dual-guest gates,
+  SDK archives, functional-session evidence and visually checked systems/security
+  PDF. FreeBSD remains an ephemeral live-media guest; RISC-V support is for
+  native protection domains, with no Linux/FreeBSD guest claim.
+- The attached four-board `agentos-sdk-targets.tar.gz` has SHA-256
+  `91d8ef2c199671a182322536d0b2822c4b362a67b33c4b621d49f9aca787478c`.
+  Its companion provenance archive contains source, patch, checksum and
+  installation materials. Default `make sdk` adoption remains separate:
+  explicitly select the v0.7.0 asset URL, this digest and a fresh `SEL4_SDK`
+  directory as described in `sdk-install.txt` inside the provenance archive.
+- Historical graphics, x86 guest and GUI receipts retain their named source
+  revisions. This release does not requalify physical hardware, a network
+  desktop workload or official Omarchy.
+
 ### Fixed
 
 - FreeBSD's AArch64 DVD profile now requests normal multi-user startup rather
