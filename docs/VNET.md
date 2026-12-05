@@ -37,7 +37,9 @@ There is no guest-to-guest Ethernet flooding or shared L2 switch service.
 applied on the next backend queue attachment; changing it alone does not
 change current carrier. Queue binding is distinct from administrative state.
 A detached or down managed port drops traffic and never returns to the legacy
-hub. Topology replacement drains router-owned queued TX and invalidates
+hub. Backend queue detach and attach invalidate learned neighbors and pending
+packets, including unresolved probes accumulated while a peer was absent.
+Topology replacement drains router-owned queued TX and invalidates
 learned neighbors and pending packets. Frames already published into client
 RX queues have crossed the forwarding boundary and remain client-owned;
 they may be delivered after a topology change. The router never consumes a
