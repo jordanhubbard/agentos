@@ -266,15 +266,9 @@ static int purge(aos_vnet_t *v) {
           (void)aos_net_queue_enqueue(q->tx_free, q->capacity, b);
         }
       }
-      for (uint32_t n = 0; n < q->capacity; n++) {
-        aos_net_buff_desc_t b;
-        if (aos_net_queue_dequeue(q->rx_active, q->capacity, &b))
-          break;
-        if (aos_net_buffer_valid(b.io_or_offset, b.len)) {
-          b.len = 0;
-          (void)aos_net_queue_enqueue(q->rx_free, q->capacity, b);
-        }
-      }
+      /* RX-active belongs to the client consumer and RX-free to its
+       * producer. Published frames have crossed the forwarding boundary;
+       * reclaiming them here races the VMM and duplicates buffer ownership. */
     }
   return 0;
 }
