@@ -12,6 +12,9 @@ script has been removed.
 agentOS uses Semantic Versioning and annotated `vMAJOR.MINOR.PATCH` tags.
 `CHANGELOG.md` is the release-note authority. `docs/ROADMAP.md` records planned
 release outcomes; MAC records work state and dependencies.
+`DESIGN.md` is the authoritative current architecture and must be reviewed
+and updated for every release. `docs/TCB.md` remains the binding resource
+ownership and qualification inventory. Keep these documents consistent.
 
 A release moves through five deliberately separate states:
 
@@ -21,14 +24,15 @@ A release moves through five deliberately separate states:
    repository-relative artifact paths supplied through `RELEASE_ARTIFACTS`.
 2. **Prepare** — `make release-prepare RELEASE_VERSION=X.Y.Z
    RELEASE_DATE=YYYY-MM-DD` runs only on `release/X.Y.x` and updates declared
-   version and release-note paths. Do not
-   commit, tag, push, or publish.
+   version and release-note paths. Before committing the preparation, perform
+   the design review below. Then commit and merge the preparation through its
+   protected-main PR; do not tag or publish until the check state succeeds.
 3. **Check** — `make release-check RELEASE_VERSION=X.Y.Z
    RELEASE_CLAIM=tooling|os|guests|desktop
-   RELEASE_ARTIFACTS="build/path/image ..."` runs from a clean prepared commit,
+   RELEASE_ARTIFACTS="_build/path/image ..."` runs from a clean prepared commit,
    rejects open milestone tasks, revalidates identity, and
    runs its exact gates. It writes an ignored receipt beneath
-   `build/release/<version>/`.
+   `_build/release/<version>/`.
 4. **Publish** — `make release-publish RELEASE_VERSION=X.Y.Z
    RELEASE_AUTHORIZE=publish-vX.Y.Z` requires checked `main == origin/main`,
    verifies branch protection and merged-PR integration, creates an annotated
@@ -52,8 +56,9 @@ the receipt-bound assets; verification still rejects every unrecorded asset.
   `OS-claim gate (boot + guest net/blk/console proofs)` checks.
   The dual-arch check is a boot gate only (`GUEST_OS=none` is a stub VMM).
   The required OS-claim summary also waits for Buildroot net and blk proofs
-  and the Ubuntu initramfs console proof. Publication rejects protection
-  that omits this guest-I/O summary, even if the boot-only check is required.
+  and the Ubuntu VirtIO, native isolation and two-VM VNET proofs. Publication
+  rejects protection that omits this guest-I/O summary, even if the boot-only
+  check is required.
 - A release preparation uses `release/<major>.<minor>.x`.
 - The release line contains release metadata and trunk-first backports, not
   unreviewed feature integration.
@@ -105,6 +110,25 @@ Any change to the source revision, policy, gates, release metadata, or artifact
 set invalidates the prepared receipt and requires a fresh check.
 
 ## Release notes and presentations
+
+### Required design review for every release
+
+Review `DESIGN.md` against the selected descriptors, manifests, contracts,
+queue mappings, implemented lifecycle paths and qualification evidence.
+Update its design baseline version and review date for every release,
+including patches. A patch with no architecture change still records that
+the design was reviewed for that version; it does not inherit unqualified
+runtime claims from an older receipt.
+
+Reconcile README, `docs/TCB.md`, `docs/DEVELOPER_GUIDE.md`, `docs/VNET.md` and
+the roadmap with the design. Keep current behavior, optional compositions,
+historical receipts and future work distinct. Include the design refresh in
+the release preparation PR before exact-revision checking. This editorial
+review is mandatory; the Rust release tool does not validate prose or update
+`DESIGN.md` automatically. Do not move a published tag or replace its narrative
+to incorporate a later documentation correction.
+
+### Release narrative
 
 Release notes are reviewed claims, not mechanically categorized commit
 subjects. Each claim states:

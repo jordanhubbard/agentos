@@ -104,6 +104,15 @@ tests, **and** the guest I/O proofs (`test-guest-net`, `test-guest-blk`,
 `test-guest-console`). `GUEST_OS=none` alone is a stub VMM and proves only
 that PDs load. Tests that grep source text for function names are not tests.
 
+## Current design authority
+
+`DESIGN.md` is the authoritative current system architecture, maintained with
+every release, including patches. `docs/TCB.md` is the binding resource
+ownership and qualification inventory; contract headers define wire and queue
+interfaces. Keep them consistent. Update the design baseline and review date
+in every release preparation PR as required by `docs/RELEASES.md`. The roadmap
+records future work and must not substitute for the implemented design.
+
 ---
 
 ## What Goes in This Repository

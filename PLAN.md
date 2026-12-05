@@ -1,7 +1,7 @@
 # agentOS — Platform Plan
 
 **Status:** Active
-**Last updated:** 2026-09-20
+**Last updated:** 2026-12-05
 **Epic:** mac `task_a2c5cdc55f994af8bc9fc48b13c54d5a` (project `agentos`)
 
 QEMU is a hardware emulator so we can prototype quickly. agentOS is the
@@ -14,6 +14,8 @@ cross-release dependencies, including the network desktop proof, canonical
 display path, x86 VMM, and stable qualification, live in
 [`docs/ROADMAP.md`](docs/ROADMAP.md). Release state and ownership remain in
 MAC; roadmap prose is not a substitute for task state.
+The authoritative current architecture is [DESIGN.md](DESIGN.md), reviewed
+and updated with every release.
 
 The previous 6-phase plan (UI deletion, opcode contracts, AgentFS `/devices`
 binding) described the wrong I/O model. It is superseded by this document.
@@ -55,14 +57,12 @@ fleet dispatch stays paused.
 
 ## Proof policy (unchanged)
 
-VNET task `task_82d75f1330984937a2e7f887473adbb7` adds boot-configured IPv4
-routing domains inside `net_virt`, scoped to assigned virtual NIC queue clients.
-See [`docs/VNET.md`](docs/VNET.md) for configuration and version 2 limits.
-Management task `task_b52f6461f2e24997a86e62cf5f0fe5ef` adds runtime VNET and
-route CRUD, NIC attach/detach/up/down, revision conflicts, management-badge
-authorization and virtio carrier reporting. `make test-vnet-control` covers
-the real seL4 control path; it does not replace two-guest routing acceptance.
-Task `task_fdfd9b2acf77468eb2b6891b759fe96a` replaces v1 with explicit VRF,
+VNET v2 shipped in v0.8.0 through PRs #315 and #316. Earlier boot-only and
+RAM-only v1 tasks are superseded by the durable implementation in task
+`task_fdfd9b2acf77468eb2b6891b759fe96a`. See the authoritative current
+[design](DESIGN.md) and [VNET operator guide](docs/VNET.md).
+`make test-vnet-control` covers real seL4 CRUD, authorization and revisions;
+it does not replace two-guest routing acceptance. V2 provides explicit VRF,
 subnet, router-interface, port, source-prefix, neighbor and route objects,
 IPv4 next-hop resolution and a durable C host controller. The dedicated
 `make test-vnet-two-guest` proof covers bidirectional routed ICMP, downstream

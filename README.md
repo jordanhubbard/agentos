@@ -6,6 +6,11 @@ hosts Linux and FreeBSD as virtio guests. QEMU is the hardware emulator used
 for prototyping; the same driver PDs that own QEMU's virtio devices today are
 meant to own real devices on a board.
 
+The current release is [v0.8.0](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0).
+Read [DESIGN.md](DESIGN.md) for the authoritative current architecture,
+[TCB.md](docs/TCB.md) for binding resource ownership and qualification limits,
+and [VNET.md](docs/VNET.md) for durable IPv4 routing and NIC-independent CRUD.
+
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
 [![Kernel](https://img.shields.io/badge/kernel-seL4-green.svg)](https://sel4.systems)
 
@@ -33,7 +38,7 @@ meant to own real devices on a board.
  seL4 (EL2)
    |-- root task
    |-- driver PDs        serial_pd, net_pd, virtio_blk (+ block_pd)
-   |-- virtualizer PDs   net_virt, blk_virt         (console: still a library)
+   |-- virtualizer PDs   net_virt, blk_virt, serial_virt
    |-- guest_vmm_*       vCPU + vGIC + emulated virtio-net/blk/console
    |     |-- Linux guest
    |     '-- FreeBSD guest
@@ -51,11 +56,12 @@ project rules are [`CLAUDE.md`](CLAUDE.md) and [`AGENTS.md`](AGENTS.md).
 | One owner per device frame and IRQ | Held (lint-enforced) | Same |
 | Network mux is a separate PD (`net_virt`) | Held | Same |
 | Block mux is a separate PD (`blk_virt`) | Held | Same |
-| Console mux is a separate PD (`serial_virt`) | Not yet: the console virtualizer is a library inside `guest_vmm`; bytes reach `cc_pd` by IPC | Separate `serial_virt` PD |
+| Console mux is a separate PD (`serial_virt`) | Held; isolated VMM client pages and a separate CC frontend page | Same |
 | Virtio is the guest ABI; host QEMU virtio is never passed through | Held (`xtask qemu-test` rejects a host-backed proof that used the VMM-local loopback) | Same |
 | Guests are image + FDT, no agentOS-specific guest drivers | Held | Same |
-| Target hardware | QEMU `virt` AArch64 (full guest path); QEMU x86_64 boots the root task only | Bare metal; x86 guest execution is roadmap 0.4 |
-| `vibe_engine` in the image | Booted, not TCB: `cc_pd` relays dynamic-guest creation through it to `vm_manager` | Retired once `cc_pd` calls `vm_manager` directly |
+| Target hardware | AArch64 guest qualification; generic x86 and RISC-V native-PD boot; separate scoped Intel VMX guest receipts | Broader physical-device and board qualification |
+| Dynamic guest control | `cc_pd` calls `vm_manager`; `vibe_engine` is retired from the booted image | Preserve explicit contracts and capability boundaries |
+| VNET IPv4 routing | Durable v2 graph and controller; route CRUD independent of guest NICs, qualified with two Linux fixture VMs | See [VNET limits and follow-on scope](docs/VNET.md) |
 
 ## Booted PD set
 
@@ -186,7 +192,7 @@ platform/                     shared I/O platform
   include/platform/           sDDF-shaped queue layouts (net, blk, serial), GPA translation
   net-virt/                   net_virt PD, hub/loopback pump, VMM virtio-net glue
   blk-virt/                   blk_virt PD, RAM-disk pump, VMM virtio-blk glue
-  serial-virt/                VMM virtio-console glue (library, not yet a PD)
+  serial-virt/                serial_virt PD, queue pump and VMM virtio-console adapter
   guest-vmm/ guest-ram/       guest-neutral VMM runtime, bounds-checked GPA->HVA
 libvmm/                       vendored libvmm (UNSW): vCPU, vGIC, virtio device models
 services/                     driver PD sources: net-service (net_pd), serial-mux (serial_pd), vibe-engine
@@ -224,29 +230,35 @@ image asserted by an automated QEMU test can.
 | Emulated virtio-net through `net_virt` | guest-proven | `make test-guest-net` (Buildroot); CI `Guest virtio-net packet proof` |
 | VNET IPv4 routing and route CRUD independent of guest NICs | guest-proven with Linux test VMs | `make test-vnet-two-guest`; [VNET contracts and limits](docs/VNET.md); CI `VNET routing and CRUD with two guest VMs` |
 | Emulated virtio-blk through `blk_virt` | guest-proven | `make test-guest-blk` (Buildroot); CI `Guest virtio-blk I/O proof` |
-| Emulated virtio-console (library path) | guest-proven | `make test-guest-console` (Ubuntu initramfs) |
+| Emulated virtio-console through `serial_virt` PD | guest-proven | `make test-guest-console` (Ubuntu initramfs) |
 | Ubuntu on agentOS net + blk + console only, host-backed | guest-proven | `make test-ubuntu-virtio`; CI `Ubuntu agentOS VirtIO net + blk + console proof` |
 | Ubuntu Casper live filesystem to login | nightly qualification, not a per-push gate | `make test-ubuntu-live`; `ubuntu-live-nightly.yml` |
-| Concurrent pinned Debian + FreeBSD with key-only SSH | acceptance gate, run on demand | `make demo-test` |
+| Concurrent pinned Debian + FreeBSD with key-only SSH and multi-user functional sessions | release-qualified at v0.8.0 | `make demo-test`; [release receipt](https://github.com/jordanhubbard/agentos/releases/download/v0.8.0/receipt.json) |
 | Ubuntu desktop over an SSH tunnel (RFB frame) | experimental | `make demo-desktop-test`; `docs/desktop-demo.md` |
-| Console virtualizer as its own PD | target | `docs/TCB.md` |
-| Native agent attached to `net_virt`/`blk_virt` queues | target | `services/legacy-pds/native_net_client.c` is a host-tested client of the older `net_pd` raw contract; nothing native attaches to a virtualizer yet |
-| x86_64 guest execution, virtio-gpu/input, Debian baseline | target | `docs/ROADMAP.md` 0.4 |
+| Native Rust client attached to `net_virt` | target-qualified optional composition | `make test-native-rust`, `make test-native-network-isolation`, `make test-native-with-guest`; dated scope in [TCB.md](docs/TCB.md). Native block clients remain separate work |
+| AArch64 guest virtio-gpu/input and managed Debian reconstruction | composition-specific target qualification | Dated graphics/input and recreation receipts in [TCB.md](docs/TCB.md); not a universal physical GPU claim |
+| Intel VMX guest execution | separately qualified optional composition | Firmware/runner, device, SMP and persistent-storage receipts in [TCB.md](docs/TCB.md); generic x86 CI boot is a different composition |
+| RISC-V native PDs | boot-qualified; no guest OS support | `make test-riscv64`, signed-image/trust-anchor tests; requires a board-bearing SDK |
 | Guest snapshot/restore, live migration | not implemented | `vm_manager.c` returns not-implemented |
 | WASM agents, capability hot-swap, agent-facing services (CapStore, MsgBus, ToolSvc, ModelSvc) | museum / host models only | Not in the booted image; see `docs/TCB.md` |
 
 `make gate` is the OS-claim gate: `test-host`, both `GUEST_OS=none` boots, and
-`gate-guest-io` (`test-guest-net`, `test-guest-blk`, `test-guest-console`).
+`gate-guest-io` (`test-guest-net`, `test-guest-blk`, `test-guest-console`),
+authority/capability/image/fault checks, RISC-V boot when its SDK is present,
+and real VNET control and two-guest routing. Inspect skips; a missing SDK board
+is not a successful architecture proof.
 
 ## Roadmap and releases
 
-- [`docs/ROADMAP.md`](docs/ROADMAP.md): 0.3 trust baseline, 0.4 Debian,
-  guest graphics and x86 VMM, 0.5 persistent x86 desktop, 0.6 Omarchy, 1.0
-  dual-architecture qualification, and the trust-baseline corrective actions.
+- [`DESIGN.md`](DESIGN.md): authoritative current architecture, reviewed for
+  every release; optional compositions and qualification boundaries are explicit.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): planning history, v0.7 guest startup
+  and native RISC-V baseline, released v0.8 VNET scope, and remaining work
+  toward broader platform qualification. A numbered theme is not proof it shipped.
 - [`docs/RELEASES.md`](docs/RELEASES.md): evidence-bound release protocol
   (`make release`, `release-prepare`, `release-check`, `release-publish`,
   `release-verify`).
-- [`CHANGELOG.md`](CHANGELOG.md): release notes; current line is v0.3.x.
+- [`CHANGELOG.md`](CHANGELOG.md): release notes; current line is v0.8.x.
 - [`PLAN.md`](PLAN.md): active implementation sequencing.
 - [`docs/security-architecture.md`](docs/security-architecture.md): detailed
   architecture diagrams, capability boundaries, and current security limits.
