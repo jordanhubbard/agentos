@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "purpose": "Exact recovery data for quiescent managed workspaces; no implementation integration claim",
+  "host": "puck",
+  "repository": "jordanhubbard/agentos",
+  "bundle_sha256": "bf0aced5af32f35b1b7a5fc9590dc703fcb3fb84858aa722169be4b6d2cc6cb4",
+  "contexts": [
+    {
+      "identity": "2856d1738567",
+      "head": "63c4c01a50f14adc3bbe808dc355dd8dfb3b7bb1",
+      "index_sha256": "cb28d394120aca96c2aa4597960d6b75a4f508fa955d2f86d3250ed86fc765ca",
+      "index_tree": "1ba4dc908fd9f900ac39c260287d079e2e42b56e",
+      "working_tree": null,
+      "status_z": null,
+      "head_publicly_retained": false,
+      "index_public_commit": "9fc2fc903722eb3adec5d589209ab288f9fe3a99",
+      "working_public_commit": null,
+      "files": [],
+      "deleted": [],
+      "metadata_only": true,
+      "working_state_unavailable": true
+    }
+  ],
+  "new_refs": [
+    "refs/recovery/puck/2856d1738567/original-head"
+  ]
+}
