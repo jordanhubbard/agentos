@@ -7,6 +7,8 @@ for prototyping; the same driver PDs that own QEMU's virtio devices today are
 meant to own real devices on a board.
 
 The current release is [v0.8.0](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0).
+See the [v0.8 review](docs/v0.8-review.md) for evidence limits and reproduction commands.
+
 Read [DESIGN.md](DESIGN.md) for the authoritative current architecture,
 [TCB.md](docs/TCB.md) for binding resource ownership and qualification limits,
 and [VNET.md](docs/VNET.md) for durable IPv4 routing and NIC-independent CRUD.
@@ -16,7 +18,7 @@ and [VNET.md](docs/VNET.md) for durable IPv4 routing and NIC-independent CRUD.
 
 ## What it is
 
-- **seL4** is the only kernel-mode code (EL2 on AArch64). It is never modified.
+- **seL4** is the only kernel-mode code (EL2 on AArch64). The pinned SDK includes a [documented x86 CR2 patch](docs/sdk-provenance.md).
 - The **root task** (`kernel/agentos-root-task/`) distributes untyped memory,
   CSpaces, VSpaces, and initial capabilities to a fixed set of protection
   domains (PDs), then parks. It enforces no policy after spawn.
@@ -344,7 +346,10 @@ Sir Reginald withheld access to the keyboard pending a satisfactory explanation 
 
 ## License
 
-BSD 2-Clause. See [LICENSE](LICENSE). `libvmm/` carries its own licenses
+The repository default is [BSD 2-Clause](LICENSE). The Cargo workspace declares
+Apache-2.0, as do the manifests for `libs/rust-pd`, `tools/run-agent`,
+`userspace/sdk` and `userspace/sim`. Cargo members only inherit workspace
+metadata when they explicitly opt in. `libvmm/` carries its own licenses
 (see `libvmm/LICENSES/`).
 
 Built on [seL4](https://sel4.systems/) and

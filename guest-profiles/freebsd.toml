@@ -20,7 +20,7 @@ entry_from_image = false
 command_line = "FreeBSD:vfs.root.mountfrom=cd9660:/dev/iso9660/15_0_RELEASE_AARCH64_DVD console=ttyu0 boot_serial=YES"
 
 [artifacts.kernel]
-source = "freebsd:15.0-RELEASE-arm64-aarch64-disc1.iso:/boot/kernel/kernel"
+source = "freebsd:15.0-RELEASE-arm64-aarch64-dvd1.iso:/boot/kernel/kernel"
 cache = "_build/guest-images/freebsd-15.0-aarch64-kernel"
 sha256 = "d9878f095ce43d2bd0b0c75ae3085f67ecc74ec9f6e58a0d8c3e4fa29630f597"
 max_bytes = 134217728
@@ -68,7 +68,7 @@ guest_address = "10.0.2.16"
 adapter = "expect"
 success = ["root@:~ # "]
 require = ["Starting file system checks:", "Starting devd."]
-reject = ["mountroot>", "Manual root filesystem specification", "Enter full pathname of shell", "When finished, type 'exit' to return to the installer."]
+reject = ["/rescue/sh", "mountroot>", "Manual root filesystem specification", "Enter full pathname of shell", "When finished, type 'exit' to return to the installer."]
 probe_line = "printf 'agentos-console-%s\\n' proof"
 probe_marker = "agentos-console-proof"
 
@@ -97,7 +97,7 @@ acquire_dir = "_build/guest-images"
 
 [[host.acquire]]
 action = "stage-url"
-args = { cache_name = "FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso", output = "freebsd-15.0-aarch64.iso", url = "https://download.freebsd.org/releases/arm64/aarch64/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso", override_env = "AGENTOS_FREEBSD_IMAGE,FREEBSD_IMAGE" }
+args = { cache_name = "FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso", output = "freebsd-15.0-aarch64.iso", url = "https://download.freebsd.org/releases/arm64/aarch64/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso", sha256 = "e9888362093d7d78911773340b39880657199cc69d955c59a0dfff40447d50d4", override_env = "AGENTOS_FREEBSD_IMAGE,FREEBSD_IMAGE" }
 
 [[host.acquire]]
 action = "extract-arm64-elf-image"

@@ -11876,6 +11876,12 @@ mod tests {
                 && rule.send == "/rescue/sh\r"
         });
         assert!(!rescue);
+        // A later success prompt must never mask a rescue shell.
+        assert!(reject_profile_console(
+            Some(&profile.console),
+            "Starting file system checks:\nStarting devd.\n/rescue/sh\nroot@:~ # "
+        )
+        .is_err());
         assert!(reject_profile_console(Some(&profile.console), transcript).is_err());
         assert!(reject_profile_console(
             Some(&profile.console),

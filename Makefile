@@ -1001,6 +1001,12 @@ test-x86-secondary-firmware-build:
 # lint-source is a source lint (policy-check's sibling), not a test; it is
 # listed here so the invariants it protects are checked on every host run,
 # but it is not counted among the host tests below.
+.PHONY: test-sdk-host
+test-host: test-sdk-host
+test-sdk-host:
+	cargo test -p agentos-sdk
+	cargo test -p agentos-sdk --features async-context,sha2
+
 test-host: policy-check guest-profile-check lint-source test-integration test-operator-host test-log-ring-host test-framebuffer-host
 test-host: test-arm-recreate-host
 .PHONY: test-arm-recreate-host
