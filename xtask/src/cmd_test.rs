@@ -11691,8 +11691,14 @@ mod tests {
     }
 
     #[test]
-    fn buildroot_network_probe_requires_successful_roundtrip() {
-        let profile = test_profile("buildroot");
+    fn network_probes_require_successful_roundtrip() {
+        for name in ["buildroot", "freebsd"] {
+            assert_network_roundtrip(name);
+        }
+    }
+
+    fn assert_network_roundtrip(name: &str) {
+        let profile = test_profile(name);
         let command = profile.console.probe_line.as_deref().unwrap();
         let marker = profile.console.probe_marker.as_deref().unwrap();
         assert!(

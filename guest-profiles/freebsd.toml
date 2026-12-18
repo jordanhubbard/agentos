@@ -69,7 +69,7 @@ adapter = "expect"
 success = ["root@:~ # "]
 require = ["Starting file system checks:", "Starting devd."]
 reject = ["/rescue/sh", "mountroot>", "Manual root filesystem specification", "Enter full pathname of shell", "When finished, type 'exit' to return to the installer."]
-probe_line = "printf 'agentos-console-%s\\n' proof"
+probe_line = "ifconfig vtnet0 inet 10.0.2.16 netmask 255.255.255.0 up && ping -c 1 -W 5000 10.0.2.2 && printf 'agentos-console-%s\\n' proof"
 probe_marker = "agentos-console-proof"
 
 [[host.console.interaction]]
