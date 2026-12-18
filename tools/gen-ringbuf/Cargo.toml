@@ -1,4 +1,5 @@
 [package]
+license.workspace = true
 name = "gen-ringbuf"
 version = "0.8.0"
 edition = "2021"

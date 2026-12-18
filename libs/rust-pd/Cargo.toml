@@ -1,9 +1,9 @@
 [package]
+license.workspace = true
 name = "agentos-pd"
 version = "0.8.0"
 edition = "2021"
 description = "Native Rust Protection Domain runtime for agentOS on seL4"
-license = "Apache-2.0"
 authors = ["The agentOS Project"]
 
 [lib]

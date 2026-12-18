@@ -33,7 +33,7 @@ members = [
 [workspace.package]
 version = "0.8.0"
 edition = "2021"
-license = "Apache-2.0"
+license = "BSD-2-Clause"
 repository = "https://github.com/agentOS/agentos"
 
 # Native Rust PDs are no_std static libraries and need abort panic profiles.
