@@ -346,11 +346,9 @@ Sir Reginald withheld access to the keyboard pending a satisfactory explanation 
 
 ## License
 
-The repository default is [BSD 2-Clause](LICENSE). The Cargo workspace declares
-Apache-2.0, as do the manifests for `libs/rust-pd`, `tools/run-agent`,
-`userspace/sdk` and `userspace/sim`. Cargo members only inherit workspace
-metadata when they explicitly opt in. `libvmm/` carries its own licenses
-(see `libvmm/LICENSES/`).
+First-party agentOS code, including the Rust workspace and standalone examples,
+is licensed under the [BSD 2-Clause License](LICENSE). Third-party code retains
+its own licenses and notices, including those in [libvmm/LICENSES](libvmm/LICENSES/).
 
 Built on [seL4](https://sel4.systems/) and
 [libvmm](https://github.com/au-ts/libvmm) from the Trustworthy Systems group,

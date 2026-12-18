@@ -7,7 +7,7 @@
 // seL4 environment; it is intended for host-side simulation and testing.
 //
 // Copyright (c) 2026 The agentOS Project
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: BSD-2-Clause
 
 #![cfg(feature = "async-context")]
 
