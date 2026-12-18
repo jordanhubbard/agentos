@@ -24,7 +24,7 @@ a dashboard. It boots on bare metal.
 
 See `docs/TCB.md`. Short form:
 
-- **seL4** is the only kernel-mode code. Never modify it.
+- **seL4** is the only kernel-mode code. Keep the existing x86 CR2 SDK delta documented in `docs/sdk-provenance.md`. Do not modify seL4.
 - **Root task** distributes untyped memory, CSpace, VSpace, and initial caps.
   It does not enforce policy after spawn.
 - **Driver PDs** own exactly one device class (frame + IRQ).

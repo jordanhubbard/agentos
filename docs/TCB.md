@@ -752,7 +752,7 @@ records the source, image and log hashes.
 
 | Level | What runs | Notes |
 |-------|-----------|--------|
-| EL2 / seL4 | seL4 microkernel only | Never modified. Caps, IPC, scheduling, VMX/VHE. |
+| EL2 / seL4 | seL4 microkernel only | [Pinned SDK with x86 CR2 delta](sdk-provenance.md). Caps, IPC, scheduling, VMX/VHE. |
 | EL0 (agentOS PDs) | Everything we write | User mode. No PD is "ring 1–5". |
 | EL1 (guest kernel) | Linux, FreeBSD | Hostile. Speak virtio. Never see host MMIO. |
 | EL0 (guest user) | Guest userspace | Guest VSpace, not the VMM's. |

@@ -278,10 +278,12 @@ impl CapabilitySet {
         let timestamp_ns: u64 = 0;
 
         let mut child_set = CapabilitySet::new();
+        let mut records = Vec::with_capacity(granted.len());
         for (index, cap) in granted.iter().enumerate() {
             // Verify we own (and can delegate) each capability being granted
             let owned = self.caps.iter().find(|c| c.cptr == cap.cptr);
             match owned {
+                Some(c) if c.kind != cap.kind => return Err(CapError::InvalidKind),
                 Some(owned_cap) if owned_cap.delegatable => {
                     // Compute the child cptr — distinguishable from the parent.
                     let child_cptr = cap.cptr ^ 0xDEAD_0000_0000_0000u64 ^ index as u64;
@@ -303,7 +305,7 @@ impl CapabilitySet {
                                 timestamp_ns,
                             ),
                         };
-                        self.delegation_log.push(record);
+                        records.push(record);
 
                         child_set.add(restricted);
                     } else {
@@ -314,6 +316,8 @@ impl CapabilitySet {
                 None => return Err(CapError::NotOwned),
             }
         }
+        // Publish only after the entire batch succeeds.
+        self.delegation_log.extend(records);
         Ok(child_set)
     }
 
@@ -544,6 +548,23 @@ mod tests {
 
     fn make_delegatable(cptr: u64, kind: CapabilityKind, rights: Rights) -> Capability {
         Capability::new(kind, cptr, rights).with_delegation()
+    }
+
+    #[test]
+    fn rejected_batch_preserves_prior_audit_log() {
+        let mut parent = CapabilitySet::new();
+        parent.add(make_delegatable(1, CapabilityKind::Endpoint, Rights::READ));
+        let read = Capability::new(CapabilityKind::Endpoint, 1, Rights::READ);
+        let child = parent.derive_for_child(core::slice::from_ref(&read)).unwrap();
+        assert!(!child.find(&CapabilityKind::Endpoint)[0].delegatable);
+        for (kind, rights, error) in [
+            (CapabilityKind::Thread, Rights::READ, CapError::InvalidKind),
+            (CapabilityKind::Endpoint, Rights::WRITE, CapError::RightsExceeded),
+        ] {
+            let batch = [read.clone(), Capability::new(kind, 1, rights)];
+            assert_eq!(parent.derive_for_child(&batch).unwrap_err(), error);
+            assert_eq!(parent.delegation_log().len(), 1);
+        }
     }
 
     #[test]
