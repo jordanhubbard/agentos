@@ -1,0 +1,61 @@
+{
+  "elapsed_ms": 10538,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "clock": {
+      "cntvoff": 18446744072457404466,
+      "cval": 1526974332,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 270347793
+    },
+    "disk_sha256": "ccc3f83abd1dd0c0929b841c1818cd3bfcd329b4eef55da659ea590dd58ca254",
+    "export": {
+      "counter_hz": 62500000,
+      "cpu_sha256": "fa7a53a10e4025d5e0628791fa71f74783d37b053f681ca7b6828204296fca0b",
+      "devices_sha256": "51fa5d89b02670718797749ac547d688f9be74c19806aa70309d31ee9340cf6e",
+      "extents": 2,
+      "format": "arm64-le-v4",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "7d4ab819264cd77ede36ae2ffb31a2059ea5ab74855663e9b3a9f8580b8c1e59",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1522494943
+    },
+    "incompatible_distributor_rejected": true,
+    "instance": "18f30ecb324c2707",
+    "manifest_sha256": "1889f4be39b752ab4b28e1526a04b6b112c0a93c6d94423f1411b6e85fc8f076",
+    "occupied_lr_rejected": true,
+    "overlap_rejected": true,
+    "readback": {
+      "counter_hz": 62500000,
+      "cpu_sha256": "fa7a53a10e4025d5e0628791fa71f74783d37b053f681ca7b6828204296fca0b",
+      "devices_sha256": "51fa5d89b02670718797749ac547d688f9be74c19806aa70309d31ee9340cf6e",
+      "extents": 2,
+      "format": "arm64-le-v4",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "7d4ab819264cd77ede36ae2ffb31a2059ea5ab74855663e9b3a9f8580b8c1e59",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1522494943
+    },
+    "scope": "fresh stopped seL4 receiver",
+    "source_boot": false,
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-load"
+}

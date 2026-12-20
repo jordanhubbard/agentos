@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 51,
+  "error": "bad checkpoint component cpu.bin",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-load"
+}

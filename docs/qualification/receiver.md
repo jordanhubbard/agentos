@@ -1,0 +1,222 @@
+# Independent guest state import and durable cold recovery
+
+December 20, 2026. Use the [lab dependencies](runbook.md),
+[acceptance criteria](acceptance.md) and [TCB limits](../TCB.md).
+The tested profile is one Buildroot guest with 512 MiB RAM, one vCPU,
+GICv2 and emulated block, net and console devices. Both boards are
+QEMU 10.2.1 virt-10.2 Cortex-A57 TCG with 2 GiB each and the four-board
+SDK's qemu_virt_aarch64 MCS release kernel. All processes run locally.
+
+## ADR · keep three distinct tests
+
+|Test|Boundary|Success means|
+|---|---|---|
+|Independent import|One fresh seL4 boot consumes just the guest artifacts|Registers, emulated queues, interrupt data and RAM match. The new guest stays stopped.|
+|Planned handoff|QEMU transfers the entire board while the harness copies the disk separately|The original shell, memory token, uptime, writes and TCP challenge survive.|
+|Crash recovery|The active QEMU process dies after a post-transfer sync|A third board boots cold from the latest durable disk under a new epoch. Process memory and network sessions are lost.|
+
+An outer migration stream includes states unavailable to an EL0 VMM.
+It remains the execution control. Blindly injecting an IRQ from an occupied
+list register risks duplicate delivery. The independent receiver refuses
+that case. Do not resume it until an atomic cut covers FP/SIMD, pending
+faults and replies, hardware interrupt state, timer delivery, outstanding
+backend work and full negotiated device state. A second Linux login would
+show a cold boot and cannot validate an independent resume.
+
+## Reproduction
+
+Use an isolated Linux checkout. Each test replaces board outputs. Use
+the [runbook](runbook.md) for SDK and tool setup. Keep the developer
+keys, all evidence and temporary files private. Retention requires roughly
+577 MiB extra per snapshot. Allow space for a temporary 2 GiB receiver
+memory file and both RAM readbacks. The first command needs no retained
+files. Run the following commands serially.
+
+```sh
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST
+make qualification-checkpoint-import
+make qualification-checkpoint AOS_KEEP_CHECKPOINT=1
+```
+
+Set `export_run` to the **second** printed evidence directory. Preserve
+the exporter's trusted event log separately from the files being moved.
+For this same-host test use the following commands after the export ends.
+
+```sh
+export AOS_CHECKPOINT_DIR="$export_run/sensitive-checkpoint"
+export AOS_MANIFEST_SHA256=$(jq -er 'select(.event.sensitive)|.event.manifest_sha256' "$export_run/events.jsonl")
+make qualification-checkpoint-load
+unset AOS_CHECKPOINT_DIR AOS_MANIFEST_SHA256
+```
+
+Publication stages and syncs all six files with mode 0600 before renaming
+the containing directory and syncing its parent. The loader requires a
+private directory owned by the caller, pins it by file descriptor, opens
+fixed names without following final symlinks, rejects hard links, verifies
+sizes and hashes and boots against a disposable disk copy. Linux /proc
+must be mounted. The manifest pin verifies artifact identity. A controller
+that can replace both the pin and input already has full authority. No
+network credential, storage lease or portable kernel capability is implied.
+
+```text
+source VMM --private pages--> trusted lab controller --verified bundle--> private staging
+source QEMU reaped before direct import                         |
+                                                               v
+fresh root --local frame map--> stopped VMM <--host writes while QEMU paused
+                                  |            |
+                        TCB / vCPU readback    +--> fresh libvmm queues
+                                  |            +--> GICv2 software state
+                                  +--> block virtualizer --> driver --> copied disk
+```
+
+[Receiver code](../../xtask/src/qualification/handoff/checkpoint/import.rs)
+uses a shared QEMU RAM file only in the explicit stopped import mode.
+It unlinks the file after opening. The host has full emulated memory
+access. Root publishes destination-local frame addresses on a VMM-only
+page. The host excludes both control pages and requires 256 unique
+aligned frames. Trust in the local VMM is essential. No controller may
+run against hostile tenant data or a live fleet. This diagnostic
+configuration adds no formal assurance.
+
+### v4 layout
+
+[The ABI](../../kernel/agentos-root-task/include/contracts/guest_export.h)
+pins the SDK layout and the single-vCPU libvmm distributor map. Require
+the same build inputs on both sides. The harness checks the following
+little-endian files. Treat a change of SDK or layout as incompatible until
+requalified. Earlier v2 and v3 fixtures are historical evidence.
+
+|File|Size and semantics|
+|---|---|
+|manifest.json|Instance, component hashes, register counts, memory geometry, counter frequency and frozen guest ticks. `restorable` stays false.|
+|ram.bin|512 MiB in guest frame order. Source physical addresses are excluded.|
+|cpu.bin|480 bytes. 36 user words followed by 24 seL4 vCPU register words.|
+|devices.bin|552 bytes. Three 23-word records. GPA ranges cover descriptor, available and used rings including event fields.|
+|interrupts.bin|4656 bytes. 4096-byte GICv2 distributor, version, four list register shadow IDs, backlog length and 64 slots. IRQ IDs are encoded as ID plus one with zero for unused. No callback pointers.|
+|disk.raw|64 MiB. Instance marker at 1 MiB. Only the handoff destination writes the additional marker at 2 MiB.|
+
+[The VMM](../../platform/guest-vmm/guest_vmm.c) detaches the fresh guest's
+SC before readiness. It validates device bindings and disjoint ring ranges,
+reconstructs pointers from local mappings and reads sector 2048 through
+its own block client before setting DRIVER_OK. The input register, device
+and interrupt bytes are cleared before re-export. The host compares
+digests and obtains a second full RAM dump via QMP. Only then does the
+VMM translate CNTVOFF. At the new pause instant, physical counter minus
+offset modulo 2^64 must equal the frozen guest ticks. CNTV_CVAL must match.
+The SC stays detached. A failed validation can be retried before applying
+state. A partial apply requires disposal of the receiver.
+
+## Evidence
+
+* [Direct import](dec20/checkpoint-import-ogR7IE.json) took 35.555 s for
+  the full test including both builds and boots. It checked an incorrect
+  disk instance, overlapping queues, a frequency mismatch, altered GIC
+  identity and occupied list register. Positive samples had no pending
+  queue entries. Backlog reconstruction with nonempty queues remains unproven.
+* [Retained export](dec20/checkpoint-kMWBKK.json) and a [separate
+  load](dec20/checkpoint-load-GyhE3e.json) passed. The latter started no
+  source. Receiver counter 305748853 minus offset 18446744072492805526
+  gave 1522494943 guest ticks after wrapping. CVAL remained 1526974332.
+  Full-file hashes before and after loading matched.
+* The loader refused a [wrong pin](dec20/checkpoint-load-0erPpQ.json),
+  [linked CPU file](dec20/checkpoint-load-KXEGYD.json) and two [damaged](dec20/checkpoint-load-SihHT5.json)
+  [CPU inputs](dec20/checkpoint-load-jCnAUX.json) before starting QEMU.
+  The private test inputs included a 479-byte truncation and same-length
+  corruption. Only the refusal is a pass for these negative tests.
+* Earlier [v2](dec20/checkpoint-import-6b1VUD.json) and
+  [v3](dec20/checkpoint-import-okkfOk.json) results record the initial
+  independent import and the clock and block checks.
+
+## Durable recovery experiment
+
+Run these in order. Use a fresh checkout if a previous build was interrupted.
+Keep retention off for the fault matrix. Only the pinned offline test
+consumes an existing snapshot. All other commands generate their own
+instances. The standard integration suite now calls the checkpoint probes
+without retaining sensitive data by default.
+
+```sh
+make qualification-fast
+make qualification-cluster
+make qualification-failures
+make qualification-checkpoint-idle
+make qualification-checkpoint-abort
+make qualification-checkpoint-quorum
+make qualification-checkpoint-loss
+make qualification-checkpoint-recovery
+```
+
+The [coordinator](../../xtask/src/qualification/quorum.rs) matches
+the leader endpoint to its launched process using an agreed term and
+member list. An early implementation used the position in the status
+array. That order differed from launch order during tests. The new
+[ordered events](dec20/cold-order.jsonl) show the second process killed
+and an election from term 2 to 3 with a new leader ID. The harness then
+stops one of the two survivors, requires a linearizable read to time out
+and rechecks ownership after the process resumes. The credential and
+cooldown boundaries from the [earlier tests](followup.md) still apply.
+
+The [post-write test](../../xtask/src/qualification/handoff/checkpoint.rs)
+begins with a planned quorum-backed whole-board migration. Once the
+target acknowledges a synced second write, the harness kills it. After
+both processes have exited the harness checks every disk byte against
+the expected image and stages a separate copy. Only then does the
+controller change the epoch.
+
+```text
+target-2 -> fenced-2 + durable disk hash -> recovered-3 -> released
+               |                            |
+               +-- reject old disk          +-- reject second claim
+                                            +-- reject target-2 release
+```
+
+The controller stores the observed target disk hash with the fence and
+compares that hash and the fenced epoch in the next transaction. The
+client rejects a premature claim, a claim with the pre-cut hash, a duplicate
+and a stale release. The recovery node boots a new kernel, gateway and
+console session, checks that /tmp/w, /tmp/data and /tmp/fetched are gone,
+reads both tokens from vda, writes a third at 3 MiB and pings the gateway.
+After shutdown the host checks the entire third disk and both originals
+before releasing ownership. No old TCP connection or RAM is preserved.
+
+|Case|Observation|
+|---|---|
+|[First post-write crash](dec20/checkpoint-recovery-ZF25Di.json)|24.664 s from kill request to service challenge.|
+|[Verified election and crash](dec20/checkpoint-recovery-cj5fN6.json)|3.478 s planned suspend to resume acknowledgement, 7.431 s to complete the challenge. Then 24.452 s from crash to successful cold challenge.|
+|[Planned move](dec20/checkpoint-quorum-JXU7sl.json)|3.623 s to resume acknowledgement, 6.317 s to challenge.|
+|[Loss before activation](dec20/checkpoint-loss-hqlTKy.json)|No surviving writer or automatic fallback. The stale claim failed.|
+|[Idle](dec20/checkpoint-idle-cgC6k3.json) and [abort](dec20/checkpoint-abort-1rf0mR.json)|2.877 s and 1.332 s to acknowledgement respectively. Retain the [idle workaround limits](followup.md).|
+|[Cluster](dec20/cluster-6mD70g.json) and [interruption](dec20/interrupted-1zPJFc.json)|Local no-disk placement and interrupted handoff passed.|
+|[Gateway outage](dec20/partition-HQEPak.json), [volatile restart](dec20/recovery-i4YR9m.json) and [storage exhaustion](dec20/storage-pFVnCh.json)|Management survived gateway loss. Cold boot lost volatile data. A full fence receipt store prevented activation.|
+
+The fence is a local process wait reported by a privileged controller,
+with disposable etcd data. A surviving controller has access to the
+latest raw disk on the same host. No physical power fence, failed disk,
+independent controller takeover, replicated volume, new host placement
+or credential rotation was tested. With unknown writer state or a missing
+latest volume, hold the workload offline. Do not revert the owner record
+or attach a stale disk. The 120 s check applies to this local experiment.
+
+The [third post-write trial](dec20/checkpoint-recovery-vKOGva.json)
+measured 22.993 s from kill request to cold service after integration
+wiring. The [fast suite](dec20/fast-oSm80t.json) and a second [offline
+load](dec20/checkpoint-load-nivF6O.json) passed. The 13 changed
+implementation files in the [source record](dec20/receiver-source.sha256)
+matched the final receiver and recovery lab at b0ec8537f6. Verify those
+hashes in a checkout of that commit. The subsequent pressure-test change
+also edits root scheduling under a separate test flag.
+
+The [45 board records](dec20/import-gate.txt) are from a successful
+`make gate QEMU_TEST_TIMEOUT=300` on the first stopped-import development
+snapshot. It included host tests, with remoteos-sdl skipped. These default
+boards omit the diagnostic export flags. The v4 changes ran through the
+specific scenarios above and a fresh host and policy check. The entire
+expanded integration sequence was not repeated as a single invocation.
+
+For private logs and command transcripts see
+`_build/evidence/dec20-import/` in the shared checkout. An early Rust
+compilation error in imp1.log preceded all successful imports. Logs record
+modified scratch checkouts and absolute paths. The harness ran in short
+local clones with matching submodules. Only receipts and selected
+metadata belong in version control. Both deliberately retained test
+snapshots were discarded after validation. Reproduce with a new instance.

@@ -15,8 +15,12 @@ no hardware-owning PD or runtime grant to the default descriptor.
 The [export lab](qualification/arm-checkpoint.md) trusts root, the primary
 VMM, developer CC operator, debug UART reader, QMP controller and private
 scratch storage with all workload data. Only the test build gives the VMM
-a writable diagnostic page containing its boot frame map. Never run it with
-untrusted operators, tenant workloads or recycled RAM. The standalone Pi
+two writable diagnostic pages for the boot frame map, registers and
+software interrupt state. The [receiver](qualification/receiver.md) also
+trusts the host controller with write access to its full emulated RAM.
+Only its own initial frame map determines the destination offsets. The
+import build detaches the guest SC and accepts no activation request.
+Never run it with untrusted operators, tenant workloads or recycled RAM. The standalone Pi
 diagnostic trusts firmware, U-Boot, the debug kernel and Microkit monitor.
 Its worker and observer own no device frames, guest memory or IRQs.
 

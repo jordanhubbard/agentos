@@ -7,7 +7,9 @@
 **Status:** Authoritative architecture and implementation design
 
 [December 20 lab profiles](docs/qualification/arm-checkpoint.md) separate the native
-AArch64 image, the two-PD Pi diagnostic and single-guest export. Execution
+AArch64 image, the two-PD Pi diagnostic and single-guest export.
+The [stopped receiver](docs/qualification/receiver.md) imports RAM, register,
+interrupt and queue state into fresh seL4 objects without running the guest. Execution
 transfer still moves the enclosing QEMU board. These profiles do not change
 the release descriptor or qualify physical deployment.
 The [post-v0.8 qualification audit](docs/qualification/audit.md) records

@@ -1,5 +1,6 @@
 # Qualification runbook
 For ARM media, large initrd and per-guest diagnostic export, see [the lab procedure](arm-checkpoint.md).
+For stopped per-guest import, private bundle handling and recovery, see [the v4 procedure](receiver.md).
 
 For the proposed HP desktop and Raspberry Pi 5B, prepare both sets of build
 dependencies, then run `make qualification-pair`. In the printed evidence

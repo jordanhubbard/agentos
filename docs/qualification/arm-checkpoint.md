@@ -1,5 +1,8 @@
 # ARM media, guest export and large initrd qualification
 
+The [later v4 import lab](receiver.md) supersedes the v2 export and
+no-import status below. The full board stream is still required to resume.
+
 December 20, 2026 · local lab. Use the [runbook](runbook.md) SDK, toolchain,
 isolated Linux workspace and firmware pins. The selected [receipts](dec20/)
 include failures. Rebuild in a short private checkout. Generated evidence goes

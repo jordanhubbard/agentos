@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 49,
+  "error": "Too many levels of symbolic links (os error 40)",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-load"
+}

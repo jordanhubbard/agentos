@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 66,
+  "error": "checkpoint manifest digest mismatch",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-load"
+}

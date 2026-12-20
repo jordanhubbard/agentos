@@ -1,0 +1,12 @@
+{
+  "elapsed_ms": 33355,
+  "error": null,
+  "evidence": {
+    "id": "18f30f002320bde8",
+    "scope": "gateway loss, CC survived",
+    "transfer_attempted": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "partition"
+}
