@@ -1,0 +1,27 @@
+{
+  "elapsed_ms": 64291,
+  "error": null,
+  "evidence": {
+    "arm": {
+      "pi5b": "FAT readback only, physical boot pending",
+      "qemu": [
+        "agentos.img with loader.elf",
+        "diagnostic.img"
+      ]
+    },
+    "bundle": "/home/jkh/.cache/agentos/next.ftY9dNpZ/lab/_build/evidence/pair-hvmS9m/diagnostics",
+    "cluster_installer": false,
+    "pc99": {
+      "disk": "/home/jkh/.cache/agentos/next.ftY9dNpZ/lab/_build/evidence/pair-hvmS9m/pc99/agentos-pc99.raw",
+      "disk_sha256": "07f6e2063f63a7a35ed3c2a6985650961f7d4ff82a7f7abfa7d091cd9c934670",
+      "image": "/home/jkh/.cache/agentos/next.ftY9dNpZ/lab/_build/evidence/pair-hvmS9m/pc99/agentos-pc99.iso",
+      "rejected_pd": "nameserver",
+      "scope": "PC99 QEMU UEFI DVD, USB and GPT disk diagnostic",
+      "sha256": "5dd969c59aed5b12c61adb30517d199d466087f343060da47e165f09fb5968c2"
+    },
+    "physical_boot_tested": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "pair"
+}

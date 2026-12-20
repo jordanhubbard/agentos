@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 74028,
+  "error": "CC ready greeting: timed out reading CC frame after 0 bytes",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-idle"
+}

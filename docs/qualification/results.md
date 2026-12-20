@@ -1,5 +1,6 @@
 # Local qualification ledger · 2026-12-19 Pacific
 See the [ARM media, checkpoint and initrd follow-up](arm-checkpoint.md) for later results.
+See the [HP and Pi bundle, trace and fenced checkpoint results](followup.md) for subsequent runs.
 
 
 Read alongside [acceptance](acceptance.md), [audit and privilege matrix](audit.md),

@@ -1,13 +1,35 @@
 # Qualification runbook
 For ARM media, large initrd and per-guest diagnostic export, see [the lab procedure](arm-checkpoint.md).
 
+For the proposed HP desktop and Raspberry Pi 5B, prepare both sets of build
+dependencies, then run `make qualification-pair`. In the printed evidence
+directory run `(cd diagnostics && sha256sum -c SHA256SUMS)`. Only this
+subdirectory holds the three positive media together. Keep the separate
+`pc99/` and `arm/` receipts, configuration and serial logs. Never deploy
+the negative ISO. Both sets are boot diagnostics. Neither installs cluster
+services. The [HP inventory](followup.md) identifies a Ryzen 3 5425U and
+UEFI 2.70. No attached USB serial device was found. Generic PC99 uses no
+VMX. The separate Intel VMX guest tests cannot qualify Ryzen virtualization.
+GRUB keeps firmware text output enabled and adds COM1 when available.
+The last firmware message precedes kernel entry. It cannot confirm root
+startup. The root task writes port 0x3f8 and has no USB host or USB serial
+driver. A USB adapter plugged into the HP is not a substitute for COM1.
+
+The fourth positive QEMU path uses EPYC-Rome-v2 TCG with no UART and a
+one-port debug sink at 0x3f8. Require root entry, signed bundle, all five
+domains and fault wait. TCG reports unsupported CPU features in
+`pc99/amd-port.log`. This exercises the generic image on an emulated AMD
+CPU and does not detect a physical console. Keep the HP physical gate
+blocked until there is an independent post-handoff observation channel.
+No physical disk writes, firmware changes or network attachment are authorized by this test.
 
 Use an unprivileged account on an isolated Linux builder, a fresh short
 checkout path, a private local temp directory and a free loopback port
 range. Use independent checkouts for concurrent suites. Board artifacts
 and generated files are shared within one checkout. Serialize guest login
-and two-guest VNET even across checkouts. Both can require TCP 12223 on
-loopback. Check for an existing listener and let its owner finish. A
+tests that use TCP 12223 on loopback. The vnet-dual-buildroot test uses
+CC only and disables host forwarding. Check for an existing listener before
+running SSH suites and let its owner finish. A
 Make-level SSH port override does not change every profile. Do not point this at
 an existing cluster, real disk, corporate network or production images.
 The default CC credential and signing key are for development.
@@ -195,3 +217,26 @@ under a new epoch, then verify the filesystem, checksums, clock and route.
 Use the same procedure for failed upgrades. Never restore an old owner
 record with a backup. This procedure is a design requirement. It cannot
 be exercised by the local board harness.
+
+### Disk and ownership fault matrix
+
+After installing the handoff and cluster dependencies above, use a
+private checkout with no other board build active. Leave
+`AOS_KEEP_CHECKPOINT` unset unless retaining guest memory is intentional.
+
+```sh
+make qualification-checkpoint
+make qualification-checkpoint-idle
+make qualification-checkpoint-abort
+make qualification-checkpoint-quorum
+make qualification-checkpoint-loss
+```
+
+Inspect each result and events file with the [ordered observations and
+limitations](followup.md). Only the last two require etcd. The loss test
+succeeds when both writers are dead and the stale owner is refused. It
+deliberately leaves the record on the dead target until disposal. Never
+reuse that record for recovery. The tests create fresh private volumes,
+Unix sockets and QEMU processes. A failure is a reason to preserve the
+directory and inspect the last confirmed epoch before retrying in a new
+directory. No physical host or disk is a valid argument.

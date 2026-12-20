@@ -1,0 +1,16 @@
+{"event":{"from":null,"instance":"18f30e27af43c811","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":25163503}
+{"event":{"from":null,"instance":"18f30e27af43c811","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":25254041}
+{"event":{"from":"source-1","instance":"18f30e27af43c811","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":26477469}
+{"event":{"from":"running-1","instance":"18f30e27af43c811","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":32826147}
+{"event":{"from":"admitted-1","instance":"18f30e27af43c811","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":53143172}
+{"event":{"from":"admitted-1","instance":"18f30e27af43c811","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":53234354}
+{"event":{"copy_and_export_ms":1108,"corrupt_copy_rejected":true,"disk_sha256":"586da0d0b17ceb481d23d63fc18cf947bbb0498665a18c18c7a69f57e6ab46db"},"us":61063530}
+{"event":{"epoch":1,"owner":"source","phase":"frozen"},"us":61139803}
+{"event":{"migration":{"downtime":2,"ram":{"dirty-pages-rate":0,"dirty-sync-count":3,"dirty-sync-missed-zero-copy":0,"downtime-bytes":216115407,"duplicate":505539,"mbps":1076.0993034825867,"multifd-bytes":0,"normal":51551,"normal-bytes":211152896,"page-size":4096,"pages-per-second":2379490,"postcopy-bytes":0,"postcopy-requests":0,"precopy-bytes":0,"remaining":0,"total":2281840640,"transferred":216295960},"setup-time":1,"status":"completed","total-time":1609},"owner":null,"phase":"source-reaped"},"us":62838310}
+{"event":{"from":"reserved-1","instance":"18f30e27af43c811","result":"SUCCESS","to":"target-2","transaction":"txn-7"},"us":63025640}
+{"event":{"from":"reserved-1","instance":"18f30e27af43c811","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":63205279}
+{"event":{"from":"target-2","instance":"18f30e27af43c811","result":"FAILURE","to":"reverse-3","transaction":"txn-9"},"us":63298562}
+{"event":{"commit_revision":6,"cooldown_remaining_s":329,"reverse_cas":false},"us":63454485}
+{"event":{"epoch":2,"owner":"target","phase":"commit"},"us":63461747}
+{"event":{"phase":"before-release","running_writers":0},"us":68202741}
+{"event":{"from":"target-2","instance":"18f30e27af43c811","result":"SUCCESS","to":null,"transaction":"txn-10"},"us":68295169}

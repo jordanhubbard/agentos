@@ -37,7 +37,8 @@ component inventory, matching source, notices and firmware review.
 |Installed release include/kernel/gen_config.h|Hardware contract|Approval|
 |---|---|---|
 |qemu_virt_aarch64|ARMv8-A, EL2 hypervisor, MCS, one kernel node, 62.5 MHz timer, GICv3 and SMMU disabled|First native and Buildroot lab target. QEMU virt-10.2, A57 TCG, one core, 2 GiB board, 512 MiB guest.|
-|x86_64_generic|PC99, MCS, one node, IOMMU enabled, VTX absent|Q35 TCG max, 2 GiB, UEFI media only.|
+|x86_64_generic|PC99, MCS, one node, IOMMU enabled, VTX absent|Q35 TCG max and EPYC-Rome-v2 port probe, 2 GiB, UEFI media only.|
+|HP 24-cb1xxx|First intended x86 machine. Ryzen 3 5425U, AMD-V, no verified firmware serial console|[Read-only inventory](followup.md). Native boot unqualified. SVM, AMD IOMMU and USB console support absent from this profile.|
 |x86_64_generic_vtx|PC99, MCS, one node, VTX and IOMMU enabled|Intel KVM nested VMX/EPT Q35 with 4 GiB. Opt-in reset, PCI and NixOS profile.|
 |Intel PC99 physical|First reference class is a dedicated x86-64 Intel development PC with COM1 16550, 8 GiB or more, xAPIC, VT-x/EPT, VT-d with interrupt remapping, ACPI DMAR and removable UEFI boot|No unit assigned. Record exact model, stepping, firmware, MMIO map, clock, APIC and topology before admission. No qualified physical device.|
 |Pi 5B physical|BCM2712, 2 GiB diagnostic profile, debug UART, removable SD|[Two-PD media only](arm-checkpoint.md). No physical result, networking, DMA qualification or cluster placement.|
