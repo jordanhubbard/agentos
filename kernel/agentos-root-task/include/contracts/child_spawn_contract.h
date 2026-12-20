@@ -404,8 +404,13 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
 /* Gift word 2 is the generation, response word 4 its complement. Zero
  * selects the terminal, root-observed withheld-page fault probe. */
 #define AOS_CHILD_GENERATIONS 100u
+/* QEMU virt uses CNTFRQ=62.5 MHz. One pair per generation, under pressure.
+ * Serial format: generation, baseline ticks, traced ticks (decimal). */
+#define AOS_CHILD_PAIR_PREFIX "peer-ticks "
+#define AOS_CHILD_PEER_HZ 62500000u
+#define AOS_CHILD_PAIR_DONE "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\n"
 #define AOS_CHILD_MARKER_PEER \
-    "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial replies under pressure\n"
+    "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\n"
 /* Dedicated test-only slots. Exhaust 16 KiB chunks after spawn, before IPC. */
 #define AOS_CHILD_PRESSURE_BASE 160u
 #define AOS_CHILD_CHUNK_BITS 14u

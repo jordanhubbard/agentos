@@ -2597,7 +2597,10 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         wait_for_all_markers(
             &log_path,
             &[
-                "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial replies under pressure",
+                "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
+                "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
+                "[child_spawn_parent]\x1b[0m peer progressed during stall and trace recovered",
+                "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
                 "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
                 "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
                 "[child-spawn-parent] OK: child used endowment, response and paddr verified",
@@ -2610,6 +2613,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             Duration::from_secs(args.timeout_secs),
             &mut qemu,
         )
+        .and_then(|markers| {
+            let costs = peer_costs(&std::fs::read_to_string(&log_path)?)?;
+            println!("[xtask:test] peer timing {costs}");
+            Ok(markers)
+        })
     } else if args.authority_probe == Some(2) {
         wait_for_all_markers(
             &log_path,
@@ -6446,6 +6454,43 @@ fn verify_trust_anchor_probe(
 
         other => anyhow::bail!("unknown trust anchor probe {other}"),
     }
+}
+
+fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
+    let mut base = Vec::new();
+    let mut trace = Vec::new();
+    for line in log.lines().filter_map(|l| l.strip_prefix("peer-ticks ")) {
+        let fields: Vec<u32> = line
+            .split_whitespace()
+            .map(str::parse)
+            .collect::<Result<_, _>>()?;
+        anyhow::ensure!(
+            fields.len() == 3
+                && fields[0] as usize == base.len() + 1
+                && fields[1..].iter().all(|t| (1..62_500_000).contains(t)),
+            "bad peer timing row"
+        );
+        base.push(fields[1]);
+        trace.push(fields[2]);
+    }
+    anyhow::ensure!(base.len() == 100, "incomplete peer timing series");
+    for i in 1..=100 {
+        let expected = format!("[child_spawn_parent]\x1b[0m peer {i:03} status ok");
+        anyhow::ensure!(
+            log.lines().filter(|l| l.ends_with(&expected)).count() == 1,
+            "missing or duplicate trace for {i}"
+        );
+    }
+    base.sort_unstable();
+    trace.sort_unstable();
+    let median = |v: &[u32]| (v[49] + v[50]) as f64 / 2.0;
+    let loss = 1.0 - median(&base) / median(&trace);
+    let increase = trace[98] as f64 / base[98] as f64 - 1.0;
+    Ok(serde_json::json!({"pairs":100,"hz":62500000,
+        "baseline_median":median(&base),"baseline_p99":base[98],"baseline_max":base[99],
+        "traced_median":median(&trace),"traced_p99":trace[98],"traced_max":trace[99],
+        "median_rate_loss":loss,"p99_latency_increase":increase,
+        "within_cost_target":loss<0.05 && increase<0.10}))
 }
 
 fn wait_for_all_markers(
@@ -10546,6 +10591,25 @@ fn tail_chars(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn peer_series_requires_order_deadline_and_collector_identity() {
+        let log: String = (1..=100)
+            .map(|i| format!("peer-ticks {i} 10 11\n\x1b[36m[child_spawn_parent]\x1b[0m peer {i:03} status ok\n"))
+            .collect();
+        assert_eq!(
+            super::peer_costs(&log).unwrap()["within_cost_target"],
+            false
+        );
+        for invalid in [
+            log.replacen("ticks 1 ", "ticks 2 ", 1),
+            log.replacen("10 11", "10 62500000", 1),
+            log.replacen("child_spawn_parent", "other", 1),
+            format!("{log}[child_spawn_parent]\x1b[0m peer 001 status ok\n"),
+        ] {
+            assert!(super::peer_costs(&invalid).is_err());
+        }
+    }
+
     #[test]
     fn second_intel_media_requires_independent_regular_disks() {
         use std::os::unix::fs::symlink;

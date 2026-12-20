@@ -61,6 +61,7 @@
 
 #include <platform/authority.h>
 #include <platform/endow_ledger.h>
+#include <platform/log_ring.h>
 
 #include "boot_info.h" /* AGENTOS_MEMORY_FENCE() */
 #include "child_spawn.h"
@@ -160,6 +161,69 @@ static void require_absent(seL4_CPtr cnode, seL4_CPtr slot, unsigned bits)
 
 /* Query the existing UART service while this parent's private untyped
  * pool is exhausted. No additional mapping or endpoint is needed. */
+static uint32_t samples[AOS_CHILD_GENERATIONS][2];
+
+static uint64_t ticks(void)
+{
+    uint64_t t;
+    __asm__ volatile("isb; mrs %0, cntpct_el0; isb" : "=r"(t) :: "memory");
+    return t;
+}
+
+static void decimal(uint32_t value)
+{
+    char digits[10];
+    unsigned n = 0;
+    do {
+        digits[n++] = (char)('0' + value % 10u);
+        value /= 10u;
+    } while (value);
+    while (n) serial_log_putc(&log_channel, digits[--n]);
+}
+
+/* Withhold this producer's notification. Prove the real collector has
+ * made no progress across a separate, validated service call. */
+static void stalled_drain(sel4_msg_t *req)
+{
+    static char fill[AOS_LOG_DATA];
+    aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
+    uint64_t start = ticks();
+    while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+        if (ticks() - start >= AOS_CHILD_PEER_HZ)
+            fail("[child-spawn-parent] FAIL previous trace pending\n");
+        seL4_Yield();
+    }
+    uint32_t tail = ring->head;
+    for (unsigned i = 0; i < sizeof(fill)-2; i++) fill[i] = '.';
+    fill[sizeof(fill)-2] = '\n';
+    if (aos_log_ring_write(ring, fill) != AOS_LOG_DATA-1)
+        fail("[child-spawn-parent] FAIL fill trace ring\n");
+    for (unsigned i = 0; i < 32; i++)
+        if (aos_log_ring_write(ring, "drop\n"))
+            fail("[child-spawn-parent] FAIL overwrote retained trace\n");
+    sel4_msg_t reply = {0};
+    start = ticks();
+    sel4_call(log_channel.ep, req, &reply);
+    if (ticks() - start >= AOS_CHILD_PEER_HZ || reply.opcode != SEL4_ERR_OK ||
+        reply.length != sizeof(struct serial_reply_status) ||
+        serial_log_rd32(reply.data, 0) != SERIAL_OK ||
+        serial_log_rd32(reply.data, 4) != 115200u ||
+        __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != tail ||
+        ring->lost_writes != 32)
+        fail("[child-spawn-parent] FAIL stalled collector progress\n");
+    seL4_Signal(AOS_LOG_NOTIFY_CAP);
+    start = ticks();
+    while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+        if (ticks() - start >= 5u * AOS_CHILD_PEER_HZ)
+            fail("[child-spawn-parent] FAIL collector restart\n");
+        seL4_Yield();
+    }
+    const char recovered[] = "peer progressed during stall and trace recovered\n";
+    if (aos_log_ring_write(ring, recovered) != sizeof(recovered)-1)
+        fail("[child-spawn-parent] FAIL collector recovery append\n");
+    seL4_Signal(AOS_LOG_NOTIFY_CAP);
+}
+
 static void peer_probe(uint64_t generation)
 {
     sel4_msg_t req = {.opcode = MSG_SERIAL_STATUS, .length = sizeof(struct serial_req_status)};
@@ -186,12 +250,34 @@ static void peer_probe(uint64_t generation)
         req.length = sizeof(struct serial_req_status);
     }
     serial_log_wr32(req.data, 0, log_channel.slot);
-    sel4_call(log_channel.ep, &req, &rep);
-    if (rep.opcode != SEL4_ERR_OK ||
-        rep.length != sizeof(struct serial_reply_status) ||
-        serial_log_rd32(rep.data, 0) != SERIAL_OK ||
-        serial_log_rd32(rep.data, 4) != 115200u)
-        fail("[child-spawn-parent] FAIL serial progress\n");
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    if (hz != AOS_CHILD_PEER_HZ)
+        fail("[child-spawn-parent] FAIL counter frequency\n");
+    char event[] = "peer 000 status ok\n";
+    event[5] += generation / 100;
+    event[6] += generation / 10 % 10;
+    event[7] += generation % 10;
+    for (unsigned j = 0; j < 2; ++j) {
+        unsigned trace = (generation + j) & 1u;
+        uint64_t start = ticks();
+        sel4_call(log_channel.ep, &req, &rep);
+        if (rep.opcode != SEL4_ERR_OK ||
+            rep.length != sizeof(struct serial_reply_status) ||
+            serial_log_rd32(rep.data, 0) != SERIAL_OK ||
+            serial_log_rd32(rep.data, 4) != 115200u)
+            fail("[child-spawn-parent] FAIL serial progress\n");
+        if (trace) {
+            if (aos_log_ring_write((void *)AOS_LOG_CLIENT_VA, event) != sizeof(event)-1u)
+                fail("[child-spawn-parent] FAIL incomplete trace\n");
+            seL4_Signal(AOS_LOG_NOTIFY_CAP);
+        }
+        uint64_t elapsed = ticks() - start;
+        if (!elapsed || elapsed >= hz)
+            fail("[child-spawn-parent] FAIL peer deadline\n");
+        samples[generation - 1][trace] = (uint32_t)elapsed;
+    }
+    if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
 }
 
 static void run_generation(uint64_t generation)
@@ -652,6 +738,16 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     (void)endpoint;
     (void)nameserver;
     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
+    for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; i++) {
+        serial_log_puts(&log_channel, AOS_CHILD_PAIR_PREFIX);
+        decimal(i + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(samples[i][0]);
+        serial_log_putc(&log_channel, ' ');
+        decimal(samples[i][1]);
+        serial_log_putc(&log_channel, '\n');
+    }
+    serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
     run_generation(0);
