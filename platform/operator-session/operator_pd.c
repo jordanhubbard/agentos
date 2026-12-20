@@ -14,6 +14,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     /* Legacy caller-controlled IDs must not affect the root-owned identity. */
     log_drain_write(UINT32_MAX, UINT32_MAX, "native log proof: first fragment");
     log_drain_write(UINT32_MAX, UINT32_MAX, " + second\n");
+    log_drain_write(0, 0, "control probe: A\rB\033[2KC\177D\n");
     /* A single append larger than capacity must report loss even if the
      * drain runs immediately on every notification. */
     static char oversized[AOS_LOG_DATA + 1];

@@ -123,17 +123,24 @@ impl Cluster {
             })
             .context("missing leader")?;
         // A peer certificate alone cannot administer the client API.
+        let server = run.dir.join("n0.log");
+        let offset = fs::metadata(&server)?.len() as usize;
         let mut unauthorized = this.ctl("member");
         let mut rejected = run.launch(
             unauthorized.args(["put", "owner", "invalid"]),
             "unauthorized",
         )?;
         ensure!(
-            rejected.finish(8).is_err()
-                && rejected.0.try_wait()?.is_some()
-                && fs::read_to_string(run.dir.join("unauthorized.log"))?
-                    .contains("tls: unknown certificate authority"),
+            rejected.finish(8).is_err() && rejected.0.try_wait()?.is_some(),
             "peer authorized or hung"
+        );
+        // gRPC may report a broken pipe instead of the TLS alert. Require
+        // the verifier's typed client-endpoint rejection during this probe.
+        let server_log = fs::read(server)?;
+        let window = server_log.get(offset..).context("member log truncated")?;
+        ensure!(
+            window.split(|b| *b == b'\n').any(rejected_issuer),
+            "no server evidence of rejected issuer"
         );
         this.cas(run, None, Some("source-1"), true)?;
         this.cas(run, None, Some("duplicate"), false)?;
@@ -179,7 +186,7 @@ impl Cluster {
     fn confirm(&self, run: &Run, phase: &str) -> Result<()> {
         for i in 0..3 {
             let name = format!("confirm-{phase}-{i}");
-            let mut read = run.launch(
+            let mut read = run.launch_query(
                 self.ctl("controller").args([
                     "get",
                     "owner",
@@ -191,7 +198,7 @@ impl Cluster {
             if read.finish(9).is_ok() {
                 let observed = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
                 ensure!(
-                    observed.trim() == format!("{}-{phase}", self.instance),
+                    observed == format!("{}-{phase}\n", self.instance),
                     "ownership changed after election"
                 );
                 return Ok(());
@@ -218,7 +225,7 @@ impl Cluster {
     fn status(&self, run: &Run) -> Result<Value> {
         for i in 0..4 {
             let name = format!("membership-{i}");
-            let mut child = run.launch(
+            let mut child = run.launch_query(
                 self.ctl("controller")
                     .args(["endpoint", "status", "--cluster", "-w", "json"]),
                 &name,
@@ -261,6 +268,7 @@ impl Cluster {
             self.ctl("controller").arg("txn"),
             &name,
             File::open(path)?.into(),
+            true,
         )?;
         child.finish(9)?;
         let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
@@ -284,5 +292,27 @@ impl Cluster {
     }
     pub(super) fn release(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("target-2"), None, true)
+    }
+}
+
+fn rejected_issuer(line: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(line).is_ok_and(|v| {
+        v["msg"] == "rejected connection on client endpoint"
+            && v["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("x509: certificate signed by unknown authority"))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn require_client_side_of_membership_boundary() {
+        assert!(rejected_issuer(br#"{"msg":"rejected connection on client endpoint","error":"tls: failed to verify certificate: x509: certificate signed by unknown authority"}"#));
+        assert!(!rejected_issuer(br#"{"msg":"rejected connection on peer endpoint","error":"x509: certificate signed by unknown authority"}"#));
+        assert!(!rejected_issuer(
+            br#"{"msg":"rejected connection on client endpoint","error":"broken pipe"}"#
+        ));
     }
 }

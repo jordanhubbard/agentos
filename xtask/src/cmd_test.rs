@@ -3155,6 +3155,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             &log_path,
             &[
                 "[operator_session]\x1b[0m native log proof: first fragment + second\n",
+                "[operator_session]\x1b[0m control probe: A?B?[2KC?D\n",
                 "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
             ],
             Duration::from_secs(args.timeout_secs),

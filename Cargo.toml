@@ -41,6 +41,11 @@ repository = "https://github.com/agentOS/agentos"
 [profile.dev]
 panic = "abort"
 
+# xtask revalidates multi-GiB guest media on every isolation boot. Keep
+# digest checks enabled while avoiding debug-speed block compression.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 panic = "abort"
 

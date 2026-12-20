@@ -77,16 +77,31 @@ impl Run {
     }
 
     fn launch(&self, cmd: &mut Command, name: &str) -> Result<Process> {
-        self.launch_input(cmd, name, Stdio::null())
+        self.launch_input(cmd, name, Stdio::null(), false)
     }
-    fn launch_input(&self, cmd: &mut Command, name: &str, input: Stdio) -> Result<Process> {
+    fn launch_query(&self, cmd: &mut Command, name: &str) -> Result<Process> {
+        self.launch_input(cmd, name, Stdio::null(), true)
+    }
+    fn launch_input(
+        &self,
+        cmd: &mut Command,
+        name: &str,
+        input: Stdio,
+        split: bool,
+    ) -> Result<Process> {
         let file = File::create(self.dir.join(format!("{name}.log")))?;
+        // Do not parse diagnostics (e.g. election warnings) as protocol bytes.
+        let errors = if split {
+            File::create(self.dir.join(format!("{name}.stderr")))?
+        } else {
+            file.try_clone()?
+        };
         self.event(json!({"launch":name,"command":format!("{cmd:?}")}))?;
         cmd.current_dir(&self.root)
             .process_group(0)
             .stdin(input)
-            .stdout(file.try_clone()?)
-            .stderr(file);
+            .stdout(file)
+            .stderr(errors);
         #[cfg(target_os = "linux")]
         unsafe {
             let parent = libc::getpid();
