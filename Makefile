@@ -126,7 +126,7 @@ QEMU_TEST_GUEST_OS = $(if $(filter x86_64,$(ARCH)),none,$(GUEST_OS))
 ROOT_DIR     := $(dir $(abspath $(firstword $(MAKEFILE_LIST))))
 KERNEL_DIR   := $(ROOT_DIR)kernel/agentos-root-task
 SEL4_SDK_VERSION ?= $(strip $(shell cat "$(ROOT_DIR)tools/sdk/default-version"))
-SEL4_SDK ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)
+SEL4_SDK ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)$(if $(filter 2.3.1-agentos-e60776ac-cr2,$(SEL4_SDK_VERSION)),-four-board)
 export SEL4_SDK
 # Host VM-entry tests need the generated x86 ABI header. Prefer the selected
 # SDK, but accept the repository-local SDK installed by scripts/setup-sdk.sh.
@@ -482,7 +482,7 @@ endif
 include tools/sdk/candidate.mk
 
 ifeq ($(SEL4_SDK_VERSION),$(SDK_CANDIDATE_VERSION))
-MICROKIT_SDK_URL := https://github.com/jordanhubbard/agentos/releases/download/v0.4.0/agentos-sdk-targets.tar.gz
+MICROKIT_SDK_URL := https://github.com/jordanhubbard/agentos/releases/download/v0.7.0/agentos-sdk-targets.tar.gz
 sdk-check: sdk-candidate-check
 build: sdk-check
 endif
@@ -519,6 +519,14 @@ sdk:
 		tar -xzf "$$tmp" -C "$$stage"; \
 		test -d "$$stage/microkit-sdk-$(SEL4_SDK_VERSION)/board" || \
 			{ echo 'ERROR: SDK archive has no expected board directory'; exit 1; }; \
+		if [ "$(SEL4_SDK_VERSION)" = "$(SDK_CANDIDATE_VERSION)" ]; then \
+			$(MAKE) sdk-candidate-check SEL4_SDK="$$stage/microkit-sdk-$(SEL4_SDK_VERSION)"; \
+		fi; \
+		lock="$(SEL4_SDK).install-lock"; \
+		mkdir "$$lock" || { echo "ERROR: installation lock held at $$lock"; exit 1; }; \
+		trap 'rmdir "$$lock"; rm -f "$$tmp"; rm -rf "$$stage"' EXIT INT TERM; \
+		test ! -e "$(SEL4_SDK)" && test ! -L "$(SEL4_SDK)" || \
+			{ echo "ERROR: destination already exists, refusing replacement"; exit 1; }; \
 		mv "$$stage/microkit-sdk-$(SEL4_SDK_VERSION)" "$(SEL4_SDK)"; \
 		echo "✓ Microkit SDK installed: $(SEL4_SDK)"; \
 	fi
@@ -942,21 +950,8 @@ gate: test-host test-virtio-backends-build gate-aarch64 gate-x86_64 gate-guest-i
 test-riscv64:
 	@echo ""
 	@echo "── [GATE] TARGET/QEMU test: riscv64 (GUEST_OS=none, exact PD count) ──"
-	@if [ ! -d "$(SEL4_SDK)/board/qemu_virt_riscv64" ]; then \
-		echo ""; \
-		echo "  !! riscv64 boot proof NOT RUN -- nothing here proves riscv64 boots."; \
-		echo "  !! The SDK at $(SEL4_SDK)"; \
-		echo "  !! carries no qemu_virt_riscv64 board, so this target cannot build."; \
-		echo "  !! tools/sdk/candidate.mk DOES now list qemu_virt_riscv64, and in"; \
-		echo "  !! CI this proof RUNS: os-claim-gate installs the artifact the same"; \
-		echo "  !! workflow run built, which carries the board. What you have here"; \
-		echo "  !! is the PUBLISHED release asset, which predates that change and"; \
-		echo "  !! has to be rebuilt by the sdk-candidate workflow and republished."; \
-		echo "  !! Until then, run it against a local SDK that has the board:"; \
-		echo "  !!     make test-riscv64 SEL4_SDK_VERSION=2.1.0"; \
-		echo ""; \
-		exit 0; \
-	fi; \
+	@test -d "$(SEL4_SDK)/board/qemu_virt_riscv64" || \
+		{ echo "ERROR: RISC-V board missing from $(SEL4_SDK). Run make sdk with the default cache."; exit 1; }
 	cargo xtask qemu-test --board qemu_virt_riscv64 --guest-os none --timeout-secs $(QEMU_TEST_TIMEOUT)
 
 # Link the real firmware VMM, including its MMIO dispatcher and shared virtio
@@ -1926,12 +1921,7 @@ test-authority:
 # Every PASS line names its board, so a result cannot be misread as covering
 # an architecture it did not run on.
 #
-# riscv64 LOUD-SKIPS when the installed SDK carries no qemu_virt_riscv64
-# board, exactly as test-trust-anchor and test-riscv64 do and for the same
-# reason: the published 2.3.1 release asset predates tools/sdk/candidate.mk
-# listing the board. In CI, install-sdk installs the artifact the same
-# workflow run built, which does carry it, so these probes RUN there. A skip
-# is never silent.
+# All three boards are required. A missing SDK must fail the gate.
 .PHONY: test-image-verify
 test-image-verify:
 	@echo ""
@@ -1948,24 +1938,10 @@ test-image-verify:
 	done
 	@echo ""
 	@echo "── [GATE] T3 PD image verification: riscv64 (probes 1-3) ──"
-	@if [ ! -d "$(SEL4_SDK)/board/qemu_virt_riscv64" ]; then \
-	    echo ""; \
-	    echo "  !! riscv64 image-verify probes NOT RUN -- nothing here proves the"; \
-	    echo "  !! riscv64 PD image verification path. The SDK at $(SEL4_SDK)"; \
-	    echo "  !! carries no qemu_virt_riscv64 board, so these probes cannot build."; \
-	    echo "  !! tools/sdk/candidate.mk DOES list qemu_virt_riscv64, and in CI"; \
-	    echo "  !! os-claim-gate installs the artifact the same workflow run built,"; \
-	    echo "  !! which carries the board, so they RUN there. What you have here is"; \
-	    echo "  !! the PUBLISHED release asset, which predates that change."; \
-	    echo "  !! Until it is republished, run them against an SDK that has it:"; \
-	    echo "  !!     make test-image-verify SEL4_SDK_VERSION=2.1.0"; \
-	    echo ""; \
-	else \
-	    set -e; for p in 1 2 3; do \
+	@set -e; for p in 1 2 3; do \
 	        cargo xtask qemu-test --board qemu_virt_riscv64 --guest-os none \
 	            --timeout-secs $(QEMU_TEST_TIMEOUT) --image-verify-probe $$p; \
-	    done; \
-	fi
+	done
 
 # test-trust-anchor — T10 target proof: image verification runs under a named
 # trust anchor tier, the tier decides whether a mismatch stops boot, and the
@@ -2040,11 +2016,7 @@ test-image-verify:
 #                         make test-authority, the x86_64 boot test and
 #                         make test-riscv64 each assert exactly.
 #
-# riscv64 LOUD-SKIPS when the installed SDK carries no qemu_virt_riscv64
-# board, exactly as test-riscv64 does and for the same reason: the published
-# 2.3.1 release asset predates tools/sdk/candidate.mk listing the board. In
-# CI, install-sdk installs the artifact the same workflow run built, which
-# does carry it, so these probes RUN there. A skip is never silent.
+# All three boards are required. A missing SDK must fail the gate.
 .PHONY: test-trust-anchor
 test-trust-anchor:
 	$(MAKE) -C tools/agentctl
@@ -2062,24 +2034,10 @@ test-trust-anchor:
 	done
 	@echo ""
 	@echo "── [GATE] T10 trust anchor tiers: riscv64 (probes 1-5) ──"
-	@if [ ! -d "$(SEL4_SDK)/board/qemu_virt_riscv64" ]; then \
-	    echo ""; \
-	    echo "  !! riscv64 trust-anchor probes NOT RUN -- nothing here proves the"; \
-	    echo "  !! riscv64 tier machinery. The SDK at $(SEL4_SDK)"; \
-	    echo "  !! carries no qemu_virt_riscv64 board, so these probes cannot build."; \
-	    echo "  !! tools/sdk/candidate.mk DOES list qemu_virt_riscv64, and in CI"; \
-	    echo "  !! os-claim-gate installs the artifact the same workflow run built,"; \
-	    echo "  !! which carries the board, so they RUN there. What you have here is"; \
-	    echo "  !! the PUBLISHED release asset, which predates that change."; \
-	    echo "  !! Until it is republished, run them against an SDK that has it:"; \
-	    echo "  !!     make test-trust-anchor SEL4_SDK_VERSION=2.1.0"; \
-	    echo ""; \
-	else \
-	    set -e; for p in 1 2 3 4 5; do \
+	@set -e; for p in 1 2 3 4 5; do \
 	        cargo xtask qemu-test --board qemu_virt_riscv64 --guest-os none \
 	            --timeout-secs $(QEMU_TEST_TIMEOUT) --trust-anchor-probe $$p; \
-	    done; \
-	fi
+	done
 
 # test-entropy-unavailable: entropy_pd is reachable and degrades safely on
 # QEMU virt, where no virtio-mmio slot remains to wire a real virtio-rng

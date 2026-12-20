@@ -4067,7 +4067,12 @@ pub(crate) fn sel4_sdk_path() -> anyhow::Result<PathBuf> {
             .trim()
             .to_owned()
     });
-    Ok(PathBuf::from(home).join(format!(".cache/agentos/microkit-sdk-{version}")))
+    let suffix = if version == include_str!("../../tools/sdk/default-version").trim() {
+        "-four-board"
+    } else {
+        ""
+    };
+    Ok(PathBuf::from(home).join(format!(".cache/agentos/microkit-sdk-{version}{suffix}")))
 }
 
 fn attach_profile_media(

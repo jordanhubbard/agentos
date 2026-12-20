@@ -540,10 +540,6 @@ jobs:
       #
       # This target now runs all three probes on aarch64, x86_64 AND riscv64
       # — three times the boots it used to do, hence the raised timeout.
-      # riscv64 loud-skips if the installed SDK lacks the board; install-sdk
-      # provides this run's own sdk-candidate artifact, which carries it, so
-      # the skip should not fire here. If it does, the Makefile prints a
-      # NOT RUN banner rather than passing quietly.
       - name: GATE — make test-image-verify (aarch64 + x86_64 + riscv64)
         timeout-minutes: 45
         run: make test-image-verify
@@ -559,11 +555,7 @@ jobs:
       #
       # This target now runs all five probes on aarch64, x86_64 AND riscv64
       # — three times the boots it used to do, plus a control boot inside
-      # each architecture's probe 4, hence the raised timeout. riscv64
-      # loud-skips if the installed SDK lacks the board; install-sdk provides
-      # this run's own sdk-candidate artifact, which carries it, so the skip
-      # should not fire here. If it does, the Makefile prints a NOT RUN
-      # banner rather than passing quietly.
+      # each architecture's probe 4, hence the raised timeout.
       - name: GATE — make test-trust-anchor (aarch64 + x86_64 + riscv64)
         timeout-minutes: 60
         run: make test-trust-anchor
@@ -618,54 +610,16 @@ jobs:
       # lists qemu_virt_riscv64, so that SDK carries the board. riscv64 boots
       # here alongside aarch64 and x86_64 and a broken riscv64 fails this job.
       #
-      # The guard below is kept, not vestigial: if this job is ever handed an
-      # SDK without the board -- a hand-set SEL4_SDK, a changed install path,
-      # the board dropped from candidate.mk -- it skips LOUDLY, with a GitHub
-      # warning annotation and a NOT RUN line in the summary, rather than
-      # silently reporting a pass it did not earn. The condition tests the
-      # SDK's contents; it never looks at the test's result.
-      #
-      # The same guard still fires for a developer, because `make sdk` fetches
-      # the PUBLISHED release asset, which predates the board. That closes
-      # when the sdk-candidate artifact is republished.
-      #
-      # riscv64 compile-and-link is covered separately and unconditionally by
-      # the riscv64-root-task-build job below, which builds the pinned riscv64
-      # board from source itself.
       - name: GATE — make test-riscv64 (exact PD count)
         timeout-minutes: 15
-        run: |
-          set -euo pipefail
-          sdk="${SEL4_SDK:-$HOME/.cache/agentos/microkit-sdk-$(cat tools/sdk/default-version)}"
-          if [ ! -d "$sdk/board/qemu_virt_riscv64" ]; then
-            echo "::warning title=riscv64 boot gate not run::The installed Microkit" \
-                 "SDK ($sdk) has no qemu_virt_riscv64 board, so make test-riscv64" \
-                 "cannot build. This is unexpected: tools/sdk/candidate.mk lists the" \
-                 "board and install-sdk installs this run's own artifact, so the" \
-                 "board should be present -- check whether it was dropped from" \
-                 "candidate.mk or whether SEL4_SDK points somewhere else. riscv64" \
-                 "BOOT is NOT proven by this run. riscv64 BUILD is, by the" \
-                 "riscv64-root-task-build job."
-            echo "riscv64=not-run" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          echo "riscv64=run" >> "$GITHUB_ENV"
-          make test-riscv64
+        run: make test-riscv64
 
       - name: Boot gate summary
         run: |
-          echo "✅ Dual-arch boot gate passed:"
+          echo "✅ Three-architecture boot gate passed:"
           echo "   - aarch64 GUEST_OS=none (target/QEMU)"
           echo "   - x86_64  GUEST_OS=none (target/QEMU, exact PD count)"
-          if [ "${riscv64:-not-run}" = "run" ]; then
-            echo "   - riscv64 GUEST_OS=none (target/QEMU, exact PD count)"
-          else
-            echo "   - riscv64: NOT RUN (installed SDK has no qemu_virt_riscv64"
-            echo "     board, which is unexpected here -- see the warning above)."
-            echo "     Nothing in THIS job proves anything about riscv64 booting."
-            echo "     The riscv64-root-task-build job does prove riscv64 still"
-            echo "     compiles and links."
-          fi
+          echo "   - riscv64 GUEST_OS=none (target/QEMU, exact PD count)"
           echo "   - CC operator authority envelope (admit / refuse / exact code)"
           echo "   - PD image verification (control / tampered-PD refusal / stripped-manifest refusal)"
           echo "   - T10 trust anchor tiers, ON ALL THREE ARCHITECTURES"
@@ -786,8 +740,7 @@ jobs:
   # subject is OUR code's buildability, not the kernel's provenance.
   #
   # Does NOT boot anything. The riscv64 boot-and-PD-count proof is
-  # `make test-riscv64`, run by the os-claim-gate job once the installed SDK
-  # carries the board.
+  # `make test-riscv64`, required by the os-claim-gate job.
   # ---------------------------------------------------------------------------
   riscv64-root-task-build:
     name: riscv64 root task builds (compile + link root_task.elf)

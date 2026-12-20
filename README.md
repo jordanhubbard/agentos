@@ -144,22 +144,19 @@ See [measured results and remaining gates](docs/qualification/results.md)
 before using an artifact. No physical host or distributed migration path
 is qualified by these QEMU tests.
 
-The SDK version comes from `tools/sdk/default-version`; its default location
-is `$HOME/.cache/agentos/microkit-sdk-<version>` unless `SEL4_SDK` points
-elsewhere. The default archive URL still selects the older v0.4.0 package,
-which lacks the RISC-V board. To install the qualified v0.8.0 four-board
-archive, select its URL and digest explicitly in a fresh directory:
+The pinned SDK uses `tools/sdk/default-version` and the four-board release
+archive. Run `make sdk` to install into
+`$HOME/.cache/agentos/microkit-sdk-<version>-four-board`. Earlier caches
+with the same internal VERSION are left in place. An explicit `SEL4_SDK`
+still selects that exact directory. Incomplete pinned installations fail
+validation. Unset the override to use the new cache.
 
 ```bash
-make sdk SEL4_SDK="$HOME/.cache/agentos/microkit-sdk-v0.8.0" \
-  MICROKIT_SDK_URL=https://github.com/jordanhubbard/agentos/releases/download/v0.8.0/agentos-sdk-targets.tar.gz \
-  SDK_CANDIDATE_ARCHIVE_SHA256=91d8ef2c199671a182322536d0b2822c4b362a67b33c4b621d49f9aca787478c
-make test-riscv64 SEL4_SDK="$HOME/.cache/agentos/microkit-sdk-v0.8.0"
+make sdk
+make test-riscv64
 ```
 
-Pass that same `SEL4_SDK` to subsequent builds and gates. `make sdk` reuses an
-existing installation rather than upgrading it. The release includes the
-unchanged SDK's original v0.7.0 provenance archive.
+The release includes the unchanged SDK’s original v0.7.0 provenance archive.
 
 QEMU logs and control sockets go to `_build/tmp/`;
 set `AGENTOS_TMP_DIR` to a short path when the checkout path is long (macOS

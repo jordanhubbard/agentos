@@ -19,7 +19,7 @@ DTC            := dtc
 
 # BOARD_DIR: seL4 SDK board package containing include/ and lib/.
 SEL4_SDK_VERSION ?= $(strip $(shell cat "$(AGENTOS_ROOT)/tools/sdk/default-version"))
-SEL4_SDK ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)
+SEL4_SDK ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)$(if $(filter 2.3.1-agentos-e60776ac-cr2,$(SEL4_SDK_VERSION)),-four-board)
 SEL4_PROFILE ?= release
 BOARD_DIR ?= $(SEL4_SDK)/board/$(AGENTOS_BOARD)/$(SEL4_PROFILE)
 

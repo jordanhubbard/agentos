@@ -38,8 +38,8 @@ all four boards. Do not reuse an existing SDK directory for a different pin.
 
 ```sh
 git submodule update --init
-export SEL4_SDK="$HOME/.cache/agentos/microkit-sdk-v0.8.0"
-make sdk MICROKIT_SDK_URL=https://github.com/jordanhubbard/agentos/releases/download/v0.8.0/agentos-sdk-targets.tar.gz SDK_CANDIDATE_ARCHIVE_SHA256=91d8ef2c199671a182322536d0b2822c4b362a67b33c4b621d49f9aca787478c
+unset SEL4_SDK SEL4_SDK_VERSION
+make sdk
 make sdk-check sdk-vendor-check
 make gate-aarch64 GUEST_OS=none QEMU_TEST_TIMEOUT=300
 sha256sum _build/qemu_virt_aarch64/agentos.img
