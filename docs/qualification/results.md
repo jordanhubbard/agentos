@@ -238,7 +238,7 @@ and reproduce with the individual Make targets below.
 ## December 20 campaign
 
 The newer runs below supplement the dated baseline above. See the
-[runbook](runbook.md), [source manifest](dec20/final-source.sha256),
+[runbook](runbook.md), [source manifest](dec20/campaign-source.sha256),
 [PCI ledger](pci.md), [writer and failure results](writer.md) and
 [serial cost and collector tests](trace-batch.md). The [paired build](dec20/pair-5zGT6S.json)
 produced a PC99 UEFI ISO, PC99 GPT image and Pi 5B diagnostic SD image.
@@ -265,7 +265,7 @@ It is neither guest downtime nor a maximum recovery time. The controller
 survived. No multi-host consensus deployment, controller failover,
 power-loss durability or independently enforced storage lease was tested.
 
-### Current diagnostic pair
+### Earlier diagnostic pair
 
 [Pair dT5Tui](dec20/pair-dT5Tui.json) supersedes the earlier two-domain
 diagnostic. The [observed lines](dec20/pair-dT5Tui.txt) include the
@@ -280,3 +280,156 @@ bundle's own checksum file since build paths and packaging can differ.
 MAC also denied closure of task_0a88cd6e034e4219808e367dd961ccc2 with
 an admin scope error after the [PCI reruns](pci.md#failed-state-and-rerun).
 The ledger remains authoritative for administrative state.
+
+### Load and recovery receipts
+
+The [fast suite](dec20/fast-XtVjqw.json) passed after fixing Rust
+formatting. The first fast and integration invocations stopped on the
+same formatting error. Host testing includes a [serial acknowledgement
+test](../../tests/platform/test_log_serial.c) with intentionally truncated
+replies. The optional external remoteos-sdl check was skipped.
+
+The [updated large initrd probe](dec20/large-initrd-l8nHr2.json) passed
+with the candidate sources. The 228,806,140-byte archive includes
+padding before a small fixture. Ring-3 execution, block and network I/O,
+teardown and zeroed pool reuse were required. The [warm writer repeat](writer.md#source-matched-repeat)
+used independent boards and a per-guest cut. Neither result qualifies a
+production migration or unattended host recovery.
+
+The 24-hour run began on madmax in a private Linux checkout using
+[these earlier inputs](dec20/soak-source.sha256). The first native and
+Ubuntu live fixture passed after 834.252 s, including SSH and three
+interleaved guest network responses. Its board handoff passed after
+60.403 s with 1.665 s from stop to running. See the [cycle events](dec20/soak-first.jsonl).
+The run uses a disposable user service with a 26-hour limit, 14 GiB
+memory cap and five CPUs of quota. One completed cycle gives no
+24-hour stability or leak result. This fixture uses a Casper overlay.
+
+### OS image replacement
+
+The [previous clean build](dec20/vnet-prior.json) at 61dedae5a0 passed
+the dual-guest routing test. A first attempt in a copied checkout had
+an extra untracked PCI profile, which the old parser correctly refused.
+The successful baseline used the previous tree without that profile.
+The [development candidate](dec20/rollback-source.sha256) then passed
+[ten cycles](dec20/rollback.json). Each of the [20 boots](dec20/rollback.jsonl)
+used a distinct QEMU process. Reconciliation, fresh guest creation, DHCP
+assignment and renewal, DNS answers, routed traffic and spoof checks
+took 63.518 to 71.314 seconds per switch. Durable generation remained
+14. The two subsequent intended detach and reattach edits account for
+generation 16 in the final receipt. Numeric guest handles 1 and 2 recur
+across boots and confer no persistent identity. The active controller
+format remained unchanged. This is a cold image replacement test with
+volatile guests. No in-place rollback of running guests was attempted.
+
+The candidate [VNET gate](dec20/vnet-gate.json) also passed with the
+[3d28d4bc40 implementation](dec20/final-source.sha256). Source paths in these
+receipts identify private Linux scratch trees. Where source_tree_clean
+is false, use the recorded implementation hashes and the base checkout
+together. The scratch HEAD alone does not identify the tested changes.
+
+### Integration replay
+
+The [integration suite](dec20/integration-qwqIHh.json) passed all
+[17 steps](dec20/integration-qwqIHh.jsonl) in 1,865.398 s.
+The [14 nested qualification results](dec20/integration-children.json)
+include interruption, partition, local storage exhaustion, recovery,
+quorum and loss. The guest login checks exercised Ubuntu and FreeBSD
+console prompts through CC. The [cold recovery trial](dec20/checkpoint-recovery-mqwT8L.json)
+took 22.861 s from loss to service. It recovered the post-handoff disk
+under epoch 3 with a new network and lost volatile state. These runs
+used the [gate inputs](dec20/gate8-source.sha256) before the later
+failed-state guard, Rocky workload parser and Pi changes. They are
+separate from the final image and profile regressions.
+
+### Reproducibility investigation
+
+A clean checkout of 3d28d4bc40 passed 191 xtask unit and two additional
+tests, `make gate QEMU_TEST_TIMEOUT=300`, and five further log probes.
+The combined log had 50 QEMU PASS lines, including the [clean VNET receipt](dec20/vnet-clean.json).
+The initial clean [media comparison](dec20/pair-gAeiuv.json)
+matched the Pi SD image, ARM native image and virt diagnostic. The ARM
+virt loader embedded build paths. The two PC99 root modules also
+differed despite identical seL4 kernels. A first change remapped paths
+and pinned time, GPT and FAT metadata. This matched the EFI executable
+and raw disk, but the two rescue ISOs still differed at ten bytes.
+That included a volume serial in the EFI filesystem. The replacement
+uses a separately formatted ESP and xorriso with explicit dates. It
+retains both optical and USB boot and the rejected-module control.
+
+Use the [base source hashes](dec20/final-source.sha256) together with the
+[two packaging changes](dec20/media-rebuild.sha256). The loader flag
+stamp prevents reuse of objects from the other path-mapping mode.
+[Build A](dec20/pair-tAggch.json) and [build B](dec20/pair-rwgzac.json)
+ran from separate paths. The isolated experimental pair9 build used an
+earlier guest tree and is excluded from the source comparison. Only the
+three files under diagnostics are positive media. Standalone EFI files
+and the overgrant and tamper variants outside that directory are test
+artifacts.
+
+### Rebuilt media handoff
+
+The [clean rerun at 4715fff51e](dec20/pair-xl6X2t.json) produced identical
+[media hashes](dec20/pair-xl6X2t.sha256) and [ARM artifact hashes](dec20/pair-xl6X2t-arm.sha256)
+to builds A and B. The copied files passed all three checksum manifests.
+The [launch events](dec20/pair-xl6X2t.jsonl) show QMP shutdown for
+each case. PC99 optical and USB each took 4.662 s, GPT took 4.693 s and
+the emulated AMD port sink took 4.663 s. The altered nameserver failed
+verification in 3.661 s. Both excessive ARM grants failed the diagnostic
+as expected. Use the current local bundle
+`_build/evidence/pair-xl6X2t/diagnostics` in place of older diagnostic
+builds. The tested rebuilds used one Linux host and the same tools and
+SDK. There is no cross-toolchain reproducibility or physical boot claim.
+
+### Renewal failure
+
+A later replacement campaign completed [18 of 20 switches](dec20/rollback-incomplete.jsonl).
+The nineteenth boot logged a second DHCP grant, but the response ended
+at `VNET_RENEW_0_311_O` before the shell prompt. The missing final
+character failed the test. The evidence cannot localize the loss to a
+specific producer or transport. In 12baea40f3 the guest now counts lease
+grants for the correct address and server, checks that the count rose
+after SIGUSR1 and verifies its configured address. It emits a short count
+summary in place of both complete DHCP transcripts. The host still
+requires exact markers and a service counter increase. Raw console
+transport under burst load remains a separate reliability risk.
+
+### Clean implementation gate
+
+At [12baea40f3](dec20/vnet-final.json) the Linux checkout was clean
+before and after testing. On the evidence branch, verify the [changed implementation files](dec20/campaign-source.sha256)
+relative to 61dedae5a0. Use the pinned SDK and prerequisites from the
+[runbook](runbook.md), then run the following sequentially.
+
+```sh
+sha256sum -c docs/qualification/dec20/campaign-source.sha256
+cargo test -p xtask
+make gate QEMU_TEST_TIMEOUT=300
+```
+
+191 unit tests and two additional Rust tests passed. The gate ran
+test-host and produced 45 QEMU PASS lines. The optional external
+remoteos-sdl test was skipped. The combined private log is
+`_build/evidence/dec20-series/pci-gate14.log` with SHA-256
+`cca80876435815238a48dba80cb60f66c8d005f3f73680aa8994336e36d0a03e`.
+The VNET test recorded four complete grant counter transitions, with
+two guests before and after reboot. This gate does not include the
+separate multi-boot cost gate or the 24-hour campaign. Source receipts
+for the latter identify their earlier variants.
+
+### Renewal rerun and soak checkpoint
+
+After the grant check change, `make qualification-vnet-rollback` passed
+[20 alternating switches](dec20/rollback-final.jsonl) in ten cycles.
+All 20 QEMU PIDs were distinct. Both images replayed generation 14.
+Switches took 67.396–74.888 s each (1,424.533 s summed). The guest log
+recorded 44 lines starting with `grants=1,2`. The [final receipt](dec20/rollback-final.json)
+also covers port detach and reattach and guest recreation with handles
+changing from 1,2 to 1,3. This rerun used a dirty development checkout
+with the pre-rustfmt version of the renewal probe. The clean gate above
+exercised the formatted probe separately. Local logs are under
+`_build/evidence/dec20-series/vnet-two-guest-raWGAX/`.
+
+At 14:48 PST on December 20 the [soak events](dec20/soak-progress.jsonl)
+showed five completed mixed workload and handoff cycles and a sixth
+mixed run in progress. The 24-hour requirement remains open.

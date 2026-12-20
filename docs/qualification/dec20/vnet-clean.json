@@ -1,0 +1,32 @@
+{
+  "desired_generation": 16,
+  "first_handles": [
+    1,
+    2
+  ],
+  "image_rollback_cycles": 0,
+  "image_sha256": "14c37ac6eeb641917efcdf2a6bd1042246c1ae94cd7cbc209a8744dd5beef39d",
+  "proofs": [
+    "bidirectional guest ICMP TTL 63",
+    "next-hop destination and downstream source prefix",
+    "route CRUD changes traffic with unchanged guest NIC identities",
+    "spoof rejection",
+    "overlapping VRFs isolated",
+    "ordered ACL decisions and counters",
+    "fixed DHCP renewal and RIF DNS during overlap and after restart",
+    "guest carrier down/up",
+    "managed boot quarantine",
+    "durable controller replay across OS restart",
+    "live port detach and reattach with fresh identities",
+    "guest destroy and recreate with unchanged routing intent and fresh queues",
+    "idempotent reconciliation"
+  ],
+  "schema": "agentos.vnet-two-guest.v2",
+  "second_handles": [
+    1,
+    3
+  ],
+  "source": "3d28d4bc40b91402b5da067da85f159344167c7b",
+  "source_tree_clean": true,
+  "status": "pass"
+}

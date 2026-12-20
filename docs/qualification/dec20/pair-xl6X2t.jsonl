@@ -1,0 +1,12 @@
+{"event":{"grub":"grub-mkstandalone (GRUB) 2.14-2ubuntu2.1","kernel":"82d3f67f34e1240717e9d78446ea76737304b5082d8544e68117f2210dd3a50a","module":"03be6823504ed7510b20feb938128f7328555cdf09e1d136d452a0c6607fa53d","ovmf":"0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers","xorriso":"xorriso 1.5.6\nISO 9660 Rock Ridge filesystem manipulator and CD/DVD/BD burn program\nCopyright (C) 2023, Thomas Schmitt <scdbackup@gmx.net>, libburnia project.\nxorriso version   :  1.5.6\nVersion timestamp :  2023.06.07.180001\nBuild timestamp   :  -none-given-\nlibisofs   in use :  1.5.6  (min. 1.5.6)\nlibburn    in use :  1.5.6  (min. 1.5.6)\nlibburn OS adapter:  internal GNU/Linux SG_IO adapter sg-linux\nlibisoburn in use :  1.5.6  (min. 1.5.6)\nProvided under GNU GPL version 3 or later, due to libreadline license.\nThere is NO WARRANTY, to the extent permitted by law."},"us":16925593}
+{"event":{"iso":"agentos-pc99","sha256":"34fae94e3c927f30ca70a3211a4fcf9a88c926196c4ba623c7846d05f6252f1e"},"us":17207810}
+{"event":{"boot":"optical","cpu":"max","elapsed_ms":4662,"rejected_pd":null,"shutdown":"QMP quit","uart":true},"us":21875625}
+{"event":{"boot":"usb","cpu":"max","elapsed_ms":4662,"rejected_pd":null,"shutdown":"QMP quit","uart":true},"us":26543284}
+{"event":{"boot":"installed","cpu":"max","elapsed_ms":4693,"rejected_pd":null,"shutdown":"QMP quit","uart":true},"us":32559589}
+{"event":{"boot":"amd-port","cpu":"EPYC-Rome-v2","elapsed_ms":4663,"rejected_pd":null,"shutdown":"QMP quit","uart":false},"us":37228501}
+{"event":{"iso":"negative-do-not-deploy","sha256":"105537406101183cd6776bc542a199a05b049ccb91004a28a17998a6771560db"},"us":37548082}
+{"event":{"boot":"negative","cpu":"max","elapsed_ms":3661,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true},"us":41215716}
+{"event":{"boot":"native","elapsed_ms":1869,"shutdown":"QMP quit"},"us":64833673}
+{"event":{"boot":"diagnostic","elapsed_ms":162,"shutdown":"QMP quit"},"us":79070190}
+{"event":{"boot":"overread","elapsed_ms":61,"shutdown":"QMP quit"},"us":79164617}
+{"event":{"boot":"overwrite","elapsed_ms":61,"shutdown":"QMP quit"},"us":79256876}

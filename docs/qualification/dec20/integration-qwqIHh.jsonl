@@ -1,0 +1,17 @@
+{"event":{"elapsed_ms":822504,"passed":"gate"},"us":822559560}
+{"event":{"elapsed_ms":19886,"passed":"test-log-rings"},"us":842451892}
+{"event":{"elapsed_ms":58242,"passed":"test-log-isolation"},"us":900699945}
+{"event":{"elapsed_ms":19404,"passed":"test-log-collector-fault"},"us":920110380}
+{"event":{"elapsed_ms":191159,"passed":"test-native-network-isolation"},"us":1111276177}
+{"event":{"elapsed_ms":153438,"passed":"test-guest-login"},"us":1264720354}
+{"event":{"elapsed_ms":25489,"passed":"qualification-media"},"us":1290218420}
+{"event":{"elapsed_ms":56240,"passed":"qualification-handoff"},"us":1346466330}
+{"event":{"elapsed_ms":56717,"passed":"qualification-cluster"},"us":1403189618}
+{"event":{"elapsed_ms":156255,"passed":"qualification-failures"},"us":1559450846}
+{"event":{"elapsed_ms":49350,"passed":"qualification-checkpoint"},"us":1608806368}
+{"event":{"elapsed_ms":33660,"passed":"qualification-checkpoint-idle"},"us":1642471601}
+{"event":{"elapsed_ms":29655,"passed":"qualification-checkpoint-abort"},"us":1672133173}
+{"event":{"elapsed_ms":36299,"passed":"qualification-checkpoint-import"},"us":1708437411}
+{"event":{"elapsed_ms":49430,"passed":"qualification-checkpoint-quorum"},"us":1757873903}
+{"event":{"elapsed_ms":40944,"passed":"qualification-checkpoint-loss"},"us":1798822773}
+{"event":{"elapsed_ms":66564,"passed":"qualification-checkpoint-recovery"},"us":1865392607}

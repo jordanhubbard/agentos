@@ -170,3 +170,23 @@ functionally. Direct cost passed 0/30, batch cost passed 20/30. The
 [aggregate gate](dec20/trace-series-yfW3wF.json) correctly failed.
 The two series preceded serial acknowledgement accounting. Their
 throughput and latency results do not characterize later binaries.
+
+### Candidate cost gate
+
+[The candidate series](dec20/trace-final.json) used the
+[final implementation](dec20/final-source.sha256), including serial
+acknowledgement checking. All 30 fresh boots passed the functional
+oracle. The [cost gate failed](dec20/trace-series-x6jF2E.json).
+The table reports medians across the 30 per-boot relative changes.
+Each boot has its own sorted latency samples. No cross-boot pooling
+or exclusion of slow boots was used.
+
+|Path|Median rate loss|Median change in p99|Rate misses|P99 misses|Boots within both limits|
+|---|---:|---:|---:|---:|---:|
+|Direct|75.412%|157.206%|30|22|0/30|
+|64-call batch|1.020%|0.298%|3|7|20/30|
+
+The favorable aggregate batch median conceals ten failing boots.
+Do not enable this as a default low-cost tracing configuration. The
+test does not apportion service latency between counter reads, scheduling,
+seL4 calls, collector work and host TCG contention.

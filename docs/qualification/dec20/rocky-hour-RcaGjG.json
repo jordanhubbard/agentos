@@ -1,0 +1,20 @@
+{
+  "elapsed_ms": 3728103,
+  "error": null,
+  "evidence": {
+    "console_sha256": "feb7cc198d8f5dc192b42959fad00c9132c4096ba8d2e0ea8df09459a6247435",
+    "last": {
+      "cycle_ms": 392,
+      "elapsed_ms": 3600185,
+      "guest_uptime_s": 3712.47,
+      "seq": 4871
+    },
+    "profile": "rocky-amd64-media.toml",
+    "samples_sha256": "fae79d0dd98246db813df904f718ea91db45ca30dcd69a38f6a211b0009aafcf",
+    "scope": "Intel VMX PCI media load",
+    "seconds_requested": 3600
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "rocky-hour"
+}

@@ -1,0 +1,86 @@
+[
+  {
+    "suite": "checkpoint",
+    "elapsed_ms": 48920,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "checkpoint-abort",
+    "elapsed_ms": 29159,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "checkpoint-idle",
+    "elapsed_ms": 33148,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "checkpoint-import",
+    "elapsed_ms": 35776,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "checkpoint-loss",
+    "elapsed_ms": 40486,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "checkpoint-quorum",
+    "elapsed_ms": 48912,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "checkpoint-recovery",
+    "elapsed_ms": 66124,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "cluster",
+    "elapsed_ms": 56214,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "handoff",
+    "elapsed_ms": 55783,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "interrupted",
+    "elapsed_ms": 38084,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "media",
+    "elapsed_ms": 25036,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "partition",
+    "elapsed_ms": 28156,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "recovery",
+    "elapsed_ms": 59688,
+    "passed": true,
+    "error": null
+  },
+  {
+    "suite": "storage",
+    "elapsed_ms": 29653,
+    "passed": true,
+    "error": null
+  }
+]

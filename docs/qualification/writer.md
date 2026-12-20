@@ -89,3 +89,19 @@ The [final ordinary run](dec20/checkpoint-warm-writes-h4elgQ.json)
 retained PID 148, with four records on the source and fourteen on the
 destination. Dispatch took 3.387 s, the shell answered at 5.745 s and
 the full challenge finished at 18.187 s. Only dispatch met five seconds.
+
+### Source-matched repeat
+
+A repeat with [the candidate sources](dec20/final-source.sha256) used
+the same workload, ordered-record validator and fresh disposable volumes.
+The [normal transfer](dec20/checkpoint-warm-writes-VT8a8d.json)
+preserved shell 137 and worker 149. The source had four records and
+the destination fifteen. Dispatch took 3.454 s, the shell answered at
+6.531 s and the challenge completed at 18.141 s. The HTTP peer observed
+no second request. [Cancellation](dec20/checkpoint-warm-writes-abort-0vrxVH.json)
+left nine verified records with the source. [Staging loss](dec20/checkpoint-warm-writes-retry-qy6IWq.json)
+again required replacement. Dispatch took 7.815 s, shell response
+10.896 s, full challenge 23.351 s and the destination had fourteen records.
+[Post-commit loss](dec20/checkpoint-warm-writes-loss-DDSvMi.json)
+again left zero running writers with four records. Dispatch exceeded
+five seconds on both replacement trials.

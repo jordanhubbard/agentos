@@ -87,7 +87,7 @@ Use the [pinned firmware and Make procedures](runbook.md). Inputs are
 relative to 61dedae5a0. The [development manifest](dec20/pci-development.sha256)
 and [rerun manifest](dec20/pci-source.sha256) predate later changes to
 the host suites and logging policy. Check the final code from the root
-with `sha256sum -c docs/qualification/dec20/final-source.sha256`.
+with `sha256sum -c docs/qualification/dec20/campaign-source.sha256`.
 Logs under `_build/evidence/dec20-pci` include private terminal and host
 details. Keep them local. Times below include startup and harness work.
 
@@ -185,3 +185,37 @@ as an invalid reply. The [revised workload](../../xtask/src/qualification/media_
 defines an in-memory shell function once, keeps the proof prefix out
 of the command and accepts split terminal output only when the complete
 framed response verifies. No changes were made to the installer ISO.
+
+### NixOS duration result
+
+The [NixOS PCI run](dec20/nixos-hour-YEuwK1.json) completed 4,211
+[ordered checks](dec20/nixos-hour-YEuwK1-samples.json) in 3,600.682 s.
+The host verified both digests and strictly increasing sampled guest
+uptime every cycle. Cycle times ranged from 362 to 3,334 ms, with a
+634 ms median and a 1,796 ms nearest-rank p99. The outer capture counted
+4,214 ICMP echo requests and 4,214 replies involving the gateway,
+including three probe pings. Use `tcpdump -nn -r capture.pcap 'icmp[0] = 8 and host 10.0.2.2'`
+and repeat with type 0. This run preceded the later PCI failed-state
+guard and Rocky harness changes. See the [development snapshot](dec20/pci-development.sha256).
+The ISO and repeated direct reads are read-only. This is one timed
+workload on a simulated Intel machine. It cannot establish host isolation,
+native performance or Windows compatibility.
+
+### Rocky duration result
+
+After the console correction the [Rocky rerun](dec20/rocky-hour-RcaGjG.json)
+completed 4,871 [ordered checks](dec20/rocky-hour-RcaGjG-samples.json)
+in 3,600.185 s. Cycle times ranged from 271 to 2,781 ms with a 493 ms
+median and 1,623 ms nearest-rank p99. The packet capture counted 4,874
+requests and 4,874 replies including startup. The [source snapshot](dec20/rocky-hour-source.sha256)
+includes the failed-state guard. The two distribution trials shared
+host resources with other QEMU scenarios. They use different guest
+shells and workloads. No comparative performance claim is warranted.
+
+Both hour-long series passed independent sequence and sampled uptime
+checks on the retained JSONL. The receipt hashes refer to the original
+files under `_build/evidence/dec20-pci/<run>/`. The compact tables
+preserve all four fields per cycle. The tests cover the duration row
+only. Installed storage, physical interrupts and DMA isolation, other
+guests, the Ryzen target and cross-host operation still need separate
+qualification.

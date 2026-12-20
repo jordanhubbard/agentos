@@ -1,0 +1,10 @@
+{
+  "elapsed_ms": 1865398,
+  "error": null,
+  "evidence": {
+    "scope": "local QEMU, see per-target logs for SDK skips"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "integration"
+}
