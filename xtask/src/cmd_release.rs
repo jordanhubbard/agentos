@@ -700,11 +700,24 @@ fn verify_remote_assets(root: &Path, tag: &str, receipt: &ReleaseReceipt) -> Res
     );
     let release: GitHubRelease =
         serde_json::from_slice(&output.stdout).context("invalid GitHub release asset metadata")?;
+    // Older gh versions already return raw bytes and reject the new option.
+    // Probe the installed binary once. Never retry a failed GET with looser checks.
+    let help = Command::new("gh")
+        .args(["api", "--help"])
+        .current_dir(root)
+        .output()
+        .context("failed to inspect gh api options")?;
+    anyhow::ensure!(help.status.success(), "gh api --help failed");
+    let raw = String::from_utf8_lossy(&help.stdout).contains("--allow-escape-sequences");
     let mut remote = release
         .assets
         .iter()
         .map(|asset| (asset.name.as_str(), asset))
         .collect::<BTreeMap<_, _>>();
+    anyhow::ensure!(
+        remote.len() == release.assets.len(),
+        "duplicate release asset"
+    );
 
     let receipt_path = receipt_path(root, &receipt.version);
     let (receipt_bytes, receipt_sha256) = file_digest(&receipt_path)?;
@@ -715,6 +728,7 @@ fn verify_remote_assets(root: &Path, tag: &str, receipt: &ReleaseReceipt) -> Res
             .context("GitHub release is missing receipt.json")?,
         receipt_bytes,
         &receipt_sha256,
+        raw,
     )?;
 
     for artifact in &receipt.artifacts {
@@ -733,6 +747,7 @@ fn verify_remote_assets(root: &Path, tag: &str, receipt: &ReleaseReceipt) -> Res
                 .with_context(|| format!("GitHub release is missing artifact {name}"))?,
             artifact.bytes,
             &artifact.sha256,
+            raw,
         )?;
     }
     anyhow::ensure!(
@@ -748,7 +763,15 @@ fn verify_remote_asset(
     asset: &GitHubAsset,
     expected_bytes: u64,
     expected_sha256: &str,
+    raw: bool,
 ) -> Result<()> {
+    let id = asset
+        .api_url
+        .strip_prefix("https://api.github.com/repos/jordanhubbard/agentos/releases/assets/");
+    anyhow::ensure!(
+        id.is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())),
+        "unexpected GitHub release asset URL"
+    );
     anyhow::ensure!(
         asset.size == expected_bytes,
         "remote asset {} has {} bytes, expected {expected_bytes}",
@@ -758,14 +781,14 @@ fn verify_remote_asset(
     let temporary =
         crate::build_paths::tempdir().context("failed to create release verification directory")?;
     let path = temporary.path().join(&asset.name);
-    let output = fs::File::create(&path)?;
-    let status = Command::new("gh")
-        .args([
-            "api",
-            "-H",
-            "Accept: application/octet-stream",
-            &asset.api_url,
-        ])
+    let output = fs::File::create_new(&path)?;
+    let mut get = Command::new("gh");
+    get.arg("api");
+    if raw {
+        get.arg("--allow-escape-sequences");
+    }
+    let status = get
+        .args(["-H", "Accept: application/octet-stream", &asset.api_url])
         .current_dir(root)
         .stdout(Stdio::from(output))
         .status()
@@ -775,7 +798,16 @@ fn verify_remote_asset(
         "failed to download remote asset {}",
         asset.name
     );
-    let (bytes, sha256) = file_digest(&path)?;
+    check_captured_asset(&path, asset, expected_bytes, expected_sha256)
+}
+
+fn check_captured_asset(
+    path: &Path,
+    asset: &GitHubAsset,
+    expected_bytes: u64,
+    expected_sha256: &str,
+) -> Result<()> {
+    let (bytes, sha256) = file_digest(path)?;
     anyhow::ensure!(
         bytes == expected_bytes && sha256 == expected_sha256,
         "remote asset {} checksum does not match checked evidence",
@@ -895,6 +927,30 @@ pub fn bump_version(current: &str, kind: BumpKind) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ansi_evidence_requires_original_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("session.log");
+        let raw = b"\x1b[31mfailed\x1b[0m\r\n";
+        let asset = GitHubAsset {
+            api_url: String::new(),
+            name: "session.log".into(),
+            size: raw.len() as u64,
+        };
+        let hash = format!("{:x}", Sha256::digest(raw));
+        let verify = || check_captured_asset(&file, &asset, asset.size, &hash);
+        fs::write(&file, raw).unwrap();
+        verify().unwrap();
+        for invalid in [
+            &raw[..raw.len() - 1],
+            b"failed\r\n",
+            b"\x1b[32mfailed\x1b[0m\r\n",
+        ] {
+            fs::write(&file, invalid).unwrap();
+            assert!(verify().is_err());
+        }
+    }
     use super::*;
 
     #[test]

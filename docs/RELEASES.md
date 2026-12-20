@@ -42,6 +42,11 @@ A release moves through five deliberately separate states:
    read-only. Confirm the remote tag, source revision,
    checksums, release page, and downloaded attached evidence agree with the
    receipt. Extra, missing, renamed, resized, or byte-different assets fail.
+   Session evidence can contain ANSI bytes. The verifier checks `gh api --help`
+   and enables `--allow-escape-sequences` only for binary downloads from the
+   repository's numbered release asset endpoint to new private files.
+   Older clients use their original binary download path. A refusal fails
+   verification. Never strip control bytes or replay raw logs to a terminal.
 
 Publication is idempotent when an existing remote tag points to the checked
 commit and is a hard stop when it does not. An authorized replay reconciles
