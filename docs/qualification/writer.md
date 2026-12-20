@@ -232,3 +232,59 @@ after 14 target records. The [pre-activation loss control](dec20/checkpoint-warm
 kept target-2 recorded with no active writer and four source records.
 An earlier development run recovered 13 records in 26.727 s before
 the explicit sync count and disk digest pinning changes.
+
+### Concurrent staging of the frozen disk
+
+The host supervisor stops the source and checks the guest-written
+instance identifier. A scoped worker syncs the source, checks the size
+and copies the disk into a private partial file while the main thread
+exports the guest registers, devices, interrupt state and RAM. The
+worker deliberately corrupts the instance sector, requires digest
+rejection, repairs it and checks again. Only the supervisor can rename
+the copy and sync the directory after both jobs succeed. The private
+scratch directory and stopped source remain trusted. Discard the entire
+directory after failure. Never promote a partial file by hand.
+
+Use `cargo test -p xtask frozen_copy_never_publishes_half_a_cut` for
+short storage and lost export. Use `make qualification-checkpoint-warm-writes`,
+`make qualification-checkpoint-controller-restart` and
+`make qualification-checkpoint-controller-loss` for the full local
+handoff and interrupted control paths. The three timings guest_export_ms,
+disk_stage_ms and combined_ms cover just the parallel operation. The
+older copy_and_export_ms starts before guest suspension. Both workloads
+are stopped during the copy. There is no live dirty-page transfer.
+
+#### Concurrent copy evidence
+
+The [worker revision](dec20/frozen-source.sha256) is relative to
+9488902976. The ordinary and controller trials preceded the unrelated
+ISO metadata and QMP write adjustments. The active crash and standby
+fault trials include those changes. The host can inspect or alter the
+entire test. None of these scenarios tests a remote host fence.
+
+|Scenario and receipt|Disk / guest / combined ms|Dispatch / shell ms|Write visibility gap, seconds|Outcome|
+|---|---|---|---|---|
+|[Warm](dec20/checkpoint-warm-writes-45j5I1.json) · [events](dec20/checkpoint-warm-writes-45j5I1.jsonl)|104 / 852 / 857|4156 / 7368|5.304–5.315|16 acknowledged and present|
+|[Controller restart](dec20/checkpoint-controller-restart-crN0UE.json) · [events](dec20/checkpoint-controller-restart-crN0UE.jsonl)|167 / 939 / 945|3616 / 7089|4.807–4.818|14 acknowledged and present, one permit, duplicate denied|
+|[Lost permit](dec20/checkpoint-controller-loss-PkTWFR.json) · [events](dec20/checkpoint-controller-loss-PkTWFR.jsonl)|105 / 877 / 883|Withheld|No target writes|Four source records, target-2 committed, no activation|
+|[Active crash](dec20/checkpoint-warm-writes-recovery-o2HS8E.json) · [events](dec20/checkpoint-warm-writes-recovery-o2HS8E.jsonl)|114 / 882 / 886|3393 / 6614|4.506–4.517|14 acknowledged, 15 on disk, last index 14 confirmed after restart|
+
+Each combined interval was shorter than the sum of its two stages.
+These observations establish overlap. The five-second service goal
+remains open. Write visibility spans include periodic writer sleep and
+sampling uncertainty. Shell response includes a deliberate sleep. Neither
+directly measures CPU downtime. The separate crash trial reached fresh
+service in 28.232 seconds, losing volatile state. The extra record illustrates
+why absence of an acknowledgement cannot establish absence of a write.
+
+[Abort](dec20/checkpoint-warm-writes-abort-KbHAdj.json) before suspension
+left nine source records and [released the reservation](dec20/checkpoint-warm-writes-abort-KbHAdj.jsonl).
+[Replacement](dec20/checkpoint-warm-writes-retry-wX6wAb.json) after
+[staged loss](dec20/checkpoint-warm-writes-retry-wX6wAb.jsonl) ran with
+no writer until dispatch at 7492 ms. All 15 acknowledged records survived.
+The gap was 9.608–9.619 seconds rounded outward. [Loss before activation](dec20/checkpoint-warm-writes-loss-rTKfsC.json)
+[kept target-2 recorded](dec20/checkpoint-warm-writes-loss-rTKfsC.jsonl)
+and left four source records without activating the target.
+The [whole-board control](dec20/checkpoint-recovery-ncOhRZ.json)
+used QEMU migration before a [separate cold recovery](dec20/checkpoint-recovery-ncOhRZ.jsonl)
+in 25.969 seconds. Run it with `make qualification-checkpoint-recovery`.

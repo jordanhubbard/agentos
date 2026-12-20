@@ -438,3 +438,27 @@ Launch competing replacements before waiting for either reply and
 require one positive decision matching the stored claimant. In the
 lost-permit trial also attempt a decision in the minority and require
 a bounded quorum failure without a response or dispatch.
+
+### PC99 without COM1
+Require a fixed 512 by 16 pixel pattern in the emulated firmware scanout
+after signature acceptance, five successful TCB starts and entry to the
+fault wait path. Check optical, USB, disk and UART-free AMD model boots
+independently via QMP. Require absence on digest refusal. Reject malformed
+or ambiguous framebuffer descriptors. A missing display must allow serial
+boot to continue. Require a separate AMD USB GPT boot with neither a UART
+nor a debug sink to acquire the pattern and retain it two seconds later.
+Physical HP visibility remains a separate gate.
+
+### Concurrent frozen disk and per-guest export
+At the same stopped board cut, overlap the private 64 MiB disk copy with
+the per-guest export. Require correct length, an actual rejected corrupted
+copy, successful repaired digest and export before publication. Force
+short storage and export failure independently and require no target.
+Exercise the warm writer, controller replacement and loss gates with this
+path. Record both stage times and combined elapsed time. Preserve the
+existing pause target and report misses.
+
+### Media permissions
+Compare all three positive hashes in two independent paths under umask
+077 and 022. Normalize ISO directory metadata without changing permissions
+on private evidence directories. Re-run all boot and rejection probes.

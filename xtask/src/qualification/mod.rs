@@ -237,11 +237,11 @@ impl Monitor {
         Ok(serde_json::from_str(&s)?)
     }
     fn call(&mut self, op: &str, args: Value) -> Result<Value> {
-        writeln!(
-            self.0.get_mut(),
-            "{}",
-            json!({"execute":op,"arguments":args})
-        )?;
+        // QEMU may process the closing brace of quit and close the
+        // socket before a separate newline write. Send one framed buffer.
+        let mut request = serde_json::to_vec(&json!({"execute":op,"arguments":args}))?;
+        request.push(b'\n');
+        self.0.get_mut().write_all(&request)?;
         for _ in 0..256 {
             let mut r = self.read()?;
             if r.get("event").is_some() {

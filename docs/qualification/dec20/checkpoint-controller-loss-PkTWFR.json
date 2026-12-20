@@ -1,0 +1,157 @@
+{
+  "elapsed_ms": 63847,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "bad_status_rejected": true,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "carrier_mismatch_rejected": true,
+    "clock": {
+      "cntvoff": 18446744071664680750,
+      "cval": 2306982215,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 260949947
+    },
+    "committed_owner": "target-2",
+    "controller": {
+      "claim_revision": 8,
+      "claimant_pid": 701021,
+      "duplicate_denied": true,
+      "owner_revision": 7,
+      "permit_received": false,
+      "wrong_cut_denied": true
+    },
+    "cut": "7806d23a6b125f65e77c93f6124be1fd82cb61687327cbcf518864ee93b06a73",
+    "disk_sha256": "fb502446fb29adeb4abcfa71e21386e8d622e3c796b44e84107af138df1b2d9f",
+    "export": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "89591a1225f20a55ed677f322d10801c87c4e0e45a0022b929e8745e5a078c8b",
+      "devices_sha256": "5a41ac1024582340cf1fe4916cf30802a30d7f29d0618b8df3ba091c15e301cc",
+      "extents": 2,
+      "format": "arm64-le-v5",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "a65037191e27133469b965a72bda7c18d4e89634fcce7137a1161284d096da18",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 2305820813
+    },
+    "incompatible_distributor_rejected": true,
+    "instance": "18f31a44daa3c837",
+    "occupied_lr_rejected": true,
+    "overlap_rejected": true,
+    "readback": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "89591a1225f20a55ed677f322d10801c87c4e0e45a0022b929e8745e5a078c8b",
+      "devices_sha256": "5a41ac1024582340cf1fe4916cf30802a30d7f29d0618b8df3ba091c15e301cc",
+      "extents": 2,
+      "format": "arm64-le-v5",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "a65037191e27133469b965a72bda7c18d4e89634fcce7137a1161284d096da18",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 2305820813
+    },
+    "ring_cuts": [
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 0,
+        "size": 128,
+        "used": 11,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 114,
+        "queue": 1,
+        "size": 128,
+        "used": 14,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 2,
+        "size": 128,
+        "used": 11,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 128,
+        "queue": 3,
+        "size": 128,
+        "used": 33,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 4,
+        "size": 128,
+        "used": 1249,
+        "used_mismatch_rejected": true
+      }
+    ],
+    "running_writers": 0,
+    "scope": "controller died after claim, receiver fenced without activation",
+    "source_records": 4,
+    "standby_ms": 4123,
+    "switch_connected": false,
+    "wrong_mac_rejected": true,
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-controller-loss"
+}

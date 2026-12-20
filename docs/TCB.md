@@ -2160,3 +2160,12 @@ No PD in this topology receives a device frame or IRQ. The debug kernel
 output path spans domains. It cannot support untrusted tenant audit.
 The [fault checks](qualification/arm-checkpoint.md#supervised-fault-probes)
 apply only to this diagnostic, separate from the native root task.
+
+### PC99 media diagnostic
+Only the generic x86 diagnostic root built with AGENTOS_PC99_MARKER=1 may
+temporarily map the first 16 scanlines of the firmware framebuffer, rounded
+out to device pages. Trust firmware, GRUB and kernel BootInfo for the true
+aperture. Root checks each physical address before writing, uses uncached
+scratch mappings and delegates no frame or IRQ. Retyped caps and any skipped
+device prefixes remain reserved to root until reboot. No display driver,
+input or tenant data is involved.

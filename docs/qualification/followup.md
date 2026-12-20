@@ -25,7 +25,8 @@ USB sysfs IDs and PCI iommu_group/reset_method. Omit machine identifiers.
 |Console|tty0, amdgpudrmfb, no SPCR, DBG2, PNP0500/1 or attached ttyUSB/ttyACM. USB sysfs showed keyboard, mouse, hub, camera and Bluetooth.|USB console unqualified. Require a post-kernel diagnostic channel before relying on physical evidence.|
 
 Run `make qualification-pair`. [Receipt](dec20/pair-hvmS9m.json) and
-[hashes](dec20/pair-hvmS9m.sha256) identify the current diagnostic bundle.
+[hashes](dec20/pair-hvmS9m.sha256) describe an earlier bundle. See the
+[PC99 display trial](results.md#pc99-display-trial) for the newer media.
 The older pair-dz8sRD predates the GRUB console change. The current
 `pc99/events.jsonl` records successful Q35 optical, USB and GPT tests
 and refusal of a modified nameserver. An initial cpu_out trace attempt

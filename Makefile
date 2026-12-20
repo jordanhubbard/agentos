@@ -1012,6 +1012,12 @@ test-guest-ring-cut-host:
 	$(CC) -std=c11 -Wall -Wextra -Werror $(HOST_LIBVMM_WARNING_FLAGS) $(HOST_SANITIZER_FLAGS) -g \
 		-I platform/include -I libvmm/include tests/platform/test_guest_ring_cut.c -o $(BUILD_TMP_DIR)/test_guest_ring_cut
 	$(BUILD_TMP_DIR)/test_guest_ring_cut
+test-host: test-pc99-marker-host
+.PHONY: test-pc99-marker-host
+test-pc99-marker-host:
+	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -I kernel/agentos-root-task/src tests/platform/test_pc99_marker.c -o $(BUILD_TMP_DIR)/test_pc99_marker
+	$(BUILD_TMP_DIR)/test_pc99_marker
 test-host: test-arm-recreate-host
 .PHONY: test-arm-recreate-host
 test-arm-recreate-host:

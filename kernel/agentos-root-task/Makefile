@@ -160,6 +160,9 @@ endif
 # main.c includes the generated boot-manifest public-key header
 # (boot_manifest_pubkey.h) straight out of the build directory.
 CFLAGS_ROOT_TASK += -I$(BUILD_DIR)
+ifeq ($(AGENTOS_PC99_MARKER),1)
+  CFLAGS_ROOT_TASK += -DAGENTOS_PC99_MARKER=1
+endif
 ifeq ($(GUEST_EXPORT_TEST),1)
 CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EXPORT_TEST=1
 endif
@@ -1227,7 +1230,7 @@ $(GUEST_CONFIG_STAMP): FORCE
 	printf 'VNET_CONFIG=%s\n' '$(abspath $(VNET_CONFIG))' >> "$$tmp"; \
 	if test -f "$@" && cmp -s "$$tmp" "$@"; then rm -f "$$tmp"; else mv "$$tmp" "$@"; fi
 
-$(BUILD_DIR)/rt_main.o: $(GUEST_CONFIG_STAMP)
+$(BUILD_DIR)/rt_main.o: $(GUEST_CONFIG_STAMP) src/pc99_marker.h
 ifeq ($(ARCH),aarch64)
 $(BUILD_DIR)/rt_system_desc_aarch64.o: $(GUEST_CONFIG_STAMP)
 else ifeq ($(ARCH),x86_64)

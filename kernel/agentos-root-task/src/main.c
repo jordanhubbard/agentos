@@ -1067,6 +1067,9 @@ static seL4_Word manifest_size(void)
  * already printed a `[rt]` diagnostic naming the reason; the caller MUST
  * NOT spawn any PD in that case, for every trust anchor tier.
  */
+#ifdef AGENTOS_PC99_MARKER
+static bool pc99_signature_verified;
+#endif
 #if !AGENTOS_HAS_PD_BUNDLE
 /*
  * Bundle-less architectures have no manifest and no compiled-in keys, so
@@ -1122,6 +1125,9 @@ static int boot_verify_manifest(void)
     }
 
     if (sig_ok) {
+#ifdef AGENTOS_PC99_MARKER
+        pc99_signature_verified = true;
+#endif
         dbg_puts("[rt] boot manifest OK: signature verified\n");
     } else if (aos_anchor_gates_boot(&g_trust_anchor_state)) {
         dbg_puts("[rt] boot manifest SIGNATURE INVALID: refusing to start any PD\n");
@@ -2844,8 +2850,39 @@ static seL4_Error setup_x86_vtx_proof(const pd_desc_t *pd, uint32_t pd_index,
 }
 #endif
 
+#ifdef AGENTOS_PC99_MARKER
+#include "pc99_marker.h"
+
+static bool pc99_mark(const seL4_BootInfo *bi)
+{
+    pc99_fb_t fb = {0};
+    if (!pc99_scanout((const uint8_t *)bi + seL4_BootInfoFrameSize, bi->extraLen,
+                      SEL4_BOOTINFO_HEADER_X86_FRAMEBUFFER, &fb)) return false;
+
+    for (uint32_t offset = 0; offset < 16 * fb.pitch; offset += 4096) {
+        seL4_CPtr cap;
+        if (ut_alloc_device_cap_typed(fb.addr + offset, seL4_ARM_SmallPageObject,
+                                      12, &cap) != seL4_NoError) return false;
+        seL4_ARCH_Page_GetAddress_t pa = seL4_ARCH_Page_GetAddress(cap);
+        if (pa.error != seL4_NoError || pa.paddr != fb.addr + offset) return false;
+        if (pd_vspace_map_uncached_device_frame(seL4_CapInitThreadVSpace, cap,
+                                                RT_VQ_SCRATCH_VA) != seL4_NoError) return false;
+        volatile uint32_t *pixels = (volatile uint32_t *)RT_VQ_SCRATCH_VA;
+        for (uint32_t i = 0; i < 1024 && offset + 4 * i < 16 * fb.pitch; ++i) {
+            uint32_t x = ((offset + 4 * i) % fb.pitch) / 4;
+            if (x < 512) pixels[i] = (x / 64) % 2 ? 0xffffff : 0x00ff00;
+        }
+        if (seL4_ARCH_Page_Unmap(cap) != seL4_NoError) return false;
+    }
+    return true;
+}
+#endif
+
 void root_task_main(const seL4_BootInfo *bi)
 {
+#ifdef AGENTOS_PC99_MARKER
+    unsigned started = 0;
+#endif
     /*
      * seL4 sets bi->ipcBuffer = ui_v_reg_end (the raw end of the ELF's virtual
      * address region) WITHOUT rounding down to a page boundary first — the same
@@ -5501,6 +5538,9 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
             } else {
                 dbg_puts("[rt] pd started ok\n");
+#ifdef AGENTOS_PC99_MARKER
+                ++started;
+#endif
 #if defined(__x86_64__) && defined(AGENTOS_X86_FIRMWARE_RESET)
                 if (reg_err == seL4_NoError &&
                     (pd->self_svc_id == SVC_ID_X86_RUNNER ||
@@ -5920,6 +5960,12 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
 
     if (g_fault_ep != seL4_CapNull) {
+#ifdef AGENTOS_PC99_MARKER
+        if (pc99_signature_verified && started == 5 && sys->pd_count == started && pc99_mark(bi))
+            dbg_puts("[rt] display marker written\n");
+        else
+            dbg_puts("[rt] display marker unavailable\n");
+#endif
         dbg_puts("[rt] parking on fault_ep\n");
         for (;;) {
             seL4_Word badge = 0u;

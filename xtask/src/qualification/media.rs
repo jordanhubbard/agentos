@@ -98,6 +98,15 @@ fn pack(run: &Run, stage: &Path, name: &str) -> Result<PathBuf> {
             .args([
                 "-as",
                 "mkisofs",
+                // Normalize Rock Ridge metadata independently of the builder.
+                "-uid",
+                "0",
+                "-gid",
+                "0",
+                "-file-mode",
+                "0644",
+                "-dir-mode",
+                "0755",
                 "-V",
                 "AGENTOS",
                 "-e",
@@ -159,12 +168,33 @@ fn check_root(boot: &str, denied: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+fn marker(ppm: &[u8]) -> Result<bool> {
+    let pixels = ppm
+        .strip_prefix(b"P6\n1024 768\n255\n")
+        .context("unexpected QEMU scanout mode")?;
+    ensure!(pixels.len() == 1024 * 768 * 3, "invalid QMP dump length");
+    Ok(pixels.chunks_exact(1024 * 3).take(16).all(|row| {
+        row.chunks_exact(3).take(512).enumerate().all(|(x, rgb)| {
+            rgb == if (x / 64) % 2 == 0 {
+                [0, 255, 0]
+            } else {
+                [255, 255, 255]
+            }
+        })
+    }))
+}
+
 fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
     let serial = run.dir.join(format!("{mode}.serial"));
     let tap = mode == "amd-port";
-    let cpu = if tap { "EPYC-Rome-v2" } else { "max" };
+    let display_only = mode == "amd-usb";
+    let cpu = if tap || display_only {
+        "EPYC-Rome-v2"
+    } else {
+        "max"
+    };
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args([
         "-machine",
@@ -182,7 +212,9 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
         "none",
         "-serial",
     ]);
-    if tap {
+    if display_only {
+        cmd.arg("none");
+    } else if tap {
         // No 16550 or interrupt. Observe writes to the data register alone.
         // GRUB has no serial terminal in this mode.
         cmd.args(["none", "-chardev"])
@@ -190,6 +222,9 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
             .args(["-device", "isa-debugcon,iobase=0x3f8,chardev=tap"]);
     } else {
         cmd.arg(format!("file:{}", serial.display()));
+    }
+    if mode == "headless" {
+        cmd.args(["-vga", "none"]);
     }
     cmd.arg("-qmp")
         .arg(format!("unix:{},server=on,wait=off", path.display()))
@@ -204,7 +239,7 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
             "if=ide,format=raw,snapshot=on,file={}",
             iso.display()
         ));
-    } else if mode == "usb" {
+    } else if mode == "usb" || display_only {
         cmd.args(["-device", "qemu-xhci", "-drive"])
             .arg(format!(
                 "if=none,id=stick,format=raw,readonly=on,file={}",
@@ -217,7 +252,23 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
     let start = Instant::now();
     let mut child = run.launch(&mut cmd, mode)?;
     let mut qmp = Monitor::open(&path, &mut child)?;
-    if denied.is_some() {
+    if display_only {
+        let probe = sockets.path().join("probe.ppm");
+        loop {
+            ensure!(
+                start.elapsed() < Duration::from_secs(120),
+                "no display-only startup"
+            );
+            sleep(Duration::from_millis(250));
+            qmp.call("screendump", json!({"filename":probe}))?;
+            // Firmware changes resolution several times during startup.
+            if marker(&fs::read(&probe)?).unwrap_or(false) {
+                run.event(json!({"first_marker_ms":start.elapsed().as_millis(),"mode":mode}))?;
+                break;
+            }
+        }
+        sleep(Duration::from_secs(2));
+    } else if denied.is_some() {
         while !fs::read_to_string(&serial)?.contains("digest MISMATCH") {
             ensure!(
                 child.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(120),
@@ -229,8 +280,32 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
     } else {
         wait_for_x86_reduced_smoke(&serial, Duration::from_secs(120), &mut child.0)?;
     }
+    if mode != "headless" {
+        let path = run.dir.join(format!("{mode}.ppm"));
+        qmp.call("screendump", json!({"filename":path}))?;
+        let visible = marker(&fs::read(&path)?)?;
+        run.event(json!({"scanout":mode,"marker":visible,"ppm_sha256":sha256_file(&path)?}))?;
+        ensure!(
+            visible == denied.is_none(),
+            "{mode} unexpected startup pattern"
+        );
+    }
     qmp.quit(&mut child)?;
+    if display_only {
+        return run.event(json!({"boot":mode,"cpu":cpu,"uart":false,"debugcon":false,
+            "elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}));
+    }
     let text = fs::read_to_string(&serial)?;
+    ensure!(
+        text.contains("[rt] display marker written") == (mode != "headless" && denied.is_none()),
+        "{mode} marker status mismatch"
+    );
+    if mode == "headless" {
+        ensure!(
+            text.contains("[rt] display marker unavailable"),
+            "missing serial fallback"
+        );
+    }
     if tap {
         ensure!(text.contains("[rt] root_task_main:"), "missing root entry");
         check_root(&text, None)?;
@@ -248,6 +323,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             "TARGET_ARCH=x86_64",
             "GUEST_OS=none",
             "AGENTOS_REMAP_PATHS=1",
+            "AGENTOS_PC99_MARKER=1",
         ],
     )?;
     let stage = run.dir.join("stage");
@@ -270,10 +346,12 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let image = pack(run, &stage, "agentos-pc99")?;
     boot(run, &image, "optical", None)?;
     boot(run, &image, "usb", None)?;
+    boot(run, &image, "headless", None)?;
     let disk = install(run, &stage)?;
     let hash = sha256_file(&disk)?;
     boot(run, &disk, "installed", None)?;
     boot(run, &disk, "amd-port", None)?;
+    boot(run, &disk, "amd-usb", None)?;
     ensure!(sha256_file(&disk)? == hash, "base disk changed during boot");
     fs::write(
         run.dir.join("SHA256SUMS"),

@@ -24,6 +24,9 @@ The [post-v0.8 qualification audit](docs/qualification/audit.md) records
 the tested variants, authority matrix, failure modes and source boundaries.
 The [rebuild procedure](docs/qualification/runbook.md) fixes diagnostic image metadata and remaps compiler paths. The [qualification ledger](docs/qualification/results.md) is separate from
 the release record. Its UEFI media install only the generic PC99 diagnostic.
+Only that diagnostic build lets root paint a fixed startup pattern through
+the firmware framebuffer after manifest verification and five successful
+TCB starts. See the [display test and limits](docs/qualification/runbook.md#pc99-display-check).
 Its three-member control store and whole-board QEMU handoff are host tools.
 The [ARM diagnostic supervisor](docs/qualification/arm-checkpoint.md#supervised-fault-probes) checks two kernel faults before accepting worker calls. The [network rollback suite](docs/qualification/runbook.md#candidate-image-rollback) keeps the host controller fixed while replacing complete AArch64 images.
 The opt-in [Intel early console](docs/qualification/arm-checkpoint.md#intel-early-console-follow-up) mirrors bounded output to the existing guest serial endpoint.

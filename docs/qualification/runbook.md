@@ -1,5 +1,6 @@
 # Qualification runbook
-Current [tested paired media](results.md#rebuilt-media-handoff) and [implementation hashes](dec20/campaign-source.sha256) accompany the December 20 run. Earlier receipts identify their own source variants.
+See the [PC99 display trial](results.md#pc99-display-trial) and its
+[implementation hashes](dec20/hp-source.sha256). Earlier receipts identify their own source variants.
 See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.
 See [warm handoff with a running disk writer](writer.md) for additional storage and failure scenarios.
 See [controller replacement](controller.md) for the competing-claim and lost-permit trials.
@@ -22,12 +23,38 @@ The last firmware message precedes kernel entry. It cannot confirm root
 startup. The root task writes port 0x3f8 and has no USB host or USB serial
 driver. A USB adapter plugged into the HP is not a substitute for COM1.
 
-The fourth positive QEMU path uses EPYC-Rome-v2 TCG with no UART and a
+### PC99 display check
+
+Use `make qualification-media` for x86 alone. The diagnostic menu loads
+video support and requests 1024×768×32 with automatic fallback **after**
+loading the Multiboot2 modules. The seL4 kernel copies a packed 22-byte
+descriptor into extra BootInfo (see vendor/sel4/src/arch/x86/kernel/boot.c
+and boot_sys.c). The media build opts in through AGENTOS_PC99_MARKER.
+Only root writes the pattern. It requires one aligned 32-bit direct color
+aperture backed by device untyped memory. See
+[parser limits](../../kernel/agentos-root-task/src/pc99_marker.h).
+Only the green and white pattern in the top left counts. Expect eight
+alternating bars starting with green, each 64 pixels wide by 16 high.
+
+For a future authorized HP trial, verify the raw image digest, use a
+dedicated removable device and one-time UEFI boot, disconnect networking
+and record continuous video from a cold start. Retain the image digest
+and the time from firmware handoff to the full pattern. On a blank or
+partial display record an inconclusive result. Leave internal storage
+and firmware settings alone. Power off, remove the diagnostic medium
+and boot the original OS to recover. The pattern only signals root reaching
+the fault wait path. It cannot attest the boot chain, prove continuing
+service health or replace serial fault capture. Firmware and the development
+signing key remain trusted. No physical write or reboot is part of the suite.
+
+One QEMU path uses EPYC-Rome-v2 TCG with no UART and a
 one-port debug sink at 0x3f8. Require root entry, signed bundle, all five
 domains and fault wait. TCG reports unsupported CPU features in
 `pc99/amd-port.log`. This exercises the generic image on an emulated AMD
-CPU and does not detect a physical console. Keep the HP physical gate
-blocked until there is an independent post-handoff observation channel.
+CPU and does not detect a physical console. A separate AMD USB trial
+removes the debug sink too. The harness polls the QMP display and checks
+the full pattern again after two seconds. The no-VGA trial checks serial
+fallback. The negative ISO requires both digest refusal and no pattern.
 No physical disk writes, firmware changes or network attachment are authorized by this test.
 
 Use an unprivileged account on an isolated Linux builder, a fresh short

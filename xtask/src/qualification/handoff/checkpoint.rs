@@ -9,6 +9,70 @@ mod writes;
 use import::import_stopped;
 pub(super) use import::load;
 
+// Caller holds the board stopped. The worker can only stage a private
+// copy. Join it even on export failure, then publish after both checks.
+fn frozen_copy<T>(
+    dir: &Path,
+    id: &str,
+    export: impl FnOnce() -> Result<T>,
+) -> Result<(T, String, u128)> {
+    let source = dir.join("source.raw");
+    let stage = dir.join("copy.partial");
+    let dest = dir.join("target.raw");
+    ensure!(!dest.try_exists()?, "target already exists");
+    let (guest, hash, disk_ms) = std::thread::scope(|scope| -> Result<_> {
+        let worker = std::thread::Builder::new().spawn_scoped(scope, || -> Result<_> {
+            let start = Instant::now();
+            let mut disk = File::open(&source)?;
+            disk.sync_all()?;
+            ensure!(disk.metadata()?.len() == 64 << 20, "wrong disk size");
+            let hash = sha256_file(&source)?;
+            let mut copy = File::create_new(&stage)?;
+            ensure!(
+                std::io::copy(&mut disk, &mut copy)? == 64 << 20,
+                "short disk"
+            );
+            let valid = || -> Result<bool> {
+                copy.sync_all()?;
+                Ok(sha256_file(&stage)? == hash)
+            };
+            copy.write_all_at(&[0xff], 1 << 20)?;
+            ensure!(!valid()? && !dest.try_exists()?, "corrupt disk admitted");
+            copy.write_all_at(&id.as_bytes()[..1], 1 << 20)?;
+            ensure!(valid()?, "copy mismatch");
+            Ok((hash, start.elapsed().as_millis()))
+        })?;
+        let guest = export();
+        let (hash, disk_ms) = worker
+            .join()
+            .map_err(|_| anyhow::anyhow!("disk worker panicked"))??;
+        Ok((guest?, hash, disk_ms))
+    })?;
+    fs::rename(stage, dest)?;
+    File::open(dir)?.sync_all()?;
+    Ok((guest, hash, disk_ms))
+}
+
+#[test]
+fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let file = File::create_new(dir.join("source.raw"))?;
+    file.write_all_at(b"x", 1 << 20)?;
+    let short = frozen_copy(dir, "x", || Ok(())).unwrap_err();
+    assert!(short.to_string().contains("wrong disk size"));
+    assert!(!dir.join("target.raw").exists());
+    file.set_len(64 << 20)?;
+    let lost = frozen_copy::<()>(dir, "x", || anyhow::bail!("export lost")).unwrap_err();
+    assert!(lost.to_string().contains("export lost"));
+    assert!(!dir.join("target.raw").exists());
+    assert_eq!(
+        sha256_file(&dir.join("copy.partial"))?,
+        sha256_file(&dir.join("source.raw"))?
+    );
+    Ok(())
+}
+
 pub(super) fn test(
     run: &Run,
     (suite, run_writer): (Suite, bool),
@@ -205,41 +269,24 @@ pub(super) fn test(
     ensure!(src.status()? == "paused", "not frozen");
     let last_write = watch.map(writes::Observer::finish).transpose()?;
     run.event(json!({"suspended_state":state,"handle":0}))?;
-    let export = export_guest(run, dir, &mut src, id, "source")?;
-    if independent || retain {
-        ensure!(export["occupied_lrs"] == 0, "occupied list at final cut");
-    }
     let check = |path: &Path, offset: u64| -> Result<()> {
         let mut buf = vec![0; id.len()];
         File::open(path)?.read_exact_at(&mut buf, offset)?;
         ensure!(buf == id.as_bytes(), "guest write missing at {offset}");
         Ok(())
     };
-    File::open(&source)?.sync_all()?;
     check(&source, 1 << 20)?;
-    let hash = sha256_file(&source)?;
-    let stage = dir.join("copy.partial");
-    let mut copy = File::create_new(&stage)?;
-    ensure!(
-        std::io::copy(&mut File::open(&source)?, &mut copy)? == 64 << 20,
-        "short disk"
-    );
-    // Prove rejection on the real staged disk before admitting a receiver.
-    // The source stays paused and never shares its backing file with QEMU B.
-    let publish = || -> Result<bool> {
-        copy.sync_all()?;
-        if sha256_file(&stage)? != hash {
-            return Ok(false);
+    let cut = Instant::now();
+    let (export, hash, disk_ms) = frozen_copy(dir, id, || {
+        let export = export_guest(run, dir, &mut src, id, "source")?;
+        if independent || retain {
+            ensure!(export["occupied_lrs"] == 0, "occupied list at final cut");
         }
-        fs::rename(&stage, &dest)?;
-        File::open(dir)?.sync_all()?;
-        Ok(true)
-    };
-    copy.write_all_at(&[0xff], 1 << 20)?;
-    ensure!(!publish()? && !dest.try_exists()?, "corrupt disk admitted");
-    copy.write_all_at(&id.as_bytes()[..1], 1 << 20)?;
-    ensure!(publish()?, "copy mismatch");
+        run.event(json!({"guest_export_ms":cut.elapsed().as_millis()}))?;
+        Ok(export)
+    })?;
     run.event(json!({"disk_sha256":hash,"corrupt_copy_rejected":true,
+                     "disk_stage_ms":disk_ms,"combined_ms":cut.elapsed().as_millis(),
                      "copy_and_export_ms":start.elapsed().as_millis()}))?;
     if independent {
         src.quit()?;

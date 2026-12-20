@@ -505,3 +505,65 @@ or general timing guarantee follows from these tests.
 The [long soak](dec20/soak-seven.jsonl) on its earlier inputs recorded
 seven complete cycles and the start of an eighth. Its 24-hour gate
 remains open.
+
+## PC99 display trial
+
+The first attempt set gfxpayload before Multiboot2. All services started
+but BootInfo had 0x50c extra bytes and the QMP dump was black at the
+sampled origin. Moving the mode request after the module and choosing
+1024×768×32 gave 0x532 bytes, including the 38-byte framebuffer record.
+The [root path](../../kernel/agentos-root-task/src/main.c) now calls
+pc99_mark at fault wait only after signature verification and all five
+successful TCB starts. Its [parser tests](../../tests/platform/test_pc99_marker.c)
+exercise truncation, duplicate descriptors, overflow and wrong geometry.
+The [runbook](runbook.md#pc99-display-check) describes physical limitations.
+
+Two [initial](dec20/pair-soCsUZ.json) [runs](dec20/pair-VAwpHf.json)
+with [these sources](dec20/hp-before-normalization.sha256) passed the
+boot cases. The display-only USB observations were [1856 ms](dec20/pair-soCsUZ.jsonl)
+and [1821 ms](dec20/pair-VAwpHf.jsonl). The [first](dec20/pair-soCsUZ.sha256)
+and [second](dec20/pair-VAwpHf.sha256) raw image hashes agreed. ISO bytes
+39311 and 39318 differed (one-based cmp positions). Both encoded the
+Rock Ridge mode for EFI.IMG, 0600 versus 0644. The packer now fixes
+UID, GID and modes. During retest [one run](dec20/pair-LaMExR.json)
+saw EPIPE after the optical pattern check during QMP shutdown. The monitor
+now writes the newline and JSON in one buffer. A separate newline after
+QEMU parses quit could race shutdown. The exact failing syscall was
+not traced. The harness still requires the quit reply and process exit.
+
+The final `make qualification-pair` trials under [umask 077](dec20/pair-hB03sG.json)
+and [umask 022](dec20/pair-3bZZcV.json) used [these changes](dec20/hp-source.sha256)
+relative to 9488902976. The [first manifest](dec20/pair-hB03sG.sha256)
+matches the [second](dec20/pair-3bZZcV.sha256) for all three images.
+Both [QMP event](dec20/pair-hB03sG.jsonl) [sets](dec20/pair-3bZZcV.jsonl)
+show a complete 512×16 pattern on optical, USB, GPT and the AMD port
+probe. The EPYC-Rome-v2 USB GPT boots without UART or debugcon first
+showed it at 1834 and 1832 ms from launch. Both retained the pattern
+at the two-second follow-up. Both no-VGA runs reached fault wait on
+serial and both negative media refused the altered nameserver without
+the pattern. QMP shutdown passed throughout. ARM virt boot and read/write
+overgrant detection passed. The Pi 5B gate covers FAT readback only.
+
+Local handoff is `_build/evidence/pair-hB03sG/diagnostics/`. The three
+copied files passed `sha256sum -c SHA256SUMS`. These are diagnostics.
+The HP panel, Pi boot and a deployable cluster installer remain open.
+
+See the [concurrent copy trials](writer.md#concurrent-copy-evidence)
+for eight checkpoint scenarios and the [changed worker](dec20/frozen-source.sha256).
+MAC task `task_9b041bdde2ad45a4b311a23395127528` tracks the unresolved
+service gap. The running 24-hour soak uses the earlier
+[soak sources](dec20/soak-source.sha256) and cannot qualify these changes.
+
+The combined host tree passed `cargo test -p xtask` (197 unit and two
+integration tests) and `make test-host`, with the optional remoteos-sdl
+binary unavailable. Evidence beside the local media includes hp-host2.unit
+and hp-host2.log, PC99 PPM captures and serial logs for both architectures.
+
+`make gate QEMU_TEST_TIMEOUT=300 QEMU_TEST_SSH_PORT=12775` exited zero
+with [45 QEMU PASS lines](dec20/hp-gate.log.txt), including two-guest
+VNET routing and reconciliation. This checkout matched the final target
+and C test sources. Its host harness preceded the AMD USB-only case,
+ISO normalization, QMP framing and concurrent disk staging. Those paths
+were exercised separately above. [Log hashes](dec20/hp-tests.sha256)
+apply to the local evidence directory. The remoteos-sdl skip applies
+to the gate too.
