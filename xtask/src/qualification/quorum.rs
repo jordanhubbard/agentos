@@ -255,11 +255,37 @@ impl Cluster {
         expected: bool,
     ) -> Result<()> {
         let id = &self.instance;
-        let compare = match old {
+        let mut compare = match old {
             None => "version(\"owner\") = \"0\"".to_owned(),
             Some(s) => format!("value(\"owner\") = \"{id}-{s}\""),
         };
-        let op = new.map_or_else(|| "del owner".to_owned(), |s| format!("put owner {id}-{s}"));
+        let mut op = new.map_or_else(|| "del owner".to_owned(), |s| format!("put owner {id}-{s}"));
+        let cooldown = format!("cooldown/{id}");
+        if matches!(new, Some("reserved-1" | "reverse-3" | "target-2")) {
+            compare.push_str(&format!("\nversion(\"{cooldown}\") = \"0\""));
+        }
+        // Attach only the cooldown to a lease. Expiry must never make an
+        // ownerless workload runnable, even if the controller disappears.
+        if new == Some("target-2") {
+            let label = format!("lease-{}", self.seq);
+            let mut grant = run.launch_input(
+                self.ctl("controller")
+                    .args(["lease", "grant", "330", "-w", "json"]),
+                &label,
+                Stdio::null(),
+                true,
+            )?;
+            grant.finish(9)?;
+            let lease: Value =
+                serde_json::from_slice(&fs::read(run.dir.join(format!("{label}.log")))?)?;
+            let key = lease["ID"].as_u64().context("missing lease ID")?;
+            ensure!(key != 0 && lease["TTL"] == 330, "bad cooldown lease");
+            op.push_str(&format!("\nput {cooldown} target-2 --lease={key:x}"));
+        }
+        // One durable record per transition. A failed CAS cannot append.
+        let record = format!("audit/{id}/{}", new.unwrap_or("released"));
+        compare.push_str(&format!("\nversion(\"{record}\") = \"0\""));
+        op.push_str(&format!("\nput {record} {}", old.unwrap_or("none")));
         self.seq += 1;
         let name = format!("txn-{}", self.seq);
         let path = run.dir.join(format!("{name}.in"));
@@ -288,7 +314,48 @@ impl Cluster {
     }
     pub(super) fn commit(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("reserved-1"), Some("target-2"), true)?;
-        self.cas(run, Some("reserved-1"), Some("target-2"), false)
+        self.cas(run, Some("reserved-1"), Some("target-2"), false)?;
+        // A fresh etcdctl process has no in-memory placement policy. It
+        // presents the current epoch and a previously unused operation.
+        self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
+        self.confirm(run, "target-2")?;
+        let key = format!("cooldown/{}", self.instance);
+        let read = |key: &str| -> Result<Value> {
+            let raw = output(self.ctl("controller").args(["get", key, "-w", "json"]))?;
+            Ok(serde_json::from_str(&raw)?)
+        };
+        let owner = read("owner")?;
+        let lock = read(&key)?;
+        let revision = owner["kvs"][0]["mod_revision"]
+            .as_u64()
+            .context("missing owner")?;
+        let audit = read(&format!("audit/{}/target-2", self.instance))?;
+        ensure!(
+            lock["kvs"][0]["mod_revision"] == revision
+                && audit["kvs"][0]["mod_revision"] == revision
+                && owner["kvs"][0].get("lease").is_none_or(|v| v == 0),
+            "owner, cooldown and audit revision mismatch"
+        );
+        let lease = lock["kvs"][0]["lease"]
+            .as_u64()
+            .context("unleased cooldown")?;
+        let ttl: Value = serde_json::from_str(&output(self.ctl("controller").args([
+            "lease",
+            "timetolive",
+            &format!("{lease:x}"),
+            "-w",
+            "json",
+        ]))?)?;
+        ensure!(
+            ttl["id"] == lease && ttl["ttl"].as_u64().unwrap_or_default() >= 300,
+            "short cooldown"
+        );
+        run.event(json!({"commit_revision":revision,"cooldown_remaining_s":ttl["ttl"],"reverse_cas":false}))
+    }
+    pub(super) fn require_fenced(&mut self, run: &Run) -> Result<()> {
+        // A stale source must fail even though the committed owner died.
+        self.cas(run, Some("reserved-1"), Some("rollback-1"), false)?;
+        self.confirm(run, "target-2")
     }
     pub(super) fn release(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("target-2"), None, true)
