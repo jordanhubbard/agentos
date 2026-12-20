@@ -2393,7 +2393,18 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         0
     };
     println!("[xtask:test] Launching QEMU for board={}...", args.board);
-    let cc_sock = log_path.with_extension("cc_pd.sock");
+    // sockaddr_un.sun_path can be just 104 bytes including the NUL.
+    // Keep the private directory alive until after ChildGuard reaps QEMU.
+    let mut cc_sock = log_path.with_extension("cc_pd.sock");
+    let short_dir;
+    if cc_sock.as_os_str().len() >= 104 {
+        use std::os::unix::fs::PermissionsExt;
+        short_dir = tempfile::Builder::new()
+            .prefix("agentos-cc-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in("/tmp")?;
+        cc_sock = short_dir.path().join("cc.sock");
+    }
     let timing_artifact_digests =
         if (args.assert_live && !args.assert_desktop) || args.seeded_ssh_key.is_some() {
             Some((

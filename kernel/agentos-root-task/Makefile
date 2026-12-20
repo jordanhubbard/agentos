@@ -66,6 +66,14 @@ CFLAGS := -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-func
            -D__thread= \
            -MMD -MP
 
+# Signed PD ELFs include DWARF. Avoid embedding builder-specific source
+# and SDK directories in clean qualification builds. Use a fresh BUILD_DIR
+# when changing this flag, just as for other target compiler flags.
+ifeq ($(AGENTOS_REMAP_PATHS),1)
+CFLAGS += -ffile-prefix-map=$(REPO_ROOT_MK)=/src/agentos \
+          -ffile-prefix-map=$(abspath $(SEL4_SDK))=/src/sdk
+endif
+
 # wasm3-specific flags: suppress warnings from vendored code, include bare-metal shim
 CFLAGS_WASM3 := $(CFLAGS) -Iwasm3 -include $(CURDIR)/include/m3_bare_metal.h \
                 -Wno-sign-compare -Wno-unused-parameter -Wno-missing-field-initializers \
