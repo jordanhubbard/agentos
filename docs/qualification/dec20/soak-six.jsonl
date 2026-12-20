@@ -1,0 +1,30 @@
+{"event":{"changes":"M DESIGN.md\n M Makefile\n M docs/TCB.md\n M docs/qualification/acceptance.md\n M docs/qualification/decisions.md\n M docs/qualification/results.md\n M docs/qualification/rocky.md\n M docs/qualification/runbook.md\n M docs/qualification/trace-batch.md\n M guest-profiles/rocky-amd64-media.toml\n M kernel/agentos-root-task/Makefile\n M kernel/agentos-root-task/include/agentos.h\n M kernel/agentos-root-task/include/contracts/log_drain_contract.h\n M kernel/agentos-root-task/src/main.c\n M mk/qualification.mk\n M platform/blk-virt/vmm_virtio_blk.c\n M platform/guest-vmm/profile.c\n M platform/guest-vmm/x86_acpi.c\n M platform/guest-vmm/x86_firmware.c\n M platform/guest-vmm/x86_profile.c\n M platform/guest-vmm/x86_virtio.c\n M platform/include/platform/guest_profile.h\n M platform/include/platform/log_isolation_probe.h\n M platform/include/platform/vmm_virtio_blk.h\n M platform/include/platform/x86_acpi.h\n M platform/include/platform/x86_virtio.h\n M platform/operator-session/operator_pd.c\n M services/command-console/cc_pd.c\n M services/log-drain/log_drain.c\n M tests/platform/test_log_serial.c\n M tests/platform/test_x86_acpi_loader.c\n M tests/platform/test_x86_profile.c\n M tests/platform/test_x86_virtio.c\n M xtask/src/cmd_guest_profile.rs\n M xtask/src/cmd_test.rs\n M xtask/src/lib.rs\n M xtask/src/qualification/handoff.rs\n M xtask/src/qualification/handoff/checkpoint.rs\n M xtask/src/qualification/handoff/checkpoint/import.rs\n M xtask/src/qualification/mod.rs\n M xtask/src/qualification/quorum.rs\n M xtask/src/vnet_test.rs\n?? guest-profiles/nixos-amd64-pci.toml\n?? platform/guest-vmm/x86_virtio_pci.h\n?? xtask/src/qualification/handoff/checkpoint/writes.rs\n?? xtask/src/qualification/media_load.rs\n?? xtask/src/qualification/trace_series.rs","host":"Linux 7.0.0-48-generic x86_64","revision":"61dedae5a0c10217b4ac754b1b1167a0fd85ab8b","rust":"rustc 1.98.0 (88d9e12ae 2026-08-18)"},"us":80243}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=900\"","launch":"mixed-0"},"us":85243}
+{"event":{"elapsed_ms":834252,"passed":"mixed-0"},"us":834337594}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-0"},"us":834342216}
+{"event":{"elapsed_ms":60403,"passed":"move-0"},"us":894746105}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=900\"","launch":"mixed-1"},"us":894750761}
+{"event":{"elapsed_ms":757737,"passed":"mixed-1"},"us":1652487800}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-1"},"us":1652496465}
+{"event":{"elapsed_ms":54557,"passed":"move-1"},"us":1707053856}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=900\"","launch":"mixed-2"},"us":1707059524}
+{"event":{"elapsed_ms":734453,"passed":"mixed-2"},"us":2441513056}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-2"},"us":2441518821}
+{"event":{"elapsed_ms":53440,"passed":"move-2"},"us":2494959172}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=900\"","launch":"mixed-3"},"us":2494966236}
+{"event":{"elapsed_ms":789033,"passed":"mixed-3"},"us":3283999573}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-3"},"us":3284004267}
+{"event":{"elapsed_ms":58000,"passed":"move-3"},"us":3342004407}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=900\"","launch":"mixed-4"},"us":3342010454}
+{"event":{"elapsed_ms":738613,"passed":"mixed-4"},"us":4080623564}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-4"},"us":4080629665}
+{"event":{"elapsed_ms":55039,"passed":"move-4"},"us":4135668683}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=900\"","launch":"mixed-5"},"us":4135673628}
+{"event":{"elapsed_ms":793350,"passed":"mixed-5"},"us":4929024312}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-5"},"us":4929030712}
+{"event":{"elapsed_ms":58810,"passed":"move-5"},"us":4987841182}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=900\"","launch":"mixed-6"},"us":4987847353}
+{"event":{"elapsed_ms":822231,"passed":"mixed-6"},"us":5810079077}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-6"},"us":5810084548}
+{"event":{"elapsed_ms":52393,"passed":"move-6"},"us":5862478315}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=900\"","launch":"mixed-7"},"us":5862484474}

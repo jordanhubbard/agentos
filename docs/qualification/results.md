@@ -452,3 +452,23 @@ system paths. For a private tool prefix set BISON_PKGDATADIR to its
 share/bison directory and M4 to the absolute m4 executable. Use the
 matching host include and library paths. See the [runbook](runbook.md)
 for the rest of the build requirements.
+
+### Trace recovery and writer timing regression
+
+The [trace investigation](trace-batch.md#two-span-producer-and-recovery-after-truncation)
+keeps M3 open. The [writer timing trials](writer.md#observed-write-gap-on-december-20)
+retain the staging failure and distinguish backing-file visibility from
+dispatch. The [soak snapshot](dec20/soak-six.jsonl) contains six complete
+mixed and handoff cycles and the seventh launch on the earlier soak
+sources. At 15:06 PST the service was active. This is partial evidence.
+
+Separate private Linux checkouts at 2196f5a2dd held uncommitted changes
+during the tests. The implementation content maps to the commits below.
+The gate includes test-host. Both gates skipped the optional external
+remoteos-sdl check. Logs remain under `_build/evidence/trace-gap/`.
+
+|Implementation|Command|Observed result|Local log SHA-256|
+|---|---|---|---|
+|9681d84901|`make gate QEMU_TEST_TIMEOUT=300 QEMU_TEST_SSH_PORT=12775`|45 QEMU PASS lines including [VNET](dec20/vnet-span.json)|`f29678e3b4f99a3c2f8c0d2aecde918889eef79e9b544bcf195f1bd1cf034dd5`|
+|6b3e6a0e56|`make gate QEMU_TEST_TIMEOUT=300 QEMU_TEST_SSH_PORT=12776`|45 QEMU PASS lines including [VNET](dec20/vnet-recovery.json)|`82ff2afa78e949fad77ab33e23fd2f3e32131021569fae6316b19d5bff996949`|
+|b7d1e09e2c|`cargo test -p xtask`|192 unit and two other tests passed. Separate writer fault matrix exercised the added host observer.|`2f8def4f129f0fe7d7d1fdbd7e0fa43eb3c8a01fe3d69c41c96592ee46412b84`|
