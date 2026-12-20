@@ -326,9 +326,11 @@ pub fn run(args: Args) -> Result<()> {
             Suite::Soak => {
                 let mut cycles = 0;
                 while run.start.elapsed() < Duration::from_secs(86400) {
+                    // Casper exceeded 420 s before the first prompt under
+                    // TCG. Keep the outer 1800 s process deadline as well.
                     run.make(
                         &format!("mixed-{cycles}"),
-                        &["test-native-with-guest", "QEMU_TEST_TIMEOUT=420"],
+                        &["test-native-with-guest", "QEMU_TEST_TIMEOUT=900"],
                     )?;
                     run.make(&format!("move-{cycles}"), &["qualification-handoff"])?;
                     cycles += 1;
