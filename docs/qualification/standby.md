@@ -109,3 +109,25 @@ archive is under `_build/evidence/dec20-standby`. Commands 29 and 33
 ran ring validation, xtask (184 passing), host and policy checks.
 MAC task_6d0b4524d16e490c9a3c91ebf136737a remains open for independent
 host fencing and recovery.
+
+## Regression after Intel profile changes
+
+At 31522a7478 the [ordinary import](dec20/checkpoint-import-shRiqo.json)
+kept the guest stopped. The [warm execution](dec20/checkpoint-warm-tpwJBK.json)
+reached dispatch in 3465 ms, answered the shell probe in 6351 ms and
+completed the challenge in 11597 ms. Guest uptime advanced from 25.82
+to 29.02 seconds. No QEMU board stream was used. These are independent
+runs in isolated checkouts on the same host.
+
+[Pre-cut loss](dec20/checkpoint-warm-abort-SNMUUp.json) left A running.
+[Staged loss](dec20/checkpoint-warm-retry-zYoEMB.json) required 7998 ms
+to dispatch after replacement, 10877 ms for the shell and 15320 ms for
+the full challenge. [Post-commit loss](dec20/checkpoint-warm-loss-MCfUR1.json)
+left zero writers with the link disconnected. See [phase order](dec20/standby-repeat.json).
+
+The [full gate](dec20/standby-gate.txt) ran on the 2990d55e25 migration
+code in its own checkout. `make gate QEMU_TEST_TIMEOUT=300` exited zero
+with 45 QEMU pass records and 71 VNET markers. This predates the Intel
+diagnostic and CPU changes. Their [separate gates](rocky.md) and the
+above import and handoff runs supplement that result. The full gate was
+not repeated after the CPU changes.

@@ -1,0 +1,148 @@
+{
+  "elapsed_ms": 49698,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "bad_status_rejected": true,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "carrier_mismatch_rejected": true,
+    "clock": {
+      "cntvoff": 18446744072121682632,
+      "cval": 1888033995,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 300998320
+    },
+    "committed_owner": "target-2",
+    "cut": "4c968963e62d149459445eebaedc629d66642da62a81bdb52ec3279a75a9f358",
+    "disk_sha256": "8a2bae344e507caa9b23944993ec9d036c9859b42fde90cc0ed3c5c7e5192b7c",
+    "export": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "2daa1eb8ac8ec102fef4aeee0927f3157cd90c81512d0dc53c8548b07a77c9c1",
+      "devices_sha256": "4b97fd8eec1ad07c554394f3c6e59177df3a7092a453bcb292fcc9a0260a4cb8",
+      "extents": 2,
+      "format": "arm64-le-v5",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "1dc719c3dbf3f65216069316253d60b489e8b4ee27e6b2346dd96b964638586d",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1888867304
+    },
+    "incompatible_distributor_rejected": true,
+    "instance": "18f3113802008ae3",
+    "occupied_lr_rejected": true,
+    "overlap_rejected": true,
+    "readback": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "2daa1eb8ac8ec102fef4aeee0927f3157cd90c81512d0dc53c8548b07a77c9c1",
+      "devices_sha256": "4b97fd8eec1ad07c554394f3c6e59177df3a7092a453bcb292fcc9a0260a4cb8",
+      "extents": 2,
+      "format": "arm64-le-v5",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "1dc719c3dbf3f65216069316253d60b489e8b4ee27e6b2346dd96b964638586d",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1888867304
+    },
+    "ring_cuts": [
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 0,
+        "size": 128,
+        "used": 3,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 114,
+        "queue": 1,
+        "size": 128,
+        "used": 14,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 2,
+        "size": 128,
+        "used": 12,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 128,
+        "queue": 3,
+        "size": 128,
+        "used": 28,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 4,
+        "size": 128,
+        "used": 884,
+        "used_mismatch_rejected": true
+      }
+    ],
+    "running_writers": 0,
+    "scope": "independent receiver loss before activation",
+    "standby_ms": 4799,
+    "switch_connected": false,
+    "wrong_mac_rejected": true,
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-warm-loss"
+}
