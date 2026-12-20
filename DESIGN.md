@@ -7,7 +7,7 @@
 **Status:** Authoritative architecture and implementation design
 
 [December 20 lab profiles](docs/qualification/arm-checkpoint.md) separate the native
-AArch64 image, the two-PD Pi diagnostic and single-guest export.
+AArch64 image, the four-PD Pi diagnostic and single-guest export.
 The [stopped receiver](docs/qualification/receiver.md) imports RAM, register,
 interrupt and queue state into fresh seL4 objects without running the guest.
 The [v5 receiver](docs/qualification/queue-cut.md) validates posted writable
@@ -25,8 +25,10 @@ the tested variants, authority matrix, failure modes and source boundaries.
 The [qualification ledger](docs/qualification/results.md) is separate from
 the release record. Its UEFI media install only the generic PC99 diagnostic.
 Its three-member control store and whole-board QEMU handoff are host tools.
+The [ARM diagnostic supervisor](docs/qualification/arm-checkpoint.md#supervised-fault-probes) checks two kernel faults before accepting worker calls. The [network rollback suite](docs/qualification/runbook.md#candidate-image-rollback) keeps the host controller fixed while replacing complete AArch64 images.
 The opt-in [Intel early console](docs/qualification/arm-checkpoint.md#intel-early-console-follow-up) mirrors bounded output to the existing guest serial endpoint.
-The [Rocky CPU profile](docs/qualification/rocky.md) reaches initrd systemd. The installer and guest disk remain unqualified.
+The [Intel PCI profile](docs/qualification/pci.md) boots the Rocky 9.9 installer and NixOS media with guest-only console, block and network functions. Both have interactive probes. Installed guests and physical hardware remain unqualified.
+The [writer experiment](docs/qualification/writer.md) resumes a periodic guest disk writer across two independent, same-host AArch64 seL4 boards. It requires private host access to both VMMs and disks.
 The deployed VMM cannot export an individual guest to another host.
 The PL011 service now binds each open slot to the full caller badge and
 validates IPC frame sizes before dispatch. Trusted diagnostic clients still

@@ -217,3 +217,152 @@ host features, incompatible CLFLUSH size, other architectures and SMP.
 Test individual missing bits, unchanged baseline leaves and contradictory
 policy. Require the stock installer to progress past tracer allocation.
 Keep qualification red unless the existing installer checks pass.
+
+### Intel guest-only virtio PCI
+
+Opt in by bound one-vCPU UEFI profile. Require three private modern PCI
+functions, non-overlapping trapped BARs, distinct INTx routes, no host
+mapping or DMA authority and no second MMIO path. Exercise configuration
+sizing, relocation, malformed registers, queue limits, GPA validation,
+ready-ring immutability, IRQ acknowledgement, reset and retirement on
+host. Verify enumeration and driver activity in a real seL4 VM. Require
+bidirectional hvc0, read-only media reads, network challenge and observed
+installer activity before qualifying Rocky. Preserve any earlier stop.
+Run the unchanged MMIO regressions.
+
+### Sustained Intel media challenge
+
+After the NixOS PCI login probe, use a host monotonic clock to drive
+sequential direct 1 MiB vda reads, 16 MiB RAM writes and hashes, a gateway
+ping and uptime samples. Require both reference digests every cycle,
+strictly advancing uptime, ordered cycle replies, successful ping and a
+60 s response deadline. Preserve the transcript and per-cycle timings.
+Require at least 3600 seconds of load for the M4 duration row. The
+60-second scenario qualifies only the harness and short workload.
+
+### Shared serial line regression
+
+Preserve the peer 001 failure after a CC status prefix on the same
+line. Keep the strict ordered trace parser. Require all 100 individual
+records and an intact CC status line with a complete hexadecimal value
+in the real child-spawn test. Keep complete CC debug lines within one
+serial service request whenever they fit the client buffer.
+
+### Warm handoff with a running disk writer
+
+Run a bounded sequence of numbered, synced records on the disposable
+64 MiB disk. Require at least three contiguous records before suspension
+and two more after transfer. Preserve the same shell, writer process,
+monotonically advancing guest sample times and split HTTP request.
+Reject a torn, missing, reordered or duplicated record, any second HTTP
+request and any unexpected disk byte. Validate both full images after
+the source is fenced and the receiver has exited. Keep the ordinary
+warm suite separate. A busy source may refuse suspension. Never release
+a second writer or discard a failure to obtain a passing run.
+
+### Thirty tracing boots
+
+Collect 30 distinct, sequential QEMU boot logs with default 240-second
+guest deadlines. Validate each raw set of 100 direct pairs and 100 batch
+pairs (64 IPCs per batch) against the same strict order and loss checks.
+Reject a repeated log, missing or failed process status, or malformed
+boot. Report every functional failure separately from either mode's cost.
+For release qualification require all 30 boots and both modes to meet
+the existing M3 thresholds. Never silently drop a failed sample.
+
+For the writer failure variants, require progress on the original disk
+after pre-cut standby loss, the same frozen disk digest through staged
+replacement, and zero activation or disk drift after committed loss.
+A fresh source may never be started on the committed path. Check actual
+record count and full source reconstruction even when no guest resumes.
+
+### Faulted log collector
+
+In a separate AArch64 test image, deliberately fault log_drain on its
+read-only config page after its first drain. Require a matching kernel
+fault at root with collector-specific badge, data-write direction and
+address before asking CC for its boot observation. Fill only CC's ring,
+verify 32 failed appends and retained contents after notifications,
+and check repeated good and malformed inspection calls over the real
+control transport. Keep the original isolation and healthy drain probes.
+Do not claim collector recovery from an unreplied fault.
+
+### Full cooldown expiry
+
+Run the cluster handoff with the real 330 s etcd lease. Reject reversal
+with the right epoch both immediately and after the 300 s policy minimum,
+observe actual lease expiry, and require the owner and its audit revision
+to survive. Require a fresh shell and network response before shutdown.
+Test a stale transition and a valid next-epoch transaction only after
+both boards have exited. Do not interpret that transaction as a second
+migration. Fail on early expiry, stale owner, non-expiry or boot change.
+
+### Aggregate log-status denial
+
+The AArch64 ring composition has no privileged aggregate-reader grant.
+Deny the legacy status read even to an actual endpoint holder. Require
+zero-length invalid-operation replies for both status and slot registration
+over seL4 IPC while the healthy collector still emits the ordinary log
+proof. Preserve host and reduced-target legacy protocol tests.
+
+### Store crash during running ownership
+
+After a real board handoff and a successful guest challenge, save the
+linearizable ownership, audit, and lease records. Kill and reap every
+remaining etcd member. Require a failed quorum read while the guest
+still answers the same shell and reaches its gateway. Restart all three
+processes with their existing on-disk stores. Require the same cluster
+and member IDs, a new election, identical records including revisions,
+and rejected stale rollback and reverse requests. Confirm the guest again
+before reaping the target and releasing ownership. The controller remains
+alive. No controller restart, remote fencing or disk power-loss claim.
+
+### Rocky sustained installer workload
+
+After the verified stage-two probe, drive repeated direct 1 MiB reads
+and 16 MiB tmpfs writes through Anaconda's own console. Require the
+Rocky medium digest, RAM digest, a successful gateway ping, strictly
+increasing guest uptime and the exact sequence on every response. Reject
+NixOS digest substitution, echo, stale responses, guest errors and cycle
+timeouts. Require 60 s for smoke and 3600 s for the duration check.
+This uses read-only installer media and exercises no installed root.
+
+### AArch64 image rollback
+
+Boot a managed dual-guest image from the previous revision and the
+candidate loader/image pair alternately for ten cycles. Start with the
+candidate, then require one rollback and one forward switch per cycle.
+Pin both previous artifact hashes, refuse identical images and check
+both pairs again after each boot. Require process exit before replacement,
+the same durable controller generation, reconciliation, two fresh guest
+starts, DHCP renewal, isolated DNS, routing and spoof denial per switch.
+Keep the controller and on-disk format fixed. This does not cover
+controller downgrades, rolling cluster updates or physical A/B boot.
+
+### Failed serial delivery
+
+A rejected or short serial write must not count as acknowledged. Keep
+a bounded count of unconfirmed messages. Before the next normal message,
+report the count through the same sink, retaining it if the notice also
+fails. Never replay ambiguous payloads. Require a real bad-slot rejection
+on the healthy AArch64 ring probe, a single loss report and subsequent
+normal output. Exercise short acknowledgements and repeated rejection
+at the component boundary. A UART acknowledgement does not prove durable
+retention or terminal reception.
+
+### PCI failed-device state
+
+After a driver sets FAILED, reject new queue enable and notification
+writes even if FEATURES_OK and bus mastering are still set. Require a
+successful device reset and renegotiation before accepting a fresh
+queue. Preserve the read-only installer and NixOS PCI smoke controls.
+
+### ARM supervisor diagnostic
+
+Require distinct children faulting on a withheld page read and on a
+write to a read-only sentinel. The observer must identify exact child,
+data address and direction for both faults, stop each child, preserve
+both sentinels, then process the original 128 protected calls and reject
+two bad requests. Missing, duplicate or unexpected faults must prevent
+success. Run the diagnostic on virt, package the same topology with
+the Pi 5B SDK and read it back. Never treat packaging as a Pi boot.

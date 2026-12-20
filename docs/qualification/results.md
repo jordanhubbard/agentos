@@ -1,4 +1,7 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.
+See [warm handoff with a running disk writer](writer.md) for additional storage and failure scenarios.
+See the [Intel PCI ledger](pci.md#trial-ledger) for later Rocky and NixOS device results.
 See [Intel CPU admission and Rocky boot](rocky.md) for the updated distribution boundary.
 See the [standby trials](standby.md) for quorum handoff timing and failure injection.
 See the [ARM media, checkpoint and initrd follow-up](arm-checkpoint.md) for later results.
@@ -214,3 +217,66 @@ and `serial-regression.status` in the final bundle. Both local bundles
 include an `EVIDENCE_SHA256` index. Check with `sha256sum -c EVIDENCE_SHA256`
 and separately `sha256sum -c SHA256SUMS`. The indexes establish local file
 consistency only.
+
+## Reconciliation with open MAC tasks, December 20
+
+The following implementations already exist in the ancestry of
+origin/main 5f075df625. Local gates exercised the qualification branch.
+A MAC close attempt on the observer returned an admin scope error.
+Dispatch remained paused. No administrative override or ledger closure
+is implied here. See the private `_build/evidence/dec20-pci/pci-gate.log`
+and reproduce with the individual Make targets below.
+
+|Task|Source and local evidence|
+|---|---|
+|task_2a9c2e6eb18443bbab8e0aeab63b647a|cf26468dc0, `make test-authority`. Boot descriptor counts, repeated reads, CC and agentctl agreement, valid page read then root-observed write fault. No live capability enumeration.|
+|task_27fd1a8bc5e54bdca6ced4fe7e3413f0|0f748fdf3b, [library](../../kernel/agentos-root-task/include/cap_lend.h), `make test-cap-lending`. Verified borrowed pattern, live subdelegation, descendant revocation and fault on later access. Previously copied data survives.|
+|task_c2ea19b82ed3439a9d11c707a53fdd4a|876c24c140, [root fault installer](../../kernel/agentos-root-task/src/main.c), `make test-child-spawn`. The parent submits a TCB via a separate endpoint. Root installs the badged handler directly and observed the withheld read fault. The parent still chooses the TCB. T5 already used direct root installation.|
+|task_98c215065bd248cfb6c6bb4ae6fbdb73|fff9ab125b, [ring initialization](../../services/fault-handler/fault_handler.c), `make test-fault-handler test-authority`. AArch64 IPC loop, ring boundary round trips and one private ring frame verified.|
+|task_329767866854441f9d38eacf6c99b311|41e6305a5c and [CI gate](../../.github/workflows/ci.yml). Local `make test-riscv64` verified the signed manifest, 9 of 9 PD starts, boot completion and zero reported faults. No hosted Actions result inferred.|
+
+## December 20 campaign
+
+The newer runs below supplement the dated baseline above. See the
+[runbook](runbook.md), [source manifest](dec20/final-source.sha256),
+[PCI ledger](pci.md), [writer and failure results](writer.md) and
+[serial cost and collector tests](trace-batch.md). The [paired build](dec20/pair-5zGT6S.json)
+produced a PC99 UEFI ISO, PC99 GPT image and Pi 5B diagnostic SD image.
+The generic PC99 and ARM virt tests ran in QEMU. FAT readback verified
+packaging for the Pi. There is no physical boot or cluster installation
+evidence. The PC99 and Pi outputs cannot yet form the proposed cluster.
+
+### Ownership and persistence
+
+These runs transfer the **whole emulated board** on one host. The
+controller, QMP endpoints and storage remain trusted. The three etcd
+members use mTLS on loopback. The timing column measures stop to running,
+excluding later guest challenges.
+
+|Run|Pause|Observed behavior|
+|---|---:|---|
+|[Control](dec20/cluster-FsesCK.json) · [events](dec20/cluster-FsesCK.jsonl)|1.897 s|The same shell and HTTP payload survived after admission, leader loss and temporary quorum loss.|
+|[Cooldown](dec20/cluster-cooldown-miPntX.json) · [events](dec20/cluster-cooldown-miPntX.jsonl)|1.872 s|Reverse transaction refused immediately and again after 300 s. Expiry observed 321.388 s after the post-challenge observation began. Owner and audit kept revision 6. Shell 136 still reached the gateway. A new epoch succeeded only in the post-exit test. No second launch.|
+|[Restart](dec20/cluster-restart-MCfn6A.json) · [events](dec20/cluster-restart-MCfn6A.jsonl)|1.911 s|All store processes exited. A linearizable read timed out. Shell 135 reached the gateway during the outage. Restart from existing stores elected term 4 with matching IDs. All seven records, including their revisions and cooldown lease association, matched before and after the stale requests. Shell 135 responded again.|
+
+The restart measurement of 7.779 s includes the failed read, guest
+challenge, restart, election, verification and rejected transactions.
+It is neither guest downtime nor a maximum recovery time. The controller
+survived. No multi-host consensus deployment, controller failover,
+power-loss durability or independently enforced storage lease was tested.
+
+### Current diagnostic pair
+
+[Pair dT5Tui](dec20/pair-dT5Tui.json) supersedes the earlier two-domain
+diagnostic. The [observed lines](dec20/pair-dT5Tui.txt) include the
+two QEMU-only excessive grant cases. Both produced the expected failure.
+The positive diagnostic exercised a protected call after both kernel
+faults. The three [published hashes](dec20/pair-dT5Tui.sha256) matched
+when the local bundle was copied back to
+`_build/evidence/pair-dT5Tui/diagnostics`. These files are local build
+outputs. To regenerate them use `make qualification-pair`. Use the new
+bundle's own checksum file since build paths and packaging can differ.
+
+MAC also denied closure of task_0a88cd6e034e4219808e367dd961ccc2 with
+an admin scope error after the [PCI reruns](pci.md#failed-state-and-rerun).
+The ledger remains authoritative for administrative state.

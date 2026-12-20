@@ -300,6 +300,22 @@ matching host feature bits and line size. The existing CPUID baseline
 remains the default. CPU exposure and cache operations do not provide
 side-channel isolation or a migration contract.
 
+In the AArch64 [collector fault test](qualification/trace-batch.md#collector-fault-and-console-contention),
+root gives the existing log_drain TCB its own fault badge. CC can saturate
+only its existing producer slot. It uses the independent serial service
+for evidence while the collector remains faulted. No test client gains
+access to another ring. The inspection page describes boot state only.
+
+The [opt-in guest PCI transport](qualification/pci.md) extends the trusted
+Intel VMM parser with PCI configuration cycles, BAR faults, INTx masking
+and queue state. The guest cannot use it to configure host PCI devices.
+Root still assigns host frames and IRQs only to existing driver PDs.
+Guest ring metadata is checked against private RAM and other ready rings
+before mapping. Payload validation, queue lifetimes, virtualizers and the
+host drivers remain in the I/O trust boundary. Guest console output is
+untrusted test evidence. A guest can fabricate replies and induce denial
+of service. No PCI snapshot ABI or formal assurance is claimed.
+
 The x86 firmware profile binder enforces CPU-feature requests against the
 synthetic CPUID model before VM entry. Its fixed baseline exposes x87 (FP)
 and SSE/SSE2 (SIMD); crypto (AES/PCLMUL), RNG (RDRAND/RDSEED), AVX-family
@@ -1634,11 +1650,13 @@ Frame capabilities remain in root. The UART owner and drain do not log through
 this client path, avoiding recursion through the diagnostic transport.
 
 A client appends bounded bytes and signals a send-only notification capability.
-It never calls the drain synchronously. Pending wakeups survive boot ordering
+Ordinary appends require no synchronous call. Pending wakeups survive boot ordering
 and a busy consumer, avoiding nameserver/drain call cycles. The drain scans
 only configured slots and uses root-supplied identities, ignoring legacy
 caller-selected slot and PD identifiers. Its configuration is read-only and
-the old registration opcode is rejected on this path. Per-client partial lines
+both registration and aggregate status are denied on this path. The v3
+ring policy grants no client access to global activity counts. CC tests
+these denials with actual endpoint calls in the healthy test image. Per-client partial lines
 and bounded cursor validation keep a malformed ring from mixing another
 client's output or trapping the drain in an unbounded scan.
 
@@ -2115,3 +2133,15 @@ retains one byte, discards excess writes and stops after 65536 accepted
 bytes, virtio console readiness or retirement. Boot text is untrusted
 and may include sensitive addresses. Restrict transcript access to the
 operator. This path cannot demonstrate a working virtio console.
+
+### ARM diagnostic fault supervision
+
+For the separate [Pi 5B and virt diagnostic](../boards/rpi5/probe.system),
+the Microkit monitor and active observer are privileged. The observer
+controls only the two probe children via parent rights. The worker can
+call the observer and has no mapping of its test pages. Child 1 has
+neither mapping. Child 2 can read the sentinel page, with no write grant.
+No PD in this topology receives a device frame or IRQ. The debug kernel
+output path spans domains. It cannot support untrusted tenant audit.
+The [fault checks](qualification/arm-checkpoint.md#supervised-fault-probes)
+apply only to this diagnostic, separate from the native root task.

@@ -40,9 +40,9 @@ and builds only regular files. The two builds use different SDKs.
   QMP quit. These files are for QEMU only.
 * Both diagnostics use upstream [Microkit 2.3.1](https://github.com/seL4/microkit/releases/tag/2.3.1)
   debug kernels. The [composition](../../boards/rpi5/probe.system) grants
-  one worker call channel. Observer priority 100, worker 99. No agentOS
-  root, guest, assigned device, shared payload page, NIC or cluster agent.
-  The observer validates order and length. The worker requires exact replies
+  one worker call channel. Observer priority 102, worker 99. No agentOS
+  root, guest, assigned device, guest payload, NIC or cluster agent.
+  Two negative children test memory permissions. The observer validates fault origin, order and length. The worker requires exact replies
   to 128 calls, rejection of a zero-length request and a replay, and one
   truncated write. Debug output and monitor are trusted. No verification
   result transfers to this configuration.
@@ -169,7 +169,7 @@ make qualification-nixos QEMU_TEST_TIMEOUT=210
 make qualification-rocky QEMU_TEST_TIMEOUT=210
 ```
 
-The last command is an open failing test. Only the initrd ceiling rose to
+The original Rocky profile failed here. See [the later PCI results](pci.md) for the replacement. Only the initrd ceiling rose to
 256 MiB. Kernel and ordinary firmware DMA stay bounded to 64 MiB. The
 [firmware selector](../../platform/guest-vmm/x86_config.c) rejects larger
 operations except within provisioned initrd bounds. Profile hashes remain
@@ -251,3 +251,31 @@ bounded three-second, 16 KiB diagnostic tail. A subsequent login cannot
 pass the trial. The [NixOS control](dec20/nixos-nms5Ed.json) passed on
 the baseline without the mirror. The host gate and 185 xtask tests
 passed. Local logs are in `_build/evidence/dec20-early`.
+
+### Supervised fault probes
+
+The [debug composition](../../boards/rpi5/probe.system) now uses an active
+parent at priority 102. Child 1 at 101 attempts a load at 0x04000000
+without a mapping. Child 2 at 100 first reads the sentinel at 0x04001000,
+then attempts a store through a read-only mapping. Neither child has a
+worker channel. The [observer](../../boards/rpi5/probe.c) checks the
+Microkit child identifier, VMFault label, length, data access, address
+and ARM write bit before stopping the corresponding child. It withholds
+the fault reply. Both local words must remain intact for every subsequent
+authorized call. The separate priority-99 worker runs after both faults.
+
+The [Microkit 2.3.1 manual](https://docs.sel4.systems/projects/microkit/manual/2.3.1/)
+describes parent fault delivery. The SDK monitor, initializer, kernel,
+parent and debug serial receiver remain trusted. No general supervisor
+API, capability revocation, replacement worker or physical device driver
+is exercised. Debug print access can spoof text. Serial capture is an
+operator diagnostic, never a remote attestation.
+
+The [harness](../../xtask/src/qualification/arm.rs) requires the observer
+line, exactly one `agentOS ARM stopped reader=1 writer=2` and the original
+board-specific success line in order. The Pi capture check also requires
+the U-Boot version first. The two overgrant images are generated only
+for virt, after FAT readback. The read variant maps the private frame,
+the write variant grants write access to the sentinel. Both must report
+the specific unexpected access and fail the worker challenge. Never
+deploy an overgrant image.

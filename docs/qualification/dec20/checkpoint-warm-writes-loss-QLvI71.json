@@ -1,0 +1,149 @@
+{
+  "elapsed_ms": 55747,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "bad_status_rejected": true,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "carrier_mismatch_rejected": true,
+    "clock": {
+      "cntvoff": 18446744071680297838,
+      "cval": 2279623011,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 246845201
+    },
+    "committed_owner": "target-2",
+    "cut": "89f3d44ecec880e62d1c86f29c535ed49c546a70bd1701ea4ec1a88a3e781e31",
+    "disk_sha256": "9b2ba8a376d62367e7889bdc33b435716713de8af7e14784dc20824ab4ab684f",
+    "export": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "8a228e3c012819b4073a42c101efa768a68fff6bd61b2d0e4661b34b805e58e1",
+      "devices_sha256": "37cc7e2fd057da2aef9da656417f7aa0460860f8e58e78094b7dfd42fa7d42a9",
+      "extents": 2,
+      "format": "arm64-le-v5",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "c2f68e57d403b1ce57b418a00ac2040b3280631408932e3a9fc666e8a81cfe46",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 2276098979
+    },
+    "incompatible_distributor_rejected": true,
+    "instance": "18f3129ef69a9158",
+    "occupied_lr_rejected": true,
+    "overlap_rejected": true,
+    "readback": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "8a228e3c012819b4073a42c101efa768a68fff6bd61b2d0e4661b34b805e58e1",
+      "devices_sha256": "37cc7e2fd057da2aef9da656417f7aa0460860f8e58e78094b7dfd42fa7d42a9",
+      "extents": 2,
+      "format": "arm64-le-v5",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "c2f68e57d403b1ce57b418a00ac2040b3280631408932e3a9fc666e8a81cfe46",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 2276098979
+    },
+    "ring_cuts": [
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 0,
+        "size": 128,
+        "used": 11,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 114,
+        "queue": 1,
+        "size": 128,
+        "used": 14,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 2,
+        "size": 128,
+        "used": 11,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 128,
+        "queue": 3,
+        "size": 128,
+        "used": 39,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 4,
+        "size": 128,
+        "used": 1249,
+        "used_mismatch_rejected": true
+      }
+    ],
+    "running_writers": 0,
+    "scope": "independent receiver loss before activation",
+    "source_records": 4,
+    "standby_ms": 3903,
+    "switch_connected": false,
+    "wrong_mac_rejected": true,
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-warm-writes-loss"
+}

@@ -95,7 +95,8 @@ VM, Windows, SMM, untrusted hotplug or cross-ISA move.
 |ubuntu-e2e.toml|arm64 Ubuntu 26.04 kernel with generated initramfs, net, block and console|Functional fixture, no stock desktop claim.|
 |freebsd.toml|15.0 RELEASE arm64, read-only DVD root, transient writable paths, host-backed net and block|No durable root or live migration.|
 |nixos-amd64-media.toml|NixOS 26.05.16147.048a61b1bf7f Linux 6.18.68, EFI stub, ISO as read-only vda, virtio net and hvc0|VMX media test only. [NixOS](https://nixos.org/download/) kernel and initrd extracted without modification.|
-|rocky-amd64-media.toml|[Rocky Linux](https://rockylinux.org/download) 9.9 minimal installer, ISO and extracted stock kernel/initrd|[Explicit CPU model](rocky.md) reaches initrd systemd. No working installer console or RHEL result.|
+|nixos-amd64-pci.toml|Same NixOS media and baseline CPU, three virtual PCI functions|Restricted network and read-only ISO, no installed disk.|
+|rocky-amd64-media.toml|[Rocky Linux](https://rockylinux.org/download) 9.9 minimal installer, ISO and extracted stock kernel/initrd|[Explicit CPU model](rocky.md) reaches initrd systemd. The [PCI probe](pci.md) then reaches Anaconda. No RHEL result.|
 |Windows|26H2 x64 requested. Only 24H2 inventoried. No Windows firmware and device profile or confirmed installation license|Unsupported.|
 
 ## ADR 4 · Consent and ownership before movement
@@ -180,3 +181,18 @@ incompatible machine versions. Upgrade quorum members singly with quorum
 checks and backup validation. Block irreversible state conversion until the
 rollback window closes. Restore prior binaries only against compatible state,
 preserve epochs and revoke old grants. See [runbook](runbook.md).
+
+## ADR · Guest PCI on the Intel firmware machine
+
+Adopt a [private modern PCI frontend](pci.md) for stock kernels with PCI
+and no virtio MMIO driver. Keep MMIO as the default. Injecting a driver
+would change Rocky's verified initrd. Exposing host PCI would cross the
+driver boundary. The pinned BSD-2-Clause [libvmm PCI code](../../libvmm/src/virtio/pci.c)
+depends on AArch64 fault handling. Reuse its device backends, split-ring
+translation and register logic through a small x86 adapter. Maintain
+config-cycle decoding, ACPI and negative tests locally until upstream
+can serve these x86 exits directly. Follow the modern layout in
+[OASIS Virtio 1.2 §4.1](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html).
+The implemented subset has no conformance certification. Select the
+original profile to roll back NixOS. Reverting Rocky restores the
+documented MMIO boot failure.

@@ -1,0 +1,12 @@
+{
+  "elapsed_ms": 61515,
+  "error": null,
+  "evidence": {
+    "console_sha256": "f592efbfd44afd2a0af1a08a25b456fab1dff07f28a1b370ed339b114c0178b8",
+    "profile": "nixos-amd64-pci.toml",
+    "scope": "Intel VMX read-only media probe"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "nixos-pci"
+}

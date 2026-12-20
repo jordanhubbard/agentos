@@ -1,0 +1,91 @@
+# Continuing a disk writer across a guest handoff
+
+This extends the [warm receiver experiment](standby.md). Use the same
+AArch64 Buildroot image, 512 MiB, one virtual Cortex-A57, GICv2 and a
+fresh zeroed 64 MiB raw disk. Two independent seL4 systems and a private
+QEMU switch run on one trusted Linux machine. The host controls both
+disks, the switch, every QEMU process and three local etcd members.
+
+## Reproduce
+
+Use the [SDK and QEMU setup](runbook.md). These scenarios have no
+physical network or disk dependency. Run sequentially in one checkout.
+
+```sh
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
+cargo test -p xtask reject_torn
+make qualification-checkpoint-warm
+make qualification-checkpoint-warm-writes
+make qualification-checkpoint-warm-writes-abort
+make qualification-checkpoint-warm-writes-retry
+make qualification-checkpoint-warm-writes-loss
+```
+
+Only the harness may create the disposable media. Keep each printed
+directory private. Restore nothing from a partial copy. After a failure
+check process exits, fence and ownership events before reusing any
+identity. A new run starts with a new instance and blank disk. Never
+use the running system's block device for the console workload.
+
+## What is checked
+
+[Host controller](../../xtask/src/qualification/handoff/checkpoint.rs)
+starts the existing split HTTP request before suspension. A workstation
+Unix socket serves the request through the switch. The guest has already
+received data and waits for the other half on the same TCP transfer.
+The [writer](../../xtask/src/qualification/handoff/checkpoint/writes.rs)
+runs as a background job in the guest's original shell. It writes
+numbered records in 512-byte sectors starting at 8 MiB, syncs, records
+guest uptime in RAM and sleeps one second, with a 64-record cap. There
+is no guest migration agent, driver change or pause request. The shell
+commands are a test load and use the existing guest utilities.
+
+The host checks at least three records before the cut. The original
+shell and its saved background PID must survive. After resume the live
+worker must advance by two more records during the final measurement.
+The [receiver](../../xtask/src/qualification/handoff/checkpoint/import.rs)
+checks the HTTP digest, rejects extra request bytes observed at the
+peer, checks the RAM digest and performs new block and network I/O.
+The host reconstructs the entire original disk from zeroes, the test
+token and the record prefix. It checks the whole destination against
+that image plus the authorized token, RAM dump and later records.
+Missing sectors, reordering, torn writes and extra bytes fail validation.
+Uptime must advance at each sampled write. The experiment exercises a
+periodic writer across suspension. It does not guarantee a cut during
+a pending device request, freedom from regressions between samples,
+fsync durability after power loss, or storage fencing across hosts.
+
+## Evidence
+
+Private logs are in `_build/evidence/dec20-writer`. The first scratch
+build failed during editing. [First execution](dec20/checkpoint-warm-writes-w8psrZ.json)
+wrote 4 then 14 records with dispatch at 3.486 s. Its startup count
+check ran before the sequence file existed. Initialize the file first.
+[Second run](dec20/checkpoint-warm-writes-LH4tnZ.json) wrote 4 then 13
+records with dispatch at 3.401 s. The final harness additionally requires
+the two-record advance after the receiver checks the worker PID.
+[Original warm control](dec20/checkpoint-warm-gZsiZG.json) reached dispatch
+in 4.686 s and answered the shell at 6.803 s.
+
+Times are measured from the first suspend request, including a rehearsal.
+Dispatch is the control plane's resume event. The shell check includes a
+one-second guest sleep. Neither gives a bound on exact service outage.
+The five-second goal applies independently of functional success.
+
+### Failure outcomes
+
+|Injected event|Observed result|
+|---|---|
+|[Abort before suspend](dec20/checkpoint-warm-writes-abort-Gpri3i.json)|Source stayed running. The same worker advanced at least two records after cancellation. Reconstructed source matched nine consecutive writes. The blank receiver stayed disconnected.|
+|[Loss after staging](dec20/checkpoint-warm-writes-retry-TZT9pe.json)|First receiver reaped with zero running writers. Fresh receiver used the same frozen cut. Source had 4 records, final disk had 14. Dispatch 8.127 s, awake 11.192 s, challenge 22.848 s. Dispatch missed 5 s.|
+|[Loss after commitment](dec20/checkpoint-warm-writes-loss-QLvI71.json)|Target killed while paused. No writer remained. Both disk hashes matched the frozen four-record source. The stale source rollback transaction failed. Owner remained target-2. No automatic restart.|
+
+The [writer build hashes](dec20/writer-source.sha256) identify the fault
+matrix. Scope is the test controller, reaped QEMU processes and local
+quorum. File permissions do not stop the host from opening a second
+writer. No split-brain proof covers external hosts or hostile controllers.
+
+The [final ordinary run](dec20/checkpoint-warm-writes-h4elgQ.json)
+retained PID 148, with four records on the source and fourteen on the
+destination. Dispatch took 3.387 s, the shell answered at 5.745 s and
+the full challenge finished at 18.187 s. Only dispatch met five seconds.

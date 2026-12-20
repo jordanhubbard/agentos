@@ -85,3 +85,88 @@ Private logs, serial captures, exit codes and SHA256SUMS are in
 `_build/evidence/dec20-import/`. A missing timing series on a failed
 boot is recorded as an empty array. Keep those failures when comparing
 future scheduling changes.
+
+## Collector fault and console contention
+
+On December 20 a gate failed with the first peer record inside a CC
+status line. CC emitted the prefix and hexadecimal value as separate
+serial requests. The [CC logger](../../services/command-console/cc_pd.c)
+now buffers fragments until newline or 256 bytes. The peer parser still
+rejects the original combined line. The child test additionally requires
+the complete CC status line. Longer messages and arbitrary diagnostic
+producers can still interleave.
+
+Run the separate image with `make test-log-collector-fault QEMU_TEST_TIMEOUT=120`.
+Mode four of [the probe](../../platform/include/platform/log_isolation_probe.h)
+makes log_drain write its read-only configuration immediately after its
+initial drain. Root binds a special fault badge to the collector alone
+and requires a data write at the config address. Root leaves the fault
+unanswered. The host waits for this event before sending inspection
+requests. CC fills its own ring, saves all data bytes, attempts 32 more
+appends with notifications and checks the head, tail, exact loss delta
+and retained data on repeated valid requests. The test observed three
+successful ring checks, both CC and agentctl boot observations and
+rejection of malformed requests. It exercises a faulted collector,
+without a restart, automatic failover or proof of general availability.
+The boot snapshot does not purport to report live thread health.
+
+Use `make qualification-trace-series` for 30 new sequential boots.
+`timings.json` separates functional and cost outcomes for every boot.
+Replay a private capture with
+`make qualification-trace-series AOS_TRACE_REPLAY=/absolute/path`.
+Replay expects files 1.log through 30.log with matching .rc files
+from `make test-trace-batch QEMU_TEST_TIMEOUT=240`. A partial set, a
+nonzero exit or any failed threshold makes the suite fail. Replaying
+the first four logs confirmed the incomplete-series failure path.
+This checks observations from a trusted runner. Logs are mutable and
+unauthenticated. Keep the replay flag clear for fresh runs.
+
+### Aggregate visibility
+
+The AArch64 ring composition used to return the number of registered
+rings and total bytes to any caller holding the logging endpoint. This
+allowed a producer to sample aggregate activity. The [v3 contract](../../kernel/agentos-root-task/include/contracts/log_drain_contract.h)
+denies both legacy operations. The healthy CC test received invalid
+operation and zero payload on each call and verified ordinary output
+through the drain. The legacy non-ring implementation retains its status
+API. The serial sink and its operator remain trusted across producers.
+Scheduling and notification timing may still expose shared activity.
+
+### Thirty-boot captures
+
+The [first complete series](dec20/trace-series.json) has 30 verified
+boots, each with 100 paired batches. That is 384,000 serial calls in the
+batch portion including 24,000 denials. All boots passed the functional
+oracle. Direct calls met both performance limits in **0/30**, batches
+in **13/30**. The [suite failed](dec20/trace-series-VWyGKR.json) as
+required. A separate [partial replay](dec20/trace-series-f8Gych.json)
+also failed. The full replay source is the local
+`_build/evidence/dec20-series/paired30` directory. Other virtual machines
+were running during acquisition. Scheduler replenishment and TCG host
+contention affect both sides of the comparison. Keep these effects in
+the timing results.
+
+### Serial delivery
+
+The collector used to ignore serial replies. It now checks the label,
+length, status and accepted byte count. Unconfirmed messages accumulate
+in a saturating counter. Failure of the next loss notice suppresses the
+new line and increments the pending count. A successful notice clears
+it. There is no replay of a partially sent message. Debug output on
+failure to open a slot remains an unconfirmed diagnostic path. The
+counter is volatile and cannot report a permanent outage on that sink.
+
+The first test build hit conflicting definitions of LOG_RING_MAGIC.
+The local fallback now defers to the contract. The AArch64 healthy test
+deliberately sent an invalid slot number after copying into its own
+valid transfer slot. It required the driver's bad-slot response, emitted
+one notice and resumed logging. The host test additionally truncates
+two replies, including the first notice acknowledgement. A UART write
+acknowledgement cannot establish delivery beyond the serial service.
+
+The [fresh series](dec20/trace-series-direct.json) acquired another
+30 complete boots directly through the Make entry point. All passed
+functionally. Direct cost passed 0/30, batch cost passed 20/30. The
+[aggregate gate](dec20/trace-series-yfW3wF.json) correctly failed.
+The two series preceded serial acknowledgement accounting. Their
+throughput and latency results do not characterize later binaries.

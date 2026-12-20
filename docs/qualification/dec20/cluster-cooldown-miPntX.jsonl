@@ -1,0 +1,36 @@
+{"event":{"elapsed_ms":19004,"passed":"build"},"us":19068972}
+{"event":{"image":"5252a17fbb17ff6ec5b943e1c07cdd3d864bc2b7214b1f366cf07becb57ef511","instance":"18f312c965815579","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":19124018}
+{"event":{"etcd":"etcd Version: 3.5.16\nGit SHA: Not provided (use ./build instead of go build)\nGo Version: go1.25.0\nGo OS/Arch: linux/amd64"},"us":19135263}
+{"event":{"elapsed_ms":70,"passed":"member"},"us":19211543}
+{"event":{"elapsed_ms":36,"passed":"controller"},"us":19252380}
+{"event":{"from":null,"instance":"18f312c965815579","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":24981652}
+{"event":{"from":null,"instance":"18f312c965815579","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":25008593}
+{"event":{"denied":"member-client","endpoint":"https://127.0.0.1:41349","leader_reaped":2,"member_id":4413058191536957596,"slot_mib":2048,"slots":2,"term":2},"us":25051095}
+{"event":{"replacement_leader":18141722377246034509,"term":3},"us":26702220}
+{"event":{"from":"source-1","instance":"18f312c965815579","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":26728196}
+{"event":{"from":"running-1","instance":"18f312c965815579","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":31854433}
+{"event":{"epoch":1,"login":"CC console API saw buildroot handle 0 prompt \"# \" and guest completed console probe \"agentos-net-roundtrip\"","owner":"source"},"us":50630094}
+{"event":{"budgets_mib":[2048,4096],"recommend":false,"reserved_mib":2048},"us":55139759}
+{"event":{"budgets_mib":[2048,4096],"recommend":false,"reserved_mib":2048},"us":55394791}
+{"event":{"budgets_mib":[2048,4096],"recommend":true,"reserved_mib":2048},"us":55650180}
+{"event":{"from":"admitted-1","instance":"18f312c965815579","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":55675890}
+{"event":{"from":"admitted-1","instance":"18f312c965815579","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":55701751}
+{"event":{"epoch":1,"owner":"source","phase":"frozen"},"us":57706975}
+{"event":{"migration":{"downtime":2,"ram":{"dirty-pages-rate":0,"dirty-sync-count":3,"dirty-sync-missed-zero-copy":0,"downtime-bytes":216172713,"duplicate":505525,"mbps":1079.4990093574547,"multifd-bytes":0,"normal":51565,"normal-bytes":211210240,"page-size":4096,"pages-per-second":2631450,"postcopy-bytes":0,"postcopy-requests":0,"precopy-bytes":0,"remaining":0,"total":2281840640,"transferred":216304614},"setup-time":1,"status":"completed","total-time":1604},"owner":null,"phase":"source-reaped"},"us":59330226}
+{"event":{"from":"reserved-1","instance":"18f312c965815579","result":"SUCCESS","to":"target-2","transaction":"txn-7"},"us":59399499}
+{"event":{"from":"reserved-1","instance":"18f312c965815579","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":59445475}
+{"event":{"from":"target-2","instance":"18f312c965815579","result":"FAILURE","to":"reverse-3","transaction":"txn-9"},"us":59471212}
+{"event":{"commit_revision":6,"cooldown_remaining_s":329,"reverse_cas":false},"us":59551191}
+{"event":{"epoch":2,"owner":"target","phase":"commit"},"us":59556641}
+{"event":{"bytes":216304614,"stop_to_running_ms":1872},"us":59579142}
+{"event":{"allocated_percent":[0,50],"reverse":false},"us":60336710}
+{"event":{"request_to_payload_ms":4746},"us":62371700}
+{"event":{"volatile_writes":6},"us":66279734}
+{"event":{"http_bytes":16384,"sha256":"033083c9b7bae976ed26212cc533b134e7b251e14fd6212dce0c4e1b97c28ef0"},"us":66284290}
+{"event":{"owner_revision":6,"phase":"cooldown-start"},"us":69237320}
+{"event":{"from":"target-2","instance":"18f312c965815579","result":"FAILURE","to":"reverse-3","transaction":"txn-10"},"us":369286499}
+{"event":{"observed_ms":321388,"owner_revision":6,"phase":"cooldown-expired"},"us":390648753}
+{"event":{"from":"reserved-1","instance":"18f312c965815579","result":"FAILURE","to":"rollback-1","transaction":"txn-11"},"us":392606696}
+{"event":{"from":"target-2","instance":"18f312c965815579","result":"SUCCESS","to":"reverse-3","transaction":"txn-12"},"us":392632436}
+{"event":{"from":"target-2","instance":"18f312c965815579","result":"FAILURE","to":null,"transaction":"txn-13"},"us":392658333}
+{"event":{"from":"reverse-3","instance":"18f312c965815579","result":"SUCCESS","to":null,"transaction":"txn-14"},"us":392684055}

@@ -1,8 +1,9 @@
 # Intel distribution experiment · December 20
 
-**Rocky Linux 9.9 minimal reaches systemd in the installer initrd.**
-The installer test still fails. No installed system, root disk, working
-hvc0, usable stage-two media or RHEL compatibility has been established.
+**Rocky Linux 9.9 minimal reaches the Anaconda runtime over [guest PCI](pci.md).**
+The original MMIO experiment below stopped in initrd systemd. The PCI
+probe uses the installer shell without installing an OS. Installed
+root disks and RHEL remain unqualified.
 The [stock artifacts](../../guest-profiles/rocky-amd64-media.toml) are
 unchanged. Only the VMM, profile metadata and kernel arguments changed.
 
@@ -10,7 +11,7 @@ unchanged. Only the VMM, profile metadata and kernel arguments changed.
 
 Use the [pinned OVMF environment and SDK](runbook.md) with nested VMX,
 KVM, QEMU 10.2.1 and a single checkout per run. No physical block device
-is used. Run the failing command last.
+is used.
 
 ```sh
 make test-x86-cpu-host test-x86-profile-host test-x86-config-host
@@ -19,7 +20,8 @@ make test-host policy-check
 make gate-x86_64-vtx gate-x86_64-firmware-reset QEMU_TEST_TIMEOUT=120
 make qualification-rocky-deny QEMU_TEST_TIMEOUT=210
 make qualification-nixos QEMU_TEST_TIMEOUT=210
-make qualification-rocky QEMU_TEST_TIMEOUT=210
+make qualification-nixos-pci QEMU_TEST_TIMEOUT=260
+make qualification-rocky QEMU_TEST_TIMEOUT=300
 ```
 
 Inspect the printed directory's result.json, guest.log, guest.console and
@@ -114,13 +116,13 @@ xz -dc initrd | cpio --quiet --to-stdout -i 'usr/lib/modules/*/modules.builtin' 
 xz -dc initrd | cpio --quiet -t | grep -E 'virtio_(mmio|console|net|blk|pci)'
 ```
 
+## Original MMIO diagnosis
+
 The ISO label is `Rocky-9-9-x86_64-dvd`, matching the profile. The
 built-ins include virtio PCI. The archive has virtio console, network
 and block modules. Neither listing includes virtio_mmio. The existing
 [PCI configuration](../../platform/guest-vmm/x86_config.c) exposes a
-host bridge and power management. The [device dispatcher](../../platform/guest-vmm/x86_virtio.c)
-uses MMIO. Passing a driver name cannot supply a missing transport.
-Testing a virtual PCI frontend is tracked in
-task_0a88cd6e034e4219808e367dd961ccc2. Keep the guest on emulated devices,
-retain the MMIO profiles and require stage-two reads and an interactive
-console before changing the support matrix.
+host bridge and power management. The original device dispatcher used
+MMIO. Passing a driver name could not supply a missing transport.
+See [guest PCI results](pci.md#trial-ledger) for the change to the VMM
+and the two unmodified distribution images.

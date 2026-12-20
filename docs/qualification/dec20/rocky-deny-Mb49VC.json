@@ -1,0 +1,13 @@
+{
+  "elapsed_ms": 10190,
+  "error": null,
+  "evidence": {
+    "guest_boot_bytes": 0,
+    "masked": "popcnt",
+    "profile": "rocky-amd64-media.toml",
+    "scope": "Intel admission only"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "rocky-deny"
+}

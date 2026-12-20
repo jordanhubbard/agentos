@@ -1,4 +1,6 @@
 # Qualification runbook
+See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.
+See [warm handoff with a running disk writer](writer.md) for additional storage and failure scenarios.
 See the [standby trials](standby.md) for quorum handoff timing and failure injection.
 For ARM media, large initrd and per-guest diagnostic export, see [the lab procedure](arm-checkpoint.md).
 For stopped per-guest import, private bundle handling and recovery, see [the v5 procedure](receiver.md).
@@ -170,8 +172,15 @@ make qualification-nixos QEMU_TEST_TIMEOUT=210
 ```
 
 Run `make qualification-rocky-deny QEMU_TEST_TIMEOUT=60` for the missing-POPCNT test. Require zero firmware reads and CPU refusal. See [Intel distribution results](rocky.md).
-`make qualification-rocky QEMU_TEST_TIMEOUT=210` now admits the verified installer.
-The test remains red until guest console and workload checks pass. See
+Use `make qualification-rocky QEMU_TEST_TIMEOUT=300` and
+`make qualification-nixos-pci QEMU_TEST_TIMEOUT=260` for restricted PCI
+media probes. Never attach a physical disk. The Rocky test selects the
+installer shell through tmux and assigns a guest-only address.
+For sequential direct reads, RAM hashes, uptime and pings after the NixOS
+probe use `make qualification-nixos-load` (60 s) or
+`make qualification-nixos-hour` (3600 s). These set their own deadline
+including 360 s for boot and final reply. Keep the console, load.jsonl,
+events.jsonl, guest.log and result.json private. See
 [ARM and checkpoint results](arm-checkpoint.md) for the initrd control. Cache
 verified ISOs in `~/.cache/agentos/isos` under their original filenames.
 For the separate Linux test initrd on Ubuntu 26.04 use the same environment.
@@ -244,3 +253,54 @@ reuse that record for recovery. The tests create fresh private volumes,
 Unix sockets and QEMU processes. A failure is a reason to preserve the
 directory and inspect the last confirmed epoch before retrying in a new
 directory. No physical host or disk is a valid argument.
+
+### Additional duration and fault tests
+
+Use the firmware and read-only ISO setup above. Run
+`make qualification-rocky-load` for 60 seconds after the installer starts
+or `make qualification-rocky-hour` for 3600 seconds. Each duration starts
+after the normal stage-two console proof. Failure leaves the console and
+any completed samples under the printed evidence directory.
+
+Run the following with the same dependencies as `make qualification-cluster`.
+Start each scenario in a separate clean build directory or run sequentially.
+
+```sh
+make qualification-cluster-cooldown
+make qualification-cluster-restart
+```
+
+The cooldown suite intentionally waits over five minutes. The restart
+suite kills only its own disposable etcd processes. A previous election
+has already removed one member. All three restart from the same private
+data directories. The owner is never inferred from lease expiry. When
+the store is unavailable keep new admissions stopped. After an uncertain
+commit, leave both copies offline until the quorum, audit and independent
+writer fence agree. There is no automatic recovery from a lost private
+store. See [cluster evidence](results.md#ownership-and-persistence).
+
+### Candidate image rollback
+
+Use two private checkouts with matching SDK, build inputs and trusted
+source. Keep the previous checkout read-only during the campaign.
+`AOS_PRIOR_ROOT` must identify the previous checkout root. In that tree
+at 61dedae5a0, run `make test-vnet-two-guest QEMU_TEST_TIMEOUT=300`.
+Review its receipt and preserve the image and loader hashes. From the
+candidate checkout use the verified pair.
+
+```sh
+export AOS_PRIOR_ROOT=/absolute/path/to/previous
+prior="$AOS_PRIOR_ROOT/_build/qemu_virt_aarch64"
+export AOS_PRIOR_IMAGE_SHA256=$(sha256sum "$prior/agentos.img" | cut -d' ' -f1)
+export AOS_PRIOR_LOADER_SHA256=$(sha256sum "$prior/loader.elf" | cut -d' ' -f1)
+timeout -k 30 4000 make qualification-vnet-rollback QEMU_TEST_TIMEOUT=300
+```
+
+The hash checks detect accidental substitution under a trusted runner.
+They do not authenticate the checkout. Each switch kills and reaps the
+previous QEMU instance, replays the same durable VNET configuration,
+starts two fresh Buildroot guests and checks services and routing.
+Only the OS image and loader alternate. The host controller and state
+format stay fixed. No guest RAM survives. Inspect switches.jsonl and
+guest-console.log in the vnet-two-guest directory on failure. Keep the
+last known good pair together and stop on generation mismatch.
