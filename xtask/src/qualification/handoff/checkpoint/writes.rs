@@ -154,6 +154,35 @@ pub(super) fn stop(
          cat /tmp/seq && printf 'worker-%s\\n' stopped"),
          "worker-stopped")?;
     fs::write(run.dir.join("stopped.console"), text)?;
+    check_peer(peer)
+}
+
+// Capture the guest's acknowledged prefix without requesting shutdown.
+// More writes may reach the medium between the report and SIGKILL.
+pub(super) fn still_running(
+    run: &Run,
+    node: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+    pid: u32,
+    peer: &mut UnixStream,
+) -> Result<()> {
+    let text = node.challenge(
+        cc,
+        profile,
+        &format!(
+            "test \"$w\" = {pid} && kill -0 $w && prior=$(wc -l </tmp/seq) && sleep 3 && \
+         ack=$(wc -l </tmp/seq) && test $ack -ge $((prior+2)) && head -n $ack /tmp/seq && \
+         printf 'synced-%s\\n' $ack && \
+         test ! -e /tmp/done && kill -0 $w && printf 'active-%s\\n' writer"
+        ),
+        "active-writer",
+    )?;
+    fs::write(run.dir.join("active.console"), text)?;
+    check_peer(peer)
+}
+
+fn check_peer(peer: &mut UnixStream) -> Result<()> {
     peer.set_nonblocking(true)?;
     match peer.read(&mut [0u8]) {
         Ok(0) => {}
@@ -185,6 +214,12 @@ fn records(file: &File, id: &str) -> Result<usize> {
 
 pub(super) fn times(run: &Run, after: usize) -> Result<Vec<f64>> {
     let log = fs::read_to_string(run.dir.join("stopped.console"))?;
+    let times = parse_times(&log)?;
+    ensure!(times.len() == after, "clock and disk counts differ");
+    Ok(times)
+}
+
+fn parse_times(log: &str) -> Result<Vec<f64>> {
     let mut times = Vec::new();
     for line in log.lines() {
         let mut fields = line.split_whitespace();
@@ -200,7 +235,17 @@ pub(super) fn times(run: &Run, after: usize) -> Result<Vec<f64>> {
             times.push(t);
         }
     }
-    ensure!(times.len() == after, "clock and disk counts differ");
+    Ok(times)
+}
+
+fn acknowledged(log: &str, before: usize, after: usize) -> Result<Vec<f64>> {
+    let times = parse_times(log)?;
+    let mut counts = log.lines().filter_map(|s| s.trim().strip_prefix("synced-"));
+    let count: usize = counts.next().context("missing sync count")?.parse()?;
+    ensure!(
+        counts.next().is_none() && times.len() == count && count >= before + 2 && count <= after,
+        "missing post-transfer progress or acknowledged record"
+    );
     Ok(times)
 }
 
@@ -229,6 +274,7 @@ pub(super) fn verify(
     expected: &Path,
     id: &str,
     pid: u32,
+    crashed: bool,
 ) -> Result<Value> {
     let before = verify_source(dir, id)?;
     let after = records(&File::open(disk)?, id)?;
@@ -236,14 +282,36 @@ pub(super) fn verify(
         after >= before + 2 && after < LIMIT,
         "writer did not span migration: {before} -> {after}"
     );
-    let times = times(run, after)?;
+    let times = if crashed {
+        acknowledged(
+            &fs::read_to_string(run.dir.join("active.console"))?,
+            before,
+            after,
+        )?
+    } else {
+        times(run, after)?
+    };
     let target = File::options().write(true).open(expected)?;
     for n in before..after {
         target.write_all_at(format!("{id}-{n}\n").as_bytes(), OFFSET + 512 * n as u64)?;
     }
     Ok(
-        json!({"worker":pid,"source":before,"target":after,"uptime_s":times,"http_retry_seen":false}),
+        json!({"worker":pid,"source":before,"target":after,"acknowledged":times.len(),
+               "crashed_while_active":crashed,"uptime_s":times,"http_retry_seen":false}),
     )
+}
+
+#[test]
+fn require_progress_and_preserve_acknowledged_prefix() {
+    let log = "0 1.0\n1 2.0\n2 3.0\n3 4.0\n4 5.0\nsynced-5\n";
+    assert!(acknowledged(log, 3, 5).is_ok());
+    assert!(acknowledged(log, 3, 6).is_ok());
+    assert!(acknowledged(log, 3, 4).is_err());
+    assert!(acknowledged(log, 4, 6).is_err());
+    assert!(acknowledged(&log.replace("synced-5", "synced-6"), 3, 6).is_err());
+    assert!(acknowledged(&format!("{log}synced-5\n"), 3, 6).is_err());
+    assert!(acknowledged(&format!("{log}5 4.0\n"), 3, 6).is_err());
+    assert!(acknowledged(&format!("{log}6 7.0\n"), 3, 7).is_err());
 }
 
 #[test]

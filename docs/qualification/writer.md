@@ -163,3 +163,72 @@ original shell and worker with ten verified source records and
 four source records and no running writer. The [ownership events](dec20/checkpoint-warm-writes-loss-xMF39Q.jsonl)
 retain target-2 and reject stale rollback. Neither trial reports a
 destination write interval.
+
+### Recovery from loss of a running destination
+
+Run `make qualification-checkpoint-warm-writes-recovery` with the
+[local recovery setup](runbook.md#recover-a-transferred-guest-after-a-writer-crash).
+The [controller](../../xtask/src/qualification/handoff/checkpoint.rs)
+saves the loader and signed source image in private scratch space before
+the importer build replaces the board outputs. It records and rechecks
+both hashes. The saved software contains no live workload state.
+The two-board reservation remains in force. The source has exited before
+the destination receives authority and the destination has exited before
+the cold board starts.
+
+The [receiver](../../xtask/src/qualification/handoff/checkpoint/import.rs)
+completes the transfer, tests the restored shell, memory payload and TCP
+request, then asks the background writer for evidence of two more synced
+records. The guest reports the length of a snapshot of its uptime log
+and checks the original worker PID. The controller kills and reaps the
+whole destination QEMU process without issuing a stop command to the
+writer. The last check cannot establish which instruction was executing
+at the instant of process death.
+
+The controller requires the complete acknowledged prefix and accepts
+additional contiguous whole records that arrived after that snapshot.
+It reconstructs and compares all 64 MiB, including the memory payload
+written at 4 MiB and numbered sectors starting at 8 MiB. Any torn sector
+or unrelated modification fails the trial. The digest verified against
+that reconstruction must match the new recovery copy and the former
+target again before ownership changes. The frozen source must remain
+unchanged.
+
+The local store refuses promotion without a fence, binds the latest
+digest to the target exit, rejects the older source digest and refuses
+a second promotion or stale release. The new guest checks the final
+sector and hashes 256 KiB of persisted data. It must lack the volatile
+tokens, read both disk markers, write a third, sync and reach a new
+gateway. The host checks the final disk and both prior files after
+shutdown. The service interval starts before killing the destination
+and ends on the new guest's successful challenge. It excludes the
+final offline verification and release.
+
+The original shell, RAM, TCP connection and running application are
+lost on crash. The controller, quorum and host storage must survive.
+A host capable of reopening these files or controlling QEMU remains
+trusted. This is a local crash experiment. It cannot certify remote
+fencing, power-loss durability, a controller restart or automatic
+application recovery.
+
+#### December 20 active writer evidence
+
+The [final run](dec20/checkpoint-warm-writes-recovery-nJbjJ0.json) used
+[these changes](dec20/active-writer-source.sha256) relative to abeae10a7f.
+The [selected events](dec20/checkpoint-warm-writes-recovery-nJbjJ0.jsonl)
+show the source and saved boot hashes, writer start, handoff, crash,
+fencing, epoch changes and cold readback. Dispatch took 3.304 s, the
+original shell answered at 5.140 s and the complete pre-crash challenge
+took 14.799 s. Host write visibility spanned 4.116–4.127 s. The frozen
+source held four records. The destination held all 14 acknowledged
+records at process exit. Cold readback matched index 13 and the saved
+payload digest. New service took 26.187 s after loss. The entire suite
+including builds and setup took 173.553 s. The 120 s target applies only
+to the loss-to-service interval.
+
+The [ordinary control](dec20/checkpoint-warm-writes-7FqOBv.json)
+[released ownership](dec20/checkpoint-warm-writes-7FqOBv.jsonl)
+after 14 target records. The [pre-activation loss control](dec20/checkpoint-warm-writes-loss-4hBiAO.json)
+kept target-2 recorded with no active writer and four source records.
+An earlier development run recovered 13 records in 26.727 s before
+the explicit sync count and disk digest pinning changes.

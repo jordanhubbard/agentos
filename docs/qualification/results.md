@@ -472,3 +472,18 @@ remoteos-sdl check. Logs remain under `_build/evidence/trace-gap/`.
 |9681d84901|`make gate QEMU_TEST_TIMEOUT=300 QEMU_TEST_SSH_PORT=12775`|45 QEMU PASS lines including [VNET](dec20/vnet-span.json)|`f29678e3b4f99a3c2f8c0d2aecde918889eef79e9b544bcf195f1bd1cf034dd5`|
 |6b3e6a0e56|`make gate QEMU_TEST_TIMEOUT=300 QEMU_TEST_SSH_PORT=12776`|45 QEMU PASS lines including [VNET](dec20/vnet-recovery.json)|`82ff2afa78e949fad77ab33e23fd2f3e32131021569fae6316b19d5bff996949`|
 |b7d1e09e2c|`cargo test -p xtask`|192 unit and two other tests passed. Separate writer fault matrix exercised the added host observer.|`2f8def4f129f0fe7d7d1fdbd7e0fa43eb3c8a01fe3d69c41c96592ee46412b84`|
+
+### Cold restart after independent activation
+
+The host-only qualification changes relative to abeae10a7f are identified
+by [source hashes](dec20/active-writer-source.sha256). Two private checkouts
+on madmax ran the [reproduction commands](runbook.md#recover-a-transferred-guest-after-a-writer-crash).
+`cargo test -p xtask` passed 194 unit and two additional tests.
+`make test-host` passed with the optional remoteos-sdl binary unavailable.
+The four QEMU scenarios passed. The [active writer trial and two controls](writer.md#december-20-active-writer-evidence)
+cover independent guest import. The distinct [whole-board regression](dec20/checkpoint-recovery-7rW25G.json)
+recovered service in 27.580 s. Local host logs and serial captures are
+under `_build/evidence/active-writer/`. The previous general OS gate
+predates this harness change. No kernel, PD, guest or media bytes were
+changed by this increment. Physical fencing and crash survival of the
+control plane remain open.

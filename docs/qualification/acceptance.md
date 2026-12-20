@@ -406,3 +406,17 @@ the sector indices to the independently verified disk prefixes, reject
 overlapping observations and preserve the actual polling uncertainty.
 Exercise ordinary transfer, cancellation, replacement and committed loss.
 Never infer exact CPU downtime, durability or TCP latency from this gap.
+
+### Loss while the imported guest is writing
+
+After independent activation require the original live worker, at least
+two more synced records, full TCP and memory challenges and host visibility
+of a new sector. Kill the running destination without a guest stop request.
+Reap before recovery, reject the stale source and replayed ownership,
+and validate all 64 MiB against the deterministic workload. A torn sector
+or missing acknowledged write must prevent restart. Cold boot the pinned
+source software on a separate copy of the newest disk. Require absence of
+volatile tokens, guest readback of the final writer sector and saved memory
+payload, a new synced write, fresh network service and no surviving writer
+after release. Keep the original 120 s recovery deadline. Exercise image
+tampering and short or regressed writer prefixes in component tests.

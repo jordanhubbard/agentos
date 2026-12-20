@@ -1,5 +1,5 @@
-// Only the experimental execution suite reaps the source before a fresh
-// activation. Quorum and recovery still transfer the entire board.
+// The independent execution trials reap the source before activation.
+// The older CheckpointRecovery scenario still transfers the entire board.
 use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
 use std::os::unix::fs::FileExt;
@@ -36,6 +36,7 @@ pub(super) fn test(
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
+            | Suite::CheckpointWarmWritesRecovery
     );
     let retry = matches!(suite, Suite::CheckpointWarmRetry);
     let mut standby = None;
@@ -49,6 +50,12 @@ pub(super) fn test(
             fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),
             "execution requires active hvc0"
         );
+        let recovery = matches!(suite, Suite::CheckpointWarmWritesRecovery)
+            .then(|| RecoveryBoot::save(&run.root, dir))
+            .transpose()?;
+        if let Some(boot) = &recovery {
+            run.event(json!({"recovery_boot":boot.hashes}))?;
+        }
         let image = import::build_receiver(run, true)?;
         if preboot {
             let first = dir.join("first");
@@ -78,7 +85,7 @@ pub(super) fn test(
             )),
             "source memory workload mismatch"
         );
-        Some(image)
+        Some((image, recovery))
     } else {
         None
     };
@@ -239,7 +246,7 @@ pub(super) fn test(
         if coordinated {
             let digest = import::cut_id(
                 id,
-                prepared.as_deref().context("no receiver")?,
+                &prepared.as_ref().context("no receiver")?.0,
                 &export,
                 &hash,
             );
@@ -279,7 +286,8 @@ pub(super) fn test(
                              "switch_connected":false,"elapsed_ms":start.elapsed().as_millis()}))?;
             standby = Some(warm::Standby::prepare(run, dir)?);
         }
-        let live = prepared.map(|image| import::Live {
+        let live = prepared.map(|(image, recovery)| import::Live {
+            recovery,
             last_write,
             writer,
             image,
@@ -431,8 +439,9 @@ pub(super) fn test(
         .write(true)
         .open(&expected)?
         .write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
+    let written = sha256_file(&expected)?;
     ensure!(
-        sha256_file(writable)? == sha256_file(&expected)?,
+        sha256_file(writable)? == written,
         "unexpected disk modifications"
     );
     ensure!(sha256_file(frozen)? == hash, "inactive disk mutated");
@@ -445,7 +454,13 @@ pub(super) fn test(
             run.event(
                 json!({"phase":"post-write-loss","running_writers":0,"previous_owner":"target-2"}),
             )?;
-            let cold = recover(run, store, profile, id, writable, frozen, lost_at)?;
+            let disks = RecoveryDisks {
+                current: writable,
+                stale: frozen,
+                digest: &written,
+                old: &hash,
+            };
+            let cold = recover(run, store, profile, id, disks, lost_at, None)?;
             return Ok(
                 json!({"scope":"local cold boot after target loss","instance":id,
                 "transfer":timing,"suspend_to_resume_ack_ms":resume_ms,"challenge_ms":observed,
@@ -497,32 +512,118 @@ pub(super) fn test(
     )
 }
 
+// Building the importer replaces both boot files in the build directory.
+// A fresh boot needs the original signed source configuration.
+struct RecoveryBoot {
+    root: PathBuf,
+    hashes: [String; 2],
+}
+
+impl RecoveryBoot {
+    const BOARD: &'static str = "_build/qemu_virt_aarch64";
+    const FILES: [&'static str; 2] = ["loader.elf", "agentos.img"];
+
+    fn save(root: &Path, private: &Path) -> Result<Self> {
+        let saved = private.join("boot");
+        fs::create_dir(&saved)?;
+        fs::create_dir_all(saved.join(Self::BOARD))?;
+        let mut hashes = [String::new(), String::new()];
+        for (hash, file) in hashes.iter_mut().zip(Self::FILES) {
+            let source = root.join(Self::BOARD).join(file);
+            *hash = sha256_file(&source)?;
+            ensure!(
+                fs::copy(source, saved.join(Self::BOARD).join(file))? > 0,
+                "empty boot file"
+            );
+        }
+        let boot = Self {
+            root: saved,
+            hashes,
+        };
+        boot.check()?;
+        Ok(boot)
+    }
+
+    fn check(&self) -> Result<()> {
+        for (hash, file) in self.hashes.iter().zip(Self::FILES) {
+            ensure!(
+                sha256_file(&self.root.join(Self::BOARD).join(file))? == *hash,
+                "changed recovery boot file {file}"
+            );
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn reject_replaced_recovery_images() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let board = root.path().join(RecoveryBoot::BOARD);
+    fs::create_dir_all(&board)?;
+    for file in RecoveryBoot::FILES {
+        fs::write(board.join(file), file)?;
+    }
+    for file in RecoveryBoot::FILES {
+        let private = tempfile::tempdir()?;
+        let saved = RecoveryBoot::save(root.path(), private.path())?;
+        fs::write(board.join(file), "importer")?;
+        saved.check()?;
+        fs::write(saved.root.join(RecoveryBoot::BOARD).join(file), "modified")?;
+        assert!(saved.check().is_err());
+    }
+    Ok(())
+}
+
+// Bind admission to the digests already checked against independent
+// expected data. Do not accept a new baseline from a reopened file.
+struct RecoveryDisks<'a> {
+    current: &'a Path,
+    stale: &'a Path,
+    digest: &'a str,
+    old: &'a str,
+}
+
 fn recover(
     run: &Run,
     store: &mut quorum::Cluster,
     profile: &HostProfilePlan,
     id: &str,
-    current: &Path,
-    stale: &Path,
+    disks: RecoveryDisks<'_>,
     lost_at: Instant,
+    writer: Option<(&RecoveryBoot, usize)>,
 ) -> Result<Value> {
     let fresh = private_dir().tempdir()?;
     let disk = fresh.path().join("recover.raw");
-    let digest = sha256_file(current)?;
-    let old = sha256_file(stale)?;
+    let RecoveryDisks {
+        current,
+        stale,
+        digest,
+        old,
+    } = disks;
     ensure!(
         fs::copy(current, &disk)? == 64 << 20,
         "short recovery volume"
     );
     File::open(&disk)?.sync_all()?;
     File::open(fresh.path())?.sync_all()?;
-    ensure!(sha256_file(&disk)? == digest, "corrupt recovery stage");
+    ensure!(
+        sha256_file(&disk)? == digest
+            && sha256_file(stale)? == old
+            && sha256_file(current)? == digest,
+        "corrupt recovery stage or changed origin"
+    );
     run.event(json!({"phase":"recovery-stage","frozen_disk":old,"target_disk":digest}))?;
-    store.recover_volume(run, &old, &digest)?;
+    let root = if let Some((boot, _)) = writer {
+        boot.check()?;
+        boot.root.clone()
+    } else {
+        run.root.clone()
+    };
+    store.recover_volume(run, old, digest)?;
     let dir = run.dir.join("cold");
     fs::create_dir(&dir)?;
     let reboot = Run {
-        root: run.root.clone(),
+        root,
         dir,
         start: run.start,
     };
@@ -540,6 +641,22 @@ fn recover(
         &mut cold.vm.0,
         None,
     )?;
+    if let Some((_, count)) = writer {
+        ensure!((1..64).contains(&count), "invalid writer count");
+        let last = count - 1;
+        let proof = cold.challenge(&mut cc, profile, &format!(
+            "test ! -e /tmp/pages && test ! -e /tmp/seq && \
+             test \"$(dd if=/dev/vda bs=512 skip={} count=1 2>/dev/null | head -1)\" = {id}-{last} && \
+             dd if=/dev/vda bs=4096 skip=1024 count=64 2>/dev/null | sha256sum && printf 'cold-%s\\n' readback",
+            16384+last), "cold-readback")?;
+        let pages = format!("{:x}", Sha256::digest(id.repeat(16384).as_bytes()));
+        ensure!(
+            proof.contains(&pages),
+            "cold memory payload readback mismatch"
+        );
+        fs::write(run.dir.join("cold-readback.console"), proof)?;
+        run.event(json!({"phase":"cold-readback","last_index":last,"payload_sha256":pages}))?;
+    }
     let report = cold.challenge(
         &mut cc,
         profile,

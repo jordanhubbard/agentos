@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub recovery: Option<RecoveryBoot>,
     pub last_write: Option<writes::Window>,
     pub writer: Option<u32>,
     pub image: String,
@@ -478,11 +479,29 @@ pub(super) fn import_stopped(
         fs::write(run.dir.join("payload.console"), &payload)?;
         let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
         ensure!(payload.contains(&digest), "TCP payload mismatch");
-        if let Some(writer) = live.writer {
+        if let Some(boot) = &live.recovery {
+            boot.check()?;
+            ensure!(live.cluster.is_some(), "recovery requires quorum");
+            writes::still_running(
+                run,
+                &mut dst,
+                &mut cc,
+                live.profile,
+                live.writer.context("recovery requires active writer")?,
+                &mut live.peer,
+            )?;
+        } else if let Some(writer) = live.writer {
             writes::stop(run, &mut dst, &mut cc, live.profile, writer, &mut live.peer)?;
         }
         let challenge = live.start.elapsed().as_millis();
-        dst.quit()?;
+        let lost_at = Instant::now();
+        if live.recovery.is_some() {
+            dst.crash()?;
+            run.event(json!({"phase":"active-writer-loss","running_writers":0,
+                "elapsed_ms":challenge,"previous_owner":"target-2"}))?;
+        } else {
+            dst.quit()?;
+        }
         let expected = dir.join("expected.raw");
         fs::copy(dir.join("source.raw"), &expected)?;
         File::options()
@@ -494,7 +513,15 @@ pub(super) fn import_stopped(
             .open(&expected)?
             .write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
         if let Some(writer) = live.writer {
-            receipt["records"] = writes::verify(run, dir, &disk, &expected, id, writer)?;
+            receipt["records"] = writes::verify(
+                run,
+                dir,
+                &disk,
+                &expected,
+                id,
+                writer,
+                live.recovery.is_some(),
+            )?;
             let before = receipt["records"]["source"]
                 .as_u64()
                 .context("missing source count")?;
@@ -515,7 +542,30 @@ pub(super) fn import_stopped(
                 dst.vm.0.try_wait()?.is_some(),
                 "live receiver during release"
             );
-            store.release(run)?;
+            if let Some(boot) = &live.recovery {
+                let count = receipt["records"]["target"]
+                    .as_u64()
+                    .context("missing target count")?;
+                receipt["recovery"] = recover(
+                    run,
+                    store,
+                    live.profile,
+                    id,
+                    RecoveryDisks {
+                        current: &disk,
+                        stale: &dir.join("source.raw"),
+                        digest: &written,
+                        old: hash,
+                    },
+                    lost_at,
+                    Some((boot, count as usize)),
+                )?;
+                receipt["volatile_state_preserved_after_loss"] = json!(false);
+                receipt["scope"] =
+                    json!("cold restart after independent guest execution and active writer loss");
+            } else {
+                store.release(run)?;
+            }
             receipt["released"] = json!(true);
         }
         receipt["activated"] = json!(true);

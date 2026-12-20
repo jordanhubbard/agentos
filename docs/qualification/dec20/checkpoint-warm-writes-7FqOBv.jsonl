@@ -1,0 +1,27 @@
+{"event":{"image":"0399bc0ca3a3f241bd652a6c03007c9940f514e80b2172445f555c2412eb0f2e","instance":"18f319194d27d4cc","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":47681069}
+{"event":{"from":null,"instance":"18f319194d27d4cc","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":53258386}
+{"event":{"from":null,"instance":"18f319194d27d4cc","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":53284077}
+{"event":{"from":"source-1","instance":"18f319194d27d4cc","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":55020987}
+{"event":{"from":"running-1","instance":"18f319194d27d4cc","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":60149894}
+{"event":{"from":"admitted-1","instance":"18f319194d27d4cc","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":80315206}
+{"event":{"from":"admitted-1","instance":"18f319194d27d4cc","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":80340874}
+{"event":{"execute":true,"receiver_image":"ff0e67fbfd43a754d03efd4b6de161ef678d2785475bb324adf980f00520993c"},"us":86026027}
+{"event":{"blank_sha256":"3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351","elapsed_ms":3834,"phase":"standby-paused","switch_connected":false},"us":89868461}
+{"event":{"writer_started":149},"us":97989212}
+{"event":{"handle":0,"suspended_state":5},"us":98209959}
+{"event":{"copy_and_export_ms":1120,"corrupt_copy_rejected":true,"disk_sha256":"e94b971a8e67f8766f5bc3498978183c1d8cdfd9adb7b3b18428e8b0f8c3cdb0"},"us":99116053}
+{"event":{"board_stream":false,"phase":"source-reaped"},"us":99141321}
+{"event":{"from":"reserved-1","instance":"18f319194d27d4cc","result":"SUCCESS","to":"staged-1","transaction":"txn-7"},"us":99173768}
+{"event":{"cut":"337cfb4ec869675fc8ad770b45c826c1bce375b88770871742b02ad1a09a438c","phase":"staged"},"us":99199718}
+{"event":{"disk_sha256":"e94b971a8e67f8766f5bc3498978183c1d8cdfd9adb7b3b18428e8b0f8c3cdb0","phase":"standby-populated"},"us":99315716}
+{"event":{"elapsed_ms":2951,"phase":"verified-before-activation"},"us":100946990}
+{"event":{"from":"staged-1","instance":"18f319194d27d4cc","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":101064385}
+{"event":{"from":"staged-1","instance":"18f319194d27d4cc","result":"SUCCESS","to":"target-2","transaction":"txn-9"},"us":101123013}
+{"event":{"from":"staged-1","instance":"18f319194d27d4cc","result":"FAILURE","to":"target-2","transaction":"txn-10"},"us":101180509}
+{"event":{"from":"target-2","instance":"18f319194d27d4cc","result":"FAILURE","to":"reverse-3","transaction":"txn-11"},"us":101206404}
+{"event":{"activated":false,"cut":"337cfb4ec869675fc8ad770b45c826c1bce375b88770871742b02ad1a09a438c","epoch":2,"phase":"commit"},"us":101303876}
+{"event":{"elapsed_ms":3313,"phase":"standby-linked"},"us":101308499}
+{"event":{"elapsed_ms":3420,"phase":"dispatched"},"us":101415655}
+{"event":{"elapsed_ms":3449,"phase":"target-cc"},"us":101444799}
+{"event":{"elapsed_ms":5791,"phase":"awake","pid":137,"uptime":34.39},"us":103786528}
+{"event":{"from":"target-2","instance":"18f319194d27d4cc","result":"SUCCESS","to":null,"transaction":"txn-12"},"us":115712389}

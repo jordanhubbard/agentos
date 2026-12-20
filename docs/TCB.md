@@ -32,6 +32,13 @@ controller to hold the open raw disk inode, populate it only under QMP
 pause after source exit, and attach the private socket relay only after
 commit. Concurrent emulators consume separate RAM and disk space. The
 controller can bypass this sequencing and observe all lab traffic.
+The [active writer recovery trial](qualification/writer.md#recovery-from-loss-of-a-running-destination)
+also trusts the host to retain the original loader and signed boot image,
+reap the crashed target, keep its backing files private and change quorum
+ownership before cold boot. The guest reports its synchronized prefix.
+Independent host checks validate disk contents for this deterministic
+workload. They cannot authenticate arbitrary guest reports, exclude a
+malicious host writer or attest to physical media durability.
 The [v5 checks](qualification/queue-cut.md) trust the controller to keep
 guest RAM immutable during validation and apply. The local queue checks
 cannot fence another host or prevent a resumed guest rewriting descriptors.

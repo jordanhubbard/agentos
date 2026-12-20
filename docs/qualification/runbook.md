@@ -260,6 +260,36 @@ Unix sockets and QEMU processes. A failure is a reason to preserve the
 directory and inspect the last confirmed epoch before retrying in a new
 directory. No physical host or disk is a valid argument.
 
+### Recover a transferred guest after a writer crash
+
+Use the same private Buildroot and local quorum environment as the
+[writer tests](writer.md). Serialize these commands per checkout.
+
+```sh
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
+cargo test -p xtask
+make test-host
+make qualification-checkpoint-warm-writes
+make qualification-checkpoint-warm-writes-loss
+make qualification-checkpoint-warm-writes-recovery
+make qualification-checkpoint-recovery
+```
+
+The second QEMU trial loses the committed target while paused. It must
+leave zero running writers. The third kills the independently activated
+target with the workload running, then cold boots from the checked
+destination volume. The last trial exercises the earlier board transfer.
+Inspect `result.json`, `active.console`, `cold-readback.console`,
+`recovered.console` and `events.jsonl` for the active writer trial.
+Require the source fence, target activation, acknowledged prefix, target
+process exit, rejection of stale recovery, epoch 3 readback and release.
+
+On a mismatch keep the evidence private. Never boot the source volume
+as a fallback. Verify process exits and inspect the last successful
+transaction before starting a fresh experiment. The temporary quorum
+and media disappear with the lab. This cannot recover a production host
+or survive loss of the controller and its private directory.
+
 ### Additional duration and fault tests
 
 Use the firmware and read-only ISO setup above. Run
