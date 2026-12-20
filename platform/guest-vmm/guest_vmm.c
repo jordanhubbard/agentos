@@ -1225,11 +1225,54 @@ static void import_device(virtio_device_t *dev, const export_device_t *s)
     }
 }
 
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+#include "contracts/guest_gic_caps.h"
+/* GICV is mapped only in the guest. A fresh seL4 VCPU has no enabled
+ * GIC CPU interface. Initialise the fixed Linux GICv2 profile from a
+ * short EL1 stub before accepting any snapshot bytes. No guest kernel
+ * runs here. The subsequent import replaces the entire scratch page. */
+__asm__(".pushsection .rodata\n.balign 4\n"
+        "gic_setup_start:\n"
+        "mov w2, #0xf0\nstr w2, [x0,#4]\n"
+        "mov w2, #1\nstr w2, [x0]\ndsb sy\nisb\n"
+        "ldr w2, [x0,#4]\nstr w2, [x1,#4]\n"
+        "ldr w2, [x0]\nstlr w2, [x1]\n"
+        "1: b 1b\ngic_setup_end:\n.popsection\n");
+extern const unsigned char gic_setup_start[], gic_setup_end[];
+static bool prepare_cpu_interface(void)
+{
+    uintptr_t base = g_guest_profile->guest_gpa_base;
+    uint32_t *result = (void *)(guest_ram_vaddr + 256);
+    size_t size = (uintptr_t)gic_setup_end - (uintptr_t)gic_setup_start;
+    if (!size || size > 256) return false;
+    __builtin_memcpy((void *)guest_ram_vaddr, gic_setup_start, size);
+    result[0] = result[1] = 0;
+    __asm__ volatile("dsb sy; isb" ::: "memory");
+    vcpu_reset(GUEST_BOOT_VCPU_ID);
+    seL4_CPtr tcb = AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID;
+    seL4_UserContext r = {.pc=base, .spsr=0x3c5, .x0=AOS_GUEST_GIC_IPA, .x1=base+256};
+    if (seL4_TCB_WriteRegisters(tcb, true, 0, 7, &r) != seL4_NoError) return false;
+    uint64_t start, now;
+    __asm__ volatile("mrs %0, cntpct_el0" : "=r"(start));
+    while (!__atomic_load_n(result, __ATOMIC_ACQUIRE)) {
+        seL4_Yield();
+        __asm__ volatile("mrs %0, cntpct_el0" : "=r"(now));
+        if (now - start > 3 * guest_counter_hz()) break;
+    }
+    if (seL4_TCB_Suspend(tcb) != seL4_NoError) return false;
+    printf("[import] GICV ctl=%x pmr=%x\n", result[0], result[1]);
+    return (result[0] & 1) && result[1] == 0xf0;
+}
+#endif
+
 static void import_stopped(void)
 {
     guest_export_t *in = (void *)EXPORT_VA;
     virtio_device_t *devices[] = {export_block_idle(), export_net(), export_console()};
     if (guest_started || g_guest_startable) return;
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+    if (!prepare_cpu_interface()) return;
+#endif
     if (seL4_SchedContext_UnbindObject(AOS_GUEST_SC_CAP_BASE + GUEST_BOOT_VCPU_ID,
             AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) return;
     __atomic_store_n(&in->valid, IMPORT_READY, __ATOMIC_RELEASE);
@@ -2326,17 +2369,36 @@ void init(void)
 #ifdef AGENTOS_GUEST_IMPORT_TEST
     import_stopped();
     guest_export_t *result = (void *)EXPORT_VA;
-    if (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASED)
+    if (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASED) {
         __atomic_store_n(&result->valid, IMPORT_FAILED, __ATOMIC_RELEASE);
+        for (;;) seL4_Yield();
+    }
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+    while (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_EXECUTE)
+        seL4_Yield();
+    vcpu_set_on(GUEST_BOOT_VCPU_ID, true);
+    if (!guest_vmm_resume_guest_tcb() ||
+        seL4_TCB_Resume(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) {
+        __atomic_store_n(&result->valid, IMPORT_FAILED, __ATOMIC_RELEASE);
+        for (;;) seL4_Yield();
+    }
+    guest_started = true;
+    g_guest_state = GUEST_STATE_RUNNING;
+    guest_serial_service();
+    printf("[import] independent guest activation dispatched\n");
+    __atomic_store_n(&result->valid, IMPORT_RUNNING, __ATOMIC_RELEASE);
+#else
     /* No fault dispatch, lifecycle BOOT or SC activation in this probe. */
     for (;;) seL4_Yield();
 #endif
+#else
     g_guest_startable = true;
 #if defined(AGENTOS_GUEST_DUAL) || defined(AGENTOS_GUEST_MANAGED_BOOT)
     g_guest_state = GUEST_STATE_READY;
     LOG_VMM("  Profile guest ready; waiting for lifecycle BOOT\n");
 #else
     (void)guest_vmm_start_guest();
+#endif
 #endif
 
     /* Initialise GPU shared memory channel (consumer role — receives from seL4 PDs) */

@@ -60,6 +60,15 @@ VMM_CFLAGS := \
     -MD -MP \
     -target aarch64-none-elf
 
+ifeq ($(GUEST_EXECUTE_TEST),1)
+ifneq ($(AGENTOS_BOARD)/$(VMM_SLOT)/$(GUEST_PLACEMENT),qemu_virt_aarch64/primary/default)
+$(error GUEST_EXECUTE_TEST requires the primary QEMU virt diagnostic)
+endif
+ifneq ($(GUEST_IMPORT_TEST),1)
+$(error GUEST_EXECUTE_TEST requires the isolated importer)
+endif
+VMM_CFLAGS += -DAGENTOS_GUEST_EXECUTE_TEST=1
+endif
 ifeq ($(GUEST_IMPORT_TEST),1)
 ifneq ($(GUEST_EXPORT_TEST),1)
 $(error GUEST_IMPORT_TEST requires GUEST_EXPORT_TEST=1)

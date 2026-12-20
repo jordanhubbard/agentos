@@ -39,8 +39,9 @@ These checks assume a trusted controller and immutable staging memory.
 They cover one instant. They cannot establish runtime validation against
 a guest modifying descriptors, atomicity with a remote switch or driver,
 delivery of packets outside the VMM, authenticated network ownership,
-full feature negotiation or independent execution. The VMM keeps the
-guest scheduling context detached. Pending hardware interrupts, guest
+full feature negotiation or independent execution. The stopped importer
+keeps the guest scheduling context detached. See the separate
+[execution trials](execution.md). Pending hardware interrupts, guest
 FP/SIMD, timer injection and fault/reply state still constrain activation.
 
 ## Reproduction and observations

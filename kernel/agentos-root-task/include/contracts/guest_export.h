@@ -50,7 +50,7 @@ void import_console_cursor(uint16_t used);
  * frame map is never supplied by the source. READY -> SUBMIT ->
  * REJECT (may retry) or APPLY (terminal error or valid=1 readback).
  * After raw readback, REBASE -> REBASED translates time while stopped.
- * No transition authorizes guest execution. */
+ * The stopped and offline test images have no activation transition. */
 #define IMPORT_READY 2u
 #define IMPORT_SUBMIT 3u
 #define IMPORT_REJECT 4u
@@ -58,6 +58,9 @@ void import_console_cursor(uint16_t used);
 #define IMPORT_REBASE 6u
 #define IMPORT_REBASED 7u
 #define IMPORT_FAILED 8u
+/* Only the disposable execution experiment accepts this after REBASED. */
+#define IMPORT_EXECUTE 9u
+#define IMPORT_RUNNING 10u
 _Static_assert(__builtin_offsetof(guest_export_t, user) == 263 * 8 &&
                __builtin_offsetof(guest_export_t, counter_hz) == 392 * 8 &&
                __builtin_offsetof(guest_export_t, expected_instance) == 397 * 8 &&

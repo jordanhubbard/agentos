@@ -1,0 +1,146 @@
+{
+  "elapsed_ms": 57301,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "bad_status_rejected": true,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "carrier_mismatch_rejected": true,
+    "clock": {
+      "cntvoff": 18446744072401445178,
+      "cval": 1747010719,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 431070614
+    },
+    "committed_owner": "target-2",
+    "cut": "e91787e13405f4e801720def5121a1ef8b66b59d42119ede2135a20835324993",
+    "disk_sha256": "43310f8b7712f58444b7c33984aedacfa3b4dd717d8ae06c666080c3b0c7dc17",
+    "export": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "7d5cad141bb813f5ac19b73eba7a7539ab0524e3b9debc294e433b3c0aa40373",
+      "devices_sha256": "5d5c191449e81c328c69d6481ae4f2aa98a5fa3624c349cd0057e6633570a5ed",
+      "extents": 2,
+      "format": "arm64-le-v5",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "9acd3bf93b409b2ce108f33752ddc40a982d3208577c75a6e8fcfe48de0290fd",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1739177052
+    },
+    "incompatible_distributor_rejected": true,
+    "instance": "18f3103bcda708df",
+    "occupied_lr_rejected": true,
+    "overlap_rejected": true,
+    "readback": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "7d5cad141bb813f5ac19b73eba7a7539ab0524e3b9debc294e433b3c0aa40373",
+      "devices_sha256": "5d5c191449e81c328c69d6481ae4f2aa98a5fa3624c349cd0057e6633570a5ed",
+      "extents": 2,
+      "format": "arm64-le-v5",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "9acd3bf93b409b2ce108f33752ddc40a982d3208577c75a6e8fcfe48de0290fd",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1739177052
+    },
+    "ring_cuts": [
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 0,
+        "size": 128,
+        "used": 3,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 114,
+        "queue": 1,
+        "size": 128,
+        "used": 14,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 2,
+        "size": 128,
+        "used": 11,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 128,
+        "queue": 3,
+        "size": 128,
+        "used": 25,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 4,
+        "size": 128,
+        "used": 884,
+        "used_mismatch_rejected": true
+      }
+    ],
+    "running_writers": 0,
+    "scope": "independent receiver loss before activation",
+    "wrong_mac_rejected": true,
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-execute-loss"
+}

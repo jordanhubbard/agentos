@@ -12,8 +12,10 @@ The [stopped receiver](docs/qualification/receiver.md) imports RAM, register,
 interrupt and queue state into fresh seL4 objects without running the guest.
 The [v5 receiver](docs/qualification/queue-cut.md) validates posted writable
 buffers, restores the console receive cursor and checks network identity.
-It rejects occupied hardware interrupt slots. Execution
-transfer still moves the enclosing QEMU board. These profiles do not change
+It rejects occupied hardware interrupt slots. The separate
+[independent execution experiment](docs/qualification/execution.md) starts
+the transferred Buildroot shell in a fresh seL4 VMM. Whole-board handoff
+remains a separate control. These profiles do not change
 the release descriptor or qualify physical deployment.
 The [post-v0.8 qualification audit](docs/qualification/audit.md) records
 the tested variants, authority matrix, failure modes and source boundaries.

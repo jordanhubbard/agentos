@@ -1,16 +1,36 @@
 use super::*;
 
-// An isolated, trusted emulator controller stages only the guest bytes.
-// The VMM page and every destination frame come from this new boot.
-pub(super) fn import_stopped(
-    run: &Run,
-    dir: &Path,
-    id: &str,
-    export: Value,
-    hash: &str,
-) -> Result<Value> {
-    const BASE: u64 = 0x40000000;
-    const BLOCK: u64 = 2 << 20;
+pub(super) struct Live<'a> {
+    pub image: String,
+    pub cluster: Option<quorum::Cluster>,
+    pub loss: bool,
+    pub peer: UnixStream,
+    pub profile: &'a HostProfilePlan,
+    pub pid: u32,
+    pub uptime: f64,
+    pub start: Instant,
+}
+
+// Frame addresses and host extent layout are local. Include the guest
+// component digests and frozen counter state in the ownership transaction.
+pub(super) fn cut_id(id: &str, image: &str, guest: &Value, disk: &str) -> String {
+    let fields = json!([
+        "independent-v1",
+        id,
+        image,
+        disk,
+        guest["format"],
+        guest["ram_sha256"],
+        guest["cpu_sha256"],
+        guest["devices_sha256"],
+        guest["interrupts_sha256"],
+        guest["counter_hz"],
+        guest["virtual_ticks"]
+    ]);
+    format!("{:x}", Sha256::digest(fields.to_string().as_bytes()))
+}
+
+pub(super) fn build_receiver(run: &Run, execute: bool) -> Result<String> {
     run.make(
         "receiver-build",
         &[
@@ -19,9 +39,38 @@ pub(super) fn import_stopped(
             "GUEST_OS=buildroot",
             "GUEST_EXPORT_TEST=1",
             "GUEST_IMPORT_TEST=1",
+            if execute {
+                "GUEST_EXECUTE_TEST=1"
+            } else {
+                "GUEST_EXECUTE_TEST=0"
+            },
         ],
     )?;
-    run.event(json!({"receiver_image":sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?}))?;
+    let image = sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?;
+    run.event(json!({"receiver_image":image,"execute":execute}))?;
+    Ok(image)
+}
+
+// An isolated, trusted emulator controller stages only the guest bytes.
+// The VMM page and every destination frame come from this new boot.
+pub(super) fn import_stopped(
+    run: &Run,
+    dir: &Path,
+    id: &str,
+    export: Value,
+    hash: &str,
+    live: Option<Live<'_>>,
+) -> Result<Value> {
+    const BASE: u64 = 0x40000000;
+    const BLOCK: u64 = 2 << 20;
+    if let Some(trial) = &live {
+        ensure!(
+            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
+            "prepared receiver changed"
+        );
+    } else {
+        build_receiver(run, false)?;
+    }
     let disk = dir.join("target.raw");
     let mut dst = Node::start(run, dir, Boot::StoppedImport, Some(&disk))?;
     let mem = File::options()
@@ -291,19 +340,117 @@ pub(super) fn import_stopped(
         read(0).wrapping_sub(read(1)) == ticks && read(2) == cval,
         "timer translation mismatch"
     );
-    dst.quit()?;
     ensure!(
         sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
         "disk changed during import"
     );
-    Ok(
-        json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
+    let mut receipt = json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
         "wrong_volume_rejected":true,"boot_block_instance_verified":true,"ring_cuts":cuts,
         "wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true,
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,
         "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
-        "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false}),
-    )
+        "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false});
+    if let Some(mut live) = live {
+        run.event(json!({"phase":"verified-before-activation","elapsed_ms":live.start.elapsed().as_millis()}))?;
+        if let Some(store) = &mut live.cluster {
+            ensure!(
+                dst.status()? == "paused" && dst.capacity()? == 2048,
+                "unready receiver"
+            );
+            let digest = cut_id(id, &live.image, &received, &sha256_file(&disk)?);
+            store.commit_cut(run, &digest)?;
+            ensure!(dst.status()? == "paused", "receiver ran during commit");
+            run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
+            receipt["cut"] = json!(digest);
+            if live.loss {
+                dst.crash()?;
+                store.require_fenced(run)?;
+                ensure!(
+                    sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
+                    "disk changed after receiver loss"
+                );
+                receipt["scope"] = json!("independent receiver loss before activation");
+                receipt["running_writers"] = json!(0);
+                receipt["committed_owner"] = json!("target-2");
+                return Ok(receipt);
+            }
+        }
+        mem.write_all_at(&9u64.to_le_bytes(), page + 48)?;
+        dst.monitor.call("cont", json!({}))?;
+        stop_at(&mut dst, 10)?;
+        drop(mem);
+        dst.monitor.call("cont", json!({}))?;
+        let dispatch = live.start.elapsed().as_millis();
+        run.event(json!({"phase":"dispatched","elapsed_ms":dispatch}))?;
+        let body = id.repeat(1024);
+        live.peer.write_all(&body.as_bytes()[body.len() / 2..])?;
+        let mut cc = dst.connect()?;
+        run.event(json!({"phase":"target-cc","elapsed_ms":live.start.elapsed().as_millis()}))?;
+        let after = dst.challenge(&mut cc,live.profile,
+            "test \"$(cat /tmp/w)\" = \"$token\" && sleep 1 && printf 'awake-%s %s %s END-%s\\n' $token $$ $(cut -d' ' -f1 /proc/uptime) awake",
+            "END-awake")?;
+        fs::write(run.dir.join("awake.console"), &after)?;
+        let (pid, t) = witness(&after, &format!("awake-{id}"))?;
+        ensure!(
+            pid == live.pid && t > live.uptime,
+            "shell or clock mismatch"
+        );
+        let awake = live.start.elapsed().as_millis();
+        run.event(json!({"phase":"awake","pid":pid,"uptime":t,"elapsed_ms":awake}))?;
+        let pages = id.repeat(16384);
+        let pages_digest = format!("{:x}", Sha256::digest(pages.as_bytes()));
+        let memory = dst.challenge(&mut cc,live.profile,
+            "sha256sum /tmp/pages && dd if=/tmp/pages of=/dev/vda bs=4096 seek=1024 && sync && printf 'pages-%s\\n' saved",
+            "pages-saved")?;
+        fs::write(run.dir.join("pages-after.console"), &memory)?;
+        ensure!(
+            memory.contains(&pages_digest),
+            "restored memory workload mismatch"
+        );
+        let io = dst.challenge(&mut cc,live.profile,
+            "echo 3 >/proc/sys/vm/drop_caches && test \"$(dd if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)\" = \"$token\" && \
+             echo $token | dd of=/dev/vda bs=512 seek=4096 && sync && ping -c 2 -W 4 10.0.2.2 && printf 'io-%s\\n' complete",
+            "io-complete")?;
+        fs::write(run.dir.join("io.console"), &io)?;
+        let payload = dst.challenge(&mut cc,live.profile,
+            "while ! test -e /tmp/fetched; do sleep 1; done; sha256sum /tmp/data && printf 'transfer-%s\\n' done",
+            "transfer-done")?;
+        fs::write(run.dir.join("payload.console"), &payload)?;
+        let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
+        ensure!(payload.contains(&digest), "TCP payload mismatch");
+        let challenge = live.start.elapsed().as_millis();
+        dst.quit()?;
+        let expected = dir.join("expected.raw");
+        fs::copy(dir.join("source.raw"), &expected)?;
+        File::options()
+            .write(true)
+            .open(&expected)?
+            .write_all_at(pages.as_bytes(), 4 << 20)?;
+        File::options()
+            .write(true)
+            .open(&expected)?
+            .write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
+        let written = sha256_file(&disk)?;
+        ensure!(
+            written == sha256_file(&expected)? && sha256_file(&dir.join("source.raw"))? == hash,
+            "unexpected disk delta"
+        );
+        receipt["scope"] = json!("disposable independent execution experiment");
+        if let Some(store) = &mut live.cluster {
+            ensure!(
+                dst.vm.0.try_wait()?.is_some(),
+                "live receiver during release"
+            );
+            store.release(run)?;
+            receipt["released"] = json!(true);
+        }
+        receipt["activated"] = json!(true);
+        receipt["execution"] = json!({"pid":pid,"uptime":[live.uptime,t],"awake_ms":awake,"dispatch_ms":dispatch,"memory_sha256":pages_digest,"memory_bytes":pages.len(),
+           "challenge_ms":challenge,"payload_sha256":digest,"written_sha256":written});
+    } else {
+        dst.quit()?;
+    }
+    Ok(receipt)
 }
 
 // Linux lab only. Hold the directory open through staging so replacing
@@ -413,7 +560,7 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
     let hash = m["disk_sha256"].as_str().context("missing disk hash")?;
     run.event(json!({"manifest_sha256":pin,"instance":id,"source_boot":false}))?;
     let (_switch, _peer) = network(run, dir)?;
-    let mut result = import_stopped(run, dir, id, m["guest"].clone(), hash)?;
+    let mut result = import_stopped(run, dir, id, m["guest"].clone(), hash, None)?;
     result["manifest_sha256"] = json!(pin);
     result["source_boot"] = json!(false);
     Ok(result)
@@ -423,6 +570,34 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn ownership_binds_guest_and_time_but_not_local_frame_layout() {
+        let keys = [
+            "format",
+            "ram_sha256",
+            "cpu_sha256",
+            "devices_sha256",
+            "interrupts_sha256",
+            "counter_hz",
+            "virtual_ticks",
+        ];
+        let mut guest = json!({});
+        for key in keys {
+            guest[key] = json!(key);
+        }
+        let digest = cut_id("instance", "image", &guest, "disk");
+        for key in keys {
+            let mut altered = guest.clone();
+            altered[key] = json!("different");
+            assert_ne!(digest, cut_id("instance", "image", &altered, "disk"));
+        }
+        assert_ne!(digest, cut_id("other", "image", &guest, "disk"));
+        assert_ne!(digest, cut_id("instance", "other", &guest, "disk"));
+        assert_ne!(digest, cut_id("instance", "image", &guest, "other"));
+        guest["extents"] = json!(256);
+        assert_eq!(digest, cut_id("instance", "image", &guest, "disk"));
+    }
 
     #[test]
     fn refuses_unpinned_or_exposed_snapshot() {

@@ -211,5 +211,10 @@ void import_console_cursor(uint16_t used)
 {
     /* The next libvmm RX pump checks this private cursor against used->idx. */
     g_aos_console.rx_progress.used = used;
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+    /* The isolated Buildroot execution profile requires an already active
+     * hvc0 shell. Route its first input through virtio, not early PL011. */
+    g_tx_pumped = 1;
+#endif
 }
 #endif

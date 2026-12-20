@@ -348,6 +348,9 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         Suite::Checkpoint
             | Suite::CheckpointIdle
             | Suite::CheckpointImport
+            | Suite::CheckpointExecute
+            | Suite::CheckpointExecuteQuorum
+            | Suite::CheckpointExecuteLoss
             | Suite::CheckpointAbort
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
@@ -373,6 +376,8 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     let mut cluster = if matches!(
         suite,
         Suite::Cluster
+            | Suite::CheckpointExecuteQuorum
+            | Suite::CheckpointExecuteLoss
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
             | Suite::CheckpointRecovery

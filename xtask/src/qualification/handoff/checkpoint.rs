@@ -1,5 +1,5 @@
-// Private, disposable QEMU files only. The execution stream still contains
-// the complete board. Never advertise the diagnostic CPU/RAM dump as importable.
+// Only the experimental execution suite reaps the source before a fresh
+// activation. Quorum and recovery still transfer the entire board.
 use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
 use std::os::unix::fs::FileExt;
@@ -28,6 +28,38 @@ pub(super) fn test(
     let dir = scratch.as_path();
     let source = dir.join("source.raw");
     let dest = dir.join("target.raw");
+    let coordinated = matches!(
+        suite,
+        Suite::CheckpointExecuteQuorum | Suite::CheckpointExecuteLoss
+    );
+    let prepared = if coordinated || matches!(suite, Suite::CheckpointExecute) {
+        ensure!(
+            fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),
+            "execution requires active hvc0"
+        );
+        let image = import::build_receiver(run, true)?;
+        let working = src.challenge(
+            &mut cc,
+            profile,
+            &format!(
+                "p={id}; for i in 1 2 3 4 5 6 7 8; do p=$p$p; done; \
+                      i=0; while test $i -lt 64; do printf %s $p; i=$((i+1)); done >/tmp/pages; \
+                      sha256sum /tmp/pages && printf 'ram-%s\\n' prepared"
+            ),
+            "ram-prepared",
+        )?;
+        fs::write(run.dir.join("pages.console"), &working)?;
+        ensure!(
+            working.contains(&format!(
+                "{:x}",
+                Sha256::digest(id.repeat(16384).as_bytes())
+            )),
+            "source memory workload mismatch"
+        );
+        Some(image)
+    } else {
+        None
+    };
     let before = src.challenge(
         &mut cc,
         profile,
@@ -44,7 +76,7 @@ pub(super) fn test(
     let start = Instant::now();
     let retain =
         std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
-    let independent = matches!(suite, Suite::CheckpointImport);
+    let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
     let state = loop {
         attempt += 1;
@@ -137,11 +169,41 @@ pub(super) fn test(
     ensure!(publish()?, "copy mismatch");
     run.event(json!({"disk_sha256":hash,"corrupt_copy_rejected":true,
                      "copy_and_export_ms":start.elapsed().as_millis()}))?;
-    if matches!(suite, Suite::CheckpointImport) {
+    if independent {
         src.quit()?;
         ensure!(src.vm.0.try_wait()?.is_some(), "live source");
         run.event(json!({"phase":"source-reaped","board_stream":false}))?;
-        return import_stopped(run, dir, id, export, &hash);
+        if coordinated {
+            let digest = import::cut_id(
+                id,
+                prepared.as_deref().context("no receiver")?,
+                &export,
+                &hash,
+            );
+            let mut fence = File::create_new(run.dir.join("fence.json"))?;
+            serde_json::to_writer(
+                &mut fence,
+                &json!({"instance":id,"cut":digest,"source_reaped":true}),
+            )?;
+            fence.sync_all()?;
+            File::open(&run.dir)?.sync_all()?;
+            cluster
+                .as_mut()
+                .context("no quorum")?
+                .stage_cut(run, &digest)?;
+            run.event(json!({"phase":"staged","cut":digest}))?;
+        }
+        let live = prepared.map(|image| import::Live {
+            image,
+            cluster,
+            loss: matches!(suite, Suite::CheckpointExecuteLoss),
+            peer,
+            profile,
+            pid,
+            uptime: t,
+            start,
+        });
+        return import_stopped(run, dir, id, export, &hash, live);
     }
     let mut dst = Node::start(run, dir, Boot::BoardStream, Some(&dest))?;
     ensure!(

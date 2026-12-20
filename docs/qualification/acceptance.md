@@ -143,3 +143,36 @@ least one source resume on the independent-import scenario. Record each
 attempt and include it in total elapsed time. Fail closed on exhaustion,
 unexpected CC state, invalid capture or a final nonempty list. Never
 discard a pending interrupt to make an image eligible.
+
+### Independent execution experiment
+
+Only a dedicated Buildroot AArch64 QEMU diagnostic may activate its own
+freshly generated cut. Reject offline activation. Reap the only source
+before starting the destination and require all stopped-import checks.
+Use no outer migration stream. Require the same shell PID, unexported
+shell variable, RAM token, advancing uptime, original uncached disk
+token, an independently checked fresh write, ping and completion of the
+already open TCP transfer with SHA-256 verification. Capture failure of
+any assertion, time from first suspend and guest-visible time change.
+Keep the ordinary importer stopped. The isolated, disposable lab may
+exercise incomplete state with no production devices or tenant data.
+This cannot qualify arbitrary FP/SIMD, pending fault, GIC or timer state.
+
+For the repeated execution trials prepare the receiver binary before
+the first pause. Have the guest create 256 KiB of deterministic data in
+tmpfs and verify the hash before and after transfer. Write the restored
+bytes to a new disk range, flush and require a host byte comparison of
+the entire disk, including the untouched source. Report first suspend
+through dispatch and challenge separately, including negative probes.
+
+### Quorum for independent execution
+
+For the same Buildroot execution test, require durable local source exit
+evidence and an etcd transaction binding the source fence to the guest
+instance, snapshot, new receiver binary and disk. With the receiver
+paused after import, reject a changed digest, then transfer ownership,
+reject stale replay and require owner, audit and cooldown agreement
+before sending the activation command. Release only after target exit
+and data verification. In a separate trial kill the paused receiver after
+commit, require unchanged disks, reject stale rollback and leave no
+running writer. Use actual local mTLS etcd members and QEMU processes.

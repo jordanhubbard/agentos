@@ -281,6 +281,22 @@ impl Cluster {
             Some(s) => format!("value(\"owner\") = \"{id}-{s}\""),
         };
         let mut op = new.map_or_else(|| "del owner".to_owned(), |s| format!("put owner {id}-{s}"));
+        if new == Some("staged-1") || old == Some("staged-1") {
+            let digest = volume.context("missing independent cut digest")?;
+            ensure!(
+                digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+                "invalid cut digest"
+            );
+            let fence = format!("fence/{id}/source-1");
+            if new == Some("staged-1") {
+                ensure!(old == Some("reserved-1"), "wrong source epoch");
+                compare.push_str(&format!("\nversion(\"{fence}\") = \"0\""));
+                op.push_str(&format!("\nput {fence} {digest}"));
+            } else {
+                ensure!(new == Some("target-2"), "invalid staged transition");
+                compare.push_str(&format!("\nvalue(\"{fence}\") = \"{digest}\""));
+            }
+        }
         if matches!(new, Some("fenced-2" | "recovered-3")) {
             let digest = volume.context("missing recovery volume")?;
             ensure!(
@@ -352,6 +368,33 @@ impl Cluster {
     pub(super) fn commit(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("reserved-1"), Some("target-2"), true)?;
         self.cas(run, Some("reserved-1"), Some("target-2"), false)?;
+        self.verify_commit(run)
+    }
+    pub(super) fn stage_cut(&mut self, run: &Run, digest: &str) -> Result<()> {
+        self.cas_volume(
+            run,
+            Some("reserved-1"),
+            Some("staged-1"),
+            true,
+            Some(digest),
+        )?;
+        self.confirm(run, "staged-1")
+    }
+    pub(super) fn commit_cut(&mut self, run: &Run, digest: &str) -> Result<()> {
+        let mut wrong = digest.to_owned();
+        wrong.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });
+        for (value, expected) in [(wrong.as_str(), false), (digest, true), (digest, false)] {
+            self.cas_volume(
+                run,
+                Some("staged-1"),
+                Some("target-2"),
+                expected,
+                Some(value),
+            )?;
+        }
+        self.verify_commit(run)
+    }
+    fn verify_commit(&mut self, run: &Run) -> Result<()> {
         // A fresh etcdctl process has no in-memory placement policy. It
         // presents the current epoch and a previously unused operation.
         self.cas(run, Some("target-2"), Some("reverse-3"), false)?;

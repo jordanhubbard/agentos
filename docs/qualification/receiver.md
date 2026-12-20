@@ -7,18 +7,19 @@ GICv2 and emulated block, net and console devices. Both boards are
 QEMU 10.2.1 virt-10.2 Cortex-A57 TCG with 2 GiB each and the four-board
 SDK's qemu_virt_aarch64 MCS release kernel. All processes run locally.
 
-## ADR · keep three distinct tests
+## ADR · keep the execution boundaries separate
 
 |Test|Boundary|Success means|
 |---|---|---|
 |Independent import|One fresh seL4 boot consumes just the guest artifacts|Registers, emulated queues, interrupt data and RAM match. The new guest stays stopped.|
+|[Independent execution](execution.md)|Separate test-only receiver after local source exit|Live shell, memory, durable writes and existing TCP flow survive a new board boot.|
 |Planned handoff|QEMU transfers the entire board while the harness copies the disk separately|The original shell, memory token, uptime, writes and TCP challenge survive.|
 |Crash recovery|The active QEMU process dies after a post-transfer sync|A third board boots cold from the latest durable disk under a new epoch. Process memory and network sessions are lost.|
 
 An outer migration stream includes states unavailable to an EL0 VMM.
 It remains the execution control. Blindly injecting an IRQ from an occupied
 list register risks duplicate delivery. The independent receiver refuses
-that case. Do not resume it until an atomic cut covers FP/SIMD, pending
+that case. Keep general activation disabled until an atomic cut covers FP/SIMD, pending
 faults and replies, hardware interrupt state, timer delivery, outstanding
 backend work and full negotiated device state. A second Linux login would
 show a cold boot and cannot validate an independent resume.
@@ -33,7 +34,7 @@ memory file and both RAM readbacks. The first command needs no retained
 files. Run the following commands serially.
 
 ```sh
-unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
 make qualification-checkpoint-import
 make qualification-checkpoint AOS_KEEP_CHECKPOINT=1
 ```

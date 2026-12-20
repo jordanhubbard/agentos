@@ -36,7 +36,8 @@ qualification-arm:
 	cargo xtask qualify arm
 
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
-    qualification-checkpoint-abort qualification-checkpoint-import \
+    qualification-checkpoint-abort qualification-checkpoint-import qualification-checkpoint-execute \
+    qualification-checkpoint-execute-quorum qualification-checkpoint-execute-loss \
     qualification-checkpoint-quorum qualification-checkpoint-loss \
     qualification-checkpoint-recovery
 

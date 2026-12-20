@@ -19,7 +19,14 @@ two writable diagnostic pages for the boot frame map, registers and
 software interrupt state. The [receiver](qualification/receiver.md) also
 trusts the host controller with write access to its full emulated RAM.
 Only its own initial frame map determines the destination offsets. The
-import build detaches the guest SC and accepts no activation request.
+ordinary import build detaches the guest SC and accepts no activation request.
+The separate [execution experiment](qualification/execution.md) trusts
+the disposable controller to fence the original process, replace all
+RAM and request dispatch. A fixed EL1 stub runs in the new guest address
+space before import to initialise its existing virtual GIC CPU interface.
+It gains no additional IRQ, device frame or host capability. The guest
+and lab network hold only test data. The privileged emulator process can
+bypass all of these controls. No production image may enable the test.
 The [v5 checks](qualification/queue-cut.md) trust the controller to keep
 guest RAM immutable during validation and apply. The local queue checks
 cannot fence another host or prevent a resumed guest rewriting descriptors.
