@@ -14,6 +14,11 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     /* Legacy caller-controlled IDs must not affect the root-owned identity. */
     log_drain_write(UINT32_MAX, UINT32_MAX, "native log proof: first fragment");
     log_drain_write(UINT32_MAX, UINT32_MAX, " + second\n");
+    /* A single append larger than capacity must report loss even if the
+     * drain runs immediately on every notification. */
+    static char oversized[AOS_LOG_DATA + 1];
+    for (unsigned i = 0; i < AOS_LOG_DATA; i++) oversized[i] = 'x';
+    log_drain_write(0, 0, oversized);
 #endif
 #ifdef AGENTOS_LOG_ISOLATION_PROBE
     volatile uint8_t *forbidden = (void *)(uintptr_t)AOS_LOG_PROBE_ADDRESS;

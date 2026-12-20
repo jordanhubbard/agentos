@@ -394,17 +394,30 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
  * AOS_CHILD_SPAWN_RESP_OFF: a magic word, the physical address
  * seL4_ARM_Page_GetAddress returned for its OWN endowed frame CAPABILITY,
  * and the bitwise complement of each pattern word. The parent verifies
- * all four, comparing the reported physical address against the one its
+ * all five including the generation complement, comparing the reported physical address against the one its
  * own capability reports -- which is what makes this "the child used the
  * capability we gave it" rather than merely "something wrote to a page".
  */
 #define AOS_CHILD_SPAWN_PATTERN0   0xA6C417D300F0E1D2ULL
 #define AOS_CHILD_SPAWN_PATTERN1   0x5A3BE82CFF0F1E2DULL
 #define AOS_CHILD_SPAWN_RESP_OFF   2048u
+/* Gift word 2 is the generation, response word 4 its complement. Zero
+ * selects the terminal, root-observed withheld-page fault probe. */
+#define AOS_CHILD_GENERATIONS 100u
+/* Dedicated test-only slots. Exhaust 16 KiB chunks after spawn, before IPC. */
+#define AOS_CHILD_PRESSURE_BASE 160u
+#define AOS_CHILD_CHUNK_BITS 14u
+#define AOS_CHILD_CHUNKS (1u << (AOS_CHILD_SPAWN_POOL_BITS - AOS_CHILD_CHUNK_BITS))
+_Static_assert(AOS_CHILD_PRESSURE_BASE > AOS_CHILD_SPAWN_PARENT_SCRATCH_PT_BASE + 4u &&
+               AOS_CHILD_PRESSURE_BASE + AOS_CHILD_CHUNKS < (1u << AOS_CHILD_SPAWN_PARENT_CNODE_BITS),
+               "pressure slots must fit outside staging slots");
+_Static_assert(AOS_CHILD_GENERATIONS == 100u, "update the host oracle together");
+#define AOS_CHILD_MARKER_RECLAIMED \
+    "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\n"
 #define AOS_CHILD_SPAWN_RESP_MAGIC 0xC417C417C417C417ULL
 
-_Static_assert(AOS_CHILD_SPAWN_RESP_OFF >= 16u &&
-               AOS_CHILD_SPAWN_RESP_OFF + 32u <= 4096u,
+_Static_assert(AOS_CHILD_SPAWN_RESP_OFF >= 24u &&
+               AOS_CHILD_SPAWN_RESP_OFF + 40u <= 4096u,
                "the child's response must not overlap the pattern and must "
                "stay inside the one endowed page");
 

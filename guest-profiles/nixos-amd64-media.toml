@@ -1,0 +1,79 @@
+# Experimental, read-only installer medium. Runtime permits launching the
+# probe. See docs/qualification for actual compatibility results.
+schema = 2
+id = "nixos-x86-64-media"
+status = "runtime"
+aliases = ["nixos-amd64-media"]
+
+[target]
+architecture = "x86-64"
+boot_protocol = "uefi"
+kernel_format = "uefi"
+control_type = 1
+guest_id = 0
+vcpus = 1
+devices = ["net", "block", "console"]
+network_client = 0
+block_media = 0
+autostart = true
+entry_from_image = false
+
+[target.cpu_features]
+version = 1
+required = ["fp", "simd"]
+prohibited = ["crypto", "rng", "vector", "nested-virt"]
+
+[boot]
+command_line = "console=hvc0 init=/nix/store/cwy44snbkn82ayddb985p1j674ssjimr-nixos-system-nixos-26.05.16147.048a61b1bf7f/init nohibernate root=fstab loglevel=6 lsm=landlock,yama,bpf panic=0"
+
+[artifacts.kernel]
+source = "nixos-minimal-26.05.16147.048a61b1bf7f-x86_64-linux.iso:boot/nix/store/jdkcqw0pk2lgq1lj1dracrn78dwdcni8-linux-6.18.68/bzImage"
+cache = "_build/guest-images/nixos/vmlinuz"
+sha256 = "34b8b1bfd2364d42f66b8f258e4498ce445d4cda373c55cb7c5b4d6a10ac2580"
+max_bytes = 33554432
+
+[artifacts.initrd]
+source = "nixos-minimal-26.05.16147.048a61b1bf7f-x86_64-linux.iso:boot/nix/store/x0saw624npp7ly6n3nfngqz2wwhhgfk6-initrd-linux-6.18.68/initrd"
+cache = "_build/guest-images/nixos/initrd"
+sha256 = "6c418144f8d1e163a6310e31dd06e92f44397476023ca117085064d14ebb889f"
+max_bytes = 67108864
+
+[placements.default]
+guest_gpa_base = 0
+vmm_hva_base = 0x80000000
+ram_size = 0x80000000
+kernel_load_address = 0x200000
+initrd_load_address = 0x8000000
+
+[host.qemu]
+board = "x86_64_generic_vtx"
+machine = "q35"
+memory = "4G"
+restrict_network = true
+
+[host.build]
+adapter = "uefi-artifacts"
+acquire_dir = "_build/guest-images/nixos"
+
+[[host.acquire]]
+action = "stage-url"
+args = { cache_name = "nixos-minimal-26.05.16147.048a61b1bf7f-x86_64-linux.iso", output = "medium.iso", url = "https://releases.nixos.org/nixos/26.05/nixos-26.05.16147.048a61b1bf7f/nixos-minimal-26.05.16147.048a61b1bf7f-x86_64-linux.iso", override_env = "NIXOS_MEDIA_ISO", sha256 = "e5af03c4566327c5889cefb327aeadfd657435a45e759bbcaceb52b410b9ac77" }
+
+[[host.acquire]]
+action = "extract-iso-file"
+args = { source = "medium.iso", member = "boot/nix/store/jdkcqw0pk2lgq1lj1dracrn78dwdcni8-linux-6.18.68/bzImage", output = "vmlinuz" }
+
+[[host.acquire]]
+action = "extract-iso-file"
+args = { source = "medium.iso", member = "boot/nix/store/x0saw624npp7ly6n3nfngqz2wwhhgfk6-initrd-linux-6.18.68/initrd", output = "initrd" }
+
+[host.console]
+adapter = "expect"
+# Hash the first MiB of the pinned ISO and a fresh 16 MiB RAM file.
+# Neither expected digest is sent to the console.
+success = ["Welcome to NixOS 26.05.16147.048a61b1bf7f", "1a94a5d3b650d22459829c93c961b1caaa94b8413d75add31b3a316358b1a262", "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e", "media-proof-nixos"]
+reject = ["emergency mode", "emergency shell", "rescue shell", "Kernel panic", "dracut:/#", "Initramfs unpacking failed", "Dropping to a shell"]
+
+[[host.console.interaction]]
+when = ["nixos@nixos"]
+send = "grep -qx ID=nixos /etc/os-release && test -d /run/current-system && cat /proc/uptime && sudo -n head -c 1048576 /dev/vda | sha256sum && head -c 16777216 /dev/zero >/tmp/payload && sha256sum /tmp/payload && ip -br a && ping -c 3 -W 5 10.0.2.2 && cat /proc/uptime && printf 'media-proof-%s\\n' nixos\r"

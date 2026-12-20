@@ -1,0 +1,23 @@
+# Qualification contract
+
+Frozen before implementation against 5f075df625. All thresholds here are
+engineering targets for this campaign. A suite returning zero certifies its
+named probes only. Preserve missing, failed and skipped rows in the ledger.
+No permission for disk writes, reboots, production networks or firmware changes
+is implied. Test machines are emulated until dedicated equipment is assigned.
+
+|Gate|Required boundary and oracle|Failure injection and rejection criteria|
+|---|---|---|
+|M0|Clean checkout, SDK identity and hashes, host suite, image digest, automated boot and recorded tool versions|Reject wrong SDK, refused manifest or absent end-of-test evidence. Rebuild from empty output. Record any nondeterminism.|
+|M1|Boot the removable image through UEFI in QEMU, then on dedicated PC99 hardware. Within 120 s require GRUB selection, signed bundle verification, five generic x86 PD starts, no root faults, retained serial and controlled termination.|Remove root module or corrupt a signed PD and require refusal. Fail on timeout or wrong PD count. Physical serial and cold reset remain distinct.|
+|M2|Run two native domains with permitted IPC. Require kernel-attributed withheld memory, device and service denial, revocation and clean recreation. Crash and exhaust one while the peer completes 100 challenges within 1 s each. No stale authority, payload or resource growth after 100 cycles.|Failed endowment must start no child. A self-report cannot prove protection. Faulting one client must not wedge another.|
+|M3|Trace authorized and rejected operations with stable workload generation, bounded queues and explicit loss. Authenticate readers. Exercise malformed frames, revoked handles, saturation and stalled collector. Compare 30 paired instrumented/control runs with median throughput loss below 5% and p99 latency increase below 10%.|Reject wrong badge, cross-ring access, reordered or silent gaps. Require forward progress while drain stalls.|
+|M4|Verify pinned guest artifacts, boot unchanged kernel and userland, exercise an interactive challenge, timers, disk and network under one hour of CPU/memory load. Require cross-guest and native denials and physical DMA/reset isolation.|No emergency shell, local loopback substitute for external I/O, or unverified override. Zero data mismatches.|
+|M5|Two physical nodes, authenticated membership, bounded resource reservations, serialized ownership epochs and operation IDs. Place and start through the same API. Reconcile after coordinator crash, loss and partition.|No new owner without durable fence evidence. Deny wrong principal, replay, stale epoch, oversubscription and incompatible machine.|
+|M6|Stop and copy before considering pre-copy. Preserve RAM, execution, IRQ, clock, device, connection and durable write state through ownership transfer. Require monotonic guest time, matching digests and uninterrupted TCP sequence. Measure observed pause and total time, targets 5 s and 60 s for a 512 MiB guest on a 10 Gbit/s lab link.|Fail before, at and after transfer. No concurrent writers, no automatic restart after ambiguous failure. Reject unsupported devices and nonconverging live copies. Outer QEMU migration is a separate experiment.|
+|M7|Sustain a load gap of at least 25 percentage points for three samples, require improvement and capacity after move, cooldown 300 s. Reject a reverse move during cooldown. After verified fencing, cold recover durable state within 120 s, explicitly losing volatile state.|No action on stale telemetry or lost quorum. Detect overload without oscillation. Exercise actual node loss separately from a clean move.|
+|M8|24 h mixed traffic, ten upgrade/rollback cycles, storage-full, trace overflow, interrupted publication, restart, leak and invalid compatibility tests. Retain identities, raw evidence and operator recovery steps.|No silent loss, authorization widening, orphan process, leaked reservation or unplanned disk mutation. No release when a required row lacks evidence.|
+
+Sequence M0 → M1 emulator → M2/M3 and M4 → M5 → M6 → M7 → M8.
+Physical rows can run later without waiving them. MAC task
+`task_ddf70373ed324f12be4aa201ccbe9f03` tracks the campaign.

@@ -129,9 +129,13 @@ void pd_main(seL4_CPtr ntfn_slot, seL4_CPtr frame_slot)
     resp[1] = (uint64_t)pa.paddr;
     resp[2] = ~(uint64_t)AOS_CHILD_SPAWN_PATTERN0;
     resp[3] = ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1;
+    uint64_t generation = gift[2];
+    resp[4] = ~generation;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
 
     /* Step 3: the one way this domain can reach the outside world. */
     seL4_Signal(ntfn_slot);
+    if (generation != 0u) park();
 
     /* Step 4 (Probe 2): the parent withheld this page. Reading it must
      * fault. volatile so the read is really issued; the value is never

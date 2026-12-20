@@ -1687,11 +1687,21 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
                 code[0] != 0xf3u || code[1] != 0x6cu)
                 stop(ep, AOS_X86_VTX_PROOF_FAIL, reason, rip, qual);
             uint64_t address=regs.edi, count=regs.ecx;
+#if !defined(AGENTOS_X86_BOOT_KERNEL) && !defined(AGENTOS_X86_CC_PCI)
+            uint64_t requested=count;
+#endif
             if (!aos_x86_fw_insb(&memory, (uint8_t *)AOS_X86_FIRMWARE_RAM_VA,
                                  guest_cr3, &config, &address, &count,
                                  (guest_flags & (1u << 10)) != 0))
                 stop(ep, AOS_X86_VTX_PROOF_FAIL, reason, rip, regs.edi);
             regs.edi=address; regs.ecx=count;
+#if !defined(AGENTOS_X86_BOOT_KERNEL) && !defined(AGENTOS_X86_CC_PCI)
+            /* Firmware-only reset gate. Report a completed, nonempty
+             * REP INSB after observing PCI reads. Payload compositions
+             * must continue into their own independent guest oracles. */
+            if (requested && !count && config.pci_reads && config.fw_reads)
+                stop(ep, AOS_X86_VTX_FIRMWARE_CONFIG, reason, rip, qual);
+#endif
             if (count) len=0; /* bounded continuation of this REP instruction */
         } else if (reason == 30u && len && !(qual & ~0xffff007fu) &&
                    !(qual & ((1u << 4) | (1u << 5))) && (qual & 7u) != 2u && (qual & 7u) <= 3u) {

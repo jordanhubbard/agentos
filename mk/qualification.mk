@@ -1,0 +1,28 @@
+.PHONY: qualification-media
+qualification-media:
+	cargo xtask qualify media
+
+.PHONY: qualification-handoff
+qualification-handoff:
+	cargo xtask qualify handoff
+
+.PHONY: qualification-failures
+qualification-failures:
+	cargo xtask qualify interrupted
+	cargo xtask qualify partition
+	cargo xtask qualify recovery
+	cargo xtask qualify storage
+
+.PHONY: qualification-log-cost
+qualification-log-cost:
+	@mkdir -p $(BUILD_TMP_DIR)
+	@$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Iplatform/include tests/platform/log_cost.c -o $(BUILD_TMP_DIR)/log-cost
+	@$(BUILD_TMP_DIR)/log-cost
+
+.PHONY: qualification-cluster
+qualification-cluster:
+	cargo xtask qualify cluster
+
+.PHONY: qualification-fast qualification-integration qualification-soak qualification-hardware qualification-nixos qualification-rocky
+qualification-fast qualification-integration qualification-soak qualification-hardware qualification-nixos qualification-rocky:
+	cargo xtask qualify $(patsubst qualification-%,%,$@)

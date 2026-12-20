@@ -1,0 +1,474 @@
+// Stop and copy a complete emulated board. Never pass a host device, writable
+// block backend, external network listener or guest kernel migration hook.
+use super::super::{
+    cmd_guest_profile, connect_cc_client, run_guest_console_command_capture,
+    wait_for_guest_console_login_on_cc, CcClient, HostProfilePlan,
+};
+use super::*;
+use sha2::{Digest, Sha256};
+use std::io::Read;
+
+// Keep TCP termination outside both boards. Only private Unix sockets are
+// opened. The one-request HTTP peer supplies the second half after fencing.
+fn network(run: &Run, dir: &Path) -> Result<(Process, UnixStream)> {
+    let mut cmd = Command::new("qemu-system-x86_64");
+    let peer = dir.join("http");
+    cmd.args([
+        "-machine",
+        "none",
+        "-nodefaults",
+        "-nographic",
+        "-monitor",
+        "none",
+        "-serial",
+        "none",
+        "-chardev",
+    ])
+    .arg(format!(
+        "socket,id=peer,path={},server=on,wait=off",
+        peer.display()
+    ))
+    .args([
+        "-netdev",
+        "user,id=wan,restrict=on,guestfwd=tcp:10.0.2.100:80-chardev:peer",
+        "-netdev",
+        "hubport,hubid=0,id=uplink,netdev=wan",
+    ]);
+    for node in ["source", "target"] {
+        cmd.arg("-netdev")
+            .arg(format!(
+                "stream,id={node},server=on,addr.type=unix,addr.path={}",
+                dir.join(node).display()
+            ))
+            .arg("-netdev")
+            .arg(format!("hubport,hubid=0,id={node}port,netdev={node}"));
+    }
+    let mut switch = run.launch(&mut cmd, "network")?;
+    for _ in 0..100 {
+        ensure!(switch.0.try_wait()?.is_none(), "network failed");
+        if dir.join("target").exists() {
+            let stream = UnixStream::connect(&peer)?;
+            stream.set_read_timeout(Some(Duration::from_secs(12)))?;
+            stream.set_write_timeout(Some(Duration::from_secs(12)))?;
+            return Ok((switch, stream));
+        }
+        sleep(Duration::from_millis(50));
+    }
+    bail!("network startup deadline")
+}
+
+struct Node {
+    vm: Process,
+    monitor: Monitor,
+    cc: PathBuf,
+}
+
+impl Node {
+    fn start(run: &Run, sockets: &Path, name: &str, incoming: bool) -> Result<Self> {
+        let cc = sockets.join(format!("{name}.cc"));
+        let qmp = sockets.join(format!("{name}.qmp"));
+        let mut cmd = Command::new("qemu-system-aarch64");
+        let machine = "virt-10.2,virtualization=on,highmem=off,secure=off";
+        cmd.args(["-nodefaults","-machine",machine,"-accel","tcg","-cpu","cortex-a57","-smp","1","-m","2G","-display","none","-monitor","none","-no-reboot","-serial"])
+        .arg(format!("file:{}",run.dir.join(format!("{name}.serial")).display()))
+        .arg("-qmp").arg(format!("unix:{},server=on,wait=off",qmp.display()))
+        .args(["-global","virtio-mmio.force-legacy=off","-chardev"])
+        .arg(format!("socket,id=cc_pd_char,path={},server=on,wait=off",cc.display()))
+        .args(["-device","virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0",
+         "-device","virtserialport,bus=vser0.0,chardev=cc_pd_char,name=cc.0,nr=1",
+         "-device","loader,file=_build/qemu_virt_aarch64/loader.elf,cpu-num=0",
+         "-device","loader,file=_build/qemu_virt_aarch64/agentos.img,addr=0x48000000",
+         "-device","virtio-net-device,netdev=net0,bus=virtio-mmio-bus.16,mac=02:00:00:00:00:01,ctrl_vq=off,mq=off",
+         "-netdev"]).arg(format!("stream,id=net0,server=off,addr.type=unix,addr.path={}",sockets.join(name).display()));
+        if incoming {
+            cmd.args(["-S", "-incoming", "defer"]);
+        }
+        let mut vm = run.launch(&mut cmd, name)?;
+        let monitor = Monitor::open(&qmp, &mut vm)?;
+        Ok(Self { vm, monitor, cc })
+    }
+    fn status(&mut self) -> Result<String> {
+        let reply = self.monitor.call("query-status", json!({}))?;
+        Ok(reply["status"]
+            .as_str()
+            .context("missing run state")?
+            .to_owned())
+    }
+    fn capacity(&mut self) -> Result<u64> {
+        let bytes = self.monitor.call("query-memory-size-summary", json!({}))?["base-memory"]
+            .as_u64()
+            .context("missing RAM")?;
+        ensure!(
+            bytes == 2 << 30
+                && self
+                    .monitor
+                    .call("query-cpus-fast", json!({}))?
+                    .as_array()
+                    .is_some_and(|v| v.len() == 1 && v[0]["qom-type"] == "cortex-a57-arm-cpu")
+                && self.monitor.call("query-block", json!({}))? == json!([]),
+            "unsupported allocation or block backend"
+        );
+        Ok(bytes >> 20)
+    }
+    fn connect(&mut self) -> Result<CcClient> {
+        connect_cc_client(&self.cc, Duration::from_secs(30), &mut self.vm.0)
+    }
+    fn challenge(
+        &mut self,
+        cc: &mut CcClient,
+        profile: &HostProfilePlan,
+        op: &str,
+        marker: &str,
+    ) -> Result<String> {
+        ensure!(!op.contains(marker), "echoable marker");
+        run_guest_console_command_capture(
+            &self.cc,
+            cc,
+            0,
+            "buildroot",
+            Some(profile),
+            op,
+            marker,
+            Duration::from_secs(40),
+            &mut self.vm.0,
+        )
+    }
+    fn quit(&mut self) -> Result<()> {
+        self.monitor.quit(&mut self.vm)
+    }
+    fn crash(&mut self) -> Result<()> {
+        self.vm.0.kill()?;
+        ensure!(!self.vm.0.wait()?.success(), "expected node loss");
+        Ok(())
+    }
+}
+
+fn transfer(
+    run: &Run,
+    src: &mut Node,
+    dst: &mut Node,
+    sockets: &Path,
+    suite: Suite,
+    cluster: Option<&mut quorum::Cluster>,
+) -> Result<Value> {
+    let uri = format!("unix:{}", sockets.join("stream").display());
+    let interrupt = matches!(suite, Suite::Interrupted);
+    if interrupt {
+        src.monitor
+            .call("migrate-set-parameters", json!({"max-bandwidth":8388608}))?;
+    }
+    let mut killed = false;
+    dst.monitor.call("migrate-incoming", json!({"uri":uri}))?;
+    ensure!(dst.status()? == "inmigrate", "destination not waiting");
+    let start = Instant::now();
+    src.monitor.call("stop", json!({}))?;
+    ensure!(src.status()? == "paused", "source did not stop");
+    run.event(json!({"phase":"frozen","owner":"source","epoch":1}))?;
+    src.monitor.call("migrate", json!({"uri":uri}))?;
+    let migration = loop {
+        let m = src.monitor.call("query-migrate", json!({}))?;
+        match m["status"].as_str() {
+            Some("completed") if !interrupt => break m,
+            Some("active")
+                if interrupt && !killed && m["ram"]["transferred"].as_u64().unwrap_or(0) > 0 =>
+            {
+                dst.crash()?;
+                killed = true;
+                run.event(json!({"phase":"receiver-reaped","partial":m}))?;
+            }
+            Some("failed") if killed => {
+                ensure!(src.status()? == "paused", "unexpected rollback state");
+                run.event(json!({"phase":"abort","owner":"source","epoch":1,"migration":m}))?;
+                src.monitor.call("cont", json!({}))?;
+                ensure!(src.status()? == "running", "rollback failed");
+                return Ok(json!({"rollback_ms":start.elapsed().as_millis()}));
+            }
+            Some("active" | "setup" | "device" | "pre-switchover" | "wait-unplug") => {}
+            _ => bail!("migration failed: {m}"),
+        }
+        ensure!(
+            start.elapsed() < Duration::from_secs(120),
+            "transfer deadline"
+        );
+        sleep(Duration::from_millis(20));
+    };
+    while dst.status()? == "inmigrate" {
+        ensure!(start.elapsed() < Duration::from_secs(125), "load deadline");
+        sleep(Duration::from_millis(20));
+    }
+    let state = dst.status()?;
+    ensure!(
+        matches!(state.as_str(), "paused" | "prelaunch" | "finish-migrate"),
+        "unexpected destination state {state}"
+    );
+    ensure!(src.status()? == "postmigrate", "unexpected source state");
+    src.quit()?;
+    run.event(json!({"phase":"source-reaped","owner":null,"migration":migration}))?;
+    // Require a local receipt before releasing the target. Inject a real
+    // ENOSPC after the point of no return. No writable disk is attached.
+    let full = matches!(suite, Suite::Storage);
+    let mut receipt = if full {
+        File::options().write(true).open("/dev/full")?
+    } else {
+        File::create_new(run.dir.join("fence.json"))?
+    };
+    let recorded = receipt
+        .write_all(b"{\"source_reaped\":true}\n")
+        .and_then(|_| receipt.sync_all());
+    if full {
+        ensure!(
+            recorded.is_err_and(|e| e.raw_os_error() == Some(libc::ENOSPC))
+                && dst.status()? == state,
+            "unexpected storage failure or running target"
+        );
+        dst.quit()?;
+        return Ok(json!({"phase":"fence-storage-full","owner":null,"target_reaped":true}));
+    }
+    recorded?;
+    File::open(&run.dir)?.sync_all()?;
+    if let Some(cluster) = cluster {
+        cluster.commit(run)?;
+    }
+    run.event(json!({"phase":"commit","epoch":2,"owner":"target"}))?;
+    dst.monitor.call("cont", json!({}))?;
+    ensure!(dst.status()? == "running", "destination did not resume");
+    Ok(
+        json!({"stop_to_running_ms":start.elapsed().as_millis(),"bytes":migration["ram"]["transferred"]}),
+    )
+}
+
+pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
+    run.make(
+        "build",
+        &["build", "TARGET_ARCH=aarch64", "GUEST_OS=buildroot"],
+    )?;
+    let profiles = run.root.join("guest-profiles");
+    let mut profile = cmd_guest_profile::host_profile_plan(&profiles, Path::new("buildroot.toml"))?;
+    // Allow bounded ARP/link startup. Every subsequent operation still needs live TCP and ICMP.
+    profile.console.probe_line = Some("ifconfig eth0 10.0.2.15 up && ping -c 3 -W 5 10.0.2.2 && printf 'agentos-net-%s\\n' roundtrip".into());
+    let sockets = private_dir().tempdir()?;
+    let id = format!(
+        "{:x}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    );
+    run.event(json!({"instance":id,"qemu":output(Command::new("qemu-system-aarch64").arg("--version"))?,"image":sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?}))?;
+    let mut cluster = if matches!(suite, Suite::Cluster) {
+        Some(quorum::Cluster::start(run, &id)?)
+    } else {
+        None
+    };
+    let (mut switch, mut peer) = network(run, sockets.path())?;
+    let mut src = Node::start(run, sockets.path(), "source", false)?;
+    let mut cc = src.connect()?;
+    let login = wait_for_guest_console_login_on_cc(
+        &src.cc,
+        &mut cc,
+        0,
+        "buildroot",
+        Some(&profile),
+        Duration::from_secs(150),
+        &mut src.vm.0,
+        None,
+    )?;
+    run.event(json!({"login":login,"epoch":1,"owner":"source"}))?;
+    let body = id.repeat(1024);
+    let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
+    super::super::cc_send_console_line(
+        &mut cc,
+        0,
+        format!("wget -q -O /tmp/data http://10.0.2.100/{id} & job=$!").as_bytes(),
+    )?;
+    let mut request = Vec::new();
+    let start = Instant::now();
+    while !request.ends_with(b"\r\n\r\n") {
+        ensure!(
+            request.len() < 4096 && start.elapsed() < Duration::from_secs(15),
+            "HTTP request deadline"
+        );
+        let mut b = [0];
+        peer.read_exact(&mut b)?;
+        request.push(b[0]);
+    }
+    ensure!(
+        request.starts_with(format!("GET /{id} HTTP/").as_bytes()),
+        "wrong HTTP request"
+    );
+    fs::write(run.dir.join("request.http"), request)?;
+    write!(
+        peer,
+        "HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    )?;
+    peer.write_all(&body.as_bytes()[..body.len() / 2])?;
+    let prepare = format!(
+        "token={id}; echo $token >/tmp/w; while ! test -s /tmp/data; do sleep 1; done; \
+        read t z </proc/uptime; printf 'before-%s %s %s END-%s\\n' $token $$ $t ready"
+    );
+    let before = src.challenge(&mut cc, &profile, &prepare, "END-ready")?;
+    fs::write(run.dir.join("before.console"), &before)?;
+    if matches!(suite, Suite::Partition) {
+        switch.0.kill()?;
+        switch.0.wait()?;
+        let denial = src.challenge(
+            &mut cc,
+            &profile,
+            "if ! ping -c 1 -W 3 10.0.2.2; then printf 'isolated-%s done-%s\\n' $token now; fi",
+            "done-now",
+        )?;
+        fs::write(run.dir.join("partition.console"), &denial)?;
+        ensure!(
+            denial.contains(&format!("isolated-{id}")) && src.status()? == "running",
+            "source lost"
+        );
+        src.quit()?;
+        return Ok(json!({"id":id,"scope":"gateway loss, CC survived","transfer_attempted":false}));
+    }
+    let mut policy = placement::Policy::default();
+    if let Some(cluster) = &mut cluster {
+        let mut recommended = false;
+        for _ in 0..3 {
+            sleep(Duration::from_millis(250));
+            let mib = src.capacity()?;
+            recommended = policy.recommend(Instant::now(), mib, 2048, 4096);
+            run.event(
+                json!({"reserved_mib":mib,"budgets_mib":[2048,4096],"recommend":recommended}),
+            )?;
+        }
+        ensure!(recommended, "no stable allocation imbalance");
+        cluster.reserve(run)?;
+    }
+    let writer = "i=0; (while test $i -lt 120 && test ! -e /tmp/stop; do echo $i >>/tmp/count; \
+        i=$((i+1)); sleep 1; done) & writer=$!; while ! test -s /tmp/count; do sleep 1; done; \
+        printf 'writer-%s\\n' started";
+    src.challenge(&mut cc, &profile, writer, "writer-started")?;
+    let requested = Instant::now();
+    let mut dst = Node::start(run, sockets.path(), "target", true)?;
+    ensure!(
+        src.capacity()? == dst.capacity()?
+            && src.monitor.call("query-version", json!({}))?
+                == dst.monitor.call("query-version", json!({}))?,
+        "incompatible receiver"
+    );
+    let interrupted = matches!(suite, Suite::Interrupted);
+    let timing = transfer(
+        run,
+        &mut src,
+        &mut dst,
+        sockets.path(),
+        suite,
+        cluster.as_mut(),
+    )?;
+    run.event(timing.clone())?;
+    if matches!(suite, Suite::Storage) {
+        return Ok(json!({"scope":"local receipt ENOSPC","id":id,"transfer":timing}));
+    }
+    if cluster.is_some() {
+        policy.moved(Instant::now());
+        for _ in 0..3 {
+            sleep(Duration::from_millis(250));
+            ensure!(
+                !policy.recommend(Instant::now(), dst.capacity()?, 4096, 2048),
+                "reverse migration"
+            );
+        }
+        run.event(json!({"allocated_percent":[0,50],"reverse":false}))?;
+    }
+    let (active, mut remote) = if interrupted {
+        (&mut src, cc)
+    } else {
+        drop(cc);
+        let remote = dst.connect()?;
+        (&mut dst, remote)
+    };
+    peer.write_all(&body.as_bytes()[body.len() / 2..])?;
+    let data = active.challenge(
+        &mut remote,
+        &profile,
+        "wait $job && sha256sum /tmp/data && printf 'transfer-%s\\n' done",
+        "transfer-done",
+    )?;
+    fs::write(run.dir.join("payload.console"), &data)?;
+    ensure!(data.contains(&digest), "guest payload mismatch");
+    run.event(json!({"request_to_payload_ms":requested.elapsed().as_millis()}))?;
+    let written = active.challenge(
+        &mut remote,
+        &profile,
+        "sleep 2; touch /tmp/stop; wait $writer && cat /tmp/count && printf 'writes-%s\\n' done",
+        "writes-done",
+    )?;
+    fs::write(run.dir.join("writes.console"), &written)?;
+    let numbers: Vec<_> = written
+        .lines()
+        .filter_map(|l| l.trim().parse::<usize>().ok())
+        .collect();
+    ensure!(
+        (2..120).contains(&numbers.len()) && numbers.iter().copied().eq(0..numbers.len()),
+        "writer sequence"
+    );
+    run.event(json!({"volatile_writes":numbers.len()}))?;
+    peer.set_nonblocking(true)?;
+    let mut extra = [0];
+    match peer.read(&mut extra) {
+        Ok(0) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+        _ => bail!("unexpected HTTP retry"),
+    }
+    run.event(json!({"http_bytes":body.len(),"sha256":digest}))?;
+    let after=active.challenge(&mut remote,&profile,"read now z </proc/uptime; test \"$token\" = \"$(cat /tmp/w)\" && ping -c 3 -W 5 10.0.2.2 && printf 'after-%s %s %s END-%s\\n' $token $$ $now resumed","END-resumed")?;
+    fs::write(run.dir.join("after.console"), &after)?;
+    let (pid, t) = witness(&before, &format!("before-{id}"))?;
+    let (pid2, t2) = witness(&after, &format!("after-{id}"))?;
+    ensure!(pid == pid2 && t2 >= t, "shell or clock discontinuity");
+    if matches!(suite, Suite::Recovery) {
+        let start = Instant::now();
+        active.crash()?;
+        run.event(json!({"phase":"target-reaped","owner":null}))?;
+        // Fresh gateway and sockets. A cold boot cannot inherit a TCP session.
+        drop(switch);
+        let fresh = private_dir().tempdir()?;
+        let (_gateway, _peer) = network(run, fresh.path())?;
+        fs::rename(
+            run.dir.join("source.serial"),
+            run.dir.join("original.serial"),
+        )?;
+        let mut cold = Node::start(run, fresh.path(), "source", false)?;
+        let mut client = cold.connect()?;
+        wait_for_guest_console_login_on_cc(
+            &cold.cc,
+            &mut client,
+            0,
+            "buildroot",
+            Some(&profile),
+            Duration::from_secs(120),
+            &mut cold.vm.0,
+            None,
+        )?;
+        let report = cold.challenge(&mut client,&profile,
+            "test ! -e /tmp/w && test ! -e /tmp/data && ping -c 3 -W 5 10.0.2.2 && printf 'cold-%s\\n' empty", "cold-empty")?;
+        fs::write(run.dir.join("cold.console"), report)?;
+        run.event(json!({"phase":"cold","epoch":3,"owner":"source","elapsed_ms":start.elapsed().as_millis()}))?;
+        cold.quit()?;
+    } else {
+        active.quit()?;
+        if let Some(cluster) = &mut cluster {
+            cluster.release(run)?;
+        }
+    }
+    Ok(
+        json!({"scope":"one local emulated board, volatile Buildroot, no persistent volumes","id":id,"shell":pid,"time":[t,t2],"transfer":timing}),
+    )
+}
+
+fn witness(s: &str, marker: &str) -> Result<(u32, f64)> {
+    let mut fields = s
+        .split_once(marker)
+        .context("missing instance")?
+        .1
+        .split_whitespace();
+    let pid = fields.next().context("pid")?.parse()?;
+    let time: f64 = fields.next().context("time")?.parse()?;
+    ensure!(pid > 0 && time.is_finite() && time >= 0., "bad witness");
+    Ok((pid, time))
+}

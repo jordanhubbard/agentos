@@ -7,7 +7,7 @@
  *
  * Ring layout (per PD, 4KB each):
  *   [0..3]     magic (LOG_RING_MAGIC)
- *   [4..7]     pd_id (which PD owns this ring)
+ *   [4..7]     incomplete writes (legacy registration stores pd_id)
  *   [8..11]    head  (write offset, updated by PD)
  *   [12..15]   tail  (read offset, updated by log_drain)
  *   [16..4095] circular character buffer (4080 bytes)
@@ -210,6 +210,7 @@ typedef struct {
     uint32_t pd_id;
     uint32_t slot;
     uint32_t line_pos;
+    uint32_t last_loss;
     char     line_buf[256];
     uint64_t bytes_total;
 } log_ring_state_t;
@@ -341,6 +342,7 @@ static log_ring_state_t *get_or_create_ring_state(uint32_t pd_id, uint32_t slot)
     s->pd_id       = pd_id;
     s->slot        = slot;
     s->line_pos    = 0;
+    s->last_loss   = 0;
     s->bytes_total = 0;
     return s;
 }
@@ -441,6 +443,20 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
 
     if (hdr->magic != LOG_RING_MAGIC) return 0;
 
+#ifdef AGENTOS_LOG_RINGS
+    // Attribution always comes from the read-only configuration. Report at
+    // most once per scan, even for a forged or wrapped producer counter.
+    volatile aos_log_ring_t *ring = (volatile aos_log_ring_t *)hdr;
+    uint32_t lost = __atomic_load_n(&ring->lost_writes, __ATOMIC_ACQUIRE);
+    if (lost != rs->last_loss) {
+        char notice[] = "producer reports incomplete writes=0x00000000";
+        for (unsigned i = 0; i < 8; i++)
+            notice[sizeof(notice) - 2 - i] = "0123456789abcdef"[(lost >> (4*i)) & 15u];
+        rs->last_loss = lost;
+        rs->line_pos = 0;
+        uart_tagged_line(pd_name_for(rs->pd_id), notice);
+    }
+#endif
     uint32_t head    = __atomic_load_n(&hdr->head, __ATOMIC_ACQUIRE);
     uint32_t tail    = __atomic_load_n(&hdr->tail, __ATOMIC_RELAXED);
     uint32_t drained = 0;
@@ -453,7 +469,11 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
         tail = (tail + 1) % RING_BUF_SIZE;
         drained++;
 
-        if (c != '\n') rs->line_buf[rs->line_pos++] = c;
+        if (c != '\n') {
+            // Do not allow a client to erase the attribution with terminal
+            // controls or silently terminate the line with an embedded NUL.
+            rs->line_buf[rs->line_pos++] = ((unsigned char)c < 32 || c == 127) ? '?' : c;
+        }
         if (c == '\n' || rs->line_pos == sizeof(rs->line_buf) - 1) {
             rs->line_buf[rs->line_pos] = '\0';
             uart_tagged_line(name, rs->line_buf);

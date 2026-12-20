@@ -1,0 +1,334 @@
+//! Private run directories. A failed probe must leave its inputs and output behind.
+use super::{agentos_revision, repo_root, sha256_file};
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File},
+    io::{BufRead, BufReader, Write},
+    os::unix::{net::UnixStream, process::CommandExt},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+mod handoff;
+mod media;
+mod placement;
+mod quorum;
+
+fn private_dir() -> tempfile::Builder<'static, 'static> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut builder = tempfile::Builder::new();
+    builder.permissions(fs::Permissions::from_mode(0o700));
+    builder
+}
+
+#[derive(clap::Args)]
+pub struct Args {
+    #[arg(value_enum)]
+    suite: Suite,
+}
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Suite {
+    Media,
+    Handoff,
+    Interrupted,
+    Recovery,
+    Partition,
+    Cluster,
+    Storage,
+    Fast,
+    Integration,
+    Soak,
+    Hardware,
+    Nixos,
+    Rocky,
+}
+
+fn output(cmd: &mut Command) -> Result<String> {
+    let r = cmd.output()?;
+    ensure!(
+        r.status.success(),
+        "{cmd:?}: {}",
+        String::from_utf8_lossy(&r.stderr)
+    );
+    Ok(String::from_utf8(r.stdout)?.trim().to_owned())
+}
+
+struct Run {
+    root: PathBuf,
+    dir: PathBuf,
+    start: Instant,
+}
+impl Run {
+    fn event(&self, data: Value) -> Result<()> {
+        let mut out = File::options()
+            .create(true)
+            .append(true)
+            .open(self.dir.join("events.jsonl"))?;
+        writeln!(
+            out,
+            "{}",
+            json!({"us":self.start.elapsed().as_micros(),"event":data})
+        )?;
+        out.sync_data()?;
+        Ok(())
+    }
+
+    fn launch(&self, cmd: &mut Command, name: &str) -> Result<Process> {
+        self.launch_input(cmd, name, Stdio::null())
+    }
+    fn launch_input(&self, cmd: &mut Command, name: &str, input: Stdio) -> Result<Process> {
+        let file = File::create(self.dir.join(format!("{name}.log")))?;
+        self.event(json!({"launch":name,"command":format!("{cmd:?}")}))?;
+        cmd.current_dir(&self.root)
+            .process_group(0)
+            .stdin(input)
+            .stdout(file.try_clone()?)
+            .stderr(file);
+        #[cfg(target_os = "linux")]
+        unsafe {
+            let parent = libc::getpid();
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0
+                    || libc::getppid() != parent
+                {
+                    return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
+                }
+                Ok(())
+            });
+        }
+        Ok(Process(
+            cmd.spawn().with_context(|| format!("launch {name}"))?,
+        ))
+    }
+
+    fn step(&self, name: &str, cmd: &mut Command, secs: u64) -> Result<()> {
+        let start = Instant::now();
+        let mut process = self.launch(cmd, name)?;
+        process
+            .finish(secs)
+            .with_context(|| format!("see {name}.log"))?;
+        self.event(json!({"passed":name,"elapsed_ms":start.elapsed().as_millis()}))
+    }
+
+    fn make(&self, name: &str, args: &[&str]) -> Result<()> {
+        self.step(name, Command::new("make").args(args), 1800)
+    }
+}
+
+struct Process(Child);
+impl Process {
+    fn finish(&mut self, secs: u64) -> Result<()> {
+        let start = Instant::now();
+        loop {
+            if let Some(s) = self.0.try_wait()? {
+                ensure!(s.success(), "process failed: {s}");
+                return Ok(());
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(secs),
+                "deadline ({secs}s)"
+            );
+            sleep(Duration::from_millis(80));
+        }
+    }
+}
+impl Drop for Process {
+    fn drop(&mut self) {
+        if matches!(self.0.try_wait(), Ok(None)) {
+            // launch() gives each child its own process group.
+            unsafe {
+                libc::kill(-(self.0.id() as i32), libc::SIGKILL);
+            }
+            let _ = self.0.wait();
+        }
+    }
+}
+
+struct Monitor(BufReader<UnixStream>);
+impl Monitor {
+    fn open(path: &Path, child: &mut Process) -> Result<Self> {
+        let start = Instant::now();
+        loop {
+            ensure!(
+                child.0.try_wait()?.is_none(),
+                "QEMU exited before QMP greeting"
+            );
+            if let Ok(stream) = UnixStream::connect(path) {
+                stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+                stream.set_write_timeout(Some(Duration::from_secs(10)))?;
+                let mut q = Self(BufReader::new(stream));
+                ensure!(q.read()?.get("QMP").is_some(), "invalid QMP greeting");
+                q.call("qmp_capabilities", json!({}))?;
+                return Ok(q);
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(15),
+                "missing QMP socket"
+            );
+            sleep(Duration::from_millis(50));
+        }
+    }
+    fn read(&mut self) -> Result<Value> {
+        let mut s = String::new();
+        ensure!(self.0.read_line(&mut s)? > 0, "closed QMP stream");
+        Ok(serde_json::from_str(&s)?)
+    }
+    fn call(&mut self, op: &str, args: Value) -> Result<Value> {
+        writeln!(
+            self.0.get_mut(),
+            "{}",
+            json!({"execute":op,"arguments":args})
+        )?;
+        for _ in 0..256 {
+            let mut r = self.read()?;
+            if r.get("event").is_some() {
+                continue;
+            }
+            ensure!(r.get("return").is_some(), "{op}: {r}");
+            return Ok(r["return"].take());
+        }
+        bail!("QMP event flood")
+    }
+    fn quit(&mut self, child: &mut Process) -> Result<()> {
+        self.call("quit", json!({}))?;
+        child.finish(10)
+    }
+}
+
+pub fn run(args: Args) -> Result<()> {
+    let root = repo_root()?;
+    let evidence = root.join("_build/evidence");
+    fs::create_dir_all(&evidence)?;
+    let name = match args.suite {
+        Suite::Media => "media",
+        Suite::Handoff => "handoff",
+        Suite::Interrupted => "interrupted",
+        Suite::Recovery => "recovery",
+        Suite::Partition => "partition",
+        Suite::Cluster => "cluster",
+        Suite::Storage => "storage",
+        Suite::Fast => "fast",
+        Suite::Integration => "integration",
+        Suite::Soak => "soak",
+        Suite::Hardware => "hardware",
+        Suite::Nixos => "nixos",
+        Suite::Rocky => "rocky",
+    };
+    let dir = private_dir()
+        .prefix(&format!("{name}-"))
+        .tempdir_in(evidence)?
+        .keep();
+    println!("Qualification evidence: {}", dir.display());
+    let run = Run {
+        root,
+        dir,
+        start: Instant::now(),
+    };
+    let result = (|| -> Result<Value> {
+        run.event(json!({"revision":agentos_revision(&run.root)?,"changes":output(Command::new("git").args(["status","--porcelain"]))?,"host":output(Command::new("uname").arg("-smr"))?,"rust":output(Command::new("rustc").arg("-V"))?}))?;
+        match args.suite {
+            Suite::Nixos | Suite::Rocky => {
+                let profile = format!("{name}-amd64-media.toml");
+                let firmware = std::env::var("X86_FIRMWARE_IMAGE")
+                    .context("set X86_FIRMWARE_IMAGE and X86_FIRMWARE_SHA256")?;
+                run.event(json!({"profile":profile,
+                    "profile_sha256":sha256_file(&run.root.join("guest-profiles").join(&profile))?,
+                    "firmware_sha256":sha256_file(Path::new(&firmware))?,
+                    "qemu":output(Command::new("qemu-system-x86_64").arg("--version"))?}))?;
+                // No --x86-block-write. The verified ISO is the sole guest medium.
+                let medium = format!("_build/guest-images/{name}/medium.iso");
+                let timeout = std::env::var("QEMU_TEST_TIMEOUT").unwrap_or_else(|_| "300".into());
+                let probe = run.step(
+                    "guest",
+                    Command::new(std::env::current_exe()?).args([
+                        "qemu-test",
+                        "--board",
+                        "x86_64_generic_vtx",
+                        "--guest-os",
+                        "none",
+                        "--assert-vmx-exit",
+                        "--assert-firmware-reset",
+                        "--assert-x86-linux-login",
+                        "--x86-boot-profile",
+                        &profile,
+                        "--x86-block-image",
+                        &medium,
+                        "--timeout-secs",
+                        &timeout,
+                    ]),
+                    1800,
+                );
+                let log = fs::read(run.dir.join("guest.log"))?;
+                let text = String::from_utf8_lossy(&log);
+                let console = text.lines().find_map(|line| {
+                    line.strip_prefix("[xtask:test] Intel Linux console transcript: ")
+                });
+                if let Some(path) = console {
+                    let path = fs::canonicalize(path)?;
+                    ensure!(
+                        path.starts_with(fs::canonicalize(run.root.join("_build/tmp"))?),
+                        "unexpected console path"
+                    );
+                    fs::copy(path, run.dir.join("guest.console"))?;
+                }
+                probe?;
+                ensure!(console.is_some(), "missing guest transcript");
+                Ok(
+                    json!({"scope":"Intel VMX read-only media probe","profile":profile,
+                    "console_sha256":sha256_file(&run.dir.join("guest.console"))?}),
+                )
+            }
+            Suite::Media => media::test(&run),
+            Suite::Fast => {
+                run.make("host", &["test-host"])?;
+                run.make("log-cost", &["qualification-log-cost"])?;
+                run.step(
+                    "qualification",
+                    Command::new("cargo").args(["test", "-p", "xtask", "qualification::"]),
+                    300,
+                )?;
+                Ok(json!({"scope":"host only"}))
+            }
+            Suite::Integration => {
+                for target in [
+                    "gate",
+                    "test-log-rings",
+                    "test-log-isolation",
+                    "test-native-network-isolation",
+                    "test-guest-login",
+                    "qualification-media",
+                    "qualification-handoff",
+                    "qualification-cluster",
+                    "qualification-failures",
+                ] {
+                    run.make(target, &[target, "QEMU_TEST_TIMEOUT=300"])?;
+                }
+                Ok(json!({"scope":"local QEMU, see per-target logs for SDK skips"}))
+            }
+            Suite::Soak => {
+                let mut cycles = 0;
+                while run.start.elapsed() < Duration::from_secs(86400) {
+                    run.make(
+                        &format!("mixed-{cycles}"),
+                        &["test-native-with-guest", "QEMU_TEST_TIMEOUT=420"],
+                    )?;
+                    run.make(&format!("move-{cycles}"), &["qualification-handoff"])?;
+                    cycles += 1;
+                }
+                Ok(json!({"scope":"24h repeated boots and transfers","cycles":cycles}))
+            }
+            Suite::Hardware => media::capture(&run),
+            suite => handoff::test(&run, suite),
+        }
+    })();
+    let report = json!({"schema":1,"suite":name,"elapsed_ms":run.start.elapsed().as_millis(),"passed":result.is_ok(),"evidence":result.as_ref().ok(),"error":result.as_ref().err().map(|e|format!("{e:#}"))});
+    fs::write(
+        run.dir.join("result.json"),
+        serde_json::to_vec_pretty(&report)?,
+    )?;
+    println!("{report}");
+    result.map(|_| ())
+}

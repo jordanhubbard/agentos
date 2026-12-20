@@ -14,10 +14,12 @@ int main(void)
     assert(aos_log_ring_write(r, "wrap") == 4);
     assert(r->head == 2 && r->data[AOS_LOG_DATA - 2] == 'w' &&
            r->data[AOS_LOG_DATA - 1] == 'r' && r->data[0] == 'a' && r->data[1] == 'p');
+    assert(r->lost_writes == 0);
     r->tail = 3;
     assert(aos_log_ring_write(r, "full") == 0 && r->head == 2);
     r->tail = 5;
     assert(aos_log_ring_write(r, "part") == 2 && r->head == 4);
+    assert(r->lost_writes == 2);
     assert(r->data[2] == 'p' && r->data[3] == 'a');
     aos_log_ring_t saved = *r;
     r->head = UINT32_MAX;
@@ -29,6 +31,13 @@ int main(void)
     char long_message[AOS_LOG_DATA + 10]; memset(long_message, 'z', sizeof(long_message));
     assert(aos_log_ring_write(r, long_message) == AOS_LOG_DATA - 1);
     assert(r->head == AOS_LOG_DATA - 1 && r->tail == 0);
+    assert(r->lost_writes == 5);
+    for (unsigned i = 0; i < 10000; i++) assert(!aos_log_ring_write(r, "held"));
+    assert(r->lost_writes == 10005 && r->tail == 0);
+    r->lost_writes = UINT32_MAX;
+    assert(!aos_log_ring_write(r, "wrap") && !r->lost_writes);
+    r->tail = r->head;
+    assert(aos_log_ring_write(r, "resumed") == 7 && !r->lost_writes);
     assert(memory.before == UINT64_C(0x1122334455667788) && memory.after == memory.before);
     puts("PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan");
 }

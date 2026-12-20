@@ -1,0 +1,75 @@
+# Experimental, read-only installer medium. Runtime permits launching the
+# probe. See docs/qualification for actual compatibility results.
+schema = 2
+id = "rocky-x86-64-media"
+status = "runtime"
+aliases = ["rocky-amd64-media"]
+
+[target]
+architecture = "x86-64"
+boot_protocol = "uefi"
+kernel_format = "uefi"
+control_type = 1
+guest_id = 0
+vcpus = 1
+devices = ["net", "block", "console"]
+network_client = 0
+block_media = 0
+autostart = true
+entry_from_image = false
+
+[target.cpu_features]
+version = 1
+required = ["fp", "simd"]
+prohibited = ["crypto", "rng", "vector", "nested-virt"]
+
+[boot]
+command_line = "console=hvc0 inst.stage2=hd:LABEL=Rocky-9-9-x86_64-dvd inst.text rd.driver.pre=virtio_mmio panic=0"
+
+[artifacts.kernel]
+source = "Rocky-9.9-x86_64-minimal.iso:images/pxeboot/vmlinuz"
+cache = "_build/guest-images/rocky/vmlinuz"
+sha256 = "d527e7002f40dfcf56e5e87481e8bed3439343e74a509aa68e9e78c248665a9a"
+max_bytes = 33554432
+
+[artifacts.initrd]
+source = "Rocky-9.9-x86_64-minimal.iso:images/pxeboot/initrd.img"
+cache = "_build/guest-images/rocky/initrd"
+sha256 = "44c0f32206df0b917067c28445c990e9a12a512aa34073503faef04f7cbead9f"
+# Preserve the firmware transport ceiling. The pinned 228806140-byte
+# installer initrd must fail admission before any guest runs.
+max_bytes = 67108864
+
+[placements.default]
+guest_gpa_base = 0
+vmm_hva_base = 0x80000000
+ram_size = 0x80000000
+kernel_load_address = 0x200000
+initrd_load_address = 0x8000000
+
+[host.qemu]
+board = "x86_64_generic_vtx"
+machine = "q35"
+memory = "4G"
+restrict_network = true
+
+[host.build]
+adapter = "uefi-artifacts"
+acquire_dir = "_build/guest-images/rocky"
+
+[[host.acquire]]
+action = "stage-url"
+args = { cache_name = "Rocky-9.9-x86_64-minimal.iso", output = "medium.iso", url = "https://download.rockylinux.org/pub/rocky/9.9/isos/x86_64/Rocky-9.9-x86_64-minimal.iso", override_env = "ROCKY_MEDIA_ISO", sha256 = "56772c6c07464ea8e55b64cb5ec2448d16e1b4673b8041678dacfd540131401c" }
+
+[[host.acquire]]
+action = "extract-iso-file"
+args = { source = "medium.iso", member = "images/pxeboot/vmlinuz", output = "vmlinuz" }
+
+[[host.acquire]]
+action = "extract-iso-file"
+args = { source = "medium.iso", member = "images/pxeboot/initrd.img", output = "initrd" }
+
+[host.console]
+adapter = "expect"
+success = ["Installation", "Installation Destination", "Begin Installation"]
+reject = ["emergency mode", "emergency shell", "rescue shell", "Kernel panic", "dracut:/#", "Initramfs unpacking failed", "Dropping to a shell"]

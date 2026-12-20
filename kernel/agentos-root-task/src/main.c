@@ -3497,7 +3497,7 @@ void root_task_main(const seL4_BootInfo *bi)
         }
         aos_log_ring_t *ring = (void *)RT_VQ_SCRATCH_VA;
         ring->magic = AOS_LOG_MAGIC;
-        ring->pd_id = i;
+        ring->lost_writes = 0;
         AGENTOS_MEMORY_FENCE();
         seL4_ARCH_Page_Unmap(g_log_frames[i]);
     }
@@ -5800,9 +5800,8 @@ void root_task_main(const seL4_BootInfo *bi)
      * afterwards with seL4_SchedContext_Bind, which does not touch the
      * fault handler.
      *
-     * Single-shot on purpose. The demo performs two spawns and only the
-     * second one -- the one whose child actually runs -- asks for a
-     * handler; the deliberately doomed first spawn passes seL4_CapNull.
+     * Single-shot on purpose. Only the terminal fault probe asks for a
+     * handler. The reclamation cycles and failed mint pass seL4_CapNull.
      * If the parent never gets that far, root simply stays blocked here
      * and no probe marker is printed, which is the correct outcome: the
      * parent's own FAIL marker is what the test then reports.

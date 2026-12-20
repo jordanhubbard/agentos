@@ -1,3 +1,5 @@
+#[path = "qualification/mod.rs"]
+pub mod qualification;
 use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
 #[path = "vnet_test.rs"]
 mod vnet_test;
@@ -2584,6 +2586,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         wait_for_all_markers(
             &log_path,
             &[
+                "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
                 "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
                 "[child-spawn-parent] OK: child used endowment, response and paddr verified",
                 "[rt] child-spawn: root installed child fault handler",
@@ -3150,7 +3153,10 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     if result.is_ok() && (args.assert_log_rings || args.log_isolation_probe.is_some()) {
         result = wait_for_all_markers(
             &log_path,
-            &["[operator_session]\x1b[0m native log proof: first fragment + second\n"],
+            &[
+                "[operator_session]\x1b[0m native log proof: first fragment + second\n",
+                "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
+            ],
             Duration::from_secs(args.timeout_secs),
             &mut qemu,
         );

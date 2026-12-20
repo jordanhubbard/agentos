@@ -147,11 +147,19 @@ static void report_spawn_failure(const aos_child_spawn_result_t *result)
     serial_log_puts(&log_channel, dbuf);
 }
 
-void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+/* Test only the dedicated pool. Never revoke a shared allocator. Ask
+ * seL4 to resolve the old source, using a known empty destination. */
+static void require_absent(seL4_CPtr cnode, seL4_CPtr slot, unsigned bits)
 {
-    (void)endpoint;
-    (void)nameserver;
+    if (seL4_CNode_Copy(AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+            AOS_CHILD_SPAWN_ABSENT_SLOT, AOS_CHILD_SPAWN_PARENT_CNODE_BITS,
+            cnode, slot, bits, seL4_AllRights) != seL4_FailedLookup) {
+        fail("[child-spawn-parent] FAIL unexpected capability\n");
+    }
+}
 
+static void run_generation(uint64_t generation)
+{
     aos_endow_ledger_init(&g_ledger);
 
     /* ── Step 1: retype the two objects this PD endows. Both are fresh,
@@ -236,8 +244,11 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         fail("[child-spawn-parent] FAIL prep7\n");
     }
     volatile uint64_t *pattern = (volatile uint64_t *)AOS_CHILD_SPAWN_PARENT_SCRATCH_VA;
+    for (unsigned i = 0; i < 4096u / sizeof(*pattern); i++)
+        if (pattern[i]) fail("[child-spawn-parent] FAIL stale gift\n");
     pattern[0] = AOS_CHILD_SPAWN_PATTERN0;
     pattern[1] = AOS_CHILD_SPAWN_PATTERN1;
+    pattern[2] = generation;
     if (seL4_ARM_Page_CleanInvalidate_Data(gift_frame, 0u, 4096u) != seL4_NoError) {
         fail("[child-spawn-parent] FAIL prep8\n");
     }
@@ -282,7 +293,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
      * spawns sharing one content_frame; it is load-bearing, not
      * incidental economy.
      */
-    {
+    if (!generation) {
         aos_endowment_t doomed_holdings = {
             .version = AOS_ENDOWMENT_VERSION,
             .count = 2u,
@@ -457,7 +468,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
          * fault would be invisible; with it, the Probe 2 marker cannot be
          * produced by any message this PD is able to send. */
         .fault_ep            = seL4_CapNull,
-        .fault_install_ep    = AOS_CHILD_SPAWN_INSTALL_EP_SLOT,
+        .fault_install_ep    = generation ? seL4_CapNull : AOS_CHILD_SPAWN_INSTALL_EP_SLOT,
         .fault_install_label = AOS_CHILD_SPAWN_INSTALL_LABEL,
         .entry_point        = AOS_CHILD_SPAWN_ENTRY_VA,
         .stack_va_top       = AOS_CHILD_SPAWN_STACK_VA_TOP,
@@ -486,7 +497,18 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     /* The child is now running (its TCB was resumed inside
      * aos_child_spawn only after every endowment succeeded). Wait for it
      * to use the Signal-only derivative it was given. */
-    serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
+    if (generation) {
+        for (unsigned i = 0; i <= AOS_CHILD_CHUNKS; ++i) {
+            seL4_Error err = seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT,
+                seL4_UntypedObject, AOS_CHILD_CHUNK_BITS, AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+                0u, 0u, AOS_CHILD_PRESSURE_BASE + i, 1u);
+            if (i && err == seL4_NotEnoughMemory) break;
+            if (err != seL4_NoError || i == AOS_CHILD_CHUNKS)
+                fail("[child-spawn-parent] FAIL pool pressure\n");
+        }
+    } else {
+        serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
+    }
     seL4_Word badge = 0u;
     seL4_Wait(ntfn, &badge);
     if (badge != AOS_CHILD_SPAWN_BADGE) {
@@ -531,6 +553,22 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         resp[3] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1) {
         fail("[child-spawn-parent] FAIL probe1-pattern\n");
     }
+    if (resp[4] != ~generation) fail("[child-spawn-parent] FAIL generation\n");
+    if (generation) {
+        require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
+        require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
+        if (seL4_TCB_Suspend(result.tcb) != seL4_NoError ||
+            seL4_ARM_Page_Unmap(gift_frame) != seL4_NoError ||
+            seL4_CNode_Revoke(AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+                AOS_CHILD_SPAWN_POOL_SLOT, AOS_CHILD_SPAWN_PARENT_CNODE_BITS) != seL4_NoError)
+            fail("[child-spawn-parent] FAIL pool teardown\n");
+        require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, result.tcb, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+        require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, gift_frame, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+        require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, ntfn, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+        require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, AOS_CHILD_PRESSURE_BASE,
+                       AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+        return;
+    }
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_MARKER_OK);
 
     /* ── PROBE 4: the endowment-delta ledger. ───────────────────────────
@@ -570,6 +608,14 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_MARKER_LEDGER_BEGIN);
     serial_log_puts(&log_channel, g_report);
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_MARKER_LEDGER_OK);
+}
 
+void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+{
+    (void)endpoint;
+    (void)nameserver;
+    for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
+    serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
+    run_generation(0);
     park();
 }

@@ -1,0 +1,254 @@
+use super::super::{sel4_sdk_path, tamper_bundle_pd_byte, wait_for_x86_reduced_smoke};
+use super::*;
+
+const FIRMWARE: &str = "agentOS UEFI: loading seL4 and root module";
+const BOARD: &str = "x86_64_generic";
+
+// Install into a newly created regular file only. No block device argument,
+// loop mount, firmware variable write or root privilege is involved.
+fn install(run: &Run, stage: &Path) -> Result<PathBuf> {
+    let disk = run.dir.join("agentos-pc99.raw");
+    let efi = run.dir.join("BOOTX64.EFI");
+    File::create_new(&disk)?.set_len(66 * 1024 * 1024)?;
+    run.step(
+        "partition",
+        Command::new("sgdisk")
+            .args(["-n", "1:2048:+64M", "-t", "1:ef00"])
+            .arg(&disk),
+        30,
+    )?;
+    let mut grub = Command::new("grub-mkstandalone");
+    grub.args(["-O", "x86_64-efi", "--locales=", "--fonts=", "-o"])
+        .arg(&efi);
+    for file in [
+        "boot/grub/grub.cfg",
+        "boot/sel4_32.elf",
+        "boot/root_task.elf",
+    ] {
+        grub.arg(format!("{file}={}", stage.join(file).display()));
+    }
+    run.step("standalone", &mut grub, 120)?;
+    let esp = format!("{}@@1048576", disk.display());
+    run.step(
+        "format",
+        Command::new("mformat").args(["-i", &esp, "-T", "131072", "-F", "::"]),
+        30,
+    )?;
+    run.step(
+        "mkdir",
+        Command::new("mmd").args(["-i", &esp, "::/EFI", "::/EFI/BOOT"]),
+        30,
+    )?;
+    run.step(
+        "install",
+        Command::new("mcopy")
+            .args(["-i", &esp])
+            .arg(efi)
+            .arg("::/EFI/BOOT/"),
+        30,
+    )?;
+    run.step(
+        "verify-gpt",
+        Command::new("sgdisk").arg("-v").arg(&disk),
+        30,
+    )?;
+    Ok(disk)
+}
+fn pack(run: &Run, stage: &Path, name: &str) -> Result<PathBuf> {
+    let iso = run.dir.join(format!("{name}.iso"));
+    run.step(
+        name,
+        Command::new("grub-mkrescue")
+            .args(["-d", "/usr/lib/grub/x86_64-efi", "-o"])
+            .arg(&iso)
+            .arg(stage),
+        120,
+    )?;
+    run.event(json!({"iso":name,"sha256":sha256_file(&iso)?}))?;
+    Ok(iso)
+}
+
+fn check(text: &str, denied: Option<&str>) -> Result<()> {
+    let (_, boot) = text
+        .split_once(FIRMWARE)
+        .context("no GRUB menu execution")?;
+    if let Some(pd) = denied {
+        ensure!(
+            boot.contains(&format!(
+                "[rt] pd {pd}: ELF digest MISMATCH against signed manifest; refusing boot"
+            )) && !boot.contains("[rt] pd started ok")
+                && !boot.contains("[rt] boot complete"),
+            "tamper refusal missing or contradicted"
+        );
+    } else {
+        ensure!(
+            boot.contains("[rt] boot manifest OK: signature verified")
+                && boot.matches("[rt] pd started ok").count() == 5
+                && boot.contains("[rt] boot complete")
+                && !boot.contains("[rt] FAULT")
+                && boot.contains("[rt] parking on fault_ep"),
+            "incomplete root boot"
+        );
+        for pd in [
+            "nameserver",
+            "log_drain",
+            "block_pd",
+            "entropy_pd",
+            "fault_handler",
+        ] {
+            ensure!(boot.contains(&format!("] {pd}: vspace...")), "missing {pd}");
+        }
+    }
+    Ok(())
+}
+
+fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
+    let sockets = private_dir().tempdir()?;
+    let path = sockets.path().join("qmp");
+    let serial = run.dir.join(format!("{mode}.serial"));
+    let mut cmd = Command::new("qemu-system-x86_64");
+    cmd.args([
+        "-machine",
+        "q35,accel=tcg",
+        "-cpu",
+        "max",
+        "-m",
+        "2G",
+        "-display",
+        "none",
+        "-monitor",
+        "none",
+        "-no-reboot",
+        "-nic",
+        "none",
+        "-serial",
+    ])
+    .arg(format!("file:{}", serial.display()))
+    .arg("-qmp")
+    .arg(format!("unix:{},server=on,wait=off", path.display()))
+    .args([
+        "-drive",
+        "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
+        "-drive",
+        "if=pflash,format=raw,snapshot=on,file=/usr/share/OVMF/OVMF_VARS_4M.fd",
+    ]);
+    if mode == "installed" {
+        cmd.arg("-drive").arg(format!(
+            "if=ide,format=raw,snapshot=on,file={}",
+            iso.display()
+        ));
+    } else if mode == "usb" {
+        cmd.args(["-device", "qemu-xhci", "-drive"])
+            .arg(format!(
+                "if=none,id=stick,format=raw,readonly=on,file={}",
+                iso.display()
+            ))
+            .args(["-device", "usb-storage,drive=stick,bootindex=1"]);
+    } else {
+        cmd.arg("-cdrom").arg(iso);
+    }
+    let start = Instant::now();
+    let mut child = run.launch(&mut cmd, mode)?;
+    let mut qmp = Monitor::open(&path, &mut child)?;
+    if denied.is_some() {
+        while !fs::read_to_string(&serial)?.contains("digest MISMATCH") {
+            ensure!(
+                child.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(120),
+                "no digest refusal"
+            );
+            sleep(Duration::from_millis(200));
+        }
+        sleep(Duration::from_secs(2));
+    } else {
+        wait_for_x86_reduced_smoke(&serial, Duration::from_secs(120), &mut child.0)?;
+    }
+    qmp.quit(&mut child)?;
+    check(&fs::read_to_string(&serial)?, denied)?;
+    run.event(json!({"boot":mode,"rejected_pd":denied,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
+}
+
+pub(super) fn test(run: &Run) -> Result<Value> {
+    run.make("build", &["build", "TARGET_ARCH=x86_64", "GUEST_OS=none"])?;
+    let stage = run.dir.join("stage");
+    fs::create_dir_all(stage.join("boot/grub"))?;
+    let kernel = sel4_sdk_path()?.join("board/x86_64_generic/release/elf/sel4_32.elf");
+    let root = run.root.join("_build/x86_64_generic/root_task.elf");
+    fs::copy(&kernel, stage.join("boot/sel4_32.elf"))?;
+    fs::copy(&root, stage.join("boot/root_task.elf"))?;
+    fs::copy(
+        run.root.join("boot/iso/boot/grub/grub.cfg"),
+        stage.join("boot/grub/grub.cfg"),
+    )?;
+    run.event(
+        json!({"kernel":sha256_file(&kernel)?,"module":sha256_file(&root)?,
+        "ovmf":sha256_file(Path::new("/usr/share/OVMF/OVMF_CODE_4M.fd"))?,
+        "qemu":output(Command::new("qemu-system-x86_64").arg("--version"))?,
+        "grub":output(Command::new("grub-mkrescue").arg("--version"))?}),
+    )?;
+    let image = pack(run, &stage, "agentos-pc99")?;
+    boot(run, &image, "optical", None)?;
+    boot(run, &image, "usb", None)?;
+    let disk = install(run, &stage)?;
+    let hash = sha256_file(&disk)?;
+    boot(run, &disk, "installed", None)?;
+    ensure!(sha256_file(&disk)? == hash, "base disk changed during boot");
+    fs::write(
+        run.dir.join("SHA256SUMS"),
+        format!(
+            "{}  agentos-pc99.iso\n{hash}  agentos-pc99.raw\n",
+            sha256_file(&image)?
+        ),
+    )?;
+    // Never mutate build outputs, even on interruption.
+    let copy = run.dir.join("_build").join(BOARD);
+    fs::create_dir_all(&copy)?;
+    fs::copy(&root, copy.join("root_task.elf"))?;
+    let (pd, bad) = tamper_bundle_pd_byte(&run.dir, BOARD)?;
+    fs::copy(&bad.0, stage.join("boot/root_task.elf"))?;
+    let tampered = pack(run, &stage, "negative-do-not-deploy")?;
+    fs::remove_dir_all(stage)?;
+    boot(run, &tampered, "negative", Some(&pd))?;
+    Ok(
+        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejection_must_precede_any_domain() {
+        let s = format!(
+            "{FIRMWARE}\n[rt] pd x: ELF digest MISMATCH against signed manifest; refusing boot"
+        );
+        assert!(check(&s, Some("x")).is_ok());
+        assert!(check(&s, Some("y")).is_err());
+        assert!(check(&(s + "\n[rt] pd started ok"), Some("x")).is_err());
+        assert!(check("[rt] boot complete", None).is_err());
+    }
+}
+
+// Offline serial review only. The operator owns the console and power cycle.
+pub(super) fn capture(run: &Run) -> Result<Value> {
+    let asset = std::env::var("PC99_ASSET")
+        .context("blocked: supply PC99_ASSET after authorized cold boot")?;
+    let path =
+        PathBuf::from(std::env::var_os("PC99_CAPTURE").context("blocked: missing PC99_CAPTURE")?);
+    let stat = fs::metadata(&path)?;
+    ensure!(
+        !asset.trim().is_empty() && stat.is_file() && stat.len() < 16 * 1024 * 1024,
+        "need asset and bounded serial file"
+    );
+    let data = fs::read(&path)?;
+    let copy = run.dir.join("hardware.serial");
+    fs::write(&copy, &data)?;
+    let text = String::from_utf8_lossy(&data);
+    ensure!(
+        !text.contains("QEMU") && text.matches(FIRMWARE).count() == 1,
+        "emulated or ambiguous capture"
+    );
+    check(&text, None)?;
+    Ok(
+        json!({"scope":"offline serial syntax only, asset and media require independent verification","asset":asset,"sha256":sha256_file(&copy)?}),
+    )
+}

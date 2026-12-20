@@ -4,7 +4,7 @@
 #include <stddef.h>
 #define AOS_LOG_MAGIC UINT32_C(0xc0de4d55)
 #define AOS_LOG_CONFIG_MAGIC UINT32_C(0x4c4f4732)
-#define AOS_LOG_VERSION 2u
+#define AOS_LOG_VERSION 3u
 #define AOS_LOG_PAGE 4096u
 #define AOS_LOG_DATA 4080u
 #define AOS_LOG_CLIENTS 64u
@@ -17,7 +17,9 @@
 #define AOS_LOG_CLIENT 1u
 #define AOS_LOG_SERVER 2u
 typedef struct {
-    uint32_t magic, pd_id, head, tail;
+    /* The mapped slot identifies the writer. Word 1 reports incomplete
+     * appends modulo 2^32. Like the payload this is untrusted telemetry. */
+    uint32_t magic, lost_writes, head, tail;
     uint8_t data[AOS_LOG_DATA];
 } aos_log_ring_t;
 typedef struct { uint32_t enabled, service_id; char name[32]; } aos_log_identity_t;
@@ -36,7 +38,10 @@ static inline uint32_t aos_log_ring_write(aos_log_ring_t *ring, const char *text
     if (!ring || !text || ring->magic != AOS_LOG_MAGIC) return 0;
     uint32_t head = __atomic_load_n(&ring->head, __ATOMIC_RELAXED);
     uint32_t tail = __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE);
-    if (head >= AOS_LOG_DATA || tail >= AOS_LOG_DATA) return 0;
+    if (head >= AOS_LOG_DATA || tail >= AOS_LOG_DATA) {
+        __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
+        return 0;
+    }
     uint32_t n = 0;
     while (n < AOS_LOG_DATA - 1 && text[n]) {
         uint32_t next = (head + 1) % AOS_LOG_DATA;
@@ -44,6 +49,7 @@ static inline uint32_t aos_log_ring_write(aos_log_ring_t *ring, const char *text
         ring->data[head] = (uint8_t)text[n++];
         head = next;
     }
+    if (text[n]) __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
     __atomic_store_n(&ring->head, head, __ATOMIC_RELEASE);
     return n;
 }
