@@ -1,5 +1,5 @@
-// Stop and copy a complete emulated board. Never pass a host device, writable
-// block backend, external network listener or guest kernel migration hook.
+// Stop and copy a complete emulated board. Only checkpoint may attach a
+// newly created private raw file. Never expose a host device or LAN.
 use super::super::{
     cmd_guest_profile, connect_cc_client, run_guest_console_command_capture,
     wait_for_guest_console_login_on_cc, CcClient, HostProfilePlan,
@@ -7,6 +7,7 @@ use super::super::{
 use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
+mod checkpoint;
 
 // Keep TCP termination outside both boards. Only private Unix sockets are
 // opened. The one-request HTTP peer supplies the second half after fencing.
@@ -61,10 +62,17 @@ struct Node {
     vm: Process,
     monitor: Monitor,
     cc: PathBuf,
+    disk: Option<PathBuf>,
 }
 
 impl Node {
-    fn start(run: &Run, sockets: &Path, name: &str, incoming: bool) -> Result<Self> {
+    fn start(
+        run: &Run,
+        sockets: &Path,
+        name: &str,
+        incoming: bool,
+        disk: Option<&Path>,
+    ) -> Result<Self> {
         let cc = sockets.join(format!("{name}.cc"));
         let qmp = sockets.join(format!("{name}.qmp"));
         let mut cmd = Command::new("qemu-system-aarch64");
@@ -80,12 +88,32 @@ impl Node {
          "-device","loader,file=_build/qemu_virt_aarch64/agentos.img,addr=0x48000000",
          "-device","virtio-net-device,netdev=net0,bus=virtio-mmio-bus.16,mac=02:00:00:00:00:01,ctrl_vq=off,mq=off",
          "-netdev"]).arg(format!("stream,id=net0,server=off,addr.type=unix,addr.path={}",sockets.join(name).display()));
+        if let Some(path) = disk {
+            ensure!(
+                path.is_file() && !path.as_os_str().as_encoded_bytes().contains(&b','),
+                "invalid private disk"
+            );
+            cmd.arg("-drive")
+                .arg(format!(
+                    "if=none,id=hd0,format=raw,cache=writethrough,file={}",
+                    path.display()
+                ))
+                .args([
+                    "-device",
+                    "virtio-blk-device,drive=hd0,write-cache=off,bus=virtio-mmio-bus.8",
+                ]);
+        }
         if incoming {
             cmd.args(["-S", "-incoming", "defer"]);
         }
         let mut vm = run.launch(&mut cmd, name)?;
         let monitor = Monitor::open(&qmp, &mut vm)?;
-        Ok(Self { vm, monitor, cc })
+        Ok(Self {
+            vm,
+            monitor,
+            cc,
+            disk: disk.map(Path::to_path_buf),
+        })
     }
     fn status(&mut self) -> Result<String> {
         let reply = self.monitor.call("query-status", json!({}))?;
@@ -95,6 +123,22 @@ impl Node {
             .to_owned())
     }
     fn capacity(&mut self) -> Result<u64> {
+        let blocks = self.monitor.call("query-block", json!({}))?;
+        if let Some(disk) = &self.disk {
+            let b = &blocks[0]["inserted"];
+            ensure!(
+                blocks.as_array().is_some_and(|v| v.len() == 1)
+                    && blocks[0]["device"] == "hd0"
+                    && b["drv"] == "raw"
+                    && b["file"] == json!(disk)
+                    && b["ro"] == false
+                    && b["image"]["virtual-size"] == 64 << 20
+                    && b["cache"]["no-flush"] == false,
+                "unexpected disk {blocks}"
+            );
+        } else {
+            ensure!(blocks == json!([]), "unexpected block backend");
+        }
         let bytes = self.monitor.call("query-memory-size-summary", json!({}))?["base-memory"]
             .as_u64()
             .context("missing RAM")?;
@@ -104,8 +148,7 @@ impl Node {
                     .monitor
                     .call("query-cpus-fast", json!({}))?
                     .as_array()
-                    .is_some_and(|v| v.len() == 1 && v[0]["qom-type"] == "cortex-a57-arm-cpu")
-                && self.monitor.call("query-block", json!({}))? == json!([]),
+                    .is_some_and(|v| v.len() == 1 && v[0]["qom-type"] == "cortex-a57-arm-cpu"),
             "unsupported allocation or block backend"
         );
         Ok(bytes >> 20)
@@ -152,7 +195,7 @@ fn transfer(
     cluster: Option<&mut quorum::Cluster>,
 ) -> Result<Value> {
     let uri = format!("unix:{}", sockets.join("stream").display());
-    let interrupt = matches!(suite, Suite::Interrupted);
+    let interrupt = matches!(suite, Suite::Interrupted | Suite::CheckpointAbort);
     if interrupt {
         src.monitor
             .call("migrate-set-parameters", json!({"max-bandwidth":8388608}))?;
@@ -238,10 +281,12 @@ fn transfer(
 }
 
 pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
-    run.make(
-        "build",
-        &["build", "TARGET_ARCH=aarch64", "GUEST_OS=buildroot"],
-    )?;
+    let checkpoint = matches!(suite, Suite::Checkpoint | Suite::CheckpointAbort);
+    let mut build = vec!["build", "TARGET_ARCH=aarch64", "GUEST_OS=buildroot"];
+    if checkpoint {
+        build.push("GUEST_EXPORT_TEST=1");
+    }
+    run.make("build", &build)?;
     let profiles = run.root.join("guest-profiles");
     let mut profile = cmd_guest_profile::host_profile_plan(&profiles, Path::new("buildroot.toml"))?;
     // Allow bounded ARP/link startup. Every subsequent operation still needs live TCP and ICMP.
@@ -260,7 +305,17 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         None
     };
     let (mut switch, mut peer) = network(run, sockets.path())?;
-    let mut src = Node::start(run, sockets.path(), "source", false)?;
+    let disk = sockets.path().join("source.raw");
+    if checkpoint {
+        File::create_new(&disk)?.set_len(64 << 20)?;
+    }
+    let mut src = Node::start(
+        run,
+        sockets.path(),
+        "source",
+        false,
+        checkpoint.then_some(&disk),
+    )?;
     let mut cc = src.connect()?;
     let login = wait_for_guest_console_login_on_cc(
         &src.cc,
@@ -273,6 +328,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         None,
     )?;
     run.event(json!({"login":login,"epoch":1,"owner":"source"}))?;
+
     let body = id.repeat(1024);
     let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
     // Interactive ash can reap a completed job before the next CC command.
@@ -305,6 +361,9 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         body.len()
     )?;
     peer.write_all(&body.as_bytes()[..body.len() / 2])?;
+    if checkpoint {
+        return checkpoint::test(run, suite, src, cc, &profile, &id, peer);
+    }
     let prepare = format!(
         "token={id}; echo $token >/tmp/w; while ! test -s /tmp/data; do sleep 1; done; \
         read t z </proc/uptime; printf 'before-%s %s %s END-%s\\n' $token $$ $t ready"
@@ -347,7 +406,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         printf 'writer-%s\\n' started";
     src.challenge(&mut cc, &profile, writer, "writer-started")?;
     let requested = Instant::now();
-    let mut dst = Node::start(run, sockets.path(), "target", true)?;
+    let mut dst = Node::start(run, sockets.path(), "target", true, None)?;
     ensure!(
         src.capacity()? == dst.capacity()?
             && src.monitor.call("query-version", json!({}))?
@@ -436,7 +495,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             run.dir.join("source.serial"),
             run.dir.join("original.serial"),
         )?;
-        let mut cold = Node::start(run, fresh.path(), "source", false)?;
+        let mut cold = Node::start(run, fresh.path(), "source", false, None)?;
         let mut client = cold.connect()?;
         wait_for_guest_console_login_on_cc(
             &cold.cc,

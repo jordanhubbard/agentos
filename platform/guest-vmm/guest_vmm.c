@@ -987,6 +987,67 @@ static void guest_vmm_lifecycle_timer_snapshot(const char *phase)
            (unsigned)vgic_irq_is_inflight(GUEST_BOOT_VCPU_ID, AOS_VIRTIO_NET_VIRQ));
 }
 
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+#include "contracts/guest_export.h"
+#include <libvmm/virtio/virtio.h>
+/* Ready rings store VMM virtual addresses. Convert only complete ranges
+ * within this profile's linear mapping. Reject unconfigured queues. */
+static bool export_ring(uint64_t *gpa, const void *ptr, size_t bytes)
+{
+    uintptr_t off = (uintptr_t)ptr - guest_ram_vaddr;
+    if (off >= g_guest_profile->ram_size ||
+        bytes > g_guest_profile->ram_size - off) return false;
+    *gpa = g_guest_profile->guest_gpa_base + off;
+    return true;
+}
+
+static bool export_device(export_device_t *out, const virtio_device_t *dev)
+{
+    if (!dev || !dev->vqs || !dev->num_vqs || dev->num_vqs > 2) return false;
+    const virtio_device_regs_t *r = &dev->regs;
+    *out = (export_device_t) {
+        .id = r->DeviceID, .status = r->Status, .irq = dev->virq,
+        .interrupt_status = r->InterruptStatus, .generation = r->ConfigGeneration,
+        .queue_sel = r->QueueSel, .device_sel = r->DeviceFeaturesSel,
+        .driver_sel = r->DriverFeaturesSel, .notify = r->QueueNotify,
+        .features_ok = dev->features_happy, .count = dev->num_vqs,
+    };
+    for (unsigned i = 0; i < dev->num_vqs; i++) {
+        const virtio_queue_handler_t *q = &dev->vqs[i];
+        export_queue_t *ring = &out->queues[i];
+        unsigned n = q->virtq.num;
+        if (!q->ready || !n || n > 32768 || (n & (n - 1)) ||
+            !export_ring(&ring->desc_gpa, q->virtq.desc, 16 * n) ||
+            !export_ring(&ring->avail_gpa, q->virtq.avail, 6 + 2 * n) ||
+            !export_ring(&ring->used_gpa, q->virtq.used, 6 + 8 * n)) return false;
+        ring->ready = 1;
+        ring->last_idx = q->last_idx;
+        ring->num = n;
+    }
+    return true;
+}
+static void export_suspended_guest(void)
+{
+    guest_export_t *out = (void *)EXPORT_VA;
+    out->valid = 0;
+    if (out->magic != EXPORT_MAGIC ||
+        seL4_TCB_ReadRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
+            false, 0, SEL4_USER_CONTEXT_SIZE, &out->user) != seL4_NoError)
+        return;
+    out->user_words = SEL4_USER_CONTEXT_SIZE;
+    out->sys_words = seL4_VCPUReg_Num;
+    for (unsigned i = 0; i < seL4_VCPUReg_Num; i++) {
+        seL4_ARM_VCPU_ReadRegs_t reg =
+            seL4_ARM_VCPU_ReadRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i);
+        if (reg.error) return;
+        out->sys[i] = reg.value;
+    }
+    if (!export_device(&out->devices[0], export_block_idle()) ||
+        !export_device(&out->devices[1], export_net()) ||
+        !export_device(&out->devices[2], export_console())) return;
+    __atomic_store_n(&out->valid, 1, __ATOMIC_RELEASE);
+}
+#endif
 static bool guest_vmm_suspend_guest_tcb(void)
 {
 #ifdef CONFIG_KERNEL_MCS
@@ -1014,6 +1075,9 @@ static bool guest_vmm_suspend_guest_tcb(void)
     LOG_VMM("Profile guest suspend: pausing virtual time\n");
     vcpu_pause_time(GUEST_BOOT_VCPU_ID, &g_guest_time_state);
     guest_vmm_lifecycle_timer_snapshot("suspended");
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+    export_suspended_guest();
+#endif
     LOG_VMM("Profile guest suspend: complete\n");
     return true;
 }
@@ -1035,6 +1099,13 @@ static bool guest_vmm_resume_guest_tcb(void)
         vcpu_pause_time(GUEST_BOOT_VCPU_ID, &g_guest_time_state);
         return false;
     }
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+    guest_export_t *out = (void *)EXPORT_VA;
+    out->valid = 0;
+    memset(&out->user, 0, sizeof(out->user));
+    memset(out->sys, 0, sizeof(out->sys));
+    memset(out->devices, 0, sizeof(out->devices));
+#endif
     LOG_VMM("Profile guest resume: TCB runnable\n");
     /* Deliver frames retained by net_pd and block responses queued by
      * blk_virt only after the guest is runnable. */

@@ -36,9 +36,8 @@ max_bytes = 33554432
 source = "Rocky-9.9-x86_64-minimal.iso:images/pxeboot/initrd.img"
 cache = "_build/guest-images/rocky/initrd"
 sha256 = "44c0f32206df0b917067c28445c990e9a12a512aa34073503faef04f7cbead9f"
-# Preserve the firmware transport ceiling. The pinned 228806140-byte
-# installer initrd must fail admission before any guest runs.
-max_bytes = 67108864
+# Bound this stock installer to its verified size.
+max_bytes = 228806140
 
 [placements.default]
 guest_gpa_base = 0

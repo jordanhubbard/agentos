@@ -136,7 +136,7 @@ HOST_X86_SEL4_INCLUDE := $(HOST_TEST_SEL4_SDK)/board/x86_64_generic/release/incl
 # ─── BOARD_NAME: selects a boards/<name>/board.mk configuration ──────────────
 # Override with
 #   make BOARD_NAME=intel-nuc build
-#   make BOARD_NAME=rpi5 build
+#   make qualification-arm
 #
 # BOARD -> BOARD_NAME, the inverse of each board.mk's BOARD_NAME ->
 # MICROKIT_BOARD mapping.  It has to live here, ahead of the -include below,
@@ -159,7 +159,8 @@ _BOARD_NAME_FOR_qemu_virt_aarch64  := qemu-aarch64
 _BOARD_NAME_FOR_qemu_virt_riscv64  := qemu-riscv64
 _BOARD_NAME_FOR_x86_64_generic     := qemu-x86_64
 _BOARD_NAME_FOR_x86_64_generic_vtx := qemu-x86_64-vtx
-_BOARD_NAME_FOR_rpi4b_4gb          := rpi5
+_BOARD_NAME_FOR_rpi5b_2gb          := rpi5
+_BOARD_NAME_FOR_rpi5               := rpi5
 
 ifndef BOARD_NAME
   ifdef BOARD
@@ -210,7 +211,7 @@ else ifeq ($(BOARD),qemu_virt_riscv64)
   ARCH := riscv64
   BIOS ?= /usr/share/qemu/opensbi-riscv64-generic-fw_dynamic.bin
 else
-  # Any board outside the QEMU set (rpi4b_4gb, …): board.mk is authoritative.
+  # Any board outside the QEMU set (native hardware): board.mk is authoritative.
   # This used to fall through to ARCH := riscv64, so a BOARD_NAME=rpi5 build
   # compiled an aarch64 board as riscv64.
   ARCH := $(TARGET_ARCH)

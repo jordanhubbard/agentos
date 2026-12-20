@@ -1,0 +1,5 @@
+[all]
+arm_64bit=1
+enable_uart=1
+kernel=u-boot.bin
+device_tree=bcm2712-rpi-5-b.dtb

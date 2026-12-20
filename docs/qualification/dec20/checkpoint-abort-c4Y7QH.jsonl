@@ -1,0 +1,4 @@
+{"event":{"handle":0,"suspended_state":5},"us":21787169}
+{"event":{"copy_and_export_ms":1113,"corrupt_copy_rejected":true,"disk_sha256":"b4f068f367824d5ecce0fc037bab21fd44f001a4e687a75c4c0bb46663679967"},"us":22828045}
+{"event":{"partial":{"expected-downtime":300,"ram":{"dirty-pages-rate":0,"dirty-sync-count":1,"dirty-sync-missed-zero-copy":0,"downtime-bytes":858127,"duplicate":32873,"mbps":0,"multifd-bytes":0,"normal":137,"normal-bytes":561152,"page-size":4096,"pages-per-second":0,"postcopy-bytes":0,"postcopy-requests":0,"precopy-bytes":0,"remaining":2146631680,"total":2281840640,"transferred":858380},"setup-time":1,"status":"active","total-time":21},"phase":"receiver-reaped"},"us":22943102}
+{"event":{"epoch":1,"migration":{"error-desc":"Unable to write to socket: Broken pipe","status":"failed"},"owner":"source","phase":"abort"},"us":23033908}

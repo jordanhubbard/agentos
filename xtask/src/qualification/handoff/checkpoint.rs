@@ -1,0 +1,294 @@
+// Private, disposable QEMU files only. The execution stream still contains
+// the complete board. Never advertise the diagnostic CPU/RAM dump as importable.
+use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
+use super::*;
+use std::os::unix::fs::FileExt;
+
+pub(super) fn test(
+    run: &Run,
+    suite: Suite,
+    mut src: Node,
+    mut cc: CcClient,
+    profile: &HostProfilePlan,
+    id: &str,
+    mut peer: UnixStream,
+) -> Result<Value> {
+    let scratch = src
+        .cc
+        .parent()
+        .context("missing private socket directory")?
+        .to_owned();
+    let dir = scratch.as_path();
+    let source = dir.join("source.raw");
+    let dest = dir.join("target.raw");
+    let before = src.challenge(
+        &mut cc,
+        profile,
+        &format!(
+            "while ! test -s /tmp/data; do sleep 1; done; \
+        token={id}; echo $token >/tmp/w; cat /proc/partitions; \
+        echo $token | dd of=/dev/vda bs=512 seek=2048 && sync && \
+        printf 'before-%s %s %s END-%s\\n' $token $$ $(cut -d' ' -f1 /proc/uptime) ready"
+        ),
+        "END-ready",
+    )?;
+    fs::write(run.dir.join("before.console"), &before)?;
+    let (pid, t) = witness(&before, &format!("before-{id}"))?;
+    let start = Instant::now();
+    let state = suspend_guest_via_cc(&mut cc, 0)?;
+    ensure!(state == 5, "guest did not acknowledge SUSPENDED");
+    let serial = run.dir.join("source.serial");
+    let resets = || -> Result<usize> {
+        Ok(fs::read_to_string(&serial)?
+            .matches("[cc_pd] VirtIO serial ready")
+            .count())
+    };
+    let prior = resets()?;
+    drop(cc);
+    while resets()? == prior {
+        ensure!(
+            start.elapsed() < Duration::from_secs(10),
+            "CC disconnect not processed"
+        );
+        sleep(Duration::from_millis(25));
+    }
+    src.monitor.call("stop", json!({}))?;
+    ensure!(src.status()? == "paused", "not frozen");
+    run.event(json!({"suspended_state":state,"handle":0}))?;
+    let export = export_guest(run, dir, &mut src, id)?;
+    let check = |path: &Path, offset: u64| -> Result<()> {
+        let mut buf = vec![0; id.len()];
+        File::open(path)?.read_exact_at(&mut buf, offset)?;
+        ensure!(buf == id.as_bytes(), "guest write missing at {offset}");
+        Ok(())
+    };
+    File::open(&source)?.sync_all()?;
+    check(&source, 1 << 20)?;
+    let hash = sha256_file(&source)?;
+    let stage = dir.join("copy.partial");
+    let mut copy = File::create_new(&stage)?;
+    ensure!(
+        std::io::copy(&mut File::open(&source)?, &mut copy)? == 64 << 20,
+        "short disk"
+    );
+    // Prove rejection on the real staged disk before admitting a receiver.
+    // The source stays paused and never shares its backing file with QEMU B.
+    let publish = || -> Result<bool> {
+        copy.sync_all()?;
+        if sha256_file(&stage)? != hash {
+            return Ok(false);
+        }
+        fs::rename(&stage, &dest)?;
+        File::open(dir)?.sync_all()?;
+        Ok(true)
+    };
+    copy.write_all_at(&[0xff], 1 << 20)?;
+    ensure!(!publish()? && !dest.try_exists()?, "corrupt disk admitted");
+    copy.write_all_at(&id.as_bytes()[..1], 1 << 20)?;
+    ensure!(publish()?, "copy mismatch");
+    run.event(json!({"disk_sha256":hash,"corrupt_copy_rejected":true,
+                     "copy_and_export_ms":start.elapsed().as_millis()}))?;
+    let mut dst = Node::start(run, dir, "target", true, Some(&dest))?;
+    ensure!(
+        src.capacity()? == dst.capacity()?
+            && src.monitor.call("query-version", json!({}))?
+                == dst.monitor.call("query-version", json!({}))?,
+        "incompatible receiver"
+    );
+    let timing = transfer(run, &mut src, &mut dst, dir, suite, None)?;
+    let (active, writable, frozen, owner) = if matches!(suite, Suite::CheckpointAbort) {
+        (&mut src, &source, &dest, "source")
+    } else {
+        (&mut dst, &dest, &source, "target")
+    };
+    let body = id.repeat(1024);
+    peer.write_all(&body.as_bytes()[body.len() / 2..])?;
+    let mut remote = active.connect()?;
+    ensure!(
+        resume_guest_via_cc(&mut remote, 0)? == 4,
+        "guest did not acknowledge RUNNING"
+    );
+    let resume_ms = start.elapsed().as_millis();
+    let payload = active.challenge(&mut remote, profile,
+        "while ! test -e /tmp/fetched; do sleep 1; done; sha256sum /tmp/data && printf 'transfer-%s\\n' done","transfer-done")?;
+    fs::write(run.dir.join("payload.console"), &payload)?;
+    ensure!(
+        payload.contains(&format!("{:x}", Sha256::digest(body.as_bytes()))),
+        "payload mismatch"
+    );
+    let after = active.challenge(
+        &mut remote,
+        profile,
+        "echo 3 >/proc/sys/vm/drop_caches && test \"$(cat /tmp/w)\" = \"$token\" && \
+        test \"$(dd if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)\" = \"$token\" && \
+        echo $token | dd of=/dev/vda bs=512 seek=4096 && sync && \
+        printf 'after-%s %s %s END-%s\\n' $token $$ $(cut -d' ' -f1 /proc/uptime) resumed",
+        "END-resumed",
+    )?;
+    let observed = start.elapsed().as_millis();
+    fs::write(run.dir.join("after.console"), &after)?;
+    let (pid2, t2) = witness(&after, &format!("after-{id}"))?;
+    ensure!(
+        pid == pid2 && t2 >= t,
+        "guest identity or clock discontinuity"
+    );
+    active.quit()?;
+    check(writable, 1 << 20)?;
+    check(writable, 2 << 20)?;
+    let expected = dir.join("expected.raw");
+    fs::copy(frozen, &expected)?;
+    File::options()
+        .write(true)
+        .open(&expected)?
+        .write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
+    ensure!(
+        sha256_file(writable)? == sha256_file(&expected)?,
+        "unexpected disk modifications"
+    );
+    ensure!(sha256_file(frozen)? == hash, "inactive disk mutated");
+    // Explicit opt-in only. Exclude the root's physical map, QMP control
+    // page and sockets. Never retain partial dumps after an ordinary error.
+    if std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1")) {
+        let private = private_dir().prefix("sensitive-").tempdir_in(&run.dir)?;
+        for (file, field) in [
+            ("cpu.bin", "cpu_sha256"),
+            ("devices.bin", "devices_sha256"),
+            ("ram.bin", "ram_sha256"),
+        ] {
+            let dst = private.path().join(file);
+            fs::copy(dir.join(file), &dst)?;
+            ensure!(
+                sha256_file(&dst)? == export[field],
+                "retained dump mismatch"
+            );
+        }
+        let disk = private.path().join("disk.raw");
+        fs::copy(frozen, &disk)?;
+        ensure!(sha256_file(&disk)? == hash, "retained disk mismatch");
+        fs::write(
+            private.path().join("manifest.json"),
+            serde_json::to_vec_pretty(&json!({"instance":id,"disk_sha256":hash,"guest":export}))?,
+        )?;
+        run.event(json!({"sensitive":private.keep()}))?;
+    }
+    Ok(
+        json!({"scope":"QEMU board with private raw disk","instance":id,"export":export,"transfer":timing,"suspend_to_resume_ack_ms":resume_ms,"challenge_ms":observed,"uptime":[t,t2],"owner":owner,"source":sha256_file(&source)?,"target":sha256_file(&dest)?}),
+    )
+}
+
+fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str) -> Result<Value> {
+    const BLOCK: u64 = 2 << 20;
+    let serial = fs::read_to_string(run.dir.join("source.serial"))?;
+    let addr = serial
+        .lines()
+        .find_map(|line| line.strip_prefix("[rt] export page=0x"))
+        .context("no export page")?;
+    let page = u64::from_str_radix(addr.trim(), 16)?;
+    ensure!(
+        (0x40000000..0xc0000000).contains(&page) && page % 4096 == 0,
+        "bad export address"
+    );
+    let dump = |src: &mut Node, val: u64, size: u64, path: &Path| -> Result<()> {
+        src.monitor
+            .call("pmemsave", json!({"val":val,"size":size,"filename":path}))?;
+        ensure!(fs::metadata(path)?.len() == size, "short QMP read");
+        Ok(())
+    };
+    let control = dir.join("control");
+    dump(src, page, 4096, &control)?;
+    let raw = fs::read(&control)?;
+    let w = |i: usize| u64::from_le_bytes(raw[8 * i..8 * i + 8].try_into().unwrap());
+    let (user, sys) = (w(4), w(5));
+    ensure!(
+        w(0) == 0x414f534558503031
+            && w(1) == 2
+            && w(2) == 256
+            && w(3) == 0x40000000
+            && user == 36
+            && sys == 24
+            && w(6) == 1,
+        "invalid CPU export or unexpected guest layout ({}, {}, {}, {})",
+        w(2),
+        user,
+        sys,
+        w(6)
+    );
+    let offset = 8 * (7 + 256);
+    let cpu = &raw[offset..offset + 8 * (user + sys) as usize];
+    ensure!(
+        cpu[..8 * user as usize].iter().any(|&b| b != 0)
+            && cpu[8 * user as usize..].iter().any(|&b| b != 0),
+        "empty registers"
+    );
+    fs::write(dir.join("cpu.bin"), cpu)?;
+    let dev_start = 263 + 60;
+    for (i, (kind, queues)) in [(2, 1), (1, 2), (3, 2)].into_iter().enumerate() {
+        let base = dev_start + 23 * i;
+        ensure!(
+            w(base) == kind && w(base + 1) & 4 != 0 && w(base + 10) == queues,
+            "device {i} not ready"
+        );
+        for n in 0..queues as usize {
+            let q = base + 11 + 6 * n;
+            ensure!(
+                w(q) == 1
+                    && w(q + 2).is_power_of_two()
+                    && (q + 3..q + 6).all(|j| (0x40000000..0x60000000).contains(&w(j))),
+                "device {i} queue {n} invalid"
+            );
+        }
+    }
+    fs::write(
+        dir.join("devices.bin"),
+        &raw[8 * dev_start..8 * (dev_start + 69)],
+    )?;
+    let mut seen = std::collections::HashSet::new();
+    let mut extents: Vec<(u64, u64)> = vec![];
+    for i in 7..263 {
+        let p = w(i);
+        ensure!(
+            (0x40000000..0xc0000000).contains(&p)
+                && p % BLOCK == 0
+                && page / BLOCK != p / BLOCK
+                && seen.insert(p),
+            "invalid guest frame"
+        );
+        if let Some((base, len)) = extents.last_mut() {
+            if *base + *len == p {
+                *len += BLOCK;
+                continue;
+            }
+        }
+        extents.push((p, BLOCK));
+    }
+    let ram = dir.join("ram.bin");
+    let mut out = File::create_new(&ram)?;
+    let tmp = dir.join("extent");
+    for &(val, size) in &extents {
+        dump(src, val, size, &tmp)?;
+        ensure!(
+            std::io::copy(&mut File::open(&tmp)?, &mut out)? == size,
+            "short RAM"
+        );
+        fs::remove_file(&tmp)?;
+    }
+    out.sync_all()?;
+    ensure!(out.metadata()?.len() == 512 << 20, "wrong RAM length");
+    let mut input = File::open(&ram)?;
+    let mut buf = vec![0; 1 << 20];
+    let mut found = false;
+    for _ in 0..512 {
+        input.read_exact(&mut buf)?;
+        if buf.windows(id.len()).any(|b| b == id.as_bytes()) {
+            found = true;
+            break;
+        }
+    }
+    ensure!(found, "guest token missing from RAM");
+    let manifest = json!({"format":"arm64-le-v2","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
+        "user_words":user,"vcpu_words":sys,"cpu_sha256":sha256_file(&dir.join("cpu.bin"))?,
+        "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":sha256_file(&ram)?,"restorable":false});
+    fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
+    run.event(manifest.clone())?;
+    Ok(manifest)
+}

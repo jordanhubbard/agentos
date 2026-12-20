@@ -21,3 +21,11 @@ is implied. Test machines are emulated until dedicated equipment is assigned.
 Sequence M0 → M1 emulator → M2/M3 and M4 → M5 → M6 → M7 → M8.
 Physical rows can run later without waiving them. MAC task
 `task_ddf70373ed324f12be4aa201ccbe9f03` tracks the campaign.
+
+## December extension
+
+|Probe|Required observation|Refusal or failure|
+|---|---|---|
+|ARM|Boot native QEMU through signature and live driver checks. Run 128 PPCs, two denials and one lost log write in the separate diagnostic. Verify every FAT file against its source.|Reject ordinary Pi build and QEMU log as physical evidence. Never infer physical boot from FAT checks.|
+|Checkpoint|Observe CC suspension, register and ready queue export, RAM token and persisted source write. Fence before destination execution, verify TCP digest, same shell, monotonic uptime, uncached disk read and isolated new write.|Reject corrupt stage, incompatible topology, stale CC session, missing data, CPU or queue state, or changed source. Idle reconnect is separate and open.|
+|Large initrd|Read all 228806140 bytes, execute pinned trailing userspace, exercise guest network and teardown. Keep distribution gates independent.|Reject excessive size and unrelated DMA selectors. A silent installer fails.|

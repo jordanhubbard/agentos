@@ -48,7 +48,7 @@ static void boot_tests(void)
         case 0: bad.kernel=NULL; break;
         case 1: bad.kernel_size=0; break;
         case 2: bad.kernel_size=AOS_X86_BOOT_BLOB_LIMIT+1; break;
-        case 3: bad.initrd_size=AOS_X86_BOOT_BLOB_LIMIT+1; break;
+        case 3: bad.initrd_size=AOS_X86_INITRD_LIMIT+1; break;
         case 4: bad.initrd=NULL; break;
         case 5: bad.cmdline_size=AOS_X86_BOOT_CMDLINE_LIMIT+1; break;
         case 6: bad.cmdline=NULL; break;
@@ -96,6 +96,18 @@ static void boot_tests(void)
     original=b;
     assert(!aos_x86_config_dma(&b,2u,bytes,AOS_X86_BOOT_BLOB_LIMIT+1u));
     assert(!memcmp(&b,&original,sizeof(b)));
+    assert(!aos_x86_config_dma(&b,(0x12u<<16)|8u|4u,NULL,AOS_X86_BOOT_BLOB_LIMIT+1u));
+    assert(!memcmp(&b,&original,sizeof(b)));
+    static uint8_t large[AOS_X86_BOOT_BLOB_LIMIT+1u];
+    large[sizeof(large)-1]=0x76;
+    blobs.initrd=large; blobs.initrd_size=sizeof(large);
+    assert(aos_x86_config_init(&b,0x80000000u));
+    assert(aos_x86_config_boot(&b,&blobs));
+    assert(aos_x86_config_dma(&b,(0x12u<<16)|8u|4u,NULL,sizeof(large)));
+    assert(b.fw_offset==sizeof(large));
+    assert(aos_x86_config_dma(&b,(0x12u<<16)|8u|4u,NULL,sizeof(large)-1));
+    assert(aos_x86_config_dma(&b,2u,bytes,2));
+    assert(bytes[0]==0x76 && !bytes[1]);
 }
 
 static void reset_tests(void)

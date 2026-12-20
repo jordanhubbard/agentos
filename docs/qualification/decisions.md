@@ -40,6 +40,7 @@ component inventory, matching source, notices and firmware review.
 |x86_64_generic|PC99, MCS, one node, IOMMU enabled, VTX absent|Q35 TCG max, 2 GiB, UEFI media only.|
 |x86_64_generic_vtx|PC99, MCS, one node, VTX and IOMMU enabled|Intel KVM nested VMX/EPT Q35 with 4 GiB. Opt-in reset, PCI and NixOS profile.|
 |Intel PC99 physical|First reference class is a dedicated x86-64 Intel development PC with COM1 16550, 8 GiB or more, xAPIC, VT-x/EPT, VT-d with interrupt remapping, ACPI DMAR and removable UEFI boot|No unit assigned. Record exact model, stepping, firmware, MMIO map, clock, APIC and topology before admission. No qualified physical device.|
+|Pi 5B physical|BCM2712, 2 GiB diagnostic profile, debug UART, removable SD|[Two-PD media only](arm-checkpoint.md). No physical result, networking, DMA qualification or cluster placement.|
 |RISC-V|Nine-PD native probe with the four-board release SDK and separately with 2.1.0|No guest or migration claim. The initial three-board cache omits this target.|
 
 [seL4 hardware list](https://docs.sel4.systems/Hardware/),
@@ -93,8 +94,8 @@ VM, Windows, SMM, untrusted hotplug or cross-ISA move.
 |ubuntu-e2e.toml|arm64 Ubuntu 26.04 kernel with generated initramfs, net, block and console|Functional fixture, no stock desktop claim.|
 |freebsd.toml|15.0 RELEASE arm64, read-only DVD root, transient writable paths, host-backed net and block|No durable root or live migration.|
 |nixos-amd64-media.toml|NixOS 26.05.16147.048a61b1bf7f Linux 6.18.68, EFI stub, ISO as read-only vda, virtio net and hvc0|VMX media test only. [NixOS](https://nixos.org/download/) kernel and initrd extracted without modification.|
-|rocky-amd64-media.toml|[Rocky Linux](https://rockylinux.org/download) 9.9 minimal installer, ISO and extracted stock kernel/initrd|Negative admission case. 228806140-byte initrd exceeds 67108864-byte transport. Seek a smaller stock image before considering a separately reviewed transport extension. No RHEL result.|
-|Windows|No admitted firmware and device profile, authorized test media or license supplied|Unsupported.|
+|rocky-amd64-media.toml|[Rocky Linux](https://rockylinux.org/download) 9.9 minimal installer, ISO and extracted stock kernel/initrd|Installer now admitted. No console in 210 seconds. See [initrd control](arm-checkpoint.md). No RHEL result.|
+|Windows|26H2 x64 requested. Only 24H2 inventoried. No Windows firmware and device profile or confirmed installation license|Unsupported.|
 
 ## ADR 4 · Consent and ownership before movement
 

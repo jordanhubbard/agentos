@@ -1,4 +1,6 @@
 # Qualification runbook
+For ARM media, large initrd and per-guest diagnostic export, see [the lab procedure](arm-checkpoint.md).
+
 
 Use an unprivileged account on an isolated Linux builder, a fresh short
 checkout path, a private local temp directory and a free loopback port
@@ -142,9 +144,9 @@ make gate-x86_64-firmware-reset
 make qualification-nixos QEMU_TEST_TIMEOUT=210
 ```
 
-`make qualification-rocky` must currently fail at initrd admission. Review
-`guest.log` for the explicit size rejection. A download or firmware error
-does not count. The profiles pin hashes, extraction paths and URLs. Cache
+`make qualification-rocky QEMU_TEST_TIMEOUT=210` now admits the verified installer.
+The test remains red until guest console and workload checks pass. See
+[ARM and checkpoint results](arm-checkpoint.md) for the initrd control. Cache
 verified ISOs in `~/.cache/agentos/isos` under their original filenames.
 For the separate Linux test initrd on Ubuntu 26.04 use the same environment.
 

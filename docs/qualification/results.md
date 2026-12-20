@@ -1,4 +1,6 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See the [ARM media, checkpoint and initrd follow-up](arm-checkpoint.md) for later results.
+
 
 Read alongside [acceptance](acceptance.md), [audit and privilege matrix](audit.md),
 [platform decisions](decisions.md) and [reproduction](runbook.md). All runs

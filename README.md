@@ -136,6 +136,10 @@ The [qualification runbook](docs/qualification/runbook.md) covers
 `make qualification-media` for bootable PC99 diagnostics,
 `make qualification-nixos` for Intel VMX and
 `make qualification-cluster` for a local whole-board handoff.
+The [ARM and checkpoint procedure](docs/qualification/arm-checkpoint.md) covers
+`make qualification-arm` for QEMU and Pi 5B diagnostic media,
+`make qualification-checkpoint` for guest export and private disk transfer,
+and `make qualification-large-initrd` for the Intel boot control.
 See [measured results and remaining gates](docs/qualification/results.md)
 before using an artifact. No physical host or distributed migration path
 is qualified by these QEMU tests.

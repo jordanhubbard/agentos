@@ -42,7 +42,7 @@ bool aos_x86_fw_dma_io(const aos_x86_memory_t *memory, uint8_t *writable_ram,
     uint32_t control=be32(access), length=be32(access+4);
     uint64_t destination=be64(access+8);
     bool read=(control&2u)!=0;
-    bool valid=length && length<=AOS_X86_BOOT_BLOB_LIMIT &&
+    bool valid=length && length<=AOS_X86_INITRD_LIMIT &&
         (!read || (destination<=memory->ram_size &&
                    length<=memory->ram_size-destination));
     aos_x86_config_t next=*config;

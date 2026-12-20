@@ -160,6 +160,9 @@ endif
 # main.c includes the generated boot-manifest public-key header
 # (boot_manifest_pubkey.h) straight out of the build directory.
 CFLAGS_ROOT_TASK += -I$(BUILD_DIR)
+ifeq ($(GUEST_EXPORT_TEST),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EXPORT_TEST=1
+endif
 
 ROOT_TASK_OBJS := $(patsubst src/%.c, $(BUILD_DIR)/rt_%.o, $(ROOT_TASK_SRCS))
 ROOT_TASK_OBJS += $(BUILD_DIR)/rt_inspect_snapshot.o
@@ -365,7 +368,7 @@ $(BUILD_DIR)/x86_boot_initrd.o: FORCE
 	@mkdir -p $(BUILD_DIR)
 	@test -n "$(X86_BOOT_INITRD_SHA256)" || { echo 'Set X86_BOOT_INITRD_SHA256'; exit 1; }
 	@cp "$(X86_BOOT_INITRD)" "$(BUILD_DIR)/x86_boot_initrd.bin"
-	@test "$$(wc -c < "$(BUILD_DIR)/x86_boot_initrd.bin")" -gt 0 -a "$$(wc -c < "$(BUILD_DIR)/x86_boot_initrd.bin")" -le 67108864
+	@test "$$(wc -c < "$(BUILD_DIR)/x86_boot_initrd.bin")" -gt 0 -a "$$(wc -c < "$(BUILD_DIR)/x86_boot_initrd.bin")" -le 268435456
 	@printf '%s  %s\n' '$(X86_BOOT_INITRD_SHA256)' '$(BUILD_DIR)/x86_boot_initrd.bin' | sha256sum -c -
 	cd $(BUILD_DIR) && $(OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 \
 		--rename-section .data=.rodata,alloc,load,readonly,data,contents x86_boot_initrd.bin x86_boot_initrd.o

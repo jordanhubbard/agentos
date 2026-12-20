@@ -1,0 +1,20 @@
+{
+  "elapsed_ms": 58125,
+  "error": null,
+  "evidence": {
+    "id": "18f305844ac59884",
+    "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+    "shell": 136,
+    "time": [
+      19.57,
+      28.75
+    ],
+    "transfer": {
+      "bytes": 216108054,
+      "stop_to_running_ms": 1690
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "handoff"
+}

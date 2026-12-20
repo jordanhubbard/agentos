@@ -26,3 +26,15 @@ qualification-cluster:
 .PHONY: qualification-fast qualification-integration qualification-soak qualification-hardware qualification-nixos qualification-rocky
 qualification-fast qualification-integration qualification-soak qualification-hardware qualification-nixos qualification-rocky:
 	cargo xtask qualify $(patsubst qualification-%,%,$@)
+
+.PHONY: qualification-arm
+qualification-arm:
+	cargo xtask qualify arm
+
+.PHONY: qualification-checkpoint
+qualification-checkpoint:
+	cargo xtask qualify checkpoint
+
+.PHONY: qualification-large-initrd qualification-pi5-capture qualification-checkpoint-abort
+qualification-large-initrd qualification-pi5-capture qualification-checkpoint-abort:
+	cargo xtask qualify $(patsubst qualification-%,%,$@)

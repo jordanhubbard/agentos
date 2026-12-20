@@ -6,6 +6,10 @@
 
 **Status:** Authoritative architecture and implementation design
 
+[December 20 lab profiles](docs/qualification/arm-checkpoint.md) separate the native
+AArch64 image, the two-PD Pi diagnostic and single-guest export. Execution
+transfer still moves the enclosing QEMU board. These profiles do not change
+the release descriptor or qualify physical deployment.
 The [post-v0.8 qualification audit](docs/qualification/audit.md) records
 the tested variants, authority matrix, failure modes and source boundaries.
 The [qualification ledger](docs/qualification/results.md) is separate from

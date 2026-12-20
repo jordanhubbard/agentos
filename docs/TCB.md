@@ -12,6 +12,13 @@ trust boundary. A QMP controller can read or replace an entire emulated
 machine, including every PD and guest. Its gateway, quorum members, keys,
 temp directories and host require isolation from tenants. These tools add
 no hardware-owning PD or runtime grant to the default descriptor.
+The [export lab](qualification/arm-checkpoint.md) trusts root, the primary
+VMM, developer CC operator, debug UART reader, QMP controller and private
+scratch storage with all workload data. Only the test build gives the VMM
+a writable diagnostic page containing its boot frame map. Never run it with
+untrusted operators, tenant workloads or recycled RAM. The standalone Pi
+diagnostic trusts firmware, U-Boot, the debug kernel and Microkit monitor.
+Its worker and observer own no device frames, guest memory or IRQs.
 
 On the PL011 path the trusted driver checks the opening endpoint badge on
 every client-slot call and rejects requests of the wrong size. Its transfer

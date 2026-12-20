@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Diagnostic composition only. No MMIO, DMA, shared pages or physical IRQs.
+#include <microkit.h>
+#include <platform/log_ring.h>
+
+enum { SAMPLE = 1, ACK, DENIED, COUNT = 128 };
+void notified(microkit_channel ch) { (void)ch; }
+
+#ifdef OBSERVER
+static unsigned next;
+static aos_log_ring_t ring = { .magic = AOS_LOG_MAGIC };
+
+void init(void) { microkit_dbg_puts("agentOS ARM observer ready\n"); }
+
+microkit_msginfo protected(microkit_channel ch, microkit_msginfo m)
+{
+    if (ch || microkit_msginfo_get_label(m) != SAMPLE ||
+        microkit_msginfo_get_count(m) != 1 || next >= COUNT ||
+        microkit_mr_get(0) != next)
+        return microkit_msginfo_new(DENIED, 0);
+    // Intentionally never drain. Verify the exact loss boundary.
+    uint32_t written = aos_log_ring_write(&ring, "0123456789abcdef0123456789abcdef");
+    if (written != (next == COUNT - 1 ? 15u : 32u))
+        return microkit_msginfo_new(DENIED, 0);
+    microkit_mr_set(0, ~(seL4_Word)next);
+    microkit_mr_set(1, ring.lost_writes);
+    next++;
+    return microkit_msginfo_new(ACK, 2);
+}
+#else
+static int denied(unsigned len)
+{
+    microkit_mr_set(0, 0);
+    microkit_msginfo m = microkit_ppcall(0, microkit_msginfo_new(SAMPLE, len));
+    return microkit_msginfo_get_label(m) == DENIED && !microkit_msginfo_get_count(m);
+}
+
+void init(void)
+{
+    if (!denied(0)) goto fail;
+    for (unsigned i = 0; i < COUNT; ++i) {
+        if (i == 1 && !denied(1)) goto fail;
+        microkit_mr_set(0, i);
+        microkit_msginfo m = microkit_ppcall(0, microkit_msginfo_new(SAMPLE, 1));
+        if (microkit_msginfo_get_label(m) != ACK || microkit_msginfo_get_count(m) != 2 ||
+            microkit_mr_get(0) != ~(seL4_Word)i || microkit_mr_get(1) != (i == COUNT - 1))
+            goto fail;
+    }
+    microkit_dbg_puts("agentOS ARM " BOARD_ID " PASS calls=128 denied=2 lost=1\n");
+    return;
+fail:
+    microkit_dbg_puts("agentOS ARM probe FAILED\n");
+}
+#endif

@@ -1,0 +1,237 @@
+# ARM media, guest export and large initrd qualification
+
+December 20, 2026 · local lab. Use the [runbook](runbook.md) SDK, toolchain,
+isolated Linux workspace and firmware pins. The selected [receipts](dec20/)
+include failures. Rebuild in a short private checkout. Generated evidence goes
+to `_build/evidence/<suite>-*`. Do not upload raw dumps or developer credentials.
+
+## ADR · keep board bring-up separate from the production descriptor
+
+The previous Pi makefile selected a Pi 4 target. The root task and device
+drivers still assume the QEMU virt memory and interrupt map. An alias or
+a copied ELF cannot safely authorize BCM2712 devices. Ordinary
+`make build BOARD_NAME=rpi5` now stops. The old raw-device script is retired.
+
+```text
+QEMU virt -> loader.elf + signed agentos.img -> seL4 -> root -> native PDs
+Pi SD -> firmware + Pi 5B DTB -> U-Boot -> Microkit image at 0x10000000
+QEMU virt -> separate Microkit diagnostic at 0x70000000
+    diagnostic seL4 -> Microkit monitor -> worker --PPC--> passive observer
+                                             <--reply--   private log ring
+```
+
+Use `make qualification-arm` on Linux x86-64 with the four-board agentOS SDK
+and the usual QEMU prerequisites. Additional tools include curl, GNU tar,
+sha256sum, clang, lld, aarch64-linux-gnu GCC and binutils, flex, bison, m4,
+bc, OpenSSL and GnuTLS development headers, dtc, sfdisk, mtools and
+dosfstools. Use an executable temporary filesystem. For offline rebuilds
+set ARM_INPUTS to an absolute directory matching [inputs.sha256](../../boards/rpi5/inputs.sha256).
+[media.mk](../../boards/rpi5/media.mk) pins URLs, verifies bytes before use,
+and builds only regular files. The two builds use different SDKs.
+
+* Native AArch64 uses the [agentOS SDK](sdk.sha256) release, one Cortex-A57
+  under TCG, 2 GiB, EL2, MCS, GICv2, no guest. Use agentos.img and loader.elf
+  together. [arm.rs](../../xtask/src/qualification/arm.rs) records the exact
+  invocation and requires signature, logging, serial and boot checks before
+  QMP quit. These files are for QEMU only.
+* Both diagnostics use upstream [Microkit 2.3.1](https://github.com/seL4/microkit/releases/tag/2.3.1)
+  debug kernels. The [composition](../../boards/rpi5/probe.system) grants
+  one worker call channel. Observer priority 100, worker 99. No agentOS
+  root, guest, assigned device, shared payload page, NIC or cluster agent.
+  The observer validates order and length. The worker requires exact replies
+  to 128 calls, rejection of a zero-length request and a replay, and one
+  truncated write. Debug output and monitor are trusted. No verification
+  result transfers to this configuration.
+* Pi board rpi5b_2gb uses BCM2712, one node, 54 MHz timer, MCS, ARM
+  hypervisor support, GICv3 and SMMU disabled. Limit testing to Pi 5B with
+  at least 2 GiB and the SDK's initial 2 GiB mapping. The 96 MiB MBR/FAT32
+  agentos-pi5b.raw contains its own diagnostic agentos.img. It passed
+  partition verification, FAT checks and full file readback. Both builds
+  produced SHA-256 `a4622296c6fe941a4d74be9da8ddd1eb568b98266be935b5d233ddba25e37b68`.
+  The two native pairs had different digests across source/build variants.
+  Check the adjacent SHA256SUMS before use.
+* Follow [seL4 Pi 5](https://docs.sel4.systems/Hardware/Rpi5.html)
+  and [U-Boot 2024.07](https://github.com/u-boot/u-boot/tree/v2024.07)
+  rpi_arm64_defconfig. CONFIG_OF_BOARD uses the firmware DTB. The upstream
+  fallback names BCM2711, so verify the detected board and firmware tree on
+  first boot. Keep the exact U-Boot source, generated uboot.config and build
+  recipe with any redistribution for GPL compliance. Keep the pinned
+  Raspberry Pi firmware licence with its binaries. These inputs retain
+  their own terms. Requalify firmware, SDK and toolchain changes.
+
+### Physical gate still blocked
+
+No boards are assigned. This is removable diagnostic media, with no installer
+or persistent configuration. No disk or EEPROM changes were performed.
+Before writing a card, inventory a dedicated spare and its stable device
+identity, prepare an exact write, readback, impact and recovery plan, then
+obtain authorization. Preserve the known-good card. Use a separate 3.3 V
+debug adapter on the [Pi 5 debug UART](https://www.raspberrypi.com/documentation/computers/configuration.html#configuring-uarts)
+at 115200 8N1. Start capture before applying power. Record board revision,
+RAM, EEPROM version, DTB, card hash, adapter and operator. Verify U-Boot
+loads mmc 0:1 after its two-second countdown. Require observer ready and
+`agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1` within 120 s on
+three cold boots. Preserve each log separately.
+
+```sh
+make qualification-pi5-capture PI5_ASSET="$asset" PI5_CAPTURE="$log"
+```
+
+Only ordered serial syntax is checked. Independently verify time, provenance
+and detected platform. On failure power down and return to the original card.
+Do not attach tenant networks or workloads. Next require RP1 interrupt and
+DMA containment, reset, storage, NIC and driver ownership evidence before
+placing any work. Intel PC99 media and acceptance remain in the runbook.
+A mixed fleet must schedule by ISA and machine model. No ARM to Intel
+execution migration is supported.
+
+## ADR · separate guest diagnostics from board execution transfer
+
+```sh
+make qualification-checkpoint
+make qualification-checkpoint-abort
+# Optional on an isolated encrypted workspace with approved retention
+make qualification-checkpoint AOS_KEEP_CHECKPOINT=1
+make qualification-handoff
+make qualification-failures
+```
+
+Allow at least 2 GiB of private temporary space plus guest builds. One
+Buildroot guest, one vCPU, 512 MiB at GPA 0x40000000, QEMU 10.2.1 virt-10.2
+A57 TCG with 2 GiB on each side. A separate QEMU hub and local HTTP peer
+stay alive. No bridged network, physical disk or remote capability transfer.
+
+```text
+operator -> CC handle 0 -> VMM removes guest SC and pauses virtual time
+root frame list + VMM registers and queues -> VMM-only diagnostic page
+trusted host -> stop board -> QMP physical reads -> private CPU/device/RAM files
+guest vda -> libvmm -> blk_virt -> driver -> source.raw
+source.raw -> verify staged copy -> target.raw on paused destination
+QEMU board stream -> paused receiver -> reap source -> fsync receipt
+                  -> run receiver -> fresh CC authentication -> resume guest
+```
+
+[Root](../../kernel/agentos-root-task/src/main.c) allocates a test page
+before giving up UART ownership. It reports the physical page address on
+privileged serial, maps it into the primary VMM at 0x37500000 and grants
+no frame cap to the guest. [VMM](../../platform/guest-vmm/guest_vmm.c)
+reads the TCB without cancelling fault IPC, samples vCPU registers, checks
+the block backend is idle and converts ready ring addresses back to bounded
+GPAs. Resume clears exported register and device fields. Never run this
+composition with recycled frames or multiple guests. Use a separate build
+directory and rebuild without GUEST_EXPORT_TEST for normal deployments.
+
+[Harness](../../xtask/src/qualification/handoff/checkpoint.rs) validates
+the [v2 layout](../../kernel/agentos-root-task/include/contracts/guest_export.h)
+and extracts 256 distinct 2 MiB frames in guest order. The temporary page
+contains host addresses and stays private. The opt-in sensitive directory
+contains manifest.json, disk.raw at the cut, ram.bin, cpu.bin (36 user words
+in SDK seL4_UserContext order followed by 24 seL4_VCPUReg words), and
+devices.bin (block, net, console, 23 little-endian 64-bit words each).
+No seL4 capabilities or host pointers are part of those CPU/device formats.
+Default runs discard dumps. Restrict the entire directory to its operator.
+A killed harness can leave private files behind. Check the owner and active
+QEMU processes before disposing of test files.
+
+This is a privileged lab snapshot. QMP can read the entire board. Checking
+address ranges does not prove ownership against a compromised VMM. The
+device sample precedes the outer stop. Incoming traffic, timer, VGIC list
+registers, FP/SIMD state, IPC replies, pending completions and backend state
+are not atomically captured by this format. There is no independent import.
+Only the enclosing QEMU migration stream resumes execution.
+
+The private 64 MiB raw disk is copied separately while stopped. Guest sync,
+idle block queues, host fsync, a full digest comparison, deliberate one-byte
+corruption rejection, atomic publication and a directory sync precede target
+launch. The destination must resume the same shell, complete the outstanding
+TCP download with the expected hash, maintain nondecreasing sampled uptime,
+drop caches, read the original token and write a second token. The final
+test compares the entire disk with expected bytes and rehashes the source.
+This is one quiescent disposable volume on one host. A local process reap
+and receipt do not fence a failed physical host. If control is lost after
+reaping, fail closed. Discard the test and start fresh. Never restart both
+copies. No crash durability, nonconvergent pre-copy, live migration, sustained
+write-load, partition-safe ownership or uninterrupted execution claim.
+
+## Intel control and distribution results
+
+Use the exported firmware and extracted kernel from the [runbook](runbook.md).
+
+```sh
+make qualification-large-initrd QEMU_TEST_TIMEOUT=120 \
+  X86_BOOT_KERNEL="$lab/boot/vmlinuz-7.0.0-30-generic" \
+  X86_BOOT_KERNEL_SHA256=0ad39b13e289e1a5cf806d14541ac8f221eefe849017f5915e0846917ed67785
+make qualification-nixos QEMU_TEST_TIMEOUT=210
+make qualification-rocky QEMU_TEST_TIMEOUT=210
+```
+
+The last command is an open failing test. Only the initrd ceiling rose to
+256 MiB. Kernel and ordinary firmware DMA stay bounded to 64 MiB. The
+[firmware selector](../../platform/guest-vmm/x86_config.c) rejects larger
+operations except within provisioned initrd bounds. Profile hashes remain
+mandatory. Large copies can monopolize the VMM. Measure latency and enforce
+memory admission before using this with competing workloads.
+
+A 256 MiB guest failed the padded control at the 65536-exit limit. A larger
+experimental exit budget also failed. The final fixture uses 1 GiB guest RAM
+and the original exit limit. All 228806140 bytes reached firmware. The 2856
+byte userspace archive at the end executed ring-3, console, network and
+teardown checks. NixOS 26.05 passed the independent read-only media probe.
+Rocky 9.9 packaged and launched but gave no console within 210 seconds.
+Listing the stock initrd and inspecting modules.builtin showed virtio PCI
+but no virtio_mmio driver. This is a compatibility gap, not a proven cause
+of the silence. Require boot stage traces and an appropriate stock transport
+before admission. RHEL is untested.
+
+The requested x86 Windows target is [Windows 11 26H2 x64](https://www.microsoft.com/en-us/software-download/windows11).
+Read-only inventory of ubumeh.local under /meh4/ISOs found 24H2 x64
+Business Editions updated October 2025, SHA-256
+`6c0abf3a5793bcee14022f16fb4a1f188cfe83b513f43466ef463a5e99a92356`,
+and a separate ARM64 image. No 26H2 x64 ISO or test license confirmation.
+No installation, key handling or distribution. The existing EFI Linux path
+does not qualify Windows installation, TPM, Secure Boot, storage, display
+or network drivers.
+
+## Evidence and remaining gates
+
+Runs used scratch checkouts of a5db0a8a51 with the local changes, on the
+[baseline builder](results.md). Full local logs are under
+`~/.cache/agentos/arm.lYQ2DS53/` on madmax, in the src, clean, mig and reg
+checkouts. Generated results below are selected test records, separate from
+the earlier campaign. Use the exact Make targets above to generate new ones.
+
+|Run|Observed evidence|Boundary|
+|---|---|---|
+|[arm-4sTizg](dec20/arm-4sTizg.json)|Fresh downloads. Native boot checks 2040 ms and diagnostic 238 ms including QMP shutdown. [Output hashes](dec20/arm-4sTizg.sha256), [inputs](dec20/pi-inputs.sha256).|Physical Pi pending. [Negative intake](dec20/pi5-capture-k0dEWY.json) rejected the QEMU log.|
+|[checkpoint-veK17G](dec20/checkpoint-veK17G.json)|[Events](dec20/checkpoint-veK17G.jsonl) show corrupt staging rejection and fence ordering. Export and copy 1242 ms from suspend request, resume acknowledgement 3186 ms, final challenge 7659 ms. Same shell PID 136. Guest uptime 19.12 to 23.44 s.|QEMU reported running after 1689 ms from the transfer phase, which excludes the initial stop and disk copy. These are host elapsed bounds, not a measured service outage or 10 Gbit/s hardware result.|
+|[checkpoint-LuR5rY](dec20/checkpoint-LuR5rY.json)|After adding abort support, successful transfer acknowledged resume in 3046 ms. Final challenge 7280 ms, whole run 38677 ms.|One active download. Two uptime samples. Only the target changed its disk.|
+|[checkpoint-vf4ywy](dec20/checkpoint-vf4ywy.json)|Repeat with retention and rehash. CPU 480 B, devices 552 B, RAM 512 MiB, disk 64 MiB.|Private diagnostic files only.|
+|[checkpoint-abort-c4Y7QH](dec20/checkpoint-abort-c4Y7QH.json)|[Receiver killed](dec20/checkpoint-abort-c4Y7QH.jsonl) after 858380 bytes. Source rollback 132 ms in transfer phase, resume acknowledgement 1421 ms from suspension request. Source completed TCP and wrote the new token. Target stayed byte-identical to the cut.|Before ownership commit, one trusted lab supervisor.|
+|[Idle attempt](dec20/checkpoint-dBjvly.json) and [disconnect retry](dec20/checkpoint-asV4s0.json)|Both transfers reached target execution but CC greeting timed out. The final probe waits for source CC reset and sends the second HTTP half after commit. The active TCP case passed.|No idle guarantee. Diagnose target idle wakeup and virtio-serial delivery independently. A 60 s frame deadline can overrun the 30 s connection retry window.|
+|[Handoff](dec20/handoff-zf0Psx.json), [interruption](dec20/interrupted-Uli2mW.json), [gateway loss](dec20/partition-sAfXV8.json), [cold recovery](dec20/recovery-ltA1RP.json), [receipt full](dec20/storage-yEORs0.json)|Baseline no-disk regressions passed, including a receiver reaped on receipt ENOSPC.|Volatile restart loses state. No durable quorum or shared-volume claim.|
+|[Large initrd](dec20/large-initrd-OKJDQp.json), [serial excerpt](dec20/large-initrd.txt), [NixOS](dec20/nixos-JV2flN.json), [Rocky](dec20/rocky-Qe4b7t.json)|Control and NixOS passed. Rocky failed.|Intel nested VMX only.|
+
+MAC task `task_6d0b4524d16e490c9a3c91ebf136737a` holds follow-up without
+dispatch. First fix the idle receiver and require both idle and active tests.
+Then implement an atomic per-guest cut, version admission and fresh-object
+restore with complete interrupt, timer, vCPU and device state. Test
+non-replayable ownership transfer with durable fencing before moving to
+two machines. Require sustained writes, clock and connection probes during
+faults. M1 physical, M4 compatibility and M5–M8 remain open under the
+[original thresholds](acceptance.md).
+
+### Regression scope
+
+`make gate` exited zero on the development snapshot in reg, including
+[45 board pass records](dec20/gate-markers.txt) through the rebooted
+two-guest VNET test. Some individual probes stop at loader evidence.
+This run began before final diagnostic and CLI changes. It does not run
+the opt-in export. The subsequent final-source `make test-host`,
+`make qualification-large-initrd` and [ARM rerun](dec20/arm-Dqh7QX.json)
+passed in src. The latter used cached, hash-verified inputs. The [native
+image and both diagnostics](dec20/arm-Dqh7QX.sha256) matched arm-4sTizg,
+while the QEMU loader differed between build paths. Keep the pairs together.
+The final normal and abort checkpoint runs in clean used the same export
+path before the unrelated large-initrd command wrapper was added.
+[Source hashes](dec20/source.sha256) cover final changed implementation
+files. [Log digests](dec20/logs.sha256) refer to the local lab directory.

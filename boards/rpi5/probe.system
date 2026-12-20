@@ -1,0 +1,12 @@
+<system>
+    <protection_domain name="observer" priority="100" passive="true">
+        <program_image path="observer.elf"/>
+    </protection_domain>
+    <protection_domain name="worker" priority="99">
+        <program_image path="worker.elf"/>
+    </protection_domain>
+    <channel>
+        <end pd="observer" id="0"/>
+        <end pd="worker" id="0" pp="true"/>
+    </channel>
+</system>

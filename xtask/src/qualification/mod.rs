@@ -12,6 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod arm;
 mod handoff;
 mod media;
 mod placement;
@@ -31,6 +32,11 @@ pub struct Args {
 }
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Suite {
+    Arm,
+    Pi5Capture,
+    LargeInitrd,
+    Checkpoint,
+    CheckpointAbort,
     Media,
     Handoff,
     Interrupted,
@@ -218,6 +224,11 @@ pub fn run(args: Args) -> Result<()> {
     let evidence = root.join("_build/evidence");
     fs::create_dir_all(&evidence)?;
     let name = match args.suite {
+        Suite::Arm => "arm",
+        Suite::Pi5Capture => "pi5-capture",
+        Suite::LargeInitrd => "large-initrd",
+        Suite::Checkpoint => "checkpoint",
+        Suite::CheckpointAbort => "checkpoint-abort",
         Suite::Media => "media",
         Suite::Handoff => "handoff",
         Suite::Interrupted => "interrupted",
@@ -245,6 +256,9 @@ pub fn run(args: Args) -> Result<()> {
     let result = (|| -> Result<Value> {
         run.event(json!({"revision":agentos_revision(&run.root)?,"changes":output(Command::new("git").args(["status","--porcelain"]))?,"host":output(Command::new("uname").arg("-smr"))?,"rust":output(Command::new("rustc").arg("-V"))?}))?;
         match args.suite {
+            Suite::Arm => arm::test(&run),
+            Suite::Pi5Capture => arm::capture(&run),
+            Suite::LargeInitrd => large_initrd(&run),
             Suite::Nixos | Suite::Rocky => {
                 let profile = format!("{name}-amd64-media.toml");
                 let firmware = std::env::var("X86_FIRMWARE_IMAGE")
@@ -348,4 +362,52 @@ pub fn run(args: Args) -> Result<()> {
     )?;
     println!("{report}");
     result.map(|_| ())
+}
+
+// Linux accepts aligned NUL padding between initramfs archives. Put all
+// userspace at the end so a truncated transport cannot pass the ring-3 gate.
+fn large_initrd(run: &Run) -> Result<Value> {
+    use std::io::{Seek, SeekFrom};
+    const SIZE: u64 = 228806140;
+    const SHA: &str = "873a14c7b97bf9a5cb16cfdc9b5a5b7f1bb54250deffd651a7425eb549553e93";
+    let firmware = std::env::var("X86_FIRMWARE_IMAGE")
+        .context("set X86_FIRMWARE_IMAGE and X86_FIRMWARE_SHA256")?;
+    let kernel = std::env::var("X86_BOOT_KERNEL")
+        .context("set X86_BOOT_KERNEL and X86_BOOT_KERNEL_SHA256")?;
+    run.event(json!({"qemu":output(Command::new("qemu-system-x86_64").arg("--version"))?,
+        "firmware_sha256":sha256_file(Path::new(&firmware))?,"kernel_sha256":sha256_file(Path::new(&kernel))?}))?;
+    run.make("archive", &["x86-userspace-initramfs"])?;
+    let source = run.root.join("_build/x86-userspace/initrd.bin");
+    ensure!(
+        sha256_file(&source)? == "43f3b0bb3e26a1e45438c421d8fecfa3a1cf613138fef7b3a5132420357f0bd4",
+        "unexpected userspace fixture"
+    );
+    let temp = private_dir().tempdir()?;
+    let path = temp.path().join("initrd");
+    let mut padded = File::create_new(&path)?;
+    padded.seek(SeekFrom::Start(SIZE - 2856))?;
+    ensure!(
+        std::io::copy(&mut File::open(source)?, &mut padded)? == 2856 && sha256_file(&path)? == SHA,
+        "incorrect padded archive"
+    );
+    run.make(
+        "guest",
+        &[
+            "gate-x86_64-userspace",
+            "X86_BOOT_RAM_BYTES=0x40000000u",
+            &format!("X86_BOOT_INITRD={}", path.display()),
+            &format!("X86_BOOT_INITRD_SHA256={SHA}"),
+        ],
+    )?;
+    let log = fs::read_to_string(run.dir.join("guest.log"))?;
+    for marker in [
+        format!("initrd=0x{SIZE:016x}"),
+        "x86 Linux ring3 initramfs syscall proof verified".into(),
+        "x86 Linux guest block read verified".into(),
+        "x86 Linux guest network packet roundtrip verified".into(),
+        "x86 terminal teardown and zeroed pool reuse verified".into(),
+    ] {
+        ensure!(log.contains(&marker), "missing {marker}");
+    }
+    Ok(json!({"scope":"Intel VMX padded initramfs","bytes":SIZE,"sha256":SHA,"guest_ram_mib":1024}))
 }

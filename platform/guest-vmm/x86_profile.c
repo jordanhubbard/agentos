@@ -44,7 +44,7 @@ bool aos_x86_profile_bind(const void *manifest, size_t manifest_bytes,
         !boot->kernel || !boot->kernel_size || boot->kernel_size > p->kernel_max_bytes ||
         boot->kernel_size > AOS_X86_BOOT_BLOB_LIMIT ||
         !boot->initrd || !boot->initrd_size || boot->initrd_size > p->initrd_max_bytes ||
-        boot->initrd_size > AOS_X86_BOOT_BLOB_LIMIT ||
+        boot->initrd_size > AOS_X86_INITRD_LIMIT ||
         !boot->cmdline || boot->cmdline_size != (uint32_t)p->command_line_length + 1u ||
         !equal(boot->cmdline, (const uint8_t *)p->command_line, boot->cmdline_size))
         return false;

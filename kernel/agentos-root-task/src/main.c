@@ -1866,6 +1866,10 @@ static int pd_is_secondary_guest_vmm(const pd_desc_t *pd)
 }
 
 #if defined(__aarch64__)
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+#include "contracts/guest_export.h"
+static seL4_CPtr export_frame;
+#endif
 static seL4_Error reserve_guest_ram_frames(const system_desc_t *sys)
 {
     const size_t large_page = (size_t)1u << seL4_ARCH_LargePageBits;
@@ -1914,6 +1918,15 @@ static seL4_Error reserve_guest_ram_frames(const system_desc_t *sys)
             g_guest_ram_reservation_count++;
         }
     }
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+    seL4_Error err = ut_alloc_cap(seL4_ARM_SmallPageObject, 0, &export_frame);
+    if (err) return err;
+    seL4_ARM_Page_GetAddress_t control = seL4_ARM_Page_GetAddress(export_frame);
+    if (control.error) return control.error;
+    dbg_puts("[rt] export page=");
+    dbg_hex(control.paddr);
+    dbg_puts("\n");
+#endif
     return seL4_NoError;
 }
 
@@ -1965,6 +1978,29 @@ static seL4_Error map_guest_ram_reservation(
     if (err != seL4_NoError) return err;
 
     const seL4_CPtr sources[] = {vmm_cnode, vmm_vspace, guest_vspace};
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+    /* Before handing off the pools, publish the boot allocation to a
+     * VMM-private page. No guest mapping and no new cap in the VMM. */
+    if (g_guest_ram_reservation_count != 1 || reservation->frame_count != EXPORT_FRAMES)
+        return seL4_InvalidArgument;
+    err = pd_vspace_map_device_frame(seL4_CapInitThreadVSpace, export_frame,
+                                     RT_BLK_SCRATCH_VA + 4096);
+    if (err != seL4_NoError) return err;
+    guest_export_t *out = (void *)(RT_BLK_SCRATCH_VA + 4096);
+    out->magic = EXPORT_MAGIC;
+    out->version = 2;
+    out->frames = reservation->frame_count;
+    out->gpa = gpa_base;
+    for (unsigned i = 0; i < out->frames; i++) {
+        seL4_ARM_Page_GetAddress_t a = seL4_ARM_Page_GetAddress(g_guest_large_frames[i]);
+        if (a.error) return a.error;
+        out->phys[i] = a.paddr;
+    }
+    err = seL4_ARM_Page_Unmap(export_frame);
+    if (err != seL4_NoError) return err;
+    err = pd_vspace_map_device_frame(vmm_vspace, export_frame, EXPORT_VA);
+    if (err != seL4_NoError) return err;
+#endif
     const seL4_Word slots[] = {AOS_GUEST_RAM_SELF_CNODE,
         AOS_GUEST_RAM_VMM_VSPACE, AOS_GUEST_RAM_GUEST_VSPACE};
     for (uint32_t i = 0u; i < 3u; i++) {

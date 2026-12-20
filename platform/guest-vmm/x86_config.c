@@ -28,7 +28,7 @@ bool aos_x86_config_boot(aos_x86_config_t *s, const aos_x86_boot_blobs_t *b)
 {
     if (!s || !b || !s->ram_bytes || s->fw_reads || s->boot.kernel ||
         !b->kernel || !b->kernel_size || b->kernel_size>AOS_X86_BOOT_BLOB_LIMIT ||
-        b->initrd_size>AOS_X86_BOOT_BLOB_LIMIT ||
+        b->initrd_size>AOS_X86_INITRD_LIMIT ||
         b->cmdline_size>AOS_X86_BOOT_CMDLINE_LIMIT ||
         (!!b->initrd != !!b->initrd_size) || (!!b->cmdline != !!b->cmdline_size))
         return false;
@@ -111,7 +111,7 @@ bool aos_x86_config_dma(aos_x86_config_t *s, uint32_t control,
                         uint8_t *destination, uint32_t length)
 {
     enum { DMA_READ=2u, DMA_SKIP=4u, DMA_SELECT=8u, DMA_WRITE=16u };
-    if (!s || !length || length>AOS_X86_BOOT_BLOB_LIMIT ||
+    if (!s || !length || length>AOS_X86_INITRD_LIMIT ||
         control & ~(UINT32_C(0xffff0000)|DMA_READ|DMA_SKIP|DMA_SELECT|DMA_WRITE) ||
         (!!(control&DMA_READ)+!!(control&DMA_SKIP)+!!(control&DMA_WRITE))!=1u ||
         ((control&DMA_READ) && !destination) ||
@@ -122,6 +122,11 @@ bool aos_x86_config_dma(aos_x86_config_t *s, uint32_t control,
         next.fw_offset=0;
     }
     if (length>UINT32_MAX-next.fw_offset || (control&DMA_WRITE)) return false;
+    /* Only an in-bounds transfer from a provisioned initrd can exceed
+     * the ordinary descriptor limit. Never enlarge zero-fill work. */
+    if (length>AOS_X86_BOOT_BLOB_LIMIT &&
+        (next.fw_selector!=0x12u || !next.boot.initrd ||
+         next.fw_offset+length>next.boot.initrd_size)) return false;
     if (control&DMA_READ) {
         unsigned blob=3;
         uint32_t size=0;

@@ -6,6 +6,7 @@
 #include "platform/x86_acpi.h"
 
 #define AOS_X86_BOOT_BLOB_LIMIT (64u*1024u*1024u)
+#define AOS_X86_INITRD_LIMIT (256u*1024u*1024u)
 #define AOS_X86_BOOT_CMDLINE_LIMIT 4096u
 /* Immutable VMM-owned sources, not guest pointers. Keep storage alive until
  * guest teardown. The kernel is a complete EFI image; setup/legacy addresses
