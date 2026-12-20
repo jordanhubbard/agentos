@@ -275,10 +275,13 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     run.event(json!({"login":login,"epoch":1,"owner":"source"}))?;
     let body = id.repeat(1024);
     let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
+    // Interactive ash can reap a completed job before the next CC command.
+    // Require successful completion in this fresh guest and verify the bytes
+    // independently, even when the console reconnects after the download.
     super::super::cc_send_console_line(
         &mut cc,
         0,
-        format!("wget -q -O /tmp/data http://10.0.2.100/{id} & job=$!").as_bytes(),
+        format!("(wget -q -O /tmp/data http://10.0.2.100/{id} && touch /tmp/fetched) &").as_bytes(),
     )?;
     let mut request = Vec::new();
     let start = Instant::now();
@@ -339,8 +342,8 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         ensure!(recommended, "no stable allocation imbalance");
         cluster.reserve(run)?;
     }
-    let writer = "i=0; (while test $i -lt 120 && test ! -e /tmp/stop; do echo $i >>/tmp/count; \
-        i=$((i+1)); sleep 1; done) & writer=$!; while ! test -s /tmp/count; do sleep 1; done; \
+    let writer = "i=0; (while test $i -lt 120 && test ! -e /tmp/stop; do echo $i >>/tmp/count || exit 1; \
+        i=$((i+1)); sleep 1; done; touch /tmp/written) & while ! test -s /tmp/count; do sleep 1; done; \
         printf 'writer-%s\\n' started";
     src.challenge(&mut cc, &profile, writer, "writer-started")?;
     let requested = Instant::now();
@@ -386,7 +389,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     let data = active.challenge(
         &mut remote,
         &profile,
-        "wait $job && sha256sum /tmp/data && printf 'transfer-%s\\n' done",
+        "while ! test -e /tmp/fetched; do sleep 1; done; sha256sum /tmp/data && printf 'transfer-%s\\n' done",
         "transfer-done",
     )?;
     fs::write(run.dir.join("payload.console"), &data)?;
@@ -395,7 +398,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     let written = active.challenge(
         &mut remote,
         &profile,
-        "sleep 2; touch /tmp/stop; wait $writer && cat /tmp/count && printf 'writes-%s\\n' done",
+        "sleep 2; touch /tmp/stop; while ! test -e /tmp/written; do sleep 1; done; cat /tmp/count && printf 'writes-%s\\n' done",
         "writes-done",
     )?;
     fs::write(run.dir.join("writes.console"), &written)?;
