@@ -4,20 +4,50 @@ use super::*;
 const FIRMWARE: &str = "agentOS UEFI: loading seL4 and root module";
 const BOARD: &str = "x86_64_generic";
 
+fn packaging(tool: &str) -> Command {
+    let mut cmd = Command::new(tool);
+    cmd.env("SOURCE_DATE_EPOCH", "1720396800").env("TZ", "UTC");
+    cmd
+}
+
 // Install into a newly created regular file only. No block device argument,
 // loop mount, firmware variable write or root privilege is involved.
 fn install(run: &Run, stage: &Path) -> Result<PathBuf> {
     let disk = run.dir.join("agentos-pc99.raw");
-    let efi = run.dir.join("BOOTX64.EFI");
     File::create_new(&disk)?.set_len(66 * 1024 * 1024)?;
     run.step(
         "partition",
-        Command::new("sgdisk")
+        // Fixed IDs are for this disposable diagnostic only. Never use
+        // them as machine identities or for production data partitions.
+        packaging("sgdisk")
             .args(["-n", "1:2048:+64M", "-t", "1:ef00"])
+            .args([
+                "-U",
+                "101e2307-5510-42d4-8f80-bcaddd0479d2",
+                "-u",
+                "1:b821a989-3b23-43f7-aea8-7a8c90957033",
+            ])
             .arg(&disk),
         30,
     )?;
-    let mut grub = Command::new("grub-mkstandalone");
+    populate(
+        run,
+        stage,
+        "disk",
+        &format!("{}@@1048576", disk.display()),
+        true,
+    )?;
+    run.step(
+        "verify-gpt",
+        Command::new("sgdisk").arg("-v").arg(&disk),
+        30,
+    )?;
+    Ok(disk)
+}
+
+fn populate(run: &Run, stage: &Path, name: &str, esp: &str, fat32: bool) -> Result<()> {
+    let efi = run.dir.join(format!("{name}.efi"));
+    let mut grub = packaging("grub-mkstandalone");
     grub.args(["-O", "x86_64-efi", "--locales=", "--fonts=", "-o"])
         .arg(&efi);
     for file in [
@@ -27,41 +57,64 @@ fn install(run: &Run, stage: &Path) -> Result<PathBuf> {
     ] {
         grub.arg(format!("{file}={}", stage.join(file).display()));
     }
-    run.step("standalone", &mut grub, 120)?;
-    let esp = format!("{}@@1048576", disk.display());
+    run.step(&format!("{name}-standalone"), &mut grub, 120)?;
+    let mut format = packaging("mformat");
+    format.args(["-i", esp, "-N", "0x414f5335"]);
+    if fat32 {
+        format.args(["-T", "131072", "-F"]);
+    }
+    run.step(&format!("{name}-format"), format.arg("::"), 30)?;
     run.step(
-        "format",
-        Command::new("mformat").args(["-i", &esp, "-T", "131072", "-F", "::"]),
+        &format!("{name}-mkdir"),
+        packaging("mmd").args(["-i", esp, "::/EFI", "::/EFI/BOOT"]),
         30,
     )?;
     run.step(
-        "mkdir",
-        Command::new("mmd").args(["-i", &esp, "::/EFI", "::/EFI/BOOT"]),
-        30,
-    )?;
-    run.step(
-        "install",
-        Command::new("mcopy")
-            .args(["-i", &esp])
+        &format!("{name}-install"),
+        packaging("mcopy")
+            .args(["-i", esp])
             .arg(efi)
-            .arg("::/EFI/BOOT/"),
+            .arg("::/EFI/BOOT/BOOTX64.EFI"),
         30,
-    )?;
-    run.step(
-        "verify-gpt",
-        Command::new("sgdisk").arg("-v").arg(&disk),
-        30,
-    )?;
-    Ok(disk)
+    )
 }
 fn pack(run: &Run, stage: &Path, name: &str) -> Result<PathBuf> {
     let iso = run.dir.join(format!("{name}.iso"));
+    // grub-mkrescue generated a random FAT serial even with a fixed epoch.
+    // Build the ESP explicitly and expose it via both GPT and El Torito.
+    let tree = private_dir().tempdir()?;
+    let esp = tree.path().join("efi.img");
+    File::create_new(&esp)?.set_len(16 * 1024 * 1024)?;
+    populate(
+        run,
+        stage,
+        name,
+        esp.to_str().context("non-UTF8 ESP path")?,
+        false,
+    )?;
     run.step(
         name,
-        Command::new("grub-mkrescue")
-            .args(["-d", "/usr/lib/grub/x86_64-efi", "-o"])
+        packaging("xorriso")
+            .args([
+                "-as",
+                "mkisofs",
+                "-V",
+                "AGENTOS",
+                "-e",
+                "efi.img",
+                "-no-emul-boot",
+                "--protective-msdos-label",
+                "-efi-boot-part",
+                "--efi-boot-image",
+                "-o",
+            ])
             .arg(&iso)
-            .arg(stage),
+            .args([
+                "--modification-date=2024070800000000",
+                "--set_all_file_dates",
+                "2024070800000000",
+            ])
+            .arg(tree.path()),
         120,
     )?;
     run.event(json!({"iso":name,"sha256":sha256_file(&iso)?}))?;
@@ -188,7 +241,15 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {
-    run.make("build", &["build", "TARGET_ARCH=x86_64", "GUEST_OS=none"])?;
+    run.make(
+        "build",
+        &[
+            "build",
+            "TARGET_ARCH=x86_64",
+            "GUEST_OS=none",
+            "AGENTOS_REMAP_PATHS=1",
+        ],
+    )?;
     let stage = run.dir.join("stage");
     fs::create_dir_all(stage.join("boot/grub"))?;
     let kernel = sel4_sdk_path()?.join("board/x86_64_generic/release/elf/sel4_32.elf");
@@ -203,7 +264,8 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         json!({"kernel":sha256_file(&kernel)?,"module":sha256_file(&root)?,
         "ovmf":sha256_file(Path::new("/usr/share/OVMF/OVMF_CODE_4M.fd"))?,
         "qemu":output(Command::new("qemu-system-x86_64").arg("--version"))?,
-        "grub":output(Command::new("grub-mkrescue").arg("--version"))?}),
+        "grub":output(Command::new("grub-mkstandalone").arg("--version"))?,
+        "xorriso":output(Command::new("xorriso").arg("-version"))?}),
     )?;
     let image = pack(run, &stage, "agentos-pc99")?;
     boot(run, &image, "optical", None)?;

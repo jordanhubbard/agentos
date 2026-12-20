@@ -22,7 +22,7 @@ remains a separate control. These profiles do not change
 the release descriptor or qualify physical deployment.
 The [post-v0.8 qualification audit](docs/qualification/audit.md) records
 the tested variants, authority matrix, failure modes and source boundaries.
-The [qualification ledger](docs/qualification/results.md) is separate from
+The [rebuild procedure](docs/qualification/runbook.md) fixes diagnostic image metadata and remaps compiler paths. The [qualification ledger](docs/qualification/results.md) is separate from
 the release record. Its UEFI media install only the generic PC99 diagnostic.
 Its three-member control store and whole-board QEMU handoff are host tools.
 The [ARM diagnostic supervisor](docs/qualification/arm-checkpoint.md#supervised-fault-probes) checks two kernel faults before accepting worker calls. The [network rollback suite](docs/qualification/runbook.md#candidate-image-rollback) keeps the host controller fixed while replacing complete AArch64 images.

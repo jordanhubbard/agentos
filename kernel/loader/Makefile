@@ -91,6 +91,10 @@ CFLAGS := \
     $(CFLAGS_ARCH) \
     -I$(LOADER_DIR)
 
+ifeq ($(AGENTOS_REMAP_PATHS),1)
+CFLAGS += -ffile-prefix-map=$(LOADER_DIR)=/src/agentos/kernel/loader
+endif
+
 OBJS_C   := $(patsubst $(LOADER_DIR)/%.c, $(BUILD_DIR)/loader_%.o, $(SRCS_C))
 OBJS_S   := $(patsubst $(LOADER_DIR)/%.S, $(BUILD_DIR)/loader_%.o, $(SRCS_S))
 OBJS     := $(OBJS_S) $(OBJS_C)
@@ -100,6 +104,15 @@ LOADER_ELF := $(BUILD_DIR)/loader.elf
 # ── Rules ──────────────────────────────────────────────────────────────────
 
 all: $(LOADER_ELF)
+
+# Keep the loader objects in sync when switching build modes.
+$(OBJS): $(BUILD_DIR)/loader_flags.stamp
+$(BUILD_DIR)/loader_flags.stamp: FORCE
+	@mkdir -p $(BUILD_DIR)
+	@printf '%s\n' '$(CFLAGS)' > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv $@.tmp $@
+.PHONY: FORCE
+FORCE:
 
 $(LOADER_ELF): $(OBJS) $(LOADER_LD)
 	@mkdir -p $(BUILD_DIR)
@@ -115,7 +128,7 @@ $(BUILD_DIR)/loader_%.o: $(LOADER_DIR)/%.S
 	$(CC) -c $(CFLAGS) $< -o $@
 
 clean:
-	rm -f $(OBJS) $(LOADER_ELF)
+	rm -f $(OBJS) $(LOADER_ELF) $(BUILD_DIR)/loader_flags.stamp
 
 .PHONY: all clean
 

@@ -42,7 +42,7 @@ The default CC credential and signing key are for development.
 ## Inputs and suites
 
 Start with the [build prerequisites](../../README.md). The media test
-also needs x86 GRUB EFI modules, grub-mkstandalone, grub-mkrescue, mtools,
+also needs x86 GRUB EFI modules, grub-mkstandalone, mtools,
 sgdisk, xorriso, Ubuntu's OVMF 4M split images and QEMU x86. Handoff uses
 Linux, QEMU 10.2 AArch64 and x86 (with slirp), virt-10.2 and Unix sockets.
 Cluster additionally needs openssl, etcd and etcdctl v3.5 in PATH. No
@@ -133,7 +133,12 @@ it to attest an ordinary unmodified multi-user Ubuntu boot.
 The two useful media outputs are `agentos-pc99.iso` and
 `agentos-pc99.raw`. Run `sha256sum -c SHA256SUMS` in their output directory.
 They are development diagnostics. Never deploy the negative fixture.
-The ISO is a removable boot medium. Offline installation creates a new
+The ISO exposes a 16 MiB EFI image through GPT and El Torito. Both
+the optical and raw disk paths use standalone GRUB. These diagnostic
+images have fixed GPT identifiers and FAT serials. Never attach two
+clones to a machine as distinct data volumes. Provision unique storage
+identities separately before any production deployment. The removable
+media are for boot testing only. Offline installation creates a new
 66 MiB regular file with GPT, a 64 MiB FAT ESP and standalone
 `EFI/BOOT/BOOTX64.EFI` embedding GRUB configuration, seL4 and the root
 module. No device argument, NVRAM change, mount or system disk is needed.

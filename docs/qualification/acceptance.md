@@ -366,3 +366,11 @@ both sentinels, then process the original 128 protected calls and reject
 two bad requests. Missing, duplicate or unexpected faults must prevent
 success. Run the diagnostic on virt, package the same topology with
 the Pi 5B SDK and read it back. Never treat packaging as a Pi boot.
+
+### Cross-path diagnostic media rebuild
+
+Use independent build paths and compare SHA-256 for the optical, GPT and
+Pi diagnostics. Verify all firmware boot paths, rejection of a tampered
+module and FAT copy after normalization. Keep GPT identities restricted
+to disposable diagnostic media and never treat a cloned GUID as a host ID.
+Record any payload, container or loader mismatch independently.
