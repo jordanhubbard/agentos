@@ -84,8 +84,8 @@ static int acl_allowed(aos_vnet_t *v, const vnet_object_t *p, const uint8_t *ip,
     for (uint32_t j = 0; j < v->config.count; j++) {
       const vnet_object_t *r = &objects[j];
       if (r->kind == VNET_RULE && r->parent == acl->id &&
-          (best == i || r->e < objects[best].e) &&
-          (!r->f || r->f == ip[9]) && (u32(ip + 12) & mask(r->b)) == r->a &&
+          (best == i || r->e < objects[best].e) && (!r->f || r->f == ip[9]) &&
+          (u32(ip + 12) & mask(r->b)) == r->a &&
           (u32(ip + 16) & mask(r->d)) == r->c)
         best = j;
     }
@@ -253,15 +253,201 @@ static uint32_t icmp(aos_vnet_t *v, const vnet_object_t *p, const uint8_t *f,
     v->icmp_errors++;
   return n;
 }
+static int udp_valid(const uint8_t *ip, uint32_t total) {
+  if (total < 28 || ip[9] != 17 || (u16(ip + 6) & 0xbfff) ||
+      u16(ip + 24) != total - 20 || !u16(ip + 20))
+    return 0;
+  if (!u16(ip + 26))
+    return 1;
+  uint32_t sum = (uint16_t)~checksum(ip + 12, 8) + 17u + total - 20;
+  sum += (uint16_t)~checksum(ip + 20, total - 20);
+  while (sum >> 16)
+    sum = (sum & 65535) + (sum >> 16);
+  return sum == 65535;
+}
+static int reply_udp(aos_vnet_t *v, const vnet_object_t *p,
+                     const vnet_object_t *r, uint8_t *out, uint32_t dst,
+                     uint16_t src_port, uint16_t dst_port, uint32_t n,
+                     uint32_t index) {
+  aos_vnet_mac(p, out);
+  if (dst == UINT32_MAX)
+    for (uint32_t k = 0; k < 6; k++)
+      out[k] = 0xff;
+  aos_vnet_mac(r, out + 6);
+  w16(out + 12, 0x800);
+  uint8_t *ip = out + 14;
+  ip[0] = 0x45;
+  ip[8] = 64;
+  ip[9] = 17;
+  w16(ip + 2, n + 28);
+  w32(ip + 12, r->a);
+  w32(ip + 16, dst);
+  w16(ip + 10, checksum(ip, 20));
+  w16(ip + 20, src_port);
+  w16(ip + 22, dst_port);
+  w16(ip + 24, n + 8);
+  uint32_t sum = (uint16_t)~checksum(ip + 12, 8) + 17u + n + 8;
+  sum += (uint16_t)~checksum(ip + 20, n + 8);
+  while (sum >> 16)
+    sum = (sum & 65535) + (sum >> 16);
+  w16(ip + 26, sum == 65535 ? 65535 : ~sum);
+  int sent = deliver(v, p, out, (uint16_t)(n + 42));
+  if (sent && v->hits[index] != UINT64_MAX)
+    v->hits[index]++;
+  return sent;
+}
+/* Only DISCOVER/REQUEST from the assigned port. No relay, option overload,
+ * dynamic allocation, or broadcast replication across client queues. */
+static int dhcp(aos_vnet_t *v, const vnet_object_t *p, const vnet_object_t *r,
+                const uint8_t *f, uint16_t len) {
+  const uint8_t *ip = f + 14, *b = ip + 28;
+  uint32_t total = u16(ip + 2), src = u32(ip + 12);
+  if (ip[0] != 0x45 || total < 269 || total > len - 14u || !ip[8] ||
+      checksum(ip, 20) || !udp_valid(ip, total) || u16(ip + 20) != 68 ||
+      u16(ip + 22) != 67 || u32(b) != 0x01010600 || u32(b + 12) != src ||
+      u32(b + 24) || !eq(b + 28, f + 6, 6) || u32(b + 236) != 0x63825363)
+    return 0;
+  uint32_t type = 0, requested = 0, server = 0, end = 0;
+  for (uint32_t i = 240; i < total - 28;) {
+    uint32_t code = b[i++];
+    if (code == 255) {
+      end = 1;
+      break;
+    }
+    if (!code)
+      continue;
+    if (i >= total - 28)
+      return 0;
+    uint32_t n = b[i++];
+    if (n > total - 28 - i || code == 52)
+      return 0;
+    if (code == 53) {
+      if (type || n != 1 || (b[i] != 1 && b[i] != 3))
+        return 0;
+      type = b[i];
+    } else if (code == 50) {
+      if (requested || n != 4 || !(requested = u32(b + i)))
+        return 0;
+    } else if (code == 54) {
+      if (server || n != 4 || !(server = u32(b + i)))
+        return 0;
+    }
+    i += n;
+  }
+  if (!end || !type || (server && server != r->a) ||
+      (type == 1 && (src || server)) ||
+      (type == 3 && (src ? (requested || server) : !requested)))
+    return 0;
+  int dns = 0;
+  for (uint32_t i = 0; i < v->config.count; i++) {
+    const vnet_object_t *o = &v->config.objects[i];
+    if (o->kind == VNET_DNS && o->parent == r->id)
+      dns = 1;
+  }
+  for (uint32_t i = 0; i < v->config.count; i++) {
+    const vnet_object_t *o = &v->config.objects[i];
+    if (o->kind != VNET_RESERVATION || o->parent != p->id)
+      continue;
+    if ((src && (src != o->a || !allowed(v, p, src))) ||
+        (type == 3 && requested && requested != o->a) ||
+        !acl_allowed(v, p, ip, VNET_INGRESS))
+      return 0;
+    uint8_t out[342] = {0}, *d = out + 42;
+    cp(d, b, 12);
+    d[0] = 2;
+    w32(d + 16, o->a);
+    cp(d + 28, f + 6, 6);
+    w32(d + 236, 0x63825363);
+    d[240] = 53;
+    d[241] = 1;
+    d[242] = type == 1 ? 2 : 5;
+    d[243] = 54;
+    d[244] = 4;
+    w32(d + 245, r->a);
+    d[249] = 51;
+    d[250] = 4;
+    w32(d + 251, o->b);
+    d[255] = 1;
+    d[256] = 4;
+    w32(d + 257, mask(subnet(v, r)->b));
+    d[261] = 3;
+    d[262] = 4;
+    w32(d + 263, r->a);
+    if (dns) {
+      d[267] = 6;
+      d[268] = 4;
+      w32(d + 269, r->a);
+    }
+    d[dns ? 273 : 267] = 255;
+    return reply_udp(v, p, r, out, (b[10] & 128) ? UINT32_MAX : o->a, 67, 68,
+                     300, i);
+  }
+  return 0;
+}
+/* One uncompressed question for a local label under .test. Answers are
+ * constructed from the ingress RIF's records alone. No upstream fallback. */
+static int local_dns(aos_vnet_t *v, const vnet_object_t *p,
+                     const vnet_object_t *r, const uint8_t *ip,
+                     uint32_t total) {
+  if (total < 52 || !udp_valid(ip, total))
+    return 0;
+  const uint8_t *b = ip + 28;
+  uint32_t n = b[12], question = 23 + n;
+  if (!n || n > 23 || total < 28 + question || (u16(b + 2) & ~0x0120u) ||
+      u16(b + 4) != 1 || u32(b + 6) || b[13 + n] != 4 || b[18 + n] ||
+      u16(b + 21 + n) != 1)
+    return 0;
+  for (uint32_t k = 0; k < 4; k++)
+    if ((b[14 + n + k] | 32) != (uint8_t)"test"[k])
+      return 0;
+  for (uint32_t i = 0; i < v->config.count; i++) {
+    const vnet_object_t *o = &v->config.objects[i];
+    if (o->kind != VNET_DNS || o->parent != r->id)
+      continue;
+    const uint8_t *label = (const uint8_t *)o + 16;
+    uint32_t j = 0;
+    for (; j < n; j++) {
+      uint8_t ch = b[13 + j];
+      if (ch >= 'A' && ch <= 'Z')
+        ch += 32;
+      if (!ch || ch != label[j])
+        break;
+    }
+    if (j != n || label[n])
+      continue;
+    uint8_t out[128] = {0}, *d = out + 42;
+    cp(d, b, question);
+    w16(d + 2, 0x8400 | (u16(b + 2) & 0x100));
+    w16(d + 10, 0);
+    if (u16(b + 19 + n) == 1) {
+      w16(d + 6, 1);
+      uint8_t *a = d + question;
+      w16(a, 0xc00c);
+      w16(a + 2, 1);
+      w16(a + 4, 1);
+      w16(a + 10, 4);
+      w32(a + 12, o->a);
+      question += 16;
+    }
+    return reply_udp(v, p, r, out, u32(ip + 12), 53, u16(ip + 20), question, i);
+  }
+  return 0;
+}
 static uint32_t ipv4(aos_vnet_t *v, const vnet_object_t *in, uint8_t *f,
                      uint16_t len, int pending) {
   const vnet_object_t *ir = find(v, in->parent, VNET_RIF), *is = subnet(v, ir);
   uint8_t mac[6];
   aos_vnet_mac(ir, mac);
-  if (len < 34 || !eq(f, mac, 6))
+  if (len < 34)
     return 0;
   uint8_t *ip = f + 14;
   uint32_t total = u16(ip + 2), flags = u16(ip + 6), dst = u32(ip + 16);
+  if (!pending && len >= 42 && ip[9] == 17 && u16(ip + 22) == 67 &&
+      (dst == UINT32_MAX || dst == ir->a) &&
+      (eq(f, mac, 6) || (u32(f) == UINT32_MAX && u16(f + 4) == 65535)))
+    return (uint32_t)dhcp(v, in, ir, f, len);
+  if (!eq(f, mac, 6))
+    return 0;
   if (ip[0] != 0x45 || total < 20 || total > len - 14u || checksum(ip, 20) ||
       !ip[8] || !allowed(v, in, u32(ip + 12)) || !unicast(dst) ||
       (flags & 0x8000) || ((flags & 0x2000) && ((total - 20) % 8)) ||
@@ -275,6 +461,8 @@ static uint32_t ipv4(aos_vnet_t *v, const vnet_object_t *in, uint8_t *f,
     const vnet_object_t *r = &v->config.objects[i],
                         *s = r->kind == VNET_RIF ? subnet(v, r) : 0;
     if (s && s->parent == is->parent && r->a == dst) {
+      if (r == ir && ip[9] == 17 && total >= 28 && u16(ip + 22) == 53)
+        return (uint32_t)local_dns(v, in, r, ip, total);
       if (ip[9] == 1 && !(flags & 0x3fff) && total >= 28 && ip[20] == 8 &&
           !ip[21] && !checksum(ip + 20, total - 20))
         return icmp(v, in, f, 0, 0, 0, dst);

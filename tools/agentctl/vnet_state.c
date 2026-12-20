@@ -295,6 +295,17 @@ int vnet_record(unsigned n, char **w, vnet_object_t *o) {
     }
     return 0;
   }
+  if (!strcmp(w[0], "reservation") && n == 5) {
+    o->kind = VNET_RESERVATION;
+    return address(w[3], &o->a) || number(w[4], &o->b) ? -1 : 0;
+  }
+  if (!strcmp(w[0], "dns") && n == 5) {
+    o->kind = VNET_DNS;
+    if (strlen(w[3]) >= VNET_NAME_BYTES)
+      return -1;
+    memcpy((uint8_t *)o + 16, w[3], strlen(w[3]));
+    return address(w[4], &o->a);
+  }
   if (!strcmp(w[0], "acl") && n == 5) {
     o->kind = VNET_ACL;
     if (!strcmp(w[3], "in"))

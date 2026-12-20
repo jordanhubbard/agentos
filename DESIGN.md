@@ -180,7 +180,10 @@ TTL/checksum handling and source-prefix enforcement.
 Stateless IPv4 ACLs attach to ports, RIFs and VRFs in either direction.
 Source authorization precedes ingress policy. Delivery requires every
 applicable list to allow the packet. Decision counts are revision-scoped.
-Physical uplinks, NAT, DHCP/DNS, IPv6, overlays, dynamic routing and HA remain outside this
+Fixed DHCP reservations bind explicit source grants to a port. Local DNS A
+records bind to a RIF. Both use existing queues and the durable graph.
+Physical uplinks, NAT, dynamic DHCP pools, DNS forwarding, IPv6, overlays,
+dynamic routing and HA remain outside this
 release. Legacy networking remains the default without managed boot or an
 explicit boot graph. V2 replaces the v1 API and boot layout, requiring rebuilt
 callers and converted policies. There is no automatic v1 import.

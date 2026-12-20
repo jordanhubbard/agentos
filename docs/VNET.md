@@ -104,6 +104,45 @@ Online `hits ID` verifies the applied graph and runtime revision. A saturating
 list or full queue prevents delivery. Counters reset on replacement or boot.
 They are runtime diagnostics, outside durable intent.
 
+## Fixed DHCP reservations and local DNS
+
+Append these records to a graph containing RIF 3, port 4 and its exact
+`10.20.0.2/32` source grant. The two record IDs must be fresh.
+
+```text
+reservation 17 4 10.20.0.2 3600
+dns 18 3 node 10.20.0.2
+```
+
+The port selects the RIF and its subnet. DHCP serves DISCOVER and REQUEST
+only to the original port, including broadcast requests. It checks the
+Ethernet source, BOOTP hardware address, ports, lengths, magic, options and
+requested address. Address zero can request its own configured reservation
+without gaining forwarding rights. Other ports in this VRF may not have a
+source grant covering that IP. Grant lifetimes are 60 to 86400 seconds.
+Removing a reservation stops renewal. Revoke the source grant in the same
+transaction to stop forwarding. The configured allocation survives replay.
+There is no dynamic reallocation or persistent record of client expiry.
+See [RFC 2131](https://www.rfc-editor.org/rfc/rfc2131) and
+[RFC 2132](https://www.rfc-editor.org/rfc/rfc2132) for the wire protocol.
+
+UDP/53 replies to the local RIF address use a single uncompressed question
+and return the matching A record with TTL zero. The label under `.test`
+is 1–23 lowercase ASCII letters or digits. A known name with another type
+gets an empty answer. Unknown names are dropped. No upstream resolver
+receives tenant names. See [RFC 1035](https://www.rfc-editor.org/rfc/rfc1035).
+Both services require MTU at least 576, reject fragmented requests,
+apply ACLs and count successful enqueues through `hits ID`. Counters alone
+cannot establish guest receipt. The two-guest test uses stock udhcpc,
+USR1 renewal and nslookup, checks distinct answers for the same name
+under overlapping addresses, then reacquires after controller replay.
+
+Future dynamic pools need an exclusive subnet range, durable expiry and
+decline journal, restart reconciliation before allocation and a trusted
+clock. Forwarding needs an explicit upstream per VRF, a bounded table
+keyed by VRF, RIF, client, generation and query, and timeout and reply
+validation. Neither feature is enabled.
+
 ## Durable controller
 
 The shipped C `agentctl` controller stores desired state on the host running
@@ -207,8 +246,8 @@ binding is reconciled by the existing root/VMM lifecycle, not persisted guest
 handles. Policy replay does not recreate guest VMs.
 
 This replaces the v1 RAM-only API and C boot layout. Rebuild callers and
-convert policies to v2; there is no automatic v1 import. DHCP/DNS
-remain follow-on work. IPv6, overlays, BGP, load balancing and HA are outside
+convert policies to v2. There is no automatic v1 import.
+IPv6, overlays, BGP, load balancing and HA are outside
 this change.
 
 ## Verification

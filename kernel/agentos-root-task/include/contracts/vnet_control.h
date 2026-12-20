@@ -14,7 +14,7 @@
  * managed link-up mask, high16=immutable
  * managed boot quarantine mask. GET id=record index,
  * kind=expected revision (0=latest). End is NOT_FOUND.
- * HITS: id=ACL or RULE ID, kind=required runtime revision. Reply a,b =
+ * HITS: id=ACL, RULE, RESERVATION or DNS ID, kind=required runtime revision. Reply a,b =
  * saturating decision count low/high since graph replacement.
  * Object references are durable IDs chosen by the controller; 0 is null.
  * An existing owner cannot be replaced by another controller implicitly.
@@ -53,6 +53,11 @@
  * First match per ACL, all applicable ACLs must allow in ascending ACL ID.
  * Absent ACL allows. Check IPv4 after source validation and before delivery,
  * including each fragment independently. ARP retains separate validation.
+ * RESERVATION: parent=PORT, a=exclusive on-link IPv4, b=lease seconds
+ * (60..86400). One fixed reservation per port. No dynamic allocation.
+ * DNS: parent=RIF, a=local A record, b..g=lowercase label under .test
+ * (1..23 letters/digits, NUL padded). No upstream queries or caching.
+ * Service hits count replies enqueued. Scope follows port/RIF/subnet/VRF.
  */
 enum {
   VNET_VRF = 1,
@@ -63,7 +68,9 @@ enum {
   VNET_NEIGHBOR,
   VNET_ROUTE,
   VNET_ACL,
-  VNET_RULE
+  VNET_RULE,
+  VNET_RESERVATION,
+  VNET_DNS
 };
 enum {
   VNET_HELLO = 1,

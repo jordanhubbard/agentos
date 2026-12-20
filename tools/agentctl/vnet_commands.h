@@ -26,8 +26,8 @@ static uint64_t vnet_generation(const char *s) {
 static const char *vnet_kind(uint32_t k) {
   static const char *names[] = {"invalid", "vrf",    "subnet",   "rif",
                                 "port",    "source", "neighbor", "route",
-                                "acl",     "rule"};
-  return k <= VNET_RULE ? names[k] : names[0];
+                                "acl",     "rule",   "reservation", "dns"};
+  return k <= VNET_DNS ? names[k] : names[0];
 }
 static void vnet_print_ip(uint32_t a) {
   printf("\"%u.%u.%u.%u\"", a >> 24, (a >> 16) & 255, (a >> 8) & 255, a & 255);
@@ -61,6 +61,13 @@ static void vnet_print_object(const vnet_object_t *o) {
              "\"connection_sequence\":%u",
              o->a, o->b & 1 ? "true" : "false", o->b & 2 ? "true" : "false",
              o->b & 4 ? "true" : "false", o->e);
+  } else if (o->kind == VNET_DNS || o->kind == VNET_RESERVATION) {
+    printf(",\"ip\":");
+    vnet_print_ip(o->a);
+    if (o->kind == VNET_DNS)
+      printf(",\"name\":\"%s.test\"", (const char *)o + 16);
+    else
+      printf(",\"lease_seconds\":%u", o->b);
   } else if (o->kind == VNET_ACL) {
     printf(",\"direction\":\"%s\",\"default\":\"%s\"",
            o->a == VNET_INGRESS ? "in" : "out", o->b ? "allow" : "deny");

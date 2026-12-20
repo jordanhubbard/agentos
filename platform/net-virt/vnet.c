@@ -107,12 +107,53 @@ int aos_vnet_validate(const aos_vnet_config_t *c) {
           return VNET_INVALID;
       }
       break;
+    case VNET_RESERVATION: {
+      p = aos_vnet_find(c, o->parent, VNET_PORT);
+      const vnet_object_t *r = p ? aos_vnet_find(c, p->parent, VNET_RIF) : 0;
+      s = subnet(c, r);
+      if (!host(s, o->a) || o->a == r->a || r->b < 576 ||
+          (p->b & VNET_PORT_UPLINK) || o->b < 60 || o->b > 86400 || o->c ||
+          o->d || o->e || o->f || o->g)
+        return VNET_INVALID;
+      int authorized = 0;
+      for (uint32_t k = 0; k < c->count; k++) {
+        const vnet_object_t *src = &c->objects[k];
+        if (src->kind != VNET_SOURCE || src->b > 32 ||
+            !contains(src->a, src->b, o->a))
+          continue;
+        const vnet_object_t *other = aos_vnet_find(c, src->parent, VNET_PORT);
+        const vnet_object_t *os =
+            other ? subnet(c, aos_vnet_find(c, other->parent, VNET_RIF)) : 0;
+        if (os && os->parent == s->parent && other != p)
+          return VNET_INVALID;
+        if (other == p && src->b == 32)
+          authorized = 1;
+      }
+      if (!authorized)
+        return VNET_INVALID;
+      break;
+    }
+    case VNET_DNS: {
+      p = aos_vnet_find(c, o->parent, VNET_RIF);
+      if (!host(subnet(c, p), o->a) || p->b < 576)
+        return VNET_INVALID;
+      const uint8_t *name = (const uint8_t *)o + 16;
+      if (!name[0] || name[23])
+        return VNET_INVALID;
+      for (uint32_t j = 0; j < 23; j++) {
+        uint8_t ch = name[j];
+        if ((!ch && name[j + 1]) ||
+            (ch && !(ch >= 'a' && ch <= 'z') && !(ch >= '0' && ch <= '9')))
+          return VNET_INVALID;
+      }
+      break;
+    }
     case VNET_ACL:
       if ((!aos_vnet_find(c, o->parent, VNET_PORT) &&
            !aos_vnet_find(c, o->parent, VNET_RIF) &&
            !aos_vnet_find(c, o->parent, VNET_VRF)) ||
-          (o->a != VNET_INGRESS && o->a != VNET_EGRESS) || o->b > 1 ||
-          o->c || o->d || o->e || o->f || o->g)
+          (o->a != VNET_INGRESS && o->a != VNET_EGRESS) || o->b > 1 || o->c ||
+          o->d || o->e || o->f || o->g)
         return VNET_INVALID;
       break;
     case VNET_RULE:
@@ -156,6 +197,12 @@ int aos_vnet_validate(const aos_vnet_config_t *c) {
           return VNET_INVALID;
       }
       if (o->kind == VNET_RIF && o->parent == x->parent)
+        return VNET_EXISTS;
+      if (o->kind == VNET_RESERVATION && o->parent == x->parent)
+        return VNET_EXISTS;
+      if (o->kind == VNET_DNS && o->parent == x->parent && o->b == x->b &&
+          o->c == x->c && o->d == x->d && o->e == x->e && o->f == x->f &&
+          o->g == x->g)
         return VNET_EXISTS;
       if (o->kind == VNET_PORT && o->a == x->a)
         return VNET_EXISTS;
@@ -252,7 +299,8 @@ int aos_vnet_attach(aos_vnet_t *v, uint32_t nic,
   return 0;
 }
 void aos_vnet_detach(aos_vnet_t *v, uint32_t nic) {
-  if (!v || nic >= AOS_NET_QUEUE_CLIENTS) return;
+  if (!v || nic >= AOS_NET_QUEUE_CLIENTS)
+    return;
   v->attached[nic] = 0;
   v->queues[nic] = (aos_net_virt_client_t){0};
   /* Cached frames and learned neighbours cannot cross queue generations. */
@@ -260,7 +308,7 @@ void aos_vnet_detach(aos_vnet_t *v, uint32_t nic) {
 }
 int aos_vnet_link_up(const aos_vnet_t *v, uint32_t nic) {
   return nic < AOS_NET_QUEUE_CLIENTS && v->attached[nic] &&
-      aos_vnet_port(v, nic) && v->up[nic];
+         aos_vnet_port(v, nic) && v->up[nic];
 }
 static int words_equal(const uint32_t *a, const uint32_t *b, uint32_t n) {
   for (uint32_t i = 0; i < n; i++)
@@ -357,8 +405,11 @@ void aos_vnet_control(aos_vnet_t *v, uint64_t badge,
     }
     for (uint32_t i = 0; i < v->config.count; i++) {
       const vnet_object_t *x = &v->config.objects[i];
-      if (x->id == o.id && (x->kind == VNET_RULE || x->kind == VNET_ACL)) {
-        r->object = (vnet_object_t){.id = o.id, .kind = v->revision,
+      if (x->id == o.id &&
+          (x->kind == VNET_RULE || x->kind == VNET_ACL ||
+           x->kind == VNET_RESERVATION || x->kind == VNET_DNS)) {
+        r->object = (vnet_object_t){.id = o.id,
+                                    .kind = v->revision,
                                     .a = (uint32_t)v->hits[i],
                                     .b = (uint32_t)(v->hits[i] >> 32)};
         return;

@@ -151,7 +151,7 @@ fn graph(isolated: bool) -> String {
     } else {
         format!("route 13 1 192.168.50.0/24 8 {guest} 10 forward")
     };
-    format!("vrf 1 pair\nsubnet 2 1 10.20.0.0/24\nrif 3 2 10.20.0.1 1500 02:00:00:ff:00:01\nport 4 3 0 02:00:00:00:00:01 1 1\nsource 5 4 10.20.0.2/32\nneighbor 6 3 10.20.0.2 4\nsubnet 7 {vrf} {prefix}\nrif 8 7 {router} 1500 02:00:00:ff:00:02\nport 9 8 1 02:00:00:00:00:02 1 1\nsource 10 9 {guest}/32\nsource 12 9 192.168.50.0/24\n{route}\nvrf 14 separate\nsource 15 9 {extra}/32\nneighbor 16 8 {extra} 9\n")
+    format!("vrf 1 pair\nsubnet 2 1 10.20.0.0/24\nrif 3 2 10.20.0.1 1500 02:00:00:ff:00:01\nport 4 3 0 02:00:00:00:00:01 1 1\nsource 5 4 10.20.0.2/32\nneighbor 6 3 10.20.0.2 4\nsubnet 7 {vrf} {prefix}\nrif 8 7 {router} 1500 02:00:00:ff:00:02\nport 9 8 1 02:00:00:00:00:02 1 1\nsource 10 9 {guest}/32\nsource 12 9 192.168.50.0/24\n{route}\nvrf 14 separate\nsource 15 9 {extra}/32\nneighbor 16 8 {extra} 9\nreservation 17 4 10.20.0.2 3600\nreservation 18 9 {guest} 3600\ndns 19 3 node 10.20.0.21\ndns 20 8 node {answer}\n", answer=if isolated { "10.20.0.22" } else { "10.30.0.22" })
 }
 fn command(
     cc: &mut CcClient,
@@ -247,6 +247,46 @@ fn boot(
     anyhow::ensure!(handles[0] != handles[1], "guest handles alias");
     configure(&mut cc, socket, &handles, scenario, qemu)?;
     Ok(handles)
+}
+fn services(
+    c: &Controller,
+    handles: &[u32; 2],
+    scenario: &HostScenarioPlan,
+    overlap: bool,
+    qemu: &mut Child,
+) -> anyhow::Result<()> {
+    for (i, handle) in handles.iter().enumerate() {
+        let net = if i == 0 || overlap { 20 } else { 30 };
+        let guest = &scenario.guests[i].profile;
+        // The stock BusyBox client handles configuration and renews on USR1.
+        // Require output and actual address state after flushing the fixture.
+        let obtain = format!(
+            "ip addr flush dev eth0; udhcpc -i eth0 -f -n -t 3 -T 2 >/tmp/dhcp 2>&1 & client=$!; \
+             sleep 4; cat /tmp/dhcp; ip -4 addr show dev eth0 | grep -F '10.{net}.0.2/24' && \
+             ping -c 1 -W 2 10.{net}.0.1"
+        );
+        c.probe(*handle, guest, &obtain, &format!("LEASE_{i}"), qemu)?;
+        let id = (17 + i).to_string();
+        let hits = |id: &str| -> anyhow::Result<u64> {
+            c.call(&["hits", id], true)?["hits"]
+                .as_u64()
+                .ok_or_else(|| anyhow::anyhow!("missing service counter"))
+        };
+        let initial = hits(&id)?;
+        anyhow::ensure!(initial >= 2);
+        c.probe(
+            *handle,
+            guest,
+            "kill -USR1 $client && sleep 3 && cat /tmp/dhcp && kill -KILL $client",
+            &format!("RENEW_{i}"),
+            qemu,
+        )?;
+        anyhow::ensure!(hits(&id)? > initial, "renewal did not reach assigned port");
+        let dns = format!("nslookup node.test 10.{net}.0.1 >/tmp/answer 2>&1; cat /tmp/answer; grep -F '10.{net}.0.{}' /tmp/answer && ! grep -F '10.{net}.0.{}' /tmp/answer",21+i,22-i);
+        c.probe(*handle, guest, &dns, &format!("DNS_{i}"), qemu)?;
+        anyhow::ensure!(hits(&(19 + i).to_string())? > 0);
+    }
+    Ok(())
 }
 fn traffic(
     socket: &Path,
@@ -479,6 +519,7 @@ pub(super) fn two_guests(
             qemu,
         )?;
     }
+    services(&c, &handles, scenario, true, qemu)?;
     // Both guests now have the same IP and gateway in distinct VRFs.
     let stale = c.generation()?;
     let acl = c.call(&["list"], true)?["next_id"].to_string();
@@ -657,6 +698,7 @@ pub(super) fn two_guests(
         "reboot lost durable generation"
     );
     let mut second_handles = boot(socket, scenario, timeout, qemu)?;
+    services(&c, &second_handles, scenario, false, qemu)?;
     traffic(socket, &second_handles, scenario, "REBOOT", qemu)?;
     // Detach the live NIC without deleting its RIF or next-hop route, then
     // reattach using fresh durable identities; retired IDs are never reused.
@@ -671,6 +713,7 @@ pub(super) fn two_guests(
                 "source 12 ",
                 "source 15 ",
                 "neighbor 16 ",
+                "reservation 18 ",
             ]
             .iter()
             .any(|prefix| l.starts_with(prefix))
@@ -793,7 +836,7 @@ pub(super) fn two_guests(
             "source_tree_clean":source_clean && agentos_worktree_clean(root)?,
             "image_sha256":image_hash,"desired_generation":ready["generation"],
             "first_handles":handles,"second_handles":second_handles,
-            "proofs":["bidirectional guest ICMP TTL 63","next-hop destination and downstream source prefix","route CRUD changes traffic with unchanged guest NIC identities","spoof rejection","overlapping VRFs isolated","guest carrier down/up","managed boot quarantine","durable controller replay across OS restart","live port detach and reattach with fresh identities","guest destroy and recreate with unchanged routing intent and fresh queues","idempotent reconciliation"]
+            "proofs":["bidirectional guest ICMP TTL 63","next-hop destination and downstream source prefix","route CRUD changes traffic with unchanged guest NIC identities","spoof rejection","overlapping VRFs isolated","ordered ACL decisions and counters","fixed DHCP renewal and RIF DNS during overlap and after restart","guest carrier down/up","managed boot quarantine","durable controller replay across OS restart","live port detach and reattach with fresh identities","guest destroy and recreate with unchanged routing intent and fresh queues","idempotent reconciliation"]
         }))?,
     )?;
     Ok(format!(

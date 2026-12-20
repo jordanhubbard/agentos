@@ -5896,6 +5896,11 @@ fn qemu_netdev_arg(
     scenario: Option<&HostScenarioPlan>,
 ) -> anyhow::Result<String> {
     if let Some(scenario) = scenario {
+        // Both managed Buildroot NICs are exercised through the CC console.
+        // Never bind a host SSH listener for these isolated initramfs probes.
+        if scenario.id == "vnet-dual-buildroot" {
+            return Ok("user,id=net0,restrict=on".to_owned());
+        }
         for guest in &scenario.guests {
             ensure_host_port_available(guest.ssh_host_port)?;
         }
@@ -11614,6 +11619,21 @@ mod tests {
             .call(MSG_CC_SEND_INPUT, 7, 0, 0, b"second-call")
             .is_err());
         server.join().expect("join CC test server");
+    }
+
+    #[test]
+    fn vnet_pair_has_no_host_forwarding() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let scenario = guest_scenario::resolve_alias(
+            &repo.join("guest-scenarios"),
+            &repo.join("guest-profiles"),
+            "vnet-dual",
+        )
+        .unwrap();
+        assert_eq!(
+            qemu_netdev_arg(0, None, Some(&scenario)).unwrap(),
+            "user,id=net0,restrict=on"
+        );
     }
 
     #[test]
