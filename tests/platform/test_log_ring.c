@@ -3,8 +3,41 @@
 #include <string.h>
 #include <stdio.h>
 static struct { uint64_t before; aos_log_ring_t ring; uint64_t after; } memory;
+
+static void compare_boundaries(void)
+{
+    char text[AOS_LOG_DATA + 1];
+    for (unsigned i = 0; i < AOS_LOG_DATA; ++i) text[i] = 'A' + i % 26;
+    for (uint32_t offset = 0; offset < AOS_LOG_DATA; ++offset) {
+        const uint32_t lengths[] = {0, 1, 19, 75, AOS_LOG_DATA - offset, AOS_LOG_DATA};
+        for (unsigned i = 0; i < sizeof(lengths) / sizeof(lengths[0]); ++i) {
+            uint32_t len = lengths[i];
+            text[len] = 0;
+            const uint32_t gaps[] = {0, 1, len, len + 1, len + 2, AOS_LOG_DATA - 1};
+            for (unsigned j = 0; j < sizeof(gaps) / sizeof(gaps[0]); ++j) {
+                aos_log_ring_t expected = {.magic = AOS_LOG_MAGIC, .head = offset,
+                    .tail = (offset + gaps[j]) % AOS_LOG_DATA, .lost_writes = UINT32_MAX};
+                memset(expected.data, 0x55, sizeof(expected.data));
+                aos_log_ring_t actual = expected;
+                uint32_t n = 0;
+                while (text[n]) {
+                    uint32_t next = (expected.head + 1) % AOS_LOG_DATA;
+                    if (next == expected.tail) break;
+                    expected.data[expected.head] = text[n++];
+                    expected.head = next;
+                }
+                if (text[n]) expected.lost_writes++;
+                assert(aos_log_ring_write(&actual, text) == n);
+                assert(!memcmp(&expected, &actual, sizeof(actual)));
+            }
+            text[len] = 'A' + len % 26;
+        }
+    }
+}
+
 int main(void)
 {
+    compare_boundaries();
     memory.before = memory.after = UINT64_C(0x1122334455667788);
     aos_log_ring_t *r = &memory.ring;
     r->magic = AOS_LOG_MAGIC;

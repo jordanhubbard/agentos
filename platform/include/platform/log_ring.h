@@ -42,12 +42,17 @@ static inline uint32_t aos_log_ring_write(aos_log_ring_t *ring, const char *text
         __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
         return 0;
     }
+    /* Leave one byte unused. The acquired tail bounds both spans even
+     * when the consumer advances while this record is being copied. */
+    uint32_t space = (tail > head ? tail : tail + AOS_LOG_DATA) - head - 1;
+    uint32_t first = AOS_LOG_DATA - head;
+    if (first > space) first = space;
     uint32_t n = 0;
-    while (n < AOS_LOG_DATA - 1 && text[n]) {
-        uint32_t next = (head + 1) % AOS_LOG_DATA;
-        if (next == tail) break;
-        ring->data[head] = (uint8_t)text[n++];
-        head = next;
+    for (; n < first && text[n]; ++n) ring->data[head + n] = (uint8_t)text[n];
+    head += n;
+    if (head == AOS_LOG_DATA) {
+        head = 0;
+        for (; n < space && text[n]; ++n) ring->data[head++] = (uint8_t)text[n];
     }
     if (text[n]) __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
     __atomic_store_n(&ring->head, head, __ATOMIC_RELEASE);

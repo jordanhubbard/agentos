@@ -86,6 +86,14 @@ physical fencing or continuous execution.
 
 ### Bounded trace batch experiment
 
+For producer changes require the same returned count, byte contents,
+cursors and modulo loss counter as the bytewise implementation for every
+starting offset at empty, wrap, short-write and full boundaries. Retain
+the malformed cursor, withheld drain and collector failure tests. Compare
+30 host pairs before and after and rerun direct and batched QEMU calls
+with unchanged notification and timing limits. Host cost alone cannot
+qualify target performance.
+
 Measure an additional 100 alternating control and traced batches while
 the parent pool is exhausted. Each batch must verify 60 authorized status
 replies and four bad-slot denials. Collect a separate outcome per call,
