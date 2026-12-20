@@ -452,6 +452,27 @@ static bool vio_serial_write(const void *buf, uint32_t n)
     return true;
 }
 
+#if defined(__aarch64__)
+/* PORT_OPEN is delivered on the control ring. Clear and rearm before
+ * checking for work, so an arrival after the check leaves a notification.
+ * While disconnected, only a control event can start a new session. */
+static bool vio_wait_event(bool disconnected)
+{
+    uint32_t irq = aos_virtio_host_interrupt_status(&g_transport);
+    if (irq) aos_virtio_host_interrupt_ack(&g_transport, irq);
+    VQ_MB();
+    if (seL4_IRQHandler_Ack(PD_IRQHANDLER_SLOT_BASE) != seL4_NoError)
+        return false;
+    VQ_MB();
+    if ((disconnected || RX_USED->idx == g_rx_used_last) &&
+        CTL_RX_USED->idx == g_control_used) {
+        seL4_Word badge;
+        seL4_Wait(PD_CNODE_SLOT_CC_IRQ_WAIT, &badge);
+    }
+    return true;
+}
+#endif
+
 static bool vio_serial_read(void *buf, uint32_t n)
 {
     if (!g_transport_ready) { seL4_Yield(); return false; }
@@ -473,18 +494,7 @@ static bool vio_serial_read(void *buf, uint32_t n)
                  * the device cause, unmask the IRQ, then recheck the ring;
                  * an arrival after that check leaves a pending notification.
                  * Partial frames retain the bounded polling recovery below. */
-                uint32_t irq = aos_virtio_host_interrupt_status(&g_transport);
-                if (irq) aos_virtio_host_interrupt_ack(&g_transport, irq);
-                VQ_MB();
-                if (seL4_IRQHandler_Ack(PD_IRQHANDLER_SLOT_BASE) == seL4_NoError) {
-                    VQ_MB();
-                    if (RX_USED->idx == g_rx_used_last &&
-                        CTL_RX_USED->idx == g_control_used) {
-                        seL4_Word badge;
-                        seL4_Wait(PD_CNODE_SLOT_CC_IRQ_WAIT, &badge);
-                    }
-                    continue;
-                }
+                if (vio_wait_event(false)) continue;
             }
 #else
             (void)total;
@@ -2153,7 +2163,13 @@ void cc_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
 #endif
         if (!vio_control_poll()) { g_control.close_pending = true; continue; }
         if (g_control.close_pending) continue;
-        if (!g_control.host_open) { seL4_Yield(); continue; }
+        if (!g_control.host_open) {
+#if defined(__aarch64__)
+            if (vio_wait_event(true)) continue;
+#endif
+            seL4_Yield();
+            continue;
+        }
         if (!greeting_sent) {
             /* Clients send nothing until this reset-complete greeting. */
             if (connection_generation == UINT64_MAX) { seL4_Yield(); continue; }

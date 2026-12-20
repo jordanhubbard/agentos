@@ -7,12 +7,16 @@ use std::os::unix::fs::FileExt;
 pub(super) fn test(
     run: &Run,
     suite: Suite,
-    mut src: Node,
-    mut cc: CcClient,
+    (mut src, mut cc): (Node, CcClient),
     profile: &HostProfilePlan,
     id: &str,
     mut peer: UnixStream,
+    mut cluster: Option<quorum::Cluster>,
 ) -> Result<Value> {
+    if let Some(store) = &mut cluster {
+        ensure!(src.capacity()? == 2048, "source reservation mismatch");
+        store.reserve(run)?;
+    }
     let scratch = src
         .cc
         .parent()
@@ -95,20 +99,89 @@ pub(super) fn test(
                 == dst.monitor.call("query-version", json!({}))?,
         "incompatible receiver"
     );
-    let timing = transfer(run, &mut src, &mut dst, dir, suite, None)?;
+    let timing = transfer(run, &mut src, &mut dst, dir, suite, cluster.as_mut())?;
+    if matches!(suite, Suite::CheckpointLoss) {
+        ensure!(
+            src.vm.0.try_wait()?.is_some() && dst.vm.0.try_wait()?.is_some(),
+            "a writer survived the post-commit crash"
+        );
+        ensure!(
+            sha256_file(&source)? == hash && sha256_file(&dest)? == hash,
+            "disk changed after the cut"
+        );
+        cluster
+            .context("missing ownership store")?
+            .require_fenced(run)?;
+        return Ok(json!({"scope":"post-commit QEMU loss before activation",
+            "instance":id,"disk_sha256":hash,"transfer":timing,
+            "recorded_owner":"target-2","running_writers":0,"recovered":false}));
+    }
     let (active, writable, frozen, owner) = if matches!(suite, Suite::CheckpointAbort) {
         (&mut src, &source, &dest, "source")
     } else {
         (&mut dst, &dest, &source, "target")
     };
     let body = id.repeat(1024);
-    peer.write_all(&body.as_bytes()[body.len() / 2..])?;
-    let mut remote = active.connect()?;
+    let second = &body.as_bytes()[body.len() / 2..];
+    let idle = matches!(suite, Suite::CheckpointIdle);
+    if !idle {
+        peer.write_all(second)?;
+    }
+    run.event(json!({"waiting_for_cc":owner, "http_tail_withheld":idle}))?;
+    // A new CC session may be retried before the first operation. Never
+    // replay RESUME if its reply is lost.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut attempts = 0;
+    let mut remote = loop {
+        attempts += 1;
+        let budget = deadline.saturating_duration_since(Instant::now());
+        ensure!(!budget.is_zero(), "receiver handshake deadline");
+        let interval = if idle && attempts == 1 { 1 } else { 4 };
+        match connect_cc_client(
+            &active.cc,
+            budget.min(Duration::from_secs(interval)),
+            &mut active.vm.0,
+        ) {
+            Ok(client) => break client,
+            Err(e) => {
+                run.event(json!({"cc_attempt":attempts,"error":format!("{e:#}"),"state":active.status()?}))?;
+                if attempts == 1 {
+                    for cmd in ["info registers", "info irq", "info chardev"] {
+                        let info = active
+                            .monitor
+                            .call("human-monitor-command", json!({"command-line":cmd}))?;
+                        fs::write(
+                            run.dir.join(cmd.replace(' ', "-")),
+                            info.as_str().unwrap_or_default(),
+                        )?;
+                    }
+                    if idle {
+                        // Connect only for the pulse. Holding an unread socket
+                        // can block QEMU's per-byte serial output after resume.
+                        let mut port = UnixStream::connect(dir.join("target.uart"))?;
+                        port.set_write_timeout(Some(Duration::from_secs(1)))?;
+                        port.write_all(&[0; 8])?;
+                        port.shutdown(std::net::Shutdown::Write)?;
+                        drop(port);
+                        run.event(json!({"host_pl011_rx_bytes":8,"http_tail_withheld":true}))?;
+                    }
+                }
+                if Instant::now() >= deadline {
+                    return Err(e);
+                }
+            }
+        }
+    };
+    run.event(json!({"cc_authenticated_attempt":attempts}))?;
     ensure!(
         resume_guest_via_cc(&mut remote, 0)? == 4,
         "guest did not acknowledge RUNNING"
     );
     let resume_ms = start.elapsed().as_millis();
+    if idle {
+        run.event(json!({"running_before_http_tail_ms":resume_ms}))?;
+        peer.write_all(second)?;
+    }
     let payload = active.challenge(&mut remote, profile,
         "while ! test -e /tmp/fetched; do sleep 1; done; sha256sum /tmp/data && printf 'transfer-%s\\n' done","transfer-done")?;
     fs::write(run.dir.join("payload.console"), &payload)?;
@@ -146,6 +219,14 @@ pub(super) fn test(
         "unexpected disk modifications"
     );
     ensure!(sha256_file(frozen)? == hash, "inactive disk mutated");
+    if let Some(store) = &mut cluster {
+        ensure!(
+            src.vm.0.try_wait()?.is_some() && dst.vm.0.try_wait()?.is_some(),
+            "refusing to release ownership with a live writer"
+        );
+        run.event(json!({"phase":"before-release","running_writers":0}))?;
+        store.release(run)?;
+    }
     // Explicit opt-in only. Exclude the root's physical map, QMP control
     // page and sockets. Never retain partial dumps after an ordinary error.
     if std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1")) {
@@ -174,6 +255,55 @@ pub(super) fn test(
     Ok(
         json!({"scope":"QEMU board with private raw disk","instance":id,"export":export,"transfer":timing,"suspend_to_resume_ack_ms":resume_ms,"challenge_ms":observed,"uptime":[t,t2],"owner":owner,"source":sha256_file(&source)?,"target":sha256_file(&dest)?}),
     )
+}
+
+// Recheck the wire image independently of the producer. No range may
+// alias another queue, even on a different exported device.
+fn check_queue(words: [u64; 6], regions: &mut Vec<std::ops::Range<u64>>) -> Result<()> {
+    let [ready, last, num, desc, avail, used] = words;
+    ensure!(
+        ready == 1 && last <= u16::MAX as u64 && num.is_power_of_two() && num <= 32768,
+        "invalid split queue state"
+    );
+    for (addr, len, alignment) in [
+        (desc, 16 * num, 16),
+        (avail, 6 + 2 * num, 2),
+        (used, 6 + 8 * num, 4),
+    ] {
+        ensure!(
+            addr >= 0x40000000 && addr <= 0x60000000 - len && addr % alignment == 0,
+            "invalid ring range"
+        );
+        let end = addr + len;
+        ensure!(
+            regions.iter().all(|r| end <= r.start || addr >= r.end),
+            "overlapping split queues"
+        );
+        regions.push(addr..end);
+    }
+    Ok(())
+}
+
+#[test]
+fn exported_ring_geometry() {
+    let valid = [1, 65535, 256, 0x40000000, 0x40001000, 0x40002000];
+    let mut regions = Vec::new();
+    check_queue(valid, &mut regions).unwrap();
+    assert!(check_queue(valid, &mut regions).is_err());
+    for (index, value) in [
+        (0, 0),
+        (1, 65536),
+        (2, 65536),
+        (2, 3),
+        (3, 0x40000001),
+        (4, 0x40000ffe),
+        (5, 0x5ffffffc),
+        (5, u64::MAX),
+    ] {
+        let mut bad = valid;
+        bad[index] = value;
+        assert!(check_queue(bad, &mut Vec::new()).is_err());
+    }
 }
 
 fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str) -> Result<Value> {
@@ -222,6 +352,7 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str) -> Result<Value
     );
     fs::write(dir.join("cpu.bin"), cpu)?;
     let dev_start = 263 + 60;
+    let mut regions = Vec::new();
     for (i, (kind, queues)) in [(2, 1), (1, 2), (3, 2)].into_iter().enumerate() {
         let base = dev_start + 23 * i;
         ensure!(
@@ -230,12 +361,8 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str) -> Result<Value
         );
         for n in 0..queues as usize {
             let q = base + 11 + 6 * n;
-            ensure!(
-                w(q) == 1
-                    && w(q + 2).is_power_of_two()
-                    && (q + 3..q + 6).all(|j| (0x40000000..0x60000000).contains(&w(j))),
-                "device {i} queue {n} invalid"
-            );
+            check_queue(std::array::from_fn(|j| w(q + j)), &mut regions)
+                .with_context(|| format!("device {i} queue {n} invalid"))?;
         }
     }
     fs::write(

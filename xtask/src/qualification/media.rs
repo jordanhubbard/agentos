@@ -72,6 +72,10 @@ fn check(text: &str, denied: Option<&str>) -> Result<()> {
     let (_, boot) = text
         .split_once(FIRMWARE)
         .context("no GRUB menu execution")?;
+    check_root(boot, denied)
+}
+
+fn check_root(boot: &str, denied: Option<&str>) -> Result<()> {
     if let Some(pd) = denied {
         ensure!(
             boot.contains(&format!(
@@ -106,12 +110,14 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
     let serial = run.dir.join(format!("{mode}.serial"));
+    let tap = mode == "amd-port";
+    let cpu = if tap { "EPYC-Rome-v2" } else { "max" };
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args([
         "-machine",
         "q35,accel=tcg",
         "-cpu",
-        "max",
+        cpu,
         "-m",
         "2G",
         "-display",
@@ -122,17 +128,25 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
         "-nic",
         "none",
         "-serial",
-    ])
-    .arg(format!("file:{}", serial.display()))
-    .arg("-qmp")
-    .arg(format!("unix:{},server=on,wait=off", path.display()))
-    .args([
-        "-drive",
-        "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
-        "-drive",
-        "if=pflash,format=raw,snapshot=on,file=/usr/share/OVMF/OVMF_VARS_4M.fd",
     ]);
-    if mode == "installed" {
+    if tap {
+        // No 16550 or interrupt. Observe writes to the data register alone.
+        // GRUB has no serial terminal in this mode.
+        cmd.args(["none", "-chardev"])
+            .arg(format!("file,id=tap,path={}", serial.display()))
+            .args(["-device", "isa-debugcon,iobase=0x3f8,chardev=tap"]);
+    } else {
+        cmd.arg(format!("file:{}", serial.display()));
+    }
+    cmd.arg("-qmp")
+        .arg(format!("unix:{},server=on,wait=off", path.display()))
+        .args([
+            "-drive",
+            "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
+            "-drive",
+            "if=pflash,format=raw,snapshot=on,file=/usr/share/OVMF/OVMF_VARS_4M.fd",
+        ]);
+    if mode == "installed" || tap {
         cmd.arg("-drive").arg(format!(
             "if=ide,format=raw,snapshot=on,file={}",
             iso.display()
@@ -163,8 +177,14 @@ fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
         wait_for_x86_reduced_smoke(&serial, Duration::from_secs(120), &mut child.0)?;
     }
     qmp.quit(&mut child)?;
-    check(&fs::read_to_string(&serial)?, denied)?;
-    run.event(json!({"boot":mode,"rejected_pd":denied,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
+    let text = fs::read_to_string(&serial)?;
+    if tap {
+        ensure!(text.contains("[rt] root_task_main:"), "missing root entry");
+        check_root(&text, None)?;
+    } else {
+        check(&text, denied)?;
+    }
+    run.event(json!({"boot":mode,"cpu":cpu,"uart":!tap,"rejected_pd":denied,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {
@@ -191,6 +211,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let disk = install(run, &stage)?;
     let hash = sha256_file(&disk)?;
     boot(run, &disk, "installed", None)?;
+    boot(run, &disk, "amd-port", None)?;
     ensure!(sha256_file(&disk)? == hash, "base disk changed during boot");
     fs::write(
         run.dir.join("SHA256SUMS"),

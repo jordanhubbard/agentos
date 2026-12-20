@@ -1,3 +1,7 @@
+.PHONY: qualification-pair
+qualification-pair:
+	cargo xtask qualify pair
+
 .PHONY: qualification-media
 qualification-media:
 	cargo xtask qualify media
@@ -30,6 +34,14 @@ qualification-fast qualification-integration qualification-soak qualification-ha
 .PHONY: qualification-arm
 qualification-arm:
 	cargo xtask qualify arm
+
+.PHONY: qualification-checkpoint-quorum qualification-checkpoint-loss
+qualification-checkpoint-quorum qualification-checkpoint-loss:
+	cargo xtask qualify $(patsubst qualification-%,%,$@)
+
+.PHONY: qualification-checkpoint-idle
+qualification-checkpoint-idle:
+	cargo xtask qualify checkpoint-idle
 
 .PHONY: qualification-checkpoint
 qualification-checkpoint:

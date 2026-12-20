@@ -77,9 +77,38 @@ impl Node {
         let qmp = sockets.join(format!("{name}.qmp"));
         let mut cmd = Command::new("qemu-system-aarch64");
         let machine = "virt-10.2,virtualization=on,highmem=off,secure=off";
-        cmd.args(["-nodefaults","-machine",machine,"-accel","tcg","-cpu","cortex-a57","-smp","1","-m","2G","-display","none","-monitor","none","-no-reboot","-serial"])
-        .arg(format!("file:{}",run.dir.join(format!("{name}.serial")).display()))
-        .arg("-qmp").arg(format!("unix:{},server=on,wait=off",qmp.display()))
+        let log = run.dir.join(format!("{name}.serial"));
+        cmd.args([
+            "-nodefaults",
+            "-machine",
+            machine,
+            "-accel",
+            "tcg",
+            "-cpu",
+            "cortex-a57",
+            "-smp",
+            "1",
+            "-m",
+            "2G",
+            "-display",
+            "none",
+            "-monitor",
+            "none",
+            "-no-reboot",
+        ]);
+        if incoming && disk.is_some() {
+            let uart = sockets.join("target.uart");
+            cmd.arg("-chardev")
+                .arg(format!(
+                    "socket,id=uart,path={},server=on,wait=off,logfile={}",
+                    uart.display(),
+                    log.display()
+                ))
+                .args(["-serial", "chardev:uart"]);
+        } else {
+            cmd.arg("-serial").arg(format!("file:{}", log.display()));
+        }
+        cmd.arg("-qmp").arg(format!("unix:{},server=on,wait=off",qmp.display()))
         .args(["-global","virtio-mmio.force-legacy=off","-chardev"])
         .arg(format!("socket,id=cc_pd_char,path={},server=on,wait=off",cc.display()))
         .args(["-device","virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0",
@@ -273,6 +302,15 @@ fn transfer(
         cluster.commit(run)?;
     }
     run.event(json!({"phase":"commit","epoch":2,"owner":"target"}))?;
+    if matches!(suite, Suite::CheckpointLoss) {
+        ensure!(
+            dst.status()? == state,
+            "target ran before failure injection"
+        );
+        dst.crash()?;
+        run.event(json!({"phase":"target-reaped-after-commit","epoch":2}))?;
+        return Ok(json!({"bytes":migration["ram"]["transferred"],"activated":false}));
+    }
     dst.monitor.call("cont", json!({}))?;
     ensure!(dst.status()? == "running", "destination did not resume");
     Ok(
@@ -281,7 +319,14 @@ fn transfer(
 }
 
 pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
-    let checkpoint = matches!(suite, Suite::Checkpoint | Suite::CheckpointAbort);
+    let checkpoint = matches!(
+        suite,
+        Suite::Checkpoint
+            | Suite::CheckpointIdle
+            | Suite::CheckpointAbort
+            | Suite::CheckpointQuorum
+            | Suite::CheckpointLoss
+    );
     let mut build = vec!["build", "TARGET_ARCH=aarch64", "GUEST_OS=buildroot"];
     if checkpoint {
         build.push("GUEST_EXPORT_TEST=1");
@@ -299,7 +344,10 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             .as_nanos()
     );
     run.event(json!({"instance":id,"qemu":output(Command::new("qemu-system-aarch64").arg("--version"))?,"image":sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?}))?;
-    let mut cluster = if matches!(suite, Suite::Cluster) {
+    let mut cluster = if matches!(
+        suite,
+        Suite::Cluster | Suite::CheckpointQuorum | Suite::CheckpointLoss
+    ) {
         Some(quorum::Cluster::start(run, &id)?)
     } else {
         None
@@ -362,7 +410,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     )?;
     peer.write_all(&body.as_bytes()[..body.len() / 2])?;
     if checkpoint {
-        return checkpoint::test(run, suite, src, cc, &profile, &id, peer);
+        return checkpoint::test(run, suite, (src, cc), &profile, &id, peer, cluster);
     }
     let prepare = format!(
         "token={id}; echo $token >/tmp/w; while ! test -s /tmp/data; do sleep 1; done; \

@@ -32,10 +32,14 @@ pub struct Args {
 }
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Suite {
+    Pair,
     Arm,
     Pi5Capture,
     LargeInitrd,
     Checkpoint,
+    CheckpointIdle,
+    CheckpointQuorum,
+    CheckpointLoss,
     CheckpointAbort,
     Media,
     Handoff,
@@ -219,15 +223,56 @@ impl Monitor {
     }
 }
 
+fn pair(run: &Run) -> Result<Value> {
+    let child = |name: &str| -> Result<Run> {
+        let dir = run.dir.join(name);
+        fs::create_dir(&dir)?;
+        Ok(Run {
+            root: run.root.clone(),
+            dir,
+            start: run.start,
+        })
+    };
+    let x86 = child("pc99")?;
+    let pi = child("arm")?;
+    let pc_result = media::test(&x86)?;
+    let arm_result = arm::test(&pi)?;
+    // Publish only the three checked media. Failed stages remain separate.
+    let stage = run.dir.join("incomplete");
+    fs::create_dir(&stage)?;
+    let mut sums = File::create_new(stage.join("SHA256SUMS"))?;
+    for (source, name) in [
+        (&x86, "agentos-pc99.iso"),
+        (&x86, "agentos-pc99.raw"),
+        (&pi, "agentos-pi5b.raw"),
+    ] {
+        let path = stage.join(name);
+        fs::copy(source.dir.join(name), &path)?;
+        let line = format!("{}  {name}", sha256_file(&path)?);
+        let receipt = fs::read_to_string(source.dir.join("SHA256SUMS"))?;
+        ensure!(receipt.lines().any(|s| s == line), "media mismatch: {name}");
+        writeln!(sums, "{line}")?;
+    }
+    sums.sync_all()?;
+    let bundle = run.dir.join("diagnostics");
+    fs::rename(stage, &bundle)?;
+    Ok(json!({"bundle":bundle, "pc99":pc_result, "arm":arm_result,
+              "physical_boot_tested":false, "cluster_installer":false}))
+}
+
 pub fn run(args: Args) -> Result<()> {
     let root = repo_root()?;
     let evidence = root.join("_build/evidence");
     fs::create_dir_all(&evidence)?;
     let name = match args.suite {
+        Suite::Pair => "pair",
         Suite::Arm => "arm",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
         Suite::Checkpoint => "checkpoint",
+        Suite::CheckpointIdle => "checkpoint-idle",
+        Suite::CheckpointQuorum => "checkpoint-quorum",
+        Suite::CheckpointLoss => "checkpoint-loss",
         Suite::CheckpointAbort => "checkpoint-abort",
         Suite::Media => "media",
         Suite::Handoff => "handoff",
@@ -256,6 +301,7 @@ pub fn run(args: Args) -> Result<()> {
     let result = (|| -> Result<Value> {
         run.event(json!({"revision":agentos_revision(&run.root)?,"changes":output(Command::new("git").args(["status","--porcelain"]))?,"host":output(Command::new("uname").arg("-smr"))?,"rust":output(Command::new("rustc").arg("-V"))?}))?;
         match args.suite {
+            Suite::Pair => pair(&run),
             Suite::Arm => arm::test(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),

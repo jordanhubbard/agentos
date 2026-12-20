@@ -7555,13 +7555,17 @@ fn mock_cc_sync(stream: &mut UnixStream) {
 
 impl CcClient {
     fn connect(cc_sock: &Path) -> anyhow::Result<Self> {
-        let stream = Self::connect_stream(cc_sock)?;
+        Self::connect_until(cc_sock, Instant::now() + CC_FRAME_DEADLINE)
+    }
+
+    fn connect_until(cc_sock: &Path, deadline: Instant) -> anyhow::Result<Self> {
+        let stream = Self::connect_stream(cc_sock, deadline)?;
         Ok(Self {
             stream: Some(stream),
         })
     }
 
-    fn connect_stream(cc_sock: &Path) -> anyhow::Result<UnixStream> {
+    fn connect_stream(cc_sock: &Path, deadline: Instant) -> anyhow::Result<UnixStream> {
         let mut stream = UnixStream::connect(cc_sock)
             .with_context(|| format!("failed to connect to {}", cc_sock.display()))?;
         stream
@@ -7571,7 +7575,7 @@ impl CcClient {
             .set_write_timeout(Some(CC_IO_TIMEOUT))
             .context("failed to set CC socket write timeout")?;
         let mut greeting = [0u8; CC_REPLY_SIZE];
-        read_cc_frame(&mut stream, &mut greeting).context("CC ready greeting")?;
+        read_cc_until(&mut stream, &mut greeting, deadline).context("CC ready greeting")?;
         anyhow::ensure!(
             rd32(&greeting, 0) == 0x43435244
                 && rd32(&greeting, 4) == 1
@@ -7586,11 +7590,14 @@ impl CcClient {
          * cc_pd establishes the authority envelope from it here, not from
          * MSG_CC_CONNECT. */
         sync[16..16 + CC_OPERATOR_TOKEN_BYTES].copy_from_slice(&cc_operator_token());
-        write_cc_frame(&mut stream, &sync).context("CC connection sync")?;
+        write_cc_until(&mut stream, &sync, deadline).context("CC connection sync")?;
         let mut reply = [0u8; CC_REPLY_SIZE];
-        read_cc_frame(&mut stream, &mut reply).context("CC connection acknowledgment")?;
+        read_cc_until(&mut stream, &mut reply, deadline).context("CC connection acknowledgment")?;
         wr32(&mut greeting, 0, 0);
         anyhow::ensure!(reply == greeting, "invalid CC connection acknowledgment");
+        // A short handshake budget must not persist into subsequent requests.
+        stream.set_read_timeout(Some(CC_IO_TIMEOUT))?;
+        stream.set_write_timeout(Some(CC_IO_TIMEOUT))?;
         Ok(stream)
     }
 
@@ -7651,16 +7658,24 @@ fn retryable_cc_io(err: &std::io::Error) -> bool {
 }
 
 fn write_cc_frame(stream: &mut UnixStream, frame: &[u8]) -> anyhow::Result<()> {
-    let start = Instant::now();
+    write_cc_until(stream, frame, Instant::now() + CC_FRAME_DEADLINE)
+}
+
+fn write_cc_until(stream: &mut UnixStream, frame: &[u8], deadline: Instant) -> anyhow::Result<()> {
     let mut written = 0usize;
     while written < frame.len() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        anyhow::ensure!(
+            !remaining.is_zero(),
+            "timed out writing CC frame after {written} bytes"
+        );
+        if remaining < CC_IO_TIMEOUT {
+            stream.set_write_timeout(Some(remaining))?;
+        }
         match stream.write(&frame[written..]) {
             Ok(0) => anyhow::bail!("CC connection closed while writing frame"),
             Ok(count) => written += count,
-            Err(err) if retryable_cc_io(&err) && start.elapsed() < CC_FRAME_DEADLINE => {}
-            Err(err) if retryable_cc_io(&err) => {
-                anyhow::bail!("timed out writing CC frame after {} bytes", written)
-            }
+            Err(err) if retryable_cc_io(&err) => {}
             Err(err) => return Err(err).context("failed to write CC frame"),
         }
     }
@@ -7668,16 +7683,28 @@ fn write_cc_frame(stream: &mut UnixStream, frame: &[u8]) -> anyhow::Result<()> {
 }
 
 fn read_cc_frame(stream: &mut UnixStream, frame: &mut [u8]) -> anyhow::Result<()> {
-    let start = Instant::now();
+    read_cc_until(stream, frame, Instant::now() + CC_FRAME_DEADLINE)
+}
+
+fn read_cc_until(
+    stream: &mut UnixStream,
+    frame: &mut [u8],
+    deadline: Instant,
+) -> anyhow::Result<()> {
     let mut read = 0usize;
     while read < frame.len() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        anyhow::ensure!(
+            !remaining.is_zero(),
+            "timed out reading CC frame after {read} bytes"
+        );
+        if remaining < CC_IO_TIMEOUT {
+            stream.set_read_timeout(Some(remaining))?;
+        }
         match stream.read(&mut frame[read..]) {
             Ok(0) => anyhow::bail!("CC connection closed while reading frame"),
             Ok(count) => read += count,
-            Err(err) if retryable_cc_io(&err) && start.elapsed() < CC_FRAME_DEADLINE => {}
-            Err(err) if retryable_cc_io(&err) => {
-                anyhow::bail!("timed out reading CC frame after {} bytes", read)
-            }
+            Err(err) if retryable_cc_io(&err) => {}
             Err(err) => return Err(err).context("failed to read CC frame"),
         }
     }
@@ -10224,12 +10251,15 @@ fn connect_cc_client(
     while start.elapsed() < timeout {
         ensure_qemu_running(qemu, "connecting to CC-PD socket")?;
         if cc_sock.exists() {
-            match CcClient::connect(cc_sock) {
+            match CcClient::connect_until(
+                cc_sock,
+                (start + timeout).min(Instant::now() + CC_FRAME_DEADLINE),
+            ) {
                 Ok(cc) => return Ok(cc),
                 Err(err) => last_err = Some(format!("{err:#}")),
             }
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(200).min(timeout.saturating_sub(start.elapsed())));
     }
 
     if let Some(err) = last_err {
@@ -12042,6 +12072,17 @@ mod tests {
             2
         );
         assert_eq!(login.max_fires, 4);
+    }
+
+    #[test]
+    fn partial_greeting_respects_connection_budget() {
+        let (mut stream, mut peer) = UnixStream::pair().unwrap();
+        peer.write_all(&[1]).unwrap();
+        let start = Instant::now();
+        let error =
+            read_cc_until(&mut stream, &mut [0; 2], start + Duration::from_millis(80)).unwrap_err();
+        assert!(error.to_string().contains("after 1 bytes"));
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
 
     #[test]
