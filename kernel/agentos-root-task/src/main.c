@@ -1988,7 +1988,7 @@ static seL4_Error map_guest_ram_reservation(
     if (err != seL4_NoError) return err;
     guest_export_t *out = (void *)(RT_BLK_SCRATCH_VA + 4096);
     out->magic = EXPORT_MAGIC;
-    out->version = 2;
+    out->version = EXPORT_VERSION;
     out->frames = reservation->frame_count;
     out->gpa = gpa_base;
     for (unsigned i = 0; i < out->frames; i++) {

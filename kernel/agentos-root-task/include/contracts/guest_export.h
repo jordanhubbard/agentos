@@ -3,6 +3,7 @@
 #pragma once
 #define EXPORT_VA 0x37500000UL
 #define EXPORT_MAGIC 0x414f534558503031ULL
+#define EXPORT_VERSION 3u
 #define EXPORT_FRAMES 256u
 
 typedef struct {
@@ -19,6 +20,9 @@ typedef struct {
     seL4_UserContext user;
     uint64_t sys[seL4_VCPUReg_Num];
     export_device_t devices[3]; /* block, net, console */
+    uint64_t counter_hz, virtual_ticks;
+    uint64_t receiver_counter, receiver_offset, receiver_cval;
+    uint8_t expected_instance[16]; /* receiver only, hexadecimal lab ID */
 } guest_export_t;
 _Static_assert(sizeof(guest_export_t) <= 4096, "export page overflow");
 _Static_assert(sizeof(seL4_UserContext) == 36 * 8 && seL4_VCPUReg_Num == 24,
@@ -31,14 +35,20 @@ struct virtio_device *export_net(void);
 struct virtio_device *export_console(void);
 #endif
 
-/* Receiver-only use of valid in the private v2 test page. The host
- * publishes user..devices while the board is stopped. The destination's
+/* Receiver-only use of valid in the private v3 test page. The host
+ * publishes user..virtual_ticks while the board is stopped. The destination's
  * frame map is never supplied by the source. READY -> SUBMIT ->
  * REJECT (may retry) or APPLY (terminal error or valid=1 readback).
+ * After raw readback, REBASE -> REBASED translates time while stopped.
  * No transition authorizes guest execution. */
 #define IMPORT_READY 2u
 #define IMPORT_SUBMIT 3u
 #define IMPORT_REJECT 4u
 #define IMPORT_APPLY 5u
+#define IMPORT_REBASE 6u
+#define IMPORT_REBASED 7u
+#define IMPORT_FAILED 8u
 _Static_assert(__builtin_offsetof(guest_export_t, user) == 263 * 8 &&
-               sizeof(guest_export_t) == (263 + 60 + 69) * 8, "v2 layout");
+               __builtin_offsetof(guest_export_t, counter_hz) == 392 * 8 &&
+               __builtin_offsetof(guest_export_t, expected_instance) == 397 * 8 &&
+               sizeof(guest_export_t) == 399 * 8, "v3 layout");

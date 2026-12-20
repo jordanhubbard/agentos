@@ -337,7 +337,8 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
     let (user, sys) = (w(4), w(5));
     ensure!(
         w(0) == 0x414f534558503031
-            && w(1) == 2
+            && w(1) == 3
+            && w(392) == 62_500_000
             && w(2) == 256
             && w(3) == 0x40000000
             && user == 36
@@ -418,7 +419,8 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
         }
     }
     ensure!(found, "guest token missing from RAM");
-    let manifest = json!({"format":"arm64-le-v2","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
+    let manifest = json!({"format":"arm64-le-v3","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
+        "counter_hz":w(392),"virtual_ticks":w(393),
         "user_words":user,"vcpu_words":sys,"cpu_sha256":sha256_file(&dir.join("cpu.bin"))?,
         "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":sha256_file(&ram)?,"restorable":false});
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
@@ -480,6 +482,7 @@ fn import_stopped(run: &Run, dir: &Path, id: &str, export: Value, hash: &str) ->
             let mut b = [0; 8];
             mem.read_exact_at(&mut b, page + 48)?;
             let status = u64::from_le_bytes(b);
+            ensure!(status != 8, "VMM import failed before state {expected}");
             if status == expected {
                 break;
             }
@@ -499,7 +502,7 @@ fn import_stopped(run: &Run, dir: &Path, id: &str, export: Value, hash: &str) ->
     let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
     ensure!(
         word(0) == 0x414f534558503031
-            && word(1) == 2
+            && word(1) == 3
             && word(2) == 256
             && word(3) == BASE
             && word(6) == 2,
@@ -540,26 +543,41 @@ fn import_stopped(run: &Run, dir: &Path, id: &str, export: Value, hash: &str) ->
         cpu.len() == 60 * 8 && devices.len() == 69 * 8,
         "invalid import size"
     );
-    let submit = |dst: &mut Node, device_bytes: &[u8]| -> Result<()> {
+    let hz = export["counter_hz"].as_u64().context("missing frequency")?;
+    let ticks = export["virtual_ticks"]
+        .as_u64()
+        .context("missing pause counter")?;
+    let submit = |dst: &mut Node, device_bytes: &[u8], frequency: u64| -> Result<()> {
         mem.write_all_at(&36u64.to_le_bytes(), page + 32)?;
         mem.write_all_at(&24u64.to_le_bytes(), page + 40)?;
         mem.write_all_at(&cpu, page + 263 * 8)?;
         mem.write_all_at(device_bytes, page + 323 * 8)?;
+        mem.write_all_at(&frequency.to_le_bytes(), page + 392 * 8)?;
+        mem.write_all_at(&ticks.to_le_bytes(), page + 393 * 8)?;
         mem.write_all_at(&3u64.to_le_bytes(), page + 48)?;
         dst.monitor.call("cont", json!({}))?;
         Ok(())
     };
+    let mut wrong: [u8; 16] = id.as_bytes().try_into().context("bad lab instance ID")?;
+    wrong[0] = if wrong[0] == b'0' { b'1' } else { b'0' };
+    mem.write_all_at(&wrong, page + 397 * 8)?;
+    submit(&mut dst, &devices, hz)?;
+    stop_at(&mut dst, 4)?;
+    run.event(json!({"wrong_volume_rejected":true}))?;
+    mem.write_all_at(id.as_bytes(), page + 397 * 8)?;
     // Reuse the block descriptor address as the first network descriptor.
     let mut bad = devices.clone();
     bad.copy_within(14 * 8..15 * 8, (23 + 14) * 8);
-    submit(&mut dst, &bad)?;
+    submit(&mut dst, &bad, hz)?;
     stop_at(&mut dst, 4)?;
     run.event(json!({"overlap_rejected":true}))?;
-    submit(&mut dst, &devices)?;
+    submit(&mut dst, &devices, hz + 1)?;
+    stop_at(&mut dst, 4)?;
+    run.event(json!({"frequency_mismatch_rejected":true}))?;
+    submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 1)?;
     let readback = private_dir().tempdir_in(dir)?;
     let received = export_guest(run, readback.path(), &mut dst, id, "target")?;
-    dst.quit()?;
     for field in [
         "format",
         "gpa",
@@ -569,18 +587,34 @@ fn import_stopped(run: &Run, dir: &Path, id: &str, export: Value, hash: &str) ->
         "ram_sha256",
         "cpu_sha256",
         "devices_sha256",
+        "counter_hz",
+        "virtual_ticks",
     ] {
         ensure!(
             received[field] == export[field],
             "receiver mismatch: {field}"
         );
     }
+    mem.write_all_at(&6u64.to_le_bytes(), page + 48)?;
+    dst.monitor.call("cont", json!({}))?;
+    stop_at(&mut dst, 7)?;
+    let mut clock = [0u8; 24];
+    mem.read_exact_at(&mut clock, page + 394 * 8)?;
+    let read = |i: usize| u64::from_le_bytes(clock[i * 8..i * 8 + 8].try_into().unwrap());
+    let cval = u64::from_le_bytes(cpu[57 * 8..58 * 8].try_into().unwrap());
+    ensure!(
+        read(0).wrapping_sub(read(1)) == ticks && read(2) == cval,
+        "timer translation mismatch"
+    );
+    dst.quit()?;
     ensure!(
         sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
         "disk changed during import"
     );
     Ok(
         json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
+        "wrong_volume_rejected":true,"boot_block_instance_verified":true,
+        "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
         "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false}),
     )
 }

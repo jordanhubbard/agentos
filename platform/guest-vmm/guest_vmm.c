@@ -1026,6 +1026,13 @@ static bool export_device(export_device_t *out, const virtio_device_t *dev)
     }
     return true;
 }
+static uint64_t guest_counter_hz(void)
+{
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    return hz;
+}
+
 static void export_suspended_guest(void)
 {
     guest_export_t *out = (void *)EXPORT_VA;
@@ -1045,9 +1052,30 @@ static void export_suspended_guest(void)
     if (!export_device(&out->devices[0], export_block_idle()) ||
         !export_device(&out->devices[1], export_net()) ||
         !export_device(&out->devices[2], export_console())) return;
+#ifndef AGENTOS_GUEST_IMPORT_TEST
+    if (!g_guest_time_state.paused) return;
+    out->counter_hz = guest_counter_hz();
+    out->virtual_ticks = g_guest_time_state.host_counter_at_pause - out->sys[seL4_VCPUReg_CNTVOFF];
+#endif
     __atomic_store_n(&out->valid, 1, __ATOMIC_RELEASE);
 }
 #ifdef AGENTOS_GUEST_IMPORT_TEST
+#include <platform/blk_layout.h>
+static void guest_vmm_wait_blk_event(void);
+
+static bool import_volume(const guest_export_t *in)
+{
+    static uint8_t block[AOS_BLK_TRANSFER_SIZE];
+    if (!aos_vmm_virtio_blk_read_boot((1u << 20) / AOS_BLK_TRANSFER_SIZE, 1,
+            block, sizeof(block), guest_vmm_wait_blk_event)) return false;
+    for (unsigned i = 0; i < sizeof(in->expected_instance); ++i) {
+        uint8_t c = block[i];
+        if (c != in->expected_instance[i] ||
+            !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return block[sizeof(in->expected_instance)] == '\n';
+}
+
 /* Only a fresh, never-started VMM enters this path. QEMU's trusted
  * controller cannot submit CPtrs, host pointers or execution requests. */
 typedef struct { uint64_t start, end; } import_region_t;
@@ -1075,7 +1103,8 @@ static bool import_valid(const guest_export_t *in, virtio_device_t **devices)
 {
     import_region_t ranges[15];
     unsigned count = 0;
-    if (in->magic != EXPORT_MAGIC || in->version != 2 || in->frames != EXPORT_FRAMES ||
+    if (in->magic != EXPORT_MAGIC || in->version != EXPORT_VERSION || in->frames != EXPORT_FRAMES ||
+        in->counter_hz != guest_counter_hz() ||
         in->gpa != g_guest_profile->guest_gpa_base || in->user_words != SEL4_USER_CONTEXT_SIZE ||
         in->sys_words != seL4_VCPUReg_Num) return false;
     for (unsigned i = 0; i < 3; ++i) {
@@ -1121,11 +1150,13 @@ static void import_stopped(void)
     guest_export_t *in = (void *)EXPORT_VA;
     virtio_device_t *devices[] = {export_block_idle(), export_net(), export_console()};
     if (guest_started || g_guest_startable) return;
+    if (seL4_SchedContext_UnbindObject(AOS_GUEST_SC_CAP_BASE + GUEST_BOOT_VCPU_ID,
+            AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) return;
     __atomic_store_n(&in->valid, IMPORT_READY, __ATOMIC_RELEASE);
     for (;;) {
         while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_SUBMIT)
             seL4_Yield();
-        if (import_valid(in, devices)) break;
+        if (import_valid(in, devices) && import_volume(in)) break;
         __atomic_store_n(&in->valid, IMPORT_REJECT, __ATOMIC_RELEASE);
     }
     __atomic_store_n(&in->valid, IMPORT_APPLY, __ATOMIC_RELEASE);
@@ -1140,6 +1171,24 @@ static void import_stopped(void)
     memset(in->sys, 0, sizeof(in->sys));
     memset(in->devices, 0, sizeof(in->devices));
     export_suspended_guest();
+    if (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != 1) return;
+    while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASE)
+        seL4_Yield();
+    /* The receiver has a different physical counter origin. A negative
+     * offset is represented modulo 2^64, exactly as for CNTVCT_EL0. */
+    vcpu_pause_time(GUEST_BOOT_VCPU_ID, &g_guest_time_state);
+    if (!g_guest_time_state.paused) return;
+    in->receiver_counter = g_guest_time_state.host_counter_at_pause;
+    seL4_CPtr cap = vmm_vcpu_cap(GUEST_BOOT_VCPU_ID);
+    if (seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_CNTVOFF,
+            in->receiver_counter - in->virtual_ticks) != seL4_NoError) return;
+    seL4_ARM_VCPU_ReadRegs_t offset = seL4_ARM_VCPU_ReadRegs(cap, seL4_VCPUReg_CNTVOFF);
+    seL4_ARM_VCPU_ReadRegs_t cval = seL4_ARM_VCPU_ReadRegs(cap, seL4_VCPUReg_CNTV_CVAL);
+    if (offset.error || cval.error || in->receiver_counter - offset.value != in->virtual_ticks ||
+        cval.value != in->sys[seL4_VCPUReg_CNTV_CVAL]) return;
+    in->receiver_offset = offset.value;
+    in->receiver_cval = cval.value;
+    __atomic_store_n(&in->valid, IMPORT_REBASED, __ATOMIC_RELEASE);
 }
 #endif
 #endif
@@ -1200,6 +1249,7 @@ static bool guest_vmm_resume_guest_tcb(void)
     memset(&out->user, 0, sizeof(out->user));
     memset(out->sys, 0, sizeof(out->sys));
     memset(out->devices, 0, sizeof(out->devices));
+    out->counter_hz = out->virtual_ticks = 0;
 #endif
     LOG_VMM("Profile guest resume: TCB runnable\n");
     /* Deliver frames retained by net_pd and block responses queued by
@@ -2184,6 +2234,9 @@ void init(void)
     if (!guest_vmm_stage_media()) return;
 #ifdef AGENTOS_GUEST_IMPORT_TEST
     import_stopped();
+    guest_export_t *result = (void *)EXPORT_VA;
+    if (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASED)
+        __atomic_store_n(&result->valid, IMPORT_FAILED, __ATOMIC_RELEASE);
     /* No fault dispatch, lifecycle BOOT or SC activation in this probe. */
     for (;;) seL4_Yield();
 #endif

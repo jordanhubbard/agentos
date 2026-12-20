@@ -41,3 +41,16 @@ destination kernel, five ready split queues across the three new emulated
 devices and an unchanged 64 MiB private disk. The test must fail on a
 timeout, incomplete readback or any guest activation. Passing this step
 does not authorize resumption with missing architectural state.
+
+For v3 require the receiver to remove its guest scheduling context
+before declaring readiness. Reject a different counter frequency.
+Preserve the original register comparison, then translate CNTVOFF
+on the fresh vCPU. Verify that destination counter minus offset at
+the new pause instant equals the original frozen guest counter modulo
+2^64. Check that CNTV_CVAL survives translation. This tests register
+state only. Delivery of pending timers still needs an execution test.
+
+Require the destination VMM to verify the guest-written instance ID at
+1 MiB through its own pre-boot block client. Send a mismatched instance
+first and require refusal before ownership of libvmm queues. Accept
+only after the correct ID and newline match the copied disk.
