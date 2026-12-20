@@ -54,3 +54,32 @@ Require the destination VMM to verify the guest-written instance ID at
 1 MiB through its own pre-boot block client. Send a mismatched instance
 first and require refusal before ownership of libvmm queues. Accept
 only after the correct ID and newline match the copied disk.
+
+For v4 check the whole single-vCPU GICv2 software distributor page,
+four list register shadow IDs and the ordered interrupt backlog. Keep
+fresh interrupt callback bindings. Reject a mismatched distributor
+identity and refuse import of any occupied hardware list register
+whose active or pending state is unknown. Require matching exported
+and re-read interrupt bytes. Never infer an atomic cut or a restored
+hardware CPU interface from this comparison.
+
+Offline import must run after the exporting harness exited. Require an
+operator-pinned manifest digest and an owner-private input directory.
+Read exact regular files, reject incompatible layouts, symlinks, wrong
+instances, changed digests and truncation before starting a receiver.
+Only attach a private copy to QEMU. Recheck the retained disk after the
+test. The command must have no incoming board stream and no source boot.
+A host pin checks file identity and grants no execution lease.
+
+### Post-write cold recovery
+
+After the quorum-backed transfer finishes TCP and confirms an additional
+durable guest write, kill the running target. Verify source and target
+exit. Reject premature recovery and an attempt to resurrect a stale
+source volume. Record the fence and complete target disk digest in
+quorum, require the digest in the epoch transition, refuse duplicate
+claims and release only after verified recovery shutdown. Boot a fresh
+Buildroot board from a verified copy on a new network. Require absent
+volatile files, both durable tokens, a new write verified byte for byte,
+and a working network within 120 seconds. This loss test cannot certify
+physical fencing or continuous execution.

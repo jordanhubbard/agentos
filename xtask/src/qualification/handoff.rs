@@ -58,6 +58,13 @@ fn network(run: &Run, dir: &Path) -> Result<(Process, UnixStream)> {
     bail!("network startup deadline")
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Boot {
+    Source,
+    BoardStream,
+    StoppedImport,
+}
+
 struct Node {
     vm: Process,
     monitor: Monitor,
@@ -66,13 +73,13 @@ struct Node {
 }
 
 impl Node {
-    fn start(
-        run: &Run,
-        sockets: &Path,
-        name: &str,
-        incoming: bool,
-        disk: Option<&Path>,
-    ) -> Result<Self> {
+    fn start(run: &Run, sockets: &Path, boot: Boot, disk: Option<&Path>) -> Result<Self> {
+        let name = if boot == Boot::Source {
+            "source"
+        } else {
+            "target"
+        };
+        let incoming = boot == Boot::BoardStream;
         let cc = sockets.join(format!("{name}.cc"));
         let qmp = sockets.join(format!("{name}.qmp"));
         let mut cmd = Command::new("qemu-system-aarch64");
@@ -96,7 +103,8 @@ impl Node {
             "none",
             "-no-reboot",
         ]);
-        if name == "target" && !incoming && disk.is_some() {
+        if boot == Boot::StoppedImport {
+            ensure!(disk.is_some(), "import requires a private disk");
             let path = sockets.join("receiver.memory");
             ensure!(
                 !path.try_exists()? && !path.as_os_str().as_encoded_bytes().contains(&b','),
@@ -332,6 +340,9 @@ fn transfer(
 }
 
 pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
+    if matches!(suite, Suite::CheckpointLoad) {
+        return checkpoint::load(run);
+    }
     let checkpoint = matches!(
         suite,
         Suite::Checkpoint
@@ -340,6 +351,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             | Suite::CheckpointAbort
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
+            | Suite::CheckpointRecovery
     );
     let mut build = vec!["build", "TARGET_ARCH=aarch64", "GUEST_OS=buildroot"];
     if checkpoint {
@@ -360,7 +372,10 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     run.event(json!({"instance":id,"qemu":output(Command::new("qemu-system-aarch64").arg("--version"))?,"image":sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?}))?;
     let mut cluster = if matches!(
         suite,
-        Suite::Cluster | Suite::CheckpointQuorum | Suite::CheckpointLoss
+        Suite::Cluster
+            | Suite::CheckpointQuorum
+            | Suite::CheckpointLoss
+            | Suite::CheckpointRecovery
     ) {
         Some(quorum::Cluster::start(run, &id)?)
     } else {
@@ -374,8 +389,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     let mut src = Node::start(
         run,
         sockets.path(),
-        "source",
-        false,
+        Boot::Source,
         checkpoint.then_some(&disk),
     )?;
     let mut cc = src.connect()?;
@@ -468,7 +482,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         printf 'writer-%s\\n' started";
     src.challenge(&mut cc, &profile, writer, "writer-started")?;
     let requested = Instant::now();
-    let mut dst = Node::start(run, sockets.path(), "target", true, None)?;
+    let mut dst = Node::start(run, sockets.path(), Boot::BoardStream, None)?;
     ensure!(
         src.capacity()? == dst.capacity()?
             && src.monitor.call("query-version", json!({}))?
@@ -557,7 +571,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             run.dir.join("source.serial"),
             run.dir.join("original.serial"),
         )?;
-        let mut cold = Node::start(run, fresh.path(), "source", false, None)?;
+        let mut cold = Node::start(run, fresh.path(), Boot::Source, None)?;
         let mut client = cold.connect()?;
         wait_for_guest_console_login_on_cc(
             &cold.cc,

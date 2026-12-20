@@ -990,6 +990,34 @@ static void guest_vmm_lifecycle_timer_snapshot(const char *phase)
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 #include "contracts/guest_export.h"
 #include <libvmm/virtio/virtio.h>
+#include <libvmm/arch/aarch64/vgic/virq.h>
+#include <libvmm/arch/aarch64/vgic/vgic_v2.h>
+#ifndef GIC_V2
+#error Guest export requires GICv2
+#endif
+extern vgic_t vgic;
+_Static_assert(GUEST_NUM_VCPUS == 1 && NUM_LIST_REGS == 4 && MAX_IRQ_QUEUE_LEN == 64 &&
+               sizeof(struct gic_dist_map) == 4096, "unsupported interrupt profile");
+
+static bool export_interrupts(guest_export_t *out)
+{
+    const vgic_vcpu_t *v = &vgic.vgic_vcpu[0];
+    const struct irq_queue *q = &v->irq_queue;
+    if (!vgic.registers || q->head >= MAX_IRQ_QUEUE_LEN || q->tail >= MAX_IRQ_QUEUE_LEN)
+        return false;
+    out->gic_version = 2;
+    for (unsigned i = 0; i < NUM_LIST_REGS; ++i)
+        out->list[i] = v->lr_shadow[i].virq + 1;
+    out->queued = 0;
+    memset(out->pending, 0, sizeof(out->pending));
+    for (unsigned i = q->head; i != q->tail; i = IRQ_QUEUE_NEXT(i)) {
+        if (!q->irqs[i] || q->irqs[i]->virq < 0 || q->irqs[i]->virq >= NUM_VIRQS)
+            return false;
+        out->pending[out->queued++] = q->irqs[i]->virq + 1;
+    }
+    __builtin_memcpy((void *)EXPORT_DIST_VA, vgic.registers, sizeof(struct gic_dist_map));
+    return true;
+}
 /* Ready rings store VMM virtual addresses. Convert only complete ranges
  * within this profile's linear mapping. Reject unconfigured queues. */
 static bool export_ring(uint64_t *gpa, const void *ptr, size_t bytes)
@@ -1049,7 +1077,7 @@ static void export_suspended_guest(void)
         if (reg.error) return;
         out->sys[i] = reg.value;
     }
-    if (!export_device(&out->devices[0], export_block_idle()) ||
+    if (!export_interrupts(out) || !export_device(&out->devices[0], export_block_idle()) ||
         !export_device(&out->devices[1], export_net()) ||
         !export_device(&out->devices[2], export_console())) return;
 #ifndef AGENTOS_GUEST_IMPORT_TEST
@@ -1062,6 +1090,32 @@ static void export_suspended_guest(void)
 #ifdef AGENTOS_GUEST_IMPORT_TEST
 #include <platform/blk_layout.h>
 static void guest_vmm_wait_blk_event(void);
+
+static bool import_interrupts_valid(const guest_export_t *in)
+{
+    const struct gic_dist_map *fresh = vgic.registers;
+    const struct gic_dist_map *image = (const void *)EXPORT_DIST_VA;
+    const vgic_vcpu_t *v = &vgic.vgic_vcpu[0];
+    if (!fresh || in->gic_version != 2 || fresh->typer != image->typer ||
+        fresh->iidr != image->iidr || image->ctlr > 1 ||
+        v->irq_queue.head != v->irq_queue.tail || in->queued >= MAX_IRQ_QUEUE_LEN)
+        return false;
+    /* A shadow records the IRQ ID but cannot distinguish active from
+     * pending. Do not synthesize a new interrupt from an occupied LR. */
+    for (unsigned i = 0; i < NUM_LIST_REGS; ++i)
+        if (in->list[i] || v->lr_shadow[i].virq != VIRQ_INVALID) return false;
+    for (unsigned i = 0; i < MAX_IRQ_QUEUE_LEN; ++i) {
+        uint64_t code = in->pending[i];
+        if (i >= in->queued) {
+            if (code) return false;
+            continue;
+        }
+        if (!code || code > NUM_VIRQS) return false;
+        struct virq_handle *irq = virq_find_irq_data(&vgic, 0, (int)code - 1);
+        if (!irq || irq->virq != (int)code - 1 || !irq->ack_fn) return false;
+    }
+    return true;
+}
 
 static bool import_volume(const guest_export_t *in)
 {
@@ -1119,7 +1173,7 @@ static bool import_valid(const guest_export_t *in, virtio_device_t **devices)
         for (unsigned j = 0; j < s->count; ++j)
             if (!import_regions(&s->queues[j], ranges, &count)) return false;
     }
-    return count == 15;
+    return count == 15 && import_interrupts_valid(in);
 }
 
 static void import_device(virtio_device_t *dev, const export_device_t *s)
@@ -1166,10 +1220,17 @@ static void import_stopped(void)
         if (seL4_ARM_VCPU_WriteRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i, in->sys[i])
                 != seL4_NoError) return;
     for (unsigned i = 0; i < 3; ++i) import_device(devices[i], &in->devices[i]);
+    __builtin_memcpy(vgic.registers, (const void *)EXPORT_DIST_VA, sizeof(struct gic_dist_map));
+    for (unsigned i = 0; i < in->queued; ++i) {
+        struct virq_handle *irq = virq_find_irq_data(&vgic, 0, (int)in->pending[i] - 1);
+        if (!irq || !vgic_irq_enqueue(&vgic, 0, irq)) return;
+    }
     /* Erase the input before independent kernel and device readback. */
     memset(&in->user, 0, sizeof(in->user));
     memset(in->sys, 0, sizeof(in->sys));
     memset(in->devices, 0, sizeof(in->devices));
+    memset((void *)EXPORT_DIST_VA, 0, sizeof(struct gic_dist_map));
+    memset(&in->gic_version, 0, sizeof(*in) - __builtin_offsetof(guest_export_t, gic_version));
     export_suspended_guest();
     if (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != 1) return;
     while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASE)
@@ -1250,6 +1311,8 @@ static bool guest_vmm_resume_guest_tcb(void)
     memset(out->sys, 0, sizeof(out->sys));
     memset(out->devices, 0, sizeof(out->devices));
     out->counter_hz = out->virtual_ticks = 0;
+    memset((void *)EXPORT_DIST_VA, 0, sizeof(struct gic_dist_map));
+    memset(&out->gic_version, 0, sizeof(*out) - __builtin_offsetof(guest_export_t, gic_version));
 #endif
     LOG_VMM("Profile guest resume: TCB runnable\n");
     /* Deliver frames retained by net_pd and block responses queued by

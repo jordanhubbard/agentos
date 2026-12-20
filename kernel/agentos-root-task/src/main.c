@@ -1869,6 +1869,7 @@ static int pd_is_secondary_guest_vmm(const pd_desc_t *pd)
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 #include "contracts/guest_export.h"
 static seL4_CPtr export_frame;
+static seL4_CPtr export_dist_frame;
 #endif
 static seL4_Error reserve_guest_ram_frames(const system_desc_t *sys)
 {
@@ -1920,6 +1921,8 @@ static seL4_Error reserve_guest_ram_frames(const system_desc_t *sys)
     }
 #ifdef AGENTOS_GUEST_EXPORT_TEST
     seL4_Error err = ut_alloc_cap(seL4_ARM_SmallPageObject, 0, &export_frame);
+    if (err) return err;
+    err = ut_alloc_cap(seL4_ARM_SmallPageObject, 0, &export_dist_frame);
     if (err) return err;
     seL4_ARM_Page_GetAddress_t control = seL4_ARM_Page_GetAddress(export_frame);
     if (control.error) return control.error;
@@ -1989,6 +1992,9 @@ static seL4_Error map_guest_ram_reservation(
     guest_export_t *out = (void *)(RT_BLK_SCRATCH_VA + 4096);
     out->magic = EXPORT_MAGIC;
     out->version = EXPORT_VERSION;
+    seL4_ARM_Page_GetAddress_t dist = seL4_ARM_Page_GetAddress(export_dist_frame);
+    if (dist.error) return dist.error;
+    out->dist_phys = dist.paddr;
     out->frames = reservation->frame_count;
     out->gpa = gpa_base;
     for (unsigned i = 0; i < out->frames; i++) {
@@ -1999,6 +2005,8 @@ static seL4_Error map_guest_ram_reservation(
     err = seL4_ARM_Page_Unmap(export_frame);
     if (err != seL4_NoError) return err;
     err = pd_vspace_map_device_frame(vmm_vspace, export_frame, EXPORT_VA);
+    if (err != seL4_NoError) return err;
+    err = pd_vspace_map_device_frame(vmm_vspace, export_dist_frame, EXPORT_DIST_VA);
     if (err != seL4_NoError) return err;
 #endif
     const seL4_Word slots[] = {AOS_GUEST_RAM_SELF_CNODE,

@@ -35,18 +35,15 @@ qualification-fast qualification-integration qualification-soak qualification-ha
 qualification-arm:
 	cargo xtask qualify arm
 
-.PHONY: qualification-checkpoint-import qualification-checkpoint-quorum qualification-checkpoint-loss
-qualification-checkpoint-import qualification-checkpoint-quorum qualification-checkpoint-loss:
+CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
+    qualification-checkpoint-abort qualification-checkpoint-import \
+    qualification-checkpoint-quorum qualification-checkpoint-loss \
+    qualification-checkpoint-recovery
+
+.PHONY: $(CHECKPOINT_PROBES) qualification-checkpoint-load
+$(CHECKPOINT_PROBES) qualification-checkpoint-load:
 	cargo xtask qualify $(patsubst qualification-%,%,$@)
 
-.PHONY: qualification-checkpoint-idle
-qualification-checkpoint-idle:
-	cargo xtask qualify checkpoint-idle
-
-.PHONY: qualification-checkpoint
-qualification-checkpoint:
-	cargo xtask qualify checkpoint
-
-.PHONY: qualification-large-initrd qualification-pi5-capture qualification-checkpoint-abort
-qualification-large-initrd qualification-pi5-capture qualification-checkpoint-abort:
+.PHONY: qualification-large-initrd qualification-pi5-capture
+qualification-large-initrd qualification-pi5-capture:
 	cargo xtask qualify $(patsubst qualification-%,%,$@)

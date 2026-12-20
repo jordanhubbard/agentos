@@ -111,17 +111,7 @@ impl Cluster {
             instance: id.to_owned(),
             private,
         };
-        let status = this.status(run)?;
-        let rows = status.as_array().context("no members")?;
-        ensure!(rows.len() == 3, "incomplete cluster");
-        let leader = rows
-            .iter()
-            .position(|s| {
-                s["Status"]["leader"].as_u64().is_some_and(|leader| {
-                    leader != 0 && Some(leader) == s["Status"]["header"]["member_id"].as_u64()
-                })
-            })
-            .context("missing leader")?;
+        this.status(run, "startup")?;
         // A peer certificate alone cannot administer the client API.
         let server = run.dir.join("n0.log");
         let offset = fs::metadata(&server)?.len() as usize;
@@ -144,13 +134,39 @@ impl Cluster {
         );
         this.cas(run, None, Some("source-1"), true)?;
         this.cas(run, None, Some("duplicate"), false)?;
+        // --cluster may order rows by member ID, independently of the
+        // process vector. Resolve the actual endpoint just before killing.
+        let status = this.status(run, "before-loss")?;
+        let (leader, retired, term) = leader_index(&status, &this.endpoints)?;
         this.members[leader].0.kill()?;
         this.members[leader].0.wait()?;
         this.index = (leader + 1) % 3;
         run.event(
-            json!({"leader_reaped":leader,"denied":"member-client","slot_mib":2048,"slots":2}),
+            json!({"leader_reaped":leader,"member_id":retired,"term":term,
+                "endpoint":this.endpoints[leader],"denied":"member-client","slot_mib":2048,"slots":2}),
         )?;
         this.confirm(run, "source-1")?;
+        let after: Value = serde_json::from_str(&output(
+            this.ctl("controller")
+                .args(["endpoint", "status", "-w", "json"]),
+        )?)?;
+        let elected = after[0]["Status"]["leader"]
+            .as_u64()
+            .context("no replacement leader")?;
+        let new_term = after[0]["Status"]["raftTerm"]
+            .as_u64()
+            .context("no replacement term")?;
+        ensure!(
+            new_term > term
+                && elected != retired
+                && status
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r["Status"]["header"]["member_id"] == elected),
+            "no proven election after loss"
+        );
+        run.event(json!({"replacement_leader":elected,"term":new_term}))?;
         this.cas(run, Some("source-1"), Some("running-1"), true)?;
         // Lose quorum. A timed out write may yet commit, so issue a
         // linearizable read and require unavailability before recovery.
@@ -222,9 +238,9 @@ impl Cluster {
         .arg(self.private.path().join(format!("{role}.key")));
         cmd
     }
-    fn status(&self, run: &Run) -> Result<Value> {
+    fn status(&self, run: &Run, phase: &str) -> Result<Value> {
         for i in 0..4 {
-            let name = format!("membership-{i}");
+            let name = format!("membership-{phase}-{i}");
             let mut child = run.launch_query(
                 self.ctl("controller")
                     .args(["endpoint", "status", "--cluster", "-w", "json"]),
@@ -233,12 +249,7 @@ impl Cluster {
             if child.finish(9).is_ok() {
                 let bytes = fs::read(run.dir.join(format!("{name}.log")))?;
                 if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
-                    if v.as_array().is_some_and(|rows| {
-                        rows.len() == 3
-                            && rows
-                                .iter()
-                                .all(|s| s["Status"]["leader"].as_u64().unwrap_or(0) > 0)
-                    }) {
+                    if leader_index(&v, &self.endpoints).is_ok() {
                         return Ok(v);
                     }
                 }
@@ -254,12 +265,38 @@ impl Cluster {
         new: Option<&str>,
         expected: bool,
     ) -> Result<()> {
+        self.cas_volume(run, old, new, expected, None)
+    }
+    fn cas_volume(
+        &mut self,
+        run: &Run,
+        old: Option<&str>,
+        new: Option<&str>,
+        expected: bool,
+        volume: Option<&str>,
+    ) -> Result<()> {
         let id = &self.instance;
         let mut compare = match old {
             None => "version(\"owner\") = \"0\"".to_owned(),
             Some(s) => format!("value(\"owner\") = \"{id}-{s}\""),
         };
         let mut op = new.map_or_else(|| "del owner".to_owned(), |s| format!("put owner {id}-{s}"));
+        if matches!(new, Some("fenced-2" | "recovered-3")) {
+            let digest = volume.context("missing recovery volume")?;
+            ensure!(
+                digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+                "bad volume digest"
+            );
+            let fence = format!("fence/{id}/target-2");
+            if new == Some("fenced-2") {
+                ensure!(old == Some("target-2"), "wrong fence epoch");
+                compare.push_str(&format!("\nversion(\"{fence}\") = \"0\""));
+                op.push_str(&format!("\nput {fence} {digest}"));
+            } else {
+                ensure!(old == Some("fenced-2"), "wrong recovery epoch");
+                compare.push_str(&format!("\nvalue(\"{fence}\") = \"{digest}\""));
+            }
+        }
         let cooldown = format!("cooldown/{id}");
         if matches!(new, Some("reserved-1" | "reverse-3" | "target-2")) {
             compare.push_str(&format!("\nversion(\"{cooldown}\") = \"0\""));
@@ -360,6 +397,82 @@ impl Cluster {
     pub(super) fn release(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("target-2"), None, true)
     }
+
+    pub(super) fn recover_volume(&mut self, run: &Run, stale: &str, current: &str) -> Result<()> {
+        ensure!(stale != current, "no durable post-transfer change");
+        self.cas_volume(
+            run,
+            Some("fenced-2"),
+            Some("recovered-3"),
+            false,
+            Some(current),
+        )?;
+        self.cas_volume(run, Some("target-2"), Some("fenced-2"), true, Some(current))?;
+        self.cas_volume(
+            run,
+            Some("fenced-2"),
+            Some("recovered-3"),
+            false,
+            Some(stale),
+        )?;
+        self.cas_volume(
+            run,
+            Some("fenced-2"),
+            Some("recovered-3"),
+            true,
+            Some(current),
+        )?;
+        self.cas_volume(
+            run,
+            Some("fenced-2"),
+            Some("recovered-3"),
+            false,
+            Some(current),
+        )?;
+        self.cas(run, Some("target-2"), None, false)?;
+        self.confirm(run, "recovered-3")
+    }
+
+    pub(super) fn release_recovery(&mut self, run: &Run) -> Result<()> {
+        self.cas(run, Some("recovered-3"), None, true)
+    }
+}
+
+fn leader_index(status: &Value, endpoints: &[String]) -> Result<(usize, u64, u64)> {
+    let rows = status.as_array().context("no members")?;
+    ensure!(
+        rows.len() == 3 && endpoints.len() == 3,
+        "incomplete cluster"
+    );
+    let leader = rows[0]["Status"]["leader"]
+        .as_u64()
+        .context("missing leader")?;
+    let term = rows[0]["Status"]["raftTerm"]
+        .as_u64()
+        .context("missing term")?;
+    let mut ids = std::collections::HashSet::new();
+    let mut selected = None;
+    for (i, url) in endpoints.iter().enumerate() {
+        let row = rows
+            .iter()
+            .find(|r| r["Endpoint"] == *url)
+            .context("unknown endpoint")?;
+        let id = row["Status"]["header"]["member_id"]
+            .as_u64()
+            .context("missing member")?;
+        ensure!(
+            id != 0
+                && ids.insert(id)
+                && term > 0
+                && row["Status"]["leader"] == leader
+                && row["Status"]["raftTerm"] == term,
+            "inconsistent election"
+        );
+        if id == leader {
+            selected = Some(i);
+        }
+    }
+    Ok((selected.context("unidentified leader")?, leader, term))
 }
 
 fn rejected_issuer(line: &[u8]) -> bool {
@@ -374,6 +487,19 @@ fn rejected_issuer(line: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resolve_election_by_endpoint() {
+        let urls = ["n0".into(), "n1".into(), "n2".into()];
+        let row = |url: &str, id: u64| json!({"Endpoint":url,"Status":{"header":{"member_id":id},"leader":7,"raftTerm":3}});
+        let mut rows = json!([row("n2", 7), row("n0", 9), row("n1", 8)]);
+        assert_eq!(leader_index(&rows, &urls).unwrap(), (2, 7, 3));
+        rows[1]["Status"]["leader"] = json!(9);
+        assert!(leader_index(&rows, &urls).is_err());
+        rows[1] = row("n0", 7);
+        assert!(leader_index(&rows, &urls).is_err());
+        rows[1] = row("other", 9);
+        assert!(leader_index(&rows, &urls).is_err());
+    }
     #[test]
     fn require_client_side_of_membership_boundary() {
         assert!(rejected_issuer(br#"{"msg":"rejected connection on client endpoint","error":"tls: failed to verify certificate: x509: certificate signed by unknown authority"}"#));

@@ -3,6 +3,9 @@
 use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
 use std::os::unix::fs::FileExt;
+mod import;
+use import::import_stopped;
+pub(super) use import::load;
 
 pub(super) fn test(
     run: &Run,
@@ -98,7 +101,7 @@ pub(super) fn test(
         run.event(json!({"phase":"source-reaped","board_stream":false}))?;
         return import_stopped(run, dir, id, export, &hash);
     }
-    let mut dst = Node::start(run, dir, "target", true, Some(&dest))?;
+    let mut dst = Node::start(run, dir, Boot::BoardStream, Some(&dest))?;
     ensure!(
         src.capacity()? == dst.capacity()?
             && src.monitor.call("query-version", json!({}))?
@@ -211,7 +214,15 @@ pub(super) fn test(
         pid == pid2 && t2 >= t,
         "guest identity or clock discontinuity"
     );
-    active.quit()?;
+    let lost_at = if matches!(suite, Suite::CheckpointRecovery) {
+        drop(remote);
+        let now = Instant::now();
+        active.crash()?;
+        Some(now)
+    } else {
+        active.quit()?;
+        None
+    };
     check(writable, 1 << 20)?;
     check(writable, 2 << 20)?;
     let expected = dir.join("expected.raw");
@@ -230,16 +241,29 @@ pub(super) fn test(
             src.vm.0.try_wait()?.is_some() && dst.vm.0.try_wait()?.is_some(),
             "refusing to release ownership with a live writer"
         );
+        if let Some(lost_at) = lost_at {
+            run.event(
+                json!({"phase":"post-write-loss","running_writers":0,"previous_owner":"target-2"}),
+            )?;
+            let cold = recover(run, store, profile, id, writable, frozen, lost_at)?;
+            return Ok(
+                json!({"scope":"local cold boot after target loss","instance":id,
+                "transfer":timing,"suspend_to_resume_ack_ms":resume_ms,"challenge_ms":observed,
+                "recovery":cold,"volatile_state_preserved":false}),
+            );
+        }
         run.event(json!({"phase":"before-release","running_writers":0}))?;
         store.release(run)?;
     }
     // Explicit opt-in only. Exclude the root's physical map, QMP control
     // page and sockets. Never retain partial dumps after an ordinary error.
     if std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1")) {
-        let private = private_dir().prefix("sensitive-").tempdir_in(&run.dir)?;
+        use std::os::unix::fs::PermissionsExt;
+        let private = private_dir().prefix(".partial-").tempdir_in(&run.dir)?;
         for (file, field) in [
             ("cpu.bin", "cpu_sha256"),
             ("devices.bin", "devices_sha256"),
+            ("interrupts.bin", "interrupts_sha256"),
             ("ram.bin", "ram_sha256"),
         ] {
             let dst = private.path().join(file);
@@ -256,10 +280,104 @@ pub(super) fn test(
             private.path().join("manifest.json"),
             serde_json::to_vec_pretty(&json!({"instance":id,"disk_sha256":hash,"guest":export}))?,
         )?;
-        run.event(json!({"sensitive":private.keep()}))?;
+        let manifest_sha256 = sha256_file(&private.path().join("manifest.json"))?;
+        for entry in fs::read_dir(private.path())? {
+            let file = File::open(entry?.path())?;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            file.sync_all()?;
+        }
+        File::open(private.path())?.sync_all()?;
+        let published = run.dir.join("sensitive-checkpoint");
+        fs::rename(private.path(), &published)?;
+        File::open(&run.dir)?.sync_all()?;
+        run.event(json!({"sensitive":published,"manifest_sha256":manifest_sha256}))?;
     }
     Ok(
         json!({"scope":"QEMU board with private raw disk","instance":id,"export":export,"transfer":timing,"suspend_to_resume_ack_ms":resume_ms,"challenge_ms":observed,"uptime":[t,t2],"owner":owner,"source":sha256_file(&source)?,"target":sha256_file(&dest)?}),
+    )
+}
+
+fn recover(
+    run: &Run,
+    store: &mut quorum::Cluster,
+    profile: &HostProfilePlan,
+    id: &str,
+    current: &Path,
+    stale: &Path,
+    lost_at: Instant,
+) -> Result<Value> {
+    let fresh = private_dir().tempdir()?;
+    let disk = fresh.path().join("recover.raw");
+    let digest = sha256_file(current)?;
+    let old = sha256_file(stale)?;
+    ensure!(
+        fs::copy(current, &disk)? == 64 << 20,
+        "short recovery volume"
+    );
+    File::open(&disk)?.sync_all()?;
+    File::open(fresh.path())?.sync_all()?;
+    ensure!(sha256_file(&disk)? == digest, "corrupt recovery stage");
+    run.event(json!({"phase":"recovery-stage","frozen_disk":old,"target_disk":digest}))?;
+    store.recover_volume(run, &old, &digest)?;
+    let dir = run.dir.join("cold");
+    fs::create_dir(&dir)?;
+    let reboot = Run {
+        root: run.root.clone(),
+        dir,
+        start: run.start,
+    };
+    let (_gateway, _peer) = network(&reboot, fresh.path())?;
+    let mut cold = Node::start(&reboot, fresh.path(), Boot::Source, Some(&disk))?;
+    ensure!(cold.capacity()? == 2048, "unexpected recovery capacity");
+    let mut cc = cold.connect()?;
+    wait_for_guest_console_login_on_cc(
+        &cold.cc,
+        &mut cc,
+        0,
+        "buildroot",
+        Some(profile),
+        Duration::from_secs(120),
+        &mut cold.vm.0,
+        None,
+    )?;
+    let report = cold.challenge(
+        &mut cc,
+        profile,
+        &format!(
+            "test ! -e /tmp/w && test ! -e /tmp/data && test ! -e /tmp/fetched && \
+         test \"$(dd if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)\" = {id} && \
+         test \"$(dd if=/dev/vda bs=512 skip=4096 count=1 2>/dev/null | head -1)\" = {id} && \
+         echo {id} | dd of=/dev/vda bs=512 seek=6144 && sync && \
+         ping -c 3 -W 5 10.0.2.2 && printf 'durable-%s\\n' {id}"
+        ),
+        &format!("durable-{id}"),
+    )?;
+    let elapsed = lost_at.elapsed();
+    fs::write(run.dir.join("recovered.console"), report)?;
+    cold.quit()?;
+    let expected = fresh.path().join("expected.raw");
+    fs::copy(current, &expected)?;
+    File::options()
+        .write(true)
+        .open(&expected)?
+        .write_all_at(format!("{id}\n").as_bytes(), 3 << 20)?;
+    let final_hash = sha256_file(&disk)?;
+    ensure!(
+        final_hash == sha256_file(&expected)?
+            && sha256_file(current)? == digest
+            && sha256_file(stale)? == old,
+        "recovery isolation or write mismatch"
+    );
+    ensure!(cold.vm.0.try_wait()?.is_some(), "live recovery writer");
+    store.release_recovery(run)?;
+    run.event(json!({"phase":"cold-released","epoch":3,"elapsed_ms":elapsed.as_millis()}))?;
+    ensure!(
+        elapsed < Duration::from_secs(120),
+        "recovery missed deadline"
+    );
+    Ok(
+        json!({"epoch":3,"loss_to_service_ms":elapsed.as_millis(),"cut_disk":old,
+        "durable_disk":digest,"recovered_disk":final_hash,"network":"fresh","running_writers":0}),
     )
 }
 
@@ -337,7 +455,7 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
     let (user, sys) = (w(4), w(5));
     ensure!(
         w(0) == 0x414f534558503031
-            && w(1) == 3
+            && w(1) == 4
             && w(392) == 62_500_000
             && w(2) == 256
             && w(3) == 0x40000000
@@ -351,6 +469,27 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
         w(6)
     );
     let offset = 8 * (7 + 256);
+    let dist = w(399);
+    ensure!(
+        (0x40000000..0xc0000000).contains(&dist)
+            && dist % 4096 == 0
+            && dist != page
+            && w(400) == 2
+            && w(405) < 64
+            && (401..405).all(|i| w(i) <= 160)
+            && (406..470).all(|i| if i < 406 + w(405) as usize {
+                (1..=160).contains(&w(i))
+            } else {
+                w(i) == 0
+            }),
+        "bad interrupt snapshot"
+    );
+    let interrupts = dir.join("interrupts.bin");
+    dump(src, dist, 4096, &interrupts)?;
+    File::options()
+        .append(true)
+        .open(&interrupts)?
+        .write_all(&raw[400 * 8..470 * 8])?;
     let cpu = &raw[offset..offset + 8 * (user + sys) as usize];
     ensure!(
         cpu[..8 * user as usize].iter().any(|&b| b != 0)
@@ -384,6 +523,7 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
             (0x40000000..0xc0000000).contains(&p)
                 && p % BLOCK == 0
                 && page / BLOCK != p / BLOCK
+                && dist / BLOCK != p / BLOCK
                 && seen.insert(p),
             "invalid guest frame"
         );
@@ -419,202 +559,13 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
         }
     }
     ensure!(found, "guest token missing from RAM");
-    let manifest = json!({"format":"arm64-le-v3","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
+    let manifest = json!({"format":"arm64-le-v4","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
+        "interrupts_sha256":sha256_file(&interrupts)?,"queued":w(405),
+        "occupied_lrs":(401..405).filter(|i|w(*i)!=0).count(),
         "counter_hz":w(392),"virtual_ticks":w(393),
         "user_words":user,"vcpu_words":sys,"cpu_sha256":sha256_file(&dir.join("cpu.bin"))?,
         "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":sha256_file(&ram)?,"restorable":false});
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
     run.event(manifest.clone())?;
     Ok(manifest)
-}
-
-// An isolated, trusted emulator controller stages only the guest bytes.
-// The VMM page and every destination frame come from this new boot.
-fn import_stopped(run: &Run, dir: &Path, id: &str, export: Value, hash: &str) -> Result<Value> {
-    const BASE: u64 = 0x40000000;
-    const BLOCK: u64 = 2 << 20;
-    run.make(
-        "receiver-build",
-        &[
-            "build",
-            "TARGET_ARCH=aarch64",
-            "GUEST_OS=buildroot",
-            "GUEST_EXPORT_TEST=1",
-            "GUEST_IMPORT_TEST=1",
-        ],
-    )?;
-    run.event(json!({"receiver_image":sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?}))?;
-    let disk = dir.join("target.raw");
-    let mut dst = Node::start(run, dir, "target", false, Some(&disk))?;
-    let mem = File::options()
-        .read(true)
-        .write(true)
-        .open(dir.join("receiver.memory"))?;
-    ensure!(
-        mem.metadata()?.len() == 2 << 30,
-        "wrong receiver memory size"
-    );
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let page = loop {
-        ensure!(
-            Instant::now() < deadline && dst.vm.0.try_wait()?.is_none(),
-            "receiver startup deadline"
-        );
-        let serial = fs::read_to_string(run.dir.join("target.serial"))?;
-        if let Some(line) = serial
-            .split_terminator('\n')
-            .find_map(|s| s.strip_prefix("[rt] export page=0x"))
-        {
-            if serial.ends_with('\n') || serial.contains(&format!("export page=0x{line}\n")) {
-                let p = u64::from_str_radix(line.trim(), 16)?;
-                ensure!(
-                    (BASE..BASE + (2 << 30)).contains(&p) && p % 4096 == 0,
-                    "bad receiver page"
-                );
-                break p - BASE;
-            }
-        }
-        sleep(Duration::from_millis(20));
-    };
-    let stop_at = |dst: &mut Node, expected: u64| -> Result<()> {
-        let start = Instant::now();
-        loop {
-            let mut b = [0; 8];
-            mem.read_exact_at(&mut b, page + 48)?;
-            let status = u64::from_le_bytes(b);
-            ensure!(status != 8, "VMM import failed before state {expected}");
-            if status == expected {
-                break;
-            }
-            ensure!(
-                start.elapsed() < Duration::from_secs(20) && dst.vm.0.try_wait()?.is_none(),
-                "receiver status {status}, expected {expected}"
-            );
-            sleep(Duration::from_millis(10));
-        }
-        dst.monitor.call("stop", json!({}))?;
-        ensure!(dst.status()? == "paused", "receiver not stopped");
-        Ok(())
-    };
-    stop_at(&mut dst, 2)?;
-    let mut control = [0; 4096];
-    mem.read_exact_at(&mut control, page)?;
-    let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
-    ensure!(
-        word(0) == 0x414f534558503031
-            && word(1) == 3
-            && word(2) == 256
-            && word(3) == BASE
-            && word(6) == 2,
-        "unexpected receiver ABI"
-    );
-    let mut seen = std::collections::HashSet::new();
-    let mut offsets = Vec::new();
-    for i in 7..263 {
-        let p = word(i);
-        ensure!(
-            (BASE..BASE + (2 << 30)).contains(&p)
-                && p % BLOCK == 0
-                && p / BLOCK != (page + BASE) / BLOCK
-                && seen.insert(p),
-            "invalid receiver frame"
-        );
-        offsets.push(p - BASE);
-    }
-    for (file, field) in [
-        ("cpu.bin", "cpu_sha256"),
-        ("devices.bin", "devices_sha256"),
-        ("ram.bin", "ram_sha256"),
-    ] {
-        ensure!(
-            sha256_file(&dir.join(file))? == export[field],
-            "modified {file}"
-        );
-    }
-    let mut ram = File::open(dir.join("ram.bin"))?;
-    let mut buf = vec![0; BLOCK as usize];
-    for offset in offsets {
-        ram.read_exact(&mut buf)?;
-        mem.write_all_at(&buf, offset)?;
-    }
-    let cpu = fs::read(dir.join("cpu.bin"))?;
-    let devices = fs::read(dir.join("devices.bin"))?;
-    ensure!(
-        cpu.len() == 60 * 8 && devices.len() == 69 * 8,
-        "invalid import size"
-    );
-    let hz = export["counter_hz"].as_u64().context("missing frequency")?;
-    let ticks = export["virtual_ticks"]
-        .as_u64()
-        .context("missing pause counter")?;
-    let submit = |dst: &mut Node, device_bytes: &[u8], frequency: u64| -> Result<()> {
-        mem.write_all_at(&36u64.to_le_bytes(), page + 32)?;
-        mem.write_all_at(&24u64.to_le_bytes(), page + 40)?;
-        mem.write_all_at(&cpu, page + 263 * 8)?;
-        mem.write_all_at(device_bytes, page + 323 * 8)?;
-        mem.write_all_at(&frequency.to_le_bytes(), page + 392 * 8)?;
-        mem.write_all_at(&ticks.to_le_bytes(), page + 393 * 8)?;
-        mem.write_all_at(&3u64.to_le_bytes(), page + 48)?;
-        dst.monitor.call("cont", json!({}))?;
-        Ok(())
-    };
-    let mut wrong: [u8; 16] = id.as_bytes().try_into().context("bad lab instance ID")?;
-    wrong[0] = if wrong[0] == b'0' { b'1' } else { b'0' };
-    mem.write_all_at(&wrong, page + 397 * 8)?;
-    submit(&mut dst, &devices, hz)?;
-    stop_at(&mut dst, 4)?;
-    run.event(json!({"wrong_volume_rejected":true}))?;
-    mem.write_all_at(id.as_bytes(), page + 397 * 8)?;
-    // Reuse the block descriptor address as the first network descriptor.
-    let mut bad = devices.clone();
-    bad.copy_within(14 * 8..15 * 8, (23 + 14) * 8);
-    submit(&mut dst, &bad, hz)?;
-    stop_at(&mut dst, 4)?;
-    run.event(json!({"overlap_rejected":true}))?;
-    submit(&mut dst, &devices, hz + 1)?;
-    stop_at(&mut dst, 4)?;
-    run.event(json!({"frequency_mismatch_rejected":true}))?;
-    submit(&mut dst, &devices, hz)?;
-    stop_at(&mut dst, 1)?;
-    let readback = private_dir().tempdir_in(dir)?;
-    let received = export_guest(run, readback.path(), &mut dst, id, "target")?;
-    for field in [
-        "format",
-        "gpa",
-        "ram_bytes",
-        "user_words",
-        "vcpu_words",
-        "ram_sha256",
-        "cpu_sha256",
-        "devices_sha256",
-        "counter_hz",
-        "virtual_ticks",
-    ] {
-        ensure!(
-            received[field] == export[field],
-            "receiver mismatch: {field}"
-        );
-    }
-    mem.write_all_at(&6u64.to_le_bytes(), page + 48)?;
-    dst.monitor.call("cont", json!({}))?;
-    stop_at(&mut dst, 7)?;
-    let mut clock = [0u8; 24];
-    mem.read_exact_at(&mut clock, page + 394 * 8)?;
-    let read = |i: usize| u64::from_le_bytes(clock[i * 8..i * 8 + 8].try_into().unwrap());
-    let cval = u64::from_le_bytes(cpu[57 * 8..58 * 8].try_into().unwrap());
-    ensure!(
-        read(0).wrapping_sub(read(1)) == ticks && read(2) == cval,
-        "timer translation mismatch"
-    );
-    dst.quit()?;
-    ensure!(
-        sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
-        "disk changed during import"
-    );
-    Ok(
-        json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
-        "wrong_volume_rejected":true,"boot_block_instance_verified":true,
-        "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
-        "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false}),
-    )
 }
