@@ -162,6 +162,9 @@ static void require_absent(seL4_CPtr cnode, seL4_CPtr slot, unsigned bits)
 /* Query the existing UART service while this parent's private untyped
  * pool is exhausted. No additional mapping or endpoint is needed. */
 static uint32_t samples[AOS_CHILD_GENERATIONS][2];
+#ifdef AGENTOS_TRACE_BATCH
+static uint32_t batch_samples[AOS_CHILD_GENERATIONS][2];
+#endif
 
 static uint64_t ticks(void)
 {
@@ -218,12 +221,73 @@ static void stalled_drain(sel4_msg_t *req)
             fail("[child-spawn-parent] FAIL collector restart\n");
         seL4_Yield();
     }
-    const char recovered[] = "peer progressed during stall and trace recovered\n";
+    const char recovered[] = "service progressed during stall and trace recovered\n";
     if (aos_log_ring_write(ring, recovered) != sizeof(recovered)-1)
         fail("[child-spawn-parent] FAIL collector recovery append\n");
     seL4_Signal(AOS_LOG_NOTIFY_CAP);
 }
 
+#ifdef AGENTOS_TRACE_BATCH
+static void batch_probe(unsigned generation, sel4_msg_t *req)
+{
+    aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
+    char line[10 + AOS_CHILD_BATCH_SIZE + 2] = "batch 000 ";
+    line[6] += generation / 100;
+    line[7] += generation / 10 % 10;
+    line[8] += generation % 10;
+    line[10 + AOS_CHILD_BATCH_SIZE] = '\n';
+    uint64_t start = ticks();
+    while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+        if (ticks() - start >= AOS_CHILD_PEER_HZ)
+            fail("[child-spawn-parent] FAIL prior trace not drained\n");
+        seL4_Yield();
+    }
+    for (unsigned j = 0; j < 2; ++j) {
+        unsigned traced = (generation + j) & 1u;
+        start = ticks();
+        for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+            unsigned deny = (i + generation) % 16 == 0;
+            serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
+            sel4_msg_t rep = {0};
+            sel4_call(log_channel.ep, req, &rep);
+            if (deny) {
+                if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
+                    serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
+                    fail("[child-spawn-parent] FAIL batch slot denial\n");
+            } else if (rep.opcode != SEL4_ERR_OK ||
+                       rep.length != sizeof(struct serial_reply_status) ||
+                       serial_log_rd32(rep.data, 0) != SERIAL_OK ||
+                       serial_log_rd32(rep.data, 4) != 115200u) {
+                fail("[child-spawn-parent] FAIL batch status\n");
+            }
+            if (traced) line[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
+        }
+        if (traced) {
+            if (aos_log_ring_write(ring, line) != sizeof(line)-1u)
+                fail("[child-spawn-parent] FAIL batch write\n");
+            seL4_Signal(AOS_LOG_NOTIFY_CAP);
+            while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+                if (ticks() - start >= AOS_CHILD_PEER_HZ) break;
+                seL4_Yield();
+            }
+        }
+        uint64_t elapsed = ticks() - start;
+        if (!elapsed || elapsed >= AOS_CHILD_PEER_HZ) {
+            serial_log_puts(&log_channel, "batch overrun generation/traced/ticks ");
+            decimal(generation);
+            serial_log_putc(&log_channel, ' ');
+            decimal(traced);
+            serial_log_putc(&log_channel, ' ');
+            decimal((uint32_t)elapsed);
+            serial_log_putc(&log_channel, '\n');
+            fail("[child-spawn-parent] FAIL batch deadline\n");
+        }
+        batch_samples[generation - 1][traced] = (uint32_t)elapsed;
+    }
+    serial_log_wr32(req->data, 0, log_channel.slot);
+}
+
+#endif
 static void peer_probe(uint64_t generation)
 {
     sel4_msg_t req = {.opcode = MSG_SERIAL_STATUS, .length = sizeof(struct serial_req_status)};
@@ -277,6 +341,9 @@ static void peer_probe(uint64_t generation)
             fail("[child-spawn-parent] FAIL peer deadline\n");
         samples[generation - 1][trace] = (uint32_t)elapsed;
     }
+#ifdef AGENTOS_TRACE_BATCH
+    batch_probe(generation, &req);
+#endif
     if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
 }
 
@@ -737,6 +804,20 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 {
     (void)endpoint;
     (void)nameserver;
+#ifdef AGENTOS_TRACE_BATCH
+    /* Startup messages from the other PDs can still be queued. Establish
+     * a working collector before starting the first pressure generation. */
+    aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
+    if (aos_log_ring_write(ring, AOS_CHILD_COLLECTOR_READY) != sizeof(AOS_CHILD_COLLECTOR_READY)-1u)
+        fail("[child-spawn-parent] FAIL collector startup append\n");
+    seL4_Signal(AOS_LOG_NOTIFY_CAP);
+    uint64_t start = ticks();
+    while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+        if (ticks() - start >= 30u * AOS_CHILD_PEER_HZ)
+            fail("[child-spawn-parent] FAIL collector startup deadline\n");
+        seL4_Yield();
+    }
+#endif
     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
     for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; i++) {
         serial_log_puts(&log_channel, AOS_CHILD_PAIR_PREFIX);
@@ -746,8 +827,22 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         serial_log_putc(&log_channel, ' ');
         decimal(samples[i][1]);
         serial_log_putc(&log_channel, '\n');
+#ifdef AGENTOS_TRACE_BATCH
+        serial_log_puts(&log_channel, AOS_CHILD_BATCH_PREFIX);
+        decimal(i + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(batch_samples[i][0]);
+        serial_log_putc(&log_channel, ' ');
+        decimal(batch_samples[i][1]);
+        serial_log_putc(&log_channel, '\n');
+#endif
     }
     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+#ifdef AGENTOS_TRACE_BATCH
+    serial_log_puts(&log_channel, AOS_CHILD_BATCH_DONE);
+#else
+    serial_log_puts(&log_channel, "[child-spawn-parent] default scheduler profile\n");
+#endif
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
     run_generation(0);

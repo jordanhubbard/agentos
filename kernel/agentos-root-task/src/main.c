@@ -3831,7 +3831,15 @@ void root_task_main(const seL4_BootInfo *bi)
                                         pd->self_svc_id==SVC_ID_X86_AP_RUNNER ||
                                         pd->self_svc_id==SVC_ID_X86_SECONDARY_RUNNER ||
                                         pd->self_svc_id==SVC_ID_X86_SECONDARY_AP_RUNNER;
+#ifdef AGENTOS_TRACE_BATCH
+            /* Separate 4% scheduling profile for the trace batch experiment. */
+            const bool pressure_service = name_eq(pd->name, "child_spawn_parent") ||
+                pd->self_svc_id == SVC_ID_SERIAL || pd->self_svc_id == SVC_ID_LOG_DRAIN;
+#endif
             const bool frequent_refills=frame_service || cc_service || execution_runner
+#ifdef AGENTOS_TRACE_BATCH
+                || pressure_service
+#endif
 #if defined(__x86_64__) && defined(AGENTOS_X86_FIRMWARE_RESET)
                 || pd_is_guest_vmm(pd)
 #endif
@@ -3851,6 +3859,12 @@ void root_task_main(const seL4_BootInfo *bi)
 
             seL4_Word sc_budget = PD_DEFAULT_SC_BUDGET_US;
             seL4_Word sc_period = PD_DEFAULT_SC_PERIOD_US;
+#ifdef AGENTOS_TRACE_BATCH
+            if (pressure_service) {
+                sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
+                sc_period = AOS_CHILD_SERVICE_PERIOD_US;
+            }
+#endif
             if (pd_is_guest_vmm(pd) || execution_runner) {
                 sc_budget = VMM_SC_BUDGET_US;
                 sc_period = VMM_SC_PERIOD_US;

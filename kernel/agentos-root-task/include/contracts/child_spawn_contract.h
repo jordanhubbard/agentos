@@ -407,6 +407,14 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
 /* QEMU virt uses CNTFRQ=62.5 MHz. One pair per generation, under pressure.
  * Serial format: generation, baseline ticks, traced ticks (decimal). */
 #define AOS_CHILD_PAIR_PREFIX "peer-ticks "
+#define AOS_CHILD_BATCH_PREFIX "batch-ticks "
+#define AOS_CHILD_BATCH_SIZE 64u
+#define AOS_CHILD_SERVICE_BUDGET_US 2000u
+#define AOS_CHILD_SERVICE_PERIOD_US 50000u
+#define AOS_CHILD_COLLECTOR_READY "pressure collector ready\n"
+/* One character per validated reply, A for admitted, D for denied.
+ * Slot zero probes rotate with the generation, every sixteenth call. */
+#define AOS_CHILD_BATCH_DONE "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes\n"
 #define AOS_CHILD_PEER_HZ 62500000u
 #define AOS_CHILD_PAIR_DONE "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\n"
 #define AOS_CHILD_MARKER_PEER \

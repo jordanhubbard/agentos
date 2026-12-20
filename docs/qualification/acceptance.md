@@ -83,3 +83,19 @@ Buildroot board from a verified copy on a new network. Require absent
 volatile files, both durable tokens, a new write verified byte for byte,
 and a working network within 120 seconds. This loss test cannot certify
 physical fencing or continuous execution.
+
+### Bounded trace batch experiment
+
+Measure an additional 100 alternating control and traced batches while
+the parent pool is exhausted. Each batch must verify 60 authorized status
+replies and four bad-slot denials. Collect a separate outcome per call,
+with a generation and implicit sequence number. Require exact ordered
+collector output, no silent loss and a one-second batch deadline including
+ring drain. Report median and p99 batch costs separately. Preserve the
+direct per-call measurement and the original M3 thresholds.
+
+Keep the original child test at default scheduling. For the separate
+batch variant reserve 2 ms per 50 ms per participant (parent, serial,
+collector) and require a collector response within 30 s of startup.
+Report any missed 1% trials independently. The one-second limit for
+each measured sample remains unchanged.

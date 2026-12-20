@@ -1902,7 +1902,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             make_args.push(String::from("CAP_LEND_TEST=1"));
         }
         if args.assert_child_spawn {
-            make_args.push(String::from("CHILD_SPAWN_TEST=1"));
+            make_args.push(String::from(if trace_batch_enabled() {
+                "CHILD_SPAWN_TEST=2"
+            } else {
+                "CHILD_SPAWN_TEST=1"
+            }));
         }
         if args.assert_framebuffer {
             make_args.push(String::from("FRAMEBUFFER_TEST=1"));
@@ -2594,12 +2598,14 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         //     a row for the child with exactly one notification and one
         //     frame and nothing else. It is a report, not a proof --
         //     see platform/endow_ledger.h.
-        wait_for_all_markers(
+        wait_for_all_markers_unless(
             &log_path,
+            Some("[child-spawn-parent] FAIL"),
             &[
                 "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
+                if trace_batch_enabled() { "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes" } else { "[child-spawn-parent] default scheduler profile" },
                 "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
-                "[child_spawn_parent]\x1b[0m peer progressed during stall and trace recovered",
+                "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered",
                 "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
                 "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
                 "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
@@ -2614,8 +2620,13 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             &mut qemu,
         )
         .and_then(|markers| {
-            let costs = peer_costs(&std::fs::read_to_string(&log_path)?)?;
+            let log = std::fs::read_to_string(&log_path)?;
+            let costs = peer_costs(&log)?;
             println!("[xtask:test] peer timing {costs}");
+            if trace_batch_enabled() {
+                anyhow::ensure!(log.contains("[child_spawn_parent]\x1b[0m pressure collector ready"), "missing collector readiness");
+                println!("[xtask:test] batch timing {}", batch_costs(&log)?);
+            }
             Ok(markers)
         })
     } else if args.authority_probe == Some(2) {
@@ -6456,10 +6467,46 @@ fn verify_trust_anchor_probe(
     }
 }
 
+fn trace_batch_enabled() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("1")
+}
+
 fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
+    check_outcomes(log, "peer", |i| format!("{i:03} status ok"))?;
+    timing_series(log, "peer-ticks ", 1)
+}
+
+fn batch_costs(log: &str) -> anyhow::Result<serde_json::Value> {
+    check_outcomes(log, "batch", |generation| {
+        let replies: String = (0..64)
+            .map(|i| if (i + generation) % 16 == 0 { 'D' } else { 'A' })
+            .collect();
+        format!("{generation:03} {replies}")
+    })?;
+    timing_series(log, "batch-ticks ", 64)
+}
+
+fn check_outcomes(log: &str, kind: &str, expected: impl Fn(usize) -> String) -> anyhow::Result<()> {
+    let prefix = format!("[child_spawn_parent]\x1b[0m {kind} ");
+    let mut rows = log.lines().filter_map(|l| {
+        l.strip_prefix("\x1b[36m")
+            .unwrap_or(l)
+            .strip_prefix(&prefix)
+    });
+    for i in 1..=100 {
+        anyhow::ensure!(
+            rows.next() == Some(expected(i).as_str()),
+            "missing or unordered {kind} trace {i}"
+        );
+    }
+    anyhow::ensure!(rows.next().is_none(), "extra {kind} trace");
+    Ok(())
+}
+
+fn timing_series(log: &str, prefix: &str, calls: u32) -> anyhow::Result<serde_json::Value> {
     let mut base = Vec::new();
     let mut trace = Vec::new();
-    for line in log.lines().filter_map(|l| l.strip_prefix("peer-ticks ")) {
+    for line in log.lines().filter_map(|l| l.strip_prefix(prefix)) {
         let fields: Vec<u32> = line
             .split_whitespace()
             .map(str::parse)
@@ -6474,27 +6521,32 @@ fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
         trace.push(fields[2]);
     }
     anyhow::ensure!(base.len() == 100, "incomplete peer timing series");
-    for i in 1..=100 {
-        let expected = format!("[child_spawn_parent]\x1b[0m peer {i:03} status ok");
-        anyhow::ensure!(
-            log.lines().filter(|l| l.ends_with(&expected)).count() == 1,
-            "missing or duplicate trace for {i}"
-        );
-    }
     base.sort_unstable();
     trace.sort_unstable();
     let median = |v: &[u32]| (v[49] + v[50]) as f64 / 2.0;
     let loss = 1.0 - median(&base) / median(&trace);
     let increase = trace[98] as f64 / base[98] as f64 - 1.0;
-    Ok(serde_json::json!({"pairs":100,"hz":62500000,
+    Ok(
+        serde_json::json!({"pairs":100,"calls_per_sample":calls,"hz":62500000,
         "baseline_median":median(&base),"baseline_p99":base[98],"baseline_max":base[99],
         "traced_median":median(&trace),"traced_p99":trace[98],"traced_max":trace[99],
         "median_rate_loss":loss,"p99_latency_increase":increase,
-        "within_cost_target":loss<0.05 && increase<0.10}))
+        "within_cost_target":loss<0.05 && increase<0.10}),
+    )
 }
 
 fn wait_for_all_markers(
     log_path: &Path,
+    markers: &[&str],
+    timeout: Duration,
+    qemu: &mut Child,
+) -> anyhow::Result<String> {
+    wait_for_all_markers_unless(log_path, None, markers, timeout, qemu)
+}
+
+fn wait_for_all_markers_unless(
+    log_path: &Path,
+    failure: Option<&str>,
     markers: &[&str],
     timeout: Duration,
     qemu: &mut Child,
@@ -6525,6 +6577,11 @@ fn wait_for_all_markers(
         if bytes_read > 0 {
             offset += bytes_read as u64;
             accumulated.push_str(&String::from_utf8_lossy(&raw));
+            if let Some(marker) = failure {
+                if let Some((_, detail)) = accumulated.split_once(marker) {
+                    anyhow::bail!("{marker}{}", detail.lines().next().unwrap_or_default());
+                }
+            }
             if markers.iter().all(|marker| accumulated.contains(marker)) {
                 return Ok(markers.join(" + "));
             }
@@ -10621,6 +10678,29 @@ fn tail_chars(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn batch_requires_exact_positions_and_collector_order() {
+        let log:String=(1..=100).map(|i|{
+            let mut codes = [b'A'; 64];
+            for group in codes.chunks_mut(16) {
+                group[(16 - i % 16) % 16] = b'D';
+            }
+            format!("batch-ticks {i} 100 101\n\x1b[36m[child_spawn_parent]\x1b[0m batch {i:03} {}\n",
+                std::str::from_utf8(&codes).unwrap())
+        }).collect();
+        let costs = super::batch_costs(&log).unwrap();
+        assert_eq!(costs["calls_per_sample"], 64);
+        assert_eq!(costs["within_cost_target"], true);
+        for bad in [
+            log.replacen("AD", "DA", 1),
+            log.replacen("batch 001", "batch 002", 1),
+            log.replacen("child_spawn_parent", "wrong", 1),
+            format!("{log}{log}"),
+        ] {
+            assert!(super::batch_costs(&bad).is_err());
+        }
+    }
+
     #[test]
     fn peer_series_requires_order_deadline_and_collector_identity() {
         let log: String = (1..=100)

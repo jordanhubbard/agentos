@@ -1851,6 +1851,10 @@ test-inspect-readonly:
 test-cap-lending:
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-cap-lending --timeout-secs $(QEMU_TEST_TIMEOUT)
 
+.PHONY: test-trace-batch
+test-trace-batch:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=1
+
 .PHONY: test-child-spawn
 test-child-spawn:
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --timeout-secs $(QEMU_TEST_TIMEOUT)

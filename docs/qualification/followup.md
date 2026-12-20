@@ -115,7 +115,7 @@ generation. Bounds use the 62.5 MHz virtual platform counter, including
 scheduling and emulator effects. The final negative tests reject missing
 origin labels, duplicates, out-of-order samples and hits at the deadline.
 
-[Latest timing](dec20/peer-costs.json) in recheck.log and child-spawn.serial
+[Original direct timing](dec20/peer-costs.json) in recheck.log and child-spawn.serial
 gave 30.25 versus 126.73 microseconds median and 99.65 versus 360.11
 microseconds p99. All calls were below one second. **Cost failed** with
 76.1% loss in reciprocal median rate and 261.4% higher p99. Earlier runs
@@ -130,6 +130,7 @@ message after drain resumed. A deliberately stalled producer notification
 cannot demonstrate collector process restart. Labels and loss counts alone
 cannot authenticate a hostile producer. Test authenticated readers, process
 death and bounded asynchronous batching before closing M2/M3.
+See the [separate batch trials](trace-batch.md) for ordered per-call outcomes.
 
 ## Final source checks
 
