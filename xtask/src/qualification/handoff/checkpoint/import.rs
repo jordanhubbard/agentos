@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub application_receipt: bool,
     pub controller: Option<quorum::Trial>,
     pub recovery: Option<RecoveryBoot>,
     pub last_write: Option<writes::Window>,
@@ -344,7 +345,7 @@ pub(super) fn import_stopped(
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 1)?;
     let readback = private_dir().tempdir_in(dir)?;
-    let received = export_guest(run, readback.path(), &mut dst, id, "target")?;
+    let received = export_guest(run, readback.path(), &mut dst, id, Snapshot::Receiver)?;
     for field in [
         "format",
         "mac",
@@ -447,6 +448,10 @@ pub(super) fn import_stopped(
             .as_ref()
             .map(|last| writes::Observer::start(&disk, id, last.index + 1))
             .transpose()?;
+        let mut report = live
+            .application_receipt
+            .then(|| UnixStream::connect(dir.join("receipt")))
+            .transpose()?;
         mem.write_all_at(&9u64.to_le_bytes(), page + 48)?;
         dst.monitor.call("cont", json!({}))?;
         stop_at(&mut dst, 10)?;
@@ -455,7 +460,15 @@ pub(super) fn import_stopped(
         let dispatch = live.start.elapsed().as_millis();
         run.event(json!({"phase":"dispatched","elapsed_ms":dispatch}))?;
         let body = id.repeat(1024);
+        if let Some(port) = &report {
+            warm::require_idle(port)?;
+        }
         live.peer.write_all(&body.as_bytes()[body.len() / 2..])?;
+        if let Some(port) = &mut report {
+            let elapsed = warm::application_receipt(port, body.as_bytes(), live.start)?;
+            receipt["application_ms"] = json!(elapsed);
+            run.event(json!({"phase":"application-receipt","elapsed_ms":elapsed}))?;
+        }
         let mut cc = dst.connect()?;
         run.event(json!({"phase":"target-cc","elapsed_ms":live.start.elapsed().as_millis()}))?;
         // Avoid command substitutions while the background HTTP job

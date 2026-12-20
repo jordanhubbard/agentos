@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 482,
+  "error": "bad checkpoint component ram.bin",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-load"
+}

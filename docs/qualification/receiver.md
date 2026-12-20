@@ -30,7 +30,9 @@ Use an isolated Linux checkout. Each test replaces board outputs. Use
 the [runbook](runbook.md) for SDK and tool setup. Keep the developer
 keys, all evidence and temporary files private. Retention requires roughly
 577 MiB extra per snapshot. Allow space for a temporary 2 GiB receiver
-memory file and both RAM readbacks. The first command needs no retained
+memory file, the frozen source image and temporary QMP extent files.
+The receiver now hashes those dumps in guest order and checks the full
+length and instance token without retaining another assembled ram.bin. The first command needs no retained
 files. Run the following commands serially.
 
 ```sh
@@ -223,3 +225,20 @@ modified scratch checkouts and absolute paths. The harness ran in short
 local clones with matching submodules. Only receipts and selected
 metadata belong in version control. Both deliberately retained test
 snapshots were discarded after validation. Reproduce with a new instance.
+
+### December 20 streamed receiver checks
+
+[Independent stopped import](dec20/checkpoint-import-B8ev6j.json)
+matched both RAM digests and left activation disabled. A separate
+[retained export](dec20/checkpoint-TxCOHG.json) loaded on a
+[fresh board](dec20/checkpoint-load-SWTi9U.json) using the trusted
+manifest digest from the exporting run. For each negative case we copied
+the private bundle into a fresh mode 0700 directory, retained the original
+manifest pin and replaced byte zero of the indicated file with 0xff
+after checking it differed. Both [disk](dec20/checkpoint-load-aW2Gb8.json)
+and [RAM](dec20/checkpoint-load-uf4fU6.json) were rejected by component
+name before any QEMU launch in the load run. The private test snapshots
+were removed after validation. To reproduce, generate a fresh bundle
+with the commands above and run `make qualification-checkpoint-load`
+on each separate copy with the same trusted pin. Never alter the source
+bundle or reuse a failed staging directory.

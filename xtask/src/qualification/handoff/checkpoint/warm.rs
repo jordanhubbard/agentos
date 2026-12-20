@@ -3,6 +3,35 @@
 use super::*;
 use std::os::unix::{fs::MetadataExt, net::UnixListener};
 
+// A second request reports the digest computed by the original guest
+// job. Keep the split download socket exclusively for that first transfer.
+pub(super) fn application_receipt(
+    port: &mut UnixStream,
+    body: &[u8],
+    start: Instant,
+) -> Result<u128> {
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let mut header = Vec::new();
+    while !header.ends_with(b"\r\n\r\n") {
+        ensure!(header.len() < 4096, "oversized receipt");
+        let left = deadline.saturating_duration_since(Instant::now());
+        ensure!(!left.is_zero(), "receipt timeout");
+        port.set_read_timeout(Some(left))?;
+        let mut byte = [0];
+        port.read_exact(&mut byte)?;
+        header.push(byte[0]);
+    }
+    let elapsed = start.elapsed().as_millis();
+    let expected = format!("GET /{:x} HTTP/", Sha256::digest(body));
+    ensure!(
+        header.starts_with(expected.as_bytes()),
+        "wrong application digest"
+    );
+    port.set_write_timeout(Some(Duration::from_secs(2)))?;
+    port.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok")?;
+    Ok(elapsed)
+}
+
 pub(super) fn require_idle(mut port: &UnixStream) -> Result<()> {
     use std::io::Read;
     port.set_nonblocking(true)?;
@@ -42,6 +71,12 @@ pub(super) struct Standby {
 }
 
 impl Standby {
+    pub fn check_ready(&mut self) -> Result<()> {
+        ensure!(self.node.status()? == "paused", "standby running");
+        require_idle(&self.port)?;
+        check_volume(&self.volume, &self.path, &self.blank)
+    }
+
     pub fn prepare(run: &Run, dir: &Path) -> Result<Self> {
         let start = Instant::now();
         let path = dir.join("standby.raw");
@@ -77,8 +112,7 @@ impl Standby {
     // opened by this paused board. Renaming over its path would leave QEMU
     // serving the old inode. The VMM must also read back the disk marker.
     pub fn stage(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
-        ensure!(self.node.status()? == "paused", "standby running");
-        check_volume(&self.volume, &self.path, &self.blank)?;
+        self.check_ready()?;
         ensure!(
             verified.metadata()?.len() == 64 << 20,
             "bad staged disk size"
@@ -132,6 +166,22 @@ impl Drop for Link {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn receipt_requires_complete_matching_download() -> Result<()> {
+        let (mut guest, mut host) = UnixStream::pair()?;
+        let body = b"two halves";
+        write!(guest, "GET /{:x} HTTP/1.0\r\n\r\n", Sha256::digest(body))?;
+        application_receipt(&mut host, body, Instant::now())?;
+        guest.set_read_timeout(Some(Duration::from_secs(2)))?;
+        let mut status = [0; 12];
+        guest.read_exact(&mut status)?;
+        assert_eq!(&status, b"HTTP/1.0 200");
+        guest.write_all(b"GET /wrong HTTP/1.0\r\n\r\n")?;
+        assert!(application_receipt(&mut host, body, Instant::now()).is_err());
+        guest.write_all(&[b'a'; 4096])?;
+        assert!(application_receipt(&mut host, body, Instant::now()).is_err());
+        Ok(())
+    }
     use std::io::{Read, Write};
 
     #[test]

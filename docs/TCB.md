@@ -32,6 +32,10 @@ controller to hold the open raw disk inode, populate it only under QMP
 pause after source exit, and attach the private socket relay only after
 commit. Concurrent emulators consume separate RAM and disk space. The
 controller can bypass this sequencing and observe all lab traffic.
+The optional spare shares this trust boundary. The same controller has
+authority over all three emulators, both HTTP endpoints and the slot key.
+The capacity transaction does not constrain a malicious controller or
+enforce host memory limits. The receipt digest is visible to that host.
 The [active writer recovery trial](qualification/writer.md#recovery-from-loss-of-a-running-destination)
 also trusts the host to retain the original loader and signed boot image,
 reap the crashed target, keep its backing files private and change quorum

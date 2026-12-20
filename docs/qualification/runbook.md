@@ -3,6 +3,7 @@ See the [PC99 display trial](results.md#pc99-display-trial) and its
 [implementation hashes](dec20/hp-source.sha256). Earlier receipts identify their own source variants.
 See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.
 See [warm handoff with a running disk writer](writer.md) for additional storage and failure scenarios.
+See [replacement capacity and application timing](standby.md#a-third-slot-for-staged-receiver-loss) for the two- and three-slot comparisons.
 See [controller replacement](controller.md) for the competing-claim and lost-permit trials.
 See the [standby trials](standby.md) for quorum handoff timing and failure injection.
 For ARM media, large initrd and per-guest diagnostic export, see [the lab procedure](arm-checkpoint.md).

@@ -12,6 +12,10 @@ mod checkpoint;
 // Keep TCP termination outside both boards. Only private Unix sockets are
 // opened. The one-request HTTP peer supplies the second half after fencing.
 fn network(run: &Run, dir: &Path) -> Result<(Process, UnixStream)> {
+    private_network(run, dir, false)
+}
+
+fn private_network(run: &Run, dir: &Path, receipt: bool) -> Result<(Process, UnixStream)> {
     let mut cmd = Command::new("qemu-system-x86_64");
     let peer = dir.join("http");
     cmd.args([
@@ -28,10 +32,18 @@ fn network(run: &Run, dir: &Path) -> Result<(Process, UnixStream)> {
     .arg(format!(
         "socket,id=peer,path={},server=on,wait=off",
         peer.display()
-    ))
-    .args([
+    ));
+    let mut wan = String::from("user,id=wan,restrict=on,guestfwd=tcp:10.0.2.100:80-chardev:peer");
+    if receipt {
+        cmd.arg("-chardev").arg(format!(
+            "socket,id=receipt,path={},server=on,wait=off",
+            dir.join("receipt").display()
+        ));
+        wan.push_str(",guestfwd=tcp:10.0.2.100:81-chardev:receipt");
+    }
+    cmd.args([
         "-netdev",
-        "user,id=wan,restrict=on,guestfwd=tcp:10.0.2.100:80-chardev:peer",
+        &wan,
         "-netdev",
         "hubport,hubid=0,id=uplink,netdev=wan",
     ]);
@@ -351,6 +363,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         Suite::CheckpointWarmWritesRetry => (Suite::CheckpointWarmRetry, true),
         Suite::CheckpointWarmWritesLoss => (Suite::CheckpointWarmLoss, true),
         Suite::CheckpointWarmWritesRecovery
+        | Suite::CheckpointWarmWritesSpare
         | Suite::CheckpointControllerRestart
         | Suite::CheckpointControllerLoss => (suite, true),
         other => (other, false),
@@ -370,6 +383,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             | Suite::CheckpointControllerLoss
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
+            | Suite::CheckpointWarmWritesSpare
             | Suite::CheckpointAbort
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
@@ -406,15 +420,25 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             | Suite::CheckpointControllerLoss
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
+            | Suite::CheckpointWarmWritesSpare
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
             | Suite::CheckpointRecovery
     ) {
-        Some(quorum::Cluster::start(run, &id)?)
+        Some(quorum::Cluster::start(
+            run,
+            &id,
+            matches!(suite, Suite::CheckpointWarmWritesSpare),
+        )?)
     } else {
         None
     };
-    let (mut switch, mut peer) = network(run, sockets.path())?;
+    let receipt = writes
+        && matches!(
+            suite,
+            Suite::CheckpointWarmRetry | Suite::CheckpointWarmWritesSpare
+        );
+    let (mut switch, mut peer) = private_network(run, sockets.path(), receipt)?;
     let disk = sockets.path().join("source.raw");
     if checkpoint {
         File::create_new(&disk)?.set_len(64 << 20)?;
@@ -443,10 +467,16 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     // Interactive ash can reap a completed job before the next CC command.
     // Require successful completion in this fresh guest and verify the bytes
     // independently, even when the console reconnects after the download.
+    let report = if receipt {
+        " && sum=$(sha256sum /tmp/data) && wget -q -O /tmp/response http://10.0.2.100:81/${sum%% *}"
+    } else {
+        ""
+    };
     super::super::cc_send_console_line(
         &mut cc,
         0,
-        format!("(wget -q -O /tmp/data http://10.0.2.100/{id} && touch /tmp/fetched) &").as_bytes(),
+        format!("(wget -q -O /tmp/data http://10.0.2.100/{id}{report} && touch /tmp/fetched) &")
+            .as_bytes(),
     )?;
     let mut request = Vec::new();
     let start = Instant::now();

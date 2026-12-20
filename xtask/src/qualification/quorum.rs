@@ -1,4 +1,4 @@
-//! Disposable three-member control store. One controller, two fixed-capacity
+//! Disposable three-member control store. One controller, two or three fixed-capacity
 //! QEMU slots, one workload. The controller alone can reach the QMP sockets.
 //! Store transactions serialize intent. wait(2) is the actual local fence.
 use super::*;
@@ -16,6 +16,7 @@ pub(super) struct Cluster {
     index: usize,
     seq: u32,
     instance: String,
+    spare: bool,
     // Drop private keys after the last server has been reaped.
     private: tempfile::TempDir,
 }
@@ -64,7 +65,7 @@ fn credentials(run: &Run, p: &Path, role: &str) -> Result<()> {
 }
 
 impl Cluster {
-    pub(super) fn start(run: &Run, id: &str) -> Result<Self> {
+    pub(super) fn start(run: &Run, id: &str, spare: bool) -> Result<Self> {
         let private = private_dir().tempdir()?;
         let p = private.path();
         run.event(json!({"etcd":output(command("etcd").arg("--version"))?}))?;
@@ -136,6 +137,7 @@ impl Cluster {
             index: 0,
             seq: 0,
             instance: id.to_owned(),
+            spare,
             private,
         };
         this.initial_status = this.status(run, "startup")?;
@@ -170,7 +172,7 @@ impl Cluster {
         this.index = (leader + 1) % 3;
         run.event(
             json!({"leader_reaped":leader,"member_id":retired,"term":term,
-                "endpoint":this.endpoints[leader],"denied":"member-client","slot_mib":2048,"slots":2}),
+                "endpoint":this.endpoints[leader],"denied":"member-client","slot_mib":2048,"slots":if spare {3} else {2}}),
         )?;
         this.confirm(run, "source-1")?;
         let after: Value = serde_json::from_str(&output(
@@ -349,6 +351,19 @@ impl Cluster {
             ensure!(key != 0 && lease["TTL"] == 330, "bad cooldown lease");
             op.push_str(&format!("\nput {cooldown} target-2 --lease={key:x}"));
         }
+        // The extra receiver is a capacity reservation only. It has no
+        // activation right or lease and stays charged until target exit.
+        if self.spare {
+            if new == Some("reserved-1") {
+                compare.push_str("\nversion(\"slots/3\") = \"0\"");
+                op.push_str(&format!("\nput slots/3 {id}"));
+            } else if matches!(old, Some("reserved-1" | "staged-1" | "target-2")) {
+                compare.push_str(&format!("\nvalue(\"slots/3\") = \"{id}\""));
+                if new.is_none() {
+                    op.push_str("\ndel slots/3");
+                }
+            }
+        }
         // One durable record per transition. A failed CAS cannot append.
         let record = format!("audit/{id}/{}", new.unwrap_or("released"));
         compare.push_str(&format!("\nversion(\"{record}\") = \"0\""));
@@ -375,9 +390,57 @@ impl Cluster {
         );
         run.event(json!({"transaction":name,"from":old,"to":new,"instance":id,"result":result}))
     }
+    // Exercise contention using the lab controller identity. Only try
+    // acquiring an empty third slot or releasing its own reservation.
+    fn contend(&self, run: &Run, label: &str, release: bool) -> Result<String> {
+        let path = run.dir.join(format!("{label}.in"));
+        let txn = if release {
+            "value(\"slots/3\") = \"competitor\"\n\ndel slots/3\n\nget slots/3\n\n"
+        } else {
+            "version(\"slots/3\") = \"0\"\n\nput slots/3 competitor\n\nget slots/3\n\n"
+        };
+        fs::write(&path, txn)?;
+        let mut child = run.launch_input(
+            self.ctl("controller").arg("txn"),
+            label,
+            File::open(path)?.into(),
+            true,
+        )?;
+        child.finish(9)?;
+        Ok(fs::read_to_string(run.dir.join(format!("{label}.log")))?)
+    }
     pub(super) fn reserve(&mut self, run: &Run) -> Result<()> {
+        if self.spare {
+            ensure!(
+                self.contend(run, "occupy-slot", false)?.lines().next() == Some("SUCCESS"),
+                "could not occupy spare slot"
+            );
+            self.cas(run, Some("admitted-1"), Some("reserved-1"), false)?;
+            self.confirm(run, "admitted-1")?;
+            ensure!(
+                self.contend(run, "free-slot", true)?.lines().next() == Some("SUCCESS"),
+                "competing reservation changed"
+            );
+            run.event(json!({"slot":3,"busy_admission_denied":true,"owner":"admitted-1"}))?;
+        }
         self.cas(run, Some("admitted-1"), Some("reserved-1"), true)?;
-        self.cas(run, Some("admitted-1"), Some("reserved-1"), false)
+        self.cas(run, Some("admitted-1"), Some("reserved-1"), false)?;
+        if self.spare {
+            for (name, release) in [("competing-slot", false), ("stale-release", true)] {
+                let reply = self.contend(run, name, release)?;
+                ensure!(
+                    reply
+                        .lines()
+                        .eq(["FAILURE", "", "slots/3", self.instance.as_str()]),
+                    "unexpected spare admission reply: {reply}"
+                );
+            }
+            run.event(
+                json!({"slot":3,"instance":self.instance,"competing_claim_denied":true,
+                      "stale_release_denied":true}),
+            )?;
+        }
+        Ok(())
     }
     pub(super) fn cancel_standby(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("reserved-1"), Some("cancelled-1"), true)?;
@@ -464,7 +527,22 @@ impl Cluster {
         self.confirm(run, "target-2")
     }
     pub(super) fn release(&mut self, run: &Run) -> Result<()> {
-        self.cas(run, Some("target-2"), None, true)
+        self.cas(run, Some("target-2"), None, true)?;
+        if self.spare {
+            let reply: Value = serde_json::from_str(&output(self.ctl("controller").args([
+                "get",
+                "slots/3",
+                "--consistency=l",
+                "-w",
+                "json",
+            ]))?)?;
+            ensure!(
+                reply["header"]["revision"].is_number() && reply.get("kvs").is_none(),
+                "spare slot remains reserved"
+            );
+            run.event(json!({"slot":3,"released":true,"revision":reply["header"]["revision"]}))?;
+        }
+        Ok(())
     }
 
     fn records(&self, run: &Run, label: &str) -> Result<Value> {

@@ -567,3 +567,15 @@ ISO normalization, QMP framing and concurrent disk staging. Those paths
 were exercised separately above. [Log hashes](dec20/hp-tests.sha256)
 apply to the local evidence directory. The remoteos-sdl skip applies
 to the gate too.
+
+## Receiver replacement with an admitted spare
+
+See the [three-slot decision](decisions.md#reserving-replacement-capacity-before-a-planned-cut),
+[12 QEMU replacement trials](standby.md#replacement-timing-evidence)
+and [stopped import and corruption probes](receiver.md#december-20-streamed-receiver-checks).
+The application response target remains open. These are host qualification
+changes only. The final host tree passed `cargo test -p xtask` (199 unit
+and two integration tests) and `make test-host` with the optional
+remoteos-sdl binary missing. The prior OS gate and ongoing long soak
+use earlier source variants. Neither is a regression result for this
+host harness. No physical or cross-host qualification follows.

@@ -100,11 +100,14 @@ pub(super) fn test(
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
+            | Suite::CheckpointWarmWritesSpare
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart
             | Suite::CheckpointControllerLoss
     );
-    let retry = matches!(suite, Suite::CheckpointWarmRetry);
+    let extra_slot = matches!(suite, Suite::CheckpointWarmWritesSpare);
+    let retry = extra_slot || matches!(suite, Suite::CheckpointWarmRetry);
+    let mut spare = None;
     let mut standby = None;
     let coordinated = preboot
         || matches!(
@@ -128,10 +131,31 @@ pub(super) fn test(
             if retry {
                 fs::create_dir(&first)?;
             }
-            standby = Some(warm::Standby::prepare(
-                run,
-                if retry { &first } else { dir },
-            )?);
+            if extra_slot {
+                // Each QEMU keeps its own serial stream, QMP, RAM, NIC and raw
+                // volume. Only the final receiver uses the main target logs.
+                let primary = Run {
+                    dir: run.dir.join("primary"),
+                    root: run.root.clone(),
+                    start: run.start,
+                };
+                fs::create_dir(&primary.dir)?;
+                let mut a = warm::Standby::prepare(&primary, &first)?;
+                let mut b = warm::Standby::prepare(run, dir)?;
+                a.check_ready()?;
+                b.check_ready()?;
+                ensure!(src.status()? == "running", "source stopped during preboot");
+                run.event(json!({"phase":"both-paused","primary_pid":a.node.vm.0.id(),
+                    "spare_pid":b.node.vm.0.id(),"primary_ms":a.elapsed_ms,
+                    "spare_ms":b.elapsed_ms,"source_running":true,"switch_connected":false}))?;
+                standby = Some(a);
+                spare = Some(b);
+            } else {
+                standby = Some(warm::Standby::prepare(
+                    run,
+                    if retry { &first } else { dir },
+                )?);
+            }
         }
         let working = src.challenge(
             &mut cc,
@@ -278,7 +302,7 @@ pub(super) fn test(
     check(&source, 1 << 20)?;
     let cut = Instant::now();
     let (export, hash, disk_ms) = frozen_copy(dir, id, || {
-        let export = export_guest(run, dir, &mut src, id, "source")?;
+        let export = export_guest(run, dir, &mut src, id, Snapshot::Source)?;
         if independent || retain {
             ensure!(export["occupied_lrs"] == 0, "occupied list at final cut");
         }
@@ -325,17 +349,24 @@ pub(super) fn test(
             }
             drop(failed);
             cluster.as_mut().context("no quorum")?.require_staged(run)?;
-            for suffix in ["serial", "log"] {
-                fs::rename(
-                    run.dir.join(format!("target.{suffix}")),
-                    run.dir.join(format!("failed-target.{suffix}")),
-                )?;
-            }
             run.event(json!({"phase":"staged-loss","running_writers":0,
                              "switch_connected":false,"elapsed_ms":start.elapsed().as_millis()}))?;
-            standby = Some(warm::Standby::prepare(run, dir)?);
+            standby = Some(if extra_slot {
+                let ready = spare.take().context("missing admitted spare")?;
+                run.event(json!({"phase":"reuse-spare","spare_pid":ready.node.vm.0.id()}))?;
+                ready
+            } else {
+                for suffix in ["serial", "log"] {
+                    fs::rename(
+                        run.dir.join(format!("target.{suffix}")),
+                        run.dir.join(format!("failed-target.{suffix}")),
+                    )?;
+                }
+                warm::Standby::prepare(run, dir)?
+            });
         }
         let live = prepared.map(|(image, recovery)| import::Live {
+            application_receipt: retry && run_writer,
             controller: match suite {
                 Suite::CheckpointControllerRestart => Some(quorum::Trial::Restart),
                 Suite::CheckpointControllerLoss => Some(quorum::Trial::LostPermit),
@@ -360,6 +391,7 @@ pub(super) fn test(
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
         if retry {
             result["staged_receiver_replaced"] = json!(true);
+            result["prebooted_spare"] = json!(extra_slot);
         }
         return Ok(result);
     }
@@ -816,8 +848,77 @@ fn control_address(run: &Run, name: &str) -> Result<u64> {
     Ok(page)
 }
 
-fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> Result<Value> {
+enum Snapshot {
+    Source,
+    Receiver,
+}
+
+#[derive(Default)]
+struct RamDigest {
+    hash: Sha256,
+    bytes: u64,
+    found: bool,
+    tail: Vec<u8>,
+}
+
+impl RamDigest {
+    fn consume(&mut self, mut input: impl Read, id: &[u8]) -> Result<()> {
+        ensure!(!id.is_empty() && id.len() <= 64, "bad instance token");
+        let mut buf = vec![0; 1 << 20];
+        loop {
+            let n = input.read(&mut buf)?;
+            if n == 0 {
+                return Ok(());
+            }
+            self.bytes += n as u64;
+            self.hash.update(&buf[..n]);
+            if !self.found {
+                // A token may straddle two QMP extents or short reads.
+                self.tail.extend_from_slice(&buf[..n]);
+                self.found = self.tail.windows(id.len()).any(|b| b == id);
+                let discard = self.tail.len().saturating_sub(id.len() - 1);
+                self.tail.drain(..discard);
+            }
+        }
+    }
+
+    fn finish(self, expected: u64) -> Result<String> {
+        ensure!(self.bytes == expected, "wrong RAM length");
+        ensure!(self.found, "guest token missing from RAM");
+        Ok(format!("{:x}", self.hash.finalize()))
+    }
+}
+
+#[test]
+fn fragmented_readback_checks_length_token_and_order() -> Result<()> {
+    let digest = |n| -> Result<String> {
+        let mut ram = RamDigest::default();
+        for part in ["ab", "c", "def"] {
+            ram.consume(part.as_bytes(), b"bcde")?;
+        }
+        ram.finish(n)
+    };
+    assert_eq!(digest(6)?, format!("{:x}", Sha256::digest(b"abcdef")));
+    assert!(digest(5).is_err());
+    assert!(digest(7).is_err());
+    let mut missing = RamDigest::default();
+    missing.consume(&b"abcdef"[..], b"abcdeX")?;
+    assert!(missing.finish(6).is_err());
+    Ok(())
+}
+
+fn export_guest(
+    run: &Run,
+    dir: &Path,
+    src: &mut Node,
+    id: &str,
+    snapshot: Snapshot,
+) -> Result<Value> {
     const BLOCK: u64 = 2 << 20;
+    let name = match snapshot {
+        Snapshot::Source => "source",
+        Snapshot::Receiver => "target",
+    };
     let page = control_address(run, name)?;
     let dump = |src: &mut Node, val: u64, size: u64, path: &Path| -> Result<()> {
         src.monitor
@@ -914,36 +1015,40 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
         extents.push((p, BLOCK));
     }
     let ram = dir.join("ram.bin");
-    let mut out = File::create_new(&ram)?;
+    let mut out = match snapshot {
+        Snapshot::Source => Some(File::create_new(&ram)?),
+        Snapshot::Receiver => None,
+    };
+    let mut digest = RamDigest::default();
+    let started = Instant::now();
     let tmp = dir.join("extent");
     for &(val, size) in &extents {
         dump(src, val, size, &tmp)?;
-        ensure!(
-            std::io::copy(&mut File::open(&tmp)?, &mut out)? == size,
-            "short RAM"
-        );
+        let mut extent = File::open(&tmp)?;
+        if let Some(file) = &mut out {
+            ensure!(std::io::copy(&mut extent, file)? == size, "short RAM");
+        } else {
+            // Independent QMP readback, never the importer's write buffer.
+            digest.consume(extent, id.as_bytes())?;
+        }
         fs::remove_file(&tmp)?;
     }
-    out.sync_all()?;
-    ensure!(out.metadata()?.len() == 512 << 20, "wrong RAM length");
-    let mut input = File::open(&ram)?;
-    let mut buf = vec![0; 1 << 20];
-    let mut found = false;
-    for _ in 0..512 {
-        input.read_exact(&mut buf)?;
-        if buf.windows(id.len()).any(|b| b == id.as_bytes()) {
-            found = true;
-            break;
-        }
+    if let Some(file) = out {
+        file.sync_all()?;
+        digest.consume(File::open(&ram)?, id.as_bytes())?;
     }
-    ensure!(found, "guest token missing from RAM");
+    let ram_sha256 = digest.finish(512 << 20)?;
+    run.event(
+        json!({"ram_readback":name,"extents":extents.len(),"ram_sha256":ram_sha256,
+                     "elapsed_ms":started.elapsed().as_millis()}),
+    )?;
     let manifest = json!({"format":"arm64-le-v5","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
         "mac":&link[..6],"carrier":link[6],"net_status_negotiated":link[7],
         "interrupts_sha256":sha256_file(&interrupts)?,"queued":w(405),
         "occupied_lrs":(401..405).filter(|i|w(*i)!=0).count(),
         "counter_hz":w(392),"virtual_ticks":w(393),
         "user_words":user,"vcpu_words":sys,"cpu_sha256":sha256_file(&dir.join("cpu.bin"))?,
-        "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":sha256_file(&ram)?,"restorable":false});
+        "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":ram_sha256,"restorable":false});
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
     run.event(manifest.clone())?;
     Ok(manifest)

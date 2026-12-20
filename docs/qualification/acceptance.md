@@ -462,3 +462,30 @@ existing pause target and report misses.
 Compare all three positive hashes in two independent paths under umask
 077 and 022. Normalize ISO directory metadata without changing permissions
 on private evidence directories. Re-run all boot and rejection probes.
+
+### Prebooted replacement after staged loss
+
+Compare repeated two-slot warm writer retries with three-slot trials.
+Admit the extra 2048 MiB slot atomically with reservation, reject a
+competing claim and verify release after target exit. Require two distinct
+paused receivers with private blank storage and disconnected NICs before
+source suspension. Reap the first after staging, require the spare to be
+unchanged and the staged fence to survive, then import into that existing
+process. Preserve every writer, TCP, RAM, queue, clock, disk and ownership
+check from the two-slot retry. Record preparation cost, dispatch time,
+shell response and host write gap. Report each five-second miss.
+
+For writer retries with and without the spare, also time an application
+receipt. The guest must finish the original split HTTP download, compute
+its SHA-256 and report it to a second private HTTP endpoint. Reject
+early receipts, incorrect paths or digest, oversized headers and timeouts.
+Keep the existing original-connection, shell, memory and disk checks.
+Report the observed receipt interval from the first suspension attempt
+separately from dispatch and from the original shell response.
+
+For the receiver readback change keep the private source ram.bin and hash
+it from disk. Independently dump all 256 destination frames through QMP
+in guest order. Require matching byte count, guest instance token and
+full SHA-256 against the original source, including fragmented extents.
+Exercise short and oversized streams, cross-boundary tokens, stopped
+import, writer retry and spare trials. Preserve all earlier timing misses.

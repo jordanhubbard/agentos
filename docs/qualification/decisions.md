@@ -196,3 +196,24 @@ can serve these x86 exits directly. Follow the modern layout in
 The implemented subset has no conformance certification. Select the
 original profile to roll back NixOS. Reverting Rocky restores the
 documented MMIO boot failure.
+
+## Reserving replacement capacity before a planned cut
+
+A [two-slot retry](writer.md#concurrent-copy-evidence) spent 3891 ms
+preparing a replacement after the first receiver was lost. Keep that
+path for the smaller inventory. Offer a [third slot experiment](standby.md#a-third-slot-for-staged-receiver-loss)
+when another 2 GiB board and a private 64 MiB volume are available.
+Reserve capacity through the existing mTLS etcd transaction, boot the
+spare before suspension and charge the slot until the active target exits.
+Booting both costs preparation time even when there is no failure.
+Sharing one writable disk between standby processes would complicate
+fencing. Give each a distinct volume and copy from the same frozen digest
+only after its predecessor exits. Revert to the two-slot trial when
+extra capacity is unavailable. Never switch plans after ambiguous commit.
+
+The stopped receiver previously wrote the exported QMP extents to a
+second concatenated RAM file before reading them again. Feed the ordered
+dumps directly into the digest and token check. Retain the source file
+for import and publication. Reading the original write buffer could hide
+an incorrect mapping, so retain an independent QMP fetch of every frame.
+No seL4 or VMM wire format changes are involved.
