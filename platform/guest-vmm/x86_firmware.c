@@ -1307,6 +1307,7 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
         stop(ep, AOS_X86_VTX_PROOF_FAIL, 0x434647u, 0, 0);
     static aos_x86_acpi_bundle_t acpi;
     unsigned cpu_count=1u;
+    bool cpu_v2=false;
 #ifdef AGENTOS_X86_BOOT_KERNEL
     const aos_x86_boot_blobs_t boot={
         .kernel=_binary_x86_boot_kernel_bin_start,
@@ -1326,6 +1327,10 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
             &boot, X86_GUEST_OWNER, AOS_X86_FIRMWARE_RAM, AOS_X86_FIRMWARE_RAM_VA))
         stop(ep,AOS_X86_VTX_PROOF_FAIL,0x505246u,0,0);
     cpu_count=((const aos_guest_profile_manifest_t *)_binary_x86_boot_profile_bin_start)->vcpu_count;
+    cpu_v2=(((const aos_guest_profile_manifest_t *)_binary_x86_boot_profile_bin_start)
+                ->cpu_features.required & AOS_GUEST_CPU_FEATURE_X86_V2) != 0;
+    if (cpu_v2 && !aos_x86_cpu_v2_supported(host_id(1), host_id(0x80000001u)))
+        stop(ep,AOS_X86_VTX_PROOF_FAIL,0x435055u,0,2);
 #endif
     if (!aos_x86_config_boot(&config,&boot))
         stop(ep,AOS_X86_VTX_PROOF_FAIL,0x424f4fu,0,boot.kernel_size);
@@ -1588,6 +1593,7 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
             if (!aos_x86_cpu_id_topology((uint32_t)regs.eax,(uint32_t)regs.ecx,hz,
                                         acpi.cpu_count,apic->id,&r))
                 stop(ep,AOS_X86_VTX_PROOF_FAIL,0x435055u,rip,apic->id);
+            if (cpu_v2) aos_x86_cpu_v2_leaf((uint32_t)regs.eax, &r);
             regs.eax = r.eax; regs.ebx = r.ebx; regs.ecx = r.ecx; regs.edx = r.edx;
         } else if (reason == 28u && len == 3u && (qual & ~0xf0fu) == 0u &&
                    ((qual & 15u) == 0u || (qual & 15u) == 4u)) {

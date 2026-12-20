@@ -20,7 +20,7 @@ entry_from_image = false
 
 [target.cpu_features]
 version = 1
-required = ["fp", "simd"]
+required = ["fp", "simd", "x86-64-v2-clflush64"]
 prohibited = ["crypto", "rng", "vector", "nested-virt"]
 
 [boot]

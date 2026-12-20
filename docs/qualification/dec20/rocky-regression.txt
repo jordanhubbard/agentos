@@ -1,0 +1,4 @@
+PASS [board=x86_64_generic_vtx]: found marker "[rt] x86 VMX EPT proof provisioned + [rt] x86 VMX EPT HLT exit verified (x86 VMX/EPT entry qualification)"
+PASS [board=x86_64_generic_vtx]: found marker "[rt] x86 VMX EPT proof provisioned + [rt] x86 OVMF PCI configuration and fw_cfg string exit verified (x86 VMX/EPT entry qualification)"
+[rt] firmware boot bytes kernel=0x0000000000000000 initrd=0x0000000000000000 cmdline=0x0000000000000000 last_qualification=0x0000000000000000
+[rt] x86 VMX EPT proof FAILED status=0x0000000000000002 reason=0x0000000000435055 rip=0x0000000000000000 len=0x0000000000000002

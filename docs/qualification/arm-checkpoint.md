@@ -1,4 +1,5 @@
 # ARM media, guest export and large initrd qualification
+See [Intel CPU admission and Rocky boot](rocky.md) for the updated distribution boundary.
 
 The [later v4 import lab](receiver.md) supersedes the v2 export and
 no-import status below. The full board stream is still required to resume.

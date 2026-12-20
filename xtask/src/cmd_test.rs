@@ -4466,7 +4466,13 @@ pub(crate) fn spawn_qemu_with_guest(
                 .arg("-cpu")
                 // Qualification runs on this host and is never migrated.
                 // Keep invariant TSC visible for the VMM's virtual timers.
-                .arg("host,migratable=off")
+                .arg(
+                    if std::env::var("AOS_TEST_HIDE_POPCNT").as_deref() == Ok("1") {
+                        "host,migratable=off,-popcnt"
+                    } else {
+                        "host,migratable=off"
+                    },
+                )
                 .arg("-m")
                 // Reserve room for the bounded 2 GiB guest plus native PDs.
                 .arg("4G")

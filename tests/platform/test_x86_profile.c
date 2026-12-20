@@ -51,14 +51,15 @@ int main(void)
     p.network_client=1; assert(!BIND()); p.network_client=0;
     p.cpu_features.version=1; p.cpu_features.required=AOS_GUEST_CPU_FEATURE_RNG;
     assert(!BIND()); p.cpu_features.required=0;
-    /* Exhaust the complete feature envelope, including contradictory masks.
-     * The fixed model admits FP/SIMD requirements and forbids exposing the
-     * other groups; it cannot honor a prohibition of its mandatory baseline. */
+    p.cpu_features.required=AOS_GUEST_CPU_FEATURE_X86_V2;
+    p.vcpu_count=2; assert(!BIND()); p.vcpu_count=1; assert(BIND());
+    /* Exhaust the complete envelope including contradictory masks. */
     for (unsigned required=0; required<=AOS_GUEST_CPU_FEATURE_ALL; required++) {
         for (unsigned prohibited=0; prohibited<=AOS_GUEST_CPU_FEATURE_ALL; prohibited++) {
             p.cpu_features.required=required;
             p.cpu_features.prohibited=prohibited;
-            bool expected=(required & ~AOS_X86_CPU_PROFILE_FEATURES)==0 &&
+            bool expected=(required & ~(AOS_X86_CPU_PROFILE_FEATURES |
+                                         AOS_GUEST_CPU_FEATURE_X86_V2))==0 &&
                           (prohibited & AOS_X86_CPU_PROFILE_FEATURES)==0 &&
                           (required & prohibited)==0;
             assert(BIND()==expected);

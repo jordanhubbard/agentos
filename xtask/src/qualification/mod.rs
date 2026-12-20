@@ -64,6 +64,7 @@ enum Suite {
     Hardware,
     Nixos,
     Rocky,
+    RockyDeny,
 }
 
 fn output(cmd: &mut Command) -> Result<String> {
@@ -313,6 +314,7 @@ pub fn run(args: Args) -> Result<()> {
         Suite::Hardware => "hardware",
         Suite::Nixos => "nixos",
         Suite::Rocky => "rocky",
+        Suite::RockyDeny => "rocky-deny",
     };
     let dir = private_dir()
         .prefix(&format!("{name}-"))
@@ -331,7 +333,9 @@ pub fn run(args: Args) -> Result<()> {
             Suite::Arm => arm::test(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),
-            Suite::Nixos | Suite::Rocky => {
+            Suite::Nixos | Suite::Rocky | Suite::RockyDeny => {
+                let deny = matches!(args.suite, Suite::RockyDeny);
+                let name = if deny { "rocky" } else { name };
                 let profile = format!("{name}-amd64-media.toml");
                 let firmware = std::env::var("X86_FIRMWARE_IMAGE")
                     .context("set X86_FIRMWARE_IMAGE and X86_FIRMWARE_SHA256")?;
@@ -344,22 +348,24 @@ pub fn run(args: Args) -> Result<()> {
                 let timeout = std::env::var("QEMU_TEST_TIMEOUT").unwrap_or_else(|_| "300".into());
                 let probe = run.step(
                     "guest",
-                    Command::new(std::env::current_exe()?).args([
-                        "qemu-test",
-                        "--board",
-                        "x86_64_generic_vtx",
-                        "--guest-os",
-                        "none",
-                        "--assert-vmx-exit",
-                        "--assert-firmware-reset",
-                        "--assert-x86-linux-login",
-                        "--x86-boot-profile",
-                        &profile,
-                        "--x86-block-image",
-                        &medium,
-                        "--timeout-secs",
-                        &timeout,
-                    ]),
+                    Command::new(std::env::current_exe()?)
+                        .env("AOS_TEST_HIDE_POPCNT", if deny { "1" } else { "0" })
+                        .args([
+                            "qemu-test",
+                            "--board",
+                            "x86_64_generic_vtx",
+                            "--guest-os",
+                            "none",
+                            "--assert-vmx-exit",
+                            "--assert-firmware-reset",
+                            "--assert-x86-linux-login",
+                            "--x86-boot-profile",
+                            &profile,
+                            "--x86-block-image",
+                            &medium,
+                            "--timeout-secs",
+                            &timeout,
+                        ]),
                     1800,
                 );
                 let log = fs::read(run.dir.join("guest.log"))?;
@@ -374,6 +380,16 @@ pub fn run(args: Args) -> Result<()> {
                         "unexpected console path"
                     );
                     fs::copy(path, run.dir.join("guest.console"))?;
+                }
+                if deny {
+                    let transcript = run.dir.join("guest.console");
+                    ensure!(probe.is_err() && transcript.metadata()?.len() == 0
+                        && text.lines().any(|line| line == "[rt] firmware boot bytes kernel=0x0000000000000000 initrd=0x0000000000000000 cmdline=0x0000000000000000 last_qualification=0x0000000000000000")
+                        && text.lines().any(|line| line == "[rt] x86 VMX EPT proof FAILED status=0x0000000000000002 reason=0x0000000000435055 rip=0x0000000000000000 len=0x0000000000000002"),
+                        "missing pre-entry CPU model denial");
+                    return Ok(
+                        json!({"scope":"Intel admission only","masked":"popcnt","guest_boot_bytes":0,"profile":profile}),
+                    );
                 }
                 probe?;
                 ensure!(console.is_some(), "missing guest transcript");

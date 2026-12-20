@@ -32,6 +32,10 @@ qualification-fast qualification-integration qualification-soak qualification-ha
 	cargo xtask qualify $(patsubst qualification-%,%,$@)
 
 .PHONY: qualification-arm
+.PHONY: qualification-rocky-deny
+qualification-rocky-deny:
+	cargo xtask qualify rocky-deny
+
 qualification-arm:
 	cargo xtask qualify arm
 

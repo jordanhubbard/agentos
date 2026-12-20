@@ -13,6 +13,10 @@
 
 typedef struct { uint32_t eax, ebx, ecx, edx; } aos_x86_cpuid_t;
 
+/* Additional facilities use the existing x87/SSE context. No XSAVE or AVX. */
+bool aos_x86_cpu_v2_supported(aos_x86_cpuid_t basic, aos_x86_cpuid_t extended);
+void aos_x86_cpu_v2_leaf(uint32_t leaf, aos_x86_cpuid_t *guest);
+
 /* Bootstrap CPU only: local xAPIC, no VMX, XSAVE/AVX, MTRR, SEV or TDX promise.
  * The caller must validate the hardware baseline before running the guest. */
 #define AOS_X86_BASIC_EDX ((1u<<0)|(1u<<2)|(1u<<3)|(1u<<4)|(1u<<5)|(1u<<6)| \

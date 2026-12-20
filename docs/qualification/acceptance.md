@@ -208,3 +208,12 @@ Reject an Oops even if followed by a login. Limit the failure transcript
 tail by time and size. Repeat the stock Rocky installer and retain fault
 locations. Require the unchanged login and media checks for any success.
 Regress NixOS with diagnostics disabled.
+
+### Intel installer CPU model
+
+Keep existing profiles on the original baseline. Require an explicit
+one-vCPU x86 UEFI manifest request for the extended model. Reject missing
+host features, incompatible CLFLUSH size, other architectures and SMP.
+Test individual missing bits, unchanged baseline leaves and contradictory
+policy. Require the stock installer to progress past tracer allocation.
+Keep qualification red unless the existing installer checks pass.

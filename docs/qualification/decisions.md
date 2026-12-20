@@ -95,7 +95,7 @@ VM, Windows, SMM, untrusted hotplug or cross-ISA move.
 |ubuntu-e2e.toml|arm64 Ubuntu 26.04 kernel with generated initramfs, net, block and console|Functional fixture, no stock desktop claim.|
 |freebsd.toml|15.0 RELEASE arm64, read-only DVD root, transient writable paths, host-backed net and block|No durable root or live migration.|
 |nixos-amd64-media.toml|NixOS 26.05.16147.048a61b1bf7f Linux 6.18.68, EFI stub, ISO as read-only vda, virtio net and hvc0|VMX media test only. [NixOS](https://nixos.org/download/) kernel and initrd extracted without modification.|
-|rocky-amd64-media.toml|[Rocky Linux](https://rockylinux.org/download) 9.9 minimal installer, ISO and extracted stock kernel/initrd|Installer now admitted. No console in 210 seconds. See [initrd control](arm-checkpoint.md). No RHEL result.|
+|rocky-amd64-media.toml|[Rocky Linux](https://rockylinux.org/download) 9.9 minimal installer, ISO and extracted stock kernel/initrd|[Explicit CPU model](rocky.md) reaches initrd systemd. No working installer console or RHEL result.|
 |Windows|26H2 x64 requested. Only 24H2 inventoried. No Windows firmware and device profile or confirmed installation license|Unsupported.|
 
 ## ADR 4 · Consent and ownership before movement

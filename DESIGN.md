@@ -26,6 +26,7 @@ The [qualification ledger](docs/qualification/results.md) is separate from
 the release record. Its UEFI media install only the generic PC99 diagnostic.
 Its three-member control store and whole-board QEMU handoff are host tools.
 The opt-in [Intel early console](docs/qualification/arm-checkpoint.md#intel-early-console-follow-up) mirrors bounded output to the existing guest serial endpoint.
+The [Rocky CPU profile](docs/qualification/rocky.md) reaches initrd systemd. The installer and guest disk remain unqualified.
 The deployed VMM cannot export an individual guest to another host.
 The PL011 service now binds each open slot to the full caller badge and
 validates IPC frame sizes before dispatch. Trusted diagnostic clients still

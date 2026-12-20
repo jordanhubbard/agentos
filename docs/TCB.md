@@ -294,10 +294,16 @@ checks passed on Intel, along with the full Spark gate. The
 [AP startup receipt](evidence/2026-09-18-spark/x86-ap-startup.json) records the
 commands and artifact hashes. Normal guest admission remains one CPU.
 
+The [Rocky experiment](qualification/rocky.md) adds an explicit x86-64-v2
+plus 64-byte CLFLUSH model on a single Intel guest vCPU. It requires
+matching host feature bits and line size. The existing CPUID baseline
+remains the default. CPU exposure and cache operations do not provide
+side-channel isolation or a migration contract.
+
 The x86 firmware profile binder enforces CPU-feature requests against the
 synthetic CPUID model before VM entry. Its fixed baseline exposes x87 (FP)
 and SSE/SSE2 (SIMD); crypto (AES/PCLMUL), RNG (RDRAND/RDSEED), AVX-family
-vectors and nested virtualization are not advertised. Requirements outside
+vectors and nested virtualization are not advertised. For baseline profiles, requirements outside
 that baseline and prohibitions of FP/SIMD are rejected by both host tooling
 and target binding. The pinned Debian profile declares this policy explicitly.
 This is CPUID exposure admission, not instruction trapping or a configurable
@@ -2105,7 +2111,7 @@ A bound one-vCPU profile beginning with `earlycon=uart8250,io,0x3f8 `
 opts into a lossy output mirror. The existing VMM copies only printable
 ASCII, CR and LF from trapped byte writes to the guest's own serial
 endpoint. No physical UART, input, IRQ or device frame is added. It
-retains one byte, discards excess writes and stops after 16384 accepted
+retains one byte, discards excess writes and stops after 65536 accepted
 bytes, virtio console readiness or retirement. Boot text is untrusted
 and may include sensitive addresses. Restrict transcript access to the
 operator. This path cannot demonstrate a working virtio console.

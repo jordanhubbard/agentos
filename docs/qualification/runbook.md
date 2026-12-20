@@ -169,6 +169,7 @@ make gate-x86_64-firmware-reset
 make qualification-nixos QEMU_TEST_TIMEOUT=210
 ```
 
+Run `make qualification-rocky-deny QEMU_TEST_TIMEOUT=60` for the missing-POPCNT test. Require zero firmware reads and CPU refusal. See [Intel distribution results](rocky.md).
 `make qualification-rocky QEMU_TEST_TIMEOUT=210` now admits the verified installer.
 The test remains red until guest console and workload checks pass. See
 [ARM and checkpoint results](arm-checkpoint.md) for the initrd control. Cache

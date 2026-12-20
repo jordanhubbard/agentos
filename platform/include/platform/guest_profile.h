@@ -30,7 +30,7 @@
  * produced before this field was assigned.  New compilers emit version one.
  *
  * Architecture-specific binding must enforce requests before guest execution.
- * The x86 firmware binder checks the fixed synthetic CPUID exposure (FP/SIMD),
+ * The x86 firmware binder checks the selected synthetic CPUID exposure,
  * rejecting unsupported requirements and prohibitions of mandatory features.
  * Envelope validation alone does not establish target support.
  */
@@ -43,9 +43,11 @@ enum aos_guest_cpu_feature_flags {
     AOS_GUEST_CPU_FEATURE_RNG         = 1u << 3,
     AOS_GUEST_CPU_FEATURE_VECTOR      = 1u << 4,
     AOS_GUEST_CPU_FEATURE_NESTED_VIRT = 1u << 5,
+    /* Single x86 UEFI vCPU, x86-64-v2 instructions and 64-byte CLFLUSH. */
+    AOS_GUEST_CPU_FEATURE_X86_V2      = 1u << 6,
 };
 
-#define AOS_GUEST_CPU_FEATURE_ALL ((1u << 6) - 1u)
+#define AOS_GUEST_CPU_FEATURE_ALL ((1u << 7) - 1u)
 
 typedef struct __attribute__((packed)) aos_guest_cpu_features {
     uint8_t version;

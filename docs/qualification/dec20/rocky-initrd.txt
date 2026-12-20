@@ -1,0 +1,10 @@
+[    0.000000] Linux version 5.14.0-741.22.1.el9_9.x86_64 (mockbuild@hou1-build-x86-01.releng.rockylinux.org) (gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-17), GNU ld version 2.35.2-72.el9) #1 SMP PREEMPT_DYNAMIC Thu Nov 12 15:18:14 UTC 2026
+[    0.408343] Warning: Deprecated Hardware is detected: x86_64-v2:GenuineIntel: will not be maintained in a future major release and may be disabled
+[    0.957322] ACPI Error: Could not enable GlobalLock event (20230331/evxfevnt-182)
+[    0.958952] ACPI Error: No response from Global Lock hardware, disabling lock (20230331/evglock-63)
+[    1.248177] Trying to unpack rootfs image as initramfs...
+[   13.635361] Freeing initrd memory: 223444K
+[   13.880789] ACPI Error: Could not enable RealTimeClock event (20230331/evxfevnt-182)
+[   14.991052] Warning: unable to open an initial console.
+[   15.479595] Run /init as init process
+[   15.578902] systemd[1]: Running in initrd.

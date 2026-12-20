@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [Intel CPU admission and Rocky boot](rocky.md) for the updated distribution boundary.
 See the [standby trials](standby.md) for quorum handoff timing and failure injection.
 See the [ARM media, checkpoint and initrd follow-up](arm-checkpoint.md) for later results.
 See the [independent stopped receiver and recovery ledger](receiver.md) for the current import boundary.

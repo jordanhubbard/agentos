@@ -42,7 +42,7 @@ typedef struct {
 
 /* Lossy, output-only mirror of trapped COM1 byte writes for early Linux
  * diagnostics. No I/O capability, receive path, interrupt or UART model. */
-#define AOS_X86_EARLY_LIMIT 16384u
+#define AOS_X86_EARLY_LIMIT 65536u
 typedef struct {
     unsigned remaining;
     uint8_t pending;

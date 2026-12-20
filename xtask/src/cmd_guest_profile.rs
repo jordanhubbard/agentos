@@ -531,11 +531,18 @@ fn validate_x86_slot_profile(profile: &Profile, slot: X86BuildSlot) -> Result<()
     if let Some(features) = &target.cpu_features {
         // Keep admission aligned with the synthetic target CPUID model.
         // These are exposure requirements, not instruction-trapping policy.
-        let exposed = ["fp", "simd"];
+        let extended = features
+            .required
+            .iter()
+            .any(|name| name == "x86-64-v2-clflush64");
+        let exposed = |name: &str| {
+            matches!(name, "fp" | "simd")
+                || (extended && target.vcpus == Some(1) && name == "x86-64-v2-clflush64")
+        };
         ensure!(
-            features.required.iter().all(|f| exposed.contains(&f.as_str()))
-                && features.prohibited.iter().all(|f| !exposed.contains(&f.as_str())),
-            "x86 CPU profile exposes fixed fp/simd; requested requirements or prohibitions are unavailable"
+            features.required.iter().all(|f| exposed(f))
+                && features.prohibited.iter().all(|f| !exposed(f)),
+            "x86 CPU requirements or prohibitions are unavailable for this topology"
         );
     }
     let devices = target.devices.as_ref().unwrap();
@@ -1408,6 +1415,19 @@ fn validate(profile: &Profile, placement: Option<&str>) -> Result<()> {
         "target.vcpus must be 1..8"
     );
     validate_cpu_features(target.cpu_features.as_ref())?;
+    if target.cpu_features.as_ref().is_some_and(|f| {
+        f.required
+            .iter()
+            .chain(&f.prohibited)
+            .any(|n| n == "x86-64-v2-clflush64")
+    }) {
+        ensure!(
+            target.architecture.as_deref() == Some("x86-64")
+                && target.boot_protocol.as_deref() == Some("uefi")
+                && target.vcpus == Some(1),
+            "x86-64-v2-clflush64 requires a single x86 UEFI vCPU"
+        );
+    }
     ensure!(
         target
             .control_type
@@ -1532,7 +1552,15 @@ fn validate_cpu_features(features: Option<&CpuFeatures>) -> Result<()> {
     for feature in &features.required {
         enum_value(
             feature,
-            &["fp", "simd", "crypto", "rng", "vector", "nested-virt"],
+            &[
+                "fp",
+                "simd",
+                "crypto",
+                "rng",
+                "vector",
+                "nested-virt",
+                "x86-64-v2-clflush64",
+            ],
         )?;
         ensure!(
             required.insert(feature),
@@ -1542,7 +1570,15 @@ fn validate_cpu_features(features: Option<&CpuFeatures>) -> Result<()> {
     for feature in &features.prohibited {
         enum_value(
             feature,
-            &["fp", "simd", "crypto", "rng", "vector", "nested-virt"],
+            &[
+                "fp",
+                "simd",
+                "crypto",
+                "rng",
+                "vector",
+                "nested-virt",
+                "x86-64-v2-clflush64",
+            ],
         )?;
         ensure!(
             prohibited.insert(feature),
@@ -2470,6 +2506,7 @@ fn compile_cpu_features(features: Option<&CpuFeatures>) -> Result<(u8, u16, u16)
                 "rng" => 1u16 << 3,
                 "vector" => 1u16 << 4,
                 "nested-virt" => 1u16 << 5,
+                "x86-64-v2-clflush64" => 1u16 << 6,
                 _ => anyhow::bail!("unsupported CPU feature {name:?}"),
             };
             mask |= bit;
@@ -2659,6 +2696,21 @@ mod tests {
         ] {
             assert!(modules.contains(required), "missing {required}");
         }
+    }
+
+    #[test]
+    fn rocky_cpu_model_requires_one_intel_guest_cpu() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../guest-profiles");
+        let (mut profile, _) =
+            resolve(&root, Path::new("rocky-amd64-media.toml"), &mut Vec::new()).unwrap();
+        validate_x86_boot_profile(&profile).unwrap();
+        let target = profile.target.as_mut().unwrap();
+        assert_eq!(
+            compile_cpu_features(target.cpu_features.as_ref()).unwrap(),
+            (1, 67, 60)
+        );
+        target.vcpus = Some(2);
+        assert!(validate_x86_boot_profile(&profile).is_err());
     }
 
     #[test]
