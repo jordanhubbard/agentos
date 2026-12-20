@@ -374,3 +374,12 @@ Pi diagnostics. Verify all firmware boot paths, rejection of a tampered
 module and FAT copy after normalization. Keep GPT identities restricted
 to disposable diagnostic media and never treat a cloned GUID as a host ID.
 Record any payload, container or loader mismatch independently.
+
+### Bounded renewal proof
+
+After observing the initial address and a successful gateway ping,
+require a new BusyBox lease grant after SIGUSR1, the original expected
+address on the NIC and a larger service counter. Do not stream the full
+prior DHCP log into the bounded command response. Require the complete
+unique marker and all twenty replacement boot receipts despite any
+prior successful campaign. A truncated marker remains a failure.

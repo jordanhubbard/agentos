@@ -262,7 +262,9 @@ fn services(
         // Require output and actual address state after flushing the fixture.
         let obtain = format!(
             "ip addr flush dev eth0; udhcpc -i eth0 -f -n -t 3 -T 2 >/tmp/dhcp 2>&1 & client=$!; \
-             sleep 4; cat /tmp/dhcp; ip -4 addr show dev eth0 | grep -F '10.{net}.0.2/24' && \
+             sleep 4; grant='lease of 10.{net}.0.2 obtained from 10.{net}.0.1,'; \
+             grants=$(grep -Fc \"$grant\" /tmp/dhcp) && test \"$grants\" -gt 0 && \
+             ip -4 addr show dev eth0 | grep -F '10.{net}.0.2/24' && \
              ping -c 1 -W 2 10.{net}.0.1"
         );
         c.probe(*handle, guest, &obtain, &format!("LEASE_{i}"), qemu)?;
@@ -274,13 +276,14 @@ fn services(
         };
         let initial = hits(&id)?;
         anyhow::ensure!(initial >= 2);
-        c.probe(
-            *handle,
-            guest,
-            "kill -USR1 $client && sleep 3 && cat /tmp/dhcp && kill -KILL $client",
-            &format!("RENEW_{i}"),
-            qemu,
-        )?;
+        // A full udhcpc transcript can crowd the final marker out of a
+        // console response. Check fresh grants in the guest instead.
+        let renew = format!(
+            "kill -USR1 $client && sleep 3 && new=$(grep -Fc \"$grant\" /tmp/dhcp) && \
+             test \"$new\" -gt \"$grants\" && ip -4 addr show dev eth0 | grep -F '10.{net}.0.2/24' && \
+             kill -KILL $client && echo grants=$grants,$new"
+        );
+        c.probe(*handle, guest, &renew, &format!("RENEW_{i}"), qemu)?;
         anyhow::ensure!(hits(&id)? > initial, "renewal did not reach assigned port");
         let dns = format!("nslookup node.test 10.{net}.0.1 >/tmp/answer 2>&1; cat /tmp/answer; grep -F '10.{net}.0.{}' /tmp/answer && ! grep -F '10.{net}.0.{}' /tmp/answer",21+i,22-i);
         c.probe(*handle, guest, &dns, &format!("DNS_{i}"), qemu)?;
