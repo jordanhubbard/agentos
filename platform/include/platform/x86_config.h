@@ -40,6 +40,16 @@ typedef struct {
     uint32_t boot_reads[3]; /* bytes consumed in kernel/initrd/cmdline, saturating */
 } aos_x86_config_t;
 
+/* Lossy, output-only mirror of trapped COM1 byte writes for early Linux
+ * diagnostics. No I/O capability, receive path, interrupt or UART model. */
+#define AOS_X86_EARLY_LIMIT 16384u
+typedef struct {
+    unsigned remaining;
+    uint8_t pending;
+} aos_x86_early_t;
+void aos_x86_early_init(aos_x86_early_t *out, const aos_x86_config_t *config, unsigned cpus);
+void aos_x86_early_write(aos_x86_early_t *out, uint16_t port, unsigned width, uint8_t byte);
+
 /* One state per guest; timer_ticks is supplied by the VMM's virtual clock.
  * False rejects unsupported ports/widths without mutating state or value. */
 bool aos_x86_config_init(aos_x86_config_t *s, uint32_t ram_bytes);

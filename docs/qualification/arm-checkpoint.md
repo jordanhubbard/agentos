@@ -238,3 +238,15 @@ The final normal and abort checkpoint runs in clean used the same export
 path before the unrelated large-initrd command wrapper was added.
 [Source hashes](dec20/source.sha256) cover final changed implementation
 files. [Log digests](dec20/logs.sha256) refer to the local lab directory.
+
+### Intel early console follow-up
+
+The [Rocky diagnostic](dec20/rocky-VC4cPx.json) replaces silence with a
+[reproducible kernel fault](dec20/rocky-early.txt) on the baseline CPU.
+The stock kernel faults allocating the tracer ring buffer, before a
+storage driver can fix boot. `make qualification-rocky QEMU_TEST_TIMEOUT=210`
+preserves guest.console even on failure. An Oops latches failure before a
+bounded three-second, 16 KiB diagnostic tail. A subsequent login cannot
+pass the trial. The [NixOS control](dec20/nixos-nms5Ed.json) passed on
+the baseline without the mirror. The host gate and 185 xtask tests
+passed. Local logs are in `_build/evidence/dec20-early`.

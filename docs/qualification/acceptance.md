@@ -198,3 +198,13 @@ and staged disk still match the cut, reject a stale rollback and read
 back staged ownership. Preserve the failed boot logs. Require a new
 receiver with another blank disk to complete the original commit and
 the same shell, RAM, disk and TCP challenges. Include retry in timing.
+
+### Early Intel failure diagnostics
+
+Enable only by exact command-line opt-in for one vCPU. Keep legacy UART
+reads absent, use only the guest's existing serial endpoint, accept
+printable text and line endings, bound total output and drop on pressure.
+Reject an Oops even if followed by a login. Limit the failure transcript
+tail by time and size. Repeat the stock Rocky installer and retain fault
+locations. Require the unchanged login and media checks for any success.
+Regress NixOS with diagnostics disabled.

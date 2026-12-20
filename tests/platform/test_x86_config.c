@@ -29,6 +29,39 @@ static void reject(aos_x86_config_t *s, unsigned port, unsigned width, bool writ
     assert(!aos_x86_config_io(s, port, width, write, &value, 0x12345678u));
     assert(value == 0xabcdef01 && !memcmp(s, &before, sizeof(before)));
 }
+static void early_tests(void)
+{
+    static const uint8_t cmd[]="earlycon=uart8250,io,0x3f8 console=hvc0";
+    aos_x86_boot_blobs_t boot={.kernel=cmd,.kernel_size=1,
+                               .cmdline=cmd,.cmdline_size=sizeof(cmd)};
+    aos_x86_config_t config;
+    aos_x86_early_t out;
+    assert(aos_x86_config_init(&config,0x8000000));
+    aos_x86_early_init(&out,&config,1);
+    assert(!out.remaining && !out.pending);
+    assert(aos_x86_config_boot(&config,&boot));
+    aos_x86_early_init(&out,&config,2);
+    assert(!out.remaining);
+    aos_x86_early_init(&out,&config,1);
+    assert(out.remaining==AOS_X86_EARLY_LIMIT);
+    assert(io(&config,0x3fd,1,false,0)==0xff);
+    aos_x86_early_write(&out,0x2f8,1,'x');
+    aos_x86_early_write(&out,0x3f8,2,'x');
+    aos_x86_early_write(&out,0x3f8,1,27);
+    assert(!out.pending && out.remaining==AOS_X86_EARLY_LIMIT);
+    for (unsigned i=0; i<AOS_X86_EARLY_LIMIT; i++) {
+        aos_x86_early_write(&out,0x3f8,1,'a');
+        aos_x86_early_write(&out,0x3f8,1,'b');
+        assert(out.pending=='a');
+        out.pending=0;
+    }
+    aos_x86_early_write(&out,0x3f8,1,'x');
+    assert(!out.pending && !out.remaining);
+    config.boot.cmdline=(const uint8_t *)"earlycon=uart8250,io,0x3f80 console=hvc0";
+    aos_x86_early_init(&out,&config,1);
+    assert(!out.remaining);
+}
+
 static void boot_tests(void)
 {
     static uint8_t kernel[1537], initrd[257];
@@ -136,6 +169,7 @@ int main(void)
 {
     reset_tests();
     boot_tests();
+    early_tests();
     aos_x86_config_t a, b;
     assert(!aos_x86_config_init(NULL, 0x2000000));
     assert(!aos_x86_config_init(&a, 0x1000000));

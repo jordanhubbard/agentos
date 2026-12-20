@@ -41,6 +41,23 @@ bool aos_x86_config_boot(aos_x86_config_t *s, const aos_x86_boot_blobs_t *b)
     return true;
 }
 
+void aos_x86_early_init(aos_x86_early_t *out, const aos_x86_config_t *config, unsigned cpus)
+{
+    static const char prefix[] = "earlycon=uart8250,io,0x3f8 ";
+    *out = (aos_x86_early_t){0};
+    if (cpus == 1 && config->boot.cmdline_size >= sizeof(prefix) &&
+        !__builtin_memcmp(config->boot.cmdline, prefix, sizeof(prefix)-1))
+        out->remaining = AOS_X86_EARLY_LIMIT;
+}
+
+void aos_x86_early_write(aos_x86_early_t *out, uint16_t port, unsigned width, uint8_t byte)
+{
+    if (port != 0x3f8u || width != 1u || !out->remaining || out->pending) return;
+    if ((byte < 32u || byte > 126u) && byte != '\r' && byte != '\n') return;
+    out->pending = byte;
+    out->remaining--;
+}
+
 bool aos_x86_config_acpi(aos_x86_config_t *s, const aos_x86_acpi_bundle_t *acpi)
 {
     if (!s || !s->ram_bytes || !acpi || s->acpi || s->fw_reads ||

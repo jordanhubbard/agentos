@@ -156,6 +156,7 @@ static seL4_Word boot_reads[3], last_qualification;
 static bool have_wait_snapshot;
 static bool serial_wake_received;
 static bool serial_attached;
+static aos_x86_early_t early;
 static bool lifecycle_started;
 static aos_guest_teardown_t teardown_state;
 static seL4_CPtr block_proof_ep;
@@ -182,6 +183,13 @@ static void reset_abort(void);
 static uint32_t serial_output(uint8_t *bytes, uint32_t capacity, void *context)
 {
     (void)context;
+    if ((early.remaining || early.pending) && aos_vmm_virtio_console_driver_ready())
+        early = (aos_x86_early_t){0};
+    if (capacity && early.pending) {
+        bytes[0] = early.pending;
+        early.pending = 0;
+        return 1;
+    }
     return aos_vmm_virtio_console_drain_tx(bytes, capacity);
 }
 static bool serial_input(const uint8_t *bytes, uint32_t length, void *context)
@@ -202,6 +210,7 @@ bool aos_vmm_serial_detach(void)
 {
     if (!serial_attached) return true;
     if (!serial_virt_client_detach(X86_GUEST_OWNER)) return false;
+    early = (aos_x86_early_t){0};
     serial_attached = false;
     return true;
 }
@@ -388,6 +397,7 @@ _Static_assert(AOS_GUEST_QUEUE_INPUT == AOS_X86_RECREATE_BACKENDS &&
 static void reset_retire(void *context)
 {
     (void)context;
+    early = (aos_x86_early_t){0};
     serial_attached = false;
     aos_x86_virtio_retire();
 }
@@ -1319,6 +1329,9 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
 #endif
     if (!aos_x86_config_boot(&config,&boot))
         stop(ep,AOS_X86_VTX_PROOF_FAIL,0x424f4fu,0,boot.kernel_size);
+#ifdef AGENTOS_X86_BOOT_PROFILE
+    aos_x86_early_init(&early, &config, cpu_count);
+#endif
 #endif
     const aos_x86_acpi_topology_t topology={.lapic_gpa=AOS_X86_APIC_BASE,
         .ioapic_gpa=AOS_X86_IOAPIC_BASE,.ioapic_id=cpu_count>1u ? 15u : 1u,
@@ -1732,6 +1745,8 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
                 aos_x86_fw_dma_io(&memory,(uint8_t *)AOS_X86_FIRMWARE_RAM_VA,
                                   &config,port,width,write,&value) :
                 aos_x86_config_io(&config, port, width, write, &value, ticks);
+            if (handled && write && early.remaining)
+                aos_x86_early_write(&early, port, width, (uint8_t)value);
             if (!handled) {
                 if (pm_base && port==(uint32_t)pm_base+2u && write)
                     stop(ep,AOS_X86_VTX_PROOF_FAIL,0x504d45u,rip,

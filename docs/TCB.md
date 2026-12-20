@@ -2098,3 +2098,14 @@ kernel. A parent can create
 children only from the pool it was granted; exhaustion is a resource limit, not
 an authority boundary. The parent/child pair exists only in the test image; no
 default-image PD creates children.
+
+### Intel boot diagnostics
+
+A bound one-vCPU profile beginning with `earlycon=uart8250,io,0x3f8 `
+opts into a lossy output mirror. The existing VMM copies only printable
+ASCII, CR and LF from trapped byte writes to the guest's own serial
+endpoint. No physical UART, input, IRQ or device frame is added. It
+retains one byte, discards excess writes and stops after 16384 accepted
+bytes, virtio console readiness or retirement. Boot text is untrusted
+and may include sensitive addresses. Restrict transcript access to the
+operator. This path cannot demonstrate a working virtio console.

@@ -24,7 +24,7 @@ required = ["fp", "simd"]
 prohibited = ["crypto", "rng", "vector", "nested-virt"]
 
 [boot]
-command_line = "console=hvc0 inst.stage2=hd:LABEL=Rocky-9-9-x86_64-dvd inst.text rd.driver.pre=virtio_mmio panic=0"
+command_line = "earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 inst.stage2=hd:LABEL=Rocky-9-9-x86_64-dvd inst.text rd.driver.pre=virtio_mmio panic=0"
 
 [artifacts.kernel]
 source = "Rocky-9.9-x86_64-minimal.iso:images/pxeboot/vmlinuz"

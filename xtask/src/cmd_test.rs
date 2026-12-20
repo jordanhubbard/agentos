@@ -5409,12 +5409,37 @@ fn x86_linux_login_reader_with_artifacts(
                     "Intel Linux console exceeds 1 MiB"
                 );
                 let text = String::from_utf8_lossy(&transcript);
+                // Keep a bounded stack trace after an Oops. Tail bytes never
+                // drive console interactions or satisfy login assertions.
+                if text.contains("Oops:") {
+                    let until = deadline.min(Instant::now() + Duration::from_secs(3));
+                    let mut left = (1024 * 1024 - transcript.len()).min(16 * 1024);
+                    while left > 0 && Instant::now() < until {
+                        let limit = left.min(chunk.len());
+                        match read(&mut chunk[..limit]) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                transcript_file.write_all(&chunk[..n])?;
+                                left -= n;
+                            }
+                            Err(e)
+                                if matches!(
+                                    e.kind(),
+                                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                                ) =>
+                            {
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    anyhow::bail!("Intel Linux boot failed; see {}", transcript_path.display());
+                }
                 anyhow::ensure!(
                     !text.contains("Kernel panic")
                         && !text.contains("Entering emergency mode")
                         && !text.contains("segfault at ")
                         && !text.contains("general protection fault")
-                        && !text.contains("Oops:")
                         && !text.contains("reboot: Restarting system")
                         && !text.contains("reboot: System halted"),
                     "Intel Linux boot failed; see {}",
@@ -11155,6 +11180,37 @@ mod tests {
         )
         .is_err());
     }
+    #[test]
+    fn intel_oops_tail_is_bounded_and_cannot_trigger_login() {
+        let temp = crate::build_paths::tempdir().unwrap();
+        let path = temp.path().join("boot.log");
+        std::fs::write(&path, "").unwrap();
+        let mut first = true;
+        let result = super::x86_linux_login_reader_with_artifacts(
+            |buf| {
+                if first {
+                    first = false;
+                    buf[..5].copy_from_slice(b"Oops:");
+                    return Ok(5);
+                }
+                buf.fill(b' ');
+                let line = b"stack trace\ndebian login: ";
+                buf[..line.len()].copy_from_slice(line);
+                Ok(buf.len())
+            },
+            &path,
+            &path,
+            std::time::Instant::now() + std::time::Duration::from_secs(2),
+            None,
+            None,
+            None,
+        );
+        assert!(result.unwrap_err().to_string().contains("boot failed"));
+        let log = std::fs::read(path.with_extension("console.log")).unwrap();
+        assert!(log.starts_with(b"Oops:stack trace"));
+        assert_eq!(log.len(), 5 + 16 * 1024);
+    }
+
     #[test]
     fn intel_login_requires_prompt_and_retains_console_failures() {
         use std::os::unix::net::UnixListener;
