@@ -176,8 +176,11 @@ binding/carrier are separate states.
 
 The graph is bounded to 96 records and the current provisioned queue set.
 Addresses may overlap across VRFs. Forwarding includes IPv4 next-hop resolution,
-TTL/checksum handling and source-prefix enforcement. Physical uplinks, NAT,
-DHCP/DNS, ACLs, IPv6, overlays, dynamic routing and HA remain outside this
+TTL/checksum handling and source-prefix enforcement.
+Stateless IPv4 ACLs attach to ports, RIFs and VRFs in either direction.
+Source authorization precedes ingress policy. Delivery requires every
+applicable list to allow the packet. Decision counts are revision-scoped.
+Physical uplinks, NAT, DHCP/DNS, IPv6, overlays, dynamic routing and HA remain outside this
 release. Legacy networking remains the default without managed boot or an
 explicit boot graph. V2 replaces the v1 API and boot layout, requiring rebuilt
 callers and converted policies. There is no automatic v1 import.

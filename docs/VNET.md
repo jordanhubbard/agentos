@@ -75,8 +75,34 @@ are unchanged. It serves gateway ARP and ICMP echo, TTL exceeded, unreachable,
 and DF fragmentation-needed responses. Oversize IPv4 packets with DF clear
 are fragmented to the egress MTU. IPv4 options and multicast/broadcast
 forwarding are unsupported. Each ingress pass is bounded by queue capacity,
-with a rotating starting queue. This is isolation and source authorization;
-it is not an ACL service.
+with a rotating starting queue.
+
+## Stateless IPv4 access lists
+
+The durable manifest accepts these records, shown here for port 4.
+
+```text
+acl 17 4 in deny
+rule 18 17 10.20.0.2/32 10.20.0.1/32 10 1 allow
+```
+
+Attach at most one list per VRF, RIF or port in each direction. The list
+specifies an explicit default. Absent lists permit traffic subject to all
+other checks. A rule names its list, canonical source and destination
+prefixes, unique numeric priority (lowest wins), IP protocol (0 means any)
+and action. Lists run in ID order and the first denial ends evaluation.
+Ingress follows source validation. Egress includes locally generated IPv4
+and runs before enqueue. Each fragment uses the same header fields. ARP
+retains its own checks. There is no L4 inspection, connection state or NAT.
+An already delivered packet cannot be recalled by a graph update.
+
+Use the existing generation-checked create, update, delete or apply operations.
+The 96-record graph includes ACLs and rules. Each direction scans the graph
+once for lists and at most three times for rules, plus attachment lookup.
+Online `hits ID` verifies the applied graph and runtime revision. A saturating
+64-bit counter records each winning rule or list default, even if a later
+list or full queue prevents delivery. Counters reset on replacement or boot.
+They are runtime diagnostics, outside durable intent.
 
 ## Durable controller
 
@@ -181,7 +207,7 @@ binding is reconciled by the existing root/VMM lifecycle, not persisted guest
 handles. Policy replay does not recreate guest VMs.
 
 This replaces the v1 RAM-only API and C boot layout. Rebuild callers and
-convert policies to v2; there is no automatic v1 import. DHCP/DNS and ACLs
+convert policies to v2; there is no automatic v1 import. DHCP/DNS
 remain follow-on work. IPv6, overlays, BGP, load balancing and HA are outside
 this change.
 

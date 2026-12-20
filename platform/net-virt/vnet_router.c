@@ -67,10 +67,42 @@ static int allowed(const aos_vnet_t *v, const vnet_object_t *p, uint32_t ip) {
   }
   return 0;
 }
+/* At most three applicable lists per direction. No per-flow state. */
+static int acl_allowed(aos_vnet_t *v, const vnet_object_t *p, const uint8_t *ip,
+                       uint32_t direction) {
+  const vnet_object_t *s = subnet(v, find(v, p->parent, VNET_RIF));
+  if (!s)
+    return 0;
+  const vnet_object_t *objects = v->config.objects;
+  for (uint32_t i = 0; i < v->config.count; i++) {
+    const vnet_object_t *acl = &objects[i];
+    if (acl->kind != VNET_ACL || acl->a != direction ||
+        (acl->parent != p->id && acl->parent != p->parent &&
+         acl->parent != s->parent))
+      continue;
+    uint32_t best = i;
+    for (uint32_t j = 0; j < v->config.count; j++) {
+      const vnet_object_t *r = &objects[j];
+      if (r->kind == VNET_RULE && r->parent == acl->id &&
+          (best == i || r->e < objects[best].e) &&
+          (!r->f || r->f == ip[9]) && (u32(ip + 12) & mask(r->b)) == r->a &&
+          (u32(ip + 16) & mask(r->d)) == r->c)
+        best = j;
+    }
+    if (v->hits[best] != UINT64_MAX)
+      v->hits[best]++;
+    if (!(best == i ? acl->b : objects[best].g))
+      return 0;
+  }
+  return 1;
+}
 static int deliver(aos_vnet_t *v, const vnet_object_t *p, const uint8_t *frame,
                    uint16_t len) {
   if (!p || !v->attached[p->a] || !v->up[p->a] || !len ||
       len > AOS_NET_BUFFER_SIZE)
+    return 0;
+  if (len >= 34 && u16(frame + 12) == 0x0800 &&
+      !acl_allowed(v, p, frame + 14, VNET_EGRESS))
     return 0;
   aos_net_virt_client_t *q = &v->queues[p->a];
   aos_net_buff_desc_t b;
@@ -234,7 +266,8 @@ static uint32_t ipv4(aos_vnet_t *v, const vnet_object_t *in, uint8_t *f,
       !ip[8] || !allowed(v, in, u32(ip + 12)) || !unicast(dst) ||
       (flags & 0x8000) || ((flags & 0x2000) && ((total - 20) % 8)) ||
       (flags & 0x1fff) * 8 + total - 20 > 65515 ||
-      ((flags & 0x4000) && (flags & 0x3fff))) {
+      ((flags & 0x4000) && (flags & 0x3fff)) ||
+      (!pending && !acl_allowed(v, in, ip, VNET_INGRESS))) {
     v->dropped++;
     return 0;
   }

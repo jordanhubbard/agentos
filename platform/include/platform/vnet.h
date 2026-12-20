@@ -19,6 +19,7 @@ typedef struct {
 } aos_vnet_pending_t;
 typedef struct {
   aos_vnet_config_t config, stage;
+  uint64_t hits[VNET_MAX_OBJECTS];
   aos_net_virt_client_t queues[AOS_NET_QUEUE_CLIENTS];
   uint8_t attached[AOS_NET_QUEUE_CLIENTS], managed[AOS_NET_QUEUE_CLIENTS],
       up[AOS_NET_QUEUE_CLIENTS];

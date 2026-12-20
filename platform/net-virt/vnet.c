@@ -107,6 +107,19 @@ int aos_vnet_validate(const aos_vnet_config_t *c) {
           return VNET_INVALID;
       }
       break;
+    case VNET_ACL:
+      if ((!aos_vnet_find(c, o->parent, VNET_PORT) &&
+           !aos_vnet_find(c, o->parent, VNET_RIF) &&
+           !aos_vnet_find(c, o->parent, VNET_VRF)) ||
+          (o->a != VNET_INGRESS && o->a != VNET_EGRESS) || o->b > 1 ||
+          o->c || o->d || o->e || o->f || o->g)
+        return VNET_INVALID;
+      break;
+    case VNET_RULE:
+      if (!aos_vnet_find(c, o->parent, VNET_ACL) || !prefix(o->a, o->b) ||
+          !prefix(o->c, o->d) || o->f > 255 || o->g > 1)
+        return VNET_INVALID;
+      break;
     case VNET_ROUTE:
       if (!aos_vnet_find(c, o->parent, VNET_VRF) || !prefix(o->a, o->b) ||
           o->f > VNET_ROUTE_UNREACHABLE || o->g)
@@ -148,6 +161,9 @@ int aos_vnet_validate(const aos_vnet_config_t *c) {
         return VNET_EXISTS;
       if (o->kind == VNET_PORT && o->parent == x->parent && o->c == x->c &&
           o->d == x->d)
+        return VNET_EXISTS;
+      if (o->parent == x->parent && ((o->kind == VNET_ACL && o->a == x->a) ||
+                                     (o->kind == VNET_RULE && o->e == x->e)))
         return VNET_EXISTS;
       if (o->kind == VNET_NEIGHBOR && o->parent == x->parent && o->a == x->a)
         return VNET_EXISTS;
@@ -334,6 +350,22 @@ void aos_vnet_control(aos_vnet_t *v, uint64_t badge,
   case VNET_HELLO:
   case VNET_STATUS:
     break;
+  case VNET_HITS:
+    if (o.kind != v->revision) {
+      r->status = VNET_CONFLICT;
+      break;
+    }
+    for (uint32_t i = 0; i < v->config.count; i++) {
+      const vnet_object_t *x = &v->config.objects[i];
+      if (x->id == o.id && (x->kind == VNET_RULE || x->kind == VNET_ACL)) {
+        r->object = (vnet_object_t){.id = o.id, .kind = v->revision,
+                                    .a = (uint32_t)v->hits[i],
+                                    .b = (uint32_t)(v->hits[i] >> 32)};
+        return;
+      }
+    }
+    r->status = VNET_NOT_FOUND;
+    break;
   case VNET_GET:
     if (o.kind && o.kind != v->revision)
       r->status = VNET_CONFLICT;
@@ -449,6 +481,8 @@ void aos_vnet_control(aos_vnet_t *v, uint64_t badge,
         connection[i] = v->up[i];
     }
     v->config = v->stage;
+    for (uint32_t i = 0; i < VNET_MAX_OBJECTS; i++)
+      v->hits[i] = 0;
     v->generation = v->stage_generation;
     for (uint32_t i = 0; i < 4; i++)
       v->owner[i] = v->stage_owner[i];

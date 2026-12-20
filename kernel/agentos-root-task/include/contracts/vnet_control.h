@@ -14,6 +14,8 @@
  * managed link-up mask, high16=immutable
  * managed boot quarantine mask. GET id=record index,
  * kind=expected revision (0=latest). End is NOT_FOUND.
+ * HITS: id=ACL or RULE ID, kind=required runtime revision. Reply a,b =
+ * saturating decision count low/high since graph replacement.
  * Object references are durable IDs chosen by the controller; 0 is null.
  * An existing owner cannot be replaced by another controller implicitly.
  */
@@ -31,6 +33,8 @@
 #define VNET_ROUTE_FORWARD 0u
 #define VNET_ROUTE_BLACKHOLE 1u
 #define VNET_ROUTE_UNREACHABLE 2u
+#define VNET_INGRESS 1u
+#define VNET_EGRESS 2u
 /* Fields not specified below must be zero. MACs occupy c,d as six LE bytes.
  * VRF: name in a..f (NUL-terminated, padded), parent=0.
  * SUBNET: parent=VRF, a=network prefix, b=prefix length.
@@ -43,6 +47,12 @@
  * ROUTE: parent=VRF, a=destination prefix, b=length, c=egress RIF ID,
  * d=on-link next-hop IPv4 (0=destination/on-link), e=metric, f=route type.
  * Connected routes are derived from RIF subnets; never reference guest NICs.
+ * ACL: parent=VRF/RIF/PORT, a=direction, b=default (0 deny, 1 allow).
+ * RULE: parent=ACL, a/b=source prefix/length, c/d=destination prefix/length,
+ * e=unique priority (lowest first), f=IP protocol (0 any), g=0 deny/1 allow.
+ * First match per ACL, all applicable ACLs must allow in ascending ACL ID.
+ * Absent ACL allows. Check IPv4 after source validation and before delivery,
+ * including each fragment independently. ARP retains separate validation.
  */
 enum {
   VNET_VRF = 1,
@@ -51,7 +61,9 @@ enum {
   VNET_PORT,
   VNET_SOURCE,
   VNET_NEIGHBOR,
-  VNET_ROUTE
+  VNET_ROUTE,
+  VNET_ACL,
+  VNET_RULE
 };
 enum {
   VNET_HELLO = 1,
@@ -60,7 +72,8 @@ enum {
   VNET_BEGIN,
   VNET_PUT,
   VNET_COMMIT,
-  VNET_ABORT
+  VNET_ABORT,
+  VNET_HITS
 };
 enum {
   VNET_OK = 0,

@@ -258,6 +258,41 @@ static void apply(const aos_vnet_config_t *c, uint64_t generation,
     call(VNET_PUT, c->objects[i], VNET_OK);
   call(VNET_COMMIT, (vnet_object_t){0}, expected);
 }
+static void test_acl(void) {
+  reset();
+  call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
+  cfg.objects[cfg.count++] = (vnet_object_t){
+      .id = 12, .kind = VNET_ACL, .parent = 4, .a = VNET_INGRESS};
+  cfg.objects[cfg.count++] = (vnet_object_t){
+      .id = 13, .kind = VNET_RULE, .parent = 12, .e = 20};
+  cfg.objects[cfg.count++] = (vnet_object_t){
+      .id = 14, .kind = VNET_RULE, .parent = 12, .e = 10, .f = 17, .g = 1};
+  apply(&cfg, 1, VNET_OK);
+  packet(0, 0x0a140003, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(!aos_vnet_pump(&v) && !v.hits[13]);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  w16(frame + 20, 1);
+  fix();
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1 && v.hits[13] == 1 && !v.hits[12]);
+  vnet_object_t query = {.id = 14, .kind = v.revision};
+  assert(call(VNET_HITS, query, VNET_OK).object.a == 1);
+  cfg.objects[13].e = 20;
+  apply(&cfg, 2, VNET_EXISTS);
+  assert(v.revision == query.kind && v.hits[13] == 1);
+  cfg.objects[13].e = 10;
+  cfg.objects[cfg.count++] = (vnet_object_t){
+      .id = 15, .kind = VNET_ACL, .parent = 8, .a = VNET_EGRESS};
+  apply(&cfg, 2, VNET_OK);
+  call(VNET_HITS, query, VNET_CONFLICT);
+  assert(!v.hits[13]);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(!aos_vnet_pump(&v) && v.hits[13] == 1 && v.hits[14] == 1);
+  cfg.objects[14].parent = 2;
+  assert(aos_vnet_validate(&cfg) == VNET_INVALID);
+}
 static void test_control(void) {
   reset();
   call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
@@ -517,6 +552,7 @@ int main(void) {
   test_arp();
   test_errors();
   test_control();
+  test_acl();
   test_connections();
   test_bounds();
   test_reconfigure_preserves_rx_ownership();

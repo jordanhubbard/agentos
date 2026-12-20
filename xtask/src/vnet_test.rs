@@ -479,6 +479,107 @@ pub(super) fn two_guests(
             qemu,
         )?;
     }
+    // Both guests now have the same IP and gateway in distinct VRFs.
+    let stale = c.generation()?;
+    let acl = c.call(&["list"], true)?["next_id"].to_string();
+    c.call(&["create", &stale, "acl", "1", "in", "deny"], true)?;
+    c.call(&["delete", &stale, &acl], false)?;
+    let denied = "if ping -c 1 -W 2 10.20.0.1; then false; else true; fi";
+    let allowed = "ping -c 1 -W 2 10.20.0.1";
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        denied,
+        "ACL_DEFAULT_DENY",
+        qemu,
+    )?;
+    c.probe(
+        handles[1],
+        &scenario.guests[1].profile,
+        allowed,
+        "ACL_OTHER_VRF",
+        qemu,
+    )?;
+    anyhow::ensure!(c.call(&["hits", &acl], true)?["hits"].as_u64().unwrap_or(0) > 0);
+    let rule = c.call(&["list"], true)?["next_id"].to_string();
+    c.call(
+        &[
+            "create",
+            &c.generation()?,
+            "rule",
+            &acl,
+            "10.20.0.2/32",
+            "10.20.0.1/32",
+            "20",
+            "1",
+            "allow",
+        ],
+        true,
+    )?;
+    c.call(&["delete", &c.generation()?, &acl], false)?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        allowed,
+        "ACL_ALLOWED",
+        qemu,
+    )?;
+    anyhow::ensure!(
+        c.call(&["hits", &rule], true)?["hits"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+    let first = c.call(&["list"], true)?["next_id"].to_string();
+    c.call(
+        &[
+            "create",
+            &c.generation()?,
+            "rule",
+            &acl,
+            "0.0.0.0/0",
+            "0.0.0.0/0",
+            "10",
+            "0",
+            "deny",
+        ],
+        true,
+    )?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        denied,
+        "ACL_FIRST_MATCH",
+        qemu,
+    )?;
+    anyhow::ensure!(
+        c.call(&["hits", &first], true)?["hits"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+    c.call(
+        &[
+            "update",
+            &c.generation()?,
+            "rule",
+            &first,
+            &acl,
+            "0.0.0.0/0",
+            "0.0.0.0/0",
+            "30",
+            "0",
+            "deny",
+        ],
+        true,
+    )?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        allowed,
+        "ACL_REORDERED",
+        qemu,
+    )?;
     c.apply(&routed)?;
     {
         let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
