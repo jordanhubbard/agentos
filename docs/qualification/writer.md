@@ -105,3 +105,61 @@ again required replacement. Dispatch took 7.815 s, shell response
 [Post-commit loss](dec20/checkpoint-warm-writes-loss-DDSvMi.json)
 again left zero running writers with four records. Dispatch exceeded
 five seconds on both replacement trials.
+
+### Host observation of write progress
+
+The additional [observer](../../xtask/src/qualification/handoff/checkpoint/writes.rs)
+opens the experiment's private raw files read-only and samples the 32 KiB
+record area at nominal five-millisecond intervals. It checks the initial
+prefix synchronously before the writer starts and before activating the
+destination. The two observers run on one host monotonic clock. Their
+threads stop on cancellation or scope exit and never send commands
+to the guest. This adds host I/O and can affect timing.
+
+For each boundary sector take the start of a read returning zeros as
+the earliest possible transition and the end of a read returning the
+complete expected record as the latest. An ambiguous read cannot narrow
+this interval. The last source record and first new destination record
+must straddle the independently verified frozen prefix. Subtract the
+latest source time from the earliest target time for the lower bound.
+The opposite endpoints give the upper bound. Both uncertainties and both
+zero-based indices are in `records.visibility_gap` on the receipt.
+
+This measures when writes become visible to another host reader. The gap
+includes normal worker sleeps, guest scheduling and disk service. It does
+not time a guest CPU pause or establish durable media completion. Guest
+uptime samples, dispatch, shell response and end-to-end completion remain
+distinct. Cancellation and committed loss have no successful handoff gap.
+
+```sh
+cargo test -p xtask observe_only_new_complete_sectors
+```
+
+Use the four writer commands above for the transfer and fault matrix.
+
+### Observed write gap on December 20
+
+The [implementation hashes](dec20/visibility-source.sha256) cover the
+changed sources relative to 2196f5a2dd. All four runs used the same
+Buildroot profile on madmax. The intervals below round outward to
+milliseconds. Each row represents one run under concurrent QEMU load.
+
+|Run|Verified records|Host write gap|Dispatch|Shell response|Full challenge|
+|---|---|---|---|---|---|
+|[Ordinary](dec20/checkpoint-warm-writes-XuLMkE.json) · [events](dec20/checkpoint-warm-writes-XuLMkE.jsonl)|4 → 14|4.784–4.795 s|3.410 s|5.759 s|16.907 s|
+|[Replacement](dec20/checkpoint-warm-writes-retry-O2zBk8.json) · [events](dec20/checkpoint-warm-writes-retry-O2zBk8.jsonl)|4 → 13|9.383–9.394 s|7.479 s|9.576 s|20.191 s|
+
+Both trials retained worker PID 148 in their respective instances. No
+second HTTP request was observed. Both verified the full destination
+disk and unchanged frozen source. The replacement spent 3.914 s on
+another standby boot after staging loss and missed the 5 s dispatch
+target. Only ordinary dispatch was within 5 s. The two runs do not
+qualify a percentile or a hardware network objective.
+
+[Cancellation](dec20/checkpoint-warm-writes-abort-DUXkhq.json) left the
+original shell and worker with ten verified source records and
+[released the reservation](dec20/checkpoint-warm-writes-abort-DUXkhq.jsonl).
+[Committed loss](dec20/checkpoint-warm-writes-loss-xMF39Q.json) left
+four source records and no running writer. The [ownership events](dec20/checkpoint-warm-writes-loss-xMF39Q.jsonl)
+retain target-2 and reject stale rollback. Neither trial reports a
+destination write interval.

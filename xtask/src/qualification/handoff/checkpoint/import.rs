@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub last_write: Option<writes::Window>,
     pub writer: Option<u32>,
     pub image: String,
     pub cluster: Option<quorum::Cluster>,
@@ -429,6 +430,11 @@ pub(super) fn import_stopped(
         } else {
             None
         };
+        let watch = live
+            .last_write
+            .as_ref()
+            .map(|last| writes::Observer::start(&disk, id, last.index + 1))
+            .transpose()?;
         mem.write_all_at(&9u64.to_le_bytes(), page + 48)?;
         dst.monitor.call("cont", json!({}))?;
         stop_at(&mut dst, 10)?;
@@ -489,6 +495,14 @@ pub(super) fn import_stopped(
             .write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
         if let Some(writer) = live.writer {
             receipt["records"] = writes::verify(run, dir, &disk, &expected, id, writer)?;
+            let before = receipt["records"]["source"]
+                .as_u64()
+                .context("missing source count")?;
+            receipt["records"]["visibility_gap"] = writes::visibility(
+                live.last_write.context("missing source observation")?,
+                watch.context("missing target observer")?.finish()?,
+                before as usize,
+            )?;
         }
         let written = sha256_file(&disk)?;
         ensure!(

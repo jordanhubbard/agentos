@@ -396,3 +396,13 @@ address on the NIC and a larger service counter. Do not stream the full
 prior DHCP log into the bounded command response. Require the complete
 unique marker and all twenty replacement boot receipts despite any
 prior successful campaign. A truncated marker remains a failure.
+
+### Writer visibility interval
+
+For warm transfers with a live writer, observe the private backing files
+read-only with one host monotonic clock. Bound the last source and first
+new target sector transitions between absent and complete samples. Match
+the sector indices to the independently verified disk prefixes, reject
+overlapping observations and preserve the actual polling uncertainty.
+Exercise ordinary transfer, cancellation, replacement and committed loss.
+Never infer exact CPU downtime, durability or TCP latency from this gap.

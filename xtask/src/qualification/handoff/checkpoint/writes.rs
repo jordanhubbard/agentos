@@ -5,6 +5,112 @@ use super::*;
 const OFFSET: u64 = 8 << 20;
 const LIMIT: usize = 64;
 
+// Read only the private workload sectors. The initial sample is synchronous
+// so a slow observer thread cannot miss the zero before guest activation.
+pub(super) struct Window {
+    pub index: usize,
+    absent: Instant,
+    present: Instant,
+}
+
+pub(super) struct Observer {
+    stop: Option<std::sync::mpsc::Sender<()>>,
+    task: Option<std::thread::JoinHandle<Result<Window>>>,
+}
+
+impl Observer {
+    pub fn start(path: &Path, id: &str, first: usize) -> Result<Self> {
+        let disk = File::open(path)?;
+        let mut absent = Instant::now();
+        ensure!(
+            first < LIMIT && records(&disk, id)? == first,
+            "unexpected initial prefix"
+        );
+        let id = id.to_owned();
+        let (stop, rx) = std::sync::mpsc::channel();
+        let task = std::thread::Builder::new()
+            .name("writer-watch".into())
+            .spawn(move || {
+                let mut index = first;
+                let mut last = None;
+                loop {
+                    let done = !matches!(
+                        rx.recv_timeout(Duration::from_millis(5)),
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                    );
+                    let mut data = [0u8; LIMIT * 512];
+                    let sample = Instant::now();
+                    disk.read_exact_at(&mut data, OFFSET)?;
+                    let present = Instant::now();
+                    while index < LIMIT {
+                        let sector = &data[index * 512..][..512];
+                        if sector == [0; 512] {
+                            absent = sample;
+                            break;
+                        }
+                        let record = format!("{id}-{index}\n");
+                        // A concurrent torn read is inconclusive. Only narrow
+                        // the interval on an all-zero or a complete sector.
+                        if !sector.starts_with(record.as_bytes())
+                            || sector[record.len()..].iter().any(|&b| b != 0)
+                        {
+                            break;
+                        }
+                        let window = Window {
+                            index,
+                            absent,
+                            present,
+                        };
+                        if first != 0 {
+                            return Ok(window);
+                        }
+                        last = Some(window);
+                        index += 1;
+                    }
+                    if done {
+                        return last.context("no complete write observed");
+                    }
+                }
+            })?;
+        Ok(Self {
+            stop: Some(stop),
+            task: Some(task),
+        })
+    }
+
+    pub fn finish(mut self) -> Result<Window> {
+        self.stop.take();
+        self.task
+            .take()
+            .context("missing observer")?
+            .join()
+            .map_err(|_| anyhow::anyhow!("writer observer panicked"))?
+    }
+}
+
+impl Drop for Observer {
+    fn drop(&mut self) {
+        self.stop.take();
+        if let Some(task) = self.task.take() {
+            let _ = task.join();
+        }
+    }
+}
+
+pub(super) fn visibility(source: Window, target: Window, before: usize) -> Result<Value> {
+    ensure!(
+        source.index + 1 == before && target.index == before && source.present <= target.absent,
+        "observer disagrees with frozen prefix"
+    );
+    Ok(json!({
+        "source_index": source.index, "target_index": target.index,
+        "min_ns": (target.absent - source.present).as_nanos(),
+        "max_ns": (target.present - source.absent).as_nanos(),
+        "source_uncertainty_ns": (source.present - source.absent).as_nanos(),
+        "target_uncertainty_ns": (target.present - target.absent).as_nanos()
+    }))
+}
+
 pub(super) fn start(
     run: &Run,
     node: &mut Node,
@@ -138,6 +244,32 @@ pub(super) fn verify(
     Ok(
         json!({"worker":pid,"source":before,"target":after,"uptime_s":times,"http_retry_seen":false}),
     )
+}
+
+#[test]
+fn observe_only_new_complete_sectors() -> Result<()> {
+    let disk = tempfile::NamedTempFile::new()?;
+    let file = disk.as_file();
+    file.set_len(OFFSET + 512 * LIMIT as u64)?;
+    assert!(Observer::start(disk.path(), "id", 1).is_err());
+    let source = Observer::start(disk.path(), "id", 0)?;
+    file.write_all_at(b"id-0\n", OFFSET)?;
+    file.write_all_at(b"id-1\n", OFFSET + 512)?;
+    let last = source.finish()?;
+    assert_eq!(last.index, 1);
+    assert!(Observer::start(disk.path(), "id", 0).is_err());
+    assert!(Observer::start(disk.path(), "id", 2)?.finish().is_err());
+    let target = Observer::start(disk.path(), "id", 2)?;
+    file.write_all_at(b"id-2\n", OFFSET + 1024)?;
+    file.write_all_at(b"id-3\n", OFFSET + 1536)?;
+    let first = target.finish()?;
+    assert_eq!(first.index, 2);
+    let gap = visibility(last, first, 2)?;
+    assert!(gap["max_ns"].as_u64().unwrap() >= gap["min_ns"].as_u64().unwrap());
+    let torn = Observer::start(disk.path(), "id", 4)?;
+    file.write_all_at(b"id-", OFFSET + 2048)?;
+    assert!(torn.finish().is_err());
+    Ok(())
 }
 
 #[test]

@@ -95,6 +95,9 @@ pub(super) fn test(
     )?;
     fs::write(run.dir.join("before.console"), &before)?;
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
+    let watch = run_writer
+        .then(|| writes::Observer::start(&source, id, 0))
+        .transpose()?;
     let writer = if run_writer {
         Some(writes::start(run, &mut src, &mut cc, profile)?)
     } else {
@@ -191,6 +194,7 @@ pub(super) fn test(
     }
     src.monitor.call("stop", json!({}))?;
     ensure!(src.status()? == "paused", "not frozen");
+    let last_write = watch.map(writes::Observer::finish).transpose()?;
     run.event(json!({"suspended_state":state,"handle":0}))?;
     let export = export_guest(run, dir, &mut src, id, "source")?;
     if independent || retain {
@@ -276,6 +280,7 @@ pub(super) fn test(
             standby = Some(warm::Standby::prepare(run, dir)?);
         }
         let live = prepared.map(|image| import::Live {
+            last_write,
             writer,
             image,
             cluster,

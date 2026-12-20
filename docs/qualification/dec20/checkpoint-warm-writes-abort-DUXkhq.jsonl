@@ -1,0 +1,11 @@
+{"event":{"from":null,"instance":"18f318525a12a705","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":68550346}
+{"event":{"from":null,"instance":"18f318525a12a705","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":68576229}
+{"event":{"from":"source-1","instance":"18f318525a12a705","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":70375362}
+{"event":{"from":"running-1","instance":"18f318525a12a705","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":75492940}
+{"event":{"from":"admitted-1","instance":"18f318525a12a705","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":98214279}
+{"event":{"from":"admitted-1","instance":"18f318525a12a705","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":98239992}
+{"event":{"blank_sha256":"3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351","elapsed_ms":4090,"phase":"standby-paused","switch_connected":false},"us":107855197}
+{"event":{"writer_started":148},"us":117329719}
+{"event":{"from":"reserved-1","instance":"18f318525a12a705","result":"SUCCESS","to":"cancelled-1","transaction":"txn-7"},"us":117390139}
+{"event":{"from":"reserved-1","instance":"18f318525a12a705","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":117436106}
+{"event":{"from":"cancelled-1","instance":"18f318525a12a705","result":"SUCCESS","to":null,"transaction":"txn-9"},"us":125923963}
