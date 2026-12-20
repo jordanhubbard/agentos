@@ -198,6 +198,18 @@ bool aos_vmm_virtio_console_push_rx_bytes(const uint8_t *bytes, uint32_t len)
 #include "contracts/guest_export.h"
 struct virtio_device *export_console(void)
 {
+    /* No private bytes or partially consumed chains in this cut. */
+    if (!g_ready || g_aos_console.quiescing || g_aos_console.tx_progress.active ||
+        g_aos_console.tx_progress.failed || g_aos_console.rx_progress.failed ||
+        g_aos_console.rx_progress.used != g_aos_console.vqs[RX_QUEUE].last_idx ||
+        serial_queue_length_producer(&g_rx) || serial_queue_length_producer(&g_tx))
+        return NULL;
     return &g_aos_console.virtio_device;
+}
+
+void import_console_cursor(uint16_t used)
+{
+    /* The next libvmm RX pump checks this private cursor against used->idx. */
+    g_aos_console.rx_progress.used = used;
 }
 #endif

@@ -1005,6 +1005,13 @@ test-sdk-host:
 	cargo test -p agentos-sdk --features async-context,sha2
 
 test-host: policy-check guest-profile-check lint-source test-integration test-operator-host test-log-ring-host test-framebuffer-host
+test-host: test-guest-ring-cut-host
+.PHONY: test-guest-ring-cut-host
+test-guest-ring-cut-host:
+	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror $(HOST_LIBVMM_WARNING_FLAGS) $(HOST_SANITIZER_FLAGS) -g \
+		-I platform/include -I libvmm/include tests/platform/test_guest_ring_cut.c -o $(BUILD_TMP_DIR)/test_guest_ring_cut
+	$(BUILD_TMP_DIR)/test_guest_ring_cut
 test-host: test-arm-recreate-host
 .PHONY: test-arm-recreate-host
 test-arm-recreate-host:

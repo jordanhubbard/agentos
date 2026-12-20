@@ -99,3 +99,47 @@ batch variant reserve 2 ms per 50 ms per participant (parent, serial,
 collector) and require a collector response within 30 s of startup.
 Report any missed 1% trials independently. The one-second limit for
 each measured sample remains unchanged.
+
+### Quiescent split queues
+
+Before accepting a stopped import, require the five queues to fit the
+pinned MMIO limit of 128 entries. Reject any consumed but unpublished
+request, pending block or transmit work and receive postings beyond queue
+capacity. Preserve legitimate posted receive buffers across 16-bit wrap.
+Reject a mismatched console receive cursor, failed or partial transfers
+and nonempty device-local serial FIFOs at export. Rebuild the console
+receive cursor on import and verify by re-export. Exercise corrupt used
+indices, overposted RX and pending writes in the destination RAM, restore
+the original bytes and require the full existing stopped readback.
+
+### Network attachment compatibility
+
+Bind the stopped snapshot to the original six-byte guest MAC, carrier
+state and negotiated virtio-net STATUS feature. Accept only an already
+matching fresh attachment. Reject a pending carrier interrupt, nonempty
+local active packet queues or unsupported link bits. Corrupt MAC, link
+and feature encoding separately and require refusal before reapplying
+the authentic image. Re-export from the actual adapter and compare bytes.
+Repeat the independent and quorum handoffs, including offline load.
+
+### Posted receive buffers
+
+Before installing a queue, validate every outstanding network and
+console receive chain. Require unique, in-range writable direct
+descriptors, nonzero lengths, bounded traversal and RAM spans disjoint
+from queue metadata and other posted buffers. Exercise wrap in a host
+test. In QEMU inject a bad head, cycle, wrong direction, duplicate
+posting, overlapping buffer and invalid GPA into the staged copy. Require
+rejection before any device is applied and compare the final RAM digest.
+
+### Hardware interrupt refusal and source retry
+
+An occupied GIC list register makes a stopped cut ineligible. Keep
+archived images immutable. While the original source is still sole
+owner, allow at most four attempts at a clean suspend for independent
+import or explicitly retained checkpoints. Resume through authenticated
+CC only, before any bytes are staged or a receiver starts. Exercise at
+least one source resume on the independent-import scenario. Record each
+attempt and include it in total elapsed time. Fail closed on exhaustion,
+unexpected CC state, invalid capture or a final nonempty list. Never
+discard a pending interrupt to make an image eligible.

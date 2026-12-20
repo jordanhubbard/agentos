@@ -82,7 +82,7 @@ pub(super) fn import_stopped(
     let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
     ensure!(
         word(0) == 0x414f534558503031
-            && word(1) == 4
+            && word(1) == 5
             && word(2) == 256
             && word(3) == BASE
             && word(6) == 2,
@@ -120,7 +120,7 @@ pub(super) fn import_stopped(
     }
     let mut ram = File::open(dir.join("ram.bin"))?;
     let mut buf = vec![0; BLOCK as usize];
-    for offset in offsets {
+    for &offset in &offsets {
         ram.read_exact(&mut buf)?;
         mem.write_all_at(&buf, offset)?;
     }
@@ -134,7 +134,7 @@ pub(super) fn import_stopped(
     mem.write_all_at(&interrupts[..4096], dist - BASE)?;
     mem.write_all_at(&interrupts[4096..], page + 400 * 8)?;
     ensure!(
-        cpu.len() == 60 * 8 && devices.len() == 69 * 8,
+        cpu.len() == 60 * 8 && devices.len() == 70 * 8,
         "invalid import size"
     );
     let hz = export["counter_hz"].as_u64().context("missing frequency")?;
@@ -145,7 +145,8 @@ pub(super) fn import_stopped(
         mem.write_all_at(&36u64.to_le_bytes(), page + 32)?;
         mem.write_all_at(&24u64.to_le_bytes(), page + 40)?;
         mem.write_all_at(&cpu, page + 263 * 8)?;
-        mem.write_all_at(device_bytes, page + 323 * 8)?;
+        mem.write_all_at(&device_bytes[..552], page + 323 * 8)?;
+        mem.write_all_at(&device_bytes[552..], page + 470 * 8)?;
         mem.write_all_at(&frequency.to_le_bytes(), page + 392 * 8)?;
         mem.write_all_at(&ticks.to_le_bytes(), page + 393 * 8)?;
         mem.write_all_at(&3u64.to_le_bytes(), page + 48)?;
@@ -174,6 +175,83 @@ pub(super) fn import_stopped(
     submit(&mut dst, &bad, hz)?;
     stop_at(&mut dst, 4)?;
     run.event(json!({"overlap_rejected":true}))?;
+    for (offset, mask) in [(557, 1), (558, 1), (559, 2)] {
+        let mut bad = devices.clone();
+        bad[offset] ^= mask;
+        submit(&mut dst, &bad, hz)?;
+        stop_at(&mut dst, 4)?;
+    }
+    run.event(json!({"wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true}))?;
+    // Fault the staged RAM itself. Derive addresses only after validating
+    // the entire wire geometry, including for offline load.
+    let mut regions = Vec::new();
+    let mut queues = Vec::new();
+    for q in [11, 34, 40, 57, 63] {
+        let words = std::array::from_fn(|i| {
+            let start = (q + i) * 8;
+            u64::from_le_bytes(devices[start..start + 8].try_into().unwrap())
+        });
+        check_queue(words, &mut regions)?;
+        queues.push(words);
+    }
+    let mut cuts = Vec::new();
+    // Queue geometry guarantees each aligned field fits in one 2 MiB frame.
+    let field_at = |gpa: u64| {
+        let off = gpa - BASE;
+        offsets[(off / BLOCK) as usize] + off % BLOCK
+    };
+    for (idx, [_, last, size, desc, avail, used]) in queues.into_iter().enumerate() {
+        let rx = matches!(idx, 1 | 3);
+        let mut indices = [0u16; 2];
+        for (field, addr) in [used, avail].into_iter().enumerate() {
+            let at = field_at(addr + 2);
+            let mut original = [0u8; 2];
+            mem.read_exact_at(&mut original, at)?;
+            indices[field] = u16::from_le_bytes(original);
+            let delta = if rx && field == 1 { size as u16 + 1 } else { 1 };
+            let corrupt = (last as u16).wrapping_add(delta);
+            ensure!(indices[field] != corrupt, "already inconsistent ring {idx}");
+            mem.write_all_at(&corrupt.to_le_bytes(), at)?;
+            submit(&mut dst, &devices, hz)?;
+            stop_at(&mut dst, 4)?;
+            mem.write_all_at(&original, at)?;
+        }
+        let pending = indices[1].wrapping_sub(indices[0]);
+        ensure!(
+            indices[0] as u64 == last && pending as u64 <= if rx { size } else { 0 },
+            "inconsistent ring {idx}"
+        );
+        let mut rejected = Vec::new();
+        if rx && pending >= 2 {
+            let slot = |i: u64| field_at(avail + 4 + 2 * ((last + i) % size));
+            let mut head = [0; 2];
+            mem.read_exact_at(&mut head, slot(0))?;
+            let index = u16::from_le_bytes(head) as u64;
+            ensure!(index < size, "invalid original head");
+            let entry = desc + 16 * index;
+            let mut fault = |name, at, bytes: &[u8]| -> Result<()> {
+                let mut saved = vec![0; bytes.len()];
+                mem.read_exact_at(&mut saved, at)?;
+                ensure!(saved != bytes, "ineffective {name} fault");
+                mem.write_all_at(bytes, at)?;
+                submit(&mut dst, &devices, hz)?;
+                stop_at(&mut dst, 4)?;
+                mem.write_all_at(&saved, at)?;
+                rejected.push(name);
+                Ok(())
+            };
+            fault("head", slot(0), &(size as u16).to_le_bytes())?;
+            fault("duplicate", slot(1), &head)?;
+            fault("cycle", field_at(entry + 12), &[3, 0, head[0], head[1]])?;
+            fault("direction", field_at(entry + 12), &[0, 0])?;
+            fault("metadata", field_at(entry), &used.to_le_bytes())?;
+            fault("gpa", field_at(entry), &u64::MAX.to_le_bytes())?;
+        }
+        cuts.push(json!({"queue":idx,"size":size,"used":last,"posted":pending,
+                         "chain_rejections":rejected,
+                         "used_mismatch_rejected":true,"invalid_avail_rejected":true}));
+    }
+    run.event(json!({"ring_cuts":cuts}))?;
     submit(&mut dst, &devices, hz + 1)?;
     stop_at(&mut dst, 4)?;
     run.event(json!({"frequency_mismatch_rejected":true}))?;
@@ -183,6 +261,9 @@ pub(super) fn import_stopped(
     let received = export_guest(run, readback.path(), &mut dst, id, "target")?;
     for field in [
         "format",
+        "mac",
+        "carrier",
+        "net_status_negotiated",
         "gpa",
         "ram_bytes",
         "user_words",
@@ -217,7 +298,8 @@ pub(super) fn import_stopped(
     );
     Ok(
         json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
-        "wrong_volume_rejected":true,"boot_block_instance_verified":true,
+        "wrong_volume_rejected":true,"boot_block_instance_verified":true,"ring_cuts":cuts,
+        "wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true,
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,
         "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
         "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false}),
@@ -270,7 +352,7 @@ fn stage_checkpoint(input: &Path, pin: &str, dir: &Path) -> Result<Value> {
             && id
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-            && g["format"] == "arm64-le-v4"
+            && g["format"] == "arm64-le-v5"
             && g["restorable"] == false
             && g["gpa"] == 0x40000000
             && g["ram_bytes"] == 512 << 20
@@ -283,7 +365,7 @@ fn stage_checkpoint(input: &Path, pin: &str, dir: &Path) -> Result<Value> {
     );
     for (file, len, digest) in [
         ("cpu.bin", 480, &g["cpu_sha256"]),
-        ("devices.bin", 552, &g["devices_sha256"]),
+        ("devices.bin", 560, &g["devices_sha256"]),
         ("interrupts.bin", 4656, &g["interrupts_sha256"]),
         ("disk.raw", 64 << 20, &m["disk_sha256"]),
         ("ram.bin", 512 << 20, &g["ram_sha256"]),

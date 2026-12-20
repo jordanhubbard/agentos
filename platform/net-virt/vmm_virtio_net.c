@@ -437,4 +437,36 @@ struct virtio_device *export_net(void)
 {
     return &g_aos_net.virtio_device;
 }
+
+/* A local admission check only. No remote ownership or switch fence. */
+static bool net_cut_ready(void)
+{
+    if (!g_aos_net_ready || !g_net_virt_attached || g_quiesced || !g_link_word ||
+        g_link_irq_pending || net_queue_length(g_tx.active) || net_queue_length(g_rx.active))
+        return false;
+    uint32_t word = __atomic_load_n(g_link_word, __ATOMIC_SEQ_CST);
+    return g_link_up == ((word & AOS_NET_LINK_VALID) ? !!(word & AOS_NET_LINK_UP) : 1u);
+}
+
+bool export_net_link(guest_export_t *out)
+{
+    if (!net_cut_ready()) return false;
+    for (unsigned i = 0; i < 6; ++i) out->net_mac[i] = g_aos_net.config.mac[i];
+    out->net_up = g_link_up;
+    out->net_status = g_link_negotiated;
+    return true;
+}
+
+bool import_net_compatible(const guest_export_t *in)
+{
+    if (!net_cut_ready() || in->net_up != g_link_up || in->net_status > 1) return false;
+    for (unsigned i = 0; i < 6; ++i)
+        if (in->net_mac[i] != g_aos_net.config.mac[i]) return false;
+    return true;
+}
+
+void import_net_status(uint8_t negotiated)
+{
+    g_link_negotiated = negotiated;
+}
 #endif

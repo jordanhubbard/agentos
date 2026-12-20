@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 54,
+  "error": "incompatible stopped guest",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-load"
+}

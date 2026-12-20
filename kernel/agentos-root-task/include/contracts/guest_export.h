@@ -3,7 +3,7 @@
 #pragma once
 #define EXPORT_VA 0x37500000UL
 #define EXPORT_MAGIC 0x414f534558503031ULL
-#define EXPORT_VERSION 4u
+#define EXPORT_VERSION 5u
 #define EXPORT_DIST_VA (EXPORT_VA + 4096UL)
 #define EXPORT_FRAMES 256u
 
@@ -27,6 +27,8 @@ typedef struct {
     uint64_t dist_phys; /* local only, like phys[] */
     /* IRQ number plus one, zero for an unused entry. No callbacks. */
     uint64_t gic_version, list[4], queued, pending[64];
+    /* Guest MAC in wire byte order, carrier and VIRTIO_NET_F_STATUS. */
+    uint8_t net_mac[6], net_up, net_status;
 } guest_export_t;
 _Static_assert(sizeof(guest_export_t) <= 4096, "export page overflow");
 _Static_assert(sizeof(seL4_UserContext) == 36 * 8 && seL4_VCPUReg_Num == 24,
@@ -36,10 +38,14 @@ _Static_assert(sizeof(seL4_UserContext) == 36 * 8 && seL4_VCPUReg_Num == 24,
 struct virtio_device;
 struct virtio_device *export_block_idle(void);
 struct virtio_device *export_net(void);
+bool export_net_link(guest_export_t *out);
+bool import_net_compatible(const guest_export_t *in);
+void import_net_status(uint8_t negotiated);
 struct virtio_device *export_console(void);
+void import_console_cursor(uint16_t used);
 #endif
 
-/* Receiver-only use of valid in the private v4 test page. The host
+/* Receiver-only use of valid in the private v5 test page. The host
  * publishes user..virtual_ticks while the board is stopped. The destination's
  * frame map is never supplied by the source. READY -> SUBMIT ->
  * REJECT (may retry) or APPLY (terminal error or valid=1 readback).
@@ -56,4 +62,5 @@ _Static_assert(__builtin_offsetof(guest_export_t, user) == 263 * 8 &&
                __builtin_offsetof(guest_export_t, counter_hz) == 392 * 8 &&
                __builtin_offsetof(guest_export_t, expected_instance) == 397 * 8 &&
                __builtin_offsetof(guest_export_t, dist_phys) == 399 * 8 &&
-               sizeof(guest_export_t) == 470 * 8, "v4 layout");
+               __builtin_offsetof(guest_export_t, net_mac) == 470 * 8 &&
+               sizeof(guest_export_t) == 471 * 8, "v5 layout");

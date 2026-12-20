@@ -990,6 +990,7 @@ static void guest_vmm_lifecycle_timer_snapshot(const char *phase)
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 #include "contracts/guest_export.h"
 #include <libvmm/virtio/virtio.h>
+#include <libvmm/virtio/mmio.h>
 #include <libvmm/arch/aarch64/vgic/virq.h>
 #include <libvmm/arch/aarch64/vgic/vgic_v2.h>
 #ifndef GIC_V2
@@ -1029,6 +1030,20 @@ static bool export_ring(uint64_t *gpa, const void *ptr, size_t bytes)
     return true;
 }
 
+/* Both callers validate alignment and RAM bounds before reading the
+ * split-ring headers. Queue zero on net/console is receive-only. */
+static bool ring_cut(const export_queue_t *q, bool rx)
+{
+    uintptr_t ram = guest_ram_vaddr;
+    uint64_t base = g_guest_profile->guest_gpa_base;
+    const uint16_t *avail = (const void *)(ram + (q->avail_gpa - base));
+    const uint16_t *used = (const void *)(ram + (q->used_gpa - base));
+    uint16_t posted = __atomic_load_n(avail + 1, __ATOMIC_ACQUIRE);
+    uint16_t completed = __atomic_load_n(used + 1, __ATOMIC_ACQUIRE);
+    return completed == q->last_idx &&
+           (uint16_t)(posted - completed) <= (rx ? q->num : 0);
+}
+
 static bool export_device(export_device_t *out, const virtio_device_t *dev)
 {
     if (!dev || !dev->vqs || !dev->num_vqs || dev->num_vqs > 2) return false;
@@ -1044,13 +1059,15 @@ static bool export_device(export_device_t *out, const virtio_device_t *dev)
         const virtio_queue_handler_t *q = &dev->vqs[i];
         export_queue_t *ring = &out->queues[i];
         unsigned n = q->virtq.num;
-        if (!q->ready || !n || n > 32768 || (n & (n - 1)) ||
+        if (!q->ready || !n || n > QUEUE_SIZE || (n & (n - 1)) ||
             !export_ring(&ring->desc_gpa, q->virtq.desc, 16 * n) ||
             !export_ring(&ring->avail_gpa, q->virtq.avail, 6 + 2 * n) ||
             !export_ring(&ring->used_gpa, q->virtq.used, 6 + 8 * n)) return false;
         ring->ready = 1;
         ring->last_idx = q->last_idx;
         ring->num = n;
+        if (ring->desc_gpa % 16 || ring->avail_gpa % 2 || ring->used_gpa % 4 ||
+            !ring_cut(ring, dev->num_vqs == 2 && i == 0)) return false;
     }
     return true;
 }
@@ -1079,7 +1096,7 @@ static void export_suspended_guest(void)
     }
     if (!export_interrupts(out) || !export_device(&out->devices[0], export_block_idle()) ||
         !export_device(&out->devices[1], export_net()) ||
-        !export_device(&out->devices[2], export_console())) return;
+        !export_device(&out->devices[2], export_console()) || !export_net_link(out)) return;
 #ifndef AGENTOS_GUEST_IMPORT_TEST
     if (!g_guest_time_state.paused) return;
     out->counter_hz = guest_counter_hz();
@@ -1132,31 +1149,30 @@ static bool import_volume(const guest_export_t *in)
 
 /* Only a fresh, never-started VMM enters this path. QEMU's trusted
  * controller cannot submit CPtrs, host pointers or execution requests. */
-typedef struct { uint64_t start, end; } import_region_t;
+#include <platform/guest_ring_cut.h>
+_Static_assert(QUEUE_SIZE == AOS_CUT_MAX_QUEUE, "update the split queue limit");
 
-static bool import_regions(const export_queue_t *q, import_region_t *ranges, unsigned *count)
+static bool import_regions(const export_queue_t *q, aos_ring_cut_t *cut)
 {
     uint64_t n = q->num;
-    if (q->ready != 1 || q->last_idx > 65535 || !n || n > 32768 || (n & (n-1)))
+    if (q->ready != 1 || q->last_idx > 65535 || !n || n > QUEUE_SIZE || (n & (n-1)))
         return false;
     uint64_t addr[] = {q->desc_gpa, q->avail_gpa, q->used_gpa};
     uint64_t len[] = {16*n, 6+2*n, 6+8*n};
     unsigned align[] = {16, 2, 4};
     for (unsigned i = 0; i < 3; ++i) {
-        uint64_t off = addr[i] - g_guest_profile->guest_gpa_base;
-        if (addr[i] % align[i] || off >= g_guest_profile->ram_size ||
-            len[i] > g_guest_profile->ram_size - off || *count >= 15) return false;
-        for (unsigned j = 0; j < *count; ++j)
-            if (off < ranges[j].end && off + len[i] > ranges[j].start) return false;
-        ranges[(*count)++] = (import_region_t){off, off + len[i]};
+        if (addr[i] % align[i] ||
+            !aos_cut_span(cut, g_guest_profile->guest_gpa_base, g_guest_profile->ram_size,
+                          addr[i], len[i])) return false;
     }
     return true;
 }
 
 static bool import_valid(const guest_export_t *in, virtio_device_t **devices)
 {
-    import_region_t ranges[15];
-    unsigned count = 0;
+    /* Single-threaded receiver. Keep the bounded scratch table off-stack. */
+    static aos_ring_cut_t cut;
+    cut.count = 0;
     if (in->magic != EXPORT_MAGIC || in->version != EXPORT_VERSION || in->frames != EXPORT_FRAMES ||
         in->counter_hz != guest_counter_hz() ||
         in->gpa != g_guest_profile->guest_gpa_base || in->user_words != SEL4_USER_CONTEXT_SIZE ||
@@ -1171,9 +1187,19 @@ static bool import_valid(const guest_export_t *in, virtio_device_t **devices)
             s->generation > UINT32_MAX || s->device_sel > 1 || s->driver_sel > 1 ||
             s->notify >= s->count) return false;
         for (unsigned j = 0; j < s->count; ++j)
-            if (!import_regions(&s->queues[j], ranges, &count)) return false;
+            if (!import_regions(&s->queues[j], &cut) ||
+                !ring_cut(&s->queues[j], i != 0 && j == 0)) return false;
     }
-    return count == 15 && import_interrupts_valid(in);
+    if (cut.count != AOS_CUT_METADATA) return false;
+    uint64_t base = g_guest_profile->guest_gpa_base;
+    for (unsigned i = 1; i <= 2; ++i) {
+        const export_queue_t *q = &in->devices[i].queues[0];
+        if (!aos_cut_rx(&cut, base, g_guest_profile->ram_size,
+                        (const void *)(guest_ram_vaddr + (q->desc_gpa - base)),
+                        (const void *)(guest_ram_vaddr + (q->avail_gpa - base)),
+                        q->num, q->last_idx)) return false;
+    }
+    return import_interrupts_valid(in) && import_net_compatible(in);
 }
 
 static void import_device(virtio_device_t *dev, const export_device_t *s)
@@ -1220,6 +1246,8 @@ static void import_stopped(void)
         if (seL4_ARM_VCPU_WriteRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i, in->sys[i])
                 != seL4_NoError) return;
     for (unsigned i = 0; i < 3; ++i) import_device(devices[i], &in->devices[i]);
+    import_console_cursor(in->devices[2].queues[0].last_idx);
+    import_net_status(in->net_status);
     __builtin_memcpy(vgic.registers, (const void *)EXPORT_DIST_VA, sizeof(struct gic_dist_map));
     for (unsigned i = 0; i < in->queued; ++i) {
         struct virq_handle *irq = virq_find_irq_data(&vgic, 0, (int)in->pending[i] - 1);

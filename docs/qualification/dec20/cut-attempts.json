@@ -1,0 +1,29 @@
+[
+  {
+    "event": {
+      "cut_attempt": 1,
+      "elapsed_ms": 39,
+      "occupied_lrs": 0,
+      "rehearsal": true
+    },
+    "us": 25421073
+  },
+  {
+    "event": {
+      "cut_attempt": 2,
+      "elapsed_ms": 207,
+      "occupied_lrs": 0,
+      "rehearsal": false
+    },
+    "us": 25589486
+  },
+  {
+    "event": {
+      "cut_attempt": 1,
+      "elapsed_ms": 22,
+      "occupied_lrs": 0,
+      "rehearsal": false
+    },
+    "us": 25446766
+  }
+]

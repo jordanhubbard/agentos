@@ -42,8 +42,47 @@ pub(super) fn test(
     fs::write(run.dir.join("before.console"), &before)?;
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
     let start = Instant::now();
-    let state = suspend_guest_via_cc(&mut cc, 0)?;
-    ensure!(state == 5, "guest did not acknowledge SUSPENDED");
+    let retain =
+        std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
+    let independent = matches!(suite, Suite::CheckpointImport);
+    let mut attempt = 0;
+    let state = loop {
+        attempt += 1;
+        let state = suspend_guest_via_cc(&mut cc, 0)?;
+        ensure!(state == 5, "guest did not acknowledge SUSPENDED");
+        if !independent && !retain {
+            break state;
+        }
+        // The guest SC is detached. The source still owns the only disk.
+        // Probe the published page before CC disconnect or any transfer.
+        let page = control_address(run, "source")?;
+        let probe = dir.join("preflight");
+        src.monitor
+            .call("pmemsave", json!({"val":page,"size":4096,"filename":probe}))?;
+        let raw = fs::read(&probe)?;
+        fs::remove_file(&probe)?;
+        ensure!(raw.len() == 4096, "short source preflight");
+        let w = |i: usize| u64::from_le_bytes(raw[i * 8..i * 8 + 8].try_into().unwrap());
+        ensure!(
+            w(0) == 0x414f534558503031 && w(1) == 5 && w(6) == 1 && w(400) == 2,
+            "invalid source cut"
+        );
+        let occupied = (401..405).filter(|i| w(*i) != 0).count();
+        let rehearsal = independent && attempt == 1;
+        run.event(
+            json!({"cut_attempt":attempt,"occupied_lrs":occupied,"rehearsal":rehearsal,
+                         "elapsed_ms":start.elapsed().as_millis()}),
+        )?;
+        if occupied == 0 && !rehearsal {
+            break state;
+        }
+        ensure!(attempt < 4, "no clean interrupt cut after four attempts");
+        ensure!(
+            resume_guest_via_cc(&mut cc, 0)? == 4,
+            "source resume failed"
+        );
+        sleep(Duration::from_millis(137 * attempt));
+    };
     let serial = run.dir.join("source.serial");
     let resets = || -> Result<usize> {
         Ok(fs::read_to_string(&serial)?
@@ -63,6 +102,9 @@ pub(super) fn test(
     ensure!(src.status()? == "paused", "not frozen");
     run.event(json!({"suspended_state":state,"handle":0}))?;
     let export = export_guest(run, dir, &mut src, id, "source")?;
+    if independent || retain {
+        ensure!(export["occupied_lrs"] == 0, "occupied list at final cut");
+    }
     let check = |path: &Path, offset: u64| -> Result<()> {
         let mut buf = vec![0; id.len()];
         File::open(path)?.read_exact_at(&mut buf, offset)?;
@@ -257,7 +299,7 @@ pub(super) fn test(
     }
     // Explicit opt-in only. Exclude the root's physical map, QMP control
     // page and sockets. Never retain partial dumps after an ordinary error.
-    if std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1")) {
+    if retain {
         use std::os::unix::fs::PermissionsExt;
         let private = private_dir().prefix(".partial-").tempdir_in(&run.dir)?;
         for (file, field) in [
@@ -386,7 +428,7 @@ fn recover(
 fn check_queue(words: [u64; 6], regions: &mut Vec<std::ops::Range<u64>>) -> Result<()> {
     let [ready, last, num, desc, avail, used] = words;
     ensure!(
-        ready == 1 && last <= u16::MAX as u64 && num.is_power_of_two() && num <= 32768,
+        ready == 1 && last <= u16::MAX as u64 && num.is_power_of_two() && num <= 128,
         "invalid split queue state"
     );
     for (addr, len, alignment) in [
@@ -410,7 +452,7 @@ fn check_queue(words: [u64; 6], regions: &mut Vec<std::ops::Range<u64>>) -> Resu
 
 #[test]
 fn exported_ring_geometry() {
-    let valid = [1, 65535, 256, 0x40000000, 0x40001000, 0x40002000];
+    let valid = [1, 65535, 128, 0x40000000, 0x40001000, 0x40002000];
     let mut regions = Vec::new();
     check_queue(valid, &mut regions).unwrap();
     assert!(check_queue(valid, &mut regions).is_err());
@@ -418,9 +460,10 @@ fn exported_ring_geometry() {
         (0, 0),
         (1, 65536),
         (2, 65536),
+        (2, 256),
         (2, 3),
         (3, 0x40000001),
-        (4, 0x40000ffe),
+        (4, 0x400007fe),
         (5, 0x5ffffffc),
         (5, u64::MAX),
     ] {
@@ -430,8 +473,7 @@ fn exported_ring_geometry() {
     }
 }
 
-fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> Result<Value> {
-    const BLOCK: u64 = 2 << 20;
+fn control_address(run: &Run, name: &str) -> Result<u64> {
     let serial = fs::read_to_string(run.dir.join(format!("{name}.serial")))?;
     let addr = serial
         .lines()
@@ -442,6 +484,12 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
         (0x40000000..0xc0000000).contains(&page) && page % 4096 == 0,
         "bad export address"
     );
+    Ok(page)
+}
+
+fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> Result<Value> {
+    const BLOCK: u64 = 2 << 20;
+    let page = control_address(run, name)?;
     let dump = |src: &mut Node, val: u64, size: u64, path: &Path| -> Result<()> {
         src.monitor
             .call("pmemsave", json!({"val":val,"size":size,"filename":path}))?;
@@ -455,7 +503,7 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
     let (user, sys) = (w(4), w(5));
     ensure!(
         w(0) == 0x414f534558503031
-            && w(1) == 4
+            && w(1) == 5
             && w(392) == 62_500_000
             && w(2) == 256
             && w(3) == 0x40000000
@@ -511,10 +559,11 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
                 .with_context(|| format!("device {i} queue {n} invalid"))?;
         }
     }
-    fs::write(
-        dir.join("devices.bin"),
-        &raw[8 * dev_start..8 * (dev_start + 69)],
-    )?;
+    let link = &raw[470 * 8..471 * 8];
+    ensure!(link[6] <= 1 && link[7] <= 1, "invalid link snapshot");
+    let mut devices = raw[8 * dev_start..8 * (dev_start + 69)].to_vec();
+    devices.extend_from_slice(link);
+    fs::write(dir.join("devices.bin"), devices)?;
     let mut seen = std::collections::HashSet::new();
     let mut extents: Vec<(u64, u64)> = vec![];
     for i in 7..263 {
@@ -559,7 +608,8 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> 
         }
     }
     ensure!(found, "guest token missing from RAM");
-    let manifest = json!({"format":"arm64-le-v4","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
+    let manifest = json!({"format":"arm64-le-v5","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
+        "mac":&link[..6],"carrier":link[6],"net_status_negotiated":link[7],
         "interrupts_sha256":sha256_file(&interrupts)?,"queued":w(405),
         "occupied_lrs":(401..405).filter(|i|w(*i)!=0).count(),
         "counter_hz":w(392),"virtual_ticks":w(393),

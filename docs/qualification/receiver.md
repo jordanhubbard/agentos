@@ -78,20 +78,22 @@ aligned frames. Trust in the local VMM is essential. No controller may
 run against hostile tenant data or a live fleet. This diagnostic
 configuration adds no formal assurance.
 
-### v4 layout
+### v5 layout
 
 [The ABI](../../kernel/agentos-root-task/include/contracts/guest_export.h)
 pins the SDK layout and the single-vCPU libvmm distributor map. Require
 the same build inputs on both sides. The harness checks the following
 little-endian files. Treat a change of SDK or layout as incompatible until
-requalified. Earlier v2 and v3 fixtures are historical evidence.
+requalified. Earlier v2 through v4 fixtures are historical evidence.
+See [v5 results and the bounded source retry](queue-cut.md). Older pins
+cannot make old layouts compatible.
 
 |File|Size and semantics|
 |---|---|
 |manifest.json|Instance, component hashes, register counts, memory geometry, counter frequency and frozen guest ticks. `restorable` stays false.|
 |ram.bin|512 MiB in guest frame order. Source physical addresses are excluded.|
 |cpu.bin|480 bytes. 36 user words followed by 24 seL4 vCPU register words.|
-|devices.bin|552 bytes. Three 23-word records. GPA ranges cover descriptor, available and used rings including event fields.|
+|devices.bin|560 bytes. Three 23-word records followed by six MAC bytes, carrier and negotiated STATUS bytes. GPA ranges cover descriptor, available and used rings including event fields.|
 |interrupts.bin|4656 bytes. 4096-byte GICv2 distributor, version, four list register shadow IDs, backlog length and 64 slots. IRQ IDs are encoded as ID plus one with zero for unused. No callback pointers.|
 |disk.raw|64 MiB. Instance marker at 1 MiB. Only the handoff destination writes the additional marker at 2 MiB.|
 

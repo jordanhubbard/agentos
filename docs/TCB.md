@@ -20,6 +20,9 @@ software interrupt state. The [receiver](qualification/receiver.md) also
 trusts the host controller with write access to its full emulated RAM.
 Only its own initial frame map determines the destination offsets. The
 import build detaches the guest SC and accepts no activation request.
+The [v5 checks](qualification/queue-cut.md) trust the controller to keep
+guest RAM immutable during validation and apply. The local queue checks
+cannot fence another host or prevent a resumed guest rewriting descriptors.
 Never run it with untrusted operators, tenant workloads or recycled RAM. The standalone Pi
 diagnostic trusts firmware, U-Boot, the debug kernel and Microkit monitor.
 Its worker and observer own no device frames, guest memory or IRQs.
