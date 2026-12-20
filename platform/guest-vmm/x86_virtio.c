@@ -8,11 +8,15 @@ static aos_x86_ioapic_t *controller;
 static uint8_t *guest_ram;
 static size_t guest_ram_size;
 static virtio_device_t *devices[AOS_X86_VIRTIO_SLOTS];
+#include "x86_virtio_pci.h"
 
 void aos_x86_virtio_retire(void)
 {
     virtio_gpa_set_translate(NULL);
     controller = NULL;
+    pci_enabled=false;
+    pci_block_idle=NULL;
+    for (unsigned i=0;i<PCI_SLOTS;i++) functions[i]=(pci_function_t){0};
     guest_ram = NULL;
     guest_ram_size = 0u;
     for (unsigned i = 0; i < AOS_X86_VIRTIO_SLOTS; i++) devices[i] = NULL;
@@ -59,6 +63,8 @@ bool virtio_mmio_register_device(virtio_device_t *dev, uintptr_t base,
         !dev->funs->get_device_config || !dev->funs->set_device_config ||
         !dev->funs->queue_notify)
         return false;
+    if (pci_enabled && (slot>=PCI_SLOTS || dev->regs.DeviceID!=3u-(unsigned)slot ||
+                        dev->num_vqs>2u)) return false;
     for (unsigned i=0; i<AOS_X86_VIRTIO_SLOTS; i++)
         if (devices[i]==dev) return false;
     devices[slot]=dev;
@@ -68,7 +74,7 @@ bool virtio_mmio_register_device(virtio_device_t *dev, uintptr_t base,
 
 bool aos_x86_virtio_contains(uint64_t gpa)
 {
-    int slot=slot_at(gpa);
+    int slot=pci_enabled ? pci_slot(gpa) : slot_at(gpa);
     return controller && slot >= 0 && devices[slot];
 }
 
@@ -78,8 +84,11 @@ bool virq_inject(int irq)
         irq >= (int)(AOS_X86_VIRTIO_GSI_BASE+AOS_X86_VIRTIO_SLOTS))
         return false;
     virtio_device_t *dev=devices[irq-AOS_X86_VIRTIO_GSI_BASE];
-    return dev && aos_x86_ioapic_set_irq(controller, (unsigned)irq,
-                                        dev->regs.InterruptStatus != 0);
+    if (!dev) return false;
+    bool raised=dev->regs.InterruptStatus!=0;
+    if (pci_enabled && (functions[irq-AOS_X86_VIRTIO_GSI_BASE].command&PCI_MASK_INTX))
+        raised=false;
+    return aos_x86_ioapic_set_irq(controller,(unsigned)irq,raised);
 }
 
 bool virq_inject_vcpu(size_t vcpu_id, int irq)
@@ -92,6 +101,7 @@ bool aos_x86_virtio_access(uint64_t gpa, unsigned width, bool write, uint32_t *v
     if (!value || !aos_x86_virtio_contains(gpa) ||
         (width != 1u && width != 2u && width != 4u) || (gpa & (width-1u)))
         return false;
+    if (pci_enabled) return pci_access((unsigned)pci_slot(gpa), gpa&4095u,width,write,value);
     unsigned offset=(unsigned)((gpa-AOS_X86_VIRTIO_BASE) % AOS_X86_VIRTIO_STRIDE);
     if (offset >= REG_VIRTIO_MMIO_CONFIG+0x100u ||
         (width != 4u && offset < REG_VIRTIO_MMIO_CONFIG))

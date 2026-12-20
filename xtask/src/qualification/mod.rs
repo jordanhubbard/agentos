@@ -15,8 +15,10 @@ use std::{
 mod arm;
 mod handoff;
 mod media;
+pub(super) mod media_load;
 mod placement;
 mod quorum;
+mod trace_series;
 
 fn private_dir() -> tempfile::Builder<'static, 'static> {
     use std::os::unix::fs::PermissionsExt;
@@ -43,6 +45,10 @@ enum Suite {
     CheckpointExecuteQuorum,
     CheckpointExecuteLoss,
     CheckpointWarm,
+    CheckpointWarmWrites,
+    CheckpointWarmWritesAbort,
+    CheckpointWarmWritesRetry,
+    CheckpointWarmWritesLoss,
     CheckpointWarmLoss,
     CheckpointWarmAbort,
     CheckpointWarmRetry,
@@ -57,13 +63,21 @@ enum Suite {
     Recovery,
     Partition,
     Cluster,
+    ClusterCooldown,
+    ClusterRestart,
     Storage,
     Fast,
     Integration,
     Soak,
+    TraceSeries,
     Hardware,
     Nixos,
+    NixosPci,
+    NixosLoad,
+    NixosHour,
     Rocky,
+    RockyLoad,
+    RockyHour,
     RockyDeny,
 }
 
@@ -293,6 +307,10 @@ pub fn run(args: Args) -> Result<()> {
         Suite::CheckpointExecuteQuorum => "checkpoint-execute-quorum",
         Suite::CheckpointExecuteLoss => "checkpoint-execute-loss",
         Suite::CheckpointWarm => "checkpoint-warm",
+        Suite::CheckpointWarmWrites => "checkpoint-warm-writes",
+        Suite::CheckpointWarmWritesAbort => "checkpoint-warm-writes-abort",
+        Suite::CheckpointWarmWritesRetry => "checkpoint-warm-writes-retry",
+        Suite::CheckpointWarmWritesLoss => "checkpoint-warm-writes-loss",
         Suite::CheckpointWarmLoss => "checkpoint-warm-loss",
         Suite::CheckpointWarmRetry => "checkpoint-warm-retry",
         Suite::CheckpointWarmAbort => "checkpoint-warm-abort",
@@ -307,13 +325,21 @@ pub fn run(args: Args) -> Result<()> {
         Suite::Recovery => "recovery",
         Suite::Partition => "partition",
         Suite::Cluster => "cluster",
+        Suite::ClusterCooldown => "cluster-cooldown",
+        Suite::ClusterRestart => "cluster-restart",
         Suite::Storage => "storage",
         Suite::Fast => "fast",
         Suite::Integration => "integration",
         Suite::Soak => "soak",
+        Suite::TraceSeries => "trace-series",
         Suite::Hardware => "hardware",
         Suite::Nixos => "nixos",
+        Suite::NixosPci => "nixos-pci",
+        Suite::NixosLoad => "nixos-load",
+        Suite::NixosHour => "nixos-hour",
         Suite::Rocky => "rocky",
+        Suite::RockyLoad => "rocky-load",
+        Suite::RockyHour => "rocky-hour",
         Suite::RockyDeny => "rocky-deny",
     };
     let dir = private_dir()
@@ -333,10 +359,24 @@ pub fn run(args: Args) -> Result<()> {
             Suite::Arm => arm::test(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),
-            Suite::Nixos | Suite::Rocky | Suite::RockyDeny => {
+            Suite::Nixos
+            | Suite::NixosPci
+            | Suite::NixosLoad
+            | Suite::NixosHour
+            | Suite::Rocky
+            | Suite::RockyLoad
+            | Suite::RockyHour
+            | Suite::RockyDeny => {
                 let deny = matches!(args.suite, Suite::RockyDeny);
-                let name = if deny { "rocky" } else { name };
-                let profile = format!("{name}-amd64-media.toml");
+                let (name, profile) = match args.suite {
+                    Suite::NixosPci | Suite::NixosLoad | Suite::NixosHour => {
+                        ("nixos", "nixos-amd64-pci.toml".to_owned())
+                    }
+                    Suite::RockyLoad | Suite::RockyHour | Suite::RockyDeny => {
+                        ("rocky", "rocky-amd64-media.toml".to_owned())
+                    }
+                    _ => (name, format!("{name}-amd64-media.toml")),
+                };
                 let firmware = std::env::var("X86_FIRMWARE_IMAGE")
                     .context("set X86_FIRMWARE_IMAGE and X86_FIRMWARE_SHA256")?;
                 run.event(json!({"profile":profile,
@@ -345,11 +385,23 @@ pub fn run(args: Args) -> Result<()> {
                     "qemu":output(Command::new("qemu-system-x86_64").arg("--version"))?}))?;
                 // No --x86-block-write. The verified ISO is the sole guest medium.
                 let medium = format!("_build/guest-images/{name}/medium.iso");
+                let load = match args.suite {
+                    Suite::NixosLoad | Suite::RockyLoad => 60,
+                    Suite::NixosHour | Suite::RockyHour => 3600,
+                    _ => 0,
+                };
                 let timeout = std::env::var("QEMU_TEST_TIMEOUT").unwrap_or_else(|_| "300".into());
+                let mut cmd = Command::new(std::env::current_exe()?);
+                cmd.env_remove("AOS_TEST_MEDIA_LOAD");
+                let timeout = if load > 0 {
+                    cmd.env("AOS_TEST_MEDIA_LOAD", load.to_string());
+                    (load + 360).to_string()
+                } else {
+                    timeout
+                };
                 let probe = run.step(
                     "guest",
-                    Command::new(std::env::current_exe()?)
-                        .env("AOS_TEST_HIDE_POPCNT", if deny { "1" } else { "0" })
+                    cmd.env("AOS_TEST_HIDE_POPCNT", if deny { "1" } else { "0" })
                         .args([
                             "qemu-test",
                             "--board",
@@ -366,7 +418,7 @@ pub fn run(args: Args) -> Result<()> {
                             "--timeout-secs",
                             &timeout,
                         ]),
-                    1800,
+                    1800 + load,
                 );
                 let log = fs::read(run.dir.join("guest.log"))?;
                 let text = String::from_utf8_lossy(&log);
@@ -379,7 +431,13 @@ pub fn run(args: Args) -> Result<()> {
                         path.starts_with(fs::canonicalize(run.root.join("_build/tmp"))?),
                         "unexpected console path"
                     );
-                    fs::copy(path, run.dir.join("guest.console"))?;
+                    fs::copy(&path, run.dir.join("guest.console"))?;
+                    if load > 0 {
+                        let samples = path.with_extension("").with_extension("load.jsonl");
+                        if samples.exists() {
+                            fs::copy(samples, run.dir.join("load.jsonl"))?;
+                        }
+                    }
                 }
                 if deny {
                     let transcript = run.dir.join("guest.console");
@@ -393,12 +451,27 @@ pub fn run(args: Args) -> Result<()> {
                 }
                 probe?;
                 ensure!(console.is_some(), "missing guest transcript");
+                if load > 0 {
+                    let timings = fs::read_to_string(run.dir.join("load.jsonl"))?;
+                    let last: Value = serde_json::from_str(
+                        timings.lines().last().context("missing load cycles")?,
+                    )?;
+                    ensure!(
+                        last["elapsed_ms"].as_u64().unwrap_or(0) >= load * 1000
+                            && last["seq"].as_u64() == Some(timings.lines().count() as u64),
+                        "incomplete load"
+                    );
+                    return Ok(json!({"scope":"Intel VMX PCI media load","profile":profile,
+                        "seconds_requested":load,"last":last,"console_sha256":sha256_file(&run.dir.join("guest.console"))?,
+                        "samples_sha256":sha256_file(&run.dir.join("load.jsonl"))?}));
+                }
                 Ok(
                     json!({"scope":"Intel VMX read-only media probe","profile":profile,
                     "console_sha256":sha256_file(&run.dir.join("guest.console"))?}),
                 )
             }
             Suite::Media => media::test(&run),
+            Suite::TraceSeries => trace_series::test(&run),
             Suite::Fast => {
                 run.make("host", &["test-host"])?;
                 run.make("log-cost", &["qualification-log-cost"])?;
@@ -414,6 +487,7 @@ pub fn run(args: Args) -> Result<()> {
                     "gate",
                     "test-log-rings",
                     "test-log-isolation",
+                    "test-log-collector-fault",
                     "test-native-network-isolation",
                     "test-guest-login",
                     "qualification-media",

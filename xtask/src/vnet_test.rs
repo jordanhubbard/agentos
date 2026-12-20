@@ -700,6 +700,10 @@ pub(super) fn two_guests(
     let mut second_handles = boot(socket, scenario, timeout, qemu)?;
     services(&c, &second_handles, scenario, false, qemu)?;
     traffic(socket, &second_handles, scenario, "REBOOT", qemu)?;
+    let rollback = std::env::var("AOS_VNET_ROLLBACK").as_deref() == Ok("1");
+    if rollback {
+        verify_rollback(&c, &dir, scenario, timeout, qemu, &mut second_handles)?;
+    }
     // Detach the live NIC without deleting its RIF or next-hop route, then
     // reattach using fresh durable identities; retired IDs are never reused.
     let detached = dir.join("detached.vnet");
@@ -834,6 +838,7 @@ pub(super) fn two_guests(
         serde_json::to_vec_pretty(&serde_json::json!({
             "schema":"agentos.vnet-two-guest.v2","status":"pass","source":source,
             "source_tree_clean":source_clean && agentos_worktree_clean(root)?,
+            "image_rollback_cycles":if rollback {10} else {0},
             "image_sha256":image_hash,"desired_generation":ready["generation"],
             "first_handles":handles,"second_handles":second_handles,
             "proofs":["bidirectional guest ICMP TTL 63","next-hop destination and downstream source prefix","route CRUD changes traffic with unchanged guest NIC identities","spoof rejection","overlapping VRFs isolated","ordered ACL decisions and counters","fixed DHCP renewal and RIF DNS during overlap and after restart","guest carrier down/up","managed boot quarantine","durable controller replay across OS restart","live port detach and reattach with fresh identities","guest destroy and recreate with unchanged routing intent and fresh queues","idempotent reconciliation"]
@@ -843,4 +848,118 @@ pub(super) fn two_guests(
         "two-guest VNET routing and durable reconciliation verified; evidence {}",
         dir.display()
     ))
+}
+
+// Keep the durable network controller fixed. Each replacement runs out
+// of its own build directory, without changing a boot slot or host disk.
+fn pair_hashes(root: &Path) -> anyhow::Result<[String; 2]> {
+    let dir = root.join("_build/qemu_virt_aarch64");
+    Ok([
+        sha256_file(&dir.join("agentos.img"))?,
+        sha256_file(&dir.join("loader.elf"))?,
+    ])
+}
+
+fn verify_rollback(
+    c: &Controller,
+    dir: &Path,
+    scenario: &HostScenarioPlan,
+    timeout: Duration,
+    qemu: &mut Child,
+    handles: &mut [u32; 2],
+) -> anyhow::Result<()> {
+    let prior =
+        PathBuf::from(std::env::var_os("AOS_PRIOR_ROOT").context("missing previous image root")?)
+            .canonicalize()?;
+    let expected = [
+        std::env::var("AOS_PRIOR_IMAGE_SHA256")?,
+        std::env::var("AOS_PRIOR_LOADER_SHA256")?,
+    ];
+    let current = pair_hashes(&c.root)?;
+    anyhow::ensure!(expected[0] != current[0], "identical system images");
+    let check = || -> anyhow::Result<()> {
+        anyhow::ensure!(
+            pair_hashes(&prior)? == expected && pair_hashes(&c.root)? == current,
+            "upgrade or rollback artifact mismatch"
+        );
+        Ok(())
+    };
+    check()?;
+    let topology = c.call(&["list"], true)?;
+    let generation = c.generation()?;
+    anyhow::ensure!(
+        topology["objects"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+            && topology["generation"].as_u64().is_some()
+            && topology["generation"].to_string() == generation,
+        "missing durable topology"
+    );
+    let mut receipts = std::fs::File::create(dir.join("switches.jsonl"))?;
+    for i in 1..=10 {
+        for (label, root, hashes) in [
+            ("rollback", &prior, &expected),
+            ("upgrade", &c.root, &current),
+        ] {
+            check()?;
+            let start = Instant::now();
+            ensure_qemu_running(qemu, "before image switch")?;
+            qemu.kill()?;
+            qemu.wait()?;
+            let log = dir.join(format!("{label}-{i}.log"));
+            *qemu = spawn_qemu_with_guest(
+                "qemu_virt_aarch64",
+                root,
+                &log,
+                &c.socket,
+                None,
+                Some(scenario),
+                0,
+                true,
+                true,
+                false,
+                false,
+                None,
+                false,
+                None,
+                false,
+                false,
+            )?;
+            wait_for_all_markers(&log, &["[cc_pd] VirtIO serial ready"], timeout, qemu)?;
+            let synced = c.call(&["reconcile"], true)?;
+            anyhow::ensure!(
+                synced["runtime_revision"] == 2 && synced["generation"].to_string() == generation,
+                "replay failed at {label} {i}"
+            );
+            *handles = boot(&c.socket, scenario, timeout, qemu)?;
+            services(c, handles, scenario, false, qemu)?;
+            traffic(
+                &c.socket,
+                handles,
+                scenario,
+                &format!("SWITCH_{i}_{label}"),
+                qemu,
+            )?;
+            let state = c.call(&["status"], true)?;
+            let intent = c.call(&["list"], true)?;
+            anyhow::ensure!(
+                state["phase"] == "ready"
+                    && state["generation"] == state["observed_generation"]
+                    && state["generation"].to_string() == generation
+                    && topology["objects"] == intent["objects"]
+                    && topology["next_id"] == intent["next_id"],
+                "durable intent changed at {label} {i}"
+            );
+            check()?;
+            writeln!(
+                receipts,
+                "{}",
+                serde_json::json!({"cycle":i,"switch":label,
+                "elapsed_ms":start.elapsed().as_millis(),"image":hashes[0],"loader":hashes[1],
+                "generation":generation,"handles":handles,"pid":qemu.id()})
+            )?;
+            receipts.sync_all()?;
+        }
+    }
+    Ok(())
 }

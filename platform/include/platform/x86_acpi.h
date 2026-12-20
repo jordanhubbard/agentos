@@ -25,6 +25,7 @@ typedef struct aos_x86_acpi_topology {
     uint8_t ioapic_id;
     uint8_t cpu_count;
     aos_x86_acpi_cpu_t cpus[AOS_X86_ACPI_MAX_CPUS];
+    bool virtio_pci;
 } aos_x86_acpi_topology_t;
 
 /* Writes an ACPI 6.6 MADT (revision 7), returning its length. Returns zero

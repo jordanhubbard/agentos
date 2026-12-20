@@ -1,0 +1,17 @@
+schema = 2
+id = "nixos-x86-64-pci"
+status = "runtime"
+extends = "nixos-amd64-media.toml"
+aliases = ["nixos-amd64-pci"]
+
+[target]
+virtio_pci = true
+
+[host.console]
+require = ["3 packets transmitted, 3 received, 0% packet loss"]
+
+# Inherit the same identity, payload and media hashes as the MMIO probe.
+# Require all three devices to bind to virtio-pci before starting the probe.
+[[host.console.interaction]]
+when = ["nixos@nixos"]
+send = "test -L /sys/bus/pci/devices/0000:00:05.0/driver && test -L /sys/bus/pci/devices/0000:00:06.0/driver && test -L /sys/bus/pci/devices/0000:00:07.0/driver && grep -qx ID=nixos /etc/os-release && test -d /run/current-system && cat /proc/uptime && sudo -n head -c 1048576 /dev/vda | sha256sum && head -c 16777216 /dev/zero >/tmp/payload && sha256sum /tmp/payload && ip -br a && ping -c 3 -W 5 10.0.2.2 && cat /proc/uptime && printf 'media-proof-%s\\n' nixos\r"

@@ -136,6 +136,9 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 #include <sel4/sel4.h>      /* seL4_DebugPutChar */
 #ifdef AGENTOS_LOG_RINGS
 #include <platform/log_ring.h>
+#ifdef AGENTOS_LOG_RING_TEST
+#include "contracts/serial_contract.h"
+#endif
 #endif
 
 #endif /* AGENTOS_TEST_HOST */
@@ -184,7 +187,9 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 
 /* ── Ring buffer constants ─────────────────────────────────────────────────── */
 
+#ifndef LOG_RING_MAGIC
 #define LOG_RING_MAGIC    0xC0DE4D55u
+#endif
 #ifdef AGENTOS_LOG_RINGS
 #define MAX_LOG_RINGS     AOS_LOG_CLIENTS
 #else
@@ -241,6 +246,11 @@ static uint64_t         total_bytes = 0;
 /* Serial output state */
 static uint32_t  serial_slot  = (uint32_t)-1;
 static bool      serial_ready = false;
+static uint32_t unconfirmed;
+#ifdef AGENTOS_LOG_RING_TEST
+static bool reject_next_slot;
+static bool saw_bad_slot;
+#endif
 static seL4_CPtr g_serial_ep  = 0;
 
 /* Server instance */
@@ -286,11 +296,13 @@ static inline void data_wr32(uint8_t *d, int off, uint32_t v)
     d[off+3] = (uint8_t)(v >> 24);
 }
 
+#ifndef AGENTOS_LOG_RINGS
 static inline void data_wr64(uint8_t *d, int off, uint64_t v)
 {
     data_wr32(d, off,     (uint32_t)(v & 0xFFFFFFFFu));
     data_wr32(d, off + 4, (uint32_t)(v >> 32));
 }
+#endif
 
 /* ── Ring accessors ─────────────────────────────────────────────────────────── */
 
@@ -381,27 +393,15 @@ static void try_serial_init(void)
     uint32_t ok   = data_rd32(rep.data, 0);
     uint32_t slot = data_rd32(rep.data, 4);
 
-    if (rep.opcode == SEL4_ERR_OK && rep.length >= 8u &&
+    if (rep.opcode == SEL4_ERR_OK && rep.length == 8u &&
         ok == SERIAL_OK && slot < SERIAL_MAX_CLIENTS) {
         serial_slot  = slot;
         serial_ready = true;
     }
 }
 
-/*
- * uart_puts — write NUL-terminated string to serial output.
- *
- * Uses serial_pd IPC when available; falls back to seL4_DebugPutChar loop.
- */
-static void uart_puts(const char *s)
+static bool uart_emit(const char *s)
 {
-    if (!serial_ready) try_serial_init();
-
-    if (!serial_ready) {
-        dbg_puts(s);
-        return;
-    }
-
     uint8_t *shmem = (uint8_t *)serial_shmem_vaddr +
                      SERIAL_SHMEM_SLOT_OFFSET(serial_slot);
     while (*s) {
@@ -416,10 +416,49 @@ static void uart_puts(const char *s)
         req.length = 8;
         data_wr32(req.data, 0, serial_slot);
         data_wr32(req.data, 4, n);
+#ifdef AGENTOS_LOG_RING_TEST
+        bool injected = reject_next_slot;
+        if (injected) {
+            /* Change only the IPC field, never the transfer page offset. */
+            reject_next_slot = false;
+            data_wr32(req.data, 0, SERIAL_MAX_CLIENTS);
+        }
+#endif
         sel4_call(g_serial_ep, &req, &rep);
+#ifdef AGENTOS_LOG_RING_TEST
+        if (injected)
+            saw_bad_slot = rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4u &&
+                data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT;
+#endif
+        if (rep.opcode != SEL4_ERR_OK || rep.length != 8u ||
+            data_rd32(rep.data, 0) != SERIAL_OK || data_rd32(rep.data, 4) != n)
+            return false;
 
         s += n;
     }
+    return true;
+}
+
+/* Do not replay a partially transmitted line. Make at most one attempt
+ * to report accumulated loss per message, even on a broken channel. */
+static void uart_puts(const char *s)
+{
+    if (!serial_ready) try_serial_init();
+    if (!serial_ready) {
+        dbg_puts(s);
+    } else {
+        if (unconfirmed) {
+            char notice[] = "\n[log_drain] unconfirmed serial messages=0x00000000\n";
+            for (unsigned i = 0; i < 8; ++i)
+                notice[sizeof(notice) - 3 - i] =
+                    "0123456789abcdef"[(unconfirmed >> (4*i)) & 15u];
+            if (!uart_emit(notice)) goto dropped;
+            unconfirmed = 0;
+        }
+        if (uart_emit(s)) return;
+    }
+dropped:
+    if (unconfirmed != UINT32_MAX) ++unconfirmed;
 }
 
 static void uart_tagged_line(const char *pd_name, const char *line)
@@ -598,10 +637,16 @@ static uint32_t handle_log_status(sel4_badge_t badge,
 {
     (void)badge; (void)req; (void)ctx;
 
+#ifdef AGENTOS_LOG_RINGS
+    /* A producer endpoint does not grant visibility into other producers. */
+    rep->length = 0;
+    return SEL4_ERR_INVALID_OP;
+#else
     data_wr32(rep->data, 0, ring_count);
     data_wr64(rep->data, 4, total_bytes);
     rep->length = 12;
     return SEL4_ERR_OK;
+#endif
 }
 
 /* ── Nameserver self-registration ───────────────────────────────────────────── */
@@ -656,6 +701,7 @@ void log_drain_test_init(void)
     total_bytes     = 0;
     serial_slot     = (uint32_t)-1;
     serial_ready    = false;
+    unconfirmed     = 0;
     g_serial_ep     = 0;
 
     for (uint32_t i = 0; i < MAX_LOG_RINGS; i++) {
@@ -717,6 +763,12 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
 #endif
 
     uart_puts("[log_drain] starting — agentOS log drain\n");
+#ifdef AGENTOS_LOG_RING_TEST
+    if (!serial_ready || unconfirmed) return;
+    reject_next_slot = true;
+    uart_puts("[log_drain] invalid serial slot accepted\n");
+    if (!saw_bad_slot || unconfirmed != 1) return;
+#endif
 
     /* Self-register with nameserver so other PDs can locate us */
     register_with_nameserver(ns_ep);
@@ -731,6 +783,10 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
      * registers and never reply to a notification as if it were an IPC call. */
 #ifdef AGENTOS_LOG_RINGS
     drain_all();
+#if defined(AGENTOS_LOG_ISOLATION_PROBE) && AGENTOS_LOG_ISOLATION_PROBE == 4
+    /* Test only. Root validates this write and leaves the TCB faulted. */
+    *(volatile uint8_t *)(uintptr_t)AOS_LOG_CONFIG_VA = 0x5a;
+#endif
     for (;;) {
         seL4_Word badge = 0;
 #ifdef CONFIG_KERNEL_MCS

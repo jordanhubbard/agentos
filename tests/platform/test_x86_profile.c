@@ -31,6 +31,14 @@ int main(void)
         .cmdline=(const uint8_t *)"console=hvc0", .cmdline_size=13};
 #define BIND_OWNER(owner) aos_x86_profile_bind(&p,sizeof(p),&b,owner,0x40000000,0x80000000)
 #define BIND() BIND_OWNER(0u)
+    p.device_flags |= AOS_GUEST_DEVICE_PCI;
+    assert(BIND());
+    p.vcpu_count=2; assert(!BIND()); p.vcpu_count=1;
+    p.architecture=AOS_GUEST_ARCH_AARCH64; assert(!BIND()); p.architecture=AOS_GUEST_ARCH_X86_64;
+    p.device_flags |= AOS_GUEST_DEVICE_GPU; assert(!BIND());
+    p.device_flags &= ~AOS_GUEST_DEVICE_GPU;
+    p.device_flags |= 0x8000u; assert(!BIND());
+    p.device_flags &= ~(0x8000u|AOS_GUEST_DEVICE_PCI);
     assert(BIND());
     assert(!aos_x86_profile_bind(&p,sizeof(p)-1,&b,0,0x40000000,0x80000000));
     assert(!aos_x86_profile_bind(&p,sizeof(p),&b,0,0x20000000,0x80000000));

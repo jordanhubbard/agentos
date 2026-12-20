@@ -210,7 +210,7 @@ static void invalid_topology(void)
     aos_x86_acpi_topology_t valid=topology(2), bad=valid;
     assert(!aos_x86_acpi_bundle_topology(NULL,&valid));
     assert(!aos_x86_acpi_bundle_topology(&bundle,NULL));
-    for (unsigned i=0;i<9;i++) {
+    for (unsigned i=0;i<10;i++) {
         bad=valid;
         switch (i) {
         case 0: bad.cpu_count=0; break;
@@ -222,6 +222,7 @@ static void invalid_topology(void)
         case 6: bad.lapic_gpa+=4096; break;
         case 7: bad.ioapic_gpa+=4096; break;
         case 8: bad.gsi_base=1; break;
+        case 9: bad.virtio_pci=true; break;
         }
         assert(!aos_x86_acpi_bundle_topology(&bundle,&bad));
         assert(!memcmp(&bundle,&before,sizeof(bundle)));
@@ -247,6 +248,23 @@ static void invalid_topology(void)
     assert(aos_x86_acpi_bundle_topology(&before,&valid));
     assert(aos_x86_acpi_bundle_init(&bundle));
     assert(!memcmp(&bundle,&before,sizeof(bundle)));
+    valid.virtio_pci=true;
+    if (AOS_X86_ACPI_VIRTIO_DEVICES!=3u) {
+        assert(!aos_x86_acpi_bundle_topology(&bundle,&valid));
+        assert(!memcmp(&bundle,&before,sizeof(bundle)));
+        return;
+    }
+    assert(aos_x86_acpi_bundle_topology(&bundle,&valid));
+    const uint8_t *dsdt=bundle.tables+64;
+    unsigned len=read_le(dsdt+4,4);
+    assert(len==164 && !memcmp(dsdt+47,"PCI0",4));
+    uint8_t sum=0;
+    for (unsigned i=0;i<len;i++) sum+=dsdt[i];
+    assert(!sum);
+    for (unsigned i=0;i<3;i++) {
+        const uint8_t *entry=dsdt+len-12*(3-i);
+        assert(entry[6]==5+i && entry[11]==16+i);
+    }
 }
 int main(int argc, char **argv)
 {

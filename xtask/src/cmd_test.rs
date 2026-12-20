@@ -1886,7 +1886,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         if args.assert_operator_session || args.operator_isolation_probe.is_some() {
             make_args.push(String::from("OPERATOR_TEST=1"));
         }
-        if args.assert_log_rings || args.log_isolation_probe.is_some() {
+        if args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)) {
             make_args.push(String::from("LOG_RING_TEST=1"));
         }
         if let Some(mode) = args.log_isolation_probe {
@@ -2509,6 +2509,30 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             Duration::from_secs(args.timeout_secs),
             &mut qemu,
         )
+    } else if args.log_isolation_probe == Some(4) {
+        wait_for_all_markers(
+            &log_path,
+            &[
+                "[rt] log isolation: collector config write fault verified",
+                "[cc_pd] VirtIO serial ready",
+            ],
+            Duration::from_secs(args.timeout_secs),
+            &mut qemu,
+        )
+        .and_then(|_| {
+            let proof = verify_inspect(&cc_sock, &repo_root)?;
+            let log = std::fs::read_to_string(&log_path)?;
+            anyhow::ensure!(
+                log.lines()
+                    .filter(|s| *s == "[cc_pd] collector fault: retained full ring after 32 drops")
+                    .count()
+                    >= 2,
+                "missing repeated CC ring checks after collector fault"
+            );
+            Ok(format!(
+                "collector fault verified, 32 drops with retained ring, {proof}"
+            ))
+        })
     } else if args.log_isolation_probe.is_some() {
         wait_for_all_markers(
             &log_path,
@@ -2621,6 +2645,10 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         )
         .and_then(|markers| {
             let log = std::fs::read_to_string(&log_path)?;
+            anyhow::ensure!(
+                log.lines().any(|line| line == "[cc_pd] STATUS after FEAT_OK write=0x000000000000000b"),
+                "missing complete CC startup status line"
+            );
             let costs = peer_costs(&log)?;
             println!("[xtask:test] peer timing {costs}");
             if trace_batch_enabled() {
@@ -3181,10 +3209,13 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         );
     }
 
-    if result.is_ok() && (args.assert_log_rings || args.log_isolation_probe.is_some()) {
+    if result.is_ok() && (args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)))
+    {
         result = wait_for_all_markers(
             &log_path,
             &[
+                "[cc_pd] legacy log status and registration denied",
+                "[log_drain] unconfirmed serial messages=0x00000001\n",
                 "[operator_session]\x1b[0m native log proof: first fragment + second\n",
                 "[operator_session]\x1b[0m control probe: A?B?[2KC?D\n",
                 "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
@@ -5305,7 +5336,7 @@ fn x86_linux_login_probe(
     stream.set_nonblocking(true)?;
     let mut writer = stream.try_clone()?;
     let mut send = |bytes: &[u8]| writer.write_all(bytes);
-    x86_linux_login_reader_with_artifacts(
+    let proof = x86_linux_login_reader_with_artifacts(
         |chunk| stream.read(chunk),
         log_path,
         log_path,
@@ -5313,7 +5344,23 @@ fn x86_linux_login_probe(
         ssh,
         profile,
         Some(&mut send),
-    )
+    )?;
+    if let Ok(seconds) = std::env::var("AOS_TEST_MEDIA_LOAD") {
+        let rocky = match profile.map(|p| p.id.as_str()) {
+            Some("nixos-x86-64-pci") => false,
+            Some("rocky-x86-64-media") => true,
+            _ => anyhow::bail!("media load requires the NixOS PCI or Rocky installer profile"),
+        };
+        qualification::media_load::exercise(
+            &mut stream,
+            log_path,
+            deadline,
+            seconds.parse()?,
+            rocky,
+        )?;
+        return Ok(format!("PCI media load passed for {seconds}s"));
+    }
+    Ok(proof)
 }
 
 const X86_PROVISION_COMPLETE: &str = "agentos-x86-profile-provision-complete";
@@ -5381,7 +5428,7 @@ fn x86_linux_login_reader_with_artifacts(
     let mut transcript = Vec::new();
     let mut provision_commands: Option<Vec<Vec<u8>>> = None;
     let mut provision_echo_boundary = None;
-    let mut provision_waiting: Option<usize> = None;
+    let mut provision_waiting: Option<(usize, usize)> = None;
     let started = Instant::now();
     let mut interaction_fires = profile
         .map(|profile| vec![0u8; profile.console.interaction.len()])
@@ -5457,7 +5504,15 @@ fn x86_linux_login_reader_with_artifacts(
                     "Intel profile provisioning failed; see {}",
                     transcript_path.display()
                 );
-                let provision_complete = text.contains(X86_PROVISION_COMPLETE);
+                // A guest banner or an old command's output must never satisfy
+                // a media probe or a later provisioning step.
+                let provision_complete = provision_waiting.is_some_and(|(index, start)| {
+                    provision_commands.as_ref().is_some_and(|commands| {
+                        index + 1 == commands.len()
+                            && String::from_utf8_lossy(&transcript[start..])
+                                .contains(X86_PROVISION_COMPLETE)
+                    })
+                });
                 if provision_complete {
                     let needs_ssh = profile.is_some_and(|profile| {
                         profile.test.iter().any(|step| step.action == "wait-ssh")
@@ -5468,14 +5523,16 @@ fn x86_linux_login_reader_with_artifacts(
                 }
                 if let Some(commands) = provision_commands.as_ref().filter(|_| !provision_complete)
                 {
-                    if let Some(index) = provision_waiting {
+                    if let Some((index, start)) = provision_waiting {
                         let marker = format!("agentos-x86-provision-{index}-ok");
-                        if text.contains(&marker) && index + 1 < commands.len() {
+                        if String::from_utf8_lossy(&transcript[start..]).contains(&marker)
+                            && index + 1 < commands.len()
+                        {
                             send.as_mut()
                                 .context("Intel profile console provisioning has no input path")?(
                                 &commands[index + 1],
                             )?;
-                            provision_waiting = Some(index + 1);
+                            provision_waiting = Some((index + 1, transcript.len()));
                         }
                     } else if provision_echo_boundary.is_some_and(|boundary| {
                         String::from_utf8_lossy(&transcript[boundary..])
@@ -5485,7 +5542,7 @@ fn x86_linux_login_reader_with_artifacts(
                             .context("Intel profile console provisioning has no input path")?(
                             &commands[0],
                         )?;
-                        provision_waiting = Some(0);
+                        provision_waiting = Some((0, transcript.len()));
                     }
                     continue;
                 }
@@ -10743,6 +10800,7 @@ mod tests {
         );
         for invalid in [
             log.replacen("ticks 1 ", "ticks 2 ", 1),
+            log.replacen("\x1b[36m", "[cc_pd] STATUS after FEAT_OK write=\x1b[36m", 1),
             log.replacen("10 11", "10 62500000", 1),
             log.replacen("child_spawn_parent", "other", 1),
             format!("{log}[child_spawn_parent]\x1b[0m peer 001 status ok\n"),
@@ -11259,6 +11317,33 @@ mod tests {
                     .unwrap_or_else(|error| panic!("missing transcript: {error}; login result: {result:?}")),
                 bytes
             );
+        }
+    }
+
+    #[test]
+    fn intel_media_rejects_unrelated_provisioning_markers_and_command_echo() {
+        for alias in ["nixos-amd64-pci", "rocky-amd64-media"] {
+            let profile = test_profile(alias);
+            let temp = crate::build_paths::tempdir().unwrap();
+            let log = temp.path().join("target.log");
+            std::fs::write(&log, "").unwrap();
+            let mut bytes = X86_PROVISION_COMPLETE.as_bytes();
+            let result = x86_linux_login_reader_with_artifacts(
+                |buf| bytes.read(buf),
+                &log,
+                &log,
+                Instant::now() + Duration::from_secs(2),
+                None,
+                Some(&profile),
+                None,
+            );
+            assert!(result
+                .unwrap_err()
+                .to_string()
+                .contains("closed before login"));
+            let echo = profile.console.interaction.last().unwrap();
+            assert!(!x86_console_ready(&echo.send, Some(&profile)));
+            assert!(reject_profile_console(Some(&profile.console), "emergency shell").is_err());
         }
     }
 

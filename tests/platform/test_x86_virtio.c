@@ -60,6 +60,130 @@ static void reject(uint64_t gpa, unsigned width, bool write)
     assert(!aos_x86_virtio_access(gpa,width,write,&value));
     assert(value==0xabcdef01 && config_reads==before);
 }
+static uint32_t cfg(unsigned slot,unsigned offset,bool write,uint32_t data)
+{
+    assert(aos_x86_virtio_pci_config(0x80002800u+(slot<<11)+offset,0xcfc,4,write,&data));
+    return data;
+}
+static const uint32_t bar=0x90000000u;
+static uint32_t reg(unsigned off,unsigned width,bool write,uint32_t data)
+{
+    assert(aos_x86_virtio_access(bar+off,width,write,&data));
+    return data;
+}
+static bool pci_features(virtio_device_t *d,uint32_t v)
+{
+    d->features_happy=v==d->regs.DriverFeaturesSel;
+    return d->features_happy;
+}
+static bool idle;
+static bool block_idle(void) { return idle; }
+static void pci_bus(void)
+{
+    aos_x86_ioapic_t io;
+    virtio_device_funs_t ops={reset,features,pci_features,config_read,config_write,notify};
+    virtio_queue_handler_t queues[3][2]={0};
+    virtio_device_t dev[3]={0};
+    assert(aos_x86_ioapic_init(&io,1));
+    assert(aos_x86_virtio_init(&io,ram,sizeof(ram)));
+    assert(!aos_x86_virtio_enable_pci(NULL));
+    assert(aos_x86_virtio_enable_pci(block_idle) && !aos_x86_virtio_enable_pci(block_idle));
+    assert(!aos_x86_virtio_pci_selected(0x80002900u));
+    assert(!aos_x86_virtio_pci_selected(0x80012800u));
+    assert(!aos_x86_virtio_pci_selected(0x2800u));
+    for (unsigned i=0;i<3;i++) {
+        dev[i]=(virtio_device_t){.transport_type=VIRTIO_TRANSPORT_MMIO,.funs=&ops,
+            .vqs=queues[i],.num_vqs=i==1?1:2,.virq=16+i};
+        dev[i].regs.DeviceID=3-i;
+        assert(virtio_mmio_register_device(&dev[i],AOS_X86_VIRTIO_BASE+4096*i,4096,16+i));
+        assert(cfg(i,0,false,0)==0x10431af4u-(i<<16));
+        cfg(i,0x10,true,UINT32_MAX);
+        assert(cfg(i,0x10,false,0)==0xfffff000u);
+        cfg(i,0x10,true,bar+4096*i);
+        assert(!aos_x86_virtio_contains(bar+4096*i));
+        cfg(i,4,true,6);
+        assert(aos_x86_virtio_contains(bar+4096*i));
+        assert(!aos_x86_virtio_contains(AOS_X86_VIRTIO_BASE+4096*i));
+        assert(cfg(i,0x40,false,0)==0x01105009);
+        assert(cfg(i,0x70,false,0)==4);
+    }
+    uint32_t bad[]={bar+4096,0x2000u,0xfec00000u,0xfee00000u};
+    for (unsigned i=0;i<4;i++)
+        assert(!aos_x86_virtio_pci_config(0x80002810u,0xcfc,4,true,&bad[i]));
+    assert(cfg(0,0x10,false,0)==bar);
+    uint32_t zero=0;
+    assert(!aos_x86_virtio_access(bar+4096+20,1,true,&zero));
+    idle=true;
+    assert(aos_x86_virtio_access(bar+4096+20,1,true,&zero));
+    assert(reg(18,2,false,0)==2);
+    reject(bar+1,2,false);
+    reg(20,1,true,0);
+    reg(20,1,true,1);
+    reg(20,1,true,3);
+    reg(8,4,true,2);
+    reg(12,4,true,0);
+    reject(bar+12,4,true);
+    uint32_t v=11;
+    assert(!aos_x86_virtio_access(bar+20,1,true,&v));
+    reg(8,4,true,1);
+    reg(12,4,true,1);
+    reg(20,1,true,11);
+    reg(22,2,true,2);
+    assert(!reg(24,2,false,0));
+    reject(bar+32,4,true);
+    reg(22,2,true,0);
+    v=3;
+    assert(!aos_x86_virtio_access(bar+24,2,true,&v));
+    reg(24,2,true,8);
+    v=1;
+    assert(!aos_x86_virtio_access(bar+28,2,true,&v));
+    reg(40,4,true,256);
+    reg(48,4,true,sizeof(ram));
+    assert(!aos_x86_virtio_access(bar+28,2,true,&v));
+    reg(48,4,true,512);
+    reg(20,1,true,11u|128u);
+    assert(!aos_x86_virtio_access(bar+28,2,true,&v));
+    assert(!queues[0][0].ready);
+    reg(20,1,true,0);
+    reg(20,1,true,1);
+    reg(20,1,true,3);
+    reg(8,4,true,1);
+    reg(12,4,true,1);
+    reg(20,1,true,11);
+    reg(24,2,true,8);
+    reg(40,4,true,256);
+    reg(48,4,true,512);
+    reg(28,2,true,1);
+    assert(reg(28,2,false,0)==1 && queues[0][0].ready);
+    assert(reg(40,4,false,0)==256 && (void *)queues[0][0].virtq.avail==ram+256);
+    reject(bar+40,4,true);
+    reg(22,2,true,1);
+    reg(24,2,true,8);
+    reg(32,4,true,512); /* overlaps queue zero's used ring */
+    reg(40,4,true,768);
+    reg(48,4,true,1024);
+    assert(!aos_x86_virtio_access(bar+28,2,true,&v) && !queues[0][1].ready);
+    reg(32,4,true,608);
+    reg(28,2,true,1);
+    assert(queues[0][1].ready);
+    reg(22,2,true,0);
+    reg(20,1,true,15);
+    unsigned before=notifications;
+    reg(0x300,2,true,0);
+    assert(notifications==before+1 && io.asserted==(1u<<16));
+    cfg(0,4,true,0x406);
+    assert(!io.asserted);
+    cfg(0,4,true,6);
+    assert(io.asserted==(1u<<16) && reg(0x100,1,false,0)==1 && !io.asserted);
+    reg(20,1,true,15u|128u);
+    assert(!aos_x86_virtio_access(bar+0x300,2,true,&zero));
+    assert(notifications==before+1);
+    reg(20,1,true,0);
+    assert(!queues[0][0].ready && !queues[0][1].ready && !reg(40,4,false,0));
+    aos_x86_virtio_retire();
+    assert(!aos_x86_virtio_contains(bar) && !aos_x86_virtio_pci_selected(0x80002800u));
+    puts("PASS: private PCI BAR, queue ownership, GPA bounds, INTx masking, ACK and reset");
+}
 int main(void)
 {
     aos_x86_ioapic_t controller, other;
@@ -185,6 +309,7 @@ int main(void)
         assert(mprotect(mapping, 8192u, PROT_READ | PROT_WRITE) == 0);
     }
     assert(munmap(mapping, 8192u) == 0);
+    pci_bus();
     puts("PASS: x86 virtio aperture, subword config, GPA mapping and IOAPIC level/ACK/reset");
     puts("PASS: bus retirement ignores inaccessible old devices/controller/RAM and admits fresh registrations");
     return 0;

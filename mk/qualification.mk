@@ -27,8 +27,8 @@ qualification-log-cost:
 qualification-cluster:
 	cargo xtask qualify cluster
 
-.PHONY: qualification-fast qualification-integration qualification-soak qualification-hardware qualification-nixos qualification-rocky
-qualification-fast qualification-integration qualification-soak qualification-hardware qualification-nixos qualification-rocky:
+.PHONY: qualification-fast qualification-integration qualification-soak qualification-hardware qualification-nixos qualification-nixos-pci qualification-nixos-load qualification-nixos-hour qualification-rocky-load qualification-rocky-hour qualification-rocky
+qualification-fast qualification-integration qualification-soak qualification-hardware qualification-nixos qualification-nixos-pci qualification-nixos-load qualification-nixos-hour qualification-rocky-load qualification-rocky-hour qualification-rocky:
 	cargo xtask qualify $(patsubst qualification-%,%,$@)
 
 .PHONY: qualification-arm
@@ -42,7 +42,8 @@ qualification-arm:
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
     qualification-checkpoint-abort qualification-checkpoint-import qualification-checkpoint-execute \
     qualification-checkpoint-execute-quorum qualification-checkpoint-execute-loss \
-    qualification-checkpoint-warm qualification-checkpoint-warm-loss qualification-checkpoint-warm-abort qualification-checkpoint-warm-retry \
+    qualification-checkpoint-warm-writes-abort qualification-checkpoint-warm-writes-retry qualification-checkpoint-warm-writes-loss \
+    qualification-checkpoint-warm qualification-checkpoint-warm-writes qualification-checkpoint-warm-loss qualification-checkpoint-warm-abort qualification-checkpoint-warm-retry \
     qualification-checkpoint-quorum qualification-checkpoint-loss \
     qualification-checkpoint-recovery
 
@@ -53,3 +54,20 @@ $(CHECKPOINT_PROBES) qualification-checkpoint-load:
 .PHONY: qualification-large-initrd qualification-pi5-capture
 qualification-large-initrd qualification-pi5-capture:
 	cargo xtask qualify $(patsubst qualification-%,%,$@)
+
+.PHONY: qualification-trace-series
+qualification-trace-series:
+	cargo xtask qualify trace-series
+
+.PHONY: qualification-cluster-cooldown
+qualification-cluster-cooldown:
+	cargo xtask qualify cluster-cooldown
+
+.PHONY: qualification-cluster-restart
+qualification-cluster-restart:
+	cargo xtask qualify cluster-restart
+
+.PHONY: qualification-vnet-rollback
+qualification-vnet-rollback:
+	@test -n "$(AOS_PRIOR_ROOT)" && test -n "$(AOS_PRIOR_IMAGE_SHA256)" && test -n "$(AOS_PRIOR_LOADER_SHA256)" || { echo "Set AOS_PRIOR_ROOT, AOS_PRIOR_IMAGE_SHA256 and AOS_PRIOR_LOADER_SHA256"; exit 2; }
+	$(MAKE) test-vnet-two-guest AOS_VNET_ROLLBACK=1

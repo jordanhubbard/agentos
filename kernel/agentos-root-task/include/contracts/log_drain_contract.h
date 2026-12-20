@@ -1,12 +1,16 @@
 /*
  * LogDrain contract: root-provisioned AArch64 rings and legacy IPC declarations
  *
- * AArch64: platform/log_ring.h is the canonical version-2 layout. Root maps
+ * AArch64: platform/log_ring.h is the canonical version-3 layout. Root maps
  * one writable ring per client and read-only identities/configuration.
  * Clients signal a send-only notification; no synchronous flush Call occurs.
  * Full rings drop new bytes. The drain rejects OP_LOG_WRITE registration and
  * derives identities/slots from root, not the legacy arguments below.
- * OP_LOG_STATUS remains a read-only IPC operation on the installed endpoint.
+ * No client holds aggregate read authority. OP_LOG_STATUS and OP_LOG_WRITE
+ * return SEL4_ERR_INVALID_OP without payload in the ring composition.
+ * Ring consumption does not imply UART delivery. On a failed or short
+ * serial reply the drain counts the unconfirmed message once, saturating
+ * at UINT32_MAX. A later successful notice clears the pending count.
  * This path is verified by make test-log-rings and make test-log-isolation.
  *
  * The declarations below describe legacy host/reduced-target compatibility;

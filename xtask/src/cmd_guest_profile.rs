@@ -120,6 +120,7 @@ struct Target {
     vcpus: Option<u32>,
     cpu_features: Option<CpuFeatures>,
     devices: Option<Vec<String>>,
+    virtio_pci: Option<bool>,
     network_client: Option<u16>,
     block_media: Option<u16>,
     autostart: Option<bool>,
@@ -1451,6 +1452,18 @@ fn validate(profile: &Profile, placement: Option<&str>) -> Result<()> {
         )?;
         ensure!(unique.insert(device), "duplicate target device {device}");
     }
+    if target.virtio_pci == Some(true) {
+        ensure!(
+            target.architecture.as_deref() == Some("x86-64")
+                && target.boot_protocol.as_deref() == Some("uefi")
+                && target.vcpus == Some(1)
+                && devices.len() == 3
+                && devices
+                    .iter()
+                    .all(|d| matches!(d.as_str(), "net" | "block" | "console")),
+            "virtio PCI requires one x86 UEFI vCPU and only net, block and console"
+        );
+    }
     ensure!(
         devices.iter().any(|d| d == "net") == target.network_client.is_some(),
         "network_client must be set exactly when net is present"
@@ -2436,7 +2449,7 @@ fn compile(profile: &Profile, canonical: &str, placement_name: &str) -> Result<V
     out.push(flags);
     push_u32(&mut out, target.guest_id.unwrap());
     push_u32(&mut out, target.vcpus.unwrap());
-    let mut device_flags = 0u32;
+    let mut device_flags = u32::from(target.virtio_pci == Some(true)) << 6;
     for device in devices {
         device_flags |= 1u32
             << (["net", "block", "console", "gpu", "input", "sound"]

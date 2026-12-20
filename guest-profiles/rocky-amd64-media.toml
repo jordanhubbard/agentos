@@ -13,6 +13,7 @@ control_type = 1
 guest_id = 0
 vcpus = 1
 devices = ["net", "block", "console"]
+virtio_pci = true
 network_client = 0
 block_media = 0
 autostart = true
@@ -24,7 +25,7 @@ required = ["fp", "simd", "x86-64-v2-clflush64"]
 prohibited = ["crypto", "rng", "vector", "nested-virt"]
 
 [boot]
-command_line = "earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 inst.stage2=hd:LABEL=Rocky-9-9-x86_64-dvd inst.text rd.driver.pre=virtio_mmio panic=0"
+command_line = "earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 inst.stage2=hd:LABEL=Rocky-9-9-x86_64-dvd inst.text rd.driver.pre=virtio_pci,virtio_console,virtio_blk,virtio_net panic=0"
 
 [artifacts.kernel]
 source = "Rocky-9.9-x86_64-minimal.iso:images/pxeboot/vmlinuz"
@@ -70,5 +71,15 @@ args = { source = "medium.iso", member = "images/pxeboot/initrd.img", output = "
 
 [host.console]
 adapter = "expect"
-success = ["Installation", "Installation Destination", "Begin Installation"]
+require = ["00:05.0: [1af4:1043]", "00:06.0: [1af4:1042]", "00:07.0: [1af4:1041]", "vda: vda1 vda2", "Switch Root", "Rocky Linux release 9.9", "3 packets transmitted, 3 received, 0% packet loss"]
+success = ["for Rocky Linux Minimal 9.9 started.", "d295310b61c638ca0c81915847d8c358c141a8d1b6b462862c61564c4764b46d", "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e", "media-proof-rocky"]
 reject = ["emergency mode", "emergency shell", "rescue shell", "Kernel panic", "dracut:/#", "Initramfs unpacking failed", "Dropping to a shell"]
+
+# Select Anaconda's own tmux shell only once the installer has started.
+[[host.console.interaction]]
+when = ["for Rocky Linux Minimal 9.9 started.", "2:shell"]
+send = "\u00022"
+
+[[host.console.interaction]]
+when = ["2:shell*"]
+send = "cat /etc/rocky-release && cat /proc/uptime && head -c 1048576 /dev/vda | sha256sum && head -c 16777216 /dev/zero >/tmp/payload && sha256sum /tmp/payload && ip link set enp0s7 up && ip address replace 10.0.2.15/24 dev enp0s7 && ping -c 3 -W 5 10.0.2.2 && cat /proc/uptime && printf 'media-proof-%s\\n' rocky\r"

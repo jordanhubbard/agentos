@@ -35,7 +35,7 @@ bool aos_x86_profile_bind(const void *manifest, size_t manifest_bytes,
         p->flags != (AOS_GUEST_PROFILE_AUTOSTART | AOS_GUEST_PROFILE_HAS_INITRD |
                      AOS_GUEST_PROFILE_HASHED_ARTIFACTS) ||
         p->guest_id != owner || p->control_type != owner + 1u || !p->vcpu_count || p->vcpu_count > 2 ||
-        p->device_flags != AOS_X86_PROFILE_DEVICES ||
+        (p->device_flags & ~AOS_GUEST_DEVICE_PCI) != AOS_X86_PROFILE_DEVICES ||
         p->network_client != owner || p->block_media != owner ||
         (p->cpu_features.required & ~(AOS_X86_CPU_PROFILE_FEATURES |
                                       AOS_GUEST_CPU_FEATURE_X86_V2)) != 0 ||

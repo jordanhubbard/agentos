@@ -1,20 +1,63 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Diagnostic composition only. No MMIO, DMA, shared pages or physical IRQs.
+// Diagnostic composition only. No MMIO, DMA or physical IRQs.
 #include <microkit.h>
 #include <platform/log_ring.h>
 
 enum { SAMPLE = 1, ACK, DENIED, COUNT = 128 };
 void notified(microkit_channel ch) { (void)ch; }
 
-#ifdef OBSERVER
+#define PRIVATE_WORD (*(volatile uint64_t *)0x4000000u)
+#define SENTINEL (*(volatile uint64_t *)0x4001000u)
+#define PATTERN UINT64_C(0x153d9429861207ab)
+
+#if defined(role_reader)
+void init(void)
+{
+    (void)PRIVATE_WORD;
+    microkit_dbg_puts("agentOS ARM private read FAILED\n");
+}
+#elif defined(role_writer)
+void init(void)
+{
+    if (SENTINEL == PATTERN) SENTINEL = 0;
+    microkit_dbg_puts("agentOS ARM read-only write FAILED\n");
+}
+#elif defined(role_observer)
 static unsigned next;
+static unsigned stopped;
 static aos_log_ring_t ring = { .magic = AOS_LOG_MAGIC };
 
-void init(void) { microkit_dbg_puts("agentOS ARM observer ready\n"); }
+void init(void)
+{
+    PRIVATE_WORD = ~PATTERN;
+    SENTINEL = PATTERN;
+    microkit_dbg_puts("agentOS ARM observer ready\n");
+}
+
+seL4_Bool fault(microkit_child child, microkit_msginfo msg, microkit_msginfo *reply)
+{
+    (void)reply;
+    if ((child != 1 && child != 2) || (stopped & child) ||
+        microkit_msginfo_get_label(msg) != seL4_Fault_VMFault ||
+        microkit_msginfo_get_count(msg) != seL4_VMFault_Length ||
+        microkit_mr_get(seL4_VMFault_PrefetchFault) ||
+        microkit_mr_get(seL4_VMFault_Addr) != (child == 1 ? 0x4000000u : 0x4001000u) ||
+        ((microkit_mr_get(seL4_VMFault_FSR) >> 6) & 1u) != (child == 2)) {
+        stopped = 4;
+        microkit_dbg_puts("agentOS ARM fault attribution FAILED\n");
+        return seL4_False;
+    }
+    microkit_pd_stop(child);
+    stopped |= child;
+    if (stopped == 3)
+        microkit_dbg_puts("agentOS ARM stopped reader=1 writer=2\n");
+    return seL4_False;
+}
 
 microkit_msginfo protected(microkit_channel ch, microkit_msginfo m)
 {
-    if (ch || microkit_msginfo_get_label(m) != SAMPLE ||
+    if (stopped != 3 || PRIVATE_WORD != ~PATTERN || SENTINEL != PATTERN ||
+        ch || microkit_msginfo_get_label(m) != SAMPLE ||
         microkit_msginfo_get_count(m) != 1 || next >= COUNT ||
         microkit_mr_get(0) != next)
         return microkit_msginfo_new(DENIED, 0);

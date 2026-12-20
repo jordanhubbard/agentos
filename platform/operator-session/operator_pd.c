@@ -21,7 +21,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     for (unsigned i = 0; i < AOS_LOG_DATA; i++) oversized[i] = 'x';
     log_drain_write(0, 0, oversized);
 #endif
-#ifdef AGENTOS_LOG_ISOLATION_PROBE
+#if defined(AGENTOS_LOG_ISOLATION_PROBE) && AGENTOS_LOG_ISOLATION_PROBE != 4
     volatile uint8_t *forbidden = (void *)(uintptr_t)AOS_LOG_PROBE_ADDRESS;
     if (AOS_LOG_PROBE_WRITE) *forbidden = 0x5a;
     else { volatile uint8_t value = *forbidden; (void)value; }

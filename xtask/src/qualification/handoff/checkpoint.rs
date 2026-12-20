@@ -5,12 +5,13 @@ use super::*;
 use std::os::unix::fs::FileExt;
 mod import;
 mod warm;
+mod writes;
 use import::import_stopped;
 pub(super) use import::load;
 
 pub(super) fn test(
     run: &Run,
-    suite: Suite,
+    (suite, run_writer): (Suite, bool),
     (mut src, mut cc): (Node, CcClient),
     profile: &HostProfilePlan,
     id: &str,
@@ -94,6 +95,11 @@ pub(super) fn test(
     )?;
     fs::write(run.dir.join("before.console"), &before)?;
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
+    let writer = if run_writer {
+        Some(writes::start(run, &mut src, &mut cc, profile)?)
+    } else {
+        None
+    };
     if matches!(suite, Suite::CheckpointWarmAbort) {
         let mut receiver = standby.context("no standby")?;
         receiver.node.crash()?;
@@ -108,11 +114,22 @@ pub(super) fn test(
             pid == same && later >= t && src.status()? == "running",
             "source lost after standby failure"
         );
+        if let Some(pid) = writer {
+            writes::stop(run, &mut src, &mut cc, profile, pid, &mut peer)?;
+        }
         src.quit()?;
+        let rows = if writer.is_some() {
+            let count = writes::verify_source(dir, id)?;
+            writes::times(run, count)?;
+            Some(count)
+        } else {
+            None
+        };
         store.release_cancelled(run)?;
         return Ok(
             json!({"scope":"standby failed before source suspend","source_survived":true,
-             "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms}),
+             "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
+             "writer":writer,"source_records":rows}),
         );
     }
     let start = Instant::now();
@@ -259,6 +276,7 @@ pub(super) fn test(
             standby = Some(warm::Standby::prepare(run, dir)?);
         }
         let live = prepared.map(|image| import::Live {
+            writer,
             image,
             cluster,
             loss: matches!(

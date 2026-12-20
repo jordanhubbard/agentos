@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub writer: Option<u32>,
     pub image: String,
     pub cluster: Option<quorum::Cluster>,
     pub loss: bool,
@@ -411,6 +412,9 @@ pub(super) fn import_stopped(
                 );
                 receipt["scope"] = json!("independent receiver loss before activation");
                 receipt["running_writers"] = json!(0);
+                if live.writer.is_some() {
+                    receipt["source_records"] = json!(writes::verify_source(dir, id)?);
+                }
                 receipt["committed_owner"] = json!("target-2");
                 return Ok(receipt);
             }
@@ -468,6 +472,9 @@ pub(super) fn import_stopped(
         fs::write(run.dir.join("payload.console"), &payload)?;
         let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
         ensure!(payload.contains(&digest), "TCP payload mismatch");
+        if let Some(writer) = live.writer {
+            writes::stop(run, &mut dst, &mut cc, live.profile, writer, &mut live.peer)?;
+        }
         let challenge = live.start.elapsed().as_millis();
         dst.quit()?;
         let expected = dir.join("expected.raw");
@@ -480,6 +487,9 @@ pub(super) fn import_stopped(
             .write(true)
             .open(&expected)?
             .write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
+        if let Some(writer) = live.writer {
+            receipt["records"] = writes::verify(run, dir, &disk, &expected, id, writer)?;
+        }
         let written = sha256_file(&disk)?;
         ensure!(
             written == sha256_file(&expected)? && sha256_file(&dir.join("source.raw"))? == hash,

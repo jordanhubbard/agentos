@@ -11,6 +11,7 @@ static uint8_t rings[MAX_LOG_RINGS * RING_SIZE];
 static char output[4096];
 static size_t output_len;
 static unsigned write_calls;
+static bool truncate_ack;
 
 void log_serial_capture(char c)
 {
@@ -32,6 +33,7 @@ void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
     }
     rep->opcode = log_serial_driver_call(req->opcode, req->length, req->data,
                                         &rep->length, rep->data);
+    if (truncate_ack && req->opcode == MSG_SERIAL_WRITE) rep->length = 4;
 }
 
 static void setup(void)
@@ -156,6 +158,18 @@ int main(void)
     assert(!serial_ready && output_len == 0 && write_calls == 0);
     setup();
     log_serial_driver_check_owners();
+    setup();
+    truncate_ack = true;
+    uart_puts("ambiguous\n");
+    assert(unconfirmed == 1 && write_calls == 1);
+    uart_puts("withheld\n");
+    assert(unconfirmed == 2 && write_calls == 2);
+    truncate_ack = false;
+    output_len = 0;
+    uart_puts("recovered\n");
+    const char recovered[] = "\n[log_drain] unconfirmed serial messages=0x00000002\nrecovered\n";
+    assert(unconfirmed == 0 && write_calls == 4);
+    assert(output_len == sizeof(recovered)-1 && !memcmp(output, recovered, output_len));
     puts("PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion");
     return 0;
 }

@@ -208,6 +208,11 @@ aos_guest_profile_validate(const aos_guest_profile_manifest_t *profile)
         return AOS_GUEST_PROFILE_ERR_ARTIFACT;
     }
     if ((profile->device_flags & ~AOS_GUEST_DEVICE_ALL) != 0u ||
+        ((profile->device_flags & AOS_GUEST_DEVICE_PCI) &&
+         (profile->architecture != AOS_GUEST_ARCH_X86_64 ||
+          profile->boot_protocol != AOS_GUEST_BOOT_UEFI || profile->vcpu_count != 1u ||
+          profile->device_flags != (AOS_GUEST_DEVICE_PCI | AOS_GUEST_DEVICE_BLOCK |
+                                    AOS_GUEST_DEVICE_NET | AOS_GUEST_DEVICE_CONSOLE))) ||
         (profile->device_flags & AOS_GUEST_DEVICE_CONSOLE) == 0u ||
         (((profile->device_flags & AOS_GUEST_DEVICE_BLOCK) == 0u) &&
          profile->block_media != UINT16_MAX) ||

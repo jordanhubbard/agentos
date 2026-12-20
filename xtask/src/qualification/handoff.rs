@@ -344,6 +344,14 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     if matches!(suite, Suite::CheckpointLoad) {
         return checkpoint::load(run);
     }
+    // Reuse the same ownership and failure paths with optional guest writes.
+    let (suite, writes) = match suite {
+        Suite::CheckpointWarmWrites => (Suite::CheckpointWarm, true),
+        Suite::CheckpointWarmWritesAbort => (Suite::CheckpointWarmAbort, true),
+        Suite::CheckpointWarmWritesRetry => (Suite::CheckpointWarmRetry, true),
+        Suite::CheckpointWarmWritesLoss => (Suite::CheckpointWarmLoss, true),
+        other => (other, false),
+    };
     let checkpoint = matches!(
         suite,
         Suite::Checkpoint
@@ -381,6 +389,8 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     let mut cluster = if matches!(
         suite,
         Suite::Cluster
+            | Suite::ClusterCooldown
+            | Suite::ClusterRestart
             | Suite::CheckpointExecuteQuorum
             | Suite::CheckpointExecuteLoss
             | Suite::CheckpointWarm
@@ -452,7 +462,15 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     )?;
     peer.write_all(&body.as_bytes()[..body.len() / 2])?;
     if checkpoint {
-        return checkpoint::test(run, suite, (src, cc), &profile, &id, peer, cluster);
+        return checkpoint::test(
+            run,
+            (suite, writes),
+            (src, cc),
+            &profile,
+            &id,
+            peer,
+            cluster,
+        );
     }
     let prepare = format!(
         "token={id}; echo $token >/tmp/w; while ! test -s /tmp/data; do sleep 1; done; \
@@ -573,6 +591,51 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
     let (pid2, t2) = witness(&after, &format!("after-{id}"))?;
     ensure!(pid == pid2 && t2 >= t, "shell or clock discontinuity");
+    if matches!(suite, Suite::ClusterRestart) {
+        let store = cluster.as_mut().context("missing control store")?;
+        let start = Instant::now();
+        let records = store.crash_store(run)?;
+        let mut last = t2;
+        let mut probe = |phase: &str| -> Result<()> {
+            let response = active.challenge(&mut remote, &profile,
+                &format!("test \"$token\" = \"$(cat /tmp/w)\" && ping -c 2 -W 5 10.0.2.2 && read now z </proc/uptime && printf '{phase}-%s %s %s END-%s\\n' $token $$ $now {phase}"),
+                &format!("END-{phase}"))?;
+            fs::write(run.dir.join(format!("{phase}.console")), &response)?;
+            let (current, now) = witness(&response, &format!("{phase}-{id}"))?;
+            ensure!(current == pid && now > last, "guest changed during {phase}");
+            last = now;
+            run.event(json!({"guest":phase,"shell":pid,"uptime":now}))
+        };
+        probe("offline")?;
+        store.restart_store(run, records)?;
+        let restored = start.elapsed().as_millis();
+        probe("online")?;
+        active.quit()?;
+        ensure!(active.vm.0.try_wait()?.is_some(), "target still running");
+        store.release(run)?;
+        return Ok(json!({"scope":"etcd process loss, controller survived",
+            "restore_probe_ms":restored,"id":id,"shell":pid,"time":[t,t2,last],"transfer":timing}));
+    }
+    if matches!(suite, Suite::ClusterCooldown) {
+        let store = cluster.as_mut().context("missing control store")?;
+        let elapsed = store.cooldown(run)?;
+        let response=active.challenge(&mut remote,&profile,
+            "test \"$token\" = \"$(cat /tmp/w)\" && ping -c 2 -W 5 10.0.2.2 && read now z </proc/uptime && printf 'stable-%s %s %s END-%s\\n' $token $$ $now stable",
+            "END-stable")?;
+        fs::write(run.dir.join("stable.console"), &response)?;
+        let (current, now) = witness(&response, &format!("stable-{id}"))?;
+        ensure!(
+            current == pid && now > t2,
+            "guest changed while cooling down"
+        );
+        active.quit()?;
+        ensure!(active.vm.0.try_wait()?.is_some(), "target still running");
+        store.release_after_expiry(run)?;
+        return Ok(
+            json!({"scope":"emulated board, real lease expiry, no reverse launch",
+            "cooldown_observed_ms":elapsed,"id":id,"shell":pid,"time":[t,t2,now],"transfer":timing}),
+        );
+    }
     if matches!(suite, Suite::Recovery) {
         let start = Instant::now();
         active.crash()?;

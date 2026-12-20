@@ -6,6 +6,8 @@ use std::net::TcpListener;
 
 pub(super) struct Cluster {
     members: Vec<Process>,
+    commands: Vec<Command>,
+    initial_status: Value,
     endpoints: Vec<String>,
     index: usize,
     seq: u32,
@@ -65,6 +67,7 @@ impl Cluster {
             .join(",");
         drop(listeners);
         let mut members = Vec::new();
+        let mut commands = Vec::new();
         for i in 0..3 {
             let name = format!("n{i}");
             let mut cmd = command("etcd");
@@ -102,16 +105,19 @@ impl Cluster {
                 .arg("--peer-trusted-ca-file")
                 .arg(p.join("member.crt"));
             members.push(run.launch(&mut cmd, &name)?);
+            commands.push(cmd);
         }
         let mut this = Self {
             members,
+            commands,
+            initial_status: Value::Null,
             endpoints: clients.to_vec(),
             index: 0,
             seq: 0,
             instance: id.to_owned(),
             private,
         };
-        this.status(run, "startup")?;
+        this.initial_status = this.status(run, "startup")?;
         // A peer certificate alone cannot administer the client API.
         let server = run.dir.join("n0.log");
         let offset = fs::metadata(&server)?.len() as usize;
@@ -451,6 +457,168 @@ impl Cluster {
     }
     pub(super) fn release(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("target-2"), None, true)
+    }
+
+    fn records(&self, run: &Run, label: &str) -> Result<Value> {
+        let mut read = run.launch_query(
+            self.ctl("controller")
+                .args(["get", "", "--prefix", "--consistency=l", "-w", "json"]),
+            label,
+        )?;
+        read.finish(9)?;
+        let mut response: Value =
+            serde_json::from_slice(&fs::read(run.dir.join(format!("{label}.log")))?)?;
+        // One owner, one leased cooldown and five transition records.
+        let keys = response["kvs"]
+            .as_array()
+            .context("missing store records")?;
+        ensure!(
+            keys.len() == 7
+                && keys
+                    .iter()
+                    .filter(|k| k["lease"].as_u64().unwrap_or(0) > 0)
+                    .count()
+                    == 1,
+            "unexpected store contents"
+        );
+        Ok(response["kvs"].take())
+    }
+
+    pub(super) fn crash_store(&mut self, run: &Run) -> Result<Value> {
+        let before = self.records(run, "pre-crash")?;
+        let mut killed = 0;
+        for member in &mut self.members {
+            if member.0.try_wait()?.is_none() {
+                member.0.kill()?;
+                member.0.wait()?;
+                killed += 1;
+            }
+        }
+        ensure!(killed == 2, "unexpected running quorum");
+        let mut probe = run.launch_query(
+            self.ctl("controller")
+                .args(["get", "owner", "--consistency=l"]),
+            "store-down",
+        )?;
+        ensure!(
+            probe.finish(9).is_err()
+                && probe.0.try_wait()?.is_some()
+                && fs::read_to_string(run.dir.join("store-down.stderr"))?
+                    .contains("deadline exceeded"),
+            "missing failed quorum read"
+        );
+        run.event(json!({"phase":"store-down","members_running":0}))?;
+        Ok(before)
+    }
+
+    pub(super) fn restart_store(&mut self, run: &Run, before: Value) -> Result<()> {
+        for (i, cmd) in self.commands.iter_mut().enumerate() {
+            self.members[i] = run.launch(cmd, &format!("restart-n{i}"))?;
+        }
+        let restored = self.status(run, "restart")?;
+        let (_, _, term) = leader_index(&restored, &self.endpoints)?;
+        let previous: Value = serde_json::from_slice(&fs::read(run.dir.join("pre-crash.log"))?)?;
+        ensure!(
+            term > previous["header"]["raft_term"]
+                .as_u64()
+                .context("no prior term")?,
+            "no fresh election"
+        );
+        for row in restored.as_array().context("missing restarted members")? {
+            let prior = self
+                .initial_status
+                .as_array()
+                .context("missing initial status")?
+                .iter()
+                .find(|r| r["Endpoint"] == row["Endpoint"])
+                .context("member changed")?;
+            for key in ["cluster_id", "member_id"] {
+                let id = row["Status"]["header"][key]
+                    .as_u64()
+                    .context("missing durable identity")?;
+                ensure!(id != 0 && prior["Status"]["header"][key] == id, "new {key}");
+            }
+        }
+        ensure!(
+            self.records(run, "post-crash")? == before,
+            "store changed after restart"
+        );
+        self.require_fenced(run)?;
+        self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
+        ensure!(
+            self.records(run, "post-replay")? == before,
+            "replay changed store"
+        );
+        run.event(json!({"phase":"store-restored","term":term,"unchanged_keys":7}))
+    }
+
+    // Observe a real expiry without granting the workload a time-based lease.
+    pub(super) fn cooldown(&mut self, run: &Run) -> Result<u128> {
+        let start = Instant::now();
+        let key = format!("cooldown/{}", self.instance);
+        let audit = format!("audit/{}/target-2", self.instance);
+        let read = |cluster: &Self, name: &str| -> Result<Value> {
+            let raw = output(cluster.ctl("controller").args([
+                "get",
+                name,
+                "--consistency=l",
+                "-w",
+                "json",
+            ]))?;
+            let value: Value = serde_json::from_str(&raw)?;
+            ensure!(
+                value["header"]["revision"].as_u64().is_some(),
+                "missing store revision"
+            );
+            Ok(value)
+        };
+        let owner = read(self, "owner")?;
+        let revision = owner["kvs"][0]["mod_revision"]
+            .as_u64()
+            .context("no durable owner")?;
+        let present = |cluster: &Self| -> Result<bool> {
+            let lock = read(cluster, &key)?;
+            if lock.get("kvs").is_none() && lock.get("count").is_none_or(|n| n == 0) {
+                return Ok(false);
+            }
+            ensure!(
+                lock["count"] == 1 && lock["kvs"][0]["mod_revision"] == revision,
+                "cooldown key replaced"
+            );
+            Ok(true)
+        };
+        ensure!(present(self)?, "cooldown already absent");
+        run.event(json!({"phase":"cooldown-start","owner_revision":revision}))?;
+        sleep(Duration::from_secs(300));
+        ensure!(present(self)?, "cooldown expired early");
+        self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
+        while present(self)? {
+            ensure!(
+                start.elapsed() < Duration::from_secs(360),
+                "cooldown failed to expire"
+            );
+            sleep(Duration::from_secs(1));
+        }
+        let elapsed = start.elapsed().as_millis();
+        self.confirm(run, "target-2")?;
+        for name in ["owner", &audit] {
+            let value = read(self, name)?;
+            ensure!(
+                value["kvs"][0]["mod_revision"] == revision,
+                "ownership or audit changed"
+            );
+        }
+        run.event(
+            json!({"phase":"cooldown-expired","owner_revision":revision,"observed_ms":elapsed}),
+        )?;
+        Ok(elapsed)
+    }
+
+    pub(super) fn release_after_expiry(&mut self, run: &Run) -> Result<()> {
+        self.cas(run, Some("reserved-1"), Some("rollback-1"), false)?;
+        self.cas(run, Some("target-2"), Some("reverse-3"), true)?;
+        self.cas(run, Some("target-2"), None, false)?;
+        self.cas(run, Some("reverse-3"), None, true)
     }
 
     pub(super) fn recover_volume(&mut self, run: &Run, stale: &str, current: &str) -> Result<()> {

@@ -665,16 +665,21 @@ void aos_vmm_virtio_blk_after_fault(void)
     blk_virt_service("after guest exit");
 }
 
+bool aos_vmm_virtio_blk_idle(void)
+{
+    /* Single-threaded VMM, vCPU has no budget. Refuse in-flight requests.
+     * Restore admission before returning to the event loop. */
+    if (!g_aos_blk_ready || g_aos_blk.quiescing) return false;
+    virtio_blk_begin_quiesce(&g_aos_blk);
+    bool idle = virtio_blk_is_quiesced(&g_aos_blk);
+    g_aos_blk.quiescing = false;
+    return idle;
+}
+
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 #include "contracts/guest_export.h"
 struct virtio_device *export_block_idle(void)
 {
-    /* Single-threaded VMM, vCPU has no budget. Refuse in-flight requests.
-     * Restore admission before returning to the event loop. */
-    if (!g_aos_blk_ready || g_aos_blk.quiescing) return NULL;
-    virtio_blk_begin_quiesce(&g_aos_blk);
-    bool idle = virtio_blk_is_quiesced(&g_aos_blk);
-    g_aos_blk.quiescing = false;
-    return idle ? &g_aos_blk.virtio_device : NULL;
+    return aos_vmm_virtio_blk_idle() ? &g_aos_blk.virtio_device : NULL;
 }
 #endif

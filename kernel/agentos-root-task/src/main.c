@@ -166,7 +166,7 @@ _Static_assert(AOS_LOG_NOTIFY_CAP < AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
 #define ROOT_PROBE_MESSAGE AOS_FB_PROBE_MESSAGE
 #elif defined(AGENTOS_LOG_ISOLATION_PROBE)
 #define ROOT_FAULT_PROBE 1
-#define ROOT_PROBE_NATIVE 3
+#define ROOT_PROBE_NATIVE (AGENTOS_LOG_ISOLATION_PROBE == 4 ? 6 : 3)
 #define ROOT_PROBE_CLIENT 0u
 #define ROOT_PROBE_BADGE AOS_LOG_PROBE_BADGE
 #define ROOT_PROBE_ADDRESS AOS_LOG_PROBE_ADDRESS
@@ -3917,6 +3917,7 @@ void root_task_main(const seL4_BootInfo *bi)
                 (ROOT_PROBE_NATIVE == 2 && pd->self_svc_id == SVC_ID_CC_PD) ||
                 (ROOT_PROBE_NATIVE == 1 && pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE) ||
                 (ROOT_PROBE_NATIVE == 5 && pd->self_svc_id == SVC_ID_CAP_LEND_BORROWER) ||
+                (ROOT_PROBE_NATIVE == 6 && pd->self_svc_id == SVC_ID_LOG_DRAIN) ||
                 (ROOT_PROBE_NATIVE == 0 && pd_is_guest_vmm(pd) &&
                  (uint32_t)pd_is_secondary_guest_vmm(pd) == ROOT_PROBE_CLIENT)) {
                 pd_fault_ep = ut_alloc_slot();

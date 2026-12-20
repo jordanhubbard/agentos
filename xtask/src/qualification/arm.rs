@@ -1,8 +1,7 @@
 //! ARM diagnostic media and the separate native agentOS QEMU boot pair.
 use super::*;
 
-fn boot(run: &Run, native: bool) -> Result<()> {
-    let name = if native { "native" } else { "diagnostic" };
+fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let serial = run.dir.join(format!("{name}.serial"));
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
@@ -30,9 +29,10 @@ fn boot(run: &Run, native: bool) -> Result<()> {
     .arg(format!("unix:{},server=on,wait=off", path.display()));
     let mut markers = vec![
         "agentOS ARM observer ready",
+        "agentOS ARM stopped reader=1 writer=2",
         "agentOS ARM qemu_virt_aarch64 PASS calls=128 denied=2 lost=1",
     ];
-    if native {
+    if name == "native" {
         cmd.args([
             "-global",
             "virtio-mmio.force-legacy=off",
@@ -66,9 +66,16 @@ fn boot(run: &Run, native: bool) -> Result<()> {
         ];
     } else {
         cmd.arg("-device").arg(format!(
-            "loader,file={}/diagnostic.img,addr=0x70000000,cpu-num=0,force-raw=on",
+            "loader,file={}/{name}.img,addr=0x70000000,cpu-num=0,force-raw=on",
             run.dir.display()
         ));
+    }
+    if let Some(failure) = overgrant {
+        markers = vec![
+            "agentOS ARM observer ready",
+            failure,
+            "agentOS ARM probe FAILED",
+        ];
     }
     let start = Instant::now();
     let mut child = run.launch(&mut cmd, name)?;
@@ -77,12 +84,32 @@ fn boot(run: &Run, native: bool) -> Result<()> {
         let bytes = fs::read(&serial)?;
         let log = String::from_utf8_lossy(&bytes);
         ensure!(
-            !["FAILED", "digest MISMATCH", "Kernel panic", "MON|ERROR"]
-                .iter()
-                .any(|x| log.contains(x)),
+            ![
+                "digest MISMATCH",
+                "Kernel panic",
+                "MON|ERROR",
+                "fault attribution FAILED"
+            ]
+            .iter()
+            .any(|x| log.contains(x))
+                && if overgrant.is_some() {
+                    !log.contains(" PASS ") && !log.contains("stopped reader=")
+                } else {
+                    !log.contains("FAILED")
+                },
             "failure on {name}"
         );
         if markers.iter().all(|m| log.contains(m)) {
+            if name != "native" {
+                let mut tail = log.as_ref();
+                for marker in &markers {
+                    ensure!(log.matches(marker).count() == 1, "repeated {marker}");
+                    tail = tail
+                        .split_once(marker)
+                        .context("unexpected diagnostic order")?
+                        .1;
+                }
+            }
             break;
         }
         ensure!(
@@ -111,7 +138,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             run.dir.join(name),
         )?;
     }
-    boot(run, true)?;
+    boot(run, "native", None)?;
     let stage = private_dir().tempdir()?;
     run.step(
         "prepare",
@@ -131,7 +158,44 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     ] {
         fs::copy(stage.path().join(src), run.dir.join(dst))?;
     }
-    boot(run, false)?;
+    boot(run, "diagnostic", None)?;
+    // Recompose the same QEMU binaries with one excessive grant each.
+    // Never use either negative configuration when constructing the FAT.
+    let original = fs::read_to_string(run.root.join("boards/rpi5/probe.system"))?;
+    for (name, from, to, failure) in [
+        (
+            "overread",
+            r#"<program_image path="reader.elf"/>"#,
+            r#"<program_image path="reader.elf"/><map mr="private" vaddr="0x4000000" perms="r"/>"#,
+            "agentOS ARM private read FAILED",
+        ),
+        (
+            "overwrite",
+            r#"mr="sentinel" vaddr="0x4001000" perms="r""#,
+            r#"mr="sentinel" vaddr="0x4001000" perms="rw""#,
+            "agentOS ARM read-only write FAILED",
+        ),
+    ] {
+        ensure!(
+            original.matches(from).count() == 1,
+            "ambiguous probe layout"
+        );
+        let config = run.dir.join(format!("{name}.system"));
+        fs::write(&config, original.replace(from, to))?;
+        run.step(
+            &format!("compose-{name}"),
+            Command::new(stage.path().join("microkit-sdk-2.3.1/bin/microkit"))
+                .arg(config)
+                .arg("--search-path")
+                .arg(stage.path().join("qemu_virt_aarch64"))
+                .args(["--board", "qemu_virt_aarch64", "--config", "debug", "-o"])
+                .arg(run.dir.join(format!("{name}.img")))
+                .arg("-r")
+                .arg(run.dir.join(format!("{name}.txt"))),
+            60,
+        )?;
+        boot(run, name, Some(failure))?;
+    }
     let mut hashes = File::create_new(run.dir.join("SHA256SUMS"))?;
     for file in [
         "agentos.img",
@@ -142,7 +206,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         writeln!(hashes, "{}  {file}", sha256_file(&run.dir.join(file))?)?;
     }
     Ok(
-        json!({"qemu":["agentos.img with loader.elf","diagnostic.img"],"pi5b":"FAT readback only, physical boot pending"}),
+        json!({"qemu":["agentos.img with loader.elf","diagnostic.img"],"overgrants_detected":["read","write"],"pi5b":"FAT readback only, physical boot pending"}),
     )
 }
 
@@ -164,6 +228,7 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
     let markers = [
         "U-Boot 2024.07",
         "agentOS ARM observer ready",
+        "agentOS ARM stopped reader=1 writer=2",
         "agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1",
     ];
     let mut rest = log.as_ref();

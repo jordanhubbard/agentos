@@ -93,9 +93,10 @@ enum aos_guest_device_flags {
     AOS_GUEST_DEVICE_GPU     = 1u << 3,
     AOS_GUEST_DEVICE_INPUT   = 1u << 4,
     AOS_GUEST_DEVICE_SOUND   = 1u << 5,
+    AOS_GUEST_DEVICE_PCI     = 1u << 6, /* transport for net, block and console */
 };
 
-#define AOS_GUEST_DEVICE_ALL ((1u << 6) - 1u)
+#define AOS_GUEST_DEVICE_ALL ((1u << 7) - 1u)
 
 typedef struct __attribute__((packed)) aos_guest_profile_manifest {
     uint64_t magic;

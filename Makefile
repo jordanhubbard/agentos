@@ -1813,6 +1813,11 @@ test-log-ring-host:
 	$(CC) -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o $(BUILD_TMP_DIR)/test_log_ring
 	$(BUILD_TMP_DIR)/test_log_ring
 
+.PHONY: test-log-collector-fault
+test-log-collector-fault:
+	$(MAKE) -C tools/agentctl
+	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --log-isolation-probe 4 --timeout-secs $(QEMU_TEST_TIMEOUT)
+
 .PHONY: test-log-rings test-log-isolation
 test-log-rings: test-log-ring-host
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-log-rings --timeout-secs $(QEMU_TEST_TIMEOUT)

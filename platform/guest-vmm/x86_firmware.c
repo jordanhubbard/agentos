@@ -156,6 +156,7 @@ static seL4_Word boot_reads[3], last_qualification;
 static bool have_wait_snapshot;
 static bool serial_wake_received;
 static bool serial_attached;
+static bool pci_transport;
 static aos_x86_early_t early;
 static bool lifecycle_started;
 static aos_guest_teardown_t teardown_state;
@@ -455,7 +456,7 @@ static bool reset_step(void *context, aos_x86_recreate_step_t step, uint32_t gen
         return firmware_init_startup(*reset_context.started) &&
             aos_x86_ioapic_init(reset_context.ioapic, reset_context.ioapic_id) &&
             aos_x86_virtio_init(reset_context.ioapic, (void *)AOS_X86_FIRMWARE_RAM_VA,
-                AOS_X86_FIRMWARE_RAM);
+                AOS_X86_FIRMWARE_RAM) && (!pci_transport || aos_x86_virtio_enable_pci(aos_vmm_virtio_blk_idle));
     case AOS_X86_RECREATE_NET_REBIND:
         return aos_net_virt_rebind_with_info(X86_GUEST_OWNER, generation, &reset_context.net);
     case AOS_X86_RECREATE_NET_ADOPT:
@@ -1327,6 +1328,8 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
             &boot, X86_GUEST_OWNER, AOS_X86_FIRMWARE_RAM, AOS_X86_FIRMWARE_RAM_VA))
         stop(ep,AOS_X86_VTX_PROOF_FAIL,0x505246u,0,0);
     cpu_count=((const aos_guest_profile_manifest_t *)_binary_x86_boot_profile_bin_start)->vcpu_count;
+    pci_transport=(((const aos_guest_profile_manifest_t *)_binary_x86_boot_profile_bin_start)
+                   ->device_flags & AOS_GUEST_DEVICE_PCI) != 0;
     cpu_v2=(((const aos_guest_profile_manifest_t *)_binary_x86_boot_profile_bin_start)
                 ->cpu_features.required & AOS_GUEST_CPU_FEATURE_X86_V2) != 0;
     if (cpu_v2 && !aos_x86_cpu_v2_supported(host_id(1), host_id(0x80000001u)))
@@ -1339,6 +1342,7 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
 #endif
 #endif
     const aos_x86_acpi_topology_t topology={.lapic_gpa=AOS_X86_APIC_BASE,
+        .virtio_pci=pci_transport,
         .ioapic_gpa=AOS_X86_IOAPIC_BASE,.ioapic_id=cpu_count>1u ? 15u : 1u,
         .cpu_count=(uint8_t)cpu_count,.cpus={{.uid=0,.apic_id=0},{.uid=1,.apic_id=1}}};
     if (!aos_x86_acpi_bundle_topology(&acpi,&topology) ||
@@ -1358,7 +1362,8 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
     if (!aos_x86_ioapic_init(&ioapic, topology.ioapic_id))
         stop(ep, AOS_X86_VTX_PROOF_FAIL, 0x494f4150u, 0, 1u);
     if (!aos_x86_virtio_init(&ioapic, (void *)AOS_X86_FIRMWARE_RAM_VA,
-                            AOS_X86_FIRMWARE_RAM))
+                            AOS_X86_FIRMWARE_RAM) ||
+        (pci_transport && !aos_x86_virtio_enable_pci(aos_vmm_virtio_blk_idle)))
         stop(ep, AOS_X86_VTX_PROOF_FAIL, 0x56495254u, 0, AOS_X86_FIRMWARE_RAM);
     if (!aos_vmm_virtio_console_init_at(AOS_X86_VIRTIO_BASE, AOS_X86_VIRTIO_GSI_BASE))
         stop(ep, AOS_X86_VTX_PROOF_FAIL, 0x534552u, 0, 4u);
@@ -1747,7 +1752,10 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
             }
             if (!hz && pm_base && port == (uint32_t)pm_base + 8u)
                 stop(ep, AOS_X86_VTX_PROOF_FAIL, 0x434c4bu, rip, port);
-            bool handled = port>=0x514u && port<0x51cu ?
+            bool handled = port>=0xcfcu && port<=0xcffu &&
+                aos_x86_virtio_pci_selected(config.pci_address) ?
+                aos_x86_virtio_pci_config(config.pci_address,port,width,write,&value) :
+                port>=0x514u && port<0x51cu ?
                 aos_x86_fw_dma_io(&memory,(uint8_t *)AOS_X86_FIRMWARE_RAM_VA,
                                   &config,port,width,write,&value) :
                 aos_x86_config_io(&config, port, width, write, &value, ticks);
