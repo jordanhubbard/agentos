@@ -4,6 +4,7 @@ pub(super) struct Live<'a> {
     pub image: String,
     pub cluster: Option<quorum::Cluster>,
     pub loss: bool,
+    pub standby: Option<warm::Standby>,
     pub peer: UnixStream,
     pub profile: &'a HostProfilePlan,
     pub pid: u32,
@@ -51,28 +52,35 @@ pub(super) fn build_receiver(run: &Run, execute: bool) -> Result<String> {
     Ok(image)
 }
 
-// An isolated, trusted emulator controller stages only the guest bytes.
-// The VMM page and every destination frame come from this new boot.
-pub(super) fn import_stopped(
+fn wait_state(dst: &mut Node, mem: &File, page: u64, expected: u64) -> Result<()> {
+    let start = Instant::now();
+    loop {
+        let mut b = [0; 8];
+        mem.read_exact_at(&mut b, page + 48)?;
+        let status = u64::from_le_bytes(b);
+        ensure!(status != 8, "VMM import failed before state {expected}");
+        if status == expected {
+            break;
+        }
+        ensure!(
+            start.elapsed() < Duration::from_secs(20) && dst.vm.0.try_wait()?.is_none(),
+            "receiver status {status}, expected {expected}"
+        );
+        sleep(Duration::from_micros(250));
+    }
+    dst.monitor.call("stop", json!({}))?;
+    ensure!(dst.status()? == "paused", "receiver not stopped");
+    Ok(())
+}
+
+pub(super) fn receiver(
     run: &Run,
     dir: &Path,
-    id: &str,
-    export: Value,
-    hash: &str,
-    live: Option<Live<'_>>,
-) -> Result<Value> {
+    boot: Boot,
+    disk: &Path,
+) -> Result<(Node, File, u64)> {
     const BASE: u64 = 0x40000000;
-    const BLOCK: u64 = 2 << 20;
-    if let Some(trial) = &live {
-        ensure!(
-            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
-            "prepared receiver changed"
-        );
-    } else {
-        build_receiver(run, false)?;
-    }
-    let disk = dir.join("target.raw");
-    let mut dst = Node::start(run, dir, Boot::StoppedImport, Some(&disk))?;
+    let mut dst = Node::start(run, dir, boot, Some(disk))?;
     let mem = File::options()
         .read(true)
         .write(true)
@@ -105,27 +113,52 @@ pub(super) fn import_stopped(
         }
         sleep(Duration::from_millis(20));
     };
-    let stop_at = |dst: &mut Node, expected: u64| -> Result<()> {
-        let start = Instant::now();
-        loop {
-            let mut b = [0; 8];
-            mem.read_exact_at(&mut b, page + 48)?;
-            let status = u64::from_le_bytes(b);
-            ensure!(status != 8, "VMM import failed before state {expected}");
-            if status == expected {
-                break;
-            }
+
+    wait_state(&mut dst, &mem, page, 2)?;
+    Ok((dst, mem, page))
+}
+
+// An isolated, trusted emulator controller stages only the guest bytes.
+// The VMM page and every destination frame come from this new boot.
+pub(super) fn import_stopped(
+    run: &Run,
+    dir: &Path,
+    id: &str,
+    export: Value,
+    hash: &str,
+    mut live: Option<Live<'_>>,
+) -> Result<Value> {
+    const BASE: u64 = 0x40000000;
+    const BLOCK: u64 = 2 << 20;
+    if let Some(trial) = &live {
+        ensure!(
+            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
+            "prepared receiver changed"
+        );
+    } else {
+        build_receiver(run, false)?;
+    }
+    let (mut dst, mem, page, disk, port, prep) =
+        if let Some(mut standby) = live.as_mut().and_then(|l| l.standby.take()) {
             ensure!(
-                start.elapsed() < Duration::from_secs(20) && dst.vm.0.try_wait()?.is_none(),
-                "receiver status {status}, expected {expected}"
+                live.as_ref().is_some_and(|l| l.cluster.is_some()),
+                "standby requires ownership store"
             );
-            sleep(Duration::from_millis(10));
-        }
-        dst.monitor.call("stop", json!({}))?;
-        ensure!(dst.status()? == "paused", "receiver not stopped");
-        Ok(())
-    };
-    stop_at(&mut dst, 2)?;
+            standby.stage(run, &dir.join("target.raw"), hash)?;
+            (
+                standby.node,
+                standby.mem,
+                standby.page,
+                standby.path,
+                Some(standby.port),
+                Some(standby.elapsed_ms),
+            )
+        } else {
+            let disk = dir.join("target.raw");
+            let (node, mem, page) = receiver(run, dir, Boot::StoppedImport, &disk)?;
+            (node, mem, page, disk, None, None)
+        };
+    let stop_at = |dst: &mut Node, expected: u64| wait_state(dst, &mem, page, expected);
     let mut control = [0; 4096];
     mem.read_exact_at(&mut control, page)?;
     let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
@@ -350,6 +383,10 @@ pub(super) fn import_stopped(
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,
         "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
         "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false});
+    if let Some(ms) = prep {
+        receipt["standby_ms"] = json!(ms);
+        receipt["switch_connected"] = json!(false);
+    }
     if let Some(mut live) = live {
         run.event(json!({"phase":"verified-before-activation","elapsed_ms":live.start.elapsed().as_millis()}))?;
         if let Some(store) = &mut live.cluster {
@@ -358,6 +395,9 @@ pub(super) fn import_stopped(
                 "unready receiver"
             );
             let digest = cut_id(id, &live.image, &received, &sha256_file(&disk)?);
+            if let Some(nic) = &port {
+                warm::require_idle(nic)?;
+            }
             store.commit_cut(run, &digest)?;
             ensure!(dst.status()? == "paused", "receiver ran during commit");
             run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
@@ -375,6 +415,16 @@ pub(super) fn import_stopped(
                 return Ok(receipt);
             }
         }
+        let _link = if let Some(port) = port {
+            let link = warm::Link::connect(dir, port)?;
+            receipt["switch_connected"] = json!(true);
+            run.event(
+                json!({"phase":"standby-linked","elapsed_ms":live.start.elapsed().as_millis()}),
+            )?;
+            Some(link)
+        } else {
+            None
+        };
         mem.write_all_at(&9u64.to_le_bytes(), page + 48)?;
         dst.monitor.call("cont", json!({}))?;
         stop_at(&mut dst, 10)?;
@@ -445,7 +495,7 @@ pub(super) fn import_stopped(
             receipt["released"] = json!(true);
         }
         receipt["activated"] = json!(true);
-        receipt["execution"] = json!({"pid":pid,"uptime":[live.uptime,t],"awake_ms":awake,"dispatch_ms":dispatch,"memory_sha256":pages_digest,"memory_bytes":pages.len(),
+        receipt["execution"] = json!({"pid":pid,"uptime":[live.uptime,t],"awake_ms":awake,"dispatch_ms":dispatch,"within_dispatch_target":dispatch<5000,"memory_sha256":pages_digest,"memory_bytes":pages.len(),
            "challenge_ms":challenge,"payload_sha256":digest,"written_sha256":written});
     } else {
         dst.quit()?;

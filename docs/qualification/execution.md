@@ -52,7 +52,9 @@ The offline loader always selects the stopped image.
 
 The [controller](../../xtask/src/qualification/handoff/checkpoint.rs)
 builds a separate receiver image while the source runs. Source and
-destination QEMU processes never overlap. It rechecks the receiver
+destination QEMU processes never overlap in these cold trials. The
+[standby variant](standby.md) overlaps blank receiver startup only.
+The controller rechecks the receiver
 image digest and uses the new board's mappings for every frame.
 There is no QEMU migration stream. The privileged controller still has
 full emulator access via QMP and the shared destination RAM file.

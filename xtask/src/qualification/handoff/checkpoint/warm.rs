@@ -1,0 +1,190 @@
+// Linux QEMU lab only. The standby has no connection to the lab switch
+// until commit. Neither the source volume nor its socket is ever opened here.
+use super::*;
+use std::os::unix::{fs::MetadataExt, net::UnixListener};
+
+pub(super) fn require_idle(mut port: &UnixStream) -> Result<()> {
+    use std::io::Read;
+    port.set_nonblocking(true)?;
+    let result = port.read(&mut [0]);
+    port.set_nonblocking(false)?;
+    ensure!(
+        matches!(result, Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock),
+        "closed or active standby NIC: {result:?}"
+    );
+    Ok(())
+}
+
+fn check_volume(volume: &File, path: &Path, blank: &str) -> Result<()> {
+    let fd = volume.metadata()?;
+    let named = fs::symlink_metadata(path)?;
+    ensure!(
+        named.is_file()
+            && fd.nlink() == 1
+            && fd.dev() == named.dev()
+            && fd.ino() == named.ino()
+            && fd.len() == 64 << 20
+            && sha256_file(path)? == blank,
+        "standby volume changed"
+    );
+    Ok(())
+}
+
+pub(super) struct Standby {
+    pub node: Node,
+    pub mem: File,
+    pub page: u64,
+    pub port: UnixStream,
+    pub path: PathBuf,
+    pub elapsed_ms: u128,
+    volume: File,
+    blank: String,
+}
+
+impl Standby {
+    pub fn prepare(run: &Run, dir: &Path) -> Result<Self> {
+        let start = Instant::now();
+        let path = dir.join("standby.raw");
+        let volume = File::create_new(&path)?;
+        volume.set_len(64 << 20)?;
+        let blank = sha256_file(&path)?;
+        let listener = UnixListener::bind(dir.join("standby"))?;
+        listener.set_nonblocking(true)?;
+        let (mut node, mem, page) = import::receiver(run, dir, Boot::Standby, &path)?;
+        // Reaching IMPORT_READY means the virtual NIC has already connected.
+        let (port, _) = listener.accept().context("missing private receiver NIC")?;
+        require_idle(&port)?;
+        ensure!(
+            node.capacity()? == 2048 && sha256_file(&path)? == blank,
+            "standby changed blank disk"
+        );
+        let elapsed_ms = start.elapsed().as_millis();
+        run.event(json!({"phase":"standby-paused","blank_sha256":blank,
+                         "switch_connected":false,"elapsed_ms":elapsed_ms}))?;
+        Ok(Self {
+            node,
+            mem,
+            page,
+            port,
+            path,
+            elapsed_ms,
+            volume,
+            blank,
+        })
+    }
+
+    // The source process has been reaped. Populate only the private inode
+    // opened by this paused board. Renaming over its path would leave QEMU
+    // serving the old inode. The VMM must also read back the disk marker.
+    pub fn stage(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
+        ensure!(self.node.status()? == "paused", "standby running");
+        check_volume(&self.volume, &self.path, &self.blank)?;
+        ensure!(
+            verified.metadata()?.len() == 64 << 20,
+            "bad staged disk size"
+        );
+        ensure!(
+            std::io::copy(&mut File::open(verified)?, &mut self.volume)? == 64 << 20,
+            "short standby transfer"
+        );
+        self.volume.sync_all()?;
+        ensure!(sha256_file(&self.path)? == digest, "standby disk mismatch");
+        run.event(json!({"phase":"standby-populated","disk_sha256":digest}))
+    }
+}
+
+// Socket shutdown releases blocked copies on every exit, including a
+// failed challenge. A direct host TAP or routable listener is unnecessary.
+pub(super) struct Link {
+    ends: [UnixStream; 2],
+    jobs: Vec<std::thread::JoinHandle<std::io::Result<u64>>>,
+}
+impl Link {
+    pub fn connect(dir: &Path, port: UnixStream) -> Result<Self> {
+        require_idle(&port)?;
+        let mut link = Self {
+            ends: [port, UnixStream::connect(dir.join("target"))?],
+            jobs: vec![],
+        };
+        for i in 0..2 {
+            let mut from = link.ends[i].try_clone()?;
+            let mut to = link.ends[1 - i].try_clone()?;
+            link.jobs.push(std::thread::Builder::new().spawn(move || {
+                let result = std::io::copy(&mut from, &mut to);
+                let _ = to.shutdown(std::net::Shutdown::Write);
+                result
+            })?);
+        }
+        Ok(link)
+    }
+}
+impl Drop for Link {
+    fn drop(&mut self) {
+        for end in &self.ends {
+            let _ = end.shutdown(std::net::Shutdown::Both);
+        }
+        for job in self.jobs.drain(..) {
+            let _ = job.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    #[test]
+    fn private_nic_rejects_precommit_frames_and_disconnect() -> Result<()> {
+        let (mut sender, port) = UnixStream::pair()?;
+        require_idle(&port)?;
+        sender.write_all(b"x")?;
+        assert!(require_idle(&port).is_err());
+        drop(sender);
+        assert!(require_idle(&port).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn link_forwards_both_directions_and_closes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let listener = UnixListener::bind(dir.path().join("target"))?;
+        let (mut nic, port) = UnixStream::pair()?;
+        let link = Link::connect(dir.path(), port)?;
+        let (mut switch, _) = listener.accept()?;
+        for stream in [&nic, &switch] {
+            stream.set_read_timeout(Some(std::time::Duration::from_secs(2)))?;
+        }
+        let mut buf = [0; 3];
+        nic.write_all(b"out")?;
+        switch.read_exact(&mut buf)?;
+        assert_eq!(&buf, b"out");
+        switch.write_all(b"in!")?;
+        nic.read_exact(&mut buf)?;
+        assert_eq!(&buf, b"in!");
+        drop(link);
+        assert_eq!(nic.read(&mut buf)?, 0);
+        assert_eq!(switch.read(&mut buf)?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn reject_aliased_modified_or_replaced_disk() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("disk");
+        let other = dir.path().join("other");
+        let volume = File::create_new(&path)?;
+        volume.set_len(64 << 20)?;
+        let blank = sha256_file(&path)?;
+        check_volume(&volume, &path, &blank)?;
+        fs::hard_link(&path, &other)?;
+        assert!(check_volume(&volume, &path, &blank).is_err());
+        fs::remove_file(&other)?;
+        volume.write_all_at(b"x", 0)?;
+        assert!(check_volume(&volume, &path, &blank).is_err());
+        fs::rename(&path, &other)?;
+        File::create_new(&path)?.set_len(64 << 20)?;
+        assert!(check_volume(&volume, &path, &blank).is_err());
+        Ok(())
+    }
+}

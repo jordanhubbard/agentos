@@ -63,6 +63,7 @@ enum Boot {
     Source,
     BoardStream,
     StoppedImport,
+    Standby,
 }
 
 struct Node {
@@ -103,7 +104,7 @@ impl Node {
             "none",
             "-no-reboot",
         ]);
-        if boot == Boot::StoppedImport {
+        if matches!(boot, Boot::StoppedImport | Boot::Standby) {
             ensure!(disk.is_some(), "import requires a private disk");
             let path = sockets.join("receiver.memory");
             ensure!(
@@ -137,7 +138,7 @@ impl Node {
          "-device","loader,file=_build/qemu_virt_aarch64/loader.elf,cpu-num=0",
          "-device","loader,file=_build/qemu_virt_aarch64/agentos.img,addr=0x48000000",
          "-device","virtio-net-device,netdev=net0,bus=virtio-mmio-bus.16,mac=02:00:00:00:00:01,ctrl_vq=off,mq=off",
-         "-netdev"]).arg(format!("stream,id=net0,server=off,addr.type=unix,addr.path={}",sockets.join(name).display()));
+         "-netdev"]).arg(format!("stream,id=net0,server=off,addr.type=unix,addr.path={}",sockets.join(if boot == Boot::Standby { "standby" } else { name }).display()));
         if let Some(path) = disk {
             ensure!(
                 path.is_file() && !path.as_os_str().as_encoded_bytes().contains(&b','),
@@ -351,6 +352,10 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             | Suite::CheckpointExecute
             | Suite::CheckpointExecuteQuorum
             | Suite::CheckpointExecuteLoss
+            | Suite::CheckpointWarm
+            | Suite::CheckpointWarmLoss
+            | Suite::CheckpointWarmAbort
+            | Suite::CheckpointWarmRetry
             | Suite::CheckpointAbort
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
@@ -378,6 +383,10 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         Suite::Cluster
             | Suite::CheckpointExecuteQuorum
             | Suite::CheckpointExecuteLoss
+            | Suite::CheckpointWarm
+            | Suite::CheckpointWarmLoss
+            | Suite::CheckpointWarmAbort
+            | Suite::CheckpointWarmRetry
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
             | Suite::CheckpointRecovery

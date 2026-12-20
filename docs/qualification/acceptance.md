@@ -176,3 +176,25 @@ before sending the activation command. Release only after target exit
 and data verification. In a separate trial kill the paused receiver after
 commit, require unchanged disks, reject stale rollback and leave no
 running writer. Use actual local mTLS etcd members and QEMU processes.
+
+### Prepared receiver under quorum
+
+While the source is live allow only a fresh seL4 receiver with a separate
+blank disk, no switch connection and detached guest scheduling context.
+Require readiness and QMP pause before the source memory workload runs.
+Do not stage source RAM or populate the open blank disk until source exit
+and the durable source fence. Require disk identity, sync, whole-file
+comparison, all fault probes and independent register and RAM readback.
+Do not connect the guest network or dispatch until ownership commit.
+Prove the committed-loss case with no network or dispatch, unchanged
+disks and zero writers. Exercise pre-cut receiver loss with a successful
+source shell and disk challenge. Measure preparation separately, report
+first suspend through dispatch against five seconds, and preserve all
+functional and timing misses. Repeat the cold receiver control.
+
+For a staged receiver failure, kill and reap the paused receiver after
+its disk has been populated but before commit. Check that the original
+and staged disk still match the cut, reject a stale rollback and read
+back staged ownership. Preserve the failed boot logs. Require a new
+receiver with another blank disk to complete the original commit and
+the same shell, RAM, disk and TCP challenges. Include retry in timing.

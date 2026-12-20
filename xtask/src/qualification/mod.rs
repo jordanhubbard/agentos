@@ -42,6 +42,10 @@ enum Suite {
     CheckpointExecute,
     CheckpointExecuteQuorum,
     CheckpointExecuteLoss,
+    CheckpointWarm,
+    CheckpointWarmLoss,
+    CheckpointWarmAbort,
+    CheckpointWarmRetry,
     CheckpointLoad,
     CheckpointQuorum,
     CheckpointLoss,
@@ -162,7 +166,13 @@ impl Process {
                 start.elapsed() < Duration::from_secs(secs),
                 "deadline ({secs}s)"
             );
-            sleep(Duration::from_millis(80));
+            // Short quorum operations run in series while the guest is paused.
+            let delay = if start.elapsed() < Duration::from_millis(100) {
+                5
+            } else {
+                80
+            };
+            sleep(Duration::from_millis(delay));
         }
     }
 }
@@ -281,6 +291,10 @@ pub fn run(args: Args) -> Result<()> {
         Suite::CheckpointExecute => "checkpoint-execute",
         Suite::CheckpointExecuteQuorum => "checkpoint-execute-quorum",
         Suite::CheckpointExecuteLoss => "checkpoint-execute-loss",
+        Suite::CheckpointWarm => "checkpoint-warm",
+        Suite::CheckpointWarmLoss => "checkpoint-warm-loss",
+        Suite::CheckpointWarmRetry => "checkpoint-warm-retry",
+        Suite::CheckpointWarmAbort => "checkpoint-warm-abort",
         Suite::CheckpointLoad => "checkpoint-load",
         Suite::CheckpointQuorum => "checkpoint-quorum",
         Suite::CheckpointLoss => "checkpoint-loss",

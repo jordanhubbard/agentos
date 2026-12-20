@@ -27,6 +27,11 @@ space before import to initialise its existing virtual GIC CPU interface.
 It gains no additional IRQ, device frame or host capability. The guest
 and lab network hold only test data. The privileged emulator process can
 bypass all of these controls. No production image may enable the test.
+The [prepared receiver](qualification/standby.md) also trusts the local
+controller to hold the open raw disk inode, populate it only under QMP
+pause after source exit, and attach the private socket relay only after
+commit. Concurrent emulators consume separate RAM and disk space. The
+controller can bypass this sequencing and observe all lab traffic.
 The [v5 checks](qualification/queue-cut.md) trust the controller to keep
 guest RAM immutable during validation and apply. The local queue checks
 cannot fence another host or prevent a resumed guest rewriting descriptors.

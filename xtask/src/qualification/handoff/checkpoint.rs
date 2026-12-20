@@ -4,6 +4,7 @@ use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
 use std::os::unix::fs::FileExt;
 mod import;
+mod warm;
 use import::import_stopped;
 pub(super) use import::load;
 
@@ -28,16 +29,36 @@ pub(super) fn test(
     let dir = scratch.as_path();
     let source = dir.join("source.raw");
     let dest = dir.join("target.raw");
-    let coordinated = matches!(
+    let preboot = matches!(
         suite,
-        Suite::CheckpointExecuteQuorum | Suite::CheckpointExecuteLoss
+        Suite::CheckpointWarm
+            | Suite::CheckpointWarmLoss
+            | Suite::CheckpointWarmAbort
+            | Suite::CheckpointWarmRetry
     );
+    let retry = matches!(suite, Suite::CheckpointWarmRetry);
+    let mut standby = None;
+    let coordinated = preboot
+        || matches!(
+            suite,
+            Suite::CheckpointExecuteQuorum | Suite::CheckpointExecuteLoss
+        );
     let prepared = if coordinated || matches!(suite, Suite::CheckpointExecute) {
         ensure!(
             fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),
             "execution requires active hvc0"
         );
         let image = import::build_receiver(run, true)?;
+        if preboot {
+            let first = dir.join("first");
+            if retry {
+                fs::create_dir(&first)?;
+            }
+            standby = Some(warm::Standby::prepare(
+                run,
+                if retry { &first } else { dir },
+            )?);
+        }
         let working = src.challenge(
             &mut cc,
             profile,
@@ -73,6 +94,27 @@ pub(super) fn test(
     )?;
     fs::write(run.dir.join("before.console"), &before)?;
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
+    if matches!(suite, Suite::CheckpointWarmAbort) {
+        let mut receiver = standby.context("no standby")?;
+        receiver.node.crash()?;
+        let store = cluster.as_mut().context("no quorum")?;
+        store.cancel_standby(run)?;
+        let response = src.challenge(&mut cc,profile,
+            "test \"$(cat /tmp/w)\" = \"$token\" && echo 3 >/proc/sys/vm/drop_caches && test \"$(dd if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)\" = \"$token\" && printf 'still-%s %s %s END-%s\\n' $token $$ $(cut -d' ' -f1 /proc/uptime) online",
+            "END-online")?;
+        fs::write(run.dir.join("still.console"), &response)?;
+        let (same, later) = witness(&response, &format!("still-{id}"))?;
+        ensure!(
+            pid == same && later >= t && src.status()? == "running",
+            "source lost after standby failure"
+        );
+        src.quit()?;
+        store.release_cancelled(run)?;
+        return Ok(
+            json!({"scope":"standby failed before source suspend","source_survived":true,
+             "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms}),
+        );
+    }
     let start = Instant::now();
     let retain =
         std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
@@ -193,17 +235,48 @@ pub(super) fn test(
                 .stage_cut(run, &digest)?;
             run.event(json!({"phase":"staged","cut":digest}))?;
         }
+        if retry {
+            let mut failed = standby.take().context("missing first standby")?;
+            failed.stage(run, &dest, &hash)?;
+            warm::require_idle(&failed.port)?;
+            failed.node.crash()?;
+            for path in [&source, &dest, &failed.path] {
+                ensure!(
+                    sha256_file(path)? == hash,
+                    "disk changed during staged loss"
+                );
+            }
+            drop(failed);
+            cluster.as_mut().context("no quorum")?.require_staged(run)?;
+            for suffix in ["serial", "log"] {
+                fs::rename(
+                    run.dir.join(format!("target.{suffix}")),
+                    run.dir.join(format!("failed-target.{suffix}")),
+                )?;
+            }
+            run.event(json!({"phase":"staged-loss","running_writers":0,
+                             "switch_connected":false,"elapsed_ms":start.elapsed().as_millis()}))?;
+            standby = Some(warm::Standby::prepare(run, dir)?);
+        }
         let live = prepared.map(|image| import::Live {
             image,
             cluster,
-            loss: matches!(suite, Suite::CheckpointExecuteLoss),
+            loss: matches!(
+                suite,
+                Suite::CheckpointExecuteLoss | Suite::CheckpointWarmLoss
+            ),
+            standby,
             peer,
             profile,
             pid,
             uptime: t,
             start,
         });
-        return import_stopped(run, dir, id, export, &hash, live);
+        let mut result = import_stopped(run, dir, id, export, &hash, live)?;
+        if retry {
+            result["staged_receiver_replaced"] = json!(true);
+        }
+        return Ok(result);
     }
     let mut dst = Node::start(run, dir, Boot::BoardStream, Some(&dest))?;
     ensure!(

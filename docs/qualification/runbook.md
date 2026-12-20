@@ -1,4 +1,5 @@
 # Qualification runbook
+See the [standby trials](standby.md) for quorum handoff timing and failure injection.
 For ARM media, large initrd and per-guest diagnostic export, see [the lab procedure](arm-checkpoint.md).
 For stopped per-guest import, private bundle handling and recovery, see [the v5 procedure](receiver.md).
 For same-host execution without a board stream see [the isolated execution lab](execution.md).

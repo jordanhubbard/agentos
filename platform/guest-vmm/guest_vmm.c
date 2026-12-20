@@ -1281,6 +1281,15 @@ static void import_stopped(void)
             seL4_Yield();
         if (import_valid(in, devices) && import_volume(in)) break;
         __atomic_store_n(&in->valid, IMPORT_REJECT, __ATOMIC_RELEASE);
+        /* Yield forfeits the current refill. Give a new submission one
+         * millisecond before yielding again in the fault-injection lab.
+         * The VMM remains subject to the same MCS budget. */
+        uint64_t start, now;
+        __asm__ volatile("mrs %0, cntpct_el0" : "=r"(start));
+        while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) == IMPORT_REJECT) {
+            __asm__ volatile("mrs %0, cntpct_el0" : "=r"(now));
+            if (now - start >= guest_counter_hz() / 1000u) break;
+        }
     }
     __atomic_store_n(&in->valid, IMPORT_APPLY, __ATOMIC_RELEASE);
     if (seL4_TCB_WriteRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,

@@ -14,7 +14,10 @@ The [v5 receiver](docs/qualification/queue-cut.md) validates posted writable
 buffers, restores the console receive cursor and checks network identity.
 It rejects occupied hardware interrupt slots. The separate
 [independent execution experiment](docs/qualification/execution.md) starts
-the transferred Buildroot shell in a fresh seL4 VMM. Whole-board handoff
+the transferred Buildroot shell in a fresh seL4 VMM. The
+[prepared receiver](docs/qualification/standby.md) can overlap blank
+board startup with source execution while keeping the receiver isolated
+until ownership commit. Whole-board handoff
 remains a separate control. These profiles do not change
 the release descriptor or qualify physical deployment.
 The [post-v0.8 qualification audit](docs/qualification/audit.md) records

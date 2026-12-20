@@ -365,6 +365,14 @@ impl Cluster {
         self.cas(run, Some("admitted-1"), Some("reserved-1"), true)?;
         self.cas(run, Some("admitted-1"), Some("reserved-1"), false)
     }
+    pub(super) fn cancel_standby(&mut self, run: &Run) -> Result<()> {
+        self.cas(run, Some("reserved-1"), Some("cancelled-1"), true)?;
+        self.cas(run, Some("reserved-1"), Some("target-2"), false)?;
+        self.confirm(run, "cancelled-1")
+    }
+    pub(super) fn release_cancelled(&mut self, run: &Run) -> Result<()> {
+        self.cas(run, Some("cancelled-1"), None, true)
+    }
     pub(super) fn commit(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("reserved-1"), Some("target-2"), true)?;
         self.cas(run, Some("reserved-1"), Some("target-2"), false)?;
@@ -378,6 +386,10 @@ impl Cluster {
             true,
             Some(digest),
         )?;
+        self.confirm(run, "staged-1")
+    }
+    pub(super) fn require_staged(&mut self, run: &Run) -> Result<()> {
+        self.cas(run, Some("reserved-1"), Some("rollback-1"), false)?;
         self.confirm(run, "staged-1")
     }
     pub(super) fn commit_cut(&mut self, run: &Run, digest: &str) -> Result<()> {
