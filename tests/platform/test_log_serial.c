@@ -154,6 +154,8 @@ int main(void)
     for (unsigned i = 0; i < SERIAL_MAX_CLIENTS; i++) reserve_slot();
     uart_puts("no free slot\n");
     assert(!serial_ready && output_len == 0 && write_calls == 0);
-    puts("PASS: log UART round-trip, slot isolation, chunking, per-client lines, bounded corrupt rings, exhaustion");
+    setup();
+    log_serial_driver_check_owners();
+    puts("PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion");
     return 0;
 }

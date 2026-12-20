@@ -9,7 +9,12 @@
  *
  * Invariants:
  *   - MSG_SERIAL_OPEN returns a client_slot; all subsequent calls use it.
- *   - Only one client may hold the same port_id at a time.
+ *   - The PL011 mux permits multiple clients of the same UART. A slot
+ *     belongs to the endpoint badge that opened it until close. Foreign
+ *     and closed slots both return SERIAL_ERR_BAD_SLOT. The common transfer
+ *     page and broadcast UART input are restricted to trusted clients.
+ *   - PL011 requests use the full sel4_msg_t frame and exactly the data
+ *     length of the corresponding request struct.
  *   - MSG_SERIAL_WRITE data must be placed in serial_shmem before the call.
  *     Up to 256 bytes may be written per call.
  *   - MSG_SERIAL_READ returns available byte count; data placed in serial_shmem.

@@ -404,6 +404,8 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
 /* Gift word 2 is the generation, response word 4 its complement. Zero
  * selects the terminal, root-observed withheld-page fault probe. */
 #define AOS_CHILD_GENERATIONS 100u
+#define AOS_CHILD_MARKER_PEER \
+    "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial replies under pressure\n"
 /* Dedicated test-only slots. Exhaust 16 KiB chunks after spawn, before IPC. */
 #define AOS_CHILD_PRESSURE_BASE 160u
 #define AOS_CHILD_CHUNK_BITS 14u

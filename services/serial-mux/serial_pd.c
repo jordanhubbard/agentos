@@ -226,6 +226,7 @@ typedef struct {
 
 typedef struct {
     bool      open;
+    sel4_badge_t owner;
     uint32_t  port_id;
     uint32_t  baud;
     uint32_t  flags;
@@ -455,6 +456,7 @@ static uint32_t handle_open(sel4_badge_t badge, const sel4_msg_t *req,
         if (clients[i].open) continue;
 
         clients[i].open      = true;
+        clients[i].owner     = badge;
         clients[i].port_id   = port_id;
         clients[i].baud      = 115200;
         clients[i].flags     = 0;
@@ -708,6 +710,36 @@ static void register_with_nameserver(seL4_CPtr ns_ep)
     /* Ignore return — if nameserver is offline, continue */
 }
 
+/* Validate before touching UART, shared bytes or client state. The slot
+ * number is an index, not an authorization token. Clear all reply words
+ * because the IPC transport copies even the unused tail to the caller. */
+static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
+                                sel4_msg_t *rep)
+{
+    *rep = (sel4_msg_t){0};
+    uint32_t length;
+    switch (req->opcode) {
+    case MSG_SERIAL_OPEN:
+    case MSG_SERIAL_CLOSE:
+    case MSG_SERIAL_STATUS:    length = 4u; break;
+    case MSG_SERIAL_READ:
+    case MSG_SERIAL_WRITE:     length = 8u; break;
+    case MSG_SERIAL_CONFIGURE: length = 12u; break;
+    default: return SEL4_ERR_INVALID_OP;
+    }
+    if (req->length != length) return SEL4_ERR_BAD_ARG;
+    if (req->opcode != MSG_SERIAL_OPEN) {
+        uint32_t slot = data_rd32(req->data, 0);
+        if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open ||
+            clients[slot].owner != badge) {
+            data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
+            rep->length = 4u;
+            return SEL4_ERR_BAD_ARG;
+        }
+    }
+    return sel4_server_dispatch(&g_srv, badge, req, rep);
+}
+
 /* ── Test-host entry points ──────────────────────────────────────────────── */
 
 #ifdef AGENTOS_TEST_HOST
@@ -750,7 +782,7 @@ uint32_t serial_pd_dispatch_one(sel4_badge_t badge,
                                  const sel4_msg_t *req,
                                  sel4_msg_t *rep)
 {
-    return sel4_server_dispatch(&g_srv, badge, req, rep);
+    return rep->opcode = serial_dispatch(badge, req, rep);
 }
 
 #else /* !AGENTOS_TEST_HOST — production build */
@@ -801,10 +833,13 @@ static void serial_pd_run(void)
             continue;
         }
 
-        _sel4_mrs_to_msg(&req);
-        rep.opcode = 0u;
-        rep.length = 0u;
-        (void)sel4_server_dispatch(&g_srv, (sel4_badge_t)badge, &req, &rep);
+        if (seL4_MessageInfo_get_length(info) != _SEL4_MR_COUNT ||
+            seL4_MessageInfo_get_extraCaps(info) != 0u) {
+            rep = (sel4_msg_t){.opcode = SEL4_ERR_BAD_ARG};
+        } else {
+            _sel4_mrs_to_msg(&req);
+            rep.opcode = serial_dispatch((sel4_badge_t)badge, &req, &rep);
+        }
         reply_pending = true;
     }
 }

@@ -2597,6 +2597,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         wait_for_all_markers(
             &log_path,
             &[
+                "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial replies under pressure",
                 "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
                 "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
                 "[child-spawn-parent] OK: child used endowment, response and paddr verified",

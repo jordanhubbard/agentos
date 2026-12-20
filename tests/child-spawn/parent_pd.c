@@ -158,6 +158,42 @@ static void require_absent(seL4_CPtr cnode, seL4_CPtr slot, unsigned bits)
     }
 }
 
+/* Query the existing UART service while this parent's private untyped
+ * pool is exhausted. No additional mapping or endpoint is needed. */
+static void peer_probe(uint64_t generation)
+{
+    sel4_msg_t req = {.opcode = MSG_SERIAL_STATUS, .length = sizeof(struct serial_req_status)};
+    sel4_msg_t rep = {0};
+    if (generation == 1u) {
+        /* log_drain opens the first slot and keeps it through the run. */
+        if (!serial_log_open(&log_channel) || log_channel.slot == 0u)
+            fail("[child-spawn-parent] FAIL missing serial peer\n");
+        sel4_call(log_channel.ep, &req, &rep);
+        if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
+            serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
+            fail("[child-spawn-parent] FAIL foreign serial status\n");
+        serial_log_wr32(req.data, 0, log_channel.slot);
+        req.length = 0u;
+        sel4_call(log_channel.ep, &req, &rep);
+        if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length)
+            fail("[child-spawn-parent] FAIL malformed serial status\n");
+        seL4_MessageInfo_t reply = seL4_Call(log_channel.ep,
+            seL4_MessageInfo_new(MSG_SERIAL_STATUS, 0, 0, 0));
+        if (seL4_MessageInfo_get_label(reply) != SEL4_ERR_BAD_ARG ||
+            seL4_MessageInfo_get_length(reply) != _SEL4_MR_COUNT ||
+            seL4_GetMR(1) != 0)
+            fail("[child-spawn-parent] FAIL truncated serial request\n");
+        req.length = sizeof(struct serial_req_status);
+    }
+    serial_log_wr32(req.data, 0, log_channel.slot);
+    sel4_call(log_channel.ep, &req, &rep);
+    if (rep.opcode != SEL4_ERR_OK ||
+        rep.length != sizeof(struct serial_reply_status) ||
+        serial_log_rd32(rep.data, 0) != SERIAL_OK ||
+        serial_log_rd32(rep.data, 4) != 115200u)
+        fail("[child-spawn-parent] FAIL serial progress\n");
+}
+
 static void run_generation(uint64_t generation)
 {
     aos_endow_ledger_init(&g_ledger);
@@ -506,6 +542,7 @@ static void run_generation(uint64_t generation)
             if (err != seL4_NoError || i == AOS_CHILD_CHUNKS)
                 fail("[child-spawn-parent] FAIL pool pressure\n");
         }
+        peer_probe(generation);
     } else {
         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
     }
@@ -615,6 +652,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     (void)endpoint;
     (void)nameserver;
     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
+    serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
     run_generation(0);
     park();
