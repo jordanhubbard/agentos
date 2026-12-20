@@ -350,7 +350,9 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         Suite::CheckpointWarmWritesAbort => (Suite::CheckpointWarmAbort, true),
         Suite::CheckpointWarmWritesRetry => (Suite::CheckpointWarmRetry, true),
         Suite::CheckpointWarmWritesLoss => (Suite::CheckpointWarmLoss, true),
-        Suite::CheckpointWarmWritesRecovery => (suite, true),
+        Suite::CheckpointWarmWritesRecovery
+        | Suite::CheckpointControllerRestart
+        | Suite::CheckpointControllerLoss => (suite, true),
         other => (other, false),
     };
     let checkpoint = matches!(
@@ -364,6 +366,8 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             | Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointWarmWritesRecovery
+            | Suite::CheckpointControllerRestart
+            | Suite::CheckpointControllerLoss
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointAbort
@@ -398,6 +402,8 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
             | Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointWarmWritesRecovery
+            | Suite::CheckpointControllerRestart
+            | Suite::CheckpointControllerLoss
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointQuorum

@@ -37,6 +37,8 @@ pub(super) fn test(
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesRecovery
+            | Suite::CheckpointControllerRestart
+            | Suite::CheckpointControllerLoss
     );
     let retry = matches!(suite, Suite::CheckpointWarmRetry);
     let mut standby = None;
@@ -287,6 +289,11 @@ pub(super) fn test(
             standby = Some(warm::Standby::prepare(run, dir)?);
         }
         let live = prepared.map(|(image, recovery)| import::Live {
+            controller: match suite {
+                Suite::CheckpointControllerRestart => Some(quorum::Trial::Restart),
+                Suite::CheckpointControllerLoss => Some(quorum::Trial::LostPermit),
+                _ => None,
+            },
             recovery,
             last_write,
             writer,

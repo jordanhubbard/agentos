@@ -487,3 +487,21 @@ under `_build/evidence/active-writer/`. The previous general OS gate
 predates this harness change. No kernel, PD, guest or media bytes were
 changed by this increment. Physical fencing and crash survival of the
 control plane remain open.
+
+### Controller process loss at the ownership boundary
+
+The [controller lab](controller.md) records the failed development
+trials, two successful replacements with competing claimants, loss of
+a claimed permission and the ordinary writer control. The [source
+manifest](dec20/controller-source.sha256) covers the host changes
+relative to 438738859d. On madmax `cargo test -p xtask` passed 196
+unit tests and two additional tests. `make test-host` passed with the
+optional remoteos-sdl check skipped. Oversized and non-loopback worker
+requests returned status 1 and empty stdout. Logs are in
+`_build/evidence/controller/`. The earlier general gate predates these
+host-only changes. No physical isolation, independent supervisor failover
+or general timing guarantee follows from these tests.
+
+The [long soak](dec20/soak-seven.jsonl) on its earlier inputs recorded
+seven complete cycles and the start of an eighth. Its 24-hour gate
+remains open.

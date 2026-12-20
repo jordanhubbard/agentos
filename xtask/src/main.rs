@@ -21,6 +21,8 @@ struct Cli {
 enum Cmd {
     /// Run an evidence-producing qualification scenario.
     Qualify(cmd_test::qualification::Args),
+    #[command(hide = true)]
+    QualificationController,
     /// Verify a running guest through a functional interactive SSH session.
     GuestSession(xtask::guest_session::GuestSessionArgs),
     /// Compile and run host-side TAP test suites (API + integration)
@@ -106,6 +108,7 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Cmd::Qualify(a) => cmd_test::qualification::run(a),
+        Cmd::QualificationController => cmd_test::qualification::controller(),
         Cmd::GuestSession(a) => xtask::guest_session::run(&a),
         Cmd::Test(a) => cmd_host_test::run(&a),
         Cmd::QemuTest(a) => cmd_test::run(&a),

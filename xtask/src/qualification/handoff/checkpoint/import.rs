@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub controller: Option<quorum::Trial>,
     pub recovery: Option<RecoveryBoot>,
     pub last_write: Option<writes::Window>,
     pub writer: Option<u32>,
@@ -401,18 +402,28 @@ pub(super) fn import_stopped(
             if let Some(nic) = &port {
                 warm::require_idle(nic)?;
             }
-            store.commit_cut(run, &digest)?;
+            if let Some(trial) = live.controller {
+                receipt["controller"] = store.replace_controller(run, &digest, trial)?;
+                warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+                ensure!(sha256_file(&disk)? == hash, "paused receiver disk changed");
+            } else {
+                store.commit_cut(run, &digest)?;
+            }
             ensure!(dst.status()? == "paused", "receiver ran during commit");
             run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
             receipt["cut"] = json!(digest);
-            if live.loss {
+            if live.loss || matches!(live.controller, Some(quorum::Trial::LostPermit)) {
                 dst.crash()?;
                 store.require_fenced(run)?;
                 ensure!(
                     sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
                     "disk changed after receiver loss"
                 );
-                receipt["scope"] = json!("independent receiver loss before activation");
+                receipt["scope"] = if live.controller.is_some() {
+                    json!("controller died after claim, receiver fenced without activation")
+                } else {
+                    json!("independent receiver loss before activation")
+                };
                 receipt["running_writers"] = json!(0);
                 if live.writer.is_some() {
                     receipt["source_records"] = json!(writes::verify_source(dir, id)?);
@@ -447,10 +458,22 @@ pub(super) fn import_stopped(
         live.peer.write_all(&body.as_bytes()[body.len() / 2..])?;
         let mut cc = dst.connect()?;
         run.event(json!({"phase":"target-cc","elapsed_ms":live.start.elapsed().as_millis()}))?;
+        // Avoid command substitutions while the background HTTP job
+        // exits. Keep the delay and require both independent guest tokens.
         let after = dst.challenge(&mut cc,live.profile,
-            "test \"$(cat /tmp/w)\" = \"$token\" && sleep 1 && printf 'awake-%s %s %s END-%s\\n' $token $$ $(cut -d' ' -f1 /proc/uptime) awake",
+            "if ! read -r saved </tmp/w; then reason=read; \
+             elif test \"$saved\" != \"$token\"; then reason=token; \
+             elif ! sleep 1; then reason=sleep; \
+             elif ! read up rest </proc/uptime; then reason=clock; \
+             else reason=ok; fi; \
+             if test \"$reason\" = ok; then printf 'awake-%s %s %s END-%s\\n' \"$token\" $$ \"$up\" awake; \
+             else printf 'wake-failed-%s END-%s\\n' \"$reason\" awake; fi",
             "END-awake")?;
         fs::write(run.dir.join("awake.console"), &after)?;
+        ensure!(
+            !after.lines().any(|s| s.trim().starts_with("wake-failed-")),
+            "guest rejected wake challenge, see awake.console"
+        );
         let (pid, t) = witness(&after, &format!("awake-{id}"))?;
         ensure!(
             pid == live.pid && t > live.uptime,

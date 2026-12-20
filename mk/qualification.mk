@@ -41,6 +41,7 @@ qualification-arm:
 
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
     qualification-checkpoint-warm-writes-recovery \
+    qualification-checkpoint-controller-restart qualification-checkpoint-controller-loss \
     qualification-checkpoint-abort qualification-checkpoint-import qualification-checkpoint-execute \
     qualification-checkpoint-execute-quorum qualification-checkpoint-execute-loss \
     qualification-checkpoint-warm-writes-abort qualification-checkpoint-warm-writes-retry qualification-checkpoint-warm-writes-loss \

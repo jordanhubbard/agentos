@@ -2,6 +2,7 @@
 Current [tested paired media](results.md#rebuilt-media-handoff) and [implementation hashes](dec20/campaign-source.sha256) accompany the December 20 run. Earlier receipts identify their own source variants.
 See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.
 See [warm handoff with a running disk writer](writer.md) for additional storage and failure scenarios.
+See [controller replacement](controller.md) for the competing-claim and lost-permit trials.
 See the [standby trials](standby.md) for quorum handoff timing and failure injection.
 For ARM media, large initrd and per-guest diagnostic export, see [the lab procedure](arm-checkpoint.md).
 For stopped per-guest import, private bundle handling and recovery, see [the v5 procedure](receiver.md).

@@ -18,6 +18,7 @@ mod media;
 pub(super) mod media_load;
 mod placement;
 mod quorum;
+pub use quorum::controller;
 mod trace_series;
 
 fn private_dir() -> tempfile::Builder<'static, 'static> {
@@ -50,6 +51,8 @@ enum Suite {
     CheckpointWarmWritesRetry,
     CheckpointWarmWritesLoss,
     CheckpointWarmWritesRecovery,
+    CheckpointControllerRestart,
+    CheckpointControllerLoss,
     CheckpointWarmLoss,
     CheckpointWarmAbort,
     CheckpointWarmRetry,
@@ -313,6 +316,8 @@ pub fn run(args: Args) -> Result<()> {
         Suite::CheckpointWarmWritesRetry => "checkpoint-warm-writes-retry",
         Suite::CheckpointWarmWritesLoss => "checkpoint-warm-writes-loss",
         Suite::CheckpointWarmWritesRecovery => "checkpoint-warm-writes-recovery",
+        Suite::CheckpointControllerRestart => "checkpoint-controller-restart",
+        Suite::CheckpointControllerLoss => "checkpoint-controller-loss",
         Suite::CheckpointWarmLoss => "checkpoint-warm-loss",
         Suite::CheckpointWarmRetry => "checkpoint-warm-retry",
         Suite::CheckpointWarmAbort => "checkpoint-warm-abort",

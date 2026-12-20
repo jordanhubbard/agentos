@@ -4,6 +4,10 @@
 use super::*;
 use std::net::TcpListener;
 
+mod decision;
+pub use decision::controller;
+pub(super) use decision::Trial;
+
 pub(super) struct Cluster {
     members: Vec<Process>,
     commands: Vec<Command>,
@@ -21,6 +25,23 @@ fn command(name: &str) -> Command {
     // In particular, never inherit an operator's ETCDCTL_* or proxy settings.
     cmd.env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default());
+    cmd
+}
+
+fn client(endpoint: &str, credentials: &Path, role: &str) -> Command {
+    let mut cmd = command("etcdctl");
+    cmd.args([
+        "--insecure-transport=false",
+        "--command-timeout=5s",
+        "--endpoints",
+        endpoint,
+        "--cacert",
+    ])
+    .arg(credentials.join("member.crt"))
+    .arg("--cert")
+    .arg(credentials.join(format!("{role}.crt")))
+    .arg("--key")
+    .arg(credentials.join(format!("{role}.key")));
     cmd
 }
 
@@ -229,20 +250,7 @@ impl Cluster {
         bail!("ownership unavailable after election")
     }
     fn ctl(&self, role: &str) -> Command {
-        let mut cmd = command("etcdctl");
-        cmd.args([
-            "--insecure-transport=false",
-            "--command-timeout=5s",
-            "--endpoints",
-            &self.endpoints[self.index],
-            "--cacert",
-        ])
-        .arg(self.private.path().join("member.crt"))
-        .arg("--cert")
-        .arg(self.private.path().join(format!("{role}.crt")))
-        .arg("--key")
-        .arg(self.private.path().join(format!("{role}.key")));
-        cmd
+        client(&self.endpoints[self.index], self.private.path(), role)
     }
     fn status(&self, run: &Run, phase: &str) -> Result<Value> {
         for i in 0..4 {

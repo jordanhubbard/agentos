@@ -39,6 +39,14 @@ ownership before cold boot. The guest reports its synchronized prefix.
 Independent host checks validate disk contents for this deterministic
 workload. They cannot authenticate arbitrary guest reports, exclude a
 malicious host writer or attest to physical media durability.
+The [controller replacement trials](qualification/controller.md) delegate
+the promotion and activation claim to separate xtask processes with
+the lab controller's etcd client credentials. These processes share the
+supervisor's UID and can exercise the full client authority. The
+supervisor still owns QMP, fds for private media, the network relay and
+the only tested dispatch path. The transaction protocol assumes all
+clients follow it. It does not constrain a malicious store administrator
+or isolate processes on the builder.
 The [v5 checks](qualification/queue-cut.md) trust the controller to keep
 guest RAM immutable during validation and apply. The local queue checks
 cannot fence another host or prevent a resumed guest rewriting descriptors.

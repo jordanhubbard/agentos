@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 63224,
+  "error": "missing minority rejection",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-controller-loss"
+}

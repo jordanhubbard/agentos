@@ -420,3 +420,21 @@ volatile tokens, guest readback of the final writer sector and saved memory
 payload, a new synced write, fresh network service and no surviving writer
 after release. Keep the original 120 s recovery deadline. Exercise image
 tampering and short or regressed writer prefixes in component tests.
+
+### Ownership controller replacement
+
+Keep the board supervisor, private files and quorum alive. Stop and kill
+the ownership process after it validates staging and again after durable
+commit but before it reports the outcome. Each replacement starts from
+the same operation identity and immutable cut, with no prior process
+result. Refuse a mismatched cut at both stages. Require the same owner
+revision after reconciliation and a single durable dispatch claim.
+Verify the paused receiver and unattached NIC before accepting a permit.
+Require the ordinary writer, disk, memory and stream challenges after
+resumption. In a second trial kill the claimant before reply. Reject a
+second permit and leave no running writer. A timeout, signal mismatch,
+unavailable quorum or unrecognized reply cannot authorize execution.
+Launch competing replacements before waiting for either reply and
+require one positive decision matching the stored claimant. In the
+lost-permit trial also attempt a decision in the minority and require
+a bounded quorum failure without a response or dispatch.
