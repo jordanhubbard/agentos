@@ -96,6 +96,19 @@ impl Node {
             "none",
             "-no-reboot",
         ]);
+        if name == "target" && !incoming && disk.is_some() {
+            let path = sockets.join("receiver.memory");
+            ensure!(
+                !path.try_exists()? && !path.as_os_str().as_encoded_bytes().contains(&b','),
+                "unsafe memory path"
+            );
+            cmd.arg("-object")
+                .arg(format!(
+                    "memory-backend-file,id=receiver,size=2G,share=on,mem-path={}",
+                    path.display()
+                ))
+                .args(["-machine", "memory-backend=receiver"]);
+        }
         if incoming && disk.is_some() {
             let uart = sockets.join("target.uart");
             cmd.arg("-chardev")
@@ -323,6 +336,7 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
         suite,
         Suite::Checkpoint
             | Suite::CheckpointIdle
+            | Suite::CheckpointImport
             | Suite::CheckpointAbort
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss

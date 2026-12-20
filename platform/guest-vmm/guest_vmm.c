@@ -1047,6 +1047,101 @@ static void export_suspended_guest(void)
         !export_device(&out->devices[2], export_console())) return;
     __atomic_store_n(&out->valid, 1, __ATOMIC_RELEASE);
 }
+#ifdef AGENTOS_GUEST_IMPORT_TEST
+/* Only a fresh, never-started VMM enters this path. QEMU's trusted
+ * controller cannot submit CPtrs, host pointers or execution requests. */
+typedef struct { uint64_t start, end; } import_region_t;
+
+static bool import_regions(const export_queue_t *q, import_region_t *ranges, unsigned *count)
+{
+    uint64_t n = q->num;
+    if (q->ready != 1 || q->last_idx > 65535 || !n || n > 32768 || (n & (n-1)))
+        return false;
+    uint64_t addr[] = {q->desc_gpa, q->avail_gpa, q->used_gpa};
+    uint64_t len[] = {16*n, 6+2*n, 6+8*n};
+    unsigned align[] = {16, 2, 4};
+    for (unsigned i = 0; i < 3; ++i) {
+        uint64_t off = addr[i] - g_guest_profile->guest_gpa_base;
+        if (addr[i] % align[i] || off >= g_guest_profile->ram_size ||
+            len[i] > g_guest_profile->ram_size - off || *count >= 15) return false;
+        for (unsigned j = 0; j < *count; ++j)
+            if (off < ranges[j].end && off + len[i] > ranges[j].start) return false;
+        ranges[(*count)++] = (import_region_t){off, off + len[i]};
+    }
+    return true;
+}
+
+static bool import_valid(const guest_export_t *in, virtio_device_t **devices)
+{
+    import_region_t ranges[15];
+    unsigned count = 0;
+    if (in->magic != EXPORT_MAGIC || in->version != 2 || in->frames != EXPORT_FRAMES ||
+        in->gpa != g_guest_profile->guest_gpa_base || in->user_words != SEL4_USER_CONTEXT_SIZE ||
+        in->sys_words != seL4_VCPUReg_Num) return false;
+    for (unsigned i = 0; i < 3; ++i) {
+        const export_device_t *s = &in->devices[i];
+        const virtio_device_t *dev = devices[i];
+        if (!dev || !dev->vqs || s->id != dev->regs.DeviceID || s->irq != dev->virq ||
+            s->count != dev->num_vqs || s->count != (i ? 2u : 1u) ||
+            s->queue_sel >= s->count || s->features_ok > 1 ||
+            !(s->status & 4) || (s->status & ~15ULL) || s->interrupt_status > 3 ||
+            s->generation > UINT32_MAX || s->device_sel > 1 || s->driver_sel > 1 ||
+            s->notify >= s->count) return false;
+        for (unsigned j = 0; j < s->count; ++j)
+            if (!import_regions(&s->queues[j], ranges, &count)) return false;
+    }
+    return count == 15;
+}
+
+static void import_device(virtio_device_t *dev, const export_device_t *s)
+{
+    /* Preserve all fresh callback, backend and IRQ bindings. */
+    dev->regs.Status = s->status;
+    dev->regs.InterruptStatus = s->interrupt_status;
+    dev->regs.ConfigGeneration = s->generation;
+    dev->regs.QueueSel = s->queue_sel;
+    dev->regs.DeviceFeaturesSel = s->device_sel;
+    dev->regs.DriverFeaturesSel = s->driver_sel;
+    dev->regs.QueueNotify = s->notify;
+    dev->features_happy = s->features_ok;
+    for (unsigned j = 0; j < s->count; ++j) {
+        const export_queue_t *r = &s->queues[j];
+        virtio_queue_handler_t *q = &dev->vqs[j];
+        q->virtq.num = r->num;
+        q->last_idx = r->last_idx;
+        q->virtq.desc = (void *)(guest_ram_vaddr + (r->desc_gpa - g_guest_profile->guest_gpa_base));
+        q->virtq.avail = (void *)(guest_ram_vaddr + (r->avail_gpa - g_guest_profile->guest_gpa_base));
+        q->virtq.used = (void *)(guest_ram_vaddr + (r->used_gpa - g_guest_profile->guest_gpa_base));
+        q->ready = true;
+    }
+}
+
+static void import_stopped(void)
+{
+    guest_export_t *in = (void *)EXPORT_VA;
+    virtio_device_t *devices[] = {export_block_idle(), export_net(), export_console()};
+    if (guest_started || g_guest_startable) return;
+    __atomic_store_n(&in->valid, IMPORT_READY, __ATOMIC_RELEASE);
+    for (;;) {
+        while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_SUBMIT)
+            seL4_Yield();
+        if (import_valid(in, devices)) break;
+        __atomic_store_n(&in->valid, IMPORT_REJECT, __ATOMIC_RELEASE);
+    }
+    __atomic_store_n(&in->valid, IMPORT_APPLY, __ATOMIC_RELEASE);
+    if (seL4_TCB_WriteRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
+            false, 0, SEL4_USER_CONTEXT_SIZE, &in->user) != seL4_NoError) return;
+    for (unsigned i = 0; i < seL4_VCPUReg_Num; ++i)
+        if (seL4_ARM_VCPU_WriteRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i, in->sys[i])
+                != seL4_NoError) return;
+    for (unsigned i = 0; i < 3; ++i) import_device(devices[i], &in->devices[i]);
+    /* Erase the input before independent kernel and device readback. */
+    memset(&in->user, 0, sizeof(in->user));
+    memset(in->sys, 0, sizeof(in->sys));
+    memset(in->devices, 0, sizeof(in->devices));
+    export_suspended_guest();
+}
+#endif
 #endif
 static bool guest_vmm_suspend_guest_tcb(void)
 {
@@ -2087,6 +2182,11 @@ void init(void)
     }
 
     if (!guest_vmm_stage_media()) return;
+#ifdef AGENTOS_GUEST_IMPORT_TEST
+    import_stopped();
+    /* No fault dispatch, lifecycle BOOT or SC activation in this probe. */
+    for (;;) seL4_Yield();
+#endif
     g_guest_startable = true;
 #if defined(AGENTOS_GUEST_DUAL) || defined(AGENTOS_GUEST_MANAGED_BOOT)
     g_guest_state = GUEST_STATE_READY;

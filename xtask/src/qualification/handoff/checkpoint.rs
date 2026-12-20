@@ -59,7 +59,7 @@ pub(super) fn test(
     src.monitor.call("stop", json!({}))?;
     ensure!(src.status()? == "paused", "not frozen");
     run.event(json!({"suspended_state":state,"handle":0}))?;
-    let export = export_guest(run, dir, &mut src, id)?;
+    let export = export_guest(run, dir, &mut src, id, "source")?;
     let check = |path: &Path, offset: u64| -> Result<()> {
         let mut buf = vec![0; id.len()];
         File::open(path)?.read_exact_at(&mut buf, offset)?;
@@ -92,6 +92,12 @@ pub(super) fn test(
     ensure!(publish()?, "copy mismatch");
     run.event(json!({"disk_sha256":hash,"corrupt_copy_rejected":true,
                      "copy_and_export_ms":start.elapsed().as_millis()}))?;
+    if matches!(suite, Suite::CheckpointImport) {
+        src.quit()?;
+        ensure!(src.vm.0.try_wait()?.is_some(), "live source");
+        run.event(json!({"phase":"source-reaped","board_stream":false}))?;
+        return import_stopped(run, dir, id, export, &hash);
+    }
     let mut dst = Node::start(run, dir, "target", true, Some(&dest))?;
     ensure!(
         src.capacity()? == dst.capacity()?
@@ -306,9 +312,9 @@ fn exported_ring_geometry() {
     }
 }
 
-fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str) -> Result<Value> {
+fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str, name: &str) -> Result<Value> {
     const BLOCK: u64 = 2 << 20;
-    let serial = fs::read_to_string(run.dir.join("source.serial"))?;
+    let serial = fs::read_to_string(run.dir.join(format!("{name}.serial")))?;
     let addr = serial
         .lines()
         .find_map(|line| line.strip_prefix("[rt] export page=0x"))
@@ -418,4 +424,163 @@ fn export_guest(run: &Run, dir: &Path, src: &mut Node, id: &str) -> Result<Value
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
     run.event(manifest.clone())?;
     Ok(manifest)
+}
+
+// An isolated, trusted emulator controller stages only the guest bytes.
+// The VMM page and every destination frame come from this new boot.
+fn import_stopped(run: &Run, dir: &Path, id: &str, export: Value, hash: &str) -> Result<Value> {
+    const BASE: u64 = 0x40000000;
+    const BLOCK: u64 = 2 << 20;
+    run.make(
+        "receiver-build",
+        &[
+            "build",
+            "TARGET_ARCH=aarch64",
+            "GUEST_OS=buildroot",
+            "GUEST_EXPORT_TEST=1",
+            "GUEST_IMPORT_TEST=1",
+        ],
+    )?;
+    run.event(json!({"receiver_image":sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?}))?;
+    let disk = dir.join("target.raw");
+    let mut dst = Node::start(run, dir, "target", false, Some(&disk))?;
+    let mem = File::options()
+        .read(true)
+        .write(true)
+        .open(dir.join("receiver.memory"))?;
+    ensure!(
+        mem.metadata()?.len() == 2 << 30,
+        "wrong receiver memory size"
+    );
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let page = loop {
+        ensure!(
+            Instant::now() < deadline && dst.vm.0.try_wait()?.is_none(),
+            "receiver startup deadline"
+        );
+        let serial = fs::read_to_string(run.dir.join("target.serial"))?;
+        if let Some(line) = serial
+            .split_terminator('\n')
+            .find_map(|s| s.strip_prefix("[rt] export page=0x"))
+        {
+            if serial.ends_with('\n') || serial.contains(&format!("export page=0x{line}\n")) {
+                let p = u64::from_str_radix(line.trim(), 16)?;
+                ensure!(
+                    (BASE..BASE + (2 << 30)).contains(&p) && p % 4096 == 0,
+                    "bad receiver page"
+                );
+                break p - BASE;
+            }
+        }
+        sleep(Duration::from_millis(20));
+    };
+    let stop_at = |dst: &mut Node, expected: u64| -> Result<()> {
+        let start = Instant::now();
+        loop {
+            let mut b = [0; 8];
+            mem.read_exact_at(&mut b, page + 48)?;
+            let status = u64::from_le_bytes(b);
+            if status == expected {
+                break;
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(20) && dst.vm.0.try_wait()?.is_none(),
+                "receiver status {status}, expected {expected}"
+            );
+            sleep(Duration::from_millis(10));
+        }
+        dst.monitor.call("stop", json!({}))?;
+        ensure!(dst.status()? == "paused", "receiver not stopped");
+        Ok(())
+    };
+    stop_at(&mut dst, 2)?;
+    let mut control = [0; 4096];
+    mem.read_exact_at(&mut control, page)?;
+    let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
+    ensure!(
+        word(0) == 0x414f534558503031
+            && word(1) == 2
+            && word(2) == 256
+            && word(3) == BASE
+            && word(6) == 2,
+        "unexpected receiver ABI"
+    );
+    let mut seen = std::collections::HashSet::new();
+    let mut offsets = Vec::new();
+    for i in 7..263 {
+        let p = word(i);
+        ensure!(
+            (BASE..BASE + (2 << 30)).contains(&p)
+                && p % BLOCK == 0
+                && p / BLOCK != (page + BASE) / BLOCK
+                && seen.insert(p),
+            "invalid receiver frame"
+        );
+        offsets.push(p - BASE);
+    }
+    for (file, field) in [
+        ("cpu.bin", "cpu_sha256"),
+        ("devices.bin", "devices_sha256"),
+        ("ram.bin", "ram_sha256"),
+    ] {
+        ensure!(
+            sha256_file(&dir.join(file))? == export[field],
+            "modified {file}"
+        );
+    }
+    let mut ram = File::open(dir.join("ram.bin"))?;
+    let mut buf = vec![0; BLOCK as usize];
+    for offset in offsets {
+        ram.read_exact(&mut buf)?;
+        mem.write_all_at(&buf, offset)?;
+    }
+    let cpu = fs::read(dir.join("cpu.bin"))?;
+    let devices = fs::read(dir.join("devices.bin"))?;
+    ensure!(
+        cpu.len() == 60 * 8 && devices.len() == 69 * 8,
+        "invalid import size"
+    );
+    let submit = |dst: &mut Node, device_bytes: &[u8]| -> Result<()> {
+        mem.write_all_at(&36u64.to_le_bytes(), page + 32)?;
+        mem.write_all_at(&24u64.to_le_bytes(), page + 40)?;
+        mem.write_all_at(&cpu, page + 263 * 8)?;
+        mem.write_all_at(device_bytes, page + 323 * 8)?;
+        mem.write_all_at(&3u64.to_le_bytes(), page + 48)?;
+        dst.monitor.call("cont", json!({}))?;
+        Ok(())
+    };
+    // Reuse the block descriptor address as the first network descriptor.
+    let mut bad = devices.clone();
+    bad.copy_within(14 * 8..15 * 8, (23 + 14) * 8);
+    submit(&mut dst, &bad)?;
+    stop_at(&mut dst, 4)?;
+    run.event(json!({"overlap_rejected":true}))?;
+    submit(&mut dst, &devices)?;
+    stop_at(&mut dst, 1)?;
+    let readback = private_dir().tempdir_in(dir)?;
+    let received = export_guest(run, readback.path(), &mut dst, id, "target")?;
+    dst.quit()?;
+    for field in [
+        "format",
+        "gpa",
+        "ram_bytes",
+        "user_words",
+        "vcpu_words",
+        "ram_sha256",
+        "cpu_sha256",
+        "devices_sha256",
+    ] {
+        ensure!(
+            received[field] == export[field],
+            "receiver mismatch: {field}"
+        );
+    }
+    ensure!(
+        sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
+        "disk changed during import"
+    );
+    Ok(
+        json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
+        "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false}),
+    )
 }

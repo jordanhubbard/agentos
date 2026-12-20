@@ -196,7 +196,7 @@ bool aos_vmm_virtio_console_push_rx_bytes(const uint8_t *bytes, uint32_t len)
 
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 #include "contracts/guest_export.h"
-const struct virtio_device *export_console(void)
+struct virtio_device *export_console(void)
 {
     return &g_aos_console.virtio_device;
 }

@@ -29,3 +29,15 @@ Physical rows can run later without waiving them. MAC task
 |ARM|Boot native QEMU through signature and live driver checks. Run 128 PPCs, two denials and one lost log write in the separate diagnostic. Verify every FAT file against its source.|Reject ordinary Pi build and QEMU log as physical evidence. Never infer physical boot from FAT checks.|
 |Checkpoint|Observe CC suspension, register and ready queue export, RAM token and persisted source write. Fence before destination execution, verify TCP digest, same shell, monotonic uptime, uncached disk read and isolated new write.|Reject corrupt stage, incompatible topology, stale CC session, missing data, CPU or queue state, or changed source. Unassisted idle reconnect remains open.|
 |Large initrd|Read all 228806140 bytes, execute pinned trailing userspace, exercise guest network and teardown. Keep distribution gates independent.|Reject excessive size and unrelated DMA selectors. A silent installer fails.|
+
+### Independent stopped receiver
+
+Before allowing any imported guest to execute, require a separate boot of
+seL4 and the VMM without an incoming QEMU stream. Reap the source first.
+Use the destination's own trusted frame inventory. Reject a deliberately
+overlapping queue layout on target before applying state. Require full
+readback of 512 MiB RAM, 36 user and 24 system register words via the
+destination kernel, five ready split queues across the three new emulated
+devices and an unchanged 64 MiB private disk. The test must fail on a
+timeout, incomplete readback or any guest activation. Passing this step
+does not authorize resumption with missing architectural state.

@@ -26,7 +26,19 @@ _Static_assert(sizeof(seL4_UserContext) == 36 * 8 && seL4_VCPUReg_Num == 24,
 
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 struct virtio_device;
-const struct virtio_device *export_block_idle(void);
-const struct virtio_device *export_net(void);
-const struct virtio_device *export_console(void);
+struct virtio_device *export_block_idle(void);
+struct virtio_device *export_net(void);
+struct virtio_device *export_console(void);
 #endif
+
+/* Receiver-only use of valid in the private v2 test page. The host
+ * publishes user..devices while the board is stopped. The destination's
+ * frame map is never supplied by the source. READY -> SUBMIT ->
+ * REJECT (may retry) or APPLY (terminal error or valid=1 readback).
+ * No transition authorizes guest execution. */
+#define IMPORT_READY 2u
+#define IMPORT_SUBMIT 3u
+#define IMPORT_REJECT 4u
+#define IMPORT_APPLY 5u
+_Static_assert(__builtin_offsetof(guest_export_t, user) == 263 * 8 &&
+               sizeof(guest_export_t) == (263 + 60 + 69) * 8, "v2 layout");

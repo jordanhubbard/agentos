@@ -433,7 +433,7 @@ void aos_vmm_virtio_net_after_fault(void)
 
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 #include "contracts/guest_export.h"
-const struct virtio_device *export_net(void)
+struct virtio_device *export_net(void)
 {
     return &g_aos_net.virtio_device;
 }

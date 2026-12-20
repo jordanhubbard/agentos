@@ -1,0 +1,39 @@
+{
+  "elapsed_ms": 37545,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "board_stream": false,
+    "disk_sha256": "0d2424eb2ab1bf424a28cab9d619af91660ff206f826166c1ae27998b0d2a47d",
+    "export": {
+      "cpu_sha256": "61e508a643a45a6b35873160783837dbb4ae7486fc7e8097f305fe96ed855636",
+      "devices_sha256": "cc183e8f0222da8ae8f294bf8c120131f8ee1766c81fc1f48c1ad7f52413ada5",
+      "extents": 2,
+      "format": "arm64-le-v2",
+      "gpa": 1073741824,
+      "ram_bytes": 536870912,
+      "ram_sha256": "02bfc5aeba69b4b0762f5ec9b6a2cdcf8a693271e7b23f009d4ed2386974390d",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24
+    },
+    "instance": "18f30e79555a03f1",
+    "overlap_rejected": true,
+    "readback": {
+      "cpu_sha256": "61e508a643a45a6b35873160783837dbb4ae7486fc7e8097f305fe96ed855636",
+      "devices_sha256": "cc183e8f0222da8ae8f294bf8c120131f8ee1766c81fc1f48c1ad7f52413ada5",
+      "extents": 2,
+      "format": "arm64-le-v2",
+      "gpa": 1073741824,
+      "ram_bytes": 536870912,
+      "ram_sha256": "02bfc5aeba69b4b0762f5ec9b6a2cdcf8a693271e7b23f009d4ed2386974390d",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24
+    },
+    "scope": "fresh stopped seL4 receiver"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-import"
+}

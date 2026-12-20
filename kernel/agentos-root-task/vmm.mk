@@ -60,6 +60,12 @@ VMM_CFLAGS := \
     -MD -MP \
     -target aarch64-none-elf
 
+ifeq ($(GUEST_IMPORT_TEST),1)
+ifneq ($(GUEST_EXPORT_TEST),1)
+$(error GUEST_IMPORT_TEST requires GUEST_EXPORT_TEST=1)
+endif
+VMM_CFLAGS += -DAGENTOS_GUEST_IMPORT_TEST=1
+endif
 ifeq ($(GUEST_EXPORT_TEST),1)
 VMM_CFLAGS += -DAGENTOS_GUEST_EXPORT_TEST=1
 endif

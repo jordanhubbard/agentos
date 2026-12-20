@@ -35,8 +35,8 @@ qualification-fast qualification-integration qualification-soak qualification-ha
 qualification-arm:
 	cargo xtask qualify arm
 
-.PHONY: qualification-checkpoint-quorum qualification-checkpoint-loss
-qualification-checkpoint-quorum qualification-checkpoint-loss:
+.PHONY: qualification-checkpoint-import qualification-checkpoint-quorum qualification-checkpoint-loss
+qualification-checkpoint-import qualification-checkpoint-quorum qualification-checkpoint-loss:
 	cargo xtask qualify $(patsubst qualification-%,%,$@)
 
 .PHONY: qualification-checkpoint-idle
