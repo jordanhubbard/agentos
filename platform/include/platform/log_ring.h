@@ -54,8 +54,10 @@ static inline uint32_t aos_log_ring_write(aos_log_ring_t *ring, const char *text
         head = 0;
         for (; n < space && text[n]; ++n) ring->data[head++] = (uint8_t)text[n];
     }
-    if (text[n]) __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
+    /* Publish a retained prefix before its loss notice. A collector that
+     * acquires the notice must see at least this update to head. */
     __atomic_store_n(&ring->head, head, __ATOMIC_RELEASE);
+    if (text[n]) __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
     return n;
 }
 #endif

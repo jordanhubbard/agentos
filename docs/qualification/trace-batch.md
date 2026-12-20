@@ -190,3 +190,57 @@ The favorable aggregate batch median conceals ten failing boots.
 Do not enable this as a default low-cost tracing configuration. The
 test does not apportion service latency between counter reads, scheduling,
 seL4 calls, collector work and host TCG contention.
+
+### Two-span producer and recovery after truncation
+
+The producer now computes free space from one acquired tail and writes
+at most two contiguous spans. The header, capacity, notification and
+one-byte reservation stay unchanged. `make test-log-ring-host` compares
+all 4,080 offsets, six input lengths and six cursor gaps with the original
+byte loop. It checks the entire page, including retained data and counter
+wrap. Distinct parameters can coincide at boundaries.
+
+On madmax, `make qualification-log-cost` measured 30 pairs of 100,000
+16-byte writes per version. The median counter-plus-ring total fell from
+[2,616,296 ns](dec20/cost-base.jsonl) to
+[612,384 ns](dec20/cost-span.jsonl). These are separate Linux host runs.
+They exclude the syscall, reader, target scheduler and UART and cannot
+establish the M3 limit.
+
+A separate failure appeared after an oversized append without a newline.
+The previous collector reset its line before draining the retained prefix.
+It kept 254 residual bytes. The first byte of the next record completed
+that line and the next tag contained only `lean record after loss`.
+The new marker failed on that build. The producer now publishes head
+before the release increment on loss. The collector acquires loss before
+head and clears an ambiguous fragment after processing the snapshot.
+This may discard a genuine partial line in a scan reporting loss.
+The counter has no offset and cannot locate every gap within a scan.
+Untrusted producers can still forge their own text and loss counters.
+
+Run the following in order with the [lab setup](runbook.md).
+
+```sh
+make test-log-rings test-log-isolation test-log-collector-fault test-trace-batch QEMU_TEST_TIMEOUT=240
+```
+
+The healthy case and all three client fault cases require the intact
+`clean record after loss` under the operator's tag. The normal producer
+never waits for drain. Only this diagnostic waits with a bounded yield
+loop before its recovery append.
+
+The [original split](dec20/collector-before.txt) failed the recovery
+marker after 15 s. With the ordering and collector changes the
+[six-boot run](dec20/collector-after.txt) passed. This includes the
+collector configuration fault probe with 32 drops and the 100-generation
+batch test. Sequences in these extracts use caret notation for ESC.
+
+The [30-boot series](dec20/trace-span.json) for 9681d84901 used the
+two-span implementation before the loss ordering and collector changes.
+All 30 boots met functional checks. Direct notification passed both
+cost thresholds on 0/30 boots. Its median rate loss was 74.084% and
+median p99 increase 261.384%. Batching met both on 21/30 with median
+rate loss 0.698% and p99 change −0.152%. The [aggregate failed](dec20/trace-series-GsyOqo.json).
+Other tests were running concurrently. The one additional batch pass
+relative to the older campaign does not establish a target improvement.
+The later collector recovery run checks function only.

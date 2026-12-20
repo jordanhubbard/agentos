@@ -433,3 +433,22 @@ exercised the formatted probe separately. Local logs are under
 At 14:48 PST on December 20 the [soak events](dec20/soak-progress.jsonl)
 showed five completed mixed workload and handoff cycles and a sixth
 mixed run in progress. The 24-hour requirement remains open.
+
+### Media after the ring producer change
+
+The revised PD binaries change the image hashes. Keep earlier receipts
+with their own images. For this revision use
+`_build/evidence/pair-27aLgP/diagnostics/`. The [first success](dec20/pair-vpKcsA.json)
+and [repeat](dec20/pair-27aLgP.json) have identical [first](dec20/pair-vpKcsA.sha256)
+and [second](dec20/pair-27aLgP.sha256) manifests. All three files passed
+readback after copying. QEMU exercised PC99, native ARM virt and the
+separate Microkit diagnostic with both overgrant controls. The Pi 5B
+image still has only offline FAT verification.
+
+Two earlier attempts failed during U-Boot configuration because the
+relocated [Bison data](dec20/pair-hTcx82.json) and then the
+[m4 executable](dec20/pair-ZGXQSS.json) were outside the configured
+system paths. For a private tool prefix set BISON_PKGDATADIR to its
+share/bison directory and M4 to the absolute m4 executable. Use the
+matching host include and library paths. See the [runbook](runbook.md)
+for the rest of the build requirements.

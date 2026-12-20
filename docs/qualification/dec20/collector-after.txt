@@ -1,0 +1,14 @@
+^[[36m[operator_session]^[[0m producer reports incomplete writes=0x00000001
+^[[36m[operator_session]^[[0m clean record after loss
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] legacy log status and registration denied + [log_drain] unconfirmed serial messages=0x00000001
+^[[36m[operator_session]^[[0m producer reports incomplete writes=0x00000001
+^[[36m[operator_session]^[[0m clean record after loss
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] legacy log status and registration denied + [log_drain] unconfirmed serial messages=0x00000001
+^[[36m[operator_session]^[[0m producer reports incomplete writes=0x00000001
+^[[36m[operator_session]^[[0m clean record after loss
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] legacy log status and registration denied + [log_drain] unconfirmed serial messages=0x00000001
+^[[36m[operator_session]^[[0m producer reports incomplete writes=0x00000001
+^[[36m[operator_session]^[[0m clean record after loss
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] legacy log status and registration denied + [log_drain] unconfirmed serial messages=0x00000001
+PASS [board=qemu_virt_aarch64]: found marker "collector fault verified, 32 drops with retained ring, root boot observations returned by CC and agentctl; invalid requests rejected; repeat stable"
+PASS [board=qemu_virt_aarch64]: found marker "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz + [child-spawn-parent] OK: 100 ordered batches of 64 status outcomes + [child_spawn_parent]^[[0m producer reports incomplete writes=0x00000020 + [child_spawn_parent]^[[0m service progressed during stall and trace recovered + [child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure + [child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages + [child-spawn-parent] OK: endowment failed, child never started, ledger empty + [child-spawn-parent] OK: child used endowment, response and paddr verified + [rt] child-spawn: root installed child fault handler + [rt] child-spawn: expected withheld-page fault verified + pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0 + [child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities"

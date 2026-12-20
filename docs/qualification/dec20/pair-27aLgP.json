@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 47852,
+  "error": null,
+  "evidence": {
+    "arm": {
+      "overgrants_detected": [
+        "read",
+        "write"
+      ],
+      "pi5b": "FAT readback only, physical boot pending",
+      "qemu": [
+        "agentos.img with loader.elf",
+        "diagnostic.img"
+      ]
+    },
+    "bundle": "/home/jkh/.cache/agentos/next.ftY9dNpZ/span-media/_build/evidence/pair-27aLgP/diagnostics",
+    "cluster_installer": false,
+    "pc99": {
+      "disk": "/home/jkh/.cache/agentos/next.ftY9dNpZ/span-media/_build/evidence/pair-27aLgP/pc99/agentos-pc99.raw",
+      "disk_sha256": "fa12631d9a69edc0f2b3a3b37ba5e5ff59fc1e9bb0a8e77bfc7b8c2325a0c5c5",
+      "image": "/home/jkh/.cache/agentos/next.ftY9dNpZ/span-media/_build/evidence/pair-27aLgP/pc99/agentos-pc99.iso",
+      "rejected_pd": "nameserver",
+      "scope": "PC99 QEMU UEFI DVD, USB and GPT disk diagnostic",
+      "sha256": "c3f7647c964dd7376025c97508938237a5162f2416da3eac839e8802c9bc3832"
+    },
+    "physical_boot_tested": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "pair"
+}

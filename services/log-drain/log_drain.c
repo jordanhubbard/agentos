@@ -487,7 +487,8 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
     // most once per scan, even for a forged or wrapped producer counter.
     volatile aos_log_ring_t *ring = (volatile aos_log_ring_t *)hdr;
     uint32_t lost = __atomic_load_n(&ring->lost_writes, __ATOMIC_ACQUIRE);
-    if (lost != rs->last_loss) {
+    bool discontinuity = lost != rs->last_loss;
+    if (discontinuity) {
         char notice[] = "producer reports incomplete writes=0x00000000";
         for (unsigned i = 0; i < 8; i++)
             notice[sizeof(notice) - 2 - i] = "0123456789abcdef"[(lost >> (4*i)) & 15u];
@@ -520,6 +521,12 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
         }
     }
 
+#ifdef AGENTOS_LOG_RINGS
+    /* An oversized append may leave a final fragment without a newline.
+     * The count cannot identify the precise byte where loss occurred.
+     * Never prepend that ambiguous suffix to the next drain's record. */
+    if (discontinuity) rs->line_pos = 0;
+#endif
     __atomic_store_n(&hdr->tail, tail, __ATOMIC_RELEASE);
     rs->bytes_total += drained;
     total_bytes     += drained;

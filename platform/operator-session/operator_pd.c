@@ -20,6 +20,16 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     static char oversized[AOS_LOG_DATA + 1];
     for (unsigned i = 0; i < AOS_LOG_DATA; i++) oversized[i] = 'x';
     log_drain_write(0, 0, oversized);
+    /* The next record must start at its own tag even if the oversized
+     * write ended in the middle of a line. Only the test waits for room. */
+    aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
+    for (unsigned attempt = 0; attempt < 100000; ++attempt) {
+        if (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) == ring->head) {
+            log_drain_write(0, 0, "clean record after loss\n");
+            break;
+        }
+        seL4_Yield();
+    }
 #endif
 #if defined(AGENTOS_LOG_ISOLATION_PROBE) && AGENTOS_LOG_ISOLATION_PROBE != 4
     volatile uint8_t *forbidden = (void *)(uintptr_t)AOS_LOG_PROBE_ADDRESS;

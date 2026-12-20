@@ -94,6 +94,11 @@ the malformed cursor, withheld drain and collector failure tests. Compare
 with unchanged notification and timing limits. Host cost alone cannot
 qualify target performance.
 
+For loss recovery inject an oversized unterminated record in the operator
+PD. After drain require the next complete record immediately after its
+trusted tag, with no retained suffix. Repeat under all three client
+isolation probes. A loss notice alone is insufficient.
+
 Measure an additional 100 alternating control and traced batches while
 the parent pool is exhausted. Each batch must verify 60 authorized status
 replies and four bad-slot denials. Collect a separate outcome per call,
