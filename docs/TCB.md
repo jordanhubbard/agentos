@@ -7,6 +7,20 @@ emulator for prototyping. On a board, the same PDs own the real devices.
 The authoritative current architecture is [DESIGN.md](../DESIGN.md), reviewed
 for v0.8.0. This document supplies the binding resource ownership details and
 revision-specific qualification boundaries that the design summarizes.
+The [qualification audit](qualification/audit.md) adds a test-only external
+trust boundary. A QMP controller can read or replace an entire emulated
+machine, including every PD and guest. Its gateway, quorum members, keys,
+temp directories and host require isolation from tenants. These tools add
+no hardware-owning PD or runtime grant to the default descriptor.
+
+On the PL011 path the trusted driver checks the opening endpoint badge on
+every client-slot call and rejects requests of the wrong size. Its transfer
+page remains writable by multiple diagnostic clients (the allowlist at
+`g_serial_shmem_frame_cap` in `kernel/agentos-root-task/src/main.c`).
+Slot checks protect dispatch only. Keep those clients within the same trust
+boundary for UART data. They can change shared bytes, consume free slots and
+receive replicated input. Do not grant this interface to arbitrary agents.
+The x86 driver and the separate virtio serial queues have distinct contracts.
 The [v0.8.0 release](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0)
 at `619652b34fa9458338fd69514773a86a167ce992` qualifies VNET routing and CRUD
 with two Linux initramfs guests and, separately, Debian/FreeBSD multi-user
@@ -1596,10 +1610,12 @@ the old registration opcode is rejected on this path. Per-client partial lines
 and bounded cursor validation keep a malformed ring from mixing another
 client's output or trapping the drain in an unbounded scan.
 
-Logs remain best effort: full rings drop new bytes, and a client controls its
-own log contents. Logging is diagnostic evidence, not authorization or an
-independent claim that a client is healthy. This does not establish fair CPU
-service under arbitrary notification flooding.
+Log ABI v3 uses word 1 for the producer's modulo-2^32 count of incomplete
+appends. The drain reports changes once per scan with the configured name
+and replaces embedded ASCII controls other than newline. A client controls
+both payload and counter. Treat them as best-effort diagnostics. A lost
+fragment has no precise position in the stream. There is no delivery,
+fairness or authenticity guarantee under notification flooding.
 
 `make test-log-rings` verifies native fragmented output through the real UART
 with a root-derived identity despite invalid caller-supplied legacy IDs.

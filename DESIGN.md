@@ -6,6 +6,17 @@
 
 **Status:** Authoritative architecture and implementation design
 
+The [post-v0.8 qualification audit](docs/qualification/audit.md) records
+the tested variants, authority matrix, failure modes and source boundaries.
+The [qualification ledger](docs/qualification/results.md) is separate from
+the release record. Its UEFI media install only the generic PC99 diagnostic.
+Its three-member control store and whole-board QEMU handoff are host tools.
+The deployed VMM cannot export an individual guest to another host.
+The PL011 service now binds each open slot to the full caller badge and
+validates IPC frame sizes before dispatch. Trusted diagnostic clients still
+share a writable page and the UART stream. The child test checks peer
+responses while its own object pool is exhausted.
+
 This document describes the implemented system and its supported composition
 boundaries. It replaces the original March 2026 vision document, which remains
 in Git history. Review and update this design for every release, including
@@ -209,6 +220,10 @@ every guest or FreeBSD reconstruction.
 AArch64 logging uses a private 4 KiB ring per participating client, read-only
 root-supplied identity/configuration, and a send-only drain notification.
 `log_drain` alone maps the combined log region and drains to the serial driver.
+Ring version 3 counts incomplete appends in the second header word and
+preserves the page size. A notification prompts a bounded scan. The drain
+attributes the reported count to the configured slot. Upgrade all producers,
+root and drain together. The counter can wrap or be falsified by a writer.
 Caller-provided text remains untrusted. Bounded draining and fault probes do not
 establish lossless delivery or fairness under arbitrary malicious load. Other
 architectures retain their documented reduced paths.

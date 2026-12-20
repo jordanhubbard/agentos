@@ -132,6 +132,14 @@ make test-vnet-two-guest       # two Linux VMs: routing, live route CRUD, isolat
 make gate                      # host, boot, guest I/O, authority, image and VNET gates
 ```
 
+The [qualification runbook](docs/qualification/runbook.md) covers
+`make qualification-media` for bootable PC99 diagnostics,
+`make qualification-nixos` for Intel VMX and
+`make qualification-cluster` for a local whole-board handoff.
+See [measured results and remaining gates](docs/qualification/results.md)
+before using an artifact. No physical host or distributed migration path
+is qualified by these QEMU tests.
+
 The SDK version comes from `tools/sdk/default-version`; its default location
 is `$HOME/.cache/agentos/microkit-sdk-<version>` unless `SEL4_SDK` points
 elsewhere. The default archive URL still selects the older v0.4.0 package,

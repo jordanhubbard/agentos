@@ -1,0 +1,161 @@
+# Execution and authority audit
+
+Scope is the default AArch64 descriptor, the listed test variants and the two
+PC99 configurations. Source baseline `5f075df625a694821f4a8c4b5c04f180344bd787`.
+The [results](results.md) distinguish historical, baseline and candidate
+evidence. [Acceptance](acceptance.md), [decisions](decisions.md) and
+[operations](runbook.md) use the same M numbers. Paths below are repository
+relative. This is a composition audit. It does not certify every optional
+build flag, call site, peripheral or retired service.
+
+## Boot and boundaries
+
+```text
+host operator and build machine              privileged, outside seL4
+  Makefile -> cargo xtask -> cross linker -> signed PD bundle + root
+    | QEMU virt loader.elf + agentos.img       | PC99 ELF pair
+    | kernel/loader                           | UEFI -> GRUB Multiboot2
+    +-------------------- seL4 ---------------+
+                         BootInfo
+                     initial task
+             untyped, ASID, IRQ, scheduling
+                /           |            \
+         native PDs   management PDs    VMM + vCPU
+         EL0 C/V       EL0 C/V          EL0 C/V -> EL1 guest
+             \           |               /
+                  kernel IPC, notifications
+        separately granted pages below each interface
+```
+
+The kernel executes on both paths. There is no host Linux ABI, native Unix
+process tree or FreeBSD kernel patch in this boot chain. Generic PC99 stops at
+five PDs. The VMX path adds a distinct VMM composition. The platform source
+authority is [DESIGN](../../DESIGN.md) and the binding [TCB](../TCB.md).
+The build also compiles ELFs absent from the descriptor. A successful link
+of legacy snapshot, WASM or remote services establishes no boot authority.
+
+```text
+private host socket -> cc_pd -> vm_manager -> guest_vmm_* -> guest execution
+                          |-----------------> direct privileged VMM endpoints
+native client <-> private net slots <-> net_virt <-> net_pd <-> bus 16
+guest virtio traps -> VMM backend ------^    |
+                         |                   +-> bounded VNET graph / peers
+                         +-> blk_virt -> virtio_blk -> host storage
+                         +-> console queues -> CC / serial path
+PD page -> log_drain -> serial_pd -> operator             plaintext
+kernel faults -> root fault endpoint       fault_handler has separate ring
+host QMP -> entire emulated machine including kernel, memory and all tenants
+```
+
+Arrows denote trust and data flow. Local CPtrs are meaningful only within
+their CSpace. Endpoint badges identify installed grants. An endpoint call
+synchronizes control and reply, while a notification can coalesce. Queue
+indices, descriptor offsets, lengths and bytes cross trust boundaries and
+must be checked again by the consumer. Queue ownership survives a lost
+wakeup. Stop producers, drain or discard pending descriptors, revoke old
+grants and initialize new pages before reuse. A VMM must emulate guest
+virtio registers at a faulting IPA. Mapping a host BAR there would bypass
+the mux.
+
+## Composition and capability ledger
+
+Read `kernel/agentos-root-task/{agentos.toml,src/system_desc_aarch64.c}`
+together with the special grants in `src/main.c`. The following groups cover
+the 15 default names. Optional test and x86 owners are identified separately.
+
+|Principal|Effective authority and inputs|Consequence and limit|
+|---|---|---|
+|Firmware, bootloader, SDK, signer, host, QEMU, QMP, external image cache|Choose executable, VM state and devices, read console and memory|Can replace the entire environment. Bundle verification starts inside trusted root. Development keys and direct boot do not attest firmware or root.|
+|seL4 and initial task|Kernel objects, initial untyped, device regions, CNodes, VSpaces, TCBs, scheduling control, IRQ, fault/reply and derived caps|System-wide trust. Root builds mappings and can retain control. Failure midway through setup can yield a partial system. Count and identify every PD.|
+|nameserver, log_drain, fault_handler|Discovery endpoint, combined producer mappings and serial output, separate private 2 MiB fault ring respectively|Can confuse discovery, read or forge diagnostics, or suppress observations. Ring liveness alone cannot prove every fault was delivered.|
+|serial_pd, serial_virt, operator_session|PL011 and IRQ 33, channel queues, bounded observation and operator input respectively|UART access crosses tenants. Inspect pages should remain read-only. Early root diagnostics bypass the drain.|
+|net_pd, net_virt|Host virtio-net and configured IRQ 64, raw transport and all class queues plus VNET policy respectively|Mux sees peer traffic. A device cap alone does not confine DMA.|
+|virtio_blk, block_pd, blk_virt|Host block transport, block service and shared class queues respectively|Backend can corrupt shared storage. Verify media assignment and ranges per request. No durable fencing in this path.|
+|entropy_pd|Service endpoint without RNG device in default virt|Unavailable is the expected response. Do not derive production secrets here.|
+|guest_vmm_primary, vm_manager, cc_pd|Assigned RAM, vCPU, virtual GIC, device frontends and pool, lifecycle calls, command transport with IRQ 50 and direct VMM grants|VMM controls its entire guest. CC can bypass manager-only policy. Well-known development token in xtask/src/cmd_test.rs is unsuitable for a network boundary.|
+|Optional secondary VMM, x86 runners, display, GPU and input paths|See src/system_desc_x86_64.c, src/x86_host_pci.c and TCB for EPT, firmware, queue and display owners|Distinct variants change the privilege graph. No framebuffer or shared peripheral claim from the base media.|
+|Native Rust pair, cap lender/borrower and child test parent|Test-specific IPC, network queues, subset mint, parent CNode and TCB, scheduling and ASID capabilities, private untyped and installer endpoint|Parent is privileged within this test. Child receives one signal derivative and one writable frame as endowments. This is not a production sandbox manager.|
+|Lab controller, etcd members, gateway and evidence owner|Controller mTLS client, process handles, QMP, raw migration stream, CC and shared TCP endpoint|Host processes are inside the experimental TCB. A privileged host user can bypass Raft, inspect secrets or resume a paused VM.|
+
+## Execution paths and evidence
+
+* **Root** uses `src/boot_manifest.c`, `ut_alloc.c`, `ep_alloc.c`,
+  `pd_vspace.c`, `pd_tcb.c` and `main.c` to check a signed manifest and
+  ELF digests, retype objects, map images, stack and IPC buffers, populate
+  CSpaces, install handlers and resume threads. `cap_accounting.c` records
+  grants, not all subsequent delegations. Default MCS budget/period in
+  microseconds is 10000/1000000, CC 1000/10000 and VMM 25000/100000.
+  Priority, extra refills and special cases vary by descriptor. This is no
+  schedulability proof. Shared caches, bandwidth, IRQ service, mux queues
+  and synchronous calls can delay unrelated clients.
+* **Native** follows `tests/child-spawn/parent_pd.c:run_generation` and
+  `child_pd.c:pd_main`. The parent creates a private runnable domain from
+  the embedded page with a fresh VSpace and CNode. It checks a zero gift
+  page, writes two words and generation, unmaps, delegates, consumes the
+  pool down to a failed 16 KiB allocation, queries its own serial slot
+  under that pressure and waits for a badged signal.
+  The child uses its own frame cap and returns address and complements.
+  Parent checks the response plus absent nameserver and serial slots,
+  suspends, unmaps, revokes the dedicated pool and queries stale slots.
+  Repeat 100 times. A final failed mint tests rollback, then root installs
+  the one-shot fault handler and checks badge, direction and withheld VA.
+  The installer trusts the parent to supply the intended TCB. The serial
+  endowment ledger is self-reporting. The last fault is terminal until
+  reset. Separate Rust and network variants exercise IPC and peer I/O.
+* **Serial** follows `kernel/agentos-root-task/include/contracts/serial_contract.h`
+  and `services/serial-mux/serial_pd.c:serial_dispatch`. The original PL011
+  handlers ignored caller identity on an open slot. A client could interfere
+  with another client's output or close its slot. High severity, high
+  confidence, P0. Root mints distinct caller badges. The new dispatcher checks
+  the whole badge and length before slot access and clears unused reply words.
+  A caller reusing its own badge and index still has no generation check.
+  The existing shared transfer page and broadcast input require mutual
+  trust. Before admitting tenants, either retire direct access in favor of
+  the frontend or grant private buffers, quotas and generation-tagged handles.
+  Both change the client ABI. Require the M2/M3 negative cases on both sides
+  of any upgrade. The service may still run out of open slots.
+* **Guest** follows `guest-profiles/buildroot.toml`, `xtask/src/cmd_fetch_guest.rs`,
+  `platform/guest-vmm/guest_vmm.c`, `platform/net-virt`, `libvmm`,
+  `services/command-console` and `services/vm-manager`. Boot profile pins
+  kernel, DTB and initrd. Guest interrupts and emulated MMIO drive queues.
+  CC login and command reply cross the console transport. The handoff
+  workload validates one split TCP response, RAM files, shell and time,
+  then QMP terminates the entire board. Independent VNET gates exercise
+  guest creation and replay. Whole-board teardown cannot establish
+  reclamation of a single VM. See `platform/guest-vmm/arm_recreate.c`.
+* **Trace** uses `platform/include/platform/{authority,log_ring,fault_ring}.h`,
+  `services/log-drain/log_drain.c` and `platform/inspect`. v3 repurposes
+  an untrusted word as a modulo-2^32 count of incomplete writes. The drain
+  uses configured slot identity. This SPSC page carries at most 4079 bytes.
+  A producer can lie, overwrite its counters or omit events. Loss location,
+  ordering across producers and partial-line recovery are approximate.
+  Serial is plaintext. The lab events use host monotonic offsets within
+  a run, separate from guest uptime. No global clock or tamper resistance.
+* **Distribution** uses `xtask/src/qualification/{handoff,quorum,placement}.rs`.
+  Transactions compare owner plus run identity and phase. The controller
+  reaps source before releasing destination. Three ephemeral members share
+  one failure domain. The VNET graph, CC retry cache and legacy snapshot
+  code provide neither durable VM ownership nor replication. No production
+  node enrollment, upgrade, persistent remote agent or native VM migration
+  channel was found in the active descriptors.
+
+## Findings and remediation
+
+Status concerns the whole objective. Severity, confidence and priority
+follow each status. The linked paths above and [test ledger](results.md)
+identify evidence. [Acceptance](acceptance.md) defines the rejection oracles.
+
+|Goal and status|Failure and boundary|Correction, alternative, dependency and risk|
+|---|---|---|
+|1 Partial · critical/high/P0|Stale delegated objects or a stuck IPC server can impact peers across reuse. Constructor has broader authority than its child.|Require per-generation parent pools and supervisor revocation, or fixed boot slots. M2 needs independent peer deadline and allocation accounting. Recycling live mappings would corrupt peers.|
+|2 Enforced and tested for named probes · critical/high/P0|Wrong descriptor, broad CC grant or DMA can bypass VSpace enforcement. A compile-time grant report can drift.|Diff grants against runtime observations, reduce direct CC paths, retain badge checks. M1–M4 negative probes before changing clients. Removing direct calls can break lifecycle.|
+|3 Partial · high/high/P0|Full rings, malicious payloads or stalled serial hide faults and disclose activity across tenants.|Retain bounded producer pages, add supervisor sequence and ACL collector, or disable payloads. M3 needs saturation, provenance and target timing before enabling more events.|
+|4 Blocked by equipment · critical/high/P0|Firmware can leave DMA active before root. PC99 device isolation, interrupt remapping and reset groups are unknown.|Offline removable media first, then one inventoried board. Keep devices disabled until M1 and M4. Firmware variation may require a new port.|
+|5 Partial · high/high/P1|Unsupported CPU, fw_cfg length, boot or block protocol can lead to rescue or corruption across the VMM boundary.|Pin unchanged images and qualify one profile at a time. Reject unsupported media or qualify a smaller upstream artifact. M4 load and negative I/O require new hardware evidence.|
+|6 Partial lab only · critical/high/P0|A partition or stale retry can create duplicate owners. A trusted controller can bypass all store policy.|Require durable authenticated per-node agents and external fencing before M5. Manual cold restart after confirmed isolation is the fallback. Losing quorum must sacrifice availability.|
+|7 Missing at guest granularity · critical/high/P0|Outer migration copies unrelated PDs and secrets. A shared disk or external switch can diverge even if RAM succeeds.|M6 requires an explicit VMM state format and write fence after M5. Keep whole-board copy lab-only. Reconstructing from durable state loses volatile progress.|
+
+CI inputs include `.github/workflows/ci.yml`, `dual-guest-qualification.yml`,
+`sdk-candidate.yml` and `ubuntu-live-nightly.yml`. Local runs do not assert
+hosted CI success. The test mechanism and the admitted composition must
+travel together when reproducing any claim.

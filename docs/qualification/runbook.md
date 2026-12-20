@@ -1,0 +1,195 @@
+# Qualification runbook
+
+Use an unprivileged account on an isolated Linux builder, a fresh short
+checkout path, a private local temp directory and a free loopback port
+range. Use independent checkouts for concurrent suites. Board artifacts
+and generated files are shared within one checkout. Serialize guest login
+and two-guest VNET even across checkouts. Both can require TCP 12223 on
+loopback. Check for an existing listener and let its owner finish. A
+Make-level SSH port override does not change every profile. Do not point this at
+an existing cluster, real disk, corporate network or production images.
+The default CC credential and signing key are for development.
+
+## Inputs and suites
+
+Start with the [build prerequisites](../../README.md). The media test
+also needs x86 GRUB EFI modules, grub-mkstandalone, grub-mkrescue, mtools,
+sgdisk, xorriso, Ubuntu's OVMF 4M split images and QEMU x86. Handoff uses
+Linux, QEMU 10.2 AArch64 and x86 (with slirp), virt-10.2 and Unix sockets.
+Cluster additionally needs openssl, etcd and etcdctl v3.5 in PATH. No
+system daemon or elevated privilege is required. The lab used locally
+extracted Ubuntu packages for mtools and etcd. In a fresh scratch directory
+with apt indexes this can be prepared without installing services.
+
+```sh
+mkdir -p "$HOME/.cache/agentos/lab-bin"
+(
+  cd "$HOME/.cache/agentos/lab-bin" || exit 1
+  apt-get download etcd-server etcd-client mtools
+  for deb in ./*.deb; do dpkg-deb -x "$deb" . || exit 1; done
+)
+export PATH="$HOME/.cache/agentos/lab-bin/usr/bin:$PATH"
+```
+
+In a clean checkout use the following commands. The release archive supplies
+all four boards. Do not reuse an existing SDK directory for a different pin.
+
+```sh
+git submodule update --init
+export SEL4_SDK="$HOME/.cache/agentos/microkit-sdk-v0.8.0"
+make sdk MICROKIT_SDK_URL=https://github.com/jordanhubbard/agentos/releases/download/v0.8.0/agentos-sdk-targets.tar.gz SDK_CANDIDATE_ARCHIVE_SHA256=91d8ef2c199671a182322536d0b2822c4b362a67b33c4b621d49f9aca787478c
+make sdk-check sdk-vendor-check
+make gate-aarch64 GUEST_OS=none QEMU_TEST_TIMEOUT=300
+sha256sum _build/qemu_virt_aarch64/agentos.img
+make qualification-fast
+make qualification-media
+make qualification-handoff
+make qualification-cluster
+make qualification-failures
+```
+
+For a byte-for-byte comparison run the following in **each of two fresh
+checkouts** at the same revision with the same toolchain and SDK contents.
+Compare the digests and the serial acceptance results. The path option only
+affects the root and PD C compilation. Do not change it in an incremental
+tree. This comparison is for the default no-guest AArch64 image only.
+
+```sh
+make gate-aarch64 BOARD=qemu_virt_aarch64 GUEST_OS=none AGENTOS_REMAP_PATHS=1 QEMU_TEST_TIMEOUT=300
+sha256sum _build/qemu_virt_aarch64/agentos.img
+```
+
+Each `cargo xtask qualify` run prints a private directory under
+`_build/evidence`. Inspect `result.json`, `events.jsonl`, command logs and
+serial or console files. A nonzero exit, missing final JSON, skipped
+requirement, known fault outside the expected probe or incompatible
+composition bars a claim. Do not use only the last console line. Legacy
+xtask scenarios also leave evidence under `_build/tmp`. Keep raw files
+private. They contain guest output, host paths, command lines, memory
+addresses and identifiers. Review before sharing, hash on export and keep
+in immutable storage under the site's retention policy. There is no automatic
+retention or encryption. Copy evidence out before cleaning build products.
+
+|Entry|Execution and scope|
+|---|---|
+|`make qualification-fast`|Host suite, 30 paired producer timings and Rust qualification tests.|
+|`make qualification-integration`|Sequential gate, log tests, ten native isolation probes, guest logins, media, handoff, quorum and failure scenarios. Check the nested logs for optional skips.|
+|`make qualification-media`|Build, package and boot three firmware paths, require controlled QMP exit and verify a refused tampered ISO.|
+|`make qualification-failures`|Interrupt a transfer after bytes move, sever the gateway, kill the promoted board and cold boot, then force ENOSPC on the fence receipt. Each case has its own result.|
+|`make qualification-cluster`|Three local mTLS etcd members, automatic ports, leader death, loss of majority, CAS denials, placement by reserved RAM and handoff with TCP verification.|
+|`make qualification-hardware`|Offline operator capture review. Missing inputs fail. No provisioning, reset or automatic hardware attestation.|
+|`make qualification-soak`|24 h of repeated native/Linux and transfer cycles. Provision space and run on dedicated equipment. A pass alone would still lack upgrade, leakage and physical stress evidence.|
+
+Use `make test-child-spawn test-native-rust test-native-network-isolation`,
+`make test-log-rings test-log-isolation test-operator-isolation` and
+`make test-block-isolation test-serial-isolation` to localize regressions.
+All suites require a single Make job. A skipped RISC-V proof needs an
+explicit rerun with the four-board SDK. Individual raw tests use
+`QEMU_TEST_TIMEOUT=300`. Acquisition and compilation take additional time.
+
+The mixed native/Casper probe is slow under TCG. Use an unused loopback
+port and allow for provisioning and SSH probes after boot.
+
+```sh
+make test-native-with-guest QEMU_TEST_TIMEOUT=900 QEMU_TEST_SSH_PORT=12744
+```
+
+It requires real SSH operations and three interleaved network responses.
+The Ubuntu Live profile supplies a Casper overlay and requests
+`systemd.unit=emergency.target`. This is a traffic fixture. Do not use
+it to attest an ordinary unmodified multi-user Ubuntu boot.
+
+## Firmware and guest probes
+
+The two useful media outputs are `agentos-pc99.iso` and
+`agentos-pc99.raw`. Run `sha256sum -c SHA256SUMS` in their output directory.
+They are development diagnostics. Never deploy the negative fixture.
+The ISO is a removable boot medium. Offline installation creates a new
+66 MiB regular file with GPT, a 64 MiB FAT ESP and standalone
+`EFI/BOOT/BOOTX64.EFI` embedding GRUB configuration, seL4 and the root
+module. No device argument, NVRAM change, mount or system disk is needed.
+The GPT image boots independently of the ISO. This is the five-domain
+PC99 composition. It provides no persistent user filesystem, network setup,
+guest hosting or in-place disk installer. Do not use the old
+`boards/intel-nuc/flash-usb.sh` single-image flow.
+
+To inspect an already created image on a new emulator without a host disk,
+from the run directory use the command below. The automatic harness also
+runs with QMP and verifies termination. The manual command ends at its
+host timeout, which is not a qualification result.
+
+```sh
+timeout -k 5s 120s qemu-system-x86_64 -machine q35,accel=tcg -cpu max -m 2G \
+  -display none -monitor none -serial stdio -no-reboot -nic none \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+  -drive if=pflash,format=raw,snapshot=on,file=/usr/share/OVMF/OVMF_VARS_4M.fd \
+  -drive if=ide,format=raw,snapshot=on,file=agentos-pc99.raw
+```
+
+The VMX path requires Linux Intel nested KVM with EPT and access to
+`/dev/kvm`. It uses different guest firmware. Reproduce the tested OVMF
+pin from the Ubuntu snapshot in an empty directory. Verify the archive
+before extraction.
+
+```sh
+lab=$(mktemp -d)
+curl -fL --max-time 120 -o "$lab/ovmf.deb" https://snapshot.ubuntu.com/ubuntu/20260926T000000Z/pool/main/e/edk2/ovmf_2024.02-2ubuntu0.9_all.deb
+echo "a094c13d06f2740691ff57d108dff32aa087179363ddb0de42d463b4f7f9bc13  $lab/ovmf.deb" | sha256sum -c - && dpkg-deb -x "$lab/ovmf.deb" "$lab"
+export X86_FIRMWARE_IMAGE="$lab/usr/share/ovmf/OVMF.fd"
+export X86_FIRMWARE_SHA256=101afad5f520753224b60b9555df60add435cf50c7a82b781d7d7d8c60db7eb5
+make gate-x86_64-vtx
+make gate-x86_64-firmware-reset
+make qualification-nixos QEMU_TEST_TIMEOUT=210
+```
+
+`make qualification-rocky` must currently fail at initrd admission. Review
+`guest.log` for the explicit size rejection. A download or firmware error
+does not count. The profiles pin hashes, extraction paths and URLs. Cache
+verified ISOs in `~/.cache/agentos/isos` under their original filenames.
+For the separate Linux test initrd on Ubuntu 26.04 use the same environment.
+
+```sh
+(cd "$lab" && apt-get download linux-image-7.0.0-30-generic=7.0.0-30.30 && dpkg-deb -x linux-image-7*.deb .)
+make x86-userspace-initramfs
+make gate-x86_64-userspace QEMU_TEST_TIMEOUT=230 \
+  X86_BOOT_KERNEL="$lab/boot/vmlinuz-7.0.0-30-generic" \
+  X86_BOOT_KERNEL_SHA256=0ad39b13e289e1a5cf806d14541ac8f221eefe849017f5915e0846917ed67785 \
+  X86_BOOT_INITRD="$PWD/_build/x86-userspace/initrd.bin" \
+  X86_BOOT_INITRD_SHA256=43f3b0bb3e26a1e45438c421d8fecfa3a1cf613138fef7b3a5132420357f0bd4
+```
+
+## Recovery and physical hold points
+
+A normal run reaps its VMs. On failure retain the directory, inspect
+`events.jsonl` for the last transition and inspect process identity and
+arguments before intervening. Never kill by program name. A lost reply is
+ambiguous. Do not resume a candidate while another process may own state.
+The lab has no persistent workload. Confirm all run-specific processes
+are gone before starting a fresh run. Temporary keys and quorum data are
+discarded on normal cleanup. After an abrupt controller failure inspect
+the private scratch path for residual keys, retire that identity and
+preserve failure evidence. The prototype cannot recover a quorum in place.
+
+Before physical use record the model, serial, boot mode, trusted image
+hash, console access, backup, exact one-time selection operation, device
+identities and potential outage. Disconnect production storage and networks
+where authorized, verify recovery boot and obtain separate approval for
+any device write or firmware change. No disk write plan can be approved
+until a device is identified. First request a one-time removable or
+virtual-media boot with COM1 115200 8N1 capture, no firmware changes. Abort
+on missing isolation, signature failure, missing domains, unexpected device
+ownership or watchdog expiry. Remove test media, restore known-good boot
+selection, verify baseline and archive the transcript. Review with
+`PC99_ASSET=inventory-id PC99_CAPTURE=/path/to/cold-boot.log make qualification-hardware`.
+Independently establish asset, cold boot, timing and shutdown. Never treat
+a submitted text file as proof of origin. No board is approved for DMA
+until remapping, ownership and reset probes pass.
+
+For the future distributed path, isolate the failed host and revoke its
+storage and network epoch first. Establish quorum and compare the last
+committed ID against independent fence receipts. Hold both sides on
+disagreement. After a confirmed fence, restore the last durable snapshot
+under a new epoch, then verify the filesystem, checksums, clock and route.
+Use the same procedure for failed upgrades. Never restore an old owner
+record with a backup. This procedure is a design requirement. It cannot
+be exercised by the local board harness.

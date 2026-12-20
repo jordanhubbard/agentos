@@ -1,0 +1,180 @@
+# Architecture decisions and compatibility envelope
+
+These decisions set the next qualification boundary. [Implementation evidence](results.md)
+and the [audit](audit.md) govern present claims. The test requirements and
+sequencing are in [acceptance](acceptance.md).
+
+## ADR 1 · Retain native seL4 and minimize the initial authority
+
+Keep the existing root and explicit PD descriptors. A conventional Linux
+host plus containers would replace the capability boundary. A wholesale
+Microkit rewrite would first have to reproduce dynamic retyping, child
+revocation and VMM recreation. Use upstream SDK interfaces as far as the
+platform allows and keep a small, reviewed root for bootstrap. Kernel
+mechanisms enforce local object invocation, address spaces, IPC, interrupts
+and scheduling. User policy must enforce attachment, object lifetimes,
+quota, teardown and audit. Separate each tenant's supervisor from shared
+muxes. Supervisors get non-overlapping untyped quotas, a bounded slot range
+and capped scheduling parameters. Keep ASID and scheduler control in a
+trusted allocator in production. The privileged child fixture is not safe
+to hand to arbitrary tenants.
+
+The installed release SDK is `2.3.1-agentos-e60776ac-cr2`. See
+[manifest](../../tools/sdk/vendor.manifest), [candidate build](../../tools/sdk/candidate.mk)
+and [kernel delta](../../tools/sdk/patches/sel4-e60776ac-cr2.patch).
+The seL4 gitlink is `e60776acc31097ca063806c257f07a3ec05eacf8`
+(described locally as 16.0.0 plus 21 commits), Microkit is
+`ec86afdcd662b5976d11d4994acf1b11a2979882`. Record the actual SDK binary and
+generated config hashes alongside the source pins. An offline gitlink check
+cannot attest that a binary was built from those sources. The kernel delta
+must be reviewed on every rebase. Retain upstream notices and sources.
+Root LICENSE and workspace metadata specify BSD-2-Clause. Treat seL4 kernel
+GPL-2.0, Microkit and libvmm component notices, GRUB GPLv3+, EDK II firmware,
+QEMU GPL components, etcd Apache-2.0 and individual guest licenses separately.
+The local images are test outputs. Public binary distribution needs a
+component inventory, matching source, notices and firmware review.
+
+|Installed release include/kernel/gen_config.h|Hardware contract|Approval|
+|---|---|---|
+|qemu_virt_aarch64|ARMv8-A, EL2 hypervisor, MCS, one kernel node, 62.5 MHz timer, GICv3 and SMMU disabled|First native and Buildroot lab target. QEMU virt-10.2, A57 TCG, one core, 2 GiB board, 512 MiB guest.|
+|x86_64_generic|PC99, MCS, one node, IOMMU enabled, VTX absent|Q35 TCG max, 2 GiB, UEFI media only.|
+|x86_64_generic_vtx|PC99, MCS, one node, VTX and IOMMU enabled|Intel KVM nested VMX/EPT Q35 with 4 GiB. Opt-in reset, PCI and NixOS profile.|
+|Intel PC99 physical|First reference class is a dedicated x86-64 Intel development PC with COM1 16550, 8 GiB or more, xAPIC, VT-x/EPT, VT-d with interrupt remapping, ACPI DMAR and removable UEFI boot|No unit assigned. Record exact model, stepping, firmware, MMIO map, clock, APIC and topology before admission. No qualified physical device.|
+|RISC-V|Nine-PD native probe with the four-board release SDK and separately with 2.1.0|No guest or migration claim. The initial three-board cache omits this target.|
+
+[seL4 hardware list](https://docs.sel4.systems/Hardware/),
+[PC99 platform](https://docs.sel4.systems/Hardware/X64.html),
+[Microkit manual](https://docs.sel4.systems/projects/microkit/manual/latest/)
+and [MCS tutorial](https://docs.sel4.systems/Tutorials/mcs.html) inform port
+selection. The current manual is a reference, not a declaration of installed
+SDK compatibility. Compare against the [verified configurations](https://docs.sel4.systems/projects/sel4/verified-configurations.html).
+No proof correspondence is established for these MCS builds, the vendor
+patch, bootstrap, C compiler output, PD code, device translation, VMM,
+firmware, debug paths or cluster. Assume correct hardware, isolation of
+DMA before first bus mastering and protected signing keys for future
+production claims. These assumptions have not been discharged.
+
+## ADR 2 · Use explicit interfaces and bounded observation
+
+Use typed badged IPC for admission, delegation, revoke and exceptional
+control, SPSC pages with ownership transfer for bytes, notifications for
+wakeups. A shared high-authority request broker would centralize confused
+deputy risk. Resolve caller identity from the installed endpoint. Reject
+unexpected message lengths, transferred caps, handles outside the current
+generation, queue aliases and invalid ranges before any mutation. Bound work
+per wake, reserve recovery CPU and memory, return a retryable busy status
+on saturation, and reject new tenants if worst-case CPU plus driver and
+interference reserves exceed capacity. Quiesce in-flight operations before
+reusing objects. Shared LLC, memory bus, time and interrupts remain channels.
+
+Keep per-PD loss-tolerant diagnostics separate from mandatory supervisor
+audit. A future event carries version, node boot ID, workload + generation,
+issuer, operation ID, capability class and rights delta, outcome, per-source
+sequence, monotonic tick and loss count. Include scheduling consumption at
+budget boundaries. Default to no payload. Grant readers a tenant-filtered
+endpoint, never combined pages. Correlate remote events by ID and causality.
+Require encrypted collection, integrity-protected checkpoints and an approved
+retention period before production. If audit storage fails, block authority
+increases and keep revocation possible. Only an offline, separately authorized
+debug composition may export unrestricted state.
+
+## ADR 3 · Preserve the guest ABI
+
+Keep libvmm and agentOS adapters. Moving to an external type-2 VMM would
+change device ownership and trust. Pin CPU features, vCPU topology, endianness,
+RAM map, interrupt and timer models, firmware, queue layout and driver ABI
+per machine version. Use one vCPU first. Version changes require cold
+requalification. No passthrough, shared GPU, VFIO, live SMP move, encrypted
+VM, Windows, SMM, untrusted hotplug or cross-ISA move.
+
+|Guest profile|Exposed devices and storage|Qualification boundary|
+|---|---|---|
+|buildroot.toml|virtio MMIO net and console, volatile initramfs, no host disk in handoff|One Linux test guest. Pinned upstream artifacts and generated DTB.|
+|ubuntu-e2e.toml|arm64 Ubuntu 26.04 kernel with generated initramfs, net, block and console|Functional fixture, no stock desktop claim.|
+|freebsd.toml|15.0 RELEASE arm64, read-only DVD root, transient writable paths, host-backed net and block|No durable root or live migration.|
+|nixos-amd64-media.toml|NixOS 26.05.16147.048a61b1bf7f Linux 6.18.68, EFI stub, ISO as read-only vda, virtio net and hvc0|VMX media test only. [NixOS](https://nixos.org/download/) kernel and initrd extracted without modification.|
+|rocky-amd64-media.toml|[Rocky Linux](https://rockylinux.org/download) 9.9 minimal installer, ISO and extracted stock kernel/initrd|Negative admission case. 228806140-byte initrd exceeds 67108864-byte transport. Seek a smaller stock image before considering a separately reviewed transport extension. No RHEL result.|
+|Windows|No admitted firmware and device profile, authorized test media or license supplied|Unsupported.|
+
+## ADR 4 · Consent and ownership before movement
+
+Prefer a three-voter etcd quorum over primary-local files or gossip-based
+ownership. The experiment uses 3.5.16, isolated client and peer trust,
+one controller and fixed logical slots. Its private CA material and WAL are
+temporary. See [transport security](https://etcd.io/docs/v3.5/op-guide/security/)
+and [API guarantees](https://etcd.io/docs/v3.5/learning/api_guarantees/).
+Use a maintained and pinned release, separate hosts, rotated per-node mTLS
+identities, least-privilege roles, off-host backups and restore drills before
+deploying. A privileged controller must not be a tenant API.
+
+Target protocol for remote calls is v1 over mutually authenticated TLS.
+The controller persists a grant identified by a random opaque ID binding
+issuer, subject certificate identity, audience node, workload UUID, incarnation,
+rights subset, parent grant, policy revision, expiry and owner epoch.
+The node validates these fields against a linearizable read on every new
+operation and rechecks at commit. Reject unknown time or clock error beyond
+policy, expired ancestors, revoked revisions and lost quorum. Revoke by
+epoch increment plus local teardown and fence acknowledgment. Never serialize
+a kernel cap. Compare request ID and canonical payload hash to the durable
+operation record. Duplicates can return the known result. After a timeout
+reconcile by ID and fence state before retrying. Cancellation ends at commit.
+No total order outside a workload or exactly-once execution promise.
+
+For placement, first check signed configuration, compatible devices,
+tenant affinity, queue and IRQ capacity, CPU, memory, storage, migration
+reserve and telemetry freshness. Then select the lowest projected peak.
+The current policy uses only configured RAM on two logical slots, observations
+200 ms to 2 s apart, three samples, a 25 point gap, projected improvement
+and a 300 s in-process cooldown. No host memory enforcement or fleet telemetry
+is implied. Persist cooldown and reservations with the epoch for real hosts.
+
+## ADR 5 · Stop and copy, then decide whether to pursue pre-copy
+
+```text
+admitted source -> reserve target -> paused source and nonrunning receiver
+     | delivery failure + receiver fenced -> resume old source only
+     + complete -> fence source -> commit new epoch -> enable target
+                         | no receipt or quorum -> hold, reconcile
+                         + later crash -> fence target -> cold restart
+```
+
+[QEMU migration](https://www.qemu.org/docs/master/devel/migration/main.html)
+and [QMP](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html) guide
+the outer-board laboratory path. QMP `quit` followed by reaping fences only
+the local process. The volatile receipt, TCP gateway and same-host Unix
+stream do not implement remote durability. Target M6 needs VMM-owned export
+and import of registers, vCPU state, RAM and dirty bitmap, interrupt pending
+and active state, timer deadlines and offsets, firmware variables, virtio
+features, queue positions, RNG policy and backend state. Rebuild all local
+capabilities. Authenticate the manifest and encrypt transfers. Reject
+unknown versions, devices and partial streams.
+
+Use a synchronously replicated volume with exclusive epoch-checked writes
+instead of independent disk copies. Freeze input, drain and flush outstanding
+requests, commit a storage barrier and record a consistent snapshot ID.
+Fence CPU, storage and network before promoting. A missed heartbeat or
+expired lease alone cannot establish isolation. Retain the source paused
+only while rollback is safe. After source fencing or uncertain commit,
+require reconciliation and external power or storage proof. Crash recovery
+boots the last durable version and loses uncommitted RAM. Fault tolerance
+would require replicated execution and output commit, outside this design.
+
+Transparent means unchanged guest software and stable machine ABI. Time
+may advance or appear paused, timers can fire late, TCP may retransmit,
+and packets can drop or reorder. Preserve MAC/IP and switch the overlay
+port, update neighbor caches and move NAT state or keep a stable gateway.
+Measure active connection survival, application response gap, clock drift
+and storage digests separately. Reject live mode until stop-and-copy passes.
+If future dirty rate exceeds link throughput for three rounds or pause
+projection exceeds budget, cancel before fencing or obtain explicit
+permission for an extended stop. Never quietly degrade to crash recovery.
+
+## ADR 6 · Upgrade in bounded steps
+
+Use signed immutable images, separate known-good and candidate media, a
+versioned compatibility manifest and backward-readable state. Verify offline
+then run one drained canary. Prevent incompatible mixed log v2/v3 images and
+incompatible machine versions. Upgrade quorum members singly with quorum
+checks and backup validation. Block irreversible state conversion until the
+rollback window closes. Restore prior binaries only against compatible state,
+preserve epochs and revoke old grants. See [runbook](runbook.md).
