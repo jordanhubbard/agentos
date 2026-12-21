@@ -1013,3 +1013,41 @@ may attempt reserved-1 or launch target. Unknown must report "unknown
 resident assignment" before build or voter launch. The local lab
 discards the private store and both boards on refusal. A deployed
 controller would keep the original workload running.
+
+### Capacity revision faults
+
+Use the Linux fixed-resident setup above. The normal source case now
+requires inventory-bound and three inventory-advanced events. Each
+advancement tests an independent etcdctl transaction with the prior
+inventory revision. Its capacity-contender result must be FAILURE.
+
+|Transition|Source MiB|Destination MiB|Required evidence|
+|---|---:|---:|---|
+|admitted-1|4096|0|Initial vector and inventory audit match|
+|reserved-1|4096|2048|Receiver still absent at reservation|
+|target-2|2048|2048|Source reaped and cooldown created|
+|released|0|0|Both boards exited and owner absent|
+
+Run these additional negative controls separately. Each uses a fresh
+etcdctl client to write back the same capacity/pair bytes. Each must
+return nonzero with a stale capacity error at the specified transition.
+
+```sh
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=stale-reserve
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=stale-commit
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=stale-release
+```
+
+Require inventory-rewrite-denied, an increased inventory revision,
+the original owner revision and no new transition audit. For reserved-1
+check a running source and no target launch. For target-2 require a
+reaped source, stopped receiver and no activation. For released require
+the intact resident check and the retained target-2 record and cooldown.
+Check the guardian for scratch removal and zero surviving children.
+
+The reservation-refused and commit-refused events report the local
+controller stopping after an error. Alone they cannot establish the
+store outcome. If the quorum result is unclear, keep execution stopped,
+preserve the receipt and check ownership, inventory, transition audit
+and the local process fence before reuse. The harness destroys its
+disposable store at exit. Reproduce with a fresh instance.

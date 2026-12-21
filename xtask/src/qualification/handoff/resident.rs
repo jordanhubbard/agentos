@@ -8,6 +8,9 @@ pub(super) enum Mode {
     Source,
     Target,
     Loss,
+    StaleReserve,
+    StaleCommit,
+    StaleRelease,
 }
 
 pub(super) fn mode(suite: Suite) -> Result<Option<Mode>> {
@@ -15,10 +18,17 @@ pub(super) fn mode(suite: Suite) -> Result<Option<Mode>> {
         return Ok(None);
     };
     ensure!(matches!(suite, Suite::Cluster), "resident requires cluster");
+    ensure!(
+        cfg!(target_os = "linux"),
+        "resident capacity requires Linux"
+    );
     Ok(Some(match s.to_str() {
         Some("source") => Mode::Source,
         Some("target") => Mode::Target,
         Some("loss") => Mode::Loss,
+        Some("stale-reserve") => Mode::StaleReserve,
+        Some("stale-commit") => Mode::StaleCommit,
+        Some("stale-release") => Mode::StaleRelease,
         _ => bail!("unknown resident assignment"),
     }))
 }
@@ -93,7 +103,7 @@ impl Resident {
         policy: &mut placement::Policy,
         mover: &mut Node,
         reverse: bool,
-    ) -> Result<()> {
+    ) -> Result<Load> {
         let mut last = None;
         for _ in 0..3 {
             sleep(Duration::from_millis(250));
@@ -108,8 +118,8 @@ impl Resident {
             }
             last = Some((load, recommend));
         }
+        let (observed, ok) = last.context("no load samples")?;
         if !reverse {
-            let (observed, ok) = last.context("no load samples")?;
             ensure!(ok, "resident placement would not reduce peak");
             if self.mode == Mode::Loss {
                 self.vm.crash()?;
@@ -117,7 +127,7 @@ impl Resident {
             }
             ensure!(self.load(mover, false)? == observed, "stale load sample");
         }
-        Ok(())
+        Ok(observed)
     }
 
     pub(super) fn finish(mut self, run: &Run, profile: &HostProfilePlan, id: &str) -> Result<()> {

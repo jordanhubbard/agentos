@@ -1986,3 +1986,22 @@ network progress and no reversal. With one on each side reject a move.
 Kill the resident after the third positive sample and require refusal
 before reservation or receiver launch. Run the original cluster case
 as a regression. These are logical assignments on one Linux machine.
+
+### Quorum capacity changes during a resident move
+
+In a fresh disposable store, bind the equal-host RAM inventory and
+current ownership revision before reserving. Require the reservation,
+commit and release to update inventory and audit atomically with the
+ownership transition. Reject a second writer using the previous
+inventory revision. Force an identical-value inventory rewrite before
+reservation and another in a separate run after fencing the source.
+The former must leave the source running without receiver launch.
+The latter must leave the destination stopped. Neither may publish
+the failed transition's audit or advance ownership. Require receipt
+and guardian cleanup checks plus the resident, balanced-placement,
+resident-loss and original single-board regressions.
+
+Also change the inventory after both boards exit. A stale release must
+retain the target ownership record and charge, leave the existing
+cooldown in place and publish no release audit. This exercises a
+conservative capacity leak until reconciliation.

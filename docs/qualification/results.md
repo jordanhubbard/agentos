@@ -4281,3 +4281,40 @@ These measurements cover a whole-board QEMU stream on one machine.
 They exclude persistent storage and independent host schedulers.
 The resident was observed on either side of the move. No bound on
 continuous resident progress follows from these two observations.
+
+### Quorum capacity during equal-host migration
+
+[Linux reproduction and refusal checks](runbook.md#capacity-revision-faults)
+· [seven final cases](dec21/capacity.jsonl)
+· [host checks](dec21/capacity.txt)
+· [source inputs](dec21/capacity.sha256)
+
+The equal-host run bound the RAM inventory at revision 5. The store
+charged both sides at 6, committed ownership and cooldown at 7,
+and removed ownership and zeroed the charge at 8. Each transition
+matched its audit revision. Three independent stale writes failed.
+The 216722322 byte QEMU stream took 1963 ms from stop request to
+running. The harness checked the original HTTP payload 3546 ms
+after the move request, six volatile writes and resident shell 136
+at 53.28 seconds uptime. The single-board control took 1865 ms from
+stop request to running. Concurrent runs give no overhead bound.
+
+Five Make commands exited nonzero as required. Balanced placement and
+resident loss still stopped before reservation. Three independent
+identical-value rewrites left the following observations.
+
+|Rewrite|Inventory revision|Retained owner|Process or cooldown evidence|
+|---|---|---|---|
+|Before reservation|5 to 6|admitted-1 at 4|Source running, no target launch|
+|After source fence|6 to 7|reserved-1 at 6|Receiver paused, no cooldown|
+|After both exits|7 to 8|target-2 at 7|Cooldown retained, capacity still charged|
+
+None created the refused transition's audit. All seven guardians removed
+scratch and left zero children. The retained release charge was observed
+before lab cleanup. Restart reconciliation and physical fencing remain
+open. The capacity controller is confined to the fixed local pair.
+These tests exercised whole-board QEMU transfers without persistent disks.
+
+The offline harness passed 288 unit tests and two integration tests.
+Host tests and policy passed with the optional remoteos-sdl check skipped.
+No full OS gate ran for this host-only change.

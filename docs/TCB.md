@@ -2397,5 +2397,10 @@ The resident board trial trusts the Linux harness for static host
 assignment, exclusive access to both monitors, immutability of the
 resident allocation and separate private networks. A guest cannot
 assert its allocation through the console. QMP reports board capacity
-and run state. An etcd transaction protects only the mobile workload.
-Independent allocators could invalidate the local capacity decision.
+and run state. The private store serializes the pair's RAM inventory
+and the mobile workload's ownership. It trusts the controller to
+measure the initial state and certify process exit. Revision checks
+reject competing updates between observations and decisions. A client
+authorized to write arbitrary store keys can still forge records.
+Admission cannot exclude allocations outside the store or a resident
+failure that no writer reports. No independent resident lease exists.

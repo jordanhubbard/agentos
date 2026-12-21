@@ -429,7 +429,10 @@ fn transfer(
     recorded?;
     File::open(&run.dir)?.sync_all()?;
     if let Some(cluster) = cluster {
-        cluster.commit(run)?;
+        if let Err(error) = cluster.commit(run) {
+            run.event(json!({"phase":"commit-refused","receiver":dst.status()?}))?;
+            return Err(error);
+        }
     }
     run.event(json!({"phase":"commit","epoch":2,"owner":"target"}))?;
     if matches!(suite, Suite::CheckpointLoss) {
@@ -845,7 +848,20 @@ pub(super) fn supervise(
     let mut policy = placement::Policy::default();
     if let Some(cluster) = &mut cluster {
         if let Some(board) = &mut resident {
-            board.decide(run, &mut policy, &mut src, false)?;
+            let load = board.decide(run, &mut policy, &mut src, false)?;
+            #[cfg(target_os = "linux")]
+            cluster.bind_capacity(
+                run,
+                load,
+                match resident_mode {
+                    Some(resident::Mode::StaleReserve) => Some("reserved-1"),
+                    Some(resident::Mode::StaleCommit) => Some("target-2"),
+                    Some(resident::Mode::StaleRelease) => Some("released"),
+                    _ => None,
+                },
+            )?;
+            #[cfg(not(target_os = "linux"))]
+            let _ = load;
         } else {
             let mut recommended = false;
             for _ in 0..3 {
@@ -858,7 +874,10 @@ pub(super) fn supervise(
             }
             ensure!(recommended, "no stable allocation imbalance");
         }
-        cluster.reserve(run)?;
+        if let Err(error) = cluster.reserve(run) {
+            run.event(json!({"phase":"reservation-refused","source":src.status()?}))?;
+            return Err(error);
+        }
     }
     let writer = "i=0; (while test $i -lt 120 && test ! -e /tmp/stop; do echo $i >>/tmp/count || exit 1; \
         i=$((i+1)); sleep 1; done; touch /tmp/written) & while ! test -s /tmp/count; do sleep 1; done; \

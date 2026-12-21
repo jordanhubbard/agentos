@@ -4,6 +4,8 @@
 use super::*;
 use std::net::TcpListener;
 
+#[cfg(target_os = "linux")]
+mod capacity;
 mod decision;
 pub(super) mod membership;
 #[cfg(target_os = "linux")]
@@ -27,6 +29,8 @@ pub(super) struct Cluster {
     seq: u32,
     storage_required: bool,
     discard_volume_commit: bool,
+    #[cfg(target_os = "linux")]
+    capacity: Option<capacity::Pin>,
     pub(super) instance: String,
     spare: bool,
     barrier: Option<supervisor::Phase>,
@@ -183,6 +187,8 @@ impl Cluster {
             seq: 0,
             storage_required: false,
             discard_volume_commit: false,
+            #[cfg(target_os = "linux")]
+            capacity: None,
             instance: id.to_owned(),
             spare,
             barrier: None,
@@ -488,6 +494,17 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         let record = format!("audit/{id}/{}", new.unwrap_or("released"));
         compare.push_str(&format!("\nversion(\"{record}\") = \"0\""));
         op.push_str(&format!("\nput {record} {}", old.unwrap_or("none")));
+        #[cfg(target_os = "linux")]
+        if self.capacity.is_some() {
+            return self.capacity_transition(
+                run,
+                old.context("missing prior owner")?,
+                new.unwrap_or("released"),
+                expected,
+                compare,
+                op,
+            );
+        }
         self.transition(run, old, new, expected, &compare, &op)
     }
 

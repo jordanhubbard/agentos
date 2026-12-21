@@ -363,6 +363,8 @@ pub fn worker() -> Result<()> {
         seq: 0,
         storage_required: false,
         discard_volume_commit: false,
+        #[cfg(target_os = "linux")]
+        capacity: None,
         instance: request.instance.clone(),
         spare: request.spare,
         barrier: Some(request.phase),

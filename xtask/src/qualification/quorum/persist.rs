@@ -356,6 +356,7 @@ value("move/{id}/done") = "{head}""#
             seq: 0,
             storage_required: false,
             discard_volume_commit: false,
+            capacity: None,
             instance: id.to_owned(),
             spare: false,
             barrier: None,

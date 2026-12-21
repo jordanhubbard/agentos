@@ -736,3 +736,24 @@ reservation. A single controller owns the immutable resident topology
 in this test. A distributed allocator would need versioned host
 inventory and capacity reservations in the same transaction as the
 move. Polling alone cannot serialize independent allocators.
+
+### Serialize resident capacity with mobile ownership
+
+The fixed pair uses one unleased RAM vector in the private quorum.
+An independent counter per host would require an atomic read of both
+counters to evaluate the peak. One vector makes both the source charge
+and destination charge visible at one revision. The controller binds
+the observed start state to the admitted owner and a new audit entry.
+Each later transaction compares the pinned owner and vector revisions
+and values before publishing the new charge, ownership and audit. The
+target transition also creates the cooldown. A value-only comparison
+could miss a writer restoring the same reservation.
+
+Keep the source charged through the local process fence and charge
+the destination before its launch. On stale release prefer a retained
+reservation to erroneous reuse. A lost decision reply requires a fresh
+quorum read before any future activation. This experiment stops on an
+ambiguous result. It has no automated reconciliation or inventory reuse
+across runs. One global vector would serialize unrelated host pairs in
+a fleet. A larger deployment needs independent versioned host records
+and transactions over all affected hosts.
