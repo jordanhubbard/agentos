@@ -856,11 +856,9 @@ pub(super) fn supervise(
                 match resident_mode {
                     Some(resident::Mode::StaleReserve) => Some("reserved-1"),
                     Some(resident::Mode::StaleCommit) => Some("target-2"),
-                    Some(
-                        resident::Mode::StaleRelease
-                        | resident::Mode::Reconcile
-                        | resident::Mode::ReconcileRace,
-                    ) => Some("released"),
+                    Some(resident::Mode::StaleRelease | resident::Mode::Reconcile(_)) => {
+                        Some("released")
+                    }
                     _ => None,
                 },
             )?;
@@ -925,15 +923,12 @@ pub(super) fn supervise(
         }
     }
     #[cfg(target_os = "linux")]
-    let reaped_source = if matches!(
-        resident_mode,
-        Some(resident::Mode::Reconcile | resident::Mode::ReconcileRace)
-    ) {
+    let reaped_source = if let Some(resident::Mode::Reconcile(mode)) = resident_mode {
         ensure!(
             src.vm.0.try_wait()?.is_some_and(|s| s.success()),
             "source still active"
         );
-        Some(src.vm.0.id())
+        Some((src.vm.0.id(), mode))
     } else {
         None
     };
@@ -989,9 +984,19 @@ pub(super) fn supervise(
     #[cfg(not(target_os = "linux"))]
     let _ = retired;
     #[cfg(target_os = "linux")]
-    if let Some(source) = reaped_source {
+    if let Some((source, mode)) = reaped_source {
         let store = cluster.as_mut().context("missing quorum")?;
         store.probe_live_release(run)?;
+        if mode == quorum::PairRecovery::ExpireLive {
+            store.cooldown(run)?;
+            store.probe_expired_release(run)?;
+            let text=active.challenge(&mut remote,&profile,
+                r#"test "$token" = "$(cat /tmp/w)" && read now z </proc/uptime && printf 'late-%s %s %s END-%s\n' "$token" $$ $now late"#,"END-late")?;
+            fs::write(run.dir.join("late.console"), &text)?;
+            let (current, now) = witness(&text, &format!("late-{id}"))?;
+            ensure!(current == pid && now > t2, "guest changed after expiry");
+            run.event(json!({"phase":"live-after-expiry","shell":pid,"uptime":now}))?;
+        }
         ensure!(active.status()? == "running", "target lost before exit");
         active.quit()?;
         store.retire_pair(
@@ -1001,7 +1006,7 @@ pub(super) fn supervise(
                 retired.context("no resident exit")?,
                 active.vm.0.id(),
             ],
-            matches!(resident_mode, Some(resident::Mode::ReconcileRace)),
+            mode,
         )?;
         return Ok(
             json!({"scope":"local pair release after voter restart","id":id,"shell":pid,"time":[t,t2],"transfer":timing}),

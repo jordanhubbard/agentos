@@ -20,6 +20,15 @@ mod transport;
 pub use decision::controller;
 pub(super) use decision::Trial;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum PairRecovery {
+    Normal,
+    InventoryRace,
+    ExpireLive,
+    ExpireRestored,
+    ReplaceCooldown,
+}
+
 pub(super) struct Cluster {
     members: Vec<Process>,
     commands: Vec<Command>,
@@ -969,24 +978,39 @@ value("fence/{id}/source-1") = "{pin}""#
         let keys = response["kvs"]
             .as_array()
             .context("missing store records")?;
+        let leased = keys
+            .iter()
+            .filter(|k| k["lease"].as_u64().unwrap_or(0) > 0)
+            .count();
+        let expired = self.pair_inventory() && self.pair_lock_absent(keys)?;
+        // A retired pair has three extra records. The cooldown is the
+        // only leased key, and may already have expired in this profile.
+        let expected = if volume {
+            13
+        } else if self.pair_inventory() {
+            10
+        } else {
+            7
+        };
         ensure!(
-            // The resident trial adds inventory, its audit and the exit record.
-            keys.len()
-                == (if volume {
-                    13
-                } else if self.pair_inventory() {
-                    10
-                } else {
-                    7
-                })
-                && keys
-                    .iter()
-                    .filter(|k| k["lease"].as_u64().unwrap_or(0) > 0)
-                    .count()
-                    == 1,
+            keys.len() + usize::from(expired) == expected && leased == usize::from(!expired),
             "unexpected store contents"
         );
         Ok(response["kvs"].take())
+    }
+
+    fn pair_lock_absent(&self, keys: &[Value]) -> Result<bool> {
+        #[cfg(target_os = "linux")]
+        {
+            let name =
+                openssl::base64::encode_block(format!("cooldown/{}", self.instance).as_bytes());
+            Ok(!keys.iter().any(|k| k["key"] == name))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = keys;
+            bail!("pair inventory requires Linux")
+        }
     }
 
     pub(super) fn crash_store(&mut self, run: &Run) -> Result<Value> {

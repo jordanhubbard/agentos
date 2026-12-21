@@ -774,6 +774,21 @@ its response. Denial alone cannot identify a prior successful release.
 A durable local PID list cannot establish remote retirement or exclude
 PID reuse. A competing inventory write after certification invalidates
 this release even if the values match. The lab conservatively retains
-the charge in that case. The initial recovery profile also requires
-the original cooldown to remain present. Longer outages and supervisor
-loss before certification need independent evidence and remain open.
+the charge in that case. Supervisor loss before certification still
+requires independent evidence of retirement.
+
+### Separate balancing cooldown from safe release
+
+The first recovery controller required the original leased key. That
+could strand an otherwise releasable reservation after expiry. Read
+the key once and compare that condition again at the release write.
+A present key must be leased and retain the committed value and
+revision. An absent key must still have version zero at the write.
+Fail closed on replacement or a change during the decision. The exit
+fence and durable revisions remain mandatory for either path.
+
+Voter restart accepts nine records and zero leases only in the
+fixed-pair case with an absent cooldown. An expiry crossing the
+snapshot and restart comparison can still fail that comparison.
+This conservatively stops the lab. No ownership or RAM charge is
+released by a store restart.

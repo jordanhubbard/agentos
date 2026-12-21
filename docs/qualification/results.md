@@ -4353,3 +4353,36 @@ absent. This host-only change did not run the full OS gate.
 The same privileged supervisor survived throughout. These results
 exclude supervisor loss, cooldown expiry, arbitrary inventory changes,
 physical host retirement and guest restart after failure.
+
+### Recovery across real cooldown expiry
+
+[Reproduction](runbook.md#pair-recovery-after-cooldown-expiry)
+· [six QEMU trials](dec21/pair-expiry.jsonl)
+· [host checks](dec21/pair-expiry.txt)
+· [source inputs](dec21/pair-expiry.sha256)
+
+Each timed case used the standard 330 s etcd lease. The controller
+confirmed presence 300 s after starting observation and waited for
+deletion. The interval excludes earlier work after the lease grant.
+No lease was shortened or revoked by the harness.
+
+|Trial|Observed wait (ms)|Stop to running (ms)|Result|
+|---|---:|---:|---|
+|Live pair|320412|1976|Release still denied while running, nine records restored after exit|
+|Restored pair|331867|1950|Ten records restored before expiry, then released|
+|Single-board control|320507|1889|Owner retained until explicit reverse transaction|
+
+In the live case shell 136 retained its private file and advanced to
+351.16 s uptime. Both paired cases confirmed zero charge at revision
+11, absent owner and cooldown and refusal of a replay after a lost
+release reply. The original short recovery still preserved cooldown
+revision 7 and released at 10. Rewriting a leased cooldown with its
+own value caused refusal with owner revision 7 and inventory 8 intact.
+The inventory rewrite control also exited nonzero as required. All
+six guardians removed scratch and reported zero surviving children.
+
+Offline xtask passed 290 unit and two integration tests. Host and policy
+checks passed with optional remoteos-sdl absent. The separate raw export
+changes came later. No full OS gate ran for this host-only increment.
+Both long delays used a running quorum. Continuous loss of all voters
+for a full lease interval remains untested.

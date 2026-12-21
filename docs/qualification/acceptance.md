@@ -2022,3 +2022,16 @@ release audit and existing cooldown. Rewrite identical inventory
 bytes after exit certification in a second run and require denial
 with the entire charge intact. Repeat the original stale-release and
 successful controls. These tests cannot certify remote fencing.
+
+### Capacity recovery across real cooldown expiry
+
+Use the full 330 second lease. Confirm it remains at 300 seconds and
+observe its eventual deletion while the owner and audit stay pinned.
+Exercise expiry before the last board exits and after all voters
+restart. While the receiver lives, a fresh release attempt must still
+fail after expiry. Verify the same guest shell, private file and
+advancing uptime. After exit require the certified revisions, lost
+reply, replay refusal and zero charge. Verify the absent key stays
+absent. Reject an identical replacement cooldown at a new revision,
+even if the lease was preserved. Repeat the original paired recovery,
+inventory race and single-board cooldown controls.

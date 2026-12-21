@@ -160,18 +160,15 @@ impl Cluster {
             );
             self.checked_key(&audit, None)?;
             let cooldown = format!("cooldown/{id}");
-            if new == "released" {
-                ensure!(
-                    output(
-                        self.ctl("controller")
-                            .args(["get", &cooldown, "--print-value-only"])
-                    )? == "target-2",
-                    "cooldown lost"
-                );
+            let locked = if new == "released" {
+                let rev = reconcile::read_lock(self.ctl("controller"), &id)?;
+                ensure!(rev.is_none_or(|r| r == pin.owner), "cooldown replaced");
+                rev.is_some()
             } else {
                 self.checked_key(&cooldown, None)?;
-            }
-            run.event(json!({"phase":"inventory-rewrite-denied","attempt":new,"owner":old,"owner_revision":pin.owner,"old_revision":pin.inventory,"new_revision":changed,"audit":false,"cooldown":new=="released"}))?;
+                false
+            };
+            run.event(json!({"phase":"inventory-rewrite-denied","attempt":new,"owner":old,"owner_revision":pin.owner,"old_revision":pin.inventory,"new_revision":changed,"audit":false,"cooldown":locked}))?;
             if new == "released" {
                 return Err(Retained {
                     owner: pin.owner,

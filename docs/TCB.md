@@ -2415,3 +2415,10 @@ no QMP role. Its code path only attempts release. It shares the trusted
 Linux account and controller credentials, so this separation does
 not enforce least privilege against a malicious release process. The
 lab cannot tolerate a forged exit record from a privileged store writer.
+
+The pair reconciler trusts linearizable etcd reads and conditional
+transactions. It permits an absent cooldown only alongside the original
+owner, certified inventory, exit record and target audit. Retaining
+an owner after expiry prevents a live guest from losing its allocation.
+The store does not distinguish expiry from a privileged deletion by a
+writer with equivalent access. Timed tests assume no such deletion.

@@ -1086,3 +1086,31 @@ If any comparison fails, retain the charge. Never issue a standalone
 owner deletion or free capacity based on a stale PID or an expired
 lease. This exercise uses local process custody and a disposable store.
 It provides no authority to reclaim an unreachable physical host.
+
+### Pair recovery after cooldown expiry
+
+Use the Linux setup above. The two delayed cases use real lease
+expiry with a check after 300 seconds and a bounded wait for deletion.
+Run each in its own tree or sequentially. The control uses a single
+mobile board and a separate reverse transition after expiry.
+
+```sh
+timeout 660 make qualification-cluster AOS_CLUSTER_RESIDENT=reconcile-live
+timeout 660 make qualification-cluster AOS_CLUSTER_RESIDENT=reconcile-late
+timeout 660 make qualification-cluster-cooldown
+timeout 660 make qualification-cluster AOS_CLUSTER_RESIDENT=reconcile-replaced
+```
+
+Live must record expired-denied and an advancing live-after-expiry
+guest before boards-gone. The store then restores nine records without
+the leased cooldown. Late restores ten records and waits for expiry
+before requesting release. Both require a lost response, denied
+replay, no remaining owner, zero allocation and a null cooldown
+revision. Compare cooldown-start and cooldown-expired in events.jsonl.
+Their interval starts after the lease grant.
+
+Replaced must exit nonzero with "cooldown replaced after certified
+exit". An etcdctl write retains the original lease and bytes but
+changes the revision. Require replacement-denied and
+retained-after-replacement, unchanged owner and inventory, and no
+release audit. Check guardian cleanup on all cases.

@@ -29,6 +29,42 @@ fn revisions(proof: &str) -> Result<(u64, u64)> {
     Ok((owner, inventory))
 }
 
+fn lock_revision(reply: &Value) -> Result<Option<u64>> {
+    ensure!(
+        reply["header"]["revision"].as_u64().is_some_and(|r| r > 0),
+        "missing cooldown read revision"
+    );
+    if reply.get("count").is_none_or(|n| n == 0)
+        && (reply.get("kvs").is_none() || reply["kvs"] == json!([]))
+    {
+        return Ok(None);
+    }
+    let lock = &reply["kvs"][0];
+    ensure!(
+        reply["count"] == 1
+            && reply["kvs"].as_array().is_some_and(|v| v.len() == 1)
+            && lock["value"] == openssl::base64::encode_block(b"target-2")
+            && lock["lease"].as_u64().is_some_and(|l| l > 0),
+        "invalid cooldown record"
+    );
+    Ok(Some(
+        lock["mod_revision"]
+            .as_u64()
+            .filter(|r| *r > 0)
+            .context("invalid cooldown revision")?,
+    ))
+}
+
+pub(super) fn read_lock(mut cmd: Command, id: &str) -> Result<Option<u64>> {
+    lock_revision(&serde_json::from_str(&output(cmd.args([
+        "get",
+        &format!("cooldown/{id}"),
+        "--consistency=l",
+        "-w",
+        "json",
+    ]))?)?)
+}
+
 impl Request {
     fn release(&self) -> Result<bool> {
         let address: std::net::SocketAddr = self
@@ -54,6 +90,16 @@ impl Request {
         let (owner, inventory) = revisions(&proof)?;
         let current = row(id, "target-2")?;
         let released = row(id, "released")?;
+        // Expiry may race this read. Bind whichever state we observed
+        // in the same transaction as the owner and exit checks.
+        let lock = match read_lock(ctl(), id)? {
+            None => format!(r#"version("cooldown/{id}") = "0""#),
+            Some(rev) if rev == owner => format!(
+                r#"mod("cooldown/{id}") = "{owner}"
+value("cooldown/{id}") = "target-2""#
+            ),
+            Some(_) => return Ok(false),
+        };
         let mut txn = tempfile::tempfile()?;
         writeln!(
             txn,
@@ -65,8 +111,7 @@ mod("{KEY}") = "{inventory}"
 value("{KEY}") = "{current}"
 mod("audit/{id}/target-2") = "{owner}"
 value("audit/{id}/target-2") = "reserved-1"
-mod("cooldown/{id}") = "{owner}"
-value("cooldown/{id}") = "target-2"
+{lock}
 version("audit/{id}/released") = "0"
 
 del owner
@@ -149,11 +194,19 @@ impl Cluster {
         self.confirm(run, "target-2")
     }
 
+    pub(in super::super) fn probe_expired_release(&self, run: &Run) -> Result<()> {
+        self.recovery_client(run, "expired-denied", false)?;
+        self.confirm(run, "target-2")?;
+        self.checked_key(KEY, Some(&row(&self.instance, "target-2")?))?;
+        self.checked_key(&format!("audit/{}/released", self.instance), None)?;
+        Ok(())
+    }
+
     pub(in super::super) fn retire_pair(
         &mut self,
         run: &Run,
         pids: [u32; 3],
-        race: bool,
+        mode: PairRecovery,
     ) -> Result<()> {
         let id = self.instance.clone();
         ensure!(
@@ -189,9 +242,43 @@ version("{fence}") = "0""#
         run.event(json!({"phase":"boards-gone","pids":pids,"owner":owner,"inventory":inventory,"fence":certified}))?;
         let before = self.crash_store(run)?;
         self.restart_store(run, before)?;
+        if mode == PairRecovery::ExpireRestored {
+            self.cooldown(run)?;
+        }
         self.capacity = None;
         let audit = format!("audit/{id}/released");
-        if race {
+        let expired = matches!(
+            mode,
+            PairRecovery::ExpireLive | PairRecovery::ExpireRestored
+        );
+        let lock = read_lock(self.ctl("controller"), &id)?;
+        ensure!(
+            lock == (!expired).then_some(owner),
+            "unexpected cooldown before recovery"
+        );
+        if mode == PairRecovery::ReplaceCooldown {
+            ensure!(
+                output(self.ctl("controller").args([
+                    "put",
+                    &format!("cooldown/{id}"),
+                    "target-2",
+                    "--ignore-lease"
+                ]))? == "OK",
+                "cooldown rewrite failed"
+            );
+            self.recovery_client(run, "replacement-denied", false)?;
+            let changed = read_lock(self.ctl("controller"), &id)?.context("missing replacement")?;
+            ensure!(
+                changed > certified
+                    && self.checked_key(KEY, Some(&current))? == inventory
+                    && self.checked_key("owner", Some(&format!("{id}-target-2")))? == owner,
+                "replacement changed ownership"
+            );
+            self.checked_key(&audit, None)?;
+            run.event(json!({"phase":"retained-after-replacement","cooldown_revision":changed,"owner":owner,"inventory":inventory}))?;
+            bail!("cooldown replaced after certified exit")
+        }
+        if mode == PairRecovery::InventoryRace {
             ensure!(
                 output(self.ctl("controller").args(["put", KEY, &current]))? == "OK",
                 "inventory race failed"
@@ -218,15 +305,28 @@ version("{fence}") = "0""#
                 && self.checked_key(&fence, Some(&proof))? == certified,
             "release replay changed store"
         );
-        let lock: Value = serde_json::from_str(&output(self.ctl("controller").args([
-            "get",
-            &format!("cooldown/{id}"),
-            "-w",
-            "json",
-        ]))?)?;
-        ensure!(lock["kvs"][0]["mod_revision"] == owner, "cooldown changed");
-        run.event(json!({"phase":"reconciled","release":revision,"owner":null,"charge_mib":[0,0],"cooldown_revision":owner}))
+        ensure!(
+            read_lock(self.ctl("controller"), &id)? == lock,
+            "cooldown changed"
+        );
+        run.event(json!({"phase":"reconciled","release":revision,"owner":null,"charge_mib":[0,0],"cooldown_revision":lock}))
     }
+}
+
+#[test]
+fn require_valid_lock_or_confirmed_absence() {
+    let mut read = json!({"header":{"revision":10}});
+    assert_eq!(lock_revision(&read).unwrap(), None);
+    read["count"] = json!(1);
+    assert!(lock_revision(&read).is_err());
+    read["kvs"] = json!([{"mod_revision":7,"lease":99,"value":"dGFyZ2V0LTI="}]);
+    assert_eq!(lock_revision(&read).unwrap(), Some(7));
+    for k in ["mod_revision", "lease", "value"] {
+        let mut bad = read.clone();
+        bad["kvs"][0][k] = json!(0);
+        assert!(lock_revision(&bad).is_err());
+    }
+    assert!(lock_revision(&json!({})).is_err());
 }
 
 #[test]

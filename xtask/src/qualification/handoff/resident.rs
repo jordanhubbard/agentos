@@ -2,6 +2,7 @@
 // may be migrated by the cluster controller.
 use super::*;
 use placement::Load;
+use quorum::PairRecovery;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Mode {
@@ -11,8 +12,7 @@ pub(super) enum Mode {
     StaleReserve,
     StaleCommit,
     StaleRelease,
-    Reconcile,
-    ReconcileRace,
+    Reconcile(PairRecovery),
 }
 
 pub(super) fn mode(suite: Suite) -> Result<Option<Mode>> {
@@ -31,8 +31,11 @@ pub(super) fn mode(suite: Suite) -> Result<Option<Mode>> {
         Some("stale-reserve") => Mode::StaleReserve,
         Some("stale-commit") => Mode::StaleCommit,
         Some("stale-release") => Mode::StaleRelease,
-        Some("reconcile") => Mode::Reconcile,
-        Some("reconcile-race") => Mode::ReconcileRace,
+        Some("reconcile") => Mode::Reconcile(PairRecovery::Normal),
+        Some("reconcile-race") => Mode::Reconcile(PairRecovery::InventoryRace),
+        Some("reconcile-live") => Mode::Reconcile(PairRecovery::ExpireLive),
+        Some("reconcile-late") => Mode::Reconcile(PairRecovery::ExpireRestored),
+        Some("reconcile-replaced") => Mode::Reconcile(PairRecovery::ReplaceCooldown),
         _ => bail!("unknown resident assignment"),
     }))
 }
