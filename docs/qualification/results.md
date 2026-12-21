@@ -1093,3 +1093,135 @@ and two integration tests passed. The optional remoteos-sdl binary
 was unavailable. No hardware or remote fencing claim follows.
 Whole-host or independent guardian loss remains open under
 task_003fc97b502d4303a5b4ebc34ddff078.
+
+### Receiver period and IPC experiments
+
+See the [procedure and timing table](standby.md#receiver-scheduling-and-native-ipc),
+[implementation hashes](dec20/receiver-period.sha256), [Cargo lock](dec20/receiver-cargo.lock)
+and [selected receipts](dec20/receiver-period.jsonl). These are Linux-host
+QEMU 10.2.1 TCG experiments with the 2.3.1-agentos-e60776ac-cr2 SDK,
+three loopback mTLS etcd members and Buildroot AArch64. The receipt field
+`passed` describes scenario correctness. Evaluate the separate callback
+verdict where a digest was requested. All 30 guarded results, including
+the five failures, recorded zero children left and scratch removed.
+
+* BZSR9i and quTwjC used early UART reporting. XUY0mH, Oai9ay
+  and 8GnZRE correctly failed the binding check. After serial_pd
+  took the UART, root's direct debug path could no longer report
+  the remaining SCs. Reporting through the serial driver before
+  VMM startup fixed this without reacquiring a device capability.
+* OVaHF2, F7FPZO, EGPvqy, C9zcfL and j8LH2m checked block,
+  network, serial, seven services and log drain respectively.
+  Callbacks took 3422–4584 ms, with shell probes at 6618–7794 ms.
+  These diagnostic variants predate the IPC-only server. Later
+  unloaded controls 8UM14e, wXUgfm and PRRuKL measured 3683.900,
+  4075.473 and 3572.706 ms at default, seven and eight services.
+* zUXhJG and eTdQyb exposed the test Rust server attaching client 2
+  on a disconnected receiver. The driver signalled after that open,
+  before VMM client 0 attached. Both failed the required post-attach
+  wake check before stopping the source. The IPC-only variant omits
+  the native network path and relay. L8qgdl and Kw6h2r passed with
+  four rejection checks per batch round. The latter missed the
+  callback target at 7113.486 ms. Subsequent pressure cases added a
+  fifth, valid network call requiring an explicit refusal.
+* P4mpjI and VP7IYb used default and eight-service scheduling with
+  native load. Each met the callback target. The seven-service
+  candidate missed it once in the six concurrent measurements.
+  Timing remains unqualified. No default reservation was changed.
+* MNA5wP retained a running source and ten records after abort.
+  rL8yFa interrupted RAM transfer after 33554432 bytes, rejected
+  false commit and held reserved-1 with zero running writers.
+  8O4eZD retained target-2 after commit with zero writers and no
+  activation. W9dInG restored service in 26370 ms after active
+  writer loss with 13 records after 13 acknowledgements. This used
+  epoch 3 and a fresh network connection. No physical fence was
+  exercised.
+
+### Receiver period media
+
+The [022 build](dec20/pair-109xgP.json) and [077 build](dec20/pair-9YVB1V.json)
+in separate Linux checkouts produced [identical files](dec20/pair-109xgP.sha256)
+and matching virt U-Boot binaries. Both started with failed attempts
+UF1YEk and 7s19sy. Relocated ARM binutils could not load libbfd and
+libopcodes. Both retries used an LD_LIBRARY_PATH directory containing
+only ARM binutils shared libraries and reused their local build caches.
+The Q35 tests rejected a changed nameserver. ARM virt exercised loader,
+Microkit and U-Boot FAT paths with negative controls. The Pi image
+still has FAT readback only. No Pi payload ran on a physical board.
+
+The PC99 bytes changed and the Pi disk hash stayed the same.
+The [old pin](dec20/provision-d9yKUA.json) rejected the new pair.
+After comparing both builds the installer was pinned to 109xgP.
+[TMrdzU](dec20/provision-TMrdzU.json) checked that the refreshed installer rejected the previous pair without publishing any disks.
+The old 7xguVB pin remains in history. Use the [updated procedure](runbook.md#install-the-two-boot-environments-offline)
+with `_build/evidence/pair-109xgP/diagnostics/` and keep
+`arm/virtboot.bin` in its sibling directory. Only positive media and
+selected logs were copied into the shared workspace.
+
+* [YjS9Um](dec20/provision-YjS9Um.json) used pair 9YVB1V at
+  134218240 and 268435456 bytes. [Y1kXvC](dec20/provision-Y1kXvC.json)
+  used pair 109xgP at 8000000000 and 16000000000 bytes. Both exercised
+  installed PC99 boot and read back the Pi file using virt U-Boot.
+* The latter's [compressed files](dec20/provision-Y1kXvC-compressed.sha256)
+  in `_build/evidence/provision-Y1kXvC/compressed/` were decoded to new
+  sparse files. Both [raw hashes](dec20/provision-Y1kXvC.sha256) and
+  exact byte lengths matched. sgdisk and sfdisk reported clean GPT
+  and MBR respectively. Capacities are examples. No physical device
+  was targeted and no cluster bootstrap is included.
+
+### Host regression and console evidence
+
+All local paths in this section refer to `_build/evidence/receiver-period/`.
+The [source manifest](dec20/receiver-period.sha256) lists the implementation
+delta from ab7f6fa457 including the new installer input. Separate builds
+of the receiver code and the host changes overlapped.
+
+* The pilot OS gate hTM1f9 stopped after 44 passes. Guest 2 acquired
+  its address and renewed, reporting grants=1,2, but the console returned
+  only `VNET_RENEW_1_26_O` before the prompt. See gate.log. The prior
+  renewal check passed in two other trees, including the [target gate](dec20/period-gate.log)
+  with 25 AArch64, ten RISC-V and ten generic x86 results. These were
+  before the host renewal and installer updates. The initial pilot used
+  a fresh Cargo resolution. The later builds used the recorded lock.
+* The renewal test now waits for udhcpc to exit after SIGKILL and
+  checks BusyBox ash status 137 before printing the count and marker.
+  The guest address, increasing grants, service-hit counter and full
+  marker remain mandatory. [Run 0K3PXm](dec20/vnet-two-guest-0K3PXm.json)
+  and [run 4ZOsxE](dec20/vnet-two-guest-4ZOsxE.json) passed
+  `make test-vnet-two-guest QEMU_TEST_TIMEOUT=360`. Each transcript
+  contained four grants=1,2 lines. The original suffix loss is unresolved.
+* [Probe results](dec20/period-probes.log) include three guest GIC failure
+  boots, the regular native Rust client, all ten native network isolation
+  boots and exact recovery of 262144 bytes under console backpressure.
+  Run `make test-guest-gic-failure test-native-rust test-native-network-isolation test-console-backpressure`.
+  The fault probes use the ordinary network-capable server. They do not
+  test MMIO access from the IPC-only server.
+* The receiver series pilot zVdaBs lost its executable path after one
+  transfer when Cargo replaced xtask. The Linux series now copies its
+  running image via /proc/self/exe into a private directory for nested
+  invocations. In the repeat, touching the scratch copy of the source
+  and running cargo build replaced the original inode during trial 0.
+  The private executable kept its inode and hash. See relink.log.
+* The refreshed installer tree passed `cargo test -p xtask` (221 unit and
+  two integration tests) and `make test-host policy-check`. The optional
+  remoteos-sdl binary was absent. No physical test ran.
+
+The [sequential series bz4ME4](dec20/receiver-series-bz4ME4.json)
+completed in 693.054 seconds. All three ordinary and three spare
+callbacks met the strict deadline at 3536290–4452583 µs. The six runs
+had at least 6896 complete native IPC rounds, 27584 malformed-call
+denials and 6896 network refusals. All preserved the exported RAM
+digest on readback, kept every acknowledged record, released the
+workload and cleaned up. One maximum disk gap reached 5146134726 ns
+and shell probes took 6223–7159 ms. The six transfers ran sequentially
+while other host work continued. This result does not cancel the
+concurrent miss in 55GHuH or qualify the scheduling change for release.
+
+The [combined gate](dec20/period-combined.log) subsequently exited
+zero with 25 AArch64, ten x86 and ten RISC-V checks including the
+[updated dual-guest test](dec20/vnet-two-guest-D7QtvU.json).
+`make gate QEMU_TEST_TIMEOUT=360` used the receiver target code,
+series and updated renewal probe on ab7f6fa457. The installer pin was
+refreshed separately after the gate started. Both media trees matched
+the full source manifest after that change. The gate does not exercise
+the diagnostic scheduling profiles, Pi hardware or physical isolation.

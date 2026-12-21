@@ -165,6 +165,23 @@ ifeq ($(AGENTOS_PC99_MARKER),1)
 endif
 ifeq ($(GUEST_EXPORT_TEST),1)
 CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EXPORT_TEST=1
+ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST),qemu_virt_aarch64/1/1)
+# Private receiver experiment. CFLAGS_ROOT_TASK participates in guest_config.stamp.
+ifneq ($(strip $(AOS_RECEIVER_PERIOD)),)
+ifneq ($(AOS_RECEIVER_PERIOD),default)
+receiver_groups_net := 1
+receiver_groups_serial := 2
+receiver_groups_block := 4
+receiver_groups_log := 8
+receiver_groups_seven := 7
+receiver_groups_eight := 15
+ifeq ($(receiver_groups_$(AOS_RECEIVER_PERIOD)),)
+$(error unknown AOS_RECEIVER_PERIOD)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=$(receiver_groups_$(AOS_RECEIVER_PERIOD))
+endif
+endif
+endif
 $(BUILD_DIR)/net_pd.o $(BUILD_DIR)/net_virt.o: CFLAGS += -DAGENTOS_RX_WAKE_TEST=1
 endif
 
@@ -1059,8 +1076,16 @@ ifdef NATIVE_RUST_TEST
   ifneq ($(strip $(SEL4_TEST_IMAGE)$(CAP_LEND_TEST)$(CHILD_SPAWN_TEST)),)
     $(error NATIVE_RUST_TEST and SEL4_TEST_IMAGE/CAP_LEND_TEST/CHILD_SPAWN_TEST are separate image variants)
   endif
-  CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_RUST_TEST=1
-  CFLAGS += -DAGENTOS_NATIVE_RUST_TEST=1
+  ifeq ($(NATIVE_RUST_TEST),receiver)
+    ifneq ($(AGENTOS_BOARD)/$(GUEST_EXPORT_TEST)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST),qemu_virt_aarch64/1/1/1)
+      $(error receiver IPC pressure requires the QEMU execute-import diagnostic)
+    endif
+    CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_IPC=1
+    CFLAGS += -DAGENTOS_RECEIVER_IPC=1
+  else
+    CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_RUST_TEST=1
+    CFLAGS += -DAGENTOS_NATIVE_RUST_TEST=1
+  endif
   ifdef NATIVE_NET_ISOLATION_PROBE
     CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(NATIVE_NET_ISOLATION_PROBE)
     CFLAGS += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(NATIVE_NET_ISOLATION_PROBE)
@@ -1499,7 +1524,7 @@ $(BUILD_DIR)/rust_pd_network.o: $(REPO_ROOT)/libs/rust-pd/runtime/network.c $(GU
 	$(CC) -c $(CFLAGS) $< -o $@
 
 $(BUILD_DIR)/native_rust_probe.elf: FORCE $(BUILD_DIR)/rust_pd_ipc.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o $(BUILD_DIR)/rust_pd_network.o
-	cd $(REPO_ROOT) && cargo build -p agentos-native-rust-probe --release --target aarch64-unknown-none
+	cd $(REPO_ROOT) && cargo build -p agentos-native-rust-probe --release --target aarch64-unknown-none $(if $(filter receiver,$(NATIVE_RUST_TEST)),--features ipc-only)
 	$(LD) --gc-sections $(LDFLAGS) $(filter-out FORCE,$^) $(REPO_ROOT)/_build/cargo/aarch64-unknown-none/release/libagentos_native_rust_probe.a $(LIBS) -o $@
 
 $(BUILD_DIR)/native_rust_client.o: $(REPO_ROOT)/tests/native-rust/client.c

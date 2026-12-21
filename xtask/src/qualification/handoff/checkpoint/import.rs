@@ -36,22 +36,106 @@ pub(super) fn cut_id(id: &str, image: &str, guest: &Value, disk: &str) -> String
     format!("{:x}", Sha256::digest(fields.to_string().as_bytes()))
 }
 
+fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
+    let mut services = Vec::new();
+    let combined = matches!(profile, "seven" | "eight");
+    if combined || profile == "net" {
+        services.extend(["net_pd", "net_virt"]);
+    }
+    if combined || profile == "serial" {
+        services.extend(["serial_pd", "serial_virt"]);
+    }
+    if combined || profile == "block" {
+        services.extend(["virtio_blk", "blk_virt", "block_pd"]);
+    }
+    if matches!(profile, "eight" | "log") {
+        services.push("log_drain");
+    }
+    ensure!(
+        !services.is_empty() || profile == "default",
+        "unknown receiver period profile"
+    );
+    services.sort_unstable();
+    Ok(services)
+}
+
+fn check_period(serial: &str, profile: &str) -> Result<Value> {
+    let mut bound: Vec<_> = serial
+        .lines()
+        .filter_map(|s| s.strip_prefix("[rt] receiver 1000/100000 "))
+        .collect();
+    bound.sort_unstable();
+    ensure!(
+        bound == receiver_services(profile)?,
+        "receiver period mismatch for {profile}: {bound:?}"
+    );
+    Ok(
+        json!({"receiver_period":profile,"short_services":bound,"extra_sc_bytes":bound.len() * (1024 - 128)}),
+    )
+}
+
+fn period_profile() -> Result<String> {
+    let value = std::env::var_os("AOS_RECEIVER_PERIOD").unwrap_or_else(|| "default".into());
+    let profile = value
+        .into_string()
+        .map_err(|_| anyhow::anyhow!("invalid receiver period"))?;
+    receiver_services(&profile)?;
+    Ok(profile)
+}
+
+fn ipc_pressure() -> Result<bool> {
+    match std::env::var_os("AOS_RECEIVER_IPC").as_deref() {
+        None => Ok(false),
+        Some(v) if v == "1" => Ok(true),
+        Some(v) if v == "0" => Ok(false),
+        _ => bail!("AOS_RECEIVER_IPC must be 0 or 1"),
+    }
+}
+
+fn ipc_rounds(serial: &str) -> Result<u32> {
+    ensure!(
+        !serial.contains("[native-rust] FAIL"),
+        "native IPC denial or payload failure"
+    );
+    let mut rounds = 0u32;
+    for line in serial.split_inclusive('\n').filter(|s| s.ends_with('\n')) {
+        if let Some((_, value)) = line.split_once("[receiver-ipc] ") {
+            let value = value.trim_end();
+            rounds = rounds.checked_add(16).context("IPC counter overflow")?;
+            ensure!(
+                value.len() == 8 && u32::from_str_radix(value, 16)? == rounds,
+                "native IPC sequence gap"
+            );
+        }
+    }
+    Ok(rounds)
+}
+
 pub(super) fn build_receiver(run: &Run, execute: bool) -> Result<String> {
-    run.make(
-        "receiver-build",
-        &[
-            "build",
-            "TARGET_ARCH=aarch64",
-            "GUEST_OS=buildroot",
-            "GUEST_EXPORT_TEST=1",
-            "GUEST_IMPORT_TEST=1",
-            if execute {
-                "GUEST_EXECUTE_TEST=1"
-            } else {
-                "GUEST_EXECUTE_TEST=0"
-            },
-        ],
-    )?;
+    let profile = period_profile()?;
+    ensure!(
+        execute || profile == "default",
+        "short periods require execute receiver"
+    );
+    let period = format!("AOS_RECEIVER_PERIOD={profile}");
+    let mut args = vec![
+        "build",
+        "TARGET_ARCH=aarch64",
+        "GUEST_OS=buildroot",
+        "GUEST_EXPORT_TEST=1",
+        "GUEST_IMPORT_TEST=1",
+        &period,
+        if execute {
+            "GUEST_EXECUTE_TEST=1"
+        } else {
+            "GUEST_EXECUTE_TEST=0"
+        },
+    ];
+    if ipc_pressure()? {
+        ensure!(execute, "IPC pressure requires execute receiver");
+        args.push("NATIVE_RUST_TEST=receiver");
+    }
+    run.make("receiver-build", &args)?;
     let image = sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?;
     run.event(json!({"receiver_image":image,"execute":execute}))?;
     Ok(image)
@@ -137,6 +221,8 @@ pub(super) fn receiver(
         }
     }
     wait_state(&mut dst, &mem, page, 2)?;
+    let serial = fs::read_to_string(run.dir.join("target.serial"))?;
+    run.event(check_period(&serial, &period_profile()?)?)?;
     Ok((dst, mem, page))
 }
 
@@ -471,6 +557,9 @@ pub(super) fn import_stopped(
             .application_receipt
             .then(|| UnixStream::connect(dir.join("receipt")))
             .transpose()?;
+        let pressure = ipc_pressure()?;
+        let read_rounds = || ipc_rounds(&fs::read_to_string(run.dir.join("target.serial"))?);
+        let initial = if pressure { read_rounds()? } else { 0 };
         mem.write_all_at(&9u64.to_le_bytes(), page + 48)?;
         dst.monitor.call("cont", json!({}))?;
         stop_at(&mut dst, 10)?;
@@ -609,6 +698,18 @@ pub(super) fn import_stopped(
                 "elapsed_ms":challenge,"previous_owner":"target-2"}))?;
         } else {
             dst.quit()?;
+        }
+        if pressure {
+            let completed = read_rounds()?;
+            // Discard the first potentially in-flight serial batch at the cut.
+            ensure!(
+                completed.saturating_sub(initial) >= 32,
+                "native IPC stalled across activation"
+            );
+            receipt["native_ipc"] = json!({"before":initial,"after":completed,
+                "complete_rounds_min":completed-initial-16,
+                "malformed_denials_min":4*u64::from(completed-initial-16),
+                "network_refusals_min":completed-initial-16});
         }
         if live.application_receipt {
             receipt["relay"] = collect(link.context("missing private relay")?)?;
@@ -807,6 +908,31 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn native_ipc_requires_contiguous_completed_batches() {
+        let batch = "[receiver-ipc] 00000010\r\n";
+        assert_eq!(ipc_rounds(batch).unwrap(), 16);
+        assert_eq!(ipc_rounds("[receiver-ipc] 00000010").unwrap(), 0);
+        assert!(ipc_rounds(&batch.repeat(2)).is_err());
+        assert!(ipc_rounds("[receiver-ipc] 00000020\n").is_err());
+        assert!(ipc_rounds("[receiver-ipc] rubbish!\n").is_err());
+        assert!(ipc_rounds("[native-rust] FAIL: wrong error response").is_err());
+    }
+
+    #[test]
+    fn receiver_requires_exact_service_set() {
+        let net = "[rt] receiver 1000/100000 net_virt\n[rt] receiver 1000/100000 net_pd\n";
+        assert_eq!(check_period(net, "net").unwrap()["extra_sc_bytes"], 1792);
+        assert_eq!(check_period("", "default").unwrap()["extra_sc_bytes"], 0);
+        assert!(check_period(net, "default").is_err());
+        assert!(check_period("", "net").is_err());
+        assert!(check_period(net, "serial").is_err());
+        assert!(check_period(&net.repeat(2), "net").is_err());
+        assert!(check_period("", "unknown").is_err());
+        assert_eq!(receiver_services("seven").unwrap().len(), 7);
+        assert_eq!(receiver_services("eight").unwrap().len(), 8);
+    }
 
     #[test]
     fn ownership_binds_guest_and_time_but_not_local_frame_layout() {

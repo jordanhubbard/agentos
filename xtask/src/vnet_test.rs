@@ -278,10 +278,13 @@ fn services(
         anyhow::ensure!(initial >= 2);
         // A full udhcpc transcript can crowd the final marker out of a
         // console response. Check fresh grants in the guest instead.
+        // Reap the background job before printing success so its exit
+        // cannot race the final console write. BusyBox ash reports 128+9.
         let renew = format!(
             "kill -USR1 $client && sleep 3 && new=$(grep -Fc \"$grant\" /tmp/dhcp) && \
              test \"$new\" -gt \"$grants\" && ip -4 addr show dev eth0 | grep -F '10.{net}.0.2/24' && \
-             kill -KILL $client && echo grants=$grants,$new"
+             kill -KILL $client && {{ wait $client 2>/dev/null; test $? -eq 137; }} && \
+             echo grants=$grants,$new"
         );
         c.probe(*handle, guest, &renew, &format!("RENEW_{i}"), qemu)?;
         anyhow::ensure!(hits(&id)? > initial, "renewal did not reach assigned port");

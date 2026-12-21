@@ -688,3 +688,114 @@ receipt. The three seven-service trials (rxfaster) took 4035–4679 ms,
 with shell responses at 6734–7370 ms. No repeated callback SYN was
 observed in these eleven ordered transfers. The five-second goal
 remains open.
+
+## Receiver scheduling and native IPC
+
+These are diagnostic images for the host-local Buildroot experiment
+above. Start with an environment free of image overrides, including
+`NATIVE_RUST_TEST`. Use a different build tree per concurrent trial.
+The source keeps its normal PD set and scheduling. The
+[receiver builder](../../xtask/src/qualification/handoff/checkpoint/import.rs)
+selects a period profile for the execute-import build only.
+
+```sh
+make qualification-checkpoint-warm-writes AOS_RECEIVER_PERIOD=block
+make qualification-checkpoint-warm-writes AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-warm-writes-spare AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-warm-writes-loss AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make test-guest-gic-failure
+make test-native-rust
+```
+
+|AOS_RECEIVER_PERIOD|Shorter scheduling contexts|Extra SC storage (bytes)|
+|---|---|---:|
+|default or unset|None|0|
+|net|net_pd, net_virt|1792|
+|serial|serial_pd, serial_virt|1792|
+|block|virtio_blk, block_pd, blk_virt|2688|
+|log|log_drain|896|
+|seven|net, serial and block groups|6272|
+|eight|seven plus log_drain|7168|
+
+Each selected service retains 1% of a CPU. Its reservation changes
+from 10000 µs per 1000000 µs to 1000 µs per 100000 µs. The 7-bit
+minimum SC grows to 10 bits with extra refills. These counts exclude
+allocator fragmentation, test PDs and build overhead. The diagnostic
+root reports completed configurations and bindings via serial IPC
+before starting the guest VMM. The host checks the exact multiset
+against the requested profile. A failed log or driver can block that
+report and fail the trial. The report adds serial traffic to the boot.
+A valid report establishes binding, not realized CPU utilization.
+
+With `AOS_RECEIVER_IPC=1` the receiver also has two native PDs, each
+with a separate default reservation. Compare pressure variants with
+one another to hold aggregate reservation fixed. The C client loops
+without a delay, checking all 120 message registers against the Rust
+server, four malformed calls per round and a network request that must
+return ERR_NETWORK. The server has no native network attachment or CC
+relay. The client uses serial to report each batch of 16 successful
+rounds. The harness compares the paused board with its transcript after
+teardown, rejects gaps and drops a batch from the progress estimate
+for a possible in-flight serial write. The pressure check applies to
+successful execution through the challenge. Aborted or fenced trials
+can stop earlier. This exercises concurrent IPC demand. It does not
+measure maximum throughput, prove queue saturation or bound starvation.
+
+Read `receiver_period` in events.jsonl and `evidence.native_ipc` in
+result.json. Keep `application_us < 5000000` as a separate per-trial
+requirement. Dispatch, completion of the digest callback, maximum
+observed write gap, shell probe with a one-second sleep and full
+challenge completion measure different events. Functional acceptance
+alone cannot qualify timing.
+
+### Six-run service check
+
+On Linux run `make qualification-receiver-series`. Use one idle build
+tree. The [series runner](../../xtask/src/qualification/receiver_series.rs)
+starts three ordinary and three spare runs in alternating order with
+the seven-service profile and native IPC enabled. Each trial has a
+540 s limit. Normal qualification prerequisites apply. Reserve extra
+space for retained logs. No physical devices are involved.
+
+The outer run directory contains trial-N.log with the individual
+evidence path. The series requires six distinct workloads and clean
+guarded exits. A functional failure stops the sequence. A callback
+deadline miss leaves the individual transfer intact, continues the
+sequence and fails the final command. Inspect series.json for timing
+and progress data when all six transfers completed. A successful series
+can only establish its own six observations. Include all other attempts
+when evaluating the candidate.
+
+### Concurrent transfer measurements
+
+[Trial evidence](dec20/receiver-period.jsonl) covers independent QEMU
+processes on one shared host. Other builds, qualification and the
+earlier mixed soak also ran. This is a stress comparison with varying
+host load. It cannot establish a causal ranking between profiles.
+
+All six loaded transfers below had the seven-service profile, continuing
+guest writes and an in-flight HTTP request. The spare tests killed the
+first staged receiver and used a separately admitted, paused board.
+The last row instead booted another board on demand. Timing is in ms.
+The disk gap is the upper estimate rounded up, including the writer's
+sleep. The last column excludes the first IPC batch after the cut.
+
+|Run|Path|Dispatch|Callback|Disk gap|Shell|Challenge|Native rounds, min|
+|---|---|---:|---:|---:|---:|---:|---:|
+|CsJZmw|Ordinary|2839|3964.169|4041|6664|17024|1296|
+|rzWp7H|Ordinary|2659|3984.363|3912|6665|16769|1120|
+|55GHuH|Ordinary|3213|5622.793|5441|8317|18962|960|
+|BJoG1W|Spare|3521|4623.900|5638|7328|18460|1088|
+|rKqOWk|Spare|3143|3980.680|4114|6408|17040|1152|
+|4mI1GG|Spare|3568|4968.381|6023|7426|18152|1056|
+|MpoAmu|On demand|10383|11508.866|11594|13938|23769|1168|
+
+The candidate missed the callback requirement in 55GHuH. Across those
+six ordinary and spare runs, three write intervals exceeded five
+seconds and every shell probe exceeded five seconds. The slow ordinary
+run spent 922892 µs between first and last submitted data observations
+and 1391175 µs between last data and the callback SYN. The first
+data-to-ACK interval of 615346 µs overlaps the data span. The relay
+saw 172 µs from request to reply. These timestamps alone do not
+distinguish CPU delay, queueing and guest scheduling. See
+task_38c97faff1aa4d60b4f206cbc618d5b8 for that investigation.

@@ -1173,7 +1173,18 @@ seL4
 Native agents are **clients of the virtualizers**, same as a VMM backend.
 They are not in the TCB.
 
-The `NATIVE_RUST_TEST` image additionally includes `native_rust_probe` and
+The [receiver scheduling experiment](qualification/standby.md#receiver-scheduling-and-native-ipc)
+uses the existing root serial diagnostic slot and shared page after UART
+handoff to report successfully bound test SCs. This adds diagnostic IPC
+on the boot path. Pressure images use `NATIVE_RUST_TEST=receiver`.
+The client has the test endpoint and serial transport. The Rust server
+has no net_virt endpoint, client queue mapping, NIC notification pair
+or CC relay. Its IPC-only build skips NIC initialization. The harness
+trusts their serial reports for progress and rejection counts. A test
+server declining a network call is protocol evidence. Physical DMA
+isolation and kernel denial of a forged access require separate probes.
+
+The `NATIVE_RUST_TEST=1` image additionally includes `native_rust_probe` and
 `native_rust_client`. Neither owns a device frame, IRQ or guest-execution cap.
 The client receives only the test service endpoint and serial diagnostic
 transport. The Rust service uses the normal `pd_entry.c` / `pd_main` entry

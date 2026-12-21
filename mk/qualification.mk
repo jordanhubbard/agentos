@@ -98,3 +98,7 @@ qualification-provision:
 .PHONY: qualification-cleanup
 qualification-cleanup:
 	cargo xtask qualify cleanup
+
+.PHONY: qualification-receiver-series
+qualification-receiver-series:
+	cargo xtask qualify receiver-series

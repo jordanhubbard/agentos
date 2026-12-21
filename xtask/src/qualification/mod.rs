@@ -23,6 +23,8 @@ pub(super) mod media_load;
 mod placement;
 mod provision;
 mod quorum;
+#[cfg(target_os = "linux")]
+mod receiver_series;
 pub use quorum::controller;
 #[cfg(target_os = "linux")]
 pub use quorum::notifications::broker;
@@ -45,6 +47,8 @@ pub struct Args {
 enum Suite {
     #[cfg(target_os = "linux")]
     Cleanup,
+    #[cfg(target_os = "linux")]
+    ReceiverSeries,
     Pair,
     Provision,
     Arm,
@@ -318,6 +322,8 @@ fn suite_name(suite: Suite) -> &'static str {
     match suite {
         #[cfg(target_os = "linux")]
         Suite::Cleanup => "cleanup",
+        #[cfg(target_os = "linux")]
+        Suite::ReceiverSeries => "receiver-series",
         Suite::Pair => "pair",
         Suite::Provision => "provision",
         Suite::Arm => "arm",
@@ -407,6 +413,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
         match suite {
             #[cfg(target_os = "linux")]
             Suite::Cleanup => cleanup::test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::ReceiverSeries => receiver_series::test(&run),
             Suite::Pair => pair(&run),
             Suite::Provision => provision::test(&run),
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),

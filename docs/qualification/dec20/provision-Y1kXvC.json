@@ -1,0 +1,29 @@
+{
+  "elapsed_ms": 25764,
+  "error": null,
+  "evidence": {
+    "bundle": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/media/_build/evidence/provision-Y1kXvC/boot-disks",
+    "cluster_installer": false,
+    "pc99": {
+      "bytes": 8000000000,
+      "disk_id": "5D3E1C7F-E84F-483A-AA28-46D64D143EAE",
+      "fat_sha256": "705a26bc21575efdb93fcb3c454849aebec3b2a4b1d5deaa07d74fe3b93d4cb9",
+      "file": "agentos-pc99.raw",
+      "sha256": "f33986b6c4b371cb0aa0322a61e424c22d1a65f8da1593f578cb9f27771d1696",
+      "source_sha256": "dbaf1a4440836beac80036eaff9deb3ca74884770bcfbafab5746c2b2ed7fa11"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "bytes": 16000000000,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb",
+      "file": "agentos-pi5b.raw",
+      "sha256": "5d034c7fb02575d6a70e0e4cd7d0e2f1ca4f8bdc2a93526d7752d95dfcd46451",
+      "source_sha256": "de353c6d0e55c7369b0061b0cfbdf115922692f1526c12a3d7a21c52eaa6fa78"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "provision"
+}

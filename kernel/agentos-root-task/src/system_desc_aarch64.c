@@ -75,7 +75,7 @@
 #define AOS_TEST_PD_EXTRA (1u + AOS_INPUT_PD_EXTRA + AOS_DISPLAY_PD_EXTRA)
 #elif defined(AGENTOS_SEL4_TEST_IMAGE)
 #define AOS_TEST_PD_EXTRA (2u + AOS_INPUT_PD_EXTRA)
-#elif defined(AGENTOS_NATIVE_RUST_TEST)
+#elif defined(AGENTOS_NATIVE_RUST_TEST) || defined(AGENTOS_RECEIVER_IPC)
 #define AOS_TEST_PD_EXTRA (2u + AOS_INPUT_PD_EXTRA)
 #elif defined(AGENTOS_CAP_LEND_TEST)
 /* T5: cap_lend_lender + cap_lend_borrower, test image only (see
@@ -631,7 +631,7 @@ const system_desc_t system_desc_aarch64 = {
         },
 #endif
 
-#ifdef AGENTOS_NATIVE_RUST_TEST
+#if defined(AGENTOS_NATIVE_RUST_TEST) || defined(AGENTOS_RECEIVER_IPC)
         /* No device frames, IRQs or guest capabilities in either test PD. */
         {
             .name = "native_rust_probe",
@@ -640,10 +640,12 @@ const system_desc_t system_desc_aarch64 = {
             .cnode_size_bits = 8u,
             .priority = 245u,
             .self_svc_id = SVC_ID_NATIVE_RUST_PROBE,
+#ifdef AGENTOS_NATIVE_RUST_TEST
             .init_ep_count = 1u,
             .init_eps = {
                 { SVC_ID_NET_VIRT, PD_CNODE_SLOT_NET_VIRT_EP },
             },
+#endif
         },
         {
             .name = "native_rust_client",

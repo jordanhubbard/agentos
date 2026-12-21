@@ -5,7 +5,7 @@ use std::os::unix::fs::OpenOptionsExt;
 
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
-const PINS: &str = include_str!("../../../docs/qualification/dec20/pair-7xguVB.sha256");
+const PINS: &str = include_str!("../../../docs/qualification/dec20/pair-109xgP.sha256");
 
 fn capacity(text: &str, minimum: u64) -> Result<u64> {
     let bytes: u64 = text.parse()?;

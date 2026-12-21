@@ -9,13 +9,14 @@ See the [PC99 display trial](results.md#pc99-display-trial) and its
 See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.
 See [warm handoff with a running disk writer](writer.md) for additional storage and failure scenarios.
 See [replacement capacity and application timing](standby.md#a-third-slot-for-staged-receiver-loss) for the two- and three-slot comparisons.
+See [receiver scheduling](standby.md#receiver-scheduling-and-native-ipc) for the CPU profiles, native IPC load and `make qualification-receiver-series`.
 See [controller replacement](controller.md) for the competing-claim and lost-permit trials.
 See the [standby trials](standby.md) for quorum handoff timing and failure injection.
 For ARM media, large initrd and per-guest diagnostic export, see [the lab procedure](arm-checkpoint.md).
 For stopped per-guest import, private bundle handling and recovery, see [the v5 procedure](receiver.md).
 For same-host execution without a board stream see [the isolated execution lab](execution.md).
 
-For the latest [paired diagnostic results](results.md#receiver-regression-and-diagnostic-media), match the local bundle against [these checksums](dec20/pair-7xguVB.sha256). For Pi boot instructions see [the physical gate](arm-checkpoint.md#physical-gate-still-blocked).
+For the latest [paired diagnostic results](results.md#receiver-period-media), match the local bundle against [these checksums](dec20/pair-109xgP.sha256). For Pi boot instructions see [the physical gate](arm-checkpoint.md#physical-gate-still-blocked).
 
 See [offline boot installation](#install-the-two-boot-environments-offline) for exact-capacity disk files.
 
@@ -401,7 +402,7 @@ storage without sparse file support.
 ```sh
 make qualification-pair
 # Example using the existing checked pair in this workspace
-export PAIR_INPUT="$PWD/_build/evidence/pair-7xguVB"
+export PAIR_INPUT="$PWD/_build/evidence/pair-109xgP"
 PC99_BYTES=8000000000 PI5B_BYTES=16000000000 make qualification-provision
 ```
 
@@ -413,7 +414,7 @@ use them as node identities. The remaining disk space is unallocated.
 A padded copy of the original PC99 disk has an invalid backup GPT.
 
 The two raw input pins come from the reviewed
-[pair](dec20/pair-7xguVB.sha256). The virt firmware pin and expected
+[pair](dec20/pair-109xgP.sha256). The virt firmware pin and expected
 Pi payload digest are in provision.rs. On a mismatch keep the failed
 run and verify the full input build before considering a pin change.
 A checksum supplied by the input directory cannot authorize new code.
@@ -424,8 +425,8 @@ workflow. A physical write would require identifying the exact device,
 recording its recovery plan and obtaining separate approval.
 
 The example compressed files are in
-`_build/evidence/provision-W5VHU6/compressed/`. In that directory,
-verify the [archive hashes](dec20/provision-compressed.sha256) and
+`_build/evidence/provision-Y1kXvC/compressed/`. In that directory,
+verify the [archive hashes](dec20/provision-Y1kXvC-compressed.sha256) and
 decode into new files only. The following commands need up to 24 GB.
 
 ```sh
@@ -434,7 +435,7 @@ zstd -d --sparse agentos-pc99.raw.zst agentos-pi5b.raw.zst &&
 sha256sum -c SHA256SUMS
 ```
 
-See the [installation evidence](results.md#offline-boot-disk-installation)
+See the [installation evidence](results.md#receiver-period-media)
 before selecting a disk. An 8 GB image may exceed the available space
 on media sold as 8 GB. These examples do not establish device support.
 

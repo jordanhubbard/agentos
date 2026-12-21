@@ -1823,25 +1823,33 @@ static void dbg_hex(seL4_Word v)
 #if defined(__aarch64__)
 /* The UART has already moved to serial_pd when guest mappings are created.
  * Failure diagnostics must use that driver, just like root fault probes. */
-static void report_guest_gic_failure(const char *message)
+static serial_log_t *root_diagnostic_log(void)
 {
-    serial_log_t log = {0};
+    static serial_log_t log;
+    if (log.ep != seL4_CapNull) return &log;
     seL4_CPtr frame = ut_alloc_slot();
     if (frame == seL4_CapNull || g_serial_shmem_frame_cap == seL4_CapNull ||
         seL4_CNode_Copy(seL4_CapInitThreadCNode, frame, 64u,
             seL4_CapInitThreadCNode, g_serial_shmem_frame_cap,
             64u, seL4_AllRights) != seL4_NoError ||
         pd_vspace_map_device_frame(seL4_CapInitThreadVSpace, frame,
-            AGENTOS_SERIAL_SHMEM_VA) != seL4_NoError) return;
+            AGENTOS_SERIAL_SHMEM_VA) != seL4_NoError) return NULL;
     log.ep = ep_alloc_for_service(SVC_ID_SERIAL);
+    return log.ep != seL4_CapNull ? &log : NULL;
+}
+
+static void report_guest_gic_failure(const char *message)
+{
+    serial_log_t *log = root_diagnostic_log();
+    if (!log) return;
 #if AGENTOS_GUEST_GIC_FAILURE_PROBE == 1
-    serial_log_puts(&log, "[rt] GIC failure probe: missing frame\n");
+    serial_log_puts(log, "[rt] GIC failure probe: missing frame\n");
 #elif AGENTOS_GUEST_GIC_FAILURE_PROBE == 2
-    serial_log_puts(&log, "[rt] GIC failure probe: page mapping\n");
+    serial_log_puts(log, "[rt] GIC failure probe: page mapping\n");
 #elif AGENTOS_GUEST_GIC_FAILURE_PROBE == 3
-    serial_log_puts(&log, "[rt] GIC failure probe: capability copy\n");
+    serial_log_puts(log, "[rt] GIC failure probe: capability copy\n");
 #endif
-    serial_log_puts(&log, message);
+    serial_log_puts(log, message);
 }
 #endif
 
@@ -3436,7 +3444,9 @@ void root_task_main(const seL4_BootInfo *bi)
         if (pd->self_svc_id == SVC_ID_SERIAL_VIRT) serial_virt_index = i;
         if (pd->self_svc_id == SVC_ID_BLK_VIRT) blk_virt_index = i;
         if (pd->self_svc_id == SVC_ID_NET_VIRT) net_virt_index = i;
+#ifdef AGENTOS_NATIVE_RUST_TEST
         if (pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE) native_net_index = i;
+#endif
         if (pd->self_svc_id == SVC_ID_LOG_DRAIN) log_drain_index = i;
 #ifdef AGENTOS_GUEST_INPUT
         if (pd->self_svc_id == SVC_ID_INPUT_VIRT) input_service=i;
@@ -3460,7 +3470,9 @@ void root_task_main(const seL4_BootInfo *bi)
             pd->self_svc_id == SVC_ID_OPERATOR_SESSION ||
             pd->self_svc_id == SVC_ID_LOG_DRAIN ||
             pd->self_svc_id == SVC_ID_NET_VIRT ||
+#ifdef AGENTOS_NATIVE_RUST_TEST
             pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE ||
+#endif
             pd->self_svc_id == SVC_ID_BLK_VIRT ||
             pd->self_svc_id == SVC_ID_SERIAL_VIRT) {
             seL4_Error err = ut_alloc(seL4_NotificationObject,
@@ -3627,8 +3639,28 @@ void root_task_main(const seL4_BootInfo *bi)
     dbg_hex((seL4_Word)sys->pd_count);
     dbg_puts(" PDs\n");
 
+#ifdef AGENTOS_RECEIVER_GROUPS
+    const char *bindings[SYSTEM_MAX_PDS];
+    unsigned bound = 0;
+#endif
     for (uint32_t i = 0u; i < sys->pd_count; i++) {
         const pd_desc_t *pd = &sys->pds[i];
+#ifdef AGENTOS_RECEIVER_GROUPS
+        /* The UART belongs to serial_pd by now. Flush complete lines via
+         * its existing IPC protocol before the receiver can report ready. */
+        if (pd_is_guest_vmm(pd) && bound) {
+            serial_log_t *log = root_diagnostic_log();
+            if (!log) return;
+            for (unsigned j = 0; j < bound; j++) {
+                for (const char *s = "[rt] receiver 1000/100000 "; *s; s++)
+                    serial_log_putc(log, *s);
+                for (const char *s = bindings[j]; *s; s++)
+                    serial_log_putc(log, *s);
+                serial_log_putc(log, '\n');
+            }
+            bound = 0;
+        }
+#endif
 
         /* ── 4a: Create VSpace ──────────────────────────────────────────── */
         /*
@@ -3873,7 +3905,26 @@ void root_task_main(const seL4_BootInfo *bi)
             const bool pressure_service = name_eq(pd->name, "child_spawn_parent") ||
                 pd->self_svc_id == SVC_ID_SERIAL || pd->self_svc_id == SVC_ID_LOG_DRAIN;
 #endif
+#ifdef AGENTOS_RECEIVER_GROUPS
+            /* Only the QEMU execute-import image may opt into this cadence. */
+            _Static_assert(PD_DEFAULT_SC_BUDGET_US == 10000u &&
+                           PD_DEFAULT_SC_PERIOD_US == 1000000u &&
+                           seL4_MinSchedContextBits == 7u, "receiver baseline changed");
+            unsigned group = 0u;
+            switch (pd->self_svc_id) {
+            case SVC_ID_NET_PD: case SVC_ID_NET_VIRT: group = 1u; break;
+            case SVC_ID_SERIAL: case SVC_ID_SERIAL_VIRT: group = 2u; break;
+            case SVC_ID_VIRTIO_BLK: case SVC_ID_BLK_VIRT:
+            case SVC_ID_BLOCK_SERVICE: group = 4u; break;
+            case SVC_ID_LOG_DRAIN: group = 8u; break;
+            default: break;
+            }
+            const bool short_period = (group & AGENTOS_RECEIVER_GROUPS) != 0u;
+#endif
             const bool frequent_refills=frame_service || cc_service || execution_runner
+#ifdef AGENTOS_RECEIVER_GROUPS
+                || short_period
+#endif
 #ifdef AGENTOS_TRACE_BATCH
                 || pressure_service
 #endif
@@ -3896,6 +3947,12 @@ void root_task_main(const seL4_BootInfo *bi)
 
             seL4_Word sc_budget = PD_DEFAULT_SC_BUDGET_US;
             seL4_Word sc_period = PD_DEFAULT_SC_PERIOD_US;
+#ifdef AGENTOS_RECEIVER_GROUPS
+            if (short_period) {
+                sc_budget /= 10u;
+                sc_period /= 10u;
+            }
+#endif
 #ifdef AGENTOS_TRACE_BATCH
             if (pressure_service) {
                 sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
@@ -3980,6 +4037,11 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 continue;
             }
+#ifdef AGENTOS_RECEIVER_GROUPS
+            if (short_period && sc_budget == 1000u && sc_period == 100000u) {
+                bindings[bound++] = pd->name;
+            }
+#endif
             dbg_puts("[rt] pd SetSchedParams ok\n");
         }
 #endif /* CONFIG_KERNEL_MCS */
@@ -4930,7 +4992,9 @@ void root_task_main(const seL4_BootInfo *bi)
         if (g_net_shared_frame_caps[0] != seL4_CapNull &&
             (name_eq(pd->name, "net_pd") ||
              name_eq(pd->name, "net_virt") ||
+#ifdef AGENTOS_NATIVE_RUST_TEST
              pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE ||
+#endif
              pd_is_guest_vmm(pd))) {
             seL4_Error net_err = seL4_NoError;
             for (uint32_t f = 0u; f < AOS_NET_SHMEM_FRAMES && net_err == seL4_NoError; ++f) {

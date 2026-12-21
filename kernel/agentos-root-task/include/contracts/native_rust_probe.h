@@ -27,7 +27,9 @@
 /* NETWORK request: one word VERSION. Reply: hardware state=1, verified ARP
  * replies=3, notification wake count >=3, successful exchange sequence.
  * Each call performs fresh NIC exchanges. Each request uses the assigned source
- * IP and waits on its receive-only notification before reading queue data. */
+ * IP and waits on its receive-only notification before reading queue data.
+ * Without a working network attachment (including the IPC-only receiver)
+ * return ERR_NETWORK and zero words. */
 #define NATIVE_RUST_NETWORK UINT64_C(0x2e05)
 /* Test-image-only CC relay: MR1 VERSION; reply CC status, hardware=1,
  * replies=3, increasing exchange sequence. No packet payload crosses CC IPC. */
@@ -39,6 +41,7 @@
 #define NATIVE_RUST_ERR_VERSION UINT64_C(3)
 #define NATIVE_RUST_ERR_HEAP UINT64_C(4)
 #define NATIVE_RUST_ERR_EXECUTOR UINT64_C(5)
+#define NATIVE_RUST_ERR_NETWORK UINT64_C(6)
 #define NATIVE_RUST_WORDS 120u
 #define NATIVE_RUST_SALT UINT64_C(0x5a5a5a5a5a5a5a5a)
 #define NATIVE_RUST_PROBE_ENDPOINT 16u

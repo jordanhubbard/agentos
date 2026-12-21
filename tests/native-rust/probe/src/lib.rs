@@ -201,6 +201,9 @@ fn network_proof(queue: &mut agentos_pd::network::Client<'_>,
 
 #[no_mangle]
 pub extern "C" fn pd_main(endpoint: u64, _nameserver: u64) -> ! {
+    #[cfg(feature = "ipc-only")]
+    let mut network: Option<(agentos_pd::network::Client<'_>, agentos_pd::network::Attachment)> = None;
+    #[cfg(not(feature = "ipc-only"))]
     let mut network = unsafe {
         agentos_pd::network::initialize_and_attach(0x26400000usize as *mut u8,
             agentos_pd::network::PAGE_BYTES, 15, 2, 2).ok()

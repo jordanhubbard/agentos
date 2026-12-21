@@ -40,7 +40,13 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
           ((badge >> 32) & 0xffff) != 0 && (uint32_t)badge == 0,
           "root caller badge not delivered");
 
+#ifdef AGENTOS_RECEIVER_IPC
+    /* Run until the disposable board stops. Avoid issuing a network
+     * request from the native probe on the disconnected standby. */
+    for (unsigned round = 0; ; round++) {
+#else
     for (unsigned round = 0; round < 3; round++) {
+#endif
         seL4_SetMR(0, NATIVE_RUST_VERSION);
         for (unsigned i = 1; i < NATIVE_RUST_WORDS; i++)
             seL4_SetMR(i, ((seL4_Word)round << 48) | ((seL4_Word)i << 16) | i);
@@ -59,6 +65,16 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         expect_error(NATIVE_RUST_ECHO, NATIVE_RUST_WORDS - 1, NATIVE_RUST_ERR_LENGTH);
         seL4_SetMR(0, NATIVE_RUST_VERSION + 1);
         expect_error(NATIVE_RUST_ECHO, NATIVE_RUST_WORDS, NATIVE_RUST_ERR_VERSION);
+#ifdef AGENTOS_RECEIVER_IPC
+        seL4_SetMR(0, NATIVE_RUST_VERSION);
+        expect_error(NATIVE_RUST_NETWORK, 1, NATIVE_RUST_ERR_NETWORK);
+        if ((round & 15u) == 15u) {
+            char line[] = "[receiver-ipc] 00000000\n";
+            for (unsigned i = 0; i < 8; i++)
+                line[sizeof(line) - 3 - i] = "0123456789abcdef"[((round + 1u) >> (4u * i)) & 15u];
+            serial_log_puts(&log_channel, line);
+        }
+#endif
     }
     for (unsigned seed = 17; seed <= 93; seed += 76) {
         expect_error(NATIVE_RUST_EXECUTOR, 0, NATIVE_RUST_ERR_LENGTH);

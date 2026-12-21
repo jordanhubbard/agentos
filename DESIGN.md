@@ -11,6 +11,7 @@ The [custodian replacement lab](docs/qualification/custody.md) records a local i
 The [quorum authorization lab](docs/qualification/roles.md) scopes each replacement identity and tests reader and publisher rotation.
 The [three-voter Linux lab](docs/qualification/roles.md#voter-transport-separation) gives each voter separate API and peer keys. It tests offline replacement during a full store outage.
 The [Linux lab guardian](docs/qualification/runbook.md#linux-lab-cleanup) owns temporary files and reaps descendants if the launcher or scenario dies. It has no role in admission or quorum decisions.
+The [receiver scheduling experiment](docs/qualification/standby.md#receiver-scheduling-and-native-ipc) shortens refill periods on selected services while preserving their CPU reservations. Optional C and Rust test PDs exercise IPC during guest activation without a network attachment. Default scheduling is unchanged.
 The [lifecycle notification lab](docs/qualification/notifications.md) uses a separate authenticated stream for each reader generation. Its observer receives a bounded subset of host lifecycle events.
 
 [December 20 lab profiles](docs/qualification/arm-checkpoint.md) separate the native

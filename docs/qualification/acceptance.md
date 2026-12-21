@@ -716,3 +716,25 @@ observed process identities, socket and credential disappearance,
 absence of a pass receipt, retained serial and events, and survival of
 an unrelated sentinel. Repeat a successful transfer and a normal
 failure. Killing the independent guardian or host is outside this test.
+
+### Receiver scheduling experiment
+
+Compare unmodified source boots and independent AArch64 QEMU receivers
+with default periods, network, serial, block, log and combined variants.
+Require each requested PD and no other PD to report successful binding
+of the shorter SC. Require the same 1% CPU reservation, account for SC
+storage, and reject unexpected profiles. Preserve disconnected driver
+wake, RAM, storage, timer, callback digest and single-writer checks.
+Measure dispatch, disk gap, callback, shell and complete challenge
+separately. Report 5000 ms misses even on functional success. Do not
+promote a candidate without saturation, peer progress, denial, spare
+and loss controls and full timing acceptance.
+
+The Linux receiver series must start six fresh guarded trials, alternating
+ordinary and prebooted-spare paths with the seven-service profile and IPC
+load. Reject wrong profiles, duplicate instances, missing progress or
+failure to clean up. Preserve each result. Require every digest receipt
+strictly below 5000000 µs for the series timing verdict. On a timing
+miss continue collecting the other trials, persist the complete summary
+and return nonzero. On a functional failure stop before scheduling another
+workload.

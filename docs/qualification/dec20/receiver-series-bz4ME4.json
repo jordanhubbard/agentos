@@ -1,0 +1,115 @@
+{
+  "all_callbacks_under_limit": true,
+  "functional": true,
+  "limit_us_exclusive": 5000000,
+  "trials": [
+    {
+      "application_us": 3536290,
+      "challenge_ms": 17634,
+      "disk_gap_max_ns": 4501279325,
+      "dispatch_ms": 2601,
+      "instance": "18f322c48cc7b09b",
+      "ipc": {
+        "after": 1200,
+        "before": 144,
+        "complete_rounds_min": 1040,
+        "malformed_denials_min": 4160,
+        "network_refusals_min": 1040
+      },
+      "run": "checkpoint-warm-writes-hKvTK9",
+      "shell_ms": 6223,
+      "spare": false,
+      "under_limit": true
+    },
+    {
+      "application_us": 4325077,
+      "challenge_ms": 16618,
+      "disk_gap_max_ns": 5146134726,
+      "dispatch_ms": 2897,
+      "instance": "18f322de976dec60",
+      "ipc": {
+        "after": 1296,
+        "before": 272,
+        "complete_rounds_min": 1008,
+        "malformed_denials_min": 4032,
+        "network_refusals_min": 1008
+      },
+      "run": "checkpoint-warm-writes-spare-9T4dbH",
+      "shell_ms": 7034,
+      "spare": true,
+      "under_limit": true
+    },
+    {
+      "application_us": 4452583,
+      "challenge_ms": 17274,
+      "disk_gap_max_ns": 4332118937,
+      "dispatch_ms": 3147,
+      "instance": "18f322fae8ff383c",
+      "ipc": {
+        "after": 1376,
+        "before": 272,
+        "complete_rounds_min": 1088,
+        "malformed_denials_min": 4352,
+        "network_refusals_min": 1088
+      },
+      "run": "checkpoint-warm-writes-qryTcC",
+      "shell_ms": 7159,
+      "spare": false,
+      "under_limit": true
+    },
+    {
+      "application_us": 4101567,
+      "challenge_ms": 16912,
+      "disk_gap_max_ns": 4180735101,
+      "dispatch_ms": 2990,
+      "instance": "18f323155847074e",
+      "ipc": {
+        "after": 1472,
+        "before": 144,
+        "complete_rounds_min": 1312,
+        "malformed_denials_min": 5248,
+        "network_refusals_min": 1312
+      },
+      "run": "checkpoint-warm-writes-spare-Egi9Tv",
+      "shell_ms": 6829,
+      "spare": true,
+      "under_limit": true
+    },
+    {
+      "application_us": 3816876,
+      "challenge_ms": 17652,
+      "disk_gap_max_ns": 3823358215,
+      "dispatch_ms": 2681,
+      "instance": "18f32332164f7562",
+      "ipc": {
+        "after": 1360,
+        "before": 192,
+        "complete_rounds_min": 1152,
+        "malformed_denials_min": 4608,
+        "network_refusals_min": 1152
+      },
+      "run": "checkpoint-warm-writes-g0c6VJ",
+      "shell_ms": 6495,
+      "spare": false,
+      "under_limit": true
+    },
+    {
+      "application_us": 3716047,
+      "challenge_ms": 16514,
+      "disk_gap_max_ns": 3904884542,
+      "dispatch_ms": 2779,
+      "instance": "18f3234b3316ef12",
+      "ipc": {
+        "after": 1520,
+        "before": 208,
+        "complete_rounds_min": 1296,
+        "malformed_denials_min": 5184,
+        "network_refusals_min": 1296
+      },
+      "run": "checkpoint-warm-writes-spare-Bw5kWN",
+      "shell_ms": 6414,
+      "spare": true,
+      "under_limit": true
+    }
+  ]
+}
