@@ -1025,3 +1025,105 @@ integration tests. make test-host policy-check passed with optional
 remoteos-sdl skipped. No new OS gate or hardware test was run for
 the host harness. Independent post-claim fencing remains open under
 task_73fab9012b964042beaca8d941ad67ff.
+
+## Recover a witnessed controller loss
+
+This Linux-only lab permits a single recovery from a **controlled stop
+after opened and before replacement dispatch**. The original
+AOS_MOVE_LOSS=opened crash remains ineligible. Arbitrary controller
+death, a lost guardian or an ambiguous dispatch must stay quarantined.
+
+Start a fresh [park](#reopen-a-stopped-voter-set) and extract vp and dp
+using the previous commands. Substitute the following for open. The
+first invocation must fail. Set W to its printed evidence directory.
+
+```sh
+if make qualification-checkpoint-volume-move AOS_VOTER_MODE=open \
+    AOS_MOVE_LOSS=witness AOS_VOTER_PIN="$vp" AOS_VOLUME_PIN="$dp"
+then
+    exit 1
+fi
+```
+
+Read the guardian result from independent trusted custody. Never derive
+a restart pin by hashing stopped.json or witness.json in the voter root.
+
+```sh
+set -e
+wp=$(jq -er --arg vp "$vp" --arg dp "$dp" '
+  select(.passed==false and .error=="scenario terminated without receipt"
+    and .cleanup.owner_lost==false and .cleanup.guardian_lost!=true
+    and .cleanup.worker_status=="signal: 9 (SIGKILL)"
+    and .cleanup.children_remaining==0 and .cleanup.scratch_removed
+    and (.cleanup.reaped|length)==3
+    and (.cleanup.reaped|sort)==.witness.reaped_voters
+    and .witness.phase=="opened" and .witness.park==$vp and .witness.head==$dp)
+  | .witness.pin' "$W/result.json")
+make qualification-checkpoint-volume-move AOS_VOTER_MODE=recover \
+    AOS_VOTER_PIN="$vp" AOS_VOLUME_PIN="$dp" AOS_WITNESS_PIN="$wp"
+```
+
+Use the successful recovery evidence as R in the release audit and
+standalone reboot commands above. Do not retry if recovered exists.
+The guardian can publish a witness only after observing SIGSTOP on
+its own child, checking the staged voter history against the pinned
+park, matching the live children, killing the controller and collecting
+exactly the observed children through ECHILD. The guardian keeps the
+observed record in memory and hashes the stopped stores after cleanup.
+It does not connect to etcd or grant permission to launch.
+
+The next controller validates the original roots and volume chains,
+the external guardian pin, membership, history and inventory. It
+consumes the local recovery slot before reopening the voters with
+fresh identities. The reopened quorum must reproduce the observed
+history. A conditional transaction advances opened from version one
+to version two with the witness digest under the existing owner,
+fence, acknowledgment and absent replacement conditions. The ordinary
+replacement dispatch and role revocation still apply.
+
+Trust extends to the host OS, same-UID processes, controller,
+guardian, original and renewed credential provisioning and receipt
+custodian. The staged history comes from the trusted controller and
+is checked again against actual voters after restart. The probe keys
+are copied into the private voter directory just before the controlled
+stop and can still be valid until those voters die. Keep that directory
+private throughout. A second failure after consumption requires
+independent reconciliation. No physical host death can be inferred.
+
+For separate negative runs substitute orphan, late or unguarded for
+witness. These add a live child, commit a replacement dispatch, or
+kill the guardian respectively. Require no witness in the result and
+no replacement board. Preserve each failed lab separately.
+
+### Witness evidence · December 20, 2026 Pacific
+
+[26 receipts and selected events](dec20/volume-witness.jsonl) ·
+[Checksums](dec20/volume-witness.sha256). Twelve successes, nine
+expected refusals and five deliberate process deaths. All individual
+guardians or fallback launchers recorded empty child sets and scratch
+removal. The cleanup regression passed early owner, worker, booted
+owner and guardian loss with an unrelated sentinel surviving.
+
+The base and negative trials began with the previous park implementation.
+The first witness and orphan trials checked record count at stop and
+exact history at recovery. The final sources check exact history twice.
+Late and unguarded used that final observer. The full final run parked
+in 86.917 s, stopped and collected three voters, then reopened 14 records
+from term 5 in term 6. The owner mismatch and second transition failed.
+Continued completed the ARM guest checks and generation five release in
+39.280 s. Verified audited the released copy in 8.003 s. The retired
+source refused startup. Standalone reboot reached generation six in
+30.716 s. These are scenario times, with no guest uptime guarantee.
+
+The first recovery refused the wrong witness pin, earlier disk and
+missing database before voter startup. Replay after release failed.
+Orphan collected four children. Late had already dispatched and failed
+the history comparison. Neither issued authority. Killing the guardian
+also produced no witness. Recovery with missing witness files failed
+on both late and unguarded. Substitution of another successful witness
+and matching pin into the late lab failed the original park comparison.
+
+Clean clone cargo test --offline -p xtask passed 258 unit and two
+integration tests. make test-host policy-check passed with optional
+remoteos-sdl absent. Host harness only, no OS gate or physical claims.
+Task task_4822d4cea14b4586a2f286c3dda70cfb tracks a single-command gate.

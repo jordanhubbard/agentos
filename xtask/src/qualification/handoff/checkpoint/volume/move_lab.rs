@@ -200,8 +200,10 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
     if let Some(point) = std::env::var_os("AOS_MOVE_LOSS") {
         ensure!(
             matches!(point.to_str(), Some("staged" | "commit" | "published"))
-                || (point == "opened"
-                    && std::env::var_os("AOS_VOTER_MODE").is_some_and(|m| m == "open")),
+                || (matches!(
+                    point.to_str(),
+                    Some("opened" | "witness" | "orphan" | "unguarded" | "late")
+                ) && std::env::var_os("AOS_VOTER_MODE").is_some_and(|m| m == "open")),
             "unknown AOS_MOVE_LOSS"
         );
     }

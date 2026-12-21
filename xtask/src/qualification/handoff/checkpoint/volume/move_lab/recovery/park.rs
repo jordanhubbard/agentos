@@ -9,6 +9,11 @@ pub(in super::super) enum Mode {
 }
 
 pub(in super::super) fn mode(target: &Path, point: Option<Point>) -> Result<Option<Mode>> {
+    ensure!(
+        std::env::var_os("AOS_WITNESS_PIN").is_some()
+            == (std::env::var("AOS_VOTER_MODE").as_deref() == Ok("recover")),
+        "recover requires a separate witness pin"
+    );
     let Some(mode) = std::env::var_os("AOS_VOTER_MODE") else {
         ensure!(
             std::env::var_os("AOS_VOTER_PIN").is_none(),
@@ -17,7 +22,11 @@ pub(in super::super) fn mode(target: &Path, point: Option<Point>) -> Result<Opti
         return Ok(None);
     };
     ensure!(
-        std::env::var_os("AOS_MOVE_LOSS").is_none_or(|loss| mode == "open" && loss == "opened")
+        std::env::var_os("AOS_MOVE_LOSS").is_none_or(|loss| mode == "open"
+            && matches!(
+                loss.to_str(),
+                Some("opened" | "witness" | "orphan" | "unguarded" | "late")
+            ))
             && std::env::var_os("AOS_RELAY_FAULT").is_none()
             && std::env::var_os("AOS_JOURNAL_FAULT").is_none(),
         "incompatible voter options"
@@ -38,7 +47,7 @@ pub(in super::super) fn mode(target: &Path, point: Option<Point>) -> Result<Opti
             );
             Ok(Some(Mode::Save(root)))
         }
-        Some("open" | "audit") => {
+        Some("open" | "audit" | "recover") => {
             ensure!(
                 point.is_none() && std::env::var_os("AOS_VOTER_PIN").is_some(),
                 "open requires voter pin and no move injection"
@@ -136,8 +145,10 @@ pub(in super::super) fn open(
     target: PathBuf,
     root: Store,
 ) -> Result<Value> {
+    let recover = std::env::var_os("AOS_WITNESS_PIN").is_some();
     ensure!(
-        !root.path().join("claimed").try_exists()?,
+        recover == root.path().join("claimed").try_exists()?
+            && !root.path().join("recovered").try_exists()?,
         "voter receipt consumed"
     );
     let mut data = Vec::new();
@@ -178,24 +189,58 @@ pub(in super::super) fn open(
         "bad instance"
     );
     let path = fs::canonicalize(root.path())?.join("data");
-    state.voters.verify(&path)?;
+    let voters = if recover {
+        let prior: String = serde_json::from_reader(import::input_file(&root.0, "claimed", 128)?)?;
+        ensure!(prior == *head, "different claimed generation");
+        state.voters.witnessed(&root.path(), &id, head)?
+    } else {
+        state.voters
+    };
+    voters.verify(&path)?;
     run.event(json!({"park_preflight":head,"instance":id,"generation":state.generation}))?;
-    let claim = File::create_new(root.path().join("claimed"))?;
+    let claim = File::create_new(
+        root.path()
+            .join(if recover { "recovered" } else { "claimed" }),
+    )?;
     serde_json::to_writer(&claim, &head)?;
     claim.sync_all()?;
     root.0.sync_all()?;
-    let mut cluster = state.voters.reopen(run, &id, &path)?;
+    let mut cluster = voters.reopen(run, &id, &path)?;
     cluster.require_fenced(run)?;
     Access::Initial.denied(run, &cluster)?;
     Access::Replacement.denied(run, &cluster)?;
     let (compare, _, _) = admission(&id, &job, head)?;
-    let compare=format!("{compare}\nvalue(\"move/{id}/parked\") = \"{}-{head}\"\nversion(\"move/{id}/opened\") = \"0\"",state.generation);
-    let op = format!("put move/{id}/opened {head}");
+    let (phase, condition, value) = if recover {
+        (
+            "witnessed",
+            format!(
+                "version(\"move/{id}/opened\") = \"1\"\nvalue(\"move/{id}/opened\") = \"{head}\""
+            ),
+            format!("witnessed-{}", std::env::var("AOS_WITNESS_PIN")?),
+        )
+    } else {
+        (
+            "opened",
+            format!("version(\"move/{id}/opened\") = \"0\""),
+            head.clone(),
+        )
+    };
+    let compare = format!(
+        "{compare}\nvalue(\"move/{id}/parked\") = \"{}-{head}\"\n{condition}",
+        state.generation
+    );
+    let op = format!("put move/{id}/opened {value}");
     let conflict = compare.replacen("target-2", "reserved-1", 1);
     for (guard, expected) in [(&conflict, false), (&compare, true), (&compare, false)] {
-        cluster.transition(run, Some("target-2"), Some("opened"), expected, guard, &op)?;
+        cluster.transition(run, Some("target-2"), Some(phase), expected, guard, &op)?;
     }
     barrier(run, "opened")?;
+    if let Ok(fault) = std::env::var("AOS_MOVE_LOSS") {
+        if fault == "late" {
+            dispatch(run, &mut cluster, &job, head)?;
+        }
+        persist::pause_opened(run, &cluster, &path, &fault)?;
+    }
     drop(store);
     ensure!(
         unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,

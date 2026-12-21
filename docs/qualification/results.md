@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [witnessed controller loss](volume.md#recover-a-witnessed-controller-loss) for the single-use restart after the controller stops before dispatch.
 See [stopped voter recovery](volume.md#reopen-a-stopped-voter-set) for the ARM volume park, restart and release audit.
 See [unused destination dispatch](volume.md#recovery-after-a-refused-first-launch) for conditional replacement after a voter relay interruption.
 See [worker grant removal](volume.md#remove-voter-access-before-guest-launch) for the replacement startup protocol and relay fault tests.

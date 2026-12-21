@@ -16,6 +16,19 @@ pub(in super::super) struct Voters {
     version: String,
 }
 
+const PROBES: [&str; 10] = [
+    "member.crt",
+    "peers.pem",
+    "controller.crt",
+    "controller.key",
+    "peer-0.crt",
+    "peer-0.key",
+    "peer-1.crt",
+    "peer-1.key",
+    "peer-2.crt",
+    "peer-2.key",
+];
+
 fn inventory(root: &Path, copy: Option<&Path>) -> Result<BTreeMap<String, String>> {
     fn visit(
         path: &Path,
@@ -109,18 +122,7 @@ fn inventory(root: &Path, copy: Option<&Path>) -> Result<BTreeMap<String, String
         );
     }
     // Only retired material for negative probes, never administrative keys.
-    for name in [
-        "member.crt",
-        "peers.pem",
-        "controller.crt",
-        "controller.key",
-        "peer-0.crt",
-        "peer-0.key",
-        "peer-1.crt",
-        "peer-1.key",
-        "peer-2.crt",
-        "peer-2.key",
-    ] {
+    for name in PROBES {
         let src = root.join(name);
         let meta = fs::symlink_metadata(&src)?;
         ensure!(
@@ -232,11 +234,19 @@ pub(in super::super) fn released(run: &Run, cluster: &mut Cluster, path: &Path) 
         records.len()
     );
     stop(cluster)?;
-    // Replace only the obsolete test credentials. No voters are live.
-    for name in inventory(path, None)?
-        .keys()
-        .filter(|name| !name.contains('/'))
-    {
+    retire(cluster, path)?;
+    Ok(Voters {
+        clients: cluster.endpoints.clone(),
+        peers: cluster.peer_endpoints.clone(),
+        status,
+        records,
+        files: inventory(path, None)?,
+        version: output(command("etcd").arg("--version"))?,
+    })
+}
+
+fn retire(cluster: &Cluster, path: &Path) -> Result<()> {
+    for name in PROBES {
         let dst = path.join(name);
         let mut output = File::options()
             .write(true)
@@ -250,14 +260,7 @@ pub(in super::super) fn released(run: &Run, cluster: &mut Cluster, path: &Path) 
         output.sync_all()?;
     }
     File::open(path)?.sync_all()?;
-    Ok(Voters {
-        clients: cluster.endpoints.clone(),
-        peers: cluster.peer_endpoints.clone(),
-        status,
-        records,
-        files: inventory(path, None)?,
-        version: output(command("etcd").arg("--version"))?,
-    })
+    Ok(())
 }
 
 impl Voters {
@@ -415,4 +418,202 @@ fn rejects_indirect_voter_state() -> Result<()> {
     fs::hard_link(&file, &alias)?;
     assert!(inventory(root.path(), None).is_err_and(|e| e.to_string() == "unsafe voter file"));
     Ok(())
+}
+
+// Staged by the trusted lab controller. The bytes alone carry no restart
+// authority. Only the subreaper can witness the stop and collect the PIDs.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in super::super) struct Witness {
+    run: String,
+    worker: u32,
+    voters: Vec<i32>,
+    park: String,
+    head: String,
+    state: Voters,
+}
+
+fn voter_root() -> Result<PathBuf> {
+    let dest = PathBuf::from(std::env::var_os("AOS_VOLUME_DEST").context("missing destination")?);
+    Ok(dest.parent().context("missing parent")?.join("voters"))
+}
+
+pub(in super::super) fn pause_opened(
+    run: &Run,
+    cluster: &Cluster,
+    path: &Path,
+    fault: &str,
+) -> Result<()> {
+    let records = history(cluster)?;
+    let status = cluster.status(run, "before-claim-loss")?;
+    let mut voters: Vec<_> = cluster.members.iter().map(|m| m.0.id() as i32).collect();
+    voters.sort();
+    // Preserve these probes only on a path which will never resume here.
+    retire(cluster, path)?;
+    let stage = Witness {
+        run: run.dir.file_name().unwrap().to_string_lossy().into_owned(),
+        worker: std::process::id(),
+        voters,
+        park: std::env::var("AOS_VOTER_PIN")?,
+        head: std::env::var("AOS_VOLUME_PIN")?,
+        state: Voters {
+            clients: cluster.endpoints.clone(),
+            peers: cluster.peer_endpoints.clone(),
+            status,
+            records,
+            files: BTreeMap::new(),
+            version: output(command("etcd").arg("--version"))?,
+        },
+    };
+    let f = File::create_new(voter_root()?.join("stopped.json"))?;
+    serde_json::to_writer(&f, &stage)?;
+    f.sync_all()?;
+    let _extra = if fault == "orphan" {
+        Some(run.launch(command("sleep").arg("90"), "extra-child")?)
+    } else {
+        None
+    };
+    run.event(json!({"awaiting_guardian":fault,"voters":stage.voters}))?;
+    unsafe {
+        libc::raise(libc::SIGSTOP);
+    }
+    bail!("unexpected continuation after witness stop")
+}
+
+fn read_stage(path: &Path) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    ensure!(
+        file.metadata()?.is_file() && file.metadata()?.len() <= 65536,
+        "invalid witness file"
+    );
+    let mut bytes = Vec::new();
+    file.take(65537).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 65536, "oversized witness");
+    Ok(bytes)
+}
+
+pub(in super::super) fn observe_stop(run: &Run, worker: u32) -> Result<Witness> {
+    let stage: Witness = serde_json::from_slice(&read_stage(&voter_root()?.join("stopped.json"))?)?;
+    ensure!(
+        stage.worker == worker
+            && run.dir.file_name().unwrap() == std::ffi::OsStr::new(&stage.run)
+            && stage.voters.len() == 3
+            && stage.park == std::env::var("AOS_VOTER_PIN")?
+            && stage.head == std::env::var("AOS_VOLUME_PIN")?,
+        "different stop phase"
+    );
+    // Check the actual transaction, independent of the requested fault label.
+    use sha2::Digest;
+    let bytes = read_stage(&voter_root()?.join("park.json"))?;
+    ensure!(
+        format!("{:x}", sha2::Sha256::digest(&bytes)) == stage.park,
+        "park changed at stop"
+    );
+    let mut parked: Value = serde_json::from_slice(&bytes)?;
+    let voters: Voters = serde_json::from_value(parked["voters"].take())?;
+    let id = parked["source"]["volume"]["instance"]
+        .as_str()
+        .context("no parked workload")?;
+    ensure!(parked["head"] == stage.head, "wrong stopped head");
+    voters.check_opened(&stage.state, id, &stage.head)?;
+    let mut children = fs::read_to_string(format!("/proc/{worker}/task/{worker}/children"))?
+        .split_whitespace()
+        .map(str::parse::<i32>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    children.sort();
+    ensure!(children == stage.voters, "unexpected descendants at stop");
+    Ok(stage)
+}
+
+pub(in super::super) fn witness(
+    run: &Run,
+    worker: u32,
+    mut stage: Witness,
+    reaped: &[i32],
+) -> Result<Value> {
+    let mut ids = reaped.to_vec();
+    ids.sort();
+    ensure!(
+        ids == stage.voters && ids.len() == 3,
+        "incomplete voter cleanup"
+    );
+    let root = voter_root()?;
+
+    ensure!(
+        stage.worker == worker
+            && stage.voters == ids
+            && stage.run == run.dir.file_name().unwrap().to_string_lossy(),
+        "changed stopped controller"
+    );
+    stage.state.files = inventory(&root.join("data"), None)?;
+    let path = root.join("witness.json");
+    let f = File::create_new(&path)?;
+    serde_json::to_writer(&f, &stage)?;
+    f.sync_all()?;
+    File::open(root)?.sync_all()?;
+    Ok(
+        json!({"phase":"opened","worker":worker,"reaped_voters":ids,"pin":sha256_file(&path)?,"park":stage.park,"head":stage.head}),
+    )
+}
+
+impl Voters {
+    pub(in super::super) fn witnessed(self, root: &Path, id: &str, head: &str) -> Result<Self> {
+        let file = root.join("witness.json");
+        let bytes = read_stage(&file)?;
+        use sha2::Digest;
+        ensure!(
+            bytes.len() <= 65536
+                && format!("{:x}", sha2::Sha256::digest(&bytes))
+                    == std::env::var("AOS_WITNESS_PIN")?,
+            "untrusted guardian witness"
+        );
+        let proof: Witness = serde_json::from_slice(&bytes)?;
+        let state = proof.state;
+        ensure!(
+            proof.park == std::env::var("AOS_VOTER_PIN")?
+                && proof.head == head
+                && proof.voters.len() == 3
+                && self.clients == state.clients
+                && self.peers == state.peers
+                && self.version == state.version,
+            "different witnessed park"
+        );
+        for row in self.status.as_array().context("no parked voters")? {
+            let new = state
+                .status
+                .as_array()
+                .context("no witnessed voters")?
+                .iter()
+                .find(|v| v["Endpoint"] == row["Endpoint"])
+                .context("different voter")?;
+            for field in ["cluster_id", "member_id"] {
+                ensure!(
+                    new["Status"]["header"][field] == row["Status"]["header"][field],
+                    "different witnessed member"
+                );
+            }
+        }
+        self.check_opened(&state, id, head)?;
+        Ok(state)
+    }
+
+    fn check_opened(&self, state: &Self, id: &str, head: &str) -> Result<()> {
+        let key = openssl::base64::encode_block(format!("move/{id}/opened").as_bytes());
+        let value = openssl::base64::encode_block(head.as_bytes());
+        let unchanged = state
+            .records
+            .iter()
+            .filter(|r| !(r["key"] == key && r["value"] == value && r["version"] == 1));
+        ensure!(
+            state.records.len() == 14
+                && self.records.len() == 13
+                && unchanged.eq(self.records.iter()),
+            "unexpected dispatch or modified history"
+        );
+        Ok(())
+    }
 }

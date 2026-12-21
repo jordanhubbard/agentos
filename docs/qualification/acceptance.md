@@ -1383,3 +1383,16 @@ Kill the opening custodian after it consumes a valid park and starts
 voters. Require the guardian to reap remaining children, no release
 or replacement launch, replay refusal, and separate direct-start
 denials for both the retired source and pending destination.
+
+### Guardian witness after the opened transaction
+
+On Linux only, require the guardian to observe the stopped controller
+before dispatch, kill it, collect exactly the three named voters and
+reach ECHILD. Issue a separate pinned inventory only after cleanup.
+Require the original park pin, unchanged disk and pending journal,
+all original records plus exactly the opened record, absent replacement,
+a new election, and one conditional witnessed transition before the
+first replacement launch. Require guest integrity, release audit and
+standalone reboot. Refuse replay, bad pins, changed data, unaccounted
+children, missing guardian, and a prior dispatch. Preserve the ordinary
+open and crash semantics. Never translate this into remote authority.

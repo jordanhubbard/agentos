@@ -171,7 +171,11 @@ fn remove_owned(path: &Path, handle: &File) -> Result<()> {
     Ok(())
 }
 
-fn watch(owner: i32, worker: &mut Child) -> Result<(ExitStatus, bool)> {
+fn watch(
+    owner: i32,
+    worker: &mut Child,
+    mut witness: Option<(&Run, &mut Option<quorum::persist::Witness>)>,
+) -> Result<(ExitStatus, bool)> {
     loop {
         if unsafe { libc::getppid() } != owner {
             let _ = worker.kill();
@@ -179,6 +183,41 @@ fn watch(owner: i32, worker: &mut Child) -> Result<(ExitStatus, bool)> {
         }
         if let Some(status) = worker.try_wait()? {
             return Ok((status, false));
+        }
+        if let Some((run, slot)) = witness.as_mut() {
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let rc = unsafe {
+                libc::waitid(
+                    libc::P_PID,
+                    worker.id(),
+                    &mut info,
+                    libc::WSTOPPED | libc::WNOHANG,
+                )
+            };
+            if rc < 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            if unsafe { info.si_pid() } == worker.id() as i32 {
+                ensure!(
+                    info.si_code == libc::CLD_STOPPED
+                        && unsafe { info.si_status() } == libc::SIGSTOP,
+                    "unexpected stop"
+                );
+                if std::env::var("AOS_MOVE_LOSS").as_deref() == Ok("unguarded") {
+                    unsafe {
+                        libc::raise(libc::SIGKILL);
+                    }
+                    bail!("guardian survived");
+                }
+                let result = quorum::persist::observe_stop(run, worker.id());
+                worker.kill()?;
+                if let Ok(stage) = result {
+                    **slot = Some(stage);
+                } else if let Err(e) = result {
+                    publish(run, "witness-denied.json", &json!({"denied":e.to_string()}))?;
+                }
+                return Ok((worker.wait()?, false));
+            }
         }
         sleep(Duration::from_millis(25));
     }
@@ -235,7 +274,14 @@ pub fn guard(args: Args) -> Result<()> {
     if ready.is_err() {
         let _ = worker.kill();
     }
-    let watched = watch(owner, &mut worker);
+    let mut observed = None;
+    let observe = matches!(args.suite, Suite::CheckpointVolumeMove)
+        && std::env::var("AOS_VOTER_MODE").as_deref() == Ok("open")
+        && matches!(
+            std::env::var("AOS_MOVE_LOSS").as_deref(),
+            Ok("witness" | "orphan" | "unguarded" | "late")
+        );
+    let watched = watch(owner, &mut worker, observe.then_some((&run, &mut observed)));
     if watched.is_err() {
         let _ = worker.kill();
         let _ = worker.wait();
@@ -253,6 +299,16 @@ pub fn guard(args: Args) -> Result<()> {
         report["passed"] = json!(false);
         if report["error"].is_null() {
             report["error"] = json!("owner lost, abnormal exit or orphaned child");
+        }
+    }
+    use std::os::unix::process::ExitStatusExt;
+    if !lost
+        && unsafe { libc::getppid() } == owner
+        && status.signal() == Some(libc::SIGKILL)
+        && !run.dir.join("scenario.json").try_exists()?
+    {
+        if let Some(stage) = observed {
+            report["witness"] = quorum::persist::witness(&run, worker.id(), stage, &reaped)?;
         }
     }
     report["cleanup"] = cleanup;
