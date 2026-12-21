@@ -41,13 +41,21 @@ fn directory(path: &Path) -> Result<File> {
 pub(super) struct Store(File);
 impl Store {
     fn lock(path: &Path) -> Result<Self> {
-        let store = Self::exclusive(path)?;
-        ensure!(
-            fs::symlink_metadata(store.path().join(".incoming"))
-                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound),
-            "volume pending admission"
-        );
-        Ok(store)
+        Self::admit(Self::exclusive(path)?)
+    }
+    fn admit(store: Self) -> Result<Self> {
+        if fs::symlink_metadata(store.path().join(".incoming"))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return Ok(store);
+        }
+        // No authority was issued. A concurrent fork can retain a duplicate
+        // until exec, so closing this descriptor alone may leave the lock held.
+        // Never explicitly unlock a successfully admitted store on Drop.
+        if unsafe { libc::flock(store.0.as_raw_fd(), libc::LOCK_UN) } != 0 {
+            return Err(std::io::Error::last_os_error()).context("unlock rejected volume");
+        }
+        bail!("volume pending admission")
     }
     fn exclusive(path: &Path) -> Result<Self> {
         ensure!(path.is_absolute(), "absolute volume path required");
@@ -527,6 +535,29 @@ fn boot_backend(
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn rejected_store_releases_only_its_unissued_lock() -> Result<()> {
+        let root = private_dir().tempdir()?;
+        let path = root.path();
+        let marker = path.join(".incoming");
+        File::create_new(&marker)?;
+        let unissued = Store::exclusive(path)?;
+        let duplicate = unissued.0.try_clone()?;
+        let Err(err) = Store::admit(unissued) else {
+            bail!("admitted pending volume");
+        };
+        assert_eq!(err.to_string(), "volume pending admission");
+        fs::remove_file(marker)?;
+        let admitted = Store::lock(path)?;
+        drop(duplicate);
+        assert!(Store::lock(path).is_err());
+        let active = admitted.0.try_clone()?;
+        drop(admitted);
+        assert!(Store::lock(path).is_err());
+        drop(active);
+        Ok(())
+    }
 
     #[test]
     fn root_must_be_private_and_lock_exclusive() -> Result<()> {
