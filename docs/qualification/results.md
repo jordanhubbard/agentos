@@ -6300,3 +6300,21 @@ passed. The witness still requires uninterrupted observation at the
 stopped barrier. Loss of all observers and host-independent fencing
 remain open. MAC ready and follow-up creation failed at SSH tunnel
 setup. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+
+### December 21 · ARM audit reader scheduling and paired disk rehearsal
+
+[Source manifest, measurements and commands](dec21/arm-pressure/README.md).
+Four QEMU virt trials showed worker progress, turnover and exact loss
+reporting within 155–157 ms of launch with a priority 100 reader at
+1000/10000 microseconds. Raising its budget to the entire period
+prevented worker entry for at least two seconds while the reader kept
+making protected calls. The two variants never enter the physical
+images. The observer remains trusted.
+
+[Kit jDGMGk](dec21/arm-pressure/kit.json) passed the 1080p desktop
+rehearsal. Installed file tests passed membership, gateways, managed
+guest I/O and recovery of a sector after a lost reply. This is local
+host orchestration with a PC99 disk and ARM virt, separate from Pi
+firmware execution. M1 physical, M3 general resource isolation, M5
+physical membership and M6 transparent migration remain open.
+The MAC task hub SSH tunnel failed during follow-up creation.

@@ -418,5 +418,16 @@ including the worker stop and the successor's denied read. The 134
 overwritten events are separate from the sample buffer's one lost entry.
 A fifth virt control changes the observer endpoint to 3. Require completed
 turnover then explicit audit failure with no success marker. This exercises
-loss of collector access during the probe. A continuously running or
-malicious collector and observer overload remain untested.
+loss of collector access during the probe.
+
+### Continuous collector
+
+The [pressure profiles](dec21/arm-pressure/README.md) change only the
+emulated diagnostic. The same channel 2 reader now runs above both
+tenants and continuously polls the observer for sequences 4 and 150.
+The sequence 4 reply must describe the first completed worker sample
+before eviction. The second reply makes the tail available for exact
+validation. A reader with a full budget can starve both clients.
+Keep the ordinary reader below both tenants and cap its execution.
+This test does not measure the observer's own scheduling charges,
+bound arbitrary traffic, or establish a physical response deadline.

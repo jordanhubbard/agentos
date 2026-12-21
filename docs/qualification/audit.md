@@ -771,3 +771,18 @@ local kernel and original voters. If these conditions fail, retain the
 reservation and deny relaunch. The remaining risk is capacity loss in
 the absence of sufficient evidence. Continuous external fencing and
 recovery after physical host failure remain open.
+
+### M2 / M3 · Priority of an active diagnostic reader
+
+High impact, high confidence, P1 configuration risk between the collector,
+observer and two clients. Read-only audit access still lets a runnable
+reader consume CPU and invoke a privileged endpoint. A full-budget reader
+at priority 100 [starved the worker](dec21/arm-pressure/README.md).
+Keep priority 97 and the 1 ms per 10 ms cap in boards/rpi5/probe.system.
+A lower priority alone risks loss under sustained production. For a
+deadline-sensitive reader, first account for observer execution and
+admit both budgets. Test changes with the bounded and full-budget
+variants of make qualification-arm. Their different ELF and scheduling
+parameters are confined to the lab. Residual risks include scheduling
+interference through the observer, metadata disclosure to the authorized
+reader and event overwrite.

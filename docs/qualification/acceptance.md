@@ -2871,3 +2871,13 @@ the synced file and withhold release until after reaping the descendants.
 Require an unauthenticated-inventory refusal with the whole tree gone,
 deny attempts to substitute ordinary custody for witnessed custody, and
 compare the exact selected key and absence of the alternate at release.
+
+### ARM observer under collector pressure
+
+In a QEMU-only Microkit composition raise the audit reader above both
+tenants. Require synchronous polling of the last event, observation of
+the first successful worker sample before its eviction, complete turnover,
+exact retained records and loss count, and completion within five host
+seconds at 1 ms per 10 ms. With the reader budget raised to 10 ms per
+10 ms require repeated completed PPC batches spanning two seconds with no
+worker entry or pass. Keep both variants off the boot media.

@@ -2227,6 +2227,9 @@ The observer owns the only audit ring. A separate collector at priority
 on observer channel 2. It is trusted with both callers’ metadata and
 with reporting the test result. It has no operation to change the
 service slot or clear the ring. The observer pays for dispatch and copy.
+The [pressure controls](qualification/dec21/arm-pressure/README.md) raise
+the collector to priority 100 in QEMU only. Both retain channel 2 alone
+and one deliberately removes the CPU limit.
 No PD in this topology receives a device frame or IRQ. The debug kernel
 output path spans domains. It cannot support untrusted tenant audit.
 The [fault checks](qualification/arm-checkpoint.md#supervised-fault-probes)

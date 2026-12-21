@@ -57,6 +57,9 @@ pub(super) fn launch(
         AUDIT,
         "agentOS ARM qemu_virt_aarch64 PASS calls=128 denied=2 lost=1",
     ];
+    if name == "pressure" {
+        markers.insert(3, "agentOS ARM collector observed sample=0");
+    }
     let expected_read;
     if matches!(name, "fat" | "missing" | "changed" | "extended") {
         cmd.arg("-bios")
@@ -291,7 +294,7 @@ pub(super) fn launch(
                 "boot after invalid payload: {name}"
             );
         }
-        if name == "starvation" {
+        if matches!(name, "starvation" | "audit-starvation") {
             ensure!(
                 !log.contains("worker entered")
                     && !log.contains(" PASS ")
@@ -299,7 +302,13 @@ pub(super) fn launch(
                     && start.elapsed() < Duration::from_secs(10),
                 "unexpected full-budget behavior"
             );
-            let ticks = log.matches("ARM spinner tick").count();
+            let ticks = log
+                .matches(if name == "starvation" {
+                    "ARM spinner tick"
+                } else {
+                    "ARM collector batch=4096"
+                })
+                .count();
             if ticks > 0 {
                 ensure!(
                     log.contains("agentOS ARM stopped reader=1 writer=2"),
@@ -307,7 +316,7 @@ pub(super) fn launch(
                 );
                 let (since, previous) = first_tick.get_or_insert((Instant::now(), ticks));
                 if since.elapsed() >= Duration::from_secs(2) && ticks > *previous {
-                    run.event(json!({"starved_ms":since.elapsed().as_millis(),"ticks":ticks}))?;
+                    run.event(json!({"profile":name,"starved_ms":since.elapsed().as_millis(),"ticks":ticks}))?;
                     break;
                 }
                 *previous = ticks;
@@ -329,14 +338,23 @@ pub(super) fn launch(
                 let mut tail = log.as_ref();
                 for marker in &markers {
                     ensure!(log.matches(marker).count() == 1, "repeated {marker}");
+                    // The higher-priority reader can observe event 150 before
+                    // the successor prints its last line after the reply.
+                    if name == "pressure" && marker.contains("successor epoch=") {
+                        ensure!(tail.contains(marker), "early successor");
+                        continue;
+                    }
                     tail = tail
                         .split_once(marker)
                         .context("unexpected diagnostic order")?
                         .1;
                 }
             }
-            if matches!(name, "diagnostic" | "fat") {
+            if matches!(name, "diagnostic" | "fat" | "pressure") {
                 ensure!(start.elapsed() < Duration::from_secs(5), "late worker");
+                if name == "pressure" {
+                    run.event(json!({"pressure_ms":start.elapsed().as_millis()}))?;
+                }
             }
             break;
         }
@@ -462,7 +480,33 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     sd::test(run, stage.path())?;
     // Recompose only the QEMU binaries. Keep all controls off the FAT.
     let original = fs::read_to_string(run.root.join("boards/rpi5/probe.system"))?;
+    run.step(
+        "build-pressure",
+        Command::new("make")
+            .arg("-f")
+            .arg(run.root.join("boards/rpi5/probe.mk"))
+            .args(["pressure", "TARGET=qemu_virt_aarch64"])
+            .arg(format!("SDK={}/microkit-sdk-2.3.1", stage.path().display()))
+            .arg(format!("OUT={}/qemu_virt_aarch64", stage.path().display())),
+        60,
+    )?;
+    let reader = r#"name="collector" priority="97" budget="1000" period="10000">
+        <program_image path="collector.elf"/>"#;
     for (name, from, to, failure) in [
+        (
+            "pressure",
+            reader,
+            r#"name="collector" priority="100" budget="1000" period="10000">
+        <program_image path="pressure.elf"/>"#,
+            None,
+        ),
+        (
+            "audit-starvation",
+            reader,
+            r#"name="collector" priority="100" budget="10000" period="10000">
+        <program_image path="pressure.elf"/>"#,
+            None,
+        ),
         (
             "audit-denied",
             r#"<end pd="observer" id="2"/>"#,

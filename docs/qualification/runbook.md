@@ -1776,3 +1776,14 @@ rehearsal. The fixed writer requires a separately reviewed digest.
 The timing comparison uses a dedicated virt image with no collector
 checks. It cannot serve as isolation evidence or replace the ordinary
 diagnostic. Preserve the complete serial and event files for each run.
+
+### Collector pressure and paired disk checks
+
+Follow [the pressure procedure](dec21/arm-pressure/README.md) with the
+offline inputs from [kit 5we5mi](#arm-audit-kit-5we5mi). The diagnostic
+and two pressure controls share a CPU model and memory size.
+Inspect pressure.serial for observation of sample zero before the worker
+retires. In audit-starvation.serial expect repeated completed batches
+and no worker entry. Both controls are separate from the Pi filesystem.
+The installed suites use a private expanded PC99 file and emulated ARM
+virt media. Avoid changing a shared disk or running the UEFI writer.

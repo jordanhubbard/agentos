@@ -217,6 +217,29 @@ void init(void)
     // Two faults, one CPU stop, COUNT samples, two negative samples and
     // a forbidden worker read precede the retained turnover events.
     const unsigned lost = COUNT + 6, total = lost + AUDIT_DEPTH;
+#ifdef AUDIT_PRESSURE
+    // Poll without yielding. Event four is the first accepted sample,
+    // after two faults and the worker's malformed request.
+    int seen = 0;
+    for (unsigned i = 1;; i++) {
+        unsigned seq = seen ? total : 4;
+        microkit_mr_set(0, seq);
+        microkit_msginfo m = microkit_ppcall(0, microkit_msginfo_new(AUDIT_READ, 1));
+        if (microkit_msginfo_get_label(m) == ACK) {
+            if (microkit_msginfo_get_count(m) != AUDIT_WORDS || microkit_mr_get(0) != seq)
+                goto fail;
+            if (seen) break;
+            if (microkit_mr_get(1) >= 4 + AUDIT_DEPTH || microkit_mr_get(2) ||
+                microkit_mr_get(3) != ACTOR_WORKER || microkit_mr_get(4) != SAMPLE ||
+                microkit_mr_get(5) != ACK) goto fail;
+            seen = 1;
+            microkit_dbg_puts("agentOS ARM collector observed sample=0\n");
+        } else if (microkit_msginfo_get_label(m) != DENIED || microkit_msginfo_get_count(m)) {
+            goto fail;
+        }
+        if (!(i % 4096)) microkit_dbg_puts("agentOS ARM collector batch=4096\n");
+    }
+#endif
     microkit_msginfo bad = microkit_ppcall(0, microkit_msginfo_new(AUDIT_READ, 0));
     if (microkit_msginfo_get_label(bad) != DENIED || microkit_msginfo_get_count(bad) ||
         !exchange(AUDIT_READ, 0, DENIED) || !exchange(AUDIT_READ, lost, DENIED) ||
