@@ -802,3 +802,13 @@ spare identity, guest memory, TCP, write prefix and slot release.
 Refuse a damaged staged copy too. For damage after commit require zero
 dispatch, zero running writers and refusal of stale rollback. Keep the
 ordinary spare and RAM failure controls.
+
+### Cold recovery before first dispatch
+
+After a committed warm volume fails, require both old QEMU processes
+reaped, no link or dispatch, an intact frozen cut and a quorum transaction
+excluding any activation claim. Reject stale rollback, incorrect cut,
+replay and lost permit. With admission, cold boot epoch 3 within 120 s,
+verify the entire writer prefix inside the guest, absence of post-cut
+state, fresh connectivity and exactly one expected new disk change.
+Release after exit. Retain the active-writer recovery regression.

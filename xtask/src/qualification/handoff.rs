@@ -386,6 +386,8 @@ pub(super) fn supervise(
         Suite::CheckpointWarmWritesRetry => (Suite::CheckpointWarmRetry, true),
         Suite::CheckpointWarmWritesLoss => (Suite::CheckpointWarmLoss, true),
         Suite::CheckpointWarmWritesRecovery
+        | Suite::CheckpointDiskRecovery
+        | Suite::CheckpointDiskUncertain
         | Suite::CheckpointDiskAfterCommit
         | Suite::CheckpointWarmWritesSpare
         | Suite::CheckpointSpareCorrupt
@@ -411,6 +413,8 @@ pub(super) fn supervise(
             | Suite::CheckpointExecuteLoss
             | Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
+            | Suite::CheckpointDiskRecovery
+            | Suite::CheckpointDiskUncertain
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart
@@ -455,6 +459,8 @@ pub(super) fn supervise(
             | Suite::CheckpointExecuteLoss
             | Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
+            | Suite::CheckpointDiskRecovery
+            | Suite::CheckpointDiskUncertain
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart

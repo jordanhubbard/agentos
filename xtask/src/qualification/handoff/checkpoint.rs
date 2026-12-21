@@ -104,6 +104,8 @@ pub(super) fn test(
         Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointDiskAfterCommit
+            | Suite::CheckpointDiskRecovery
+            | Suite::CheckpointDiskUncertain
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
@@ -140,9 +142,14 @@ pub(super) fn test(
             run.event(json!({"recovery_boot":boot.hashes}))?;
             serde_json::to_writer(File::create_new(run.dir.join("boot.json"))?, &boot.hashes)?;
         }
-        let recovery = matches!(suite, Suite::CheckpointWarmWritesRecovery)
-            .then(|| RecoveryBoot::save(&run.root, dir))
-            .transpose()?;
+        let recovery = matches!(
+            suite,
+            Suite::CheckpointWarmWritesRecovery
+                | Suite::CheckpointDiskRecovery
+                | Suite::CheckpointDiskUncertain
+        )
+        .then(|| RecoveryBoot::save(&run.root, dir))
+        .transpose()?;
         if let Some(boot) = &recovery {
             run.event(json!({"recovery_boot":boot.hashes}))?;
         }
@@ -496,11 +503,18 @@ pub(super) fn test(
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {
                 Suite::CheckpointControllerRestart => Some(quorum::Trial::Restart),
-                Suite::CheckpointControllerLoss => Some(quorum::Trial::LostPermit),
+                Suite::CheckpointControllerLoss | Suite::CheckpointDiskUncertain => {
+                    Some(quorum::Trial::LostPermit)
+                }
                 _ => None,
             },
             recovery,
-            disk_after_commit: matches!(suite, Suite::CheckpointDiskAfterCommit),
+            disk_after_commit: matches!(
+                suite,
+                Suite::CheckpointDiskAfterCommit
+                    | Suite::CheckpointDiskRecovery
+                    | Suite::CheckpointDiskUncertain
+            ),
             last_write,
             writer,
             image,
@@ -676,7 +690,7 @@ pub(super) fn test(
                 json!({"phase":"post-write-loss","running_writers":0,"previous_owner":"target-2"}),
             )?;
             let disks = RecoveryDisks {
-                restart: None,
+                admission: Admission::Active(None),
                 current: writable,
                 stale: frozen,
                 digest: &written,
@@ -805,8 +819,13 @@ pub(in super::super) enum Restart {
     DeferRelease,
 }
 
+enum Admission<'a> {
+    Active(Option<Restart>),
+    Frozen(&'a str),
+}
+
 struct RecoveryDisks<'a> {
-    restart: Option<Restart>,
+    admission: Admission<'a>,
     current: &'a Path,
     stale: &'a Path,
     digest: &'a str,
@@ -825,7 +844,7 @@ fn recover(
     let fresh = private_dir().tempdir()?;
     let disk = fresh.path().join("recover.raw");
     let RecoveryDisks {
-        restart,
+        admission,
         current,
         stale,
         digest,
@@ -850,10 +869,15 @@ fn recover(
     } else {
         run.root.clone()
     };
-    match restart {
-        Some(Restart::AlreadyAdmitted) => {} // one-use takeover transaction checked owner and digest
-        Some(_) => store.admit_fenced(run, old, digest)?,
-        None => store.recover_volume(run, old, digest)?,
+    let frozen = matches!(admission, Admission::Frozen(_));
+    match admission {
+        Admission::Frozen(cut) => {
+            ensure!(old == digest && writer.is_some(), "invalid frozen recovery");
+            store.admit_frozen(run, cut, digest)?;
+        }
+        Admission::Active(Some(Restart::AlreadyAdmitted)) => {} // one-use takeover transaction checked owner and digest
+        Admission::Active(Some(_)) => store.admit_fenced(run, old, digest)?,
+        Admission::Active(None) => store.recover_volume(run, old, digest)?,
     }
     let dir = run.dir.join("cold");
     fs::create_dir(&dir)?;
@@ -879,26 +903,45 @@ fn recover(
     if let Some((_, count)) = writer {
         ensure!((1..64).contains(&count), "invalid writer count");
         let last = count - 1;
+        let (range, pages) = if frozen {
+            let mut prefix = vec![0; count * 512];
+            File::open(current)?.read_exact_at(&mut prefix, 8 << 20)?;
+            (
+                format!("bs=512 skip=16384 count={count}"),
+                format!("{:x}", Sha256::digest(prefix)),
+            )
+        } else {
+            (
+                "bs=4096 skip=1024 count=64".to_owned(),
+                format!("{:x}", Sha256::digest(id.repeat(16384).as_bytes())),
+            )
+        };
         let proof = cold.challenge(&mut cc, profile, &format!(
             "test ! -e /tmp/pages && test ! -e /tmp/seq && \
              test \"$(dd if=/dev/vda bs=512 skip={} count=1 2>/dev/null | head -1)\" = {id}-{last} && \
-             dd if=/dev/vda bs=4096 skip=1024 count=64 2>/dev/null | sha256sum && printf 'cold-%s\\n' readback",
+             dd if=/dev/vda {range} 2>/dev/null | sha256sum && printf 'cold-%s\\n' readback",
             16384+last), "cold-readback")?;
-        let pages = format!("{:x}", Sha256::digest(id.repeat(16384).as_bytes()));
         ensure!(
             proof.contains(&pages),
-            "cold memory payload readback mismatch"
+            "cold disk payload readback mismatch"
         );
         fs::write(run.dir.join("cold-readback.console"), proof)?;
-        run.event(json!({"phase":"cold-readback","last_index":last,"payload_sha256":pages}))?;
+        run.event(
+            json!({"phase":"cold-readback","last_index":last,"payload_sha256":pages,"range":range}),
+        )?;
     }
+    let marker = if frozen {
+        format!("test \"$(dd if=/dev/vda bs=512 skip=4096 count=1 2>/dev/null | sha256sum | cut -c1-64)\" = {:x}", Sha256::digest([0;512]))
+    } else {
+        format!("test \"$(dd if=/dev/vda bs=512 skip=4096 count=1 2>/dev/null | head -1)\" = {id}")
+    };
     let report = cold.challenge(
         &mut cc,
         profile,
         &format!(
             "test ! -e /tmp/w && test ! -e /tmp/data && test ! -e /tmp/fetched && \
          test \"$(dd if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)\" = {id} && \
-         test \"$(dd if=/dev/vda bs=512 skip=4096 count=1 2>/dev/null | head -1)\" = {id} && \
+         {marker} && \
          echo {id} | dd of=/dev/vda bs=512 seek=6144 && sync && \
          ping -c 3 -W 5 10.0.2.2 && printf 'durable-%s\\n' {id}"
         ),
@@ -921,7 +964,7 @@ fn recover(
         "recovery isolation or write mismatch"
     );
     ensure!(cold.vm.0.try_wait()?.is_some(), "live recovery writer");
-    if restart == Some(Restart::DeferRelease) {
+    if matches!(admission, Admission::Active(Some(Restart::DeferRelease))) {
         let pids = [cold.vm.0.id(), _gateway.0.id()];
         drop(cold);
         drop(_peer);
@@ -1377,7 +1420,7 @@ pub(in super::super) fn restart_fenced(
         &profile,
         id,
         RecoveryDisks {
-            restart: Some(restart),
+            admission: Admission::Active(Some(restart)),
             current: &target,
             stale: &source,
             digest: &digest,

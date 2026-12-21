@@ -229,31 +229,40 @@ impl Cluster {
         this.cas(run, Some("source-1"), Some("running-1"), true)?;
         // Lose quorum. A timed out write may yet commit, so issue a
         // linearizable read and require unavailability before recovery.
-        let other = &mut this.members[(leader + 2) % 3];
+        this.minority_read(run, "minority", "running-1")?;
+        this.cas(run, Some("running-1"), Some("admitted-1"), true)?;
+        Ok(())
+    }
+
+    fn minority_read(&mut self, run: &Run, label: &str, owner: &str) -> Result<()> {
+        let other = &mut self.members[(self.index + 1) % 3];
         ensure!(other.0.try_wait()?.is_none(), "second member down");
         let pid = other.0.id() as i32;
         ensure!(
             unsafe { libc::kill(pid, libc::SIGSTOP) } == 0,
             "stop member"
         );
-        let mut minority = run.launch(
-            this.ctl("controller")
-                .args(["get", "owner", "--consistency=l"]),
-            "minority",
-        )?;
-        let unavailable = minority.finish(9).is_err() && minority.0.try_wait()?.is_some();
+        let probe = run
+            .launch(
+                self.ctl("controller")
+                    .args(["get", "owner", "--consistency=l"]),
+                label,
+            )
+            .and_then(|mut minority| {
+                Ok(minority.finish(9).is_err() && minority.0.try_wait()?.is_some())
+            });
         ensure!(
             unsafe { libc::kill(pid, libc::SIGCONT) } == 0,
             "resume member"
         );
         ensure!(
-            unavailable
-                && fs::read_to_string(run.dir.join("minority.log"))?.contains("deadline exceeded"),
+            probe?
+                && fs::read_to_string(run.dir.join(format!("{label}.log")))?
+                    .contains("deadline exceeded"),
             "minority read did not time out"
         );
-        this.confirm(run, "running-1")?;
-        this.cas(run, Some("running-1"), Some("admitted-1"), true)?;
-        Ok(())
+        run.event(json!({"minority_read_refused":label,"owner":owner}))?;
+        self.confirm(run, owner)
     }
 
     // Allow elections to settle using reads only. Never replay a write
@@ -401,6 +410,67 @@ impl Cluster {
         let record = format!("audit/{id}/{}", new.unwrap_or("released"));
         compare.push_str(&format!("\nversion(\"{record}\") = \"0\""));
         op.push_str(&format!("\nput {record} {}", old.unwrap_or("none")));
+        self.transition(run, old, new, expected, &compare, &op)
+    }
+
+    pub(super) fn admit_frozen(&mut self, run: &Run, cut: &str, disk: &str) -> Result<()> {
+        self.minority_read(run, "frozen-minority", "target-2")?;
+        self.undispatched(run, &"0".repeat(64), disk, false)?;
+        self.undispatched(run, cut, disk, true)?;
+        self.undispatched(run, cut, disk, false)?;
+        self.confirm(run, "recovered-3")
+    }
+
+    // Only the live controller that held QMP paused and reaped both
+    // children can use this. A missing claim alone cannot prove non-use.
+    pub(super) fn undispatched(
+        &mut self,
+        run: &Run,
+        cut: &str,
+        disk: &str,
+        expected: bool,
+    ) -> Result<()> {
+        ensure!(
+            !self.spare
+                && [cut, disk]
+                    .iter()
+                    .all(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())),
+            "invalid frozen admission"
+        );
+        let id = &self.instance;
+        let compare = format!(
+            "value(\"owner\") = \"{id}-target-2\"\n\
+            value(\"fence/{id}/source-1\") = \"{cut}\"\n\
+            value(\"audit/{id}/target-2\") = \"staged-1\"\n\
+            version(\"activation/{id}/target-2\") = \"0\"\n\
+            version(\"fence/{id}/target-2\") = \"0\"\n\
+            version(\"audit/{id}/recovered-3\") = \"0\""
+        );
+        let op = format!(
+            "put owner {id}-recovered-3\n\
+            put fence/{id}/target-2 {disk}\n\
+            put audit/{id}/recovered-3 target-2"
+        );
+        self.transition(
+            run,
+            Some("target-2"),
+            Some("recovered-3"),
+            expected,
+            &compare,
+            &op,
+        )
+    }
+
+    fn transition(
+        &mut self,
+        run: &Run,
+        old: Option<&str>,
+        new: Option<&str>,
+        expected: bool,
+        compare: &str,
+        op: &str,
+    ) -> Result<()> {
+        let id = &self.instance;
         self.seq += 1;
         let name = format!("txn-{}", self.seq);
         let path = run.dir.join(format!("{name}.in"));

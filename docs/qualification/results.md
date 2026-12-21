@@ -1344,3 +1344,35 @@ remoteos-sdl binary absent. Only host qualification code changed.
 The board gate was not rerun for this increment. Cold recovery from
 the committed but unused volume remains under
 task_57312476374b4930971004406783b0ed.
+
+### Recovery from an unused committed disk
+
+On Linux 7.0.0-48-generic x86-64 with QEMU 10.2.1, etcd 3.5.16,
+Rust 1.98.0 and the four-board SDK, run the
+[receiver commands](receiver.md#cold-restart-before-first-dispatch)
+with 313b2af8cc and the [changed inputs](dec20/frozen.sha256).
+The [receipts](dec20/frozen.jsonl) cover disposable local ARM virt
+seL4 boards with Buildroot. Additional serial, console, event and
+transaction files are under `_build/evidence/frozen-1220` locally.
+
+* ow3pjb recovered four records. Disk fault to successful cold guest
+  write and ping took 31.252 s including the failed quorum read.
+  The new epoch was 3. Incorrect cut, replay and stale rollback failed.
+* nFOsxP retained target-2 and zero writers. The decision process
+  recorded a claim at revision 8 after commit at revision 7 and died
+  before returning a permit. The frozen admission transaction failed.
+* Ypygta is an expected nonzero result. After standby-populated,
+  change byte 67108863 from zero to one in the one private regular
+  64 MiB target.raw under the test scratch directory. Require
+  `frozen disk changed after commit` before recovery-stage, no
+  dispatch and no cold launch. This second fault is independent
+  of the injected attached volume failure. Do not use a device.
+* 1iX271 retained the original rejection-only behavior.
+* txLG9p recovered the later volume with 13 records in 25.375 s
+  after active writer loss. Its durable digest differed from the cut.
+
+All five guardians reported zero children remaining. The host gate
+`make test-host policy-check` passed with optional remoteos-sdl absent.
+`cargo test -p xtask` passed 226 unit and two integration tests. These
+changes affect host qualification. The board gate was not repeated.
+No physical ownership, network continuity or remote restart claim follows.

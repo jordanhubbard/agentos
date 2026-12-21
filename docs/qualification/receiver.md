@@ -442,3 +442,43 @@ reap the receiver, reject stale rollback and confirm target-2 ownership.
 Neither a release nor a restart is authorized by the failed activation.
 The other commands exercise ordinary spare replacement and bad RAM.
 All trials use private regular files on the same host.
+
+### Cold restart before first dispatch
+
+Run in separate clean build trees or one command at a time.
+
+```
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-disk-recovery
+make qualification-checkpoint-disk-uncertain
+make qualification-checkpoint-disk-after-commit
+make qualification-checkpoint-warm-writes-recovery
+```
+
+The first two trials continue from the same committed disk fault. The
+trusted lab controller owns both QMP paths throughout. It waited for
+source exit before staging, held the destination paused off-switch
+through commit, detected a digest mismatch and waited for destination
+exit. A missing activation key alone cannot establish this history.
+Never apply this protocol after losing that controller or its evidence.
+
+For recovery the controller verifies both frozen disks and reconstructs
+the complete expected contents from the instance and sequence numbers.
+It syncs and verifies a third private copy and verifies the original boot
+inputs. With one voter already dead it pauses a second, requires a
+linearizable read to time out, resumes the voter and confirms ownership.
+No mutation is submitted during that outage. One transaction compares
+target ownership, the source cut digest, the commit audit record and
+absence of a claim, target fence or recovery entry. It binds the target
+fence to the frozen disk hash and creates the epoch 3 owner and audit
+entry. A wrong cut and replay must fail. An ambiguous outcome stops
+the run. Only confirmed admission permits a new boot.
+
+The Buildroot guest checks all record sectors, a zero target-marker
+sector and missing volatile files, writes a new marker and pings a
+new private gateway. The previous TCP session and RAM are lost.
+The host compares the full resulting disk and unchanged origins before
+release. The uncertain trial kills a decision process after its durable
+claim. That claim must exclude recovery even without a permit response.
+After possible activation use the later durable volume and the separate
+active-writer protocol. This local experiment cannot fence remote writers.

@@ -615,6 +615,7 @@ pub(super) fn import_stopped(
             run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
             store.barrier(run, quorum::supervisor::Phase::Committed, dir)?;
             receipt["cut"] = json!(digest);
+            let fault_at = Instant::now();
             if live.disk_after_commit {
                 warm::damage(
                     volume.as_ref().context("no attached standby volume")?,
@@ -640,8 +641,35 @@ pub(super) fn import_stopped(
                     receipt["postcommit_disk_rejected"] = json!(true);
                     receipt["running_writers"] = json!(0);
                     receipt["committed_owner"] = json!("target-2");
-                    receipt["source_records"] = json!(writes::verify_source(dir, id)?);
+                    let count = writes::verify_source(dir, id)?;
+                    receipt["source_records"] = json!(count);
                     run.event(json!({"phase":"committed-disk-rejected","running_writers":0,"switch_connected":false}))?;
+                    if let Some(boot) = &live.recovery {
+                        if live.controller.is_some() {
+                            store.undispatched(run, &digest, hash, false)?;
+                            store.require_fenced(run)?;
+                            receipt["uncertain_dispatch_refused"] = json!(true);
+                        } else {
+                            receipt["recovery"] = recover(
+                                run,
+                                store,
+                                live.profile,
+                                id,
+                                RecoveryDisks {
+                                    admission: Admission::Frozen(&digest),
+                                    current: &dir.join("target.raw"),
+                                    stale: &dir.join("source.raw"),
+                                    digest: hash,
+                                    old: hash,
+                                },
+                                fault_at,
+                                Some((boot, count)),
+                            )?;
+                            receipt["scope"] = json!("cold boot from undispatched frozen cut");
+                            receipt["volatile_state_preserved_after_loss"] = json!(false);
+                            receipt["released"] = json!(true);
+                        }
+                    }
                     return Ok(receipt);
                 }
                 check?;
@@ -911,7 +939,7 @@ pub(super) fn import_stopped(
                     live.profile,
                     id,
                     RecoveryDisks {
-                        restart: None,
+                        admission: Admission::Active(None),
                         current: &disk,
                         stale: &dir.join("source.raw"),
                         digest: &written,
