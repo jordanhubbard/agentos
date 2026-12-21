@@ -200,7 +200,15 @@ struct Recovery {
     digest: String,
     path: PathBuf,
 }
+#[derive(Clone, Copy)]
+struct Predecessor<'a> {
+    node: &'static str,
+    user: &'static str,
+    token: &'a str,
+}
+
 struct Managed {
+    images: Option<[String; 2]>,
     recovery: Option<Recovery>,
     qemu: Process,
     monitor: Monitor,
@@ -216,13 +224,20 @@ struct Managed {
 }
 
 impl Managed {
+    fn predecessor(&self) -> Predecessor<'_> {
+        Predecessor {
+            node: self.node,
+            user: self.user,
+            token: &self.token,
+        }
+    }
     fn start(
         run: &Run,
         store: &mut Cluster,
         input: &Path,
         node: &'static str,
         user: &'static str,
-        old: Option<&Self>,
+        old: Option<Predecessor<'_>>,
         pins: Option<(&[String; 2], bool, Option<Recovery>)>,
     ) -> Result<Self> {
         let label = format!("gw-{user}");
@@ -276,7 +291,7 @@ impl Managed {
                 &["get", &format!("{base}/permit")],
             )?;
         }
-        board.propose(run, store, old.map(|p| p.token.as_str()), true)?;
+        board.propose(run, store, old.map(|p| p.token), true)?;
         let (qemu, mut q, sockets) = board.live;
         let cc = if node == ARM {
             let path = sockets.path().join("cc");
@@ -352,6 +367,7 @@ impl Managed {
             _keys: keys,
             _sockets: sockets,
             io: init.io,
+            images: pins.as_ref().map(|(p, _, _)| (*p).clone()),
             recovery: pins.and_then(|(_, _, s)| s),
         })
     }
@@ -485,12 +501,28 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
     arm.check(b'?', b'R')?;
     run.event(json!({"survivor":arm.user,"arm_list":true}))?;
     pc.retire(run, &mut store)?;
-    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-2", Some(&pc), None)?;
+    let mut pc = Managed::start(
+        run,
+        &mut store,
+        &input,
+        PC,
+        "pc-2",
+        Some(pc.predecessor()),
+        None,
+    )?;
     arm.pause(run, &mut store, true)?;
     pc.check(b'?', b'R')?;
     run.event(json!({"survivor":pc.user,"qmp_running":true}))?;
     arm.retire(run, &mut store)?;
-    let mut arm = Managed::start(run, &mut store, &input, ARM, "arm-2", Some(&arm), None)?;
+    let mut arm = Managed::start(
+        run,
+        &mut store,
+        &input,
+        ARM,
+        "arm-2",
+        Some(arm.predecessor()),
+        None,
+    )?;
     for board in [&mut pc, &mut arm] {
         board.pause(run, &mut store, false)?;
     }

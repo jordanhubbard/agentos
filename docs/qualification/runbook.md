@@ -1203,3 +1203,44 @@ the same inputs. Both commands must fail and clean up their children.
 * [Withdraw create](dec21/nocc-revoke.patch) and run the guest command.
   Require failed consume-create after issue, no supervised_create and
   no job receipt. Keep quorum and board logs for diagnosis.
+
+### Kill the managed supervisor
+
+Use the [monitor custody prerequisites](#test-supervisor-monitor-custody)
+in a dedicated Linux checkout. These commands kill only disposable
+local processes. Keep the same PC99 diagnostic input and allow room
+for three etcd WALs and two private 64 MiB disks.
+
+```sh
+export PAIR_INPUT="$PWD/_build/evidence/boot-kit-27pHca/pair"
+export AOS_PC99_IPC=survive
+timeout 660 make qualification-cluster-guest-io AOS_CLUSTER_GUEST_LOSS=claimed
+timeout 660 make qualification-cluster-guest-io AOS_CLUSTER_GUEST_LOSS=written
+timeout 660 make qualification-cluster-guest-io AOS_CLUSTER_GUEST_LOSS=restore
+```
+
+Check events.jsonl for SIGKILL, the seven reaped processes, unchanged
+voter IDs and a higher term. The nested supervisor and observer use
+separate elapsed clocks. Order by event append order across processes.
+For the claimed trial require no job-arm-1.jsonl. For written and
+restore match its single witness to the original job. Require failed
+overlap and reconsume, successful quarantine, failed repeat-retirement
+and successful confirm-quarantine. Only restore may publish. Confirm
+one publish-recovered success and one refusal, the digest in the
+second ARM boot log, inherited sector and unchanged source file.
+The final guest must destroy cleanly and deny three stale operations.
+
+Each command below must fail. Check the decision records as well as
+the exit code. Changed must reject quarantine and confirm the unchanged
+reservation. Damage must detect chunk 1023 and confirm the hold without
+a publish. Invalid must fail before launching the nested supervisor.
+
+```sh
+timeout 660 make qualification-cluster-guest-io AOS_CLUSTER_GUEST_LOSS=changed
+timeout 660 make qualification-cluster-guest-io AOS_CLUSTER_GUEST_LOSS=damage
+timeout 660 make qualification-cluster-guest-io AOS_CLUSTER_GUEST_LOSS=invalid
+```
+
+Require zero remaining children and scratch removal in every result.
+The guardian discards these disposable stores including held slots.
+These commands cannot recover an external deployment.

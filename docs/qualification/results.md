@@ -4494,3 +4494,51 @@ fresh and recovered destination disks rejected a changed last byte
 in chunk 1023. Each recorded one prior release and retained the
 affected slot. All ten runs reported zero surviving children and
 scratch removal. Fault receipts deliberately retain passed=false.
+
+### Reopening the managed cluster after supervisor loss
+
+[Reproduction](runbook.md#kill-the-managed-supervisor)
+· [timed receipts](dec21/guestloss.jsonl)
+· [host checks](dec21/guestloss.txt)
+· [scratch source overlay](dec21/guestloss.sha256)
+
+One Linux host ran two QEMU 10.2.1 boards and three etcd 3.5.16
+processes. SIGKILL after consuming the grant left no creation
+receipt. Killing after a synchronized write left a single Buildroot
+witness. Both trials reaped seven descendants, reopened the same
+three voter IDs in a higher term, rejected overlap and replay,
+denied four stale gateway operations and quarantined the slot.
+They completed in 23460 and 44544 ms including build and startup.
+
+A changed consume record caused retirement to fail and the observer
+confirmed the slot and original permit were still held. Corrupting
+the disk's final byte caused verification to fail in chunk 1023.
+The hold was confirmed again with no digest publication. An unknown
+loss stage failed before launch. The three negative receipts preserve
+the errors. The ordinary gateway and cold replacement tests passed
+in 29553 and 70575 ms. The independent cleanup suite passed all four
+process loss cases with no remaining children, scratch removed and
+the unrelated sentinel alive. Offline xtask passed 292 unit and two
+integration tests. Host tests and policy passed, with remoteos-sdl
+absent. Host harness changes only. The full OS gate was not repeated.
+
+Three independent restore runs verified the original 64 MiB file,
+published its digest once, denied a second release, booted fresh PC99
+and ARM generations and admitted one replacement job. Recomputing
+each inherited sector digest from its prior ID, HTTP prefix digest,
+newline and zero padding matched the new guest's observation. Each
+replacement kept its own PID and file hash across suspension, finished
+its split HTTP response, destroyed the guest and rejected three stale
+handle calls. The source digest remained unchanged.
+
+|Run|Quorum checked (s)|Disk published (s)|Replacement claim (s)|Replacement witnessed and suspended (s)|Total run (s)|
+|---|---:|---:|---:|---:|---:|
+|2dqcvH|0.703|1.174|11.563|30.447|76.430|
+|gtEP99|0.855|1.406|13.074|35.073|83.102|
+|CqpNZ1|0.376|0.911|13.263|34.959|81.577|
+
+The first four times start at the observer's event after reaping the
+supervisor and its descendants. They exclude failure detection and
+fencing time. Totals include preparation and teardown. These cold
+starts lose the original RAM and connection. They measure neither
+migration downtime nor a recovery guarantee for independent hosts.

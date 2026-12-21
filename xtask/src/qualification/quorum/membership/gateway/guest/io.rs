@@ -104,9 +104,24 @@ pub(super) fn verify(
     lose: bool,
 ) -> Result<String> {
     ensure!(s.read(&mut [0])? == 0, "extra network request");
-    let disk = node._sockets.path().join("guest.raw");
+    verify_disk(
+        run,
+        &node._sockets.path().join("guest.raw"),
+        node.recovery.as_ref(),
+        id,
+        lose,
+    )
+}
+
+pub(super) fn verify_disk(
+    run: &Run,
+    disk: &Path,
+    recovery: Option<&Recovery>,
+    id: &str,
+    lose: bool,
+) -> Result<String> {
     ensure!(
-        disk.symlink_metadata()?.is_file() && fs::metadata(&disk)?.len() == BYTES as u64,
+        disk.symlink_metadata()?.is_file() && fs::metadata(disk)?.len() == BYTES as u64,
         "unexpected disk"
     );
     let damage = !lose && std::env::var("AOS_CLUSTER_GUEST_DAMAGE").as_deref() == Ok("disk");
@@ -115,20 +130,20 @@ pub(super) fn verify(
         .read(true)
         .write(damage)
         .custom_flags(libc::O_NOFOLLOW)
-        .open(&disk)?;
+        .open(disk)?;
     if damage {
         file.write_all_at(&[0x5a], BYTES as u64 - 1)?;
         file.sync_all()?;
         run.event(json!({"damaged":id,"offset":BYTES-1}))?;
     }
-    let inherited = usize::from(node.recovery.is_some());
+    let inherited = usize::from(recovery.is_some());
     let mut buf = [0; 65536];
     let mut hash = Sha256::new();
     for i in 0..BYTES / buf.len() {
         file.read_exact(&mut buf)?;
         hash.update(buf);
         if i == SECTOR * 512 / buf.len() {
-            if let Some(parent) = &node.recovery {
+            if let Some(parent) = recovery {
                 let record = format!("{}-{}\n", parent.id, digest(&parent.id, false));
                 ensure!(
                     buf.starts_with(record.as_bytes()),

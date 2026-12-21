@@ -2070,3 +2070,23 @@ issue and any parent attachment before CC create. Reject revoked grants
 after gateway acknowledgement and deliberately inherited CC in fault builds.
 Keep gateway death after a witnessed create, guest I/O during suspend,
 cold recovery and peer progress checks. Capture receipts in the supervisor.
+
+### Managed supervisor loss under Linux
+
+Kill the controller after grant consumption and separately after a
+Buildroot witness and synchronized sector write. Require the local
+subreaper to account for both boards, both gateways and all three
+voters before reusing the same voter directories. Authenticate to
+the restarted quorum and verify original member and cluster IDs,
+slot, issue, grant and consume record. Reject replay and overlap,
+revoke old gateway roles, record quarantine exactly once and withhold
+slot release and disk publication. A changed claim must prevent
+quarantine certification. Keep cleanup independent of the observer.
+
+Only an explicit restore trial after the written cut may leave
+quarantine. Require a fresh election, full verification of the
+private 64 MiB disk, atomic publication and slot release bound to
+the quarantine, and rejection of a second release. Start fresh PC99
+and ARM generations, match the prior sector inside a new guest, check
+I/O across suspend and reject stale handles. Corrupt the final disk
+byte before publication and require the reservation to stay held.

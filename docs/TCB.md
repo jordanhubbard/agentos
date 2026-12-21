@@ -2445,3 +2445,12 @@ procfs visibility and the process filters are host assumptions. Gateway
 failure can stall the operation or cause retirement of its own board.
 The supervisor can act as guest root through CC. No physical
 management or cross-host isolation follows from this test.
+
+The [managed recovery observer](qualification/roles.md#managed-supervisor-loss)
+is a separate trusted Linux subreaper inside the ordinary cleanup
+guardian. After reaping the nested supervisor and its children it
+can reopen all three voter directories, use the lab root and controller
+credentials, inspect the private guest disk and launch replacement
+boards. The outer guardian retains cleanup responsibility. Neither
+process provides a fence against a remote writer or another host UID
+with equivalent administrative authority.

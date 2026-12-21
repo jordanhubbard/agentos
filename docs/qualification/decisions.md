@@ -831,3 +831,18 @@ but cannot choose a handle, profile or command. Consumption commits
 the whole fixed lifecycle. Failure after that point requires fencing.
 The supervisor now knows the result even when the gateway dies.
 This fault tests missing gateway confirmation, not supervisor loss.
+
+### Recover a consumed guest grant after controller death
+
+Use a nested Linux subreaper to preserve the existing cleanup guardian's
+independence. Deferring voter discovery until after ordinary cleanup
+loses the disposable WAL and private disk. Reissuing on a missing
+gateway reply risks a second create. Reopen only after local child
+exit, match every voter identity, revoke both stale client roles and
+hold the slot. Keep the claimed-only case quarantined even if the
+injection reports a pre-create cut. For the one deterministic Buildroot
+write pattern, allow an explicit cold restart from a verified copy.
+A general guest needs its own storage consistency contract. The local
+lab trusts the previous supervisor and reuses its credentials inside
+one private scratch lifetime. A second observer failure, power loss
+or compromised key requires separate recovery evidence.

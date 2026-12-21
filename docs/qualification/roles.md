@@ -302,3 +302,43 @@ compares the reported sector digest to a locally constructed record.
 The replacement writes two subsequent sectors and uses a new TCP
 connection. This is cold recovery of application data only. A
 machine failure would also lose this lab's private storage and voters.
+
+### Managed supervisor loss
+
+The [observer](../../xtask/src/qualification/quorum/membership/gateway/guest/loss.rs)
+runs inside the disposable guardian. Only the nested supervisor runs
+the first placement. The observer waits for its death, drains adopted
+children using waitpid and requires the exact seven recorded children
+before touching the voter data. Its scratch marker describes a trusted
+test injection. No PID read from that marker is a signal target.
+
+```text
+outer guardian  ->  observer  ->  supervisor  ->  PC99 and ARM virt
+  cleanup          subreaper       SIGKILL       two confined gateways
+                                                  three etcd voters
+                       |
+                       +-- reap all seven, reopen original voter data
+                       +-- verify election and revoke both gateway roles
+                       +-- retire both generations and quarantine the slot
+                       +-- restore trial only
+                           verify disk -> publish digest and release slot
+                           new PC99 and ARM -> fresh job on a copy
+```
+
+The supervisor dies either after consuming the grant before CC create
+or after the first HTTP prefix, synchronized sector and guest challenge.
+The observer checks the original cluster ID and each endpoint's member
+ID plus a higher term. It rejects an overlapping reservation and a
+second consumption. Retirement requires the original board tokens,
+model, job, permit, slot and claim. It removes that permit and records
+quarantine atomically. Repeating retirement must fail.
+
+The optional cold restart validates every byte against the single
+expected sector and zeros elsewhere. Publishing the digest compares
+the entire quarantined state and releases capacity once. The existing
+fresh admission and attachment protocol then pins the source digest.
+Only a private copy becomes writable. The replacement has a new
+workload ID and sees the old sector with no old RAM file. Its own
+connection crosses its own suspend and resume. The first connection
+is lost. There is no RAM, timer, TCP or vCPU continuity between boots.
+See the [test procedure](runbook.md#kill-the-managed-supervisor).

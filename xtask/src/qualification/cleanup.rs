@@ -103,6 +103,25 @@ pub fn inner(args: Args) -> Result<()> {
     scenario(run, args.suite, "scenario.json")
 }
 
+// Nested under the normal guardian. Only the dedicated scenario process
+// can reap the supervisor's descendants. Never signal a PID from a file.
+pub(super) fn guest_crash(run: &Run, stage: &str) -> Result<(u32, Vec<i32>)> {
+    use std::os::unix::process::ExitStatusExt;
+    subreaper()?;
+    let mut cmd = child(run, Suite::ClusterGuestIo, "qualification-inner")?;
+    cmd.env_remove("AOS_CLUSTER_GUEST_LOSS")
+        .env("AOS_GUEST_CUT", stage);
+    let mut worker = cmd.spawn()?;
+    let status = worker.wait()?;
+    let reaped = drain()?;
+    run.event(json!({"supervisor":worker.id(),"exit":status.to_string(),"reaped":reaped}))?;
+    ensure!(
+        status.signal() == Some(libc::SIGKILL) && !run.dir.join("scenario.json").try_exists()?,
+        "supervisor did not die at the selected cut"
+    );
+    Ok((worker.id(), reaped))
+}
+
 fn publish(run: &Run, name: &str, value: &Value) -> Result<()> {
     let tmp = run
         .dir
@@ -252,7 +271,8 @@ pub fn guard(args: Args) -> Result<()> {
         "invalid launcher scratch"
     );
     let mut cmd = child(&run, args.suite, "qualification-inner")?;
-    cmd.env_remove("AOS_SCRATCH_FD")
+    cmd.env_remove("AOS_GUEST_CUT")
+        .env_remove("AOS_SCRATCH_FD")
         .env_remove("AOS_SCRATCH_PATH")
         .env("TMPDIR", &scratch);
     let guardian = std::process::id();

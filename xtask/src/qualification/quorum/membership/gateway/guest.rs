@@ -2,6 +2,7 @@
 //! does not authorize its execution. Reserve first, then issue once.
 use super::*;
 mod io;
+mod loss;
 use crate::cmd_test::{
     cc_log_stream_reply, cc_send_console_line, cmd_guest_profile, destroy_guest_via_cc, rd32,
     resume_guest_via_cc, suspend_guest_via_cc, try_create_guest_via_cc, HostProfilePlan,
@@ -408,12 +409,21 @@ value("nodes/released/{}") = "{}""#,
         )?;
     }
     run.event(json!({"supervised_create":id,"replay_denied":true}))?;
+    let fault = loss::Fault::prepare(node, peer, store, &id)?;
+    if let Some(f) = &fault {
+        f.cut("claimed")?;
+    }
     let path = run.dir.join(format!("job-{}.jsonl", node.user));
     let mut log = File::options().write(true).create_new(true).open(&path)?;
     let p = profile()?;
     let parent = node.recovery.as_ref().map(|r| r.id.as_str());
     let cc = node.cc.as_mut().context("missing supervisor CC")?;
     let (h, first) = create(cc, &p, run, stream.as_mut(), &id, parent, &mut log)?;
+    if let Some(f) = fault {
+        log.sync_all()?;
+        f.cut("written")?;
+        bail!("missed crash point");
+    }
     if !lose {
         ensure!(suspend_guest_via_cc(cc, h)? == 5, "suspend refused");
         state(cc, h, 5)?;
@@ -498,6 +508,13 @@ version("{PERMIT}") = "0""#
 }
 
 pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -> Result<Value> {
+    if let Some(stage) = std::env::var_os("AOS_CLUSTER_GUEST_LOSS") {
+        ensure!(
+            io && !recover && std::env::var_os("AOS_CLUSTER_GUEST_DAMAGE").is_none(),
+            "use guest-io without disk damage"
+        );
+        return loss::recover(run, stage.to_str().context("invalid loss stage")?);
+    }
     if let Some(mode) = std::env::var_os("AOS_CLUSTER_GUEST_DAMAGE") {
         ensure!(
             (io && mode == "disk") || (recover && mode == "source"),
@@ -584,7 +601,7 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
         &dir,
         ARM,
         "arm-2",
-        Some(&arm),
+        Some(arm.predecessor()),
         Some((&pins, io, seed)),
     )?;
     let old = interrupted["workload"]
