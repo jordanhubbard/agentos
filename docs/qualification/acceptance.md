@@ -1648,3 +1648,26 @@ the failed board is reaped, membership retired and credentials
 revoked. Exercise the leaked credential with the new public token.
 Require cleanup on failure and success. Keep the original membership
 suite independent.
+
+## Placement through a confined gateway
+
+Start a PC99 IPC node and a managed ARM virt Buildroot node. Verify
+the ARM board has no automatic guest. Require architecture and slot
+capacity checks before issuing a create. Race two distinct reservations
+for the 512 MiB ARM slot and require one winner. Exercise cancellation
+before dispatch, duplicate issuance, wrong generation, saturation and
+uncertain completion. Use the real CC create path, an in-guest challenge
+that cannot pass through terminal echo, guest suspend and resume, and
+readback of the same guest's volatile state. Require acknowledged
+destruction, stale handle denial and process fencing before release.
+After a lost reply retain the reservation through board death and deny
+reuse of the old gateway grant. Regress both boot-only profiles.
+
+The initial pilot showed numeric handle 1 and shell PID 136 on
+both boards. Treat these as local identifiers. Inject an actual prior
+permit into the replacement's mailbox and require rejection before
+admitting new work. Require a per-job SHA-256 check over a unique
+32-byte nonce followed by 1 MiB of zeros in guest tmpfs before and
+after suspend, plus advancing uptime and a stable shell PID. Deny
+withdrawal after issue even when no creation reply arrived. Confirm
+the configured mapping and record guest-reported usable memory.

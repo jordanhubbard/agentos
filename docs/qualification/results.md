@@ -3199,3 +3199,45 @@ tests. Make test-host policy-check passed with remoteos-sdl skipped
 because the external binary was absent. No new target gate, physical
 cluster, formal assurance or live migration result is claimed.
 Guest placement is tracked under task_8a48db4b09f743acb6b80e946e43b2e1.
+
+## Guest placement through a gateway
+
+MAC task_8a48db4b09f743acb6b80e946e43b2e1. See
+[reproduction](runbook.md#place-a-managed-arm-guest),
+[authority](roles.md#managed-buildroot-admission),
+[trial events](dec21/guestjobs.jsonl), [input hashes and toolchain](dec21/guestjobs.txt)
+and [local receipt digests](dec21/guestjobs.sha256).
+Three parallel Linux scratch trees ran QEMU TCG PC99 and ARM virt
+with three local mTLS voters. Times cover build, both launches and
+teardown. Guest uptime samples bracket suspend, resume and the
+second integrity command. They are not pause measurements.
+
+|Trial|Elapsed ms|Guest uptime before and after, s|
+|---|---:|---|
+|cluster-guest-YZpuZY|73182|13.73 to 15.96|
+|cluster-guest-H6o2F5|73835|13.99 to 16.10|
+|cluster-guest-DD3wio|75628|13.95 to 16.10|
+
+Each of six two-client races returned one winner. Only ARM admitted
+Buildroot. An unissued reservation could be cancelled. The same
+operation failed after permit issue. Each first gateway died before
+acknowledgement after Linux produced a proof. Overlap was refused
+while QEMU survived. The supervisor fenced the board and retired
+the slot. The replacement refused its predecessor's permit and
+started a new job. Each second guest completed CC suspend, resume
+and destroy, with three subsequent stale-handle denials. PC99 still
+answered a supervisor probe and completed its own pause and resume.
+
+The guest reported 485596 KiB usable memory against the 512 MiB
+profile. Handle 1 and shell PID 136 repeated across boots. Each
+workload wrote its own 32-byte ID and 1048576 zero bytes in /tmp.
+An independent host sha256sum matched the guest reports for all
+six jobs. Each replacement preserved its file and advanced uptime
+across suspension. No disk durability, remote placement or migration
+claim follows. The next I/O task is task_0b54b2c573b444aabd434e196668e23d.
+
+The original cluster-nodes-PvSZuW and cluster-gateways-S1Aldf
+regressions passed. All five receipts recorded cleanup with zero
+remaining children. Offline xtask passed 275 unit and two integration
+tests. Make test-host policy-check passed with the optional
+remoteos-sdl executable absent. A separate full gate was started.

@@ -226,3 +226,35 @@ fault location. It cannot authorize a retry. Terminate the original
 board, reap it, revoke the role and retire the exact active token
 before admitting a fresh board. A committed permit may remain unused.
 Never attach a new gateway to an old monitor on an ambiguous outcome.
+
+## Managed Buildroot admission
+
+The [guest placement test](../../xtask/src/qualification/quorum/membership/gateway/guest.rs)
+uses a fixed inventory with one PC99 IPC node and one ARM virt
+Buildroot slot. The supervisor and local build are trusted. The image
+digests prevent drift between boots in one trial. They do not attest
+to a remote host. The manager maps the [whole provisioned slot](../../services/vm-manager/vm_manager.c)
+before guest startup. The admission charge is the 512 MiB mapping
+even if Linux reports less usable memory. There is no CPU or physical
+device reservation here.
+
+Two etcdctl clients independently compare node incarnation, model
+and slot vacancy. The winner reserves one slot. Before issue an
+exact reservation can be cancelled. To issue, compare membership,
+the ARM model, reservation and authenticated gateway request and
+require no cancellation, prior issue or permit. Record issue and
+consume the request atomically. The local gateway accepts one exact
+create permit per boot and uses its own CC connection. The permit
+covers the fixed test lifecycle only. Workload IDs are 32 hexadecimal
+characters. Never use a shell PID or CC handle alone for identity.
+
+The first worker dies after a successful guest challenge before
+returning a creation response. Its local receipt is diagnostic.
+The remaining board can still run. Deny overlapping claims and
+cancellation, fence the original QEMU process, revoke the worker
+and retire membership before releasing capacity. The second boot
+receives a deliberately stale permit before a fresh admission. It
+must still have an empty registry. A successful second launch
+requires guest suspend and resume through CC, console integrity
+checks and acknowledged destroy. This is a different workload and
+a cold start. See the [reproduction procedure](runbook.md#place-a-managed-arm-guest).

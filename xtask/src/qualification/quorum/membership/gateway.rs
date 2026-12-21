@@ -1,5 +1,6 @@
 //! Local Linux monitor delegation. No guest owns a quorum credential.
 use super::*;
+pub(in super::super::super) mod guest;
 mod network;
 use crate::cmd_test::{CcClient, MSG_CC_LIST_GUESTS};
 use std::io::Read;
@@ -18,6 +19,7 @@ struct Init {
     keys: PathBuf,
     monitor: i32,
     console: Option<i32>,
+    managed: bool,
 }
 
 fn inherited(fd: i32) -> Result<UnixStream> {
@@ -85,6 +87,12 @@ pub fn serve() -> Result<()> {
             && (init.node == ARM) == cc.is_some(),
         "wrong gateway"
     );
+    let workload = if init.managed {
+        ensure!(init.node == ARM, "wrong workload node");
+        Some(guest::profile()?)
+    } else {
+        None
+    };
     let mut sockets = Vec::new();
     for file in fs::read_dir("/proc/self/fd")? {
         let file = file?;
@@ -133,11 +141,40 @@ pub fn serve() -> Result<()> {
             "gateway ACL probe failed"
         );
     }
+    let permit = || -> Result<String> {
+        let result = ctl()
+            .args(["get", &format!("{base}/permit"), "--print-value-only"])
+            .output()?;
+        ensure!(result.status.success(), "permit read failed");
+        let mut value = String::from_utf8(result.stdout)?;
+        // Remove only the separator added by etcdctl. Whitespace in a value is significant.
+        ensure!(
+            value.is_empty() || value.pop() == Some('\n'),
+            "bad permit framing"
+        );
+        Ok(value)
+    };
     let mut used = false;
     progress(&mut monitor, &mut cc)?;
     link.write_all(b"R")?;
     loop {
         let response = match byte(&mut link)? {
+            op @ (b'B' | b'F') if !used && workload.is_some() => {
+                let permit = permit()?;
+                if let Some(id) = guest::authorized(&permit, &init.token) {
+                    used = true;
+                    guest::execute(
+                        cc.as_mut().context("missing CC")?,
+                        workload.as_ref().context("missing profile")?,
+                        &mut link,
+                        id,
+                        op == b'F',
+                    )?;
+                    b'D'
+                } else {
+                    b'N'
+                }
+            }
             b'?' => {
                 progress(&mut monitor, &mut cc)?;
                 b'R'
@@ -150,8 +187,7 @@ pub fn serve() -> Result<()> {
                 b'P'
             }
             op @ (b'S' | b'X') if !used => {
-                let permit =
-                    output(ctl().args(["get", &format!("{base}/permit"), "--print-value-only"]))?;
+                let permit = permit()?;
                 if permit != init.token {
                     b'N'
                 } else {
@@ -209,6 +245,7 @@ impl Managed {
         node: &'static str,
         user: &'static str,
         old: Option<&Self>,
+        pins: Option<&[String; 2]>,
     ) -> Result<Self> {
         let label = format!("gw-{user}");
         let board = Board::start(
@@ -218,7 +255,7 @@ impl Managed {
             node,
             &label,
             if old.is_some() { 2 } else { 1 },
-            true,
+            pins.map_or(ArmBoot::Pinned(true), |p| ArmBoot::Managed(p.clone())),
         )?;
         let state = board.state();
         let base = format!("nodes/{node}/gateway");
@@ -274,9 +311,10 @@ impl Managed {
             keys: keys.path().to_owned(),
             monitor: q.0.get_ref().as_raw_fd(),
             console: cc.as_ref().map(AsRawFd::as_raw_fd),
+            managed: pins.is_some(),
         };
         let (mut link, rx) = UnixStream::pair()?;
-        link.set_read_timeout(Some(Duration::from_secs(75)))?;
+        link.set_read_timeout(Some(Duration::from_secs(210)))?;
         link.set_write_timeout(Some(Duration::from_secs(10)))?;
         let mut cmd = command(std::env::current_exe()?.to_str().context("xtask path")?);
         cmd.arg("qualification-gateway");
@@ -357,6 +395,9 @@ impl Managed {
     }
 
     fn retire(&mut self, run: &Run, store: &mut Cluster) -> Result<()> {
+        self.fence(run, store, None)
+    }
+    fn fence(&mut self, run: &Run, store: &mut Cluster, job: Option<&str>) -> Result<()> {
         if self.gateway.0.try_wait()?.is_none() {
             self.link.write_all(b"Q")?;
             self.gateway.finish(10)?;
@@ -375,13 +416,14 @@ impl Managed {
         )?;
         let token = &self.token;
         let state = format!("nodes/{}/state", self.node);
+        let decision = job.unwrap_or(token);
         let permit = format!("nodes/{}/gateway/permit", self.node);
         store.transition(
             run,
             Some(token),
             Some("retired"),
             true,
-            &format!("value(\"{state}\") = \"{token}\"\nvalue(\"{permit}\") = \"{token}\""),
+            &format!("value(\"{state}\") = \"{token}\"\nvalue(\"{permit}\") = \"{decision}\""),
             &format!("put {state} retired-{token}\ndel {permit}"),
         )?;
         run.event(json!({"reaped_and_revoked":self.user}))
@@ -391,18 +433,18 @@ impl Managed {
 pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
     let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
     let mut store = bootstrap(run, &CLIENTS)?;
-    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-1", None)?;
-    let mut arm = Managed::start(run, &mut store, &input, ARM, "arm-1", None)?;
+    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-1", None, None)?;
+    let mut arm = Managed::start(run, &mut store, &input, ARM, "arm-1", None, None)?;
     pc.pause(run, &mut store, true)?;
     arm.check(b'?', b'R')?;
     run.event(json!({"survivor":arm.user,"arm_list":true}))?;
     pc.retire(run, &mut store)?;
-    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-2", Some(&pc))?;
+    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-2", Some(&pc), None)?;
     arm.pause(run, &mut store, true)?;
     pc.check(b'?', b'R')?;
     run.event(json!({"survivor":pc.user,"qmp_running":true}))?;
     arm.retire(run, &mut store)?;
-    let mut arm = Managed::start(run, &mut store, &input, ARM, "arm-2", Some(&arm))?;
+    let mut arm = Managed::start(run, &mut store, &input, ARM, "arm-2", Some(&arm), None)?;
     for board in [&mut pc, &mut arm] {
         board.pause(run, &mut store, false)?;
     }

@@ -62,6 +62,8 @@ enum Suite {
     ClusterNodes,
     #[cfg(target_os = "linux")]
     ClusterGateways,
+    #[cfg(target_os = "linux")]
+    ClusterGuest,
     Arm,
     Pi5Capture,
     LargeInitrd,
@@ -390,6 +392,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::ClusterNodes => "cluster-nodes",
         #[cfg(target_os = "linux")]
         Suite::ClusterGateways => "cluster-gateways",
+        #[cfg(target_os = "linux")]
+        Suite::ClusterGuest => "cluster-guest",
         Suite::Arm => "arm",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
@@ -521,6 +525,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ClusterNodes => quorum::membership::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterGateways => quorum::membership::gateway::test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::ClusterGuest => quorum::membership::gateway::guest::test(&run),
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
             #[cfg(target_os = "linux")]
             Suite::CheckpointVolume => handoff::volume::restart(&run),

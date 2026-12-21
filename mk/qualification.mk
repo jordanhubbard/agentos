@@ -153,3 +153,7 @@ qualification-cluster-nodes:
 .PHONY: qualification-cluster-gateways
 qualification-cluster-gateways:
 	cargo xtask qualify cluster-gateways
+
+.PHONY: qualification-cluster-guest
+qualification-cluster-guest:
+	cargo xtask qualify cluster-guest

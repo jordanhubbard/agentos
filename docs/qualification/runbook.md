@@ -729,3 +729,29 @@ write the public replacement token or read its permit. No guest disks,
 physical network or shared quorum should be supplied. Preserve the
 whole receipt on failure. Start another disposable run only after the
 guardian reports no remaining children and removal of scratch data.
+
+## Place a managed ARM guest
+
+Follow the [gateway prerequisites](#exercise-gateway-failures) and
+install the AArch64 seL4 toolchain and Buildroot inputs for
+`make build TARGET_ARCH=aarch64 GUEST_OS=buildroot GUEST_MANAGED_BOOT=1`.
+Use an isolated checkout. This scenario rebuilds the ARM board
+and snapshots the loader and image twice using the first build's
+digests. PAIR_INPUT supplies only the pinned PC99 IPC disk.
+
+```sh
+PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" TMPDIR=/var/tmp \
+  timeout -k 15 600 make qualification-cluster-guest
+```
+
+Inspect managed.log and events.jsonl for the image hashes and
+transactions. For each arm-N-race pair require one SUCCESS and one
+FAILURE. Match the winning job ID to the gateway log and release.
+The first guest must produce a creation witness and die with its board
+after its gateway disappears. For the replacement check both guest
+witnesses, the suspended and resuming lifecycle markers and private
+page and queue teardown in gw-arm-2/native.serial. Check that a stale
+permit was refused and late cancellation and busy reservations failed.
+A missing response cannot authorize a retry. This disposable test
+requires local process exit before slot release. It supplies no
+authority to restart a production workload.

@@ -86,6 +86,11 @@ fn bootstrap(run: &Run, extra: &[&str]) -> Result<Cluster> {
     Ok(store)
 }
 
+enum ArmBoot {
+    Pinned(bool),
+    #[cfg(target_os = "linux")]
+    Managed([String; 2]),
+}
 struct Board {
     live: RunningBoard,
     name: &'static str,
@@ -102,7 +107,7 @@ impl Board {
         name: &'static str,
         label: &str,
         epoch: u64,
-        control: bool,
+        boot: ArmBoot,
     ) -> Result<Self> {
         let dir = run.dir.join(label);
         fs::create_dir(&dir)?;
@@ -125,25 +130,43 @@ impl Board {
                 board
             }
             ARM => {
-                for (file, len, pin) in [
-                    (
-                        "loader.elf",
-                        88960,
-                        "31c2f873a748ef6cc2937867191c9afc8ecc832fbe0c59c1d2aa5b30d3afde09",
-                    ),
-                    (
-                        "agentos.img",
-                        7281928,
-                        "76436dfc7ed117b1087be93eaa8e780ba15f0d8b1d0c2e23029e843499c0dfce",
-                    ),
-                ] {
-                    provision::snapshot(
-                        &input.join("arm").join(file),
-                        &child.dir.join(file),
-                        len,
-                        pin,
-                    )?;
-                }
+                let control = match boot {
+                    #[cfg(target_os = "linux")]
+                    ArmBoot::Managed(pins) => {
+                        for (file, pin) in ["loader.elf", "agentos.img"].into_iter().zip(pins) {
+                            let src = input.join(file);
+                            provision::snapshot(
+                                &src,
+                                &child.dir.join(file),
+                                fs::metadata(&src)?.len(),
+                                &pin,
+                            )?;
+                        }
+                        true
+                    }
+                    ArmBoot::Pinned(control) => {
+                        for (file, len, pin) in [
+                            (
+                                "loader.elf",
+                                88960,
+                                "31c2f873a748ef6cc2937867191c9afc8ecc832fbe0c59c1d2aa5b30d3afde09",
+                            ),
+                            (
+                                "agentos.img",
+                                7281928,
+                                "76436dfc7ed117b1087be93eaa8e780ba15f0d8b1d0c2e23029e843499c0dfce",
+                            ),
+                        ] {
+                            provision::snapshot(
+                                &input.join("arm").join(file),
+                                &child.dir.join(file),
+                                len,
+                                pin,
+                            )?;
+                        }
+                        control
+                    }
+                };
                 let board = arm::launch(&child, "native", None, control)?;
                 for file in ["loader.elf", "agentos.img"] {
                     fs::remove_file(child.dir.join(file))?;
@@ -385,7 +408,15 @@ get {state}
         self.retire(run, store, true)?;
         // Even with the right predecessor, a consumed token cannot rejoin.
         self.propose(run, store, Some(&self.incarnation), false)?;
-        let mut next = Self::start(run, store, input, self.name, label, 2, false)?;
+        let mut next = Self::start(
+            run,
+            store,
+            input,
+            self.name,
+            label,
+            2,
+            ArmBoot::Pinned(false),
+        )?;
         ensure!(
             self.identity == next.identity && self.incarnation != next.incarnation,
             "wrong node restart"
@@ -461,12 +492,36 @@ fn lose_majority(run: &Run, store: &mut Cluster, pc: &mut Board, arm: &mut Board
 pub(in super::super) fn test(run: &Run) -> Result<Value> {
     let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
     let mut store = authority(run)?;
-    let mut pc = Board::start(run, &store, &input, PC, "pc-first", 1, false)?;
+    let mut pc = Board::start(
+        run,
+        &store,
+        &input,
+        PC,
+        "pc-first",
+        1,
+        ArmBoot::Pinned(false),
+    )?;
     pc.propose(run, &mut store, None, true)?;
-    let mut arm = Board::start(run, &store, &input, ARM, "arm-first", 1, false)?;
+    let mut arm = Board::start(
+        run,
+        &store,
+        &input,
+        ARM,
+        "arm-first",
+        1,
+        ArmBoot::Pinned(false),
+    )?;
     ensure!(arm.identity != pc.identity, "shared principal");
     arm.propose(run, &mut store, None, true)?;
-    let mut clone = Board::start(run, &store, &input, PC, "pc-clone", 1, false)?;
+    let mut clone = Board::start(
+        run,
+        &store,
+        &input,
+        PC,
+        "pc-clone",
+        1,
+        ArmBoot::Pinned(false),
+    )?;
     ensure!(
         clone.identity == pc.identity && clone.incarnation != pc.incarnation,
         "wrong clone"

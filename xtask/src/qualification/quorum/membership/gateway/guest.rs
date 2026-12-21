@@ -1,0 +1,459 @@
+//! One statically provisioned 512 MiB Buildroot slot. Membership alone
+//! does not authorize its execution. Reserve first, then issue once.
+use super::*;
+use crate::cmd_test::{
+    cc_log_stream_reply, cc_send_console_line, cmd_guest_profile, destroy_guest_via_cc, rd32,
+    resume_guest_via_cc, suspend_guest_via_cc, try_create_guest_via_cc, HostProfilePlan,
+    CC_ERR_BAD_HANDLE, MSG_CC_GUEST_STATUS, MSG_CC_RESUME_GUEST, MSG_CC_SUSPEND_GUEST,
+    VIBEOS_ARCH_AARCH64,
+};
+use sha2::{Digest, Sha256};
+
+const SLOT: &str = "nodes/armvirt/slot";
+const MODEL: &str = "aarch64-buildroot-512";
+const PERMIT: &str = "nodes/armvirt/gateway/permit";
+
+pub(super) fn profile() -> Result<HostProfilePlan> {
+    let p = cmd_guest_profile::host_profile_plan(
+        Path::new("guest-profiles"),
+        Path::new("buildroot.toml"),
+    )?;
+    ensure!(
+        p.id == "buildroot-proof-aarch64" && p.architecture == "aarch64" && p.control_type == 1,
+        "unexpected image profile"
+    );
+    Ok(p)
+}
+
+pub(super) fn authorized<'a>(permit: &'a str, token: &str) -> Option<&'a str> {
+    permit
+        .strip_prefix(&format!("create-{token}-"))
+        .filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn expect(cc: &mut CcClient, plan: &HostProfilePlan, h: u32, marker: &str) -> Result<String> {
+    let deadline = Instant::now() + Duration::from_secs(90);
+    let mut text = String::new();
+    loop {
+        let reply = cc_log_stream_reply(cc, h, Some(plan))?;
+        let n = reply.mr[1] as usize;
+        ensure!(
+            reply.mr[0] == 0 && n <= reply.shmem.len(),
+            "invalid guest stream {:?}",
+            reply.mr
+        );
+        text.push_str(&String::from_utf8_lossy(&reply.shmem[..n]));
+        ensure!(
+            text.len() <= 256 * 1024 && !text.contains("Kernel panic"),
+            "guest console rejected"
+        );
+        if text.contains(marker) {
+            return Ok(text);
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "missing console marker {marker:?} after {} bytes",
+            text.len()
+        );
+        sleep(Duration::from_millis(60));
+    }
+}
+
+fn state(cc: &mut CcClient, h: u32, want: u32) -> Result<()> {
+    let reply = cc.call(MSG_CC_GUEST_STATUS, h, 0, 0, &[])?;
+    ensure!(
+        reply.mr[0] == 0
+            && rd32(&reply.shmem, 0) == h
+            && rd32(&reply.shmem, 4) == want
+            && rd32(&reply.shmem, 8) == 1
+            && rd32(&reply.shmem, 12) == u32::from(VIBEOS_ARCH_AARCH64),
+        "guest state mismatch"
+    );
+    Ok(())
+}
+
+struct Proof {
+    pid: u32,
+    uptime: f64,
+    kib: u32,
+    hash: String,
+}
+
+fn expected_hash(id: &str) -> String {
+    let mut hash = Sha256::new();
+    hash.update(id.as_bytes());
+    for _ in 0..256 {
+        hash.update([0; 4096]);
+    }
+    format!("{:x}", hash.finalize())
+}
+
+fn witness(cc: &mut CcClient, p: &HostProfilePlan, h: u32, id: &str, first: bool) -> Result<Proof> {
+    let action = if first {
+        format!("test ! -e /tmp/owner && printf %s {id} >/tmp/owner && dd if=/dev/zero bs=4096 count=256 >>/tmp/owner 2>/dev/null")
+    } else {
+        "test -f /tmp/owner".to_string()
+    };
+    let phase = if first { "before" } else { "after" };
+    let cmd=format!("{action} && hash=$(sha256sum /tmp/owner) && read k m x </proc/meminfo && read t x </proc/uptime && printf 'proof-%s-%s %s %s %s %s end\\n' {phase} {id} $$ \"$t\" \"$m\" \"${{hash%% *}}\"");
+    let marker = format!("proof-{phase}-{id} ");
+    ensure!(!cmd.contains(&marker), "echoable proof");
+    cc_send_console_line(cc, h, cmd.as_bytes())?;
+    let text = expect(cc, p, h, " end\r\n")?;
+    let line = text.split_once(&marker).context("guest witness missing")?.1;
+    let mut fields = line.split_whitespace();
+    let pid: u32 = fields.next().context("missing PID")?.parse()?;
+    let uptime: f64 = fields.next().context("missing uptime")?.parse()?;
+    let kib: u32 = fields.next().context("missing MemTotal")?.parse()?;
+    let hash = fields.next().context("missing digest")?.to_string();
+    ensure!(hash == expected_hash(id), "guest file mismatch");
+    ensure!(
+        fields.next() == Some("end")
+            && pid > 0
+            && uptime.is_finite()
+            && uptime > 0.0
+            && (256 * 1024..=512 * 1024).contains(&kib),
+        "invalid witness"
+    );
+    Ok(Proof {
+        pid,
+        uptime,
+        kib,
+        hash,
+    })
+}
+
+pub(super) fn execute(
+    cc: &mut CcClient,
+    p: &HostProfilePlan,
+    link: &mut UnixStream,
+    id: &str,
+    lose: bool,
+) -> Result<()> {
+    ensure!(
+        cc.call(MSG_CC_GUEST_STATUS, 0, 0, 0, &[])?.mr[0] == CC_ERR_BAD_HANDLE,
+        "automatic guest"
+    );
+    let h = try_create_guest_via_cc(cc, 1, VIBEOS_ARCH_AARCH64, 512)?
+        .map_err(|s| anyhow::anyhow!("create refused: {s:?}"))?;
+    ensure!(h != 0, "unexpected boot handle");
+    state(cc, h, 4)?;
+    let login = expect(cc, p, h, "login:")?;
+    ensure!(login.contains("Welcome to Buildroot"), "wrong guest");
+    cc_send_console_line(cc, h, b"root")?;
+    expect(cc, p, h, "# ")?;
+    let first = witness(cc, p, h, id, true)?;
+    println!(
+        "{}",
+        json!({"created":id,"handle":h,"pid":first.pid,"uptime":first.uptime,"kib":first.kib,"sha256":first.hash})
+    );
+    std::io::stdout().flush()?;
+    if lose {
+        // SAFETY: kill this gateway only. No create acknowledgement.
+        unsafe {
+            libc::raise(libc::SIGKILL);
+        }
+        bail!("survived injected crash")
+    }
+    ensure!(suspend_guest_via_cc(cc, h)? == 5, "suspend refused");
+    state(cc, h, 5)?;
+    link.write_all(b"H")?;
+    ensure!(byte(link)? == b'C', "missing resume");
+    ensure!(resume_guest_via_cc(cc, h)? == 4, "resume refused");
+    state(cc, h, 4)?;
+    sleep(Duration::from_millis(300));
+    let second = witness(cc, p, h, id, false)?;
+    ensure!(
+        first.pid == second.pid && second.uptime > first.uptime && first.kib == second.kib,
+        "no in-guest progress"
+    );
+    destroy_guest_via_cc(cc, h, Some(p))?;
+    for op in [
+        MSG_CC_GUEST_STATUS,
+        MSG_CC_RESUME_GUEST,
+        MSG_CC_SUSPEND_GUEST,
+    ] {
+        ensure!(
+            cc.call(op, h, 0, 0, &[])?.mr[0] == CC_ERR_BAD_HANDLE,
+            "retired guest still authorized"
+        );
+    }
+    ensure!(
+        cc.call(MSG_CC_LIST_GUESTS, 64, 0, 0, &[])?.mr[0] == 0,
+        "residual guest"
+    );
+    println!(
+        "{}",
+        json!({"destroyed":id,"handle":h,"pid":second.pid,"uptime":second.uptime,"kib":second.kib,"sha256":second.hash,"stale_denials":3})
+    );
+    std::io::stdout().flush()?;
+    Ok(())
+}
+
+fn reservation(node: &Managed) -> String {
+    format!("value(\"nodes/{}/state\") = \"{}\"\nvalue(\"nodes/{}/model\") = \"{MODEL}\"\nversion(\"{SLOT}\") = \"0\"",node.node,node.token,node.node)
+}
+
+fn nonce() -> Result<String> {
+    let id = output(command("openssl").args(["rand", "-hex", "16"]))?;
+    ensure!(
+        id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid id"
+    );
+    Ok(id)
+}
+
+fn race(run: &Run, store: &Cluster, node: &Managed) -> Result<String> {
+    let mut pairs = vec![];
+    for i in 0..2 {
+        let id = nonce()?;
+        let label = format!("{}-race-{i}", node.user);
+        let path = run.dir.join(format!("{label}.in"));
+        fs::write(
+            &path,
+            format!(
+                "{}\n\nput {SLOT} {}-{id}\n\nget {SLOT}\n\n",
+                reservation(node),
+                node.token
+            ),
+        )?;
+        let txn = run.launch_input(
+            store.ctl("controller").arg("txn"),
+            &label,
+            File::open(path)?.into(),
+            true,
+        )?;
+        pairs.push((id, label, txn));
+    }
+    let mut winners = vec![];
+    for (id, label, mut txn) in pairs {
+        txn.finish(9)?;
+        let reply = fs::read_to_string(run.dir.join(format!("{label}.log")))?;
+        match reply.lines().next() {
+            Some("SUCCESS") => winners.push(id),
+            Some("FAILURE") => (),
+            _ => bail!("unknown reservation result"),
+        }
+    }
+    ensure!(winners.len() == 1, "split admission");
+    Ok(winners.remove(0))
+}
+
+fn cancel(run: &Run, store: &mut Cluster, token: &str, id: &str, expected: bool) -> Result<()> {
+    let guard = format!(
+        r#"value("nodes/armvirt/state") = "{token}"
+value("{SLOT}") = "{token}-{id}"
+version("{PERMIT}") = "0"
+version("nodes/issued/{id}") = "0""#
+    );
+    store.transition(
+        run,
+        Some(id),
+        Some("cancelled"),
+        expected,
+        &guard,
+        &format!("del {SLOT}\nput nodes/cancelled/{id} yes"),
+    )
+}
+
+fn place(
+    run: &Run,
+    store: &mut Cluster,
+    node: &mut Managed,
+    peer: &mut Managed,
+    lose: bool,
+) -> Result<Value> {
+    let token = node.token.clone();
+    let guard = reservation(node);
+    let model = format!("nodes/{}/model", node.node);
+    store.transition(
+        run,
+        None,
+        Some("inventory"),
+        true,
+        &format!("value(\"nodes/armvirt/state\") = \"{token}\""),
+        &format!("put {model} {MODEL}"),
+    )?;
+    store.transition(
+        run,
+        None,
+        Some("wrong-arch"),
+        false,
+        &reservation(peer),
+        &format!("put {SLOT} wrong"),
+    )?;
+    let withdrawn = nonce()?;
+    store.transition(
+        run,
+        None,
+        Some("reserved"),
+        true,
+        &guard,
+        &format!("put {SLOT} {token}-{withdrawn}"),
+    )?;
+    node.check(b'B', b'N')?;
+    cancel(run, store, &token, &withdrawn, true)?;
+    let id = race(run, store, node)?;
+    let value = format!("{token}-{id}");
+    let permit = format!("create-{value}");
+    node.check(b'P', b'P')?;
+    let issue = format!(
+        r#"value("nodes/armvirt/state") = "{token}"
+value("nodes/armvirt/model") = "{MODEL}"
+value("{SLOT}") = "{value}"
+value("nodes/armvirt/gateway/request") = "{token}"
+version("{PERMIT}") = "0"
+version("nodes/cancelled/{id}") = "0"
+version("nodes/issued/{id}") = "0""#
+    );
+    let op = format!(
+        "put {PERMIT} {permit}\nput nodes/issued/{id} {token}\ndel nodes/armvirt/gateway/request"
+    );
+    for expected in [true, false] {
+        store.transition(run, Some(&id), Some("create"), expected, &issue, &op)?;
+    }
+    run.event(json!({"issued":id,"board":token,"mib":512,"candidates":2,"wrong_arch_denied":true,"cancelled":withdrawn}))?;
+    if lose {
+        node.link.write_all(b"F")?;
+        ensure!(
+            node.link.read(&mut [0])? == 0
+                && node.gateway.0.wait()?.signal() == Some(libc::SIGKILL)
+                && node.qemu.0.try_wait()?.is_none(),
+            "missing uncertain dispatch"
+        );
+    } else {
+        node.check(b'B', b'H')?;
+    }
+    peer.check(b'?', b'R')?;
+    cancel(run, store, &token, &id, false)?;
+    store.transition(
+        run,
+        None,
+        Some("busy"),
+        false,
+        &guard,
+        &format!("put {SLOT} overlap"),
+    )?;
+    if !lose {
+        node.check(b'C', b'D')?;
+        node.check(b'B', b'N')?;
+    }
+    let log = fs::read_to_string(run.dir.join(format!("gw-{}.log", node.user)))?;
+    let rows = log
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    ensure!(
+        rows.len() == if lose { 1 } else { 2 }
+            && rows[0]["created"] == id
+            && (lose || rows[1]["destroyed"] == id),
+        "missing guest receipts"
+    );
+    node.fence(run, store, Some(&permit))?;
+    let release = format!(
+        r#"value("nodes/armvirt/state") = "retired-{token}"
+value("{SLOT}") = "{value}"
+value("nodes/issued/{id}") = "{token}"
+version("{PERMIT}") = "0""#
+    );
+    store.transition(
+        run,
+        Some(&id),
+        Some("released"),
+        true,
+        &release,
+        &format!("del {SLOT}\nput nodes/released/{id} {token}"),
+    )?;
+    Ok(
+        json!({"workload":id,"guest":rows,"lost_create_reply":lose,"slot_released":true,"busy_denied":true}),
+    )
+}
+
+pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
+    let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
+    let capacity = output(Command::new(std::env::current_exe()?).args([
+        "guest-profile",
+        "--profile",
+        "buildroot.toml",
+        "--placement",
+        "default",
+        "--print-ram-size",
+    ]))?;
+    ensure!(capacity == "536870912", "unqualified Buildroot capacity");
+    run.make(
+        "managed",
+        &[
+            "build",
+            "TARGET_ARCH=aarch64",
+            "GUEST_OS=buildroot",
+            "GUEST_MANAGED_BOOT=1",
+        ],
+    )?;
+    let dir = run.root.join("_build/qemu_virt_aarch64");
+    let pins = [
+        sha256_file(&dir.join("loader.elf"))?,
+        sha256_file(&dir.join("agentos.img"))?,
+    ];
+    run.event(json!({"managed_images":pins}))?;
+    let mut store = bootstrap(run, &CLIENTS)?;
+    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-1", None, None)?;
+    store.transition(
+        run,
+        None,
+        Some("pc-profile"),
+        true,
+        "version(\"nodes/pc99/model\") = \"0\"",
+        "put nodes/pc99/model x86_64-ipc",
+    )?;
+    let mut arm = Managed::start(run, &mut store, &dir, ARM, "arm-1", None, Some(&pins))?;
+    let interrupted = place(run, &mut store, &mut arm, &mut pc, true)?;
+    let mut replacement =
+        Managed::start(run, &mut store, &dir, ARM, "arm-2", Some(&arm), Some(&pins))?;
+    let old = interrupted["workload"]
+        .as_str()
+        .context("missing old job")?;
+    let stale = format!("create-{}-{old}", arm.token);
+    store.transition(
+        run,
+        None,
+        Some("stale-injection"),
+        true,
+        &format!("version(\"{PERMIT}\") = \"0\"\nversion(\"{SLOT}\") = \"0\""),
+        &format!("put {PERMIT} {stale}"),
+    )?;
+    replacement.check(b'B', b'N')?;
+    replacement.check(b'?', b'R')?;
+    store.transition(
+        run,
+        Some("stale-injection"),
+        Some("stale-denied"),
+        true,
+        &format!("value(\"{PERMIT}\") = \"{stale}\""),
+        &format!("del {PERMIT}"),
+    )?;
+    let completed = place(run, &mut store, &mut replacement, &mut pc, false)?;
+    pc.pause(run, &mut store, false)?;
+    pc.retire(run, &mut store)?;
+    Ok(json!({"interrupted":interrupted,"completed":completed,"physical":false,"migration":false}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn create_requires_exact_generation_and_one_hex_id() {
+        let id = "00112233445566778899aabbccddeeff";
+        let pin = format!("create-arm-1-{id}");
+        assert_eq!(authorized(&pin, "arm-1"), Some(id));
+        for proposal in [
+            format!("create-arm-11-{id}"),
+            format!("create-arm-1-{id}0"),
+            format!("create-arm-1-{};", &id[..31]),
+            format!("create-arm-1-{id}\n"),
+            format!("pause-arm-1-{id}"),
+        ] {
+            assert_eq!(authorized(&proposal, "arm-1"), None);
+        }
+        assert_eq!(authorized(&pin, "arm-2"), None);
+    }
+}
