@@ -1707,24 +1707,49 @@ trial, including the retained owner of a refused recovery.
 
 ### Roles during sequential loss
 
-Use a disposable Linux build account and TMPDIR=/var/tmp. Require
-Landlock ABI 3 and the etcd 3.5 TLS tools. Keep the voter directory
+Use a disposable x86-64 Linux build account and TMPDIR=/var/tmp. Require
+Landlock ABI 6, seccomp filtering and the etcd 3.5 TLS tools. Keep the voter directory
 outside the checkout and build input trees. The dual profiles require
 these checks automatically. Other storage recovery profiles retain
 their original client configuration.
 
 |Actor|Authority during the trial|
 |---|---|
-|Observer|Provisions roles as root, uses a separate observer identity for owner, slot and this instance's audit, activation and fencing records|
-|fp-initial|Placement, staging, cooldown, source and destination 2 fencing. No epoch 2 activation in this kill profile|
+|Observer|Provisions roles as root, uses a separate observer identity for owner, slot and this instance's cooldown, audit, activation and fencing records|
+|fp-initial|Read owner and spare slot. Request the four fixed observer operations. No direct store writes|
 |fp-custodian|Read owner, spare and protected history. Write retirement 2, destination 3 and activation 3. Ask the observer for one guarded admission|
 
 Inspect delegated and revoked events in order. Each worker checks for
 inherited quorum descriptors and tries opening five keys both directly
 and through /proc/self/root. Each also submits an unauthorized slot
 mutation. A timeout or connection failure cannot count as a permission
-denial. Check controller-isolation.json and custodian-isolation.json
+denial. Check worker/controller-isolation.json and custodian/custodian-isolation.json
 against the instance. For all post-admission deaths require the three
 admission_peer decisions false, true, false in the **observer** log.
 The observer now records the recovery admission transactions. No
 second admission is allowed after an ambiguous response.
+
+### Initial controller placement
+
+The same seven commands also invoke the placement service. Look for
+source-build.log and receiver-build.log at the top level. The observer
+builds the first image before starting the controller and the second
+after the initial guest boots and the slot reservation succeeds. Both
+workers treat the checkout as read-only except for their own evidence
+subdirectories. Keep the tool directories separate from writable
+scratch. The isolated controller uses the system clang and lld for the
+small guest workload in its evidence directory.
+
+In events.jsonl require four placement entries in order, Reserve,
+Stage, Commit and Writer. Each requires one successful placement-status
+transaction. Check the source and storage fences on Stage, the
+receiver disk and pinned seal on Commit and the registered PID on
+Writer. Confirm that writer publication follows the recovered decision.
+The client's quorum-readback writer_reply flag describes direct etcd
+receipts only. Use the observer placement record for this protocol.
+
+Each worker must report seven denied puts, four protected input checks,
+five direct and five procfs key denials, and successful signal and
+namespace probes. If a probe or status read fails, abandon the private
+trial. Preserve the evidence and let the guardian clean up. Never grant
+a writer or repeat a mutation to force the next transition.

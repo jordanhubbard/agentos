@@ -2,8 +2,10 @@
 // The parent owns the voters, and is the only recovery authority.
 use super::*;
 pub(in super::super) mod admission;
+mod confinement;
 pub(in super::super) mod dual;
 pub(in super::super) mod isolate;
+mod placement;
 mod race;
 pub(super) mod scope;
 
@@ -100,12 +102,28 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
     let granted = !racing && mode != "committed";
     let worker = run.dir.join("worker");
     let _client = if dual {
+        run.make(
+            "source-build",
+            &[
+                "build",
+                "TARGET_ARCH=aarch64",
+                "GUEST_OS=buildroot",
+                "GUEST_EXPORT_TEST=1",
+                "GUEST_FP_TEST=7",
+            ],
+        )?;
         Some(scope::activate(run, &store, &mut req, false)?)
     } else {
         None
     };
     let id = &req.instance;
+    let placement = dual.then(|| placement::Server::bind(tmp)).transpose()?;
     let mut controller = req.spawn(run, "supervisor", tmp)?;
+    let staged = if let Some(server) = &placement {
+        Some(server.prepare(run, &mut store, &mut controller, &worker)?)
+    } else {
+        None
+    };
     let dir = if racing {
         race::sealed(&mut controller, tmp)?
     } else {
@@ -187,6 +205,20 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
     } else {
         None
     };
+    if let Some(server) = placement {
+        ensure!(staged.as_deref() == Some(cut), "different sealed cut");
+        server.promote(
+            run,
+            &mut store,
+            &mut controller,
+            cut,
+            pid,
+            provider,
+            &sealed,
+            &pin,
+            hash,
+        )?;
+    }
     let start = if let Some(pins) = &pins {
         pins.inject(
             run,

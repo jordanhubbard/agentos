@@ -24,6 +24,10 @@ pub(in super::super) use writes::fenced_records;
 #[cfg(target_os = "linux")]
 pub(in super::super) use writes::verify_journal;
 #[cfg(target_os = "linux")]
+pub(in super::super) fn prepare_storage_receiver(run: &Run) -> Result<String> {
+    import::build_receiver(run, true, 7)
+}
+#[cfg(target_os = "linux")]
 pub(in super::super) fn frozen_records(path: &Path, id: &str) -> Result<usize> {
     writes::records(&File::open(path)?, id)
 }
@@ -230,7 +234,15 @@ pub(super) fn test(
         } else {
             fp::version(suite)
         };
-        let image = import::build_receiver(run, true, abi)?;
+        let image = if cluster
+            .as_ref()
+            .is_some_and(quorum::Cluster::observer_build)
+        {
+            ensure!(abi == 7, "unexpected prebuilt ABI");
+            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?
+        } else {
+            import::build_receiver(run, true, abi)?
+        };
         if preboot {
             let first = dir.join("first");
             if retry || fp_retry {

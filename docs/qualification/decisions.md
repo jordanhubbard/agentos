@@ -508,3 +508,43 @@ writable records outside the intended protocol. They remain trusted.
 Repository writes, broad build input reads, host networking, shared
 UID and signals remain additional attack surfaces. No general host
 sandbox, active-session cancellation or cross-host guarantee follows.
+
+### Move initial placement and builds to the observer
+
+The dual-loss profile removes direct writes from fp-initial. It can
+read owner and slots/3. An observer executes fixed reservation, staging,
+promotion and writer operations. A grant to put the same keys directly
+would permit bypassing the compare conditions. Only the observer now
+builds boot images. This keeps the worker from replacing code or media
+the observer will subsequently use.
+
+A private Unix stream binds both ends to the expected PID and UID. A
+70-byte request contains a one-byte operation (1 for execution, 2 for
+status), one-byte step (1 to 4), 64 lowercase ASCII hex digits for the
+cut and a big-endian u32 writer PID. Reserve uses a zero cut. Only
+Writer has a nonzero PID. The observer fixes the step and peer, checks
+the initial staging digest against the worker fence receipt and then
+binds it to the independently staged sealed components. It accepts no
+paths, arbitrary commands or etcd operations over this interface.
+
+For qualification each step starts with an invalid operation, followed
+by a valid request. The observer closes the socket after committing
+without sending a response. The client reconnects, sends a stale query,
+requests status and attempts replay. Replies are single bytes, 0 for
+denial and 1 for a confirmed status. One read-only transaction compares
+owner, slot, audit, applicable fences, cooldown and writer state. A
+disagreement aborts the run. The protocol assumes a surviving observer
+and does not recover arbitrary disconnections or promise exactly-once
+execution across machines.
+
+[Landlock](https://docs.kernel.org/userspace-api/landlock.html) ABI 6
+scopes signals and abstract Unix sockets. The
+[seccomp filter](https://docs.kernel.org/userspace-api/seccomp_filter.html)
+checks the native syscall architecture, rejects x32, denies unshare,
+setns and namespace flags on clone, and returns ENOSYS for clone3 so
+the C library can use clone. The filter targets little-endian 64-bit
+x86 and AArch64 Linux hosts. Only x86-64 was exercised. These controls
+leave ordinary host networking, some metadata operations and system
+directories accessible. Worker receipts are supplied by trusted
+instrumentation. No adversarial host isolation or seL4 verification
+result follows from these host-side checks.

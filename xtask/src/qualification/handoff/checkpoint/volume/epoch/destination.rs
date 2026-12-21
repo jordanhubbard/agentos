@@ -100,24 +100,26 @@ impl Target {
             store.instance == id && pid > 0 && self.retained.is_none(),
             "wrong destination"
         );
-        let (owner, epoch) = if recovered {
-            ("recovered-3", 3)
-        } else {
-            ("target-2", 2)
-        };
-        let record = format!("fence/{id}/destination-{epoch}");
-        let guard=format!(
+        if recovered || !store.delegated_writer(digest, pid)? {
+            let (owner, epoch) = if recovered {
+                ("recovered-3", 3)
+            } else {
+                ("target-2", 2)
+            };
+            let record = format!("fence/{id}/destination-{epoch}");
+            let guard=format!(
             "value(\"owner\") = \"{id}-{owner}\"\nvalue(\"fence/{id}/source-1\") = \"nbd-v1-{digest}\"\nvalue(\"fence/{id}/storage-1\") = \"{digest}\"\nversion(\"{record}\") = \"0\"\nversion(\"fence/{id}/retired-{epoch}\") = \"0\""
         );
-        for expected in [true, false] {
-            store.transition(
-                run,
-                Some(owner),
-                Some("destination-writer"),
-                expected,
-                &guard,
-                &format!("put {record} {pid}-{digest}"),
-            )?;
+            for expected in [true, false] {
+                store.transition(
+                    run,
+                    Some(owner),
+                    Some("destination-writer"),
+                    expected,
+                    &guard,
+                    &format!("put {record} {pid}-{digest}"),
+                )?;
+            }
         }
         let (signal, input) = UnixStream::pair()?;
         let mut probe = run.launch_input(

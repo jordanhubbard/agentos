@@ -71,7 +71,6 @@ version("activation/{id}/recovered-3") = "0""#,
 pub(in super::super::super) fn worker(mut run: Run, job: Job, mut store: Cluster) -> Result<()> {
     let worker = run.dir.clone();
     run.dir.set_file_name("custodian");
-    fs::create_dir(&run.dir)?;
     store.barrier = None;
     store.admission_socket = Some(std::env::temp_dir().join("admit"));
     ensure!(

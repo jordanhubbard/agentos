@@ -13,8 +13,8 @@ pub(super) use checkpoint::volume;
 pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
 #[cfg(target_os = "linux")]
 pub(super) use checkpoint::{
-    frozen_records, load_sealed, restore_sealed, stage_checkpoint, verify_journal,
-    verify_replacement,
+    frozen_records, load_sealed, prepare_storage_receiver, restore_sealed, stage_checkpoint,
+    verify_journal, verify_replacement,
 };
 
 // Keep TCP termination outside both boards. Only private Unix sockets are
@@ -593,7 +593,12 @@ pub(super) fn supervise(
             _ => {}
         }
     }
-    run.make("build", &build)?;
+    if !attached
+        .as_ref()
+        .is_some_and(quorum::Cluster::observer_build)
+    {
+        run.make("build", &build)?;
+    }
     let profile = buildroot_profile(run)?;
     let sockets = private_dir().tempdir()?;
     let id = if let Some(c) = &attached {

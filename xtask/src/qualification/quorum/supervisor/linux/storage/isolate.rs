@@ -1,5 +1,5 @@
 // Keep the guardian's private quorum tree outside the filesystem access
-// granted to worker builds and their descendants. Linux Landlock ABI 3.
+// granted to worker builds and their descendants. Linux Landlock ABI 6.
 use super::*;
 use std::os::fd::FromRawFd;
 
@@ -55,11 +55,19 @@ pub(in super::super::super) fn restrict(req: &Request, secret: &Path) -> Result<
             ensure!(!target.starts_with(secret), "inherited quorum file");
         }
     }
-    // SAFETY: the initial ruleset ABI is a single u64 bitmap. No
+    // SAFETY: the ruleset has three consecutive u64 fields. No
     // descriptor is borrowed by the kernel beyond this syscall.
-    let fd = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, &ALL, 8_usize, 0_u32) };
+    let attr = [ALL, 0, 3]; // filesystem rights, no TCP restrictions, scope abstract sockets and signals
+    let fd = unsafe {
+        libc::syscall(
+            libc::SYS_landlock_create_ruleset,
+            attr.as_ptr(),
+            std::mem::size_of_val(&attr),
+            0_u32,
+        )
+    };
     if fd < 0 {
-        return Err(std::io::Error::last_os_error()).context("Landlock ABI 3 required");
+        return Err(std::io::Error::last_os_error()).context("Landlock ABI 6 required");
     }
     // SAFETY: syscall produced a new owned descriptor.
     let rules = unsafe { File::from_raw_fd(fd as i32) };
@@ -70,8 +78,6 @@ pub(in super::super::super) fn restrict(req: &Request, secret: &Path) -> Result<
         "/sys",
         "/opt",
         "/run",
-        "/home",
-        "/mnt",
         "/var/lib",
         "/var/cache",
     ] {
@@ -86,7 +92,33 @@ pub(in super::super::super) fn restrict(req: &Request, secret: &Path) -> Result<
             allow(&rules, path, ALL, secret)?;
         }
     }
-    allow(&rules, &req.root()?, ALL, secret)?;
+    let repo = req.root()?;
+    allow(&rules, &repo, READ, secret)?;
+    let out = req.evidence.join(if req.custody.is_some() {
+        "custodian"
+    } else {
+        "worker"
+    });
+    fs::create_dir(&out)?;
+    allow(&rules, &out, ALL, secret)?;
+    for tool in ["etcdctl", "nbdkit"] {
+        let path = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .map(|p| p.join(tool))
+            .find(|p| p.is_file())
+            .context("missing host tool")?
+            .canonicalize()?;
+        allow(
+            &rules,
+            path.parent().context("tool directory")?,
+            READ,
+            secret,
+        )?;
+    }
+    for path in std::env::split_paths(&std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default()) {
+        if path.is_absolute() && path.is_dir() {
+            allow(&rules, &path, READ, secret)?;
+        }
+    }
     allow(&rules, &std::env::temp_dir(), ALL, secret)?;
     allow(&rules, &req.credentials, READ, secret)?;
     if let Some(job) = &req.custody {
@@ -98,6 +130,7 @@ pub(in super::super::super) fn restrict(req: &Request, secret: &Path) -> Result<
     {
         return Err(std::io::Error::last_os_error()).context("restrict storage worker");
     }
+    confinement::install()?;
     for name in [
         "root.key",
         "controller.key",
@@ -117,24 +150,53 @@ pub(in super::super::super) fn restrict(req: &Request, secret: &Path) -> Result<
             );
         }
     }
-    let deny = client(&req.endpoint, &req.credentials, "controller")
-        .args(["put", "slots/4", "worker-escape"])
-        .output()?;
-    ensure!(
-        !deny.status.success()
-            && deny.stdout.is_empty()
-            && String::from_utf8(deny.stderr)?.lines().last()
-                == Some("Error: etcdserver: permission denied"),
-        "worker capacity mutation was not denied"
-    );
+    for path in [
+        repo.join("Makefile"),
+        repo.join("_build/qemu_virt_aarch64/agentos.img"),
+        req.evidence.join("events.jsonl"),
+        PathBuf::from(std::env::var_os("AOS_EPOCH_TOOLS").context("missing epoch tools")?)
+            .join("epoch-probe"),
+    ] {
+        ensure!(
+            File::open(&path).is_ok()
+                && File::options()
+                    .write(true)
+                    .open(&path)
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied),
+            "writable or missing protected input {path:?}"
+        );
+    }
+    let id = &req.instance;
+    let mut denied = vec![
+        "slots/4".to_owned(),
+        "owner".into(),
+        "slots/3".into(),
+        format!("cooldown/{id}"),
+        format!("audit/{id}/target-2"),
+        format!("fence/{id}/source-1"),
+        format!("fence/{id}/destination-2"),
+    ];
+    denied.sort();
+    for key in &denied {
+        let deny = client(&req.endpoint, &req.credentials, "controller")
+            .args(["put", key.as_str(), "worker-escape"])
+            .output()?;
+        ensure!(
+            !deny.status.success()
+                && deny.stdout.is_empty()
+                && String::from_utf8(deny.stderr)?.lines().last()
+                    == Some("Error: etcdserver: permission denied"),
+            "worker capacity mutation was not denied"
+        );
+    }
     fs::write(
-        req.evidence.join(if req.custody.is_some() {
+        out.join(if req.custody.is_some() {
             "custodian-isolation.json"
         } else {
             "controller-isolation.json"
         }),
         serde_json::to_vec(
-            &json!({"instance":req.instance,"direct_denials":5,"proc_denials":5,"inherited_secret_files":0,"unauthorized_slot_denied":true}),
+            &json!({"instance":req.instance,"direct_denials":5,"proc_denials":5,"inherited_secret_files":0,"unauthorized_slot_denied":true,"signal_and_namespace_probes":true,"protected_inputs":4,"denied_keys":denied}),
         )?,
     )?;
     Ok(())

@@ -13,7 +13,7 @@ fn frame(cut: &str, epoch: u64, slot: u64) -> [u8; 80] {
     bytes
 }
 
-fn bound(stream: &UnixStream) -> Result<()> {
+pub(super) fn bound(stream: &UnixStream) -> Result<()> {
     let timeout = Some(Duration::from_secs(12));
     stream.set_read_timeout(timeout)?;
     stream.set_write_timeout(timeout)?;
@@ -39,7 +39,7 @@ pub(in super::super::super) fn request(
     Ok(())
 }
 
-fn peer(stream: &UnixStream, pid: u32) -> Result<()> {
+pub(super) fn peer(stream: &UnixStream, pid: u32) -> Result<()> {
     let mut cred = libc::ucred {
         pid: 0,
         uid: 0,

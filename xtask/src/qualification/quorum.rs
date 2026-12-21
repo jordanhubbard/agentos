@@ -602,6 +602,10 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         Ok(fs::read_to_string(run.dir.join(format!("{label}.log")))?)
     }
     pub(super) fn reserve(&mut self, run: &Run) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        if self.delegated_reserve()? {
+            return Ok(());
+        }
         if self.spare {
             ensure!(
                 self.contend(run, "occupy-slot", false)?.lines().next() == Some("SUCCESS"),
@@ -660,6 +664,9 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
     }
     #[cfg(target_os = "linux")]
     pub(super) fn stage_storage(&mut self, run: &Run, digest: &str, mode: &str) -> Result<()> {
+        if self.delegated_stage(digest, mode)? {
+            return run.event(json!({"phase":"storage-ack","cut":digest,"observer":true}));
+        }
         self.storage_required = true;
         self.stage_cut(run, digest)?;
         self.storage_required = false;
@@ -805,6 +812,10 @@ value("fence/{id}/source-1") = "{pin}""#
         reload: bool,
         admission: Option<(u64, u64)>,
     ) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        if self.delegated_commit(digest, reload, admission)? {
+            return Ok(());
+        }
         if let Some((epoch, slot)) = admission {
             ensure!(epoch > 0 && slot > 0, "missing admission revisions");
             for stale in [(epoch - 1, slot), (epoch, slot - 1)] {

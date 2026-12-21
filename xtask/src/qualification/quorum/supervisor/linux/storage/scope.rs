@@ -15,16 +15,7 @@ fn principal(recovery: bool) -> &'static str {
 }
 
 fn keys(id: &str, recovery: bool) -> Vec<(String, &'static str)> {
-    let mut grants = vec![
-        (
-            "owner".to_owned(),
-            if recovery { "read" } else { "readwrite" },
-        ),
-        (
-            "slots/3".to_owned(),
-            if recovery { "read" } else { "readwrite" },
-        ),
-    ];
+    let mut grants = vec![("owner".to_owned(), "read"), ("slots/3".to_owned(), "read")];
     let names: &[(&str, &str)] = if recovery {
         &[
             ("audit/target-2", "read"),
@@ -39,17 +30,7 @@ fn keys(id: &str, recovery: bool) -> Vec<(String, &'static str)> {
             ("activation/recovered-3", "readwrite"),
         ]
     } else {
-        grants.push((format!("cooldown/{id}"), "readwrite"));
-        &[
-            ("audit/reserved-1", "readwrite"),
-            ("audit/staged-1", "readwrite"),
-            ("audit/target-2", "readwrite"),
-            ("audit/reverse-3", "readwrite"),
-            ("fence/source-1", "readwrite"),
-            ("fence/storage-1", "readwrite"),
-            ("fence/destination-2", "readwrite"),
-            ("fence/retired-2", "read"),
-        ]
+        &[]
     };
     for &(path, access) in names {
         let (prefix, suffix) = path.split_once('/').unwrap();
@@ -82,6 +63,13 @@ pub(in super::super) fn start(run: &Run, id: &str, spare: bool) -> Result<Cluste
     for key in ["owner", "slots/3"] {
         root(&["role", "grant-permission", "observer", "readwrite", key])?;
     }
+    root(&[
+        "role",
+        "grant-permission",
+        "observer",
+        "readwrite",
+        &format!("cooldown/{id}"),
+    ])?;
     for kind in ["audit", "activation", "fence"] {
         root(&[
             "role",
@@ -158,14 +146,24 @@ pub(super) fn revoke(run: &Run, store: &Cluster, recovery: bool) -> Result<()> {
     roles::deny(run, store, user, &["get", "owner"])?;
     roles::deny(run, store, user, &["put", "owner", "replay"])?;
     let file = if recovery {
-        "custodian-isolation.json"
+        "custodian/custodian-isolation.json"
     } else {
-        "controller-isolation.json"
+        "worker/controller-isolation.json"
     };
     let isolation: Value = serde_json::from_reader(File::open(run.dir.join(file))?)?;
+    let id = &store.instance;
+    let denied = json!([
+        format!("audit/{id}/target-2"),
+        format!("cooldown/{id}"),
+        format!("fence/{id}/destination-2"),
+        format!("fence/{id}/source-1"),
+        "owner",
+        "slots/3",
+        "slots/4"
+    ]);
     ensure!(
         isolation
-            == json!({"instance":store.instance,"direct_denials":5,"proc_denials":5,"inherited_secret_files":0,"unauthorized_slot_denied":true}),
+            == json!({"instance":store.instance,"direct_denials":5,"proc_denials":5,"inherited_secret_files":0,"unauthorized_slot_denied":true,"signal_and_namespace_probes":true,"protected_inputs":4,"denied_keys":denied}),
         "incomplete isolation evidence"
     );
     run.event(json!({"revoked":user,"instance":store.instance,"isolation":isolation}))
@@ -192,7 +190,7 @@ fn activation_is_generation_specific() {
         );
         assert_eq!(
             grants.iter().find(|(k, _)| k == "slots/3").unwrap().1,
-            if recovery { "read" } else { "readwrite" }
+            "read"
         );
     }
 }

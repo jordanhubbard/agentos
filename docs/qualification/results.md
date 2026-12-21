@@ -3008,3 +3008,50 @@ before final peer checking are excluded. Five offline xtask runs passed
 271 unit and two integration tests each. Make test-host and policy-check
 passed with the optional remoteos-sdl test skipped for lack of a binary.
 The target OS was unchanged and make gate was not rerun.
+
+### Read-only initial ARM placement, December 21
+
+The [placement protocol](volume.md#initial-controller-placement)
+ran on one x86-64 Linux host, QEMU AArch64 virt, AArch64 Buildroot,
+checkpoint format v7, 512 MiB guest RAM and a private 64 MiB volume.
+Two etcd voters survived the leader fault. The observer and both
+workers used the scoped identities. The observer built the source and
+receiver in each disposable checkout. The [source and log hashes](dec21/placement.sha256)
+include private local files. The [selected events](dec21/placement.jsonl)
+and [tool versions, images and tests](dec21/placement.txt) travel
+with the repository. Each checkout had matching changed sources.
+Image digests differed between checkouts.
+
+All seven sequential SIGKILL scenarios passed. All 28 initial placement
+operations closed the first connection after the quorum decision.
+Each reconnected, denied a stale query, verified status by an atomic
+transaction and rejected replay. The busy slot and cooldown tests ran
+in the observer. Both live workers in every trial obtained explicit
+etcd denials on seven puts each (98 in total). Each reported denial on
+write-open of four protected files and ten key read attempts.
+The SIGURG probe to the observer returned EPERM. The filter checks
+covered unshare, setns and clone3 fallback. Ordinary child creation
+and QEMU threads worked. The namespace flag mask on legacy clone was
+not independently fault-injected.
+
+|Second kill|Fresh HTTP ms|Through release and checks ms|Observed outcome|
+|---|---:|---:|---|
+|Before retirement|27678|33534|Recovered|
+|Retirement reply lost|32331|38164|Recovered|
+|After retirement and new disk readback|45759|51600|Recovered|
+|After admission, writer publication or activation intent|—|—|Three refusals, disk unchanged|
+|First durable write|—|—|Refused replay, journal advanced from 8 to 9|
+
+Times start at the first process loss and include new connection
+establishment. These parallel single samples measure local recovery.
+There is no physical host or live migration result. All seven guardians
+removed scratch and reported zero children remaining. Four earlier
+development runs passed before the complete confinement checks and
+are excluded from the table.
+
+The original single-controller granted regression also passed with
+fresh HTTP at 34113 ms and release checks at 40463 ms. Five offline
+xtask runs each passed 272 unit and two integration tests. Make
+test-host and policy-check passed. The optional remoteos-sdl test
+skipped because its external binary was absent. Target OS sources
+were unchanged. No new make gate or physical run is claimed.

@@ -98,6 +98,16 @@ version("audit/{id}/recovered-3") = "0""#
         }
         Ok(())
     }
+    pub(in super::super) fn observer_build(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            self.storage_trial() && self.admission_socket.is_some()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            false
+        }
+    }
     pub(in super::super) fn storage_trial(&self) -> bool {
         self.barrier == Some(Phase::Storage)
     }
@@ -357,7 +367,8 @@ pub fn worker() -> Result<()> {
         spare: request.spare,
         barrier: Some(request.phase),
         #[cfg(target_os = "linux")]
-        admission_socket: None,
+        admission_socket: (request.hidden.is_some() && request.custody.is_none())
+            .then(|| std::env::temp_dir().join("placement")),
         private,
     };
     #[cfg(target_os = "linux")]
@@ -380,7 +391,9 @@ pub fn worker() -> Result<()> {
     if request.job.is_some() {
         return linux::takeover::worker(request, store);
     }
-    fs::create_dir(&run.dir)?;
+    if !store.observer_build() {
+        fs::create_dir(&run.dir)?;
+    }
     let suite = if request.phase == Phase::Storage {
         Suite::CheckpointFpMove
     } else if request.phase.sealed() {

@@ -168,13 +168,19 @@ admission socket in the Linux test harness. See
 [scope.rs](../../xtask/src/qualification/quorum/supervisor/linux/storage/scope.rs),
 [isolate.rs](../../xtask/src/qualification/quorum/supervisor/linux/storage/isolate.rs)
 and [admission.rs](../../xtask/src/qualification/quorum/supervisor/linux/storage/admission.rs).
-The observer and its bootstrap keys remain privileged. A compromised
-initial controller can still corrupt ownership and capacity during its
-grant. A compromised host process can also modify shared build inputs.
-The impact remains critical with high confidence. Keep the single-host
-qualification boundary and P0 priority. Track initial-phase mediation
-under MAC task_72a5bd21fe714901aa69ccd7246e5ae1. Require denial of
-direct writes by a live initial controller, stale replay rejection and
-the full recovery matrix before removing that authority. Moving these
-writes behind a service adds a failure point between commit and reply.
-Keep independent readback and test a lost reply at every transition.
+The [initial placement service](volume.md#initial-controller-placement)
+now performs the privileged initial transactions. The limited client
+can still request the allowed sequence and submit false local
+receipts. Only the observer builds images in the dual trial. The
+workers can write their evidence and private scratch. They remain
+trusted for truthful QEMU and storage events.
+
+The observer and its bootstrap keys remain privileged. The active
+custodian can still alter retirement, replacement writer and activation
+records outside their intended guards. Impact remains critical with
+high confidence and P0 priority. MAC task_46476a65d6284b19aaaed5a77e333387
+tracks mediating the remaining mutations. Test live permission denial
+and dropped activation replies before removing that trust assumption.
+Using ordinary etcd write grants instead would leave the compare
+conditions unenforced. Physical fencing, a surviving remote quorum
+and independent host admission remain separate gates.

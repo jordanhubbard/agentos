@@ -1558,3 +1558,28 @@ The active custodian must also fail direct owner, recovery audit
 and reservation mutations. Permit just one pinned recovery admission
 over a private local socket. Verify peer PID and UID, reject stale
 revision and duplicate messages and leave no listener after handoff.
+
+### Read-only initial placement client
+
+Repeat the seven dual-loss cases with no etcd write permission for
+the initial worker. Require direct owner, slot, cooldown, source fence,
+writer and audit mutations from inside that worker to fail by permission.
+Bind a fixed protocol to the controller PID and the observer. Exercise
+reservation, storage staging, promotion and writer decision, retaining
+the existing competing-slot, cooldown and cut checks. At every step
+reject malformed frames and duplicate execution, deliberately lose
+the success response, then recover the decision through an atomic
+quorum check before permitting the next step. Verify that wrong peer
+identity and stale bindings are refused. Rerun the granted regression.
+
+The observer must build the source before starting the initial worker
+and build the receiver only after source boot. Both worker domains
+must fail write-open probes on tracked source, the active boot image,
+the observer log and the platform helper. Keep the separate worker
+evidence directories writable. Verify the receiver image before the
+first commit and preserve the checks during recovery.
+
+In the same Linux workers require a denied SIGURG to the observer.
+Deny setns and unshare, prevent namespace creation by clone, and
+force clone3 fallback to the inspectable clone flags. Test those
+filters without changing host namespaces. Reject unsupported ABIs.
