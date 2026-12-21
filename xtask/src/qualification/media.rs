@@ -169,12 +169,82 @@ fn reading(boot: &str, prefix: &str) -> Result<u64> {
     Ok(u64::from_str_radix(value, 16)?)
 }
 
+const RECLAIM: &str = "[rt] PC99 reclaimed stale and log denied calls=32 ticks=";
+const GENERATION: &str = "[rt] PC99 generation=";
+const BADGE: &str = "[rt] PC99 retry badge=";
+const PORT: &str = "[rt] PC99 IN 0x3ff denied GP at ";
+
+fn check_recycle(boot: &str) -> Result<()> {
+    let mut tail = boot;
+    let survivor = "] pc99_survivor: vspace...";
+    for key in [
+        IPC_SEQUENCE[0],
+        IPC_SEQUENCE[1],
+        GENERATION,
+        DENIALS[0],
+        BADGE,
+        DENIALS[1],
+        RECLAIM,
+    ] {
+        ensure!(boot.matches(key).count() == 3, "wrong count for {key}");
+    }
+    for key in [
+        survivor,
+        PORT,
+        IPC_SEQUENCE[2],
+        IPC_SEQUENCE[3],
+        IPC_SEQUENCE[4],
+    ] {
+        ensure!(boot.matches(key).count() == 1, "wrong count for {key}");
+    }
+    for g in 0..3 {
+        tail = tail
+            .split_once(IPC_SEQUENCE[0])
+            .context("missing client")?
+            .1;
+        if g == 0 {
+            tail = tail.split_once(survivor).context("missing survivor")?.1;
+        }
+        ensure!(
+            reading(tail, GENERATION)? == g && reading(tail, BADGE)? == 0x6000 + g,
+            "stale generation or badge"
+        );
+        let ticks = reading(tail, RECLAIM)?;
+        ensure!((1..(1u64 << 32)).contains(&ticks), "late generation");
+        for key in [GENERATION, IPC_SEQUENCE[1], DENIALS[0], BADGE, DENIALS[1]] {
+            tail = tail.split_once(key).context("out of order reclamation")?.1;
+        }
+        if g == 2 {
+            ensure!(reading(tail, PORT)? != 0, "missing I/O fault address");
+            tail = tail.split_once(PORT).context("missing I/O denial")?.1;
+        }
+        tail = tail.split_once(RECLAIM).context("missing reclamation")?.1;
+    }
+    for key in &IPC_SEQUENCE[2..] {
+        tail = tail
+            .split_once(key)
+            .context("missing completion after reclamation")?
+            .1;
+    }
+    Ok(())
+}
+
 fn check_service(boot: &str, profile: PcMedia) -> Result<()> {
     ensure!(
         !boot.contains("service report rejected"),
         "rejected service report"
     );
     let mut tail = boot;
+    if profile == PcMedia::Recycle {
+        return check_recycle(boot);
+    }
+    ensure!(
+        !boot.contains(GENERATION)
+            && !boot.contains(RECLAIM)
+            && !boot.contains(BADGE)
+            && !boot.contains(PORT),
+        "unexpected recreation"
+    );
     let mut sequence = IPC_SEQUENCE.to_vec();
     if profile == PcMedia::Survive {
         sequence.splice(1..1, ["] pc99_survivor: vspace...", READY]);
@@ -240,6 +310,7 @@ fn check_root(boot: &str, denied: Option<&str>, profile: PcMedia) -> Result<()> 
                     == match profile {
                         PcMedia::Foundation => 5,
                         PcMedia::Survive => 7,
+                        PcMedia::Recycle => 9,
                         _ => 6,
                     }
                 && boot.contains("[rt] boot complete")
@@ -289,6 +360,7 @@ struct Trial {
 fn trial(mode: &str) -> Result<Trial> {
     let profile = match mode {
         "survive-port" | "survive-usb" | "survive-optical" => PcMedia::Survive,
+        "recycle-port" | "recycle-usb" | "recycle-optical" => PcMedia::Recycle,
         "revoke-port" | "revoke-usb" | "revoke-optical" => PcMedia::Revoke,
         "ipc-port" | "ipc-usb" | "ipc-optical" => PcMedia::Service,
         "amd-port" | "amd-usb" | "installed" | "optical" | "usb" | "headless" | "negative" => {
@@ -347,6 +419,7 @@ pub(super) fn launch(
     let width = match profile {
         PcMedia::Revoke => 16,
         PcMedia::Survive => 8,
+        PcMedia::Recycle => 4,
         PcMedia::Service => 32,
         PcMedia::Foundation => 64,
     };
@@ -455,7 +528,10 @@ pub(super) fn launch(
         let visible = marker(&pixels, width)?;
         if denied.is_some() {
             ensure!(
-                !marker(&pixels, 32)? && !marker(&pixels, 16)? && !marker(&pixels, 8)?,
+                !marker(&pixels, 32)?
+                    && !marker(&pixels, 16)?
+                    && !marker(&pixels, 8)?
+                    && !marker(&pixels, 4)?,
                 "service marker on refused image"
             );
         }
@@ -499,8 +575,9 @@ fn validate_serial(serial: &Path, mode: &str, denied: Option<&str>) -> Result<()
 
 pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     let ipc = profile != PcMedia::Foundation;
-    let survive = profile == PcMedia::Survive;
-    let revoke = matches!(profile, PcMedia::Revoke | PcMedia::Survive);
+    let recycle = profile == PcMedia::Recycle;
+    let survive = recycle || profile == PcMedia::Survive;
+    let revoke = survive || profile == PcMedia::Revoke;
     run.make(
         "build",
         &[
@@ -510,6 +587,11 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
             "AGENTOS_REMAP_PATHS=1",
             "AGENTOS_PC99_MARKER=1",
             if ipc { "PC99_IPC=1" } else { "PC99_IPC=0" },
+            if recycle {
+                "PC99_RECYCLE=1"
+            } else {
+                "PC99_RECYCLE=0"
+            },
             if survive {
                 "PC99_SURVIVE=1"
             } else {
@@ -541,7 +623,16 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     )?;
     let image = pack(run, &stage, "agentos-pc99")?;
     if survive {
-        boot(run, &image, "survive-optical", None)?;
+        boot(
+            run,
+            &image,
+            if recycle {
+                "recycle-optical"
+            } else {
+                "survive-optical"
+            },
+            None,
+        )?;
     } else if revoke {
         boot(run, &image, "revoke-optical", None)?;
     } else if ipc {
@@ -554,8 +645,26 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     let disk = install(run, &stage)?;
     let hash = sha256_file(&disk)?;
     if survive {
-        boot(run, &disk, "survive-port", None)?;
-        boot(run, &disk, "survive-usb", None)?;
+        boot(
+            run,
+            &disk,
+            if recycle {
+                "recycle-port"
+            } else {
+                "survive-port"
+            },
+            None,
+        )?;
+        boot(
+            run,
+            &disk,
+            if recycle {
+                "recycle-usb"
+            } else {
+                "survive-usb"
+            },
+            None,
+        )?;
     } else if revoke {
         boot(run, &disk, "revoke-port", None)?;
         boot(run, &disk, "revoke-usb", None)?;
@@ -566,6 +675,32 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
         boot(run, &disk, "installed", None)?;
         boot(run, &disk, "amd-port", None)?;
         boot(run, &disk, "amd-usb", None)?;
+    }
+    if recycle {
+        let elf = run.root.join("_build/x86_64_generic/pc99_survivor.elf");
+        let disassembly = output(
+            Command::new("objdump")
+                .args(["-d", "--disassemble=pc99_in"])
+                .arg(&elf),
+        )?;
+        let mut lines = disassembly.lines();
+        let label = lines
+            .find_map(|line| line.strip_suffix(" <pc99_in>:"))
+            .context("no IN probe")?;
+        let ip = u64::from_str_radix(label, 16)?;
+        let mut insn = lines.next().context("no IN opcode")?.split_whitespace();
+        ensure!(
+            insn.next() == Some(format!("{ip:x}:").as_str()) && insn.next() == Some("ec"),
+            "expected IN AL,DX"
+        );
+        for mode in ["recycle-optical", "recycle-port"] {
+            let trace = fs::read_to_string(run.dir.join(format!("{mode}.serial")))?;
+            ensure!(
+                reading(&trace, PORT)? == ip,
+                "unexpected I/O fault location"
+            );
+        }
+        run.event(json!({"pc99_in":ip,"opcode":"ec","pd_sha256":sha256_file(&elf)?}))?;
     }
     ensure!(sha256_file(&disk)? == hash, "base disk changed during boot");
     fs::write(
@@ -585,13 +720,59 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     fs::remove_dir_all(stage)?;
     boot(run, &tampered, "negative", Some(&pd))?;
     Ok(
-        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"service_ipc":ipc,"slot_and_write_denial":revoke,"survivor":survive,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
+        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"service_ipc":ipc,"slot_and_write_denial":revoke,"survivor":survive,"recycle":recycle,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn recycle_requires_three_distinct_ordered_generations() {
+        let mut lines = Vec::new();
+        for g in 0..3 {
+            lines.push(IPC_SEQUENCE[0].to_owned());
+            if g == 0 {
+                lines.push("] pc99_survivor: vspace...".to_owned());
+            }
+            lines.extend([
+                format!("{GENERATION}0x{g:016x}"),
+                IPC_SEQUENCE[1].to_owned(),
+                DENIALS[0].to_owned(),
+                format!("{BADGE}0x{:016x}", 0x6000 + g),
+                DENIALS[1].to_owned(),
+            ]);
+            if g == 2 {
+                lines.push(format!("{PORT}0x00000000004001ef"));
+            }
+            lines.push(format!("{RECLAIM}0x0000000000000100"));
+        }
+        lines.extend(IPC_SEQUENCE[2..].iter().map(|s| s.to_string()));
+        let log = lines.join("\n");
+        let valid = |s: &str| check_service(s, PcMedia::Recycle).is_ok();
+        assert!(valid(&log));
+        assert!(check_service(&log, PcMedia::Survive).is_err());
+        for i in 0..lines.len() {
+            let mut missing = lines.clone();
+            missing.remove(i);
+            assert!(!valid(&missing.join("\n")));
+            assert!(!valid(&format!("{log}\n{}", lines[i])));
+            if i > 0 {
+                let mut reversed = lines.clone();
+                reversed.swap(i - 1, i);
+                assert!(!valid(&reversed.join("\n")));
+            }
+        }
+        for (from, to) in [
+            ("6001", "6000"),
+            ("0002", "0001"),
+            ("0100", "0000"),
+            ("0000000000000100", "0000000100000000"),
+        ] {
+            assert!(!valid(&log.replacen(from, to, 1)));
+        }
+    }
+
     #[test]
     fn service_witness_requires_one_ordered_completion() {
         let log = IPC_SEQUENCE.join("\n");

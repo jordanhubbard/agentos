@@ -2874,7 +2874,12 @@ static seL4_Error setup_x86_vtx_proof(const pd_desc_t *pd, uint32_t pd_index,
 #define AOS_PC99_MARKER_COUNT PC99_DOMAIN_COUNT
 #ifdef AGENTOS_PC99_SURVIVE
 #include "pc99_survivor.h"
+#ifdef AGENTOS_PC99_RECYCLE
+#include "pc99_recycle.h"
+#define PC99_BAR_WIDTH 4u
+#else
 #define PC99_BAR_WIDTH 8u
+#endif
 #define PC99_REPORT_REPLY 1
 #elif defined(AGENTOS_PC99_REVOKE)
 #define PC99_BAR_WIDTH 16u
@@ -2922,6 +2927,9 @@ void root_task_main(const seL4_BootInfo *bi)
     seL4_CPtr client_cnode = seL4_CapNull;
 #ifdef AGENTOS_PC99_SURVIVE
     pc99_survivor_t survivor = {0};
+#ifdef AGENTOS_PC99_RECYCLE
+    pc99_cycle_t cycle = {0};
+#endif
 #endif
 #endif
 #endif
@@ -3677,7 +3685,20 @@ void root_task_main(const seL4_BootInfo *bi)
     const char *bindings[SYSTEM_MAX_PDS];
     unsigned bound = 0;
 #endif
+#ifdef AGENTOS_PC99_RECYCLE
+    /* Re-enter only the signed client descriptor on subsequent launches. */
+    for (; cycle.generation < PC99_GENERATIONS; ++cycle.generation) {
+    if (cycle.generation) {
+        --started;
+        report = seL4_CapNull;
+    }
+    for (uint32_t i = cycle.generation ? PC99_CLIENT_INDEX : 0;
+         i < (cycle.generation ? PC99_CLIENT_INDEX + 1 : sys->pd_count); i++) {
+        if (i == PC99_CLIENT_INDEX && !pc99_begin(&cycle)) return;
+        if (i == PC99_SURVIVOR_INDEX && (!report || started != i)) return;
+#else
     for (uint32_t i = 0u; i < sys->pd_count; i++) {
+#endif
         const pd_desc_t *pd = &sys->pds[i];
 #ifdef AGENTOS_RECEIVER_GROUPS
         /* The UART belongs to serial_pd by now. Flush complete lines via
@@ -4052,6 +4073,9 @@ void root_task_main(const seL4_BootInfo *bi)
                 if (!pd_fault_ep || seL4_CNode_Mint(seL4_CapInitThreadCNode, pd_fault_ep,
                         64u, seL4_CapInitThreadCNode, g_fault_ep, 64u, seL4_AllRights,
                         PC99_FAULT_BADGE) != seL4_NoError) return;
+#ifdef AGENTOS_PC99_RECYCLE
+                cycle.fault = pd_fault_ep;
+#endif
             }
 #endif
 #ifdef ROOT_FAULT_PROBE
@@ -4386,6 +4410,9 @@ void root_task_main(const seL4_BootInfo *bi)
 #ifdef AGENTOS_PC99_IPC
             if (i >= PC99_CLIENT_INDEX && i < PC99_DOMAIN_COUNT) {
                 if (ep_spec->service_id != SVC_ID_ENTROPY_PD) return;
+#ifdef AGENTOS_PC99_RECYCLE
+                if (i == PC99_CLIENT_INDEX) badge = PC99_GENERATION_BADGE(cycle.generation);
+#endif
                 ep_mint_err = seL4_CNode_Mint(pd_cnode, ep_spec->cnode_slot,
                     pd->cnode_size_bits, seL4_CapInitThreadCNode, service_ep,
                     64u, seL4_CapRights_new(1, 0, 0, 1), badge);
@@ -5479,12 +5506,21 @@ void root_task_main(const seL4_BootInfo *bi)
         seL4_Word self_ep_slot = 0u;
 #ifdef AGENTOS_PC99_IPC
         if (i == PC99_CLIENT_INDEX) {
+#ifdef AGENTOS_PC99_RECYCLE
+            seL4_Word report_badge = PC99_GENERATION_BADGE(cycle.generation);
+            if (ut_alloc_cap(seL4_EndpointObject, 0, &report) ||
+                pd_vspace_map_device_frame(vspace, cycle.page, PC99_DIRTY_ADDRESS)) return;
+            ut_client_end();
+            if (!pc99_page_check(&cycle, false)) return;
+#else
+            seL4_Word report_badge = PC99_REPORT_BADGE;
             report = ep_alloc();
+#endif
             reporter = tr.tcb_cap;
             client_cnode = pd_cnode;
             if (!report || seL4_CNode_Mint(pd_cnode, PC99_REPORT_SLOT,
                     pd->cnode_size_bits, seL4_CapInitThreadCNode, report, 64u,
-                    seL4_CapRights_new(PC99_REPORT_REPLY, 0, 0, 1), PC99_REPORT_BADGE) != seL4_NoError)
+                    seL4_CapRights_new(PC99_REPORT_REPLY, 0, 0, 1), report_badge) != seL4_NoError)
                 return;
             cap_acct_record(seL4_CapNull, report, seL4_EndpointObject, i, pd->name);
         }
@@ -5856,20 +5892,36 @@ void root_task_main(const seL4_BootInfo *bi)
     if (!pc99_signature_verified || !report || started != PC99_DOMAIN_COUNT ||
         started != sys->pd_count) return;
 #ifdef AGENTOS_PC99_SURVIVE
+#ifdef AGENTOS_PC99_RECYCLE
+    if (!cycle.generation && !pc99_ready(&survivor)) {
+#else
     if (!pc99_ready(&survivor)) {
+#endif
         dbg_puts("[rt] PC99 service report rejected: sentinel\n");
         return;
     }
+#ifdef AGENTOS_PC99_RECYCLE
+    dbg_puts("[rt] PC99 generation=");
+    dbg_hex(cycle.generation);
+    dbg_puts("\n");
+#else
     dbg_puts("[rt] PC99 survivor page ready\n");
+#endif
 #endif
     dbg_puts("[rt] awaiting PC99 service report\n");
     seL4_Word sender = 0;
 #ifdef AGENTOS_PC99_REVOKE
+#ifdef AGENTOS_PC99_RECYCLE
+    seL4_CPtr ack = cycle.ack;
+    const seL4_Word expected = PC99_GENERATION_BADGE(cycle.generation);
+#else
+    const seL4_Word expected = PC99_REPORT_BADGE;
     seL4_CPtr ack;
     if (ut_alloc_cap(seL4_ReplyObject, 0u, &ack) != seL4_NoError) return;
+#endif
     unsigned depth = sys->pds[PC99_CLIENT_INDEX].cnode_size_bits;
     seL4_MessageInfo_t result = seL4_Recv(report, &sender, ack);
-    if (sender != PC99_REPORT_BADGE || seL4_MessageInfo_get_label(result) != PC99_REPORT_LABEL ||
+    if (sender != expected || seL4_MessageInfo_get_label(result) != PC99_REPORT_LABEL ||
         seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
         seL4_GetMR(0) != PC99_ROUNDS ||
         seL4_CNode_Delete(client_cnode, PD_CNODE_SLOT_ENTROPY_PD_EP, depth) != seL4_NoError) {
@@ -5878,14 +5930,18 @@ void root_task_main(const seL4_BootInfo *bi)
     }
     seL4_Send(ack, seL4_MessageInfo_new(0, 0, 0, 0));
     result = seL4_Wait(report, &sender);
-    if (sender != PC99_REPORT_BADGE || seL4_MessageInfo_get_label(result) != PC99_RETRY_LABEL ||
+    if (sender != expected || seL4_MessageInfo_get_label(result) != PC99_RETRY_LABEL ||
         seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
         seL4_GetMR(0) != 1) {
         dbg_puts("[rt] PC99 service report rejected: retry\n");
         return;
     }
     dbg_puts("[rt] PC99 deleted slot retry reported InvalidCapability\n");
-#ifdef AGENTOS_PC99_SURVIVE
+#ifdef AGENTOS_PC99_RECYCLE
+    dbg_puts("[rt] PC99 retry badge=");
+    dbg_hex(sender);
+    dbg_puts("\n");
+#elif defined(AGENTOS_PC99_SURVIVE)
     if (!pc99_progress(&survivor)) {
         dbg_puts("[rt] PC99 service report rejected: pressure\n");
         return;
@@ -5904,7 +5960,13 @@ void root_task_main(const seL4_BootInfo *bi)
         return;
     }
     dbg_puts("[rt] PC99 unmapped user write denied\n");
-#ifdef AGENTOS_PC99_SURVIVE
+#ifdef AGENTOS_PC99_RECYCLE
+    if (!pc99_recycle(&cycle, &survivor, report, sys->pds[PC99_SURVIVOR_INDEX].priority)) {
+        dbg_puts("[rt] PC99 service report rejected: recycle\n");
+        return;
+    }
+    } /* signed PC99 generations */
+#elif defined(AGENTOS_PC99_SURVIVE)
     if (!pc99_challenge(&survivor)) {
         dbg_puts("[rt] PC99 service report rejected: survivor\n");
         return;

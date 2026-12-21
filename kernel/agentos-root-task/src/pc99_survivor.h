@@ -62,6 +62,7 @@ static bool pc99_response(seL4_MessageInfo_t msg, seL4_Word badge,
         seL4_GetMR(0) == challenge && seL4_GetMR(1) == PC99_ROUNDS;
 }
 
+#ifndef AGENTOS_PC99_RECYCLE
 static bool pc99_progress(pc99_survivor_t *p)
 {
     /* Consumed returns microseconds since the previous sample. Discard
@@ -109,3 +110,4 @@ static bool pc99_challenge(const pc99_survivor_t *p)
     dbg_puts("\n");
     return valid && elapsed && elapsed < PC99_TICK_LIMIT;
 }
+#endif

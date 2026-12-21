@@ -133,6 +133,7 @@ enum Suite {
     Pc99Ipc,
     Pc99Revoke,
     Pc99Survive,
+    Pc99Recycle,
     Handoff,
     Interrupted,
     Recovery,
@@ -381,6 +382,7 @@ enum PcMedia {
     Service,
     Revoke,
     Survive,
+    Recycle,
 }
 
 fn service_media() -> Result<PcMedia> {
@@ -479,6 +481,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Pc99Ipc => "pc99-ipc",
         Suite::Pc99Revoke => "pc99-revoke",
         Suite::Pc99Survive => "pc99-survive",
+        Suite::Pc99Recycle => "pc99-recycle",
         Suite::Handoff => "handoff",
         Suite::Interrupted => "interrupted",
         Suite::Recovery => "recovery",
@@ -687,6 +690,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Pc99Ipc => media::exercise(&run, PcMedia::Service),
             Suite::Pc99Revoke => media::exercise(&run, PcMedia::Revoke),
             Suite::Pc99Survive => media::exercise(&run, PcMedia::Survive),
+            Suite::Pc99Recycle => media::exercise(&run, PcMedia::Recycle),
             Suite::TraceSeries => trace_series::test(&run),
             Suite::Fast => {
                 run.make("host", &["test-host"])?;

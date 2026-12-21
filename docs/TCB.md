@@ -2286,3 +2286,32 @@ both rounds, both clients are suspended, the four endpoint slots are
 deleted and both survivor page mappings are removed. Root still holds
 capabilities and memory. No restart, complete revocation of derivatives,
 zeroization, timing proof, DMA isolation or formal assurance is inferred.
+
+### PC99 bounded recreation
+
+Only `AGENTOS_PC99_RECYCLE` enables [this root path](../kernel/agentos-root-task/src/pc99_recycle.h).
+It re-enters the normal signed boot descriptor for PD 5 twice. Its
+2 MiB untyped and 256 dynamic root slots stay reserved for that descriptor
+until reboot. All four fixed client slots and every dynamic slot must
+be empty after each revoke. The root allocator switches pools only
+during sequential client construction. Never enable this path for
+concurrent allocations, general descriptors or dynamic device grants.
+
+|Actor|Authority during a generation|End of generation|
+|---|---|---|
+|Root|Reserve, scheduling and ASID allocation, fault endpoints, read-only page aliases, report receivers and reply objects|Deletes external fault derivative, revokes untyped, probes full retype and empty slots|
+|PD 5|Own VSpace, IPC buffer, reply object, entropy and report Call rights|Slot deletion, badged VMFault, suspension, destruction by root|
+|PD 6|Separate VSpace and private page, entropy and progress Call rights|Briefly holds a second badged send alias to the retired endpoint while blocked. Root revokes that alias before releasing it each time|
+|Entropy service|Ordinary service receive authority|Unchanged across launches|
+
+Only root and PD 6's TCB receive access to the final port fault endpoint.
+The TCB register read suspends PD 6. Root checks DX and the exception
+frame, without exporting other register contents. The signed survivor
+reports service status counts and InvalidCapability results. Trust its
+code, the root and the build host for that testimony. The host compares
+the reported trap PC to the probe ELF. A hostile QEMU operator can forge
+the whole observation. The host watchdog bounds missing messages.
+The root's append-only boot accounting still records historical grants.
+It is unsuitable for live revocation decisions. The supervisor, its
+reserve and the suspended survivor persist to reboot. This test adds
+no real device ownership, guest isolation proof or formal assurance.

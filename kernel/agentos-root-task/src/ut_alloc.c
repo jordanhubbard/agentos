@@ -119,8 +119,46 @@ void ut_advance_slot_cursor(seL4_Word n_slots)
     }
 }
 
+#ifdef AGENTOS_PC99_RECYCLE
+#define CLIENT_SLOTS 256u
+static seL4_CPtr client_pool, client_base, client_next;
+
+int ut_client_begin(seL4_CPtr pool)
+{
+    if (!pool || client_pool) return 0;
+    if (!client_base) {
+        if (g_slot_end - g_slot_cur < CLIENT_SLOTS) return 0;
+        client_base = g_slot_cur;
+        g_slot_cur += CLIENT_SLOTS;
+    }
+    client_next = client_base;
+    client_pool = pool;
+    return 1;
+}
+
+int ut_client_slots_empty(seL4_CPtr probe)
+{
+    if (!client_base || client_pool) return 0;
+    for (seL4_CPtr slot = client_base; slot < client_base + CLIENT_SLOTS; slot++) {
+        if (seL4_CNode_Copy(seL4_CapInitThreadCNode, probe, 64,
+                seL4_CapInitThreadCNode, slot, 64, seL4_AllRights) != seL4_FailedLookup)
+            return 0;
+    }
+    return 1;
+}
+
+void ut_client_end(void)
+{
+    client_pool = seL4_CapNull;
+}
+#endif
+
 seL4_Word ut_alloc_slot(void)
 {
+#ifdef AGENTOS_PC99_RECYCLE
+    if (client_pool)
+        return client_next < client_base + CLIENT_SLOTS ? client_next++ : seL4_CapNull;
+#endif
     if (g_slot_cur >= g_slot_end) {
         return seL4_CapNull;
     }
@@ -194,6 +232,11 @@ seL4_Error ut_alloc(uint32_t   type,
                     uint32_t   dest_depth)
 {
     (void)dest_depth;   /* depth is encoded in the dest_cnode path; unused here */
+#ifdef AGENTOS_PC99_RECYCLE
+    if (client_pool)
+        return seL4_Untyped_Retype(client_pool, type, size_bits, dest_cnode,
+                                   0u, 0u, dest_index, 1u);
+#endif
 
     if (g_ut_count == 0u) {
         return seL4_NotEnoughMemory;

@@ -3693,3 +3693,112 @@ policy-check, 280 xtask unit and two integration tests. The optional
 remoteos-sdl binary was absent. Rust formatting passed for the changed
 files. The ongoing soak belongs to earlier source. No physical host,
 cross-ISA guest transfer or production installation was qualified.
+
+### PC99 bounded client recreation and port isolation
+
+[Acceptance](acceptance.md#pc99-recreation-and-direct-io-denial) ·
+[Runbook and fault patches](runbook.md#pc99-client-recreation-gate) ·
+[Trust and authority](../TCB.md#pc99-bounded-recreation) ·
+[Root serial excerpts](dec21/recycle-serial.txt) ·
+[Negative results](dec21/recycle-negative.jsonl) ·
+[Trial records](dec21/recycle-trials.jsonl) ·
+[Input hashes](dec21/recycle.sha256)
+
+The standalone QEMU profile passed on three builds, including a fresh
+x86 output directory (YJ48s8). The other two were incremental builds
+Hs5U3g and jspOCZ. All three produced identical raw and ISO hashes.
+The board was q35 with 2 GiB, TCG and OVMF. DVD used max with a UART.
+Disk used EPYC-Rome-v2 and a debug port. USB used EPYC-Rome-v2 and
+neither console. First USB observations were 2166, 2603 and 2088 ms
+respectively for Hs5U3g, jspOCZ and YJ48s8. These are host polling
+times. The matching scanout covers 512 by 16 pixels.
+
+Each successful boot required seven distinct initial domains and two
+further client launches. In each generation the active allocator refused
+a 2 MiB request with a live 4 KiB frame. The client saw all 512 words
+zero, installed a nonzero pattern and checked 128 service replies.
+Root required a retry through the deleted slot and a kernel fault on
+the attempted write to the peer's private VA. It checked the dirty
+pattern through its own read mapping and revoked the client's reserve.
+It then retyped a full 2 MiB child, deleted it, checked 260 empty root
+slots and challenged the survivor. The next start reused the original
+physical frame address. This checks one page's contents and the entire
+reserve's availability. It does not sample every reclaimed byte.
+
+Three separate report badges 0x6000 through 0x6002 arrived in order.
+On each challenge the survivor checked a stale alias and the ungranted
+logging slot before 32 entropy service status checks. The 18 serial
+batch samples ranged from 1,831,140 to 3,987,170 local TSC ticks,
+including the root integrity check. These are neither calibrated time
+nor a service guarantee. The separate survivor suite retains its
+higher-priority CPU pressure interval. The final survivor instruction
+at 0x4001ef (opcode EC) produced exception 13, code zero, DX 0x3ff.
+The host checked the linked probe location and opcode. The negative
+cases forced a wrong instruction, wrong PC and wrong DX separately.
+There is no inference about DMA, physical UARTs or AMD virtualization.
+
+Every one of the ten injected recreation builds rejected its fault
+without a success marker. Both six-domain regressions also failed at
+the intended rejection. Each positive suite independently booted
+a damaged nameserver bundle and verified refusal. The allocator is
+boot-only, serialization is implicit, the caller test code is trusted,
+and missed reports can stall boot until the external watchdog fires.
+Follow task_9177e6aea51a4f63a7daf28661fcdcbd for supervisor recovery,
+partial launch rollback and live generation accounting. M2 remains open.
+
+#### Media and control plane regression
+
+Clang embeds checksums of source files in the debug line tables.
+Changes inside disabled conditional blocks can therefore change the
+image digest. A preliminary boot-kit attempt Vm79af rejected the
+rebuilt PC99 disk with the previous digest table and removed scratch.
+The kernel remains the SDK release build. The updated [pin table](../../xtask/src/qualification/provision.rs)
+binds the four rebuilt PC99 disks to their own partitions. ARM virt
+now has a 7,281,944-byte pinned companion. Earlier companions retain
+their previous length and profile restrictions. The Pi payload and
+firmware partition did not change.
+
+The three smaller PC99 profiles passed 128 MiB regular-file provisioning
+with the Pi diagnostic. KE56Wu refused the standalone recreation disk
+as a survivor input. LGluML built and rehearsed the portable survivor
+kit at 8,000,000,000 and 16,000,000,000 bytes. ARM virt U-Boot read and
+hashed 2,813,332 bytes from the Pi medium. It never executed the Pi
+image. Earlier kit 27pHca passed another rehearsal. All disk writes
+targeted lab files. The archive for LGluML has SHA-256
+`e5803afea562d5eaecb1f6a3e797b9cc17e806e015281ba3e75f51f0665a34c3`.
+
+Using Vm79af's independently validated raw pair, whose image digests
+match LGluML, LohCOB observed five boots, two restarts and clone
+refusal. A9gtjK killed two gateways and exercised two rotations.
+xuezVn completed managed ARM cold replacement with an inherited
+sector, three stale denials and slot release in 89.225 s end to end.
+The host held credentials and controlled both emulators. These tests
+do not demonstrate physical clustering or guest memory migration.
+
+[Boot observations and tool versions](dec21/recycle-boots.jsonl)
+include the kernel and root module digests, the optical and port
+traces' common linked probe and the USB scanout hashes. The local
+scratch trees started at 286709131b with the subsequent source changes
+overlaid through this increment. Use the source hashes in the ledger
+to identify the tested inputs. The current PC99 module uses the
+x86_64_generic release SDK, seL4 MCS, no guest and the opt-in marker,
+IPC, revoke, survive and recycle flags. The root and linked probe are
+part of the trust boundary. There is no system verification claim.
+
+The unpacked LGluML archive passed independent rehearsal JJymrW in
+37.716 s. The negative ledger includes expected failed make results.
+The other two failed records in the trial ledger preserve the stale
+table refusal and the deliberate attempt to provision the lab disk.
+The final host run passed make test-host and policy-check, with the
+optional remoteos-sdl binary absent. Offline xtask passed 282 unit and
+two integration tests. Rust formatting passed for the changed modules.
+
+The concurrent [make gate run](dec21/recycle-gate.txt) passed 25 ARM,
+10 x86 and 10 RISC-V board checks. The final VNET case reported 71
+challenges. After guest destruction the first replacement request
+returned code 8. A second attempt obtained handle 3. This gate began
+before the port probe, reserve overcommit check and final media pins.
+The log identifies six differing inputs. The main.c change was confined
+to the optional recycle branch. The standalone runs above exercised the
+final profile separately. No result here upgrades the prior soak to a
+test of this build.

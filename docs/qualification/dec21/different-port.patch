@@ -1,0 +1,9 @@
+--- a/tests/platform/pc99_survivor.c
++++ b/tests/platform/pc99_survivor.c
+@@ -61,5 +61,5 @@
+     seL4_Send(PC99_REPORT_SLOT, seL4_MessageInfo_new(PC99_IO_LABEL, 0, 0, 1));
+     __asm__ volatile(".global pc99_in\npc99_in: inb %%dx, %%al\nud2"
+-                     : : "d"(PC99_SCRATCH_PORT) : "rax", "memory");
++                     : : "d"(0x2ffu) : "rax", "memory");
+ #endif
+     for (;;) seL4_Yield();

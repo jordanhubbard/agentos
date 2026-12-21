@@ -1,0 +1,33 @@
+{"id":"pc99-recycle-YJ48s8","us":14903988,"event":{"grub":"grub-mkstandalone (GRUB) 2.14-2ubuntu2.1","kernel":"82d3f67f34e1240717e9d78446ea76737304b5082d8544e68117f2210dd3a50a","module":"e614a795da828730e34c4801233b12b93500978355472ee556aad2b4289c0818","ovmf":"0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers","xorriso":"xorriso 1.5.6"}}
+{"id":"pc99-recycle-YJ48s8","us":19711781,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-optical"}}
+{"id":"pc99-recycle-YJ48s8","us":19730774,"event":{"boot":"recycle-optical","cpu":"max","elapsed_ms":4485,"rejected_pd":null,"shutdown":"QMP quit","uart":true}}
+{"id":"pc99-recycle-YJ48s8","us":25135717,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-port"}}
+{"id":"pc99-recycle-YJ48s8","us":25148719,"event":{"boot":"recycle-port","cpu":"EPYC-Rome-v2","elapsed_ms":3993,"rejected_pd":null,"shutdown":"QMP quit","uart":false}}
+{"id":"pc99-recycle-YJ48s8","us":27242606,"event":{"first_marker_ms":2088,"mode":"recycle-usb"}}
+{"id":"pc99-recycle-YJ48s8","us":29257364,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-usb"}}
+{"id":"pc99-recycle-YJ48s8","us":29268954,"event":{"boot":"recycle-usb","cpu":"EPYC-Rome-v2","debugcon":false,"elapsed_ms":4114,"shutdown":"QMP quit","uart":false}}
+{"id":"pc99-recycle-YJ48s8","us":29276922,"event":{"opcode":"ec","pc99_in":4194799,"pd_sha256":"ac1b12e4865daffe5d9407bac899570f635a94cd6953b51d3e7605c5d6cfccf6"}}
+{"id":"pc99-recycle-YJ48s8","us":33282840,"event":{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}}
+{"id":"pc99-recycle-YJ48s8","us":33295320,"event":{"boot":"negative","cpu":"max","elapsed_ms":3675,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true}}
+{"id":"pc99-recycle-Hs5U3g","us":14819444,"event":{"grub":"grub-mkstandalone (GRUB) 2.14-2ubuntu2.1","kernel":"82d3f67f34e1240717e9d78446ea76737304b5082d8544e68117f2210dd3a50a","module":"e614a795da828730e34c4801233b12b93500978355472ee556aad2b4289c0818","ovmf":"0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers","xorriso":"xorriso 1.5.6"}}
+{"id":"pc99-recycle-Hs5U3g","us":19078835,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-optical"}}
+{"id":"pc99-recycle-Hs5U3g","us":19091405,"event":{"boot":"recycle-optical","cpu":"max","elapsed_ms":3976,"rejected_pd":null,"shutdown":"QMP quit","uart":true}}
+{"id":"pc99-recycle-Hs5U3g","us":24347637,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-port"}}
+{"id":"pc99-recycle-Hs5U3g","us":24362520,"event":{"boot":"recycle-port","cpu":"EPYC-Rome-v2","elapsed_ms":3982,"rejected_pd":null,"shutdown":"QMP quit","uart":false}}
+{"id":"pc99-recycle-Hs5U3g","us":26534883,"event":{"first_marker_ms":2166,"mode":"recycle-usb"}}
+{"id":"pc99-recycle-Hs5U3g","us":28563974,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-usb"}}
+{"id":"pc99-recycle-Hs5U3g","us":28580589,"event":{"boot":"recycle-usb","cpu":"EPYC-Rome-v2","debugcon":false,"elapsed_ms":4212,"shutdown":"QMP quit","uart":false}}
+{"id":"pc99-recycle-Hs5U3g","us":28587333,"event":{"opcode":"ec","pc99_in":4194799,"pd_sha256":"ac1b12e4865daffe5d9407bac899570f635a94cd6953b51d3e7605c5d6cfccf6"}}
+{"id":"pc99-recycle-Hs5U3g","us":32591520,"event":{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}}
+{"id":"pc99-recycle-Hs5U3g","us":32602525,"event":{"boot":"negative","cpu":"max","elapsed_ms":3673,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true}}
+{"id":"pc99-recycle-jspOCZ","us":16507394,"event":{"grub":"grub-mkstandalone (GRUB) 2.14-2ubuntu2.1","kernel":"82d3f67f34e1240717e9d78446ea76737304b5082d8544e68117f2210dd3a50a","module":"e614a795da828730e34c4801233b12b93500978355472ee556aad2b4289c0818","ovmf":"0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers","xorriso":"xorriso 1.5.6"}}
+{"id":"pc99-recycle-jspOCZ","us":21275040,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-optical"}}
+{"id":"pc99-recycle-jspOCZ","us":21289129,"event":{"boot":"recycle-optical","cpu":"max","elapsed_ms":4480,"rejected_pd":null,"shutdown":"QMP quit","uart":true}}
+{"id":"pc99-recycle-jspOCZ","us":27336864,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-port"}}
+{"id":"pc99-recycle-jspOCZ","us":27349631,"event":{"boot":"recycle-port","cpu":"EPYC-Rome-v2","elapsed_ms":4591,"rejected_pd":null,"shutdown":"QMP quit","uart":false}}
+{"id":"pc99-recycle-jspOCZ","us":29958608,"event":{"first_marker_ms":2603,"mode":"recycle-usb"}}
+{"id":"pc99-recycle-jspOCZ","us":31968861,"event":{"marker":true,"ppm_sha256":"e58cfffce77ef7cbd513aa5aad8d34f5b49aeec1d4c500f0bc1876f6bf984c0b","scanout":"recycle-usb"}}
+{"id":"pc99-recycle-jspOCZ","us":31979681,"event":{"boot":"recycle-usb","cpu":"EPYC-Rome-v2","debugcon":false,"elapsed_ms":4624,"shutdown":"QMP quit","uart":false}}
+{"id":"pc99-recycle-jspOCZ","us":31985920,"event":{"opcode":"ec","pc99_in":4194799,"pd_sha256":"ac1b12e4865daffe5d9407bac899570f635a94cd6953b51d3e7605c5d6cfccf6"}}
+{"id":"pc99-recycle-jspOCZ","us":35986970,"event":{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}}
+{"id":"pc99-recycle-jspOCZ","us":36000949,"event":{"boot":"negative","cpu":"max","elapsed_ms":3677,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true}}

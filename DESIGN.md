@@ -90,6 +90,14 @@ address. The first client cannot write there. Root measures consumption
 on the first client's scheduling context and checks the second client's
 progress before and after the fault. This is a short diagnostic protocol
 with external timeout and no in-place domain reuse.
+A separate [PC99 recreation test](docs/qualification/runbook.md#pc99-client-recreation-gate)
+brings up the same signed client three times in a fixed 2 MiB reserve.
+Root checks an allocation refusal, revokes the reserve, checks slot
+clearance and retypes the full region between launches. A second
+client tests stale and absent authority before each service batch.
+Its final port read must fault. The [trust boundary](docs/TCB.md#pc99-bounded-recreation)
+includes the signed test clients and external host. Only the standalone
+QEMU test uses this profile.
 See the [display test and limits](docs/qualification/runbook.md#pc99-display-check).
 Its three-member control store and whole-board QEMU handoff are host tools.
 The [offline boot installer](docs/qualification/runbook.md#install-the-two-boot-environments-offline)

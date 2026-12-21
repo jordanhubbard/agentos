@@ -15,6 +15,28 @@ struct PcPin {
 }
 
 const PC_PINS: &[PcPin] = &[
+    // Rebuilt alongside the standalone recycling diagnostic. No recycling
+    // image is accepted by provisioning, readback or cluster membership.
+    PcPin {
+        profile: PcMedia::Foundation,
+        disk: "9a285fb7f208db6e5b9b3fc1f3244f0fd7f08cfe19188d30e1e8ce94cb5d8c17",
+        fat: "3e89b1101faedf3336aa25bde11633bdeb71f5e98ec6f68243a0e393545327d4",
+    },
+    PcPin {
+        profile: PcMedia::Service,
+        disk: "858bd9c435089bed3c8df2555851ff51dd733b1db37c0d57e687b4330beb84dd",
+        fat: "a21c4c45fdde0562b9919be66c1deafd2575ca2dd5505f1dea5bbfe5687d01a4",
+    },
+    PcPin {
+        profile: PcMedia::Revoke,
+        disk: "ec174fd80acde7811bff2ade270785612909efa73747985fc145e4e8d2bbe7f7",
+        fat: "20c308ae9ad911bb3d27da1328c3231146a544b6781770b1d650f52dac041650",
+    },
+    PcPin {
+        profile: PcMedia::Survive,
+        disk: "f39d4f162bd9b199c321a90235c63bfe4cf6d6bd0ea2d99d30e5389af324f78b",
+        fat: "d6f21b7f06f9b0b50bc8bf8060ba2f86a0bf91c1003e9191490a8c55ba405e07",
+    },
     PcPin {
         profile: PcMedia::Foundation,
         disk: "dbaf1a4440836beac80036eaff9deb3ca74884770bcfbafab5746c2b2ed7fa11",
@@ -94,25 +116,44 @@ pub(super) fn cluster_pc(src: &Path, dest: &Path) -> Result<&'static str> {
     }
 }
 
-// Pin the private copy, including the ARM build used by the archived pair.
-// The survivor suite requires the current build even when the length agrees.
+// Authenticate the private copy. Retain each archived profile's restrictions
+// independently of the longer ARM build accompanying the new PC99 disks.
 pub(super) fn cluster_arm(src: &Path, dest: &Path) -> Result<String> {
-    let digest = copy_source(src, dest, 7281928)?;
+    let len = src.symlink_metadata()?.len();
+    ensure!(matches!(len, 7281928 | 7281944), "unknown ARM size");
+    let digest = copy_source(src, dest, len)?;
+    ensure!(
+        arm_companion(service_media()?, len, &digest),
+        "wrong ARM virt companion"
+    );
+    Ok(digest)
+}
+
+fn arm_companion(profile: PcMedia, len: u64, digest: &str) -> bool {
+    if len == 7281944 {
+        return matches!(
+            profile,
+            PcMedia::Survive | PcMedia::Service | PcMedia::Revoke
+        ) && digest == "ed8a3d8631fd0498a2504b4ed7ff1d632e2b6d006ee3d9833183aed2d96f900e";
+    }
+    if len != 7281928 {
+        return false;
+    }
     const ORIGINAL: &str = "76436dfc7ed117b1087be93eaa8e780ba15f0d8b1d0c2e23029e843499c0dfce";
     const EARLIER: &str = "5abea993832d3f68ead7cd9431e4323229f6fb8d1f9bd68bc469912e79f92a87";
     const CURRENT: &str = "51cb1569103559299173e91fa0b0bda46d26037ac1ad47896a7c3725bc162d3f";
-    let valid = match service_media()? {
+    match profile {
         PcMedia::Survive => digest == CURRENT,
-        PcMedia::Service | PcMedia::Revoke => matches!(digest.as_str(), EARLIER | CURRENT),
+        PcMedia::Recycle => false,
+        PcMedia::Service | PcMedia::Revoke => matches!(digest, EARLIER | CURRENT),
         PcMedia::Foundation => digest == ORIGINAL,
-    };
-    ensure!(valid, "wrong ARM virt companion");
-    Ok(digest)
+    }
 }
 
 fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
     let modes = match pc_profile(digest).context("unknown PC99 partition")? {
         PcMedia::Survive => ["survive-port", "survive-usb"],
+        PcMedia::Recycle => bail!("recycle is a standalone QEMU lab"),
         PcMedia::Revoke => ["revoke-port", "revoke-usb"],
         PcMedia::Service => ["ipc-port", "ipc-usb"],
         PcMedia::Foundation => ["installed", "amd-usb"],
@@ -488,6 +529,25 @@ fn provision_pair(run: &Run, input: &Path) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn companion_length_is_bound_to_build_and_profile() {
+        let archived = "51cb1569103559299173e91fa0b0bda46d26037ac1ad47896a7c3725bc162d3f";
+        let current = "ed8a3d8631fd0498a2504b4ed7ff1d632e2b6d006ee3d9833183aed2d96f900e";
+        for (size, digest) in [(7281928, archived), (7281944, current)] {
+            for profile in [PcMedia::Survive, PcMedia::Service, PcMedia::Revoke] {
+                assert!(arm_companion(profile, size, digest));
+                assert!(!arm_companion(profile, size, "unknown"));
+            }
+            assert!(!arm_companion(PcMedia::Recycle, size, digest));
+            assert!(!arm_companion(PcMedia::Foundation, size, digest));
+        }
+        assert!(!arm_companion(PcMedia::Survive, 7281928, current));
+        assert!(!arm_companion(PcMedia::Survive, 7281944, archived));
+        assert!(!accepted_partition(
+            true,
+            "d5f9b6ed8f6b6e453281197521f33ce194a1248bba7535f29f74442874dc50b3"
+        ));
+    }
     #[test]
     fn service_and_foundation_are_pc_only() {
         for pin in PC_PINS {

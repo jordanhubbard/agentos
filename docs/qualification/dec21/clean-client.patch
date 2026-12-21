@@ -1,0 +1,9 @@
+--- a/tests/platform/pc99_ipc.c
++++ b/tests/platform/pc99_ipc.c
+@@ -31,5 +31,5 @@
+     for (unsigned i = 0; i < PC99_PAGE_WORDS; ++i) {
+         if (page[i]) for (;;) seL4_Yield();
+-        page[i] = PC99_SENTINEL(i);
++        page[i] = 0;
+     }
+ #endif

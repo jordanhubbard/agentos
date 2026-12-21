@@ -1811,3 +1811,20 @@ Repeat rehearsal from the copied directory with no PAIR_INPUT, BOOT_DISKS
 or BOOT_RECEIPT. A changed or missing reader, modified compressed input,
 wrong receipt, symlink or unexpected profile must fail closed. This is
 local transport for testing only. File hashes do not establish provenance.
+
+### PC99 recreation and direct I/O denial
+
+Use the [recreation gate](runbook.md#pc99-client-recreation-gate).
+Before each 32-call survivor batch require InvalidCapability from both
+the retired alias and the ungranted log endpoint. After the final batch
+require a kernel user exception 13 with error code zero at the signed
+probe's declared IN instruction for COM1 scratch. Reject an unrelated
+trap, a completed IN, a retained slot, a missing page pattern, a reused
+badge or a late response. Count each negative only when it fails the
+intended check. No physical I/O experiment is authorized by this gate.
+
+In each generation, after allocating the first 4 KiB frame, root must
+receive seL4_NotEnoughMemory when requesting the whole 2 MiB through
+the active client allocator. No fallback to the general allocator is
+allowed. Require the same size to succeed after reclamation. Only
+root issues these requests. They test the allocation budget at spawn.

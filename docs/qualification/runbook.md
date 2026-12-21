@@ -930,3 +930,48 @@ records in the receipts. Evaluate application_us and dispatch_ms
 independently of process exit. A clean transfer can miss either
 five-second target. Inspect the last failed promotion on mismatch
 and require no commit or dispatch.
+
+### PC99 client recreation gate
+
+Run `make qualification-pc99-recycle` with the survivor prerequisites.
+Require three signed client launches from one bounded reserve. Each must
+observe a zero page, dirty it, exercise the service, retry a deleted slot,
+fault on a peer address and lose its entire allocation. Require successful
+whole-reserve retype after each revoke, a distinct kernel-delivered badge,
+a stale call rejected in the surviving PD and 32 intact peer transactions
+per generation. Require the serial sequence on DVD and disk, a unique
+128-bar USB marker without serial, and rejection of a damaged bundle.
+Any failure, stall or missing generation withholds acceptance. Keep this
+probe out of the portable kit until independently qualified.
+
+Use GNU objdump on PATH alongside the survivor prerequisites.
+The final trial verifies a general-protection fault on a read of the
+emulated COM1 scratch register. Run only under QEMU. The device check
+is outside the distribution kit. The result directory contains
+recycle-optical.serial, recycle-port.serial, three PPM captures,
+events.jsonl, result.json and SHA256SUMS. A matching scanout has
+four-pixel bars. The port run captures debug writes and USB runs
+without a UART or debug port. Use the serial trials for timings.
+
+For negative runs use a new disposable checkout for each row and
+apply the linked patch with `git apply`. Run the same target and
+require a failed result, marker false on recycle-optical, no boot
+completion and the matching root rejection in the serial file.
+A compiler error or a watchdog timeout is inconclusive.
+
+|Patch|Expected point of refusal|
+|---|---|
+|[Allocator fallback](dec21/fallback.patch)|reserve before generation zero|
+|[Reuse reporting badge](dec21/repeat-badge.patch)|second report handshake|
+|[Retain the external fault cap](dec21/retain-fault.patch)|first reclamation|
+|[Skip untyped revocation](dec21/skip-revoke.patch)|first reclamation|
+|[Omit dirty pattern](dec21/clean-client.patch)|first reclamation|
+|[Restore live authority at 49](dec21/live-alias.patch)|first survivor response|
+|[Grant a live endpoint at 4](dec21/live-log.patch)|first survivor response|
+|[Substitute UD2](dec21/other-trap.patch)|final I/O check|
+|[Read a different port](dec21/different-port.patch)|final I/O check|
+|[Report adjacent instruction](dec21/wrong-ip.patch)|final I/O check|
+
+The final eight rejection cases share the root's recycle error.
+Count prior successful reclamations and inspect the injected source
+change. Never publish a modified boot image.

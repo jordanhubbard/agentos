@@ -29,3 +29,20 @@
 #else
 #define PC99_DOMAIN_COUNT (PC99_CLIENT_INDEX + 1u)
 #endif
+
+#ifdef AGENTOS_PC99_RECYCLE
+/* The surviving client calls the revoked alias at 49 before each batch.
+ * Root replies to READY and each intermediate PROGRESS with a fresh tick.
+ * Final DONE is a Send. Each fresh reporter receives a separate badge. */
+#define PC99_GENERATIONS 3u
+#define PC99_STALE_SLOT 49u
+#define PC99_DIRTY_ADDRESS 0x4100000000ull
+#define PC99_GENERATION_BADGE(g) (0x6000u + (g))
+#define PC99_STALE_BADGE 0x6100u
+#endif
+#ifdef AGENTOS_PC99_RECYCLE
+/* After DONE the survivor sends the address of the IN instruction,
+ * then reads the emulated COM1 scratch register. No I/O authority. */
+#define PC99_IO_LABEL 0x48u
+#define PC99_SCRATCH_PORT 0x3ffu
+#endif

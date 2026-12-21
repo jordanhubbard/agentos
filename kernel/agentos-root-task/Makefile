@@ -2092,7 +2092,7 @@ PC99_CLIENT_FLAGS += -DAGENTOS_PC99_SURVIVE
 IMAGES += pc99_survivor.elf
 $(BUILD_DIR)/rt_main.o: src/pc99_survivor.h
 $(BUILD_DIR)/pc99_survivor.o: $(REPO_ROOT_MK)/tests/platform/pc99_survivor.c $(GUEST_CONFIG_STAMP) include/contracts/pc99_ipc.h
-	$(CC) -c $(CFLAGS) $< -o $@
+	$(CC) -c $(CFLAGS) $(if $(filter 1,$(PC99_RECYCLE)),-DAGENTOS_PC99_RECYCLE) $< -o $@
 $(BUILD_DIR)/pc99_survivor.elf: $(BUILD_DIR)/pc99_survivor.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
 	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
 endif
@@ -2297,3 +2297,12 @@ include source_migration.mk
 # -MMD -MP in CFLAGS causes clang to emit a .d file alongside each .o.
 # Including them here makes 'make' recompile any .o whose headers changed.
 -include $(wildcard $(BUILD_DIR)/*.d)
+
+ifeq ($(PC99_RECYCLE),1)
+ifneq ($(PC99_IPC)/$(PC99_REVOKE)/$(PC99_SURVIVE),1/1/1)
+$(error PC99_RECYCLE requires the survivor profile)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_RECYCLE
+PC99_CLIENT_FLAGS += -DAGENTOS_PC99_RECYCLE
+$(BUILD_DIR)/rt_main.o: src/pc99_recycle.h
+endif

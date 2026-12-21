@@ -1,11 +1,9 @@
 --- a/kernel/agentos-root-task/src/main.c
 +++ b/kernel/agentos-root-task/src/main.c
-@@ -5842,7 +5842,7 @@
-     if (sender != PC99_REPORT_BADGE || seL4_MessageInfo_get_label(result) != PC99_REPORT_LABEL ||
+@@ -5925,5 +5925,5 @@
          seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
          seL4_GetMR(0) != PC99_ROUNDS ||
 -        seL4_CNode_Delete(client_cnode, PD_CNODE_SLOT_ENTROPY_PD_EP, depth) != seL4_NoError) {
 +        false) {
          dbg_puts("[rt] PC99 service report rejected\n");
          return;
-     }

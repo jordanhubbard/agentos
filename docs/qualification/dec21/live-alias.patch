@@ -1,0 +1,9 @@
+--- a/kernel/agentos-root-task/src/pc99_recycle.h
++++ b/kernel/agentos-root-task/src/pc99_recycle.h
+@@ -95,4 +95,6 @@
+                             seL4_AllRights) != seL4_FailedLookup) return false;
+
++    if (seL4_CNode_Copy(p->cnode, PC99_STALE_SLOT, p->depth, p->cnode,
++                       PD_CNODE_SLOT_ENTROPY_PD_EP, p->depth, seL4_AllRights)) return false;
+     const bool last = c->generation + 1 == PC99_GENERATIONS;
+     seL4_CPtr io_fault = seL4_CapNull;

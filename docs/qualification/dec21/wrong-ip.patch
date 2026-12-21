@@ -1,0 +1,9 @@
+--- a/tests/platform/pc99_survivor.c
++++ b/tests/platform/pc99_survivor.c
+@@ -58,5 +58,5 @@
+ #ifdef AGENTOS_PC99_RECYCLE
+     extern const unsigned char pc99_in[];
+-    seL4_SetMR(0, (seL4_Word)pc99_in);
++    seL4_SetMR(0, (seL4_Word)pc99_in + 1);
+     seL4_Send(PC99_REPORT_SLOT, seL4_MessageInfo_new(PC99_IO_LABEL, 0, 0, 1));
+     __asm__ volatile(".global pc99_in\npc99_in: inb %%dx, %%al\nud2"

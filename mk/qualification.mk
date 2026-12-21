@@ -181,3 +181,7 @@ qualification-pc99-survive:
 .PHONY: qualification-boot-kit
 qualification-boot-kit:
 	AOS_PC99_IPC=survive cargo xtask qualify boot-kit
+
+.PHONY: qualification-pc99-recycle
+qualification-pc99-recycle:
+	cargo xtask qualify pc99-recycle

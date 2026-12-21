@@ -1,0 +1,9 @@
+--- a/kernel/agentos-root-task/src/pc99_recycle.h
++++ b/kernel/agentos-root-task/src/pc99_recycle.h
+@@ -81,5 +81,5 @@
+             seL4_CapRights_new(1, 0, 0, 1), PC99_STALE_BADGE) ||
+         seL4_CNode_Delete(root, c->fault, 64) ||
+-        seL4_CNode_Revoke(root, c->pool, 64)) return false;
++        false) return false;
+
+     /* A child the full size of its parent cannot fit alongside even one

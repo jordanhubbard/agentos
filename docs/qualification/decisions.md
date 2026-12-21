@@ -583,3 +583,26 @@ The only branch before Stage is Cancel (step 8) followed by Release
 and the registered controller connection. Cancellation retains the
 reservation until the observer checks source exit and storage
 revocation. See [the cancellation trial](volume.md#cancellation-before-the-source-fence).
+
+### Reuse the signed PC99 client loader in a bounded boot experiment
+
+The [survivor test](results.md#pc99-survivor-and-portable-media)
+suspended a client but left its objects allocated. Repeating that
+test on a fresh board would hide residual authority. Deleting a CNode
+alone would leave root-held objects and copies in other domains.
+Use a private child untyped and an exclusive range of root slots for
+PD 5. Keep signed loading, scheduling, service minting and fault handling
+in the existing path. Re-enter only this descriptor. Revoke the whole
+child, check aliases outside it, and force a full-size retype before
+reuse. An external endpoint derivative requires explicit deletion.
+[The results](results.md#pc99-bounded-client-recreation-and-port-isolation)
+apply only to this descriptor. A general allocator cannot safely
+switch global pools under concurrent load.
+
+A production supervisor needs a separately bounded authority tree,
+per-request admission, partial launch rollback, a timer for unresponsive
+clients and current grant accounting. The boot experiment deliberately
+withholds the success signal on any failed transition. A caller cannot
+request arbitrary reboots or recoveries. The new profile has an
+intentional port fault, so provisioning excludes it. Existing portable
+media keep their previous acceptance policy.

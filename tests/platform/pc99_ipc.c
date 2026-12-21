@@ -26,6 +26,13 @@ static bool query(uint32_t version, uint32_t size, uint32_t reserved, uint32_t s
 
 void pd_main(seL4_CPtr self, seL4_CPtr ns)
 {
+#ifdef AGENTOS_PC99_RECYCLE
+    volatile seL4_Word *page = (volatile seL4_Word *)PC99_DIRTY_ADDRESS;
+    for (unsigned i = 0; i < PC99_PAGE_WORDS; ++i) {
+        if (page[i]) for (;;) seL4_Yield();
+        page[i] = PC99_SENTINEL(i);
+    }
+#endif
     unsigned n = 0;
     for (; n < PC99_ROUNDS; ++n) {
         if (!query(AOS_ENTROPY_VERSION, n + 1, 0, AOS_ENTROPY_ERR_UNAVAILABLE) ||
@@ -45,7 +52,7 @@ void pd_main(seL4_CPtr self, seL4_CPtr ns)
         seL4_GetMR(0) == 0;
     seL4_SetMR(0, denied);
     seL4_Send(PC99_REPORT_SLOT, seL4_MessageInfo_new(PC99_RETRY_LABEL, 0, 0, 1));
-#ifdef AGENTOS_PC99_SURVIVE
+#if defined(AGENTOS_PC99_SURVIVE) && !defined(AGENTOS_PC99_RECYCLE)
     /* No syscalls or voluntary yield until the denied write. */
     for (volatile unsigned i = 0; i < 5000000u; ++i) {}
 #endif
