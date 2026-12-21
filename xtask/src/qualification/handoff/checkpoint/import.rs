@@ -1121,6 +1121,7 @@ pub(super) fn import_stopped(
     }
     let replacing = live.as_ref().is_some_and(|t| t.replacement.is_some());
     let mut scan_mode = std::env::var("AOS_FP_TARGET_SCAN").ok();
+    let damage_spare = replacing && scan_mode.as_deref() == Some("replace-parallel-damage");
     #[cfg(target_os = "linux")]
     if let Some(profile) = scan_mode.as_deref().filter(|s| backing::replace(s)) {
         if !replacing {
@@ -1308,13 +1309,6 @@ pub(super) fn import_stopped(
             }
             return import_stopped(run, dir, id, export, hash, Some(trial));
         }
-        if profile == "replace-parallel-damage" {
-            let last = offsets[255] + BLOCK - 1;
-            let mut byte = [0];
-            mem.read_exact_at(&mut byte, last)?;
-            mem.write_all_at(&[byte[0] ^ 1], last)?;
-            run.event(json!({"phase":"spare-damaged","pid":dst.vm.0.id()}))?;
-        }
         scan_mode = Some(
             if backing::parallel_spare(profile) {
                 "compare-parallel"
@@ -1324,14 +1318,38 @@ pub(super) fn import_stopped(
             .to_owned(),
         );
     }
+    // A fault inside either parallel reader would race the other one.
+    // Inject once on the controller before handing out read access.
+    let damage = if scan_mode.as_deref() == Some("planned-parallel-damage") {
+        ensure!(
+            !replacing && matches!(seed_stage, Some(SeedStage::Verified(_))),
+            "planned damage requires a verified primary"
+        );
+        scan_mode = Some("planned-parallel".to_owned());
+        Some("planned-damaged")
+    } else if damage_spare {
+        Some("spare-damaged")
+    } else {
+        None
+    };
+    if let Some(phase) = damage {
+        ensure!(dst.status()? == "paused", "damage requires paused receiver");
+        let last = offsets[255] + BLOCK - 1;
+        let mut byte = [0];
+        mem.read_exact_at(&mut byte, last)?;
+        mem.write_all_at(&[byte[0] ^ 1], last)?;
+        run.event(json!({"phase":phase,"pid":dst.vm.0.id()}))?;
+    }
     let readback = private_dir().tempdir_in(dir)?;
     let target = if let Some(mode) = scan_mode.as_deref() {
         ensure!(
             wanted == 7
                 && job::direct_clock()
                 && (replacing || matches!(seed_stage, Some(SeedStage::Verified(_))))
-                && (matches!(mode, "compare" | "compare-parallel" | "file" | "damage")
-                    || backing::protected(mode)),
+                && (matches!(
+                    mode,
+                    "compare" | "compare-parallel" | "planned-parallel" | "file" | "damage"
+                ) || backing::protected(mode)),
             "invalid final receiver scan"
         );
         Some(backing::Target {
@@ -1448,6 +1466,10 @@ pub(super) fn import_stopped(
         bail!("final receiver RAM mismatch, staged owner retained");
     }
     let mut received = received?;
+    ensure!(
+        damage.is_none(),
+        "injected corruption escaped final verification"
+    );
     if let Some(record) = repaired {
         received["repair"] = record;
     }

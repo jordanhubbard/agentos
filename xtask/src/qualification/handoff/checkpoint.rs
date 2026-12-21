@@ -178,8 +178,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         ensure!(
             job::direct_clock()
                 && storage.as_deref() == Some("transfer")
-                && scan.to_str().is_some_and(|v| matches!(v, "file" | "compare" | "damage") || backing::protected(v) || backing::replace(v)),
-            "AOS_FP_TARGET_SCAN expects file, compare, damage, protected, repair, repair-bad, repair-repeat or Linux replace variants on a direct clock transfer"
+                && scan.to_str().is_some_and(|v| matches!(v, "file" | "compare" | "damage" | "planned-parallel" | "planned-parallel-damage") || backing::protected(v) || backing::replace(v)),
+            "AOS_FP_TARGET_SCAN expects file, compare, damage, planned-parallel, planned-parallel-damage, protected, repair, repair-bad, repair-repeat or Linux replace variants on a direct clock transfer"
         );
     }
     if let Some(dirty) = std::env::var_os("AOS_FP_DIRTY") {
@@ -2677,7 +2677,7 @@ fn export_guest(
             })?;
             Ok((hash, begin.elapsed().as_micros()))
         };
-        let parallel = target.mode == "compare-parallel";
+        let parallel = matches!(target.mode, "compare-parallel" | "planned-parallel");
         let (digest, elapsed, reference) = if parallel {
             std::thread::scope(|scope| -> Result<_> {
                 // QMP stays on the controller. Both readers see the same paused board.

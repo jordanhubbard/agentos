@@ -6,6 +6,7 @@ use std::net::TcpListener;
 
 #[cfg(target_os = "linux")]
 mod capacity;
+pub(super) mod commit;
 mod decision;
 pub(super) mod membership;
 #[cfg(target_os = "linux")]
@@ -708,7 +709,7 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
     pub(super) fn commit(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("reserved-1"), Some("target-2"), true)?;
         self.cas(run, Some("reserved-1"), Some("target-2"), false)?;
-        self.verify_commit(run)
+        self.verify_commit(run, "reserved-1")
     }
     pub(super) fn stage_cut(&mut self, run: &Run, digest: &str) -> Result<()> {
         self.cas_volume(
@@ -907,33 +908,13 @@ value("fence/{id}/source-1") = "{pin}""#
                 admission,
             )?;
         }
-        self.verify_commit(run)
+        self.verify_commit(run, if reload { "reloading-1" } else { "staged-1" })
     }
-    fn verify_commit(&mut self, run: &Run) -> Result<()> {
+    fn verify_commit(&mut self, run: &Run, from: &str) -> Result<()> {
         // A fresh etcdctl process has no in-memory placement policy. It
         // presents the current epoch and a previously unused operation.
         self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
-        self.confirm(run, "target-2")?;
-        let key = format!("cooldown/{}", self.instance);
-        let read = |key: &str| -> Result<Value> {
-            let raw = output(self.ctl("controller").args(["get", key, "-w", "json"]))?;
-            Ok(serde_json::from_str(&raw)?)
-        };
-        let owner = read("owner")?;
-        let lock = read(&key)?;
-        let revision = owner["kvs"][0]["mod_revision"]
-            .as_u64()
-            .context("missing owner")?;
-        let audit = read(&format!("audit/{}/target-2", self.instance))?;
-        ensure!(
-            lock["kvs"][0]["mod_revision"] == revision
-                && audit["kvs"][0]["mod_revision"] == revision
-                && owner["kvs"][0].get("lease").is_none_or(|v| v == 0),
-            "owner, cooldown and audit revision mismatch"
-        );
-        let lease = lock["kvs"][0]["lease"]
-            .as_u64()
-            .context("unleased cooldown")?;
+        let (snapshot, revision, lease) = commit::read(self, run, from)?;
         let ttl: Value = serde_json::from_str(&output(self.ctl("controller").args([
             "lease",
             "timetolive",
@@ -945,7 +926,7 @@ value("fence/{id}/source-1") = "{pin}""#
             ttl["id"] == lease && ttl["ttl"].as_u64().unwrap_or_default() >= 300,
             "short cooldown"
         );
-        run.event(json!({"commit_revision":revision,"cooldown_remaining_s":ttl["ttl"],"reverse_cas":false}))
+        run.event(json!({"commit_revision":revision,"commit_snapshot":snapshot,"from":from,"cooldown_remaining_s":ttl["ttl"],"reverse_cas":false}))
     }
     pub(super) fn require_fenced(&mut self, run: &Run) -> Result<()> {
         // A stale source must fail even though the committed owner died.

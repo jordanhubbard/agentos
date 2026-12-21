@@ -158,6 +158,7 @@ enum Suite {
     Cluster,
     ClusterCooldown,
     ClusterRoles,
+    ClusterReadback,
     #[cfg(target_os = "linux")]
     ClusterNotifications,
     #[cfg(target_os = "linux")]
@@ -497,6 +498,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Cluster => "cluster",
         Suite::ClusterCooldown => "cluster-cooldown",
         Suite::ClusterRoles => "cluster-roles",
+        Suite::ClusterReadback => "cluster-readback",
         #[cfg(target_os = "linux")]
         Suite::ClusterNotifications => "cluster-notifications",
         #[cfg(target_os = "linux")]
@@ -631,6 +633,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             #[cfg(target_os = "linux")]
             Suite::CheckpointStorageEpoch => handoff::volume::epoch::test(&run),
             Suite::ClusterRoles => quorum::roles::test(&run),
+            Suite::ClusterReadback => quorum::commit::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterNotifications => quorum::notifications::test(&run),
             #[cfg(target_os = "linux")]

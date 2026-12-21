@@ -6227,3 +6227,24 @@ during the copy. Killing the spare as well left the owner staged.
 None of these results qualify physical host failure, cross-ISA
 migration or an interrupted committed writer. See
 [commands and limits](receiver.md#storage-service-loss).
+
+### 2026-12-21 · Planned v7 validation and quorum readback
+
+The [six atomic trials](dec21/planned-check/README.md) reached
+application callbacks in 4.371–4.513 s. Combined replay passed.
+The repeat group missed retry coverage when checked alone. The
+earlier parallel group missed the deadline once. Maximum observed
+disk progress gap across the six was 5.130 s. Both corrupted
+receivers failed closed. The controller restart, lease expiry,
+sealed reload and altered-record tests passed locally. No new guest
+or physical target is qualified. Keep M5 and M6 open. Next inject
+a quorum outage during post-commit readback,
+then verify decision reconciliation and single writer admission.
+The MAC login tunnel failed before follow-up creation. Reconcile
+with task_a718430d799a40059215d54000fcb8c6.
+
+The retained 5we5mi desktop archive, inner manifest and compressed
+images passed verification again. Streaming each image through
+`zstd -dc` and `sha256sum` reproduced both
+[raw disk hashes](dec21/arm-audit/disks.sha256). This checks the
+diagnostic payloads only. Neither HP firmware nor Pi boot was exercised.

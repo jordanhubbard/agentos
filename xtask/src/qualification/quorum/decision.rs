@@ -269,7 +269,7 @@ impl Cluster {
         self.decision(run, digest, "before-commit", Some("staged"))?;
         self.require_staged(run)?;
         self.decision(run, digest, "after-commit", Some("committed"))?;
-        self.verify_commit(run)?;
+        self.verify_commit(run, "staged-1")?;
         let revision = || -> Result<u64> {
             let data: Value = serde_json::from_str(&output(
                 self.ctl("controller").args(["get", "owner", "-w", "json"]),

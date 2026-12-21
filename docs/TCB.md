@@ -2604,3 +2604,16 @@ sweep must finish before the controller can advance the cut. These
 threads share the controller address space and its trust boundary.
 The replay tool relies on honest local QMP, process and transaction
 records. It cannot attest a remote host.
+
+### Local v7 ownership readback
+
+The controller trusts its private mTLS material, etcd quorum, etcdctl
+binary and local log directory. Its two RAM observers share host memory,
+the frame map and the supervisor. Agreement checks copy integrity under
+these assumptions. A compromised supervisor could forge both views.
+The [read transaction](qualification/receiver.md#planned-parallel-validation)
+checks the earlier write against one snapshot. The subsequent TTL check
+cannot prevent an administrator from replacing keys or stopping a lease.
+An ambiguous post-commit failure must withhold dispatch and preserve the
+decision for reconciliation. Never infer permission to restart the source
+from a failed read.

@@ -702,3 +702,19 @@ detection outside the injection path, external fencing, lost-controller
 reconciliation and meeting the five-second deadline remain open for
 this case. A third board in this experiment is a separate local QEMU
 process. No claim of three independent physical failure domains follows.
+
+### M5 / M6 · Commit validation before writer grant
+
+High impact, high confidence, P1 at the controller to quorum boundary.
+The earlier quorum.rs verification got three records separately and
+checked revisions without binding every payload and lease. A mistaken
+privileged write with matching revisions could leave an incorrect audit
+predecessor or an expiring owner. The controller could then make a writer
+decision using inconsistent evidence. The [new checks](dec21/planned-check/README.md)
+exercise the actual mTLS transaction and altered records. Verify each
+predecessor, common modification revision and lease scope. Repeating
+individual reads would still span snapshots. This change depends on the
+etcdctl JSON schema and fails closed on incompatible responses. A failed
+read after commitment requires reconciliation and can extend downtime.
+External fencing, hostile administrators and durable recovery across
+independent hosts remain outside this test.

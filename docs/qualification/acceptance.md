@@ -2736,3 +2736,33 @@ Run the same direct v7 clock workload three times with compare mode and
 no injected loss. Verify both receiver memory checks and replay ownership
 under the same five-second limit. Report this control separately from
 recovery trials, including timing failures.
+
+### Parallel final RAM verification on planned migration
+
+Preserve the no-fault v7 clock workload, original ownership sequence,
+stopped receiver and full source, QMP and backing digest checks. Read
+through QMP and the validated frame map concurrently without a spare.
+Require two positive read durations, a consistent enclosing interval
+and positive overlap. Keep the five-second application deadline and
+compare three fresh trials to the serial control. Flip the last byte
+before either reader starts and require matching reads that disagree
+with the pinned source, rejected write, staged ownership and receiver
+exit. Reject mixed spare, serial or missing timing evidence.
+
+### Atomic owner readback
+
+After the refused reverse transition, require one read-only etcd
+transaction matching owner, cooldown and transition audit at one
+snapshot. Require exact key/value pairs, a common modification
+revision, durable owner and audit, and a positive cooldown lease
+with at least 300 seconds remaining. Permit bounded transport retries
+only for this read. Reject malformed or inconsistent replies. Exercise
+the production lab client credentials against the private three-member
+cluster and the planned guest migration. Keep the strict deadline.
+
+In a separate disposable quorum, verify the real reservation commit,
+then update an unrelated key. Require the original common modification
+revision to survive a newer store snapshot. Rewrite only the audit
+value to itself at a different revision. Reject this split, an audit
+bound to the lease, a wrong predecessor, an unleased cooldown and a
+different owner. Require the specific validation error in every case.

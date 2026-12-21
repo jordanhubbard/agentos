@@ -68,6 +68,10 @@ qualification-large-initrd qualification-pi5-capture:
 qualification-trace-series:
 	cargo xtask qualify trace-series
 
+.PHONY: qualification-cluster-readback
+qualification-cluster-readback:
+	cargo xtask qualify cluster-readback
+
 .PHONY: qualification-cluster-cooldown
 qualification-cluster-cooldown:
 	cargo xtask qualify cluster-cooldown

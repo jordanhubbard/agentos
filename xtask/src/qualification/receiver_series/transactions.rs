@@ -33,6 +33,32 @@ const EXPECTED: [(&str, &str, bool); 12] = [
 ];
 
 impl Window {
+    pub fn check_readback(&self, entry: &Value) -> Result<bool> {
+        let v = &entry["event"];
+        let revision = v["commit_revision"].as_u64().context("missing revision")?;
+        ensure!(
+            self.measured
+                && self.active
+                && self.count == 9
+                && self.fences == 0
+                && entry["us"].as_u64().is_some_and(|t| t >= self.last)
+                && revision > 0
+                && v["reverse_cas"] == false
+                && v["cooldown_remaining_s"]
+                    .as_u64()
+                    .is_some_and(|ttl| ttl >= 300),
+            "invalid planned commit readback"
+        );
+        if v.get("commit_snapshot").is_none() && v.get("from").is_none() {
+            return Ok(false);
+        }
+        ensure!(
+            v["from"] == "staged-1" && v["commit_snapshot"].as_u64().is_some_and(|s| s >= revision),
+            "inconsistent planned commit snapshot"
+        );
+        Ok(true)
+    }
+
     pub fn new(reserved: bool) -> Self {
         Self {
             reserved,

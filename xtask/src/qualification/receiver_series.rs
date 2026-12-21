@@ -597,6 +597,11 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let replacing = replacement.is_some();
     let reserved = replacement.is_some_and(|r| r["reserved"] == true);
     let parallel_spare = scan.is_some_and(|s| s["mode"] == "compare-parallel");
+    let planned = scan.is_some_and(|s| s["mode"] == "planned-parallel");
+    ensure!(
+        !planned || (!replacing && repair.is_none()),
+        "planned scan with replacement"
+    );
     ensure!(
         !parallel_spare || reserved,
         "parallel scan requires a reserved receiver"
@@ -674,10 +679,14 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 && v["scan_us"].as_u64().is_some_and(|n| n > 0)
                 && match v["mode"].as_str() {
                     Some("file" | "protected") => v.get("qmp_us") == Some(&Value::Null),
-                    Some("compare-parallel") => {
+                    Some("compare-parallel" | "planned-parallel") => {
                         let times = paired_times(v, true, "qmp_us", "scan_us")?;
                         let overlap = times["overlap_min_us"].as_u64().unwrap_or_default();
-                        row["spare_scan"] = times;
+                        row[if planned {
+                            "planned_scan"
+                        } else {
+                            "spare_scan"
+                        }] = times;
                         overlap > 0
                     }
                     Some("compare") => v["qmp_us"].as_u64().is_some_and(|n| n > 0),
@@ -869,6 +878,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     };
     let mut source = None;
     let mut ownership = ownership::Ownership::default();
+    let mut planned_denied = false;
+    let mut readback_us = None;
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let entry: Value = serde_json::from_str(&line?)?;
         let v = &entry["event"];
@@ -880,6 +891,30 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         }
         if context_mode {
             txns.observe(&entry, &e["instance"])?;
+        }
+        if planned {
+            if v["phase"] == "qemu-write-denied" && v["stage"] == "target-early" {
+                planned_denied = true;
+            }
+            if v.get("commit_revision").is_some() || v.get("commit_snapshot").is_some() {
+                ensure!(
+                    planned_denied
+                        && readback_us.is_none()
+                        && v.get("phase").is_none()
+                        && v.get("transaction").is_none(),
+                    "misplaced planned readback"
+                );
+                row["atomic_readback"] = json!(txns.check_readback(&entry)?);
+                readback_us = entry["us"].as_u64();
+            }
+            if v["phase"] == "commit" {
+                ensure!(
+                    readback_us
+                        .zip(entry["us"].as_u64())
+                        .is_some_and(|(r, c)| r <= c),
+                    "missing or late planned readback"
+                );
+            }
         }
         ensure!(
             !stream || v["launch"] != "fp-build",
@@ -999,7 +1034,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "use the RAM pressure checker for convergence trials"
         );
         ensure!(
-            phase != "spare-damaged" && (phase != "fp-stage" || parallel_spare),
+            !matches!(phase, "spare-damaged" | "planned-damaged")
+                && (phase != "fp-stage" || parallel_spare),
             "undeclared spare stage"
         );
         ensure!(
@@ -1360,6 +1396,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             );
             ensure!(
                 first["receiver_scan"]["mode"] == row["receiver_scan"]["mode"]
+                    && first["atomic_readback"] == row["atomic_readback"]
                     && first.get("replacement").is_some() == row.get("replacement").is_some()
                     && first["replacement"]["reserved"] == row["replacement"]["reserved"]
                     && first["replacement"]["storage_first"] == row["replacement"]["storage_first"]

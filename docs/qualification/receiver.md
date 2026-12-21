@@ -2588,3 +2588,47 @@ FP_RUNS="$(echo "$proof"/serial/checkpoint-*)" make qualification-check-fp-serie
 FP_RUNS="$(echo "$proof"/overlap/checkpoint-*)" make qualification-check-fp-series
 FP_RUNS="$(echo "$proof"/normal/checkpoint-*)" make qualification-check-fp-series
 ```
+
+### Planned parallel validation
+
+Prepare the same private Linux checkout, receiver images and tools as
+[storage service loss](#storage-service-loss). Use a fresh shell for
+the quorum and reload checks. The destructive record injections apply
+only to a new disposable cluster created inside the test.
+
+```sh
+make qualification-cluster-readback
+make qualification-cluster
+make qualification-cluster-cooldown
+make qualification-checkpoint-controller-restart
+make qualification-checkpoint-controller-loss
+make qualification-checkpoint-fp-exhaust AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_RELOAD=1
+export TMPDIR=/var/tmp AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD=seven
+export AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer
+export AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock
+export AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context
+for trial in 1 2 3; do
+  timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=planned-parallel || break
+done
+# Negative control. Expect final receiver RAM mismatch and staged ownership.
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=planned-parallel-damage
+```
+
+Use the three emitted directories as the space-separated FP_RUNS argument.
+To replay the first atomic cohort from versioned receipts run
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/planned-check/atomic/checkpoint-*)" make qualification-check-fp-series
+```
+
+Both the QMP and backing reads must match the frozen guest before commit.
+Inject corruption before either starts. Confirm the receiver exited,
+the early write failed and no dispatch occurred. The controller checks
+the refused reverse transaction and then uses one [etcd transaction](https://etcd.io/docs/v3.5/learning/api/#transaction)
+to read owner, cooldown and audit. A newer snapshot can contain an older
+common modification revision. Only cooldown may be leased. Check its
+remaining TTL separately. The client retries an unsuccessful read process
+up to twice. A decoded rejection or malformed successful response stops
+the handoff. A missing readback leaves the target unapproved for dispatch.
+Keep source storage fenced and inspect the durable decision and dispatch
+record before recovery. See [results and limits](dec21/planned-check/README.md).
