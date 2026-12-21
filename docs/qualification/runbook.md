@@ -1263,8 +1263,8 @@ in restart-N.log. Check the listener is client and the error is an
 unknown issuer. Require six Rotated listener observations and three
 retired peer denials. For successful restores verify job-retire acts
 on quarantine and loses its grant before job-publish acts on
-publish-recovered. Each principal must have five denial events
-including two after revocation. Match the replay refusals, the two
+publish-recovered. Each principal must have six denial events
+including one before grant and two after revocation. Match the replay refusals, the two
 new board tokens and the restored disk hash to the source.
 
 Use isolated disposable checkout copies for both fault patches. Never
@@ -1276,3 +1276,35 @@ bundle error and no restarted voter. The
 Require an unexpected response to retired/root on the live API.
 Neither trial may reach overlap, quarantine or a new grant. Both
 must exit nonzero with no surviving children and scratch removed.
+
+### Verify recovery client confinement
+
+Use the same supervised Linux environment and [rotation
+procedure](#check-offline-rotation-and-temporary-recovery-authority).
+Run the claimed, written, changed and damage cases plus three
+independent restore runs. Also run the ordinary regressions.
+
+```sh
+timeout 660 make qualification-cluster-gateways
+timeout 660 make qualification-cluster-guest-recover
+```
+
+For every successful restore require eight confined_role events per
+temporary role. Six access probes must receive the etcd permission
+denial and two transactions must produce a success followed by
+a refusal. Match the first line of txn-N.stderr to the expected
+role and check confirm-publication succeeds before gw-pc-2 or
+gw-arm-2 boots. All checks run against fresh clients.
+
+In separate disposable trees apply each patch with git apply. Never
+deploy these fault builds. Repeat the claimed command for each of
+the first three and the restore command for the fourth. Require a
+nonzero exit, no replacement boot, no surviving children and removed
+scratch. Check these specific failure points.
+
+|Injection|Required evidence|
+|---|---|
+|[Extra root key](dec21/rolejail-key.patch)|Foreign recovery file before a grant|
+|[Open root key](dec21/rolejail-fd.patch)|Unexpected recovery descriptor before a grant|
+|[Skipped revocation](dec21/rolejail-revoke.patch)|The post-grant slot read succeeds unexpectedly. No recovery_revoked event|
+|[Replaced disk digest](dec21/rolejail-digest.patch)|Publication and its replay test finish. The controller's confirm-publication comparison fails|

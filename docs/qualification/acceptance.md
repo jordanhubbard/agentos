@@ -2103,3 +2103,17 @@ write. Separate retirement from disk publication using temporary
 exact-key roles. Check cross-step, foreign-job, consumed-record and
 post-revocation denials. Repeat recovery, stale-claim and damaged-disk
 cases and exercise the shared voter transport regression.
+
+### Confinement of recovery transaction clients
+
+Run every temporary retirement and publication transaction and
+denial probe with a single read-only identity under the gateway's
+Linux filesystem, socket and process restrictions. Require no inherited
+descriptors above standard I/O, no access to administrative, voter or
+sibling keys, and no connection to a second voter. Check the same
+copied identity before grant and after revocation. Independently
+confirm publication on quorum before either replacement board starts.
+Inject an exposed key, an inherited descriptor and missing revocation
+in separate disposable builds. No trial may admit a replacement on
+ambiguous authority or unconfirmed publication. Repeat real cold
+restores, corruption, changed claim and ordinary gateway regressions.

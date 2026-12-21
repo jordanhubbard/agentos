@@ -2,6 +2,7 @@
 use super::*;
 pub(in super::super::super) mod guest;
 mod network;
+pub(in super::super::super) mod recovery;
 use crate::cmd_test::{CcClient, MSG_CC_LIST_GUESTS};
 use std::io::Read;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};

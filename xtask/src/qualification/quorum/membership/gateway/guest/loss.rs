@@ -351,6 +351,29 @@ value("nodes/quarantine/{id}") = "{value}""#,
         };
         let publish=format!("del {SLOT}\nput nodes/released/{id} {token}\nput nodes/disk/{id} {digest}\ndel nodes/quarantine/{id}");
         authority::Step::Publish.apply(run, &mut store, id, &quarantined, &publish, true)?;
+        // A confined client's stdout cannot authorize a replacement boot.
+        // Read the exact publication through a separate controller connection.
+        let published = format!(
+            r#"value("nodes/armvirt/state") = "retired-{token}"
+value("nodes/pc99/state") = "retired-{}"
+value("nodes/issued/{id}") = "{token}"
+{consumed}
+value("nodes/disk/{id}") = "{digest}"
+value("nodes/released/{id}") = "{token}"
+version("nodes/attached/{id}") = "0"
+version("nodes/cancelled/{id}") = "0"
+version("nodes/quarantine/{id}") = "0"
+version("{PERMIT}") = "0"
+version("{SLOT}") = "0""#,
+            f.pc
+        );
+        txn(
+            &mut store,
+            "confirm-publication",
+            &published,
+            &format!("get nodes/disk/{id}"),
+            true,
+        )?;
         let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
         let dir = run.root.join("_build/qemu_virt_aarch64");
         let mut pc = Managed::start(

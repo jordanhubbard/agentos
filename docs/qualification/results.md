@@ -4584,3 +4584,45 @@ surviving children and removed scratch. Offline xtask passed 293
 unit and two integration tests. Host tests and policy passed with
 optional remoteos-sdl absent. No full OS gate rerun for host-only
 changes. The observer still has administrative access to all voters.
+
+### Recovery clients confined before exec
+
+[Runbook and four fault patches](runbook.md#verify-recovery-client-confinement)
+· [thirteen receipts](dec21/rolejail.jsonl)
+· [host checks](dec21/rolejail.txt)
+· [source overlay](dec21/rolejail.sha256)
+
+Three cold restores on a single Linux host with QEMU 10.2.1 and
+etcd 3.5.16 each ran 16 restricted client processes. Each role
+received one pre-grant denial, three denials while active, one
+successful transaction, one refused replay and two post-revocation
+denials. All twelve transaction stderr markers matched their intended
+roles. A separate controller comparison confirmed publication before
+either replacement boot. Independently recomputed sector hashes
+matched all three replacement guests.
+
+|Run|Publication confirmed (s)|Replacement witnessed and suspended (s)|Total (s)|
+|---|---:|---:|---:|
+|lY9BxF|4.217|34.058|82.592|
+|bIgXll|3.237|35.869|79.982|
+|16ECCB|3.811|38.229|85.508|
+
+Both intermediate measurements start after reaping the failed local
+process tree. Total time includes preparation and teardown. These
+cold starts measure no migration pause or physical fence latency.
+
+The extra root key and inherited open key file each stopped the
+trial before granting retirement authority. Skipping revocation
+failed the slot denial probe. Replacing the published digest failed
+the independent txn-19 comparison. None launched a replacement.
+The changed claim and corrupted disk tests still failed at their
+intended checks. The two quarantine trials and ordinary gateway and
+cold replacement regressions passed. All thirteen runs removed
+scratch with no surviving children. Across the seven standard
+supervisor-loss trials, 168 retired client denials matched the voter
+logs by source address and port.
+
+Offline xtask passed 294 unit and two integration tests. Host tests
+and policy passed with optional remoteos-sdl absent. This host-only
+change did not rerun the full OS gate. The observer, its privileged
+administrative tools and host are still trusted.

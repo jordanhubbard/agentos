@@ -2460,3 +2460,11 @@ It trusts the original voter directories, the local filesystem,
 OpenSSL and the voter logs. Temporary transaction principals limit
 individual credentials. The observer itself holds both root and
 controller keys and can still override the store's ownership decisions.
+
+Each [recovery client](qualification/roles.md#confined-recovery-clients)
+starts from the trusted xtask executable with a clean environment
+and the host's trusted tool search path. After checking its inherited
+descriptors it applies the gateway Landlock and seccomp restrictions
+before executing etcdctl. The observer prepares the role directory,
+transaction input and log files. It remains trusted for all three
+and for provisioning, administrative role changes and disk validation.

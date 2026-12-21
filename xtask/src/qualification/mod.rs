@@ -29,6 +29,8 @@ mod quorum;
 mod receiver_series;
 pub use quorum::controller;
 #[cfg(target_os = "linux")]
+pub use quorum::membership::gateway::recovery::serve as recovery_client;
+#[cfg(target_os = "linux")]
 pub use quorum::membership::gateway::serve as gateway;
 #[cfg(target_os = "linux")]
 pub use quorum::notifications::broker;

@@ -576,29 +576,33 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         compare: &str,
         op: &str,
     ) -> Result<()> {
-        self.transition_as(run, "controller", old, new, expected, (compare, op))
+        self.transition_as(
+            run,
+            ("controller", self.ctl("controller")),
+            old,
+            new,
+            expected,
+            (compare, op),
+        )
     }
     fn transition_as(
         &mut self,
         run: &Run,
-        principal: &str,
+        actor: (&str, Command),
         old: Option<&str>,
         new: Option<&str>,
         expected: bool,
         transaction: (&str, &str),
     ) -> Result<()> {
         let (compare, op) = transaction;
+        let (principal, mut command) = actor;
         let id = &self.instance;
         self.seq += 1;
         let name = format!("txn-{}", self.seq);
         let path = run.dir.join(format!("{name}.in"));
         fs::write(&path, format!("{compare}\n\n{op}\n\nget owner\n\n"))?;
-        let mut child = run.launch_input(
-            self.ctl(principal).arg("txn"),
-            &name,
-            File::open(path)?.into(),
-            true,
-        )?;
+        let mut child =
+            run.launch_input(command.arg("txn"), &name, File::open(path)?.into(), true)?;
         child.finish(9)?;
         if self.discard_volume_commit
             && expected

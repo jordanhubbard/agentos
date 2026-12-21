@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/quorum/membership/gateway/recovery.rs
++++ b/xtask/src/qualification/quorum/membership/gateway/recovery.rs
+@@ -166,2 +166,3 @@
+         let mut cmd = command(std::env::current_exe()?.to_str().context("xtask path")?);
++        let key=std::ffi::CString::new(self.config.secret.join("root.key").as_os_str().as_encoded_bytes())?; unsafe { cmd.pre_exec(move || if libc::open(key.as_ptr(),libc::O_RDONLY)<0 {Err(std::io::Error::last_os_error())} else {Ok(())}); }
+         cmd.arg("qualification-recovery-client")

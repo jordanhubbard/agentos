@@ -142,6 +142,8 @@ impl Step {
         for (key, access) in &grants {
             admin(&["role", "grant-permission", role, access, key])?;
         }
+        let client = recovery::Client::new(store, role)?;
+        client.deny(run, &["get", SLOT])?;
         admin(&["user", "grant-role", role, role])?;
         let action = (|| -> Result<()> {
             run.event(json!({"recovery_grant":role,"job":id,"keys":grants}))?;
@@ -149,37 +151,22 @@ impl Step {
                 Self::Retire => SLOT,
                 Self::Publish => PERMIT,
             };
-            roles::deny(run, store, role, &["put", forbidden, "escape"])?;
-            roles::deny(
-                run,
-                store,
-                role,
-                &["put", &format!("nodes/consumed/{id}"), "escape"],
-            )?;
-            roles::deny(
-                run,
-                store,
-                role,
-                &["get", &format!("nodes/quarantine/{id}0")],
-            )?;
+            client.deny(run, &["put", forbidden, "escape"])?;
+            client.deny(run, &["put", &format!("nodes/consumed/{id}"), "escape"])?;
+            client.deny(run, &["get", &format!("nodes/quarantine/{id}0")])?;
             let (first, again) = match self {
                 Self::Retire => ("quarantine", "repeat-retirement"),
                 Self::Publish => ("publish-recovered", "publish-recovered"),
             };
-            store.transition_as(run, role, Some(id), Some(first), expected, (compare, op))?;
+            client.transaction(run, store, id, first, expected, (compare, op))?;
             if expected {
-                store.transition_as(run, role, Some(id), Some(again), false, (compare, op))?;
+                client.transaction(run, store, id, again, false, (compare, op))?;
             }
             Ok(())
         })();
         output(store.ctl("root").args(["user", "revoke-role", role, role]))?;
-        roles::deny(run, store, role, &["get", SLOT])?;
-        roles::deny(
-            run,
-            store,
-            role,
-            &["put", &format!("nodes/quarantine/{id}"), "escape"],
-        )?;
+        client.deny(run, &["get", SLOT])?;
+        client.deny(run, &["put", &format!("nodes/quarantine/{id}"), "escape"])?;
         run.event(json!({"recovery_revoked":role,"job":id}))?;
         action
     }

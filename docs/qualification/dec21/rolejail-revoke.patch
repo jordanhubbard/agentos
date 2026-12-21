@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/quorum/membership/gateway/guest/loss/authority.rs
++++ b/xtask/src/qualification/quorum/membership/gateway/guest/loss/authority.rs
+@@ -166,3 +166,2 @@
+         })();
+-        output(store.ctl("root").args(["user", "revoke-role", role, role]))?;
+         client.deny(run, &["get", SLOT])?;

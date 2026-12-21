@@ -48,6 +48,9 @@ enum Cmd {
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
     QualificationGateway,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationRecoveryClient { config: String, args: Vec<String> },
     /// Verify a running guest through a functional interactive SSH session.
     GuestSession(xtask::guest_session::GuestSessionArgs),
     /// Compile and run host-side TAP test suites (API + integration)
@@ -148,6 +151,10 @@ fn main() -> anyhow::Result<()> {
         Cmd::QualificationBroker => cmd_test::qualification::broker(),
         #[cfg(target_os = "linux")]
         Cmd::QualificationGateway => cmd_test::qualification::gateway(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationRecoveryClient { config, args } => {
+            cmd_test::qualification::recovery_client(config, args)
+        }
         Cmd::GuestSession(a) => xtask::guest_session::run(&a),
         Cmd::Test(a) => cmd_host_test::run(&a),
         Cmd::QemuTest(a) => cmd_test::run(&a),

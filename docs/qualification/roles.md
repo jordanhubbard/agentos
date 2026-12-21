@@ -376,3 +376,35 @@ A fresh client must lose read and write access. The normal controller
 still runs admission and consistency checks. The observer also holds
 root and can override these roles. This experiment limits credentials
 used on the wire and does not isolate a malicious observer.
+
+### Confined recovery clients
+
+The [temporary client launcher](../../xtask/src/qualification/quorum/membership/gateway/recovery.rs)
+uses a separate process for each read, denial probe and transaction.
+The observer prepares one private directory per role, verifies the
+three regular single-link files against the intended client certificate,
+key and voter trust bundle, and retains that copy through revocation.
+The credential name inside this directory is controller for compatibility
+with the existing client helper. The certificate subject selects the
+temporary etcd principal.
+
+Only standard streams may survive exec. The observer supplies the
+transaction file on stdin and captures stdout and stderr separately.
+Before executing etcdctl, the child installs the gateway filesystem,
+network and process filters. It checks denied opens for all sixteen
+original key paths, including the observer's copy of its own key.
+It cannot open its private copy for writing, open a new Unix or UDP
+socket or reach the alternate voter port. The permitted TCP port
+is still reachable at other IPv4 addresses. Only the configured
+endpoint is requested. Runtime libraries and tool selection remain
+trusted. The child's stderr marker records the checks and cannot by
+itself authorize an admission.
+
+After retirement the observer confirms quarantine. After publication
+and role revocation it executes a separate controller transaction
+checking both retired generations, the original issue and consumption,
+the expected disk digest and release, and absence of a quarantine,
+attachment, cancellation, permit or slot owner. A failed comparison
+prevents replacement boot. The new admission also rechecks the disk
+and release before dispatch. Failure here can leave an already
+published release in the store. Do not treat it as a rollback.

@@ -864,3 +864,15 @@ require a particular comparison or value. The observer remains
 trusted to construct each transaction, fence locally and protect the
 root credential. This procedure assumes a full stop of all three
 voters and cannot rotate a live remote quorum.
+
+### Constrain each temporary etcd client
+
+Selecting a role certificate in a command line left the entire key
+directory accessible to the process. Use the existing gateway filters
+and an exact credential copy instead. Re-execute a trusted launcher
+before applying process restrictions so the observer can retain its
+administrative connections. The child execs etcdctl in place and has
+no long-lived management channel. This costs one launch per request
+and tests fresh requests only. Independently compare publication on
+quorum because transaction output from the restricted process alone
+is insufficient evidence to start either board.
