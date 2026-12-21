@@ -26,3 +26,6 @@ flate2     = "1"
 sha2       = "0.10"
 zstd       = { version = "0.13", default-features = false }
 ed25519-dalek = { version = "2", features = ["std"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+openssl = "0.10"

@@ -77,3 +77,12 @@ qualification-vnet-rollback:
 .PHONY: qualification-cluster-roles
 qualification-cluster-roles:
 	cargo xtask qualify cluster-roles
+
+.PHONY: qualification-cluster-notifications
+qualification-cluster-notifications:
+	cargo xtask qualify cluster-notifications
+
+AOS_NOTIFY_MODE ?= live
+.PHONY: qualification-custody-notifications
+qualification-custody-notifications:
+	AOS_NOTIFY_MODE=$(AOS_NOTIFY_MODE) AOS_CUSTODY_LOSS=before AOS_SUPERVISOR_PHASE=recovering cargo xtask qualify checkpoint-supervisor

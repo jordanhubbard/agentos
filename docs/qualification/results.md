@@ -705,3 +705,36 @@ cases completed guest I/O before the custodian was killed. Both clocks
 include fault probes. Each dedicated owner store had a single workload.
 The physical fence and general multi-tenant scheduler remain unqualified.
 Local logs are under _build/evidence/scoped-1220.
+
+## Notification generation changes and observer loss
+
+All six [broker trials](dec20/notify-cluster-notifications.jsonl) passed
+using the [Linux procedure](notifications.md). Each request order ran
+three times. The old reader could drain generation 1 event 5 after
+revocation, then saw EOF. Only the replacement received generation 2
+event 1. Overflow produced a gap at sequence 3. Killing the broker
+after the next commit produced a gap at sequence 4. Each run verified
+nine distinct ordered audit entries, closed streams on quorum loss and
+rejected raw reader access at the store. The [direct watch control](dec20/notify-cluster-roles.jsonl)
+still delivered the retired-key canary.
+
+All four [Buildroot QEMU runs](dec20/notify-checkpoint-supervisor.jsonl)
+verified the final disk, fenced restart and ownership release. The two
+outage runs recorded loss of both the rotation and release notices. The
+two live runs verified the same instance at both subscribers. These are
+individual host measurements with deliberate faults and concurrent
+workloads. They cannot establish a latency bound or causal overhead.
+
+| Slots | Broker | Cut to new subscription ms | Release notice ms | Cold guest response ms | Acknowledged / disk |
+|---|---|---:|---:|---:|---:|
+| 2 | Live | 127 | 61 | 33,349 | 15 / 15 |
+| 3 | Live | 104 | 83 | 35,469 | 21 / 22 |
+| 2 | Killed | — | — | 36,369 | 17 / 18 |
+| 3 | Killed | — | — | 33,710 | 14 / 15 |
+
+Cut timing starts at the observer queue submission after role rotation.
+Release timing includes the independent notification audit readback.
+The Linux xtask suite passed 202 library and two integration tests.
+The host gate passed with optional remoteos-sdl skipped. No kernel or
+target code changed. The existing raw store watch remains unsuitable
+for downstream notification delivery.

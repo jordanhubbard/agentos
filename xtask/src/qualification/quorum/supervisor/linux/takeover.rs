@@ -395,6 +395,7 @@ pub(super) fn trial(
     tmp: &Path,
     loss: Loss,
 ) -> Result<Value> {
+    let mut feed = notifications::Feed::start(run, &req.instance)?;
     req.job = Some(Job::Original(loss));
     let original = roles::client_files(&store, "controller")?;
     req.credentials = original.path().to_owned();
@@ -418,6 +419,7 @@ pub(super) fn trial(
         "wrong custodian barrier"
     );
     let recovery = roles::rotate(run, &store)?;
+    feed.rotate();
     req.credentials = recovery.path().to_owned();
     req.job = Some(Job::Replace);
     decide(
@@ -546,8 +548,9 @@ pub(super) fn trial(
         );
     }
     roles::revoke(run, &store)?;
+    let notifications = feed.released()?;
     Ok(
         json!({"instance":id,"spare":req.spare,"scope":"same-host custodian replacement","custodian":pid,"scoped_recovery":true,
-        "replacement":next,"inventory":hash,"loss":loss,"custodian_loss_to_receipt_ms":verified,"report":report}),
+        "replacement":next,"inventory":hash,"loss":loss,"custodian_loss_to_receipt_ms":verified,"report":report,"notifications":notifications}),
     )
 }

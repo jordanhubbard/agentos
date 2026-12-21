@@ -5,6 +5,8 @@ use super::*;
 use std::net::TcpListener;
 
 mod decision;
+#[cfg(target_os = "linux")]
+pub(super) mod notifications;
 pub(super) mod roles;
 pub(super) mod supervisor;
 pub use decision::controller;

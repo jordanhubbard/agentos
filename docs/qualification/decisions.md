@@ -258,3 +258,16 @@ and move future data to a disjoint prefix with different identities.
 Keep raw watches out of tenant access. A broker must enforce any
 downstream disconnect and sequence boundary. Task
 task_744c36770a0b469491afc2c5b4f7fb03 tracks that remaining gate.
+
+### Close reader sessions at a durable generation change
+
+The direct store [watch observation](roles.md#revoking-a-reader)
+precludes relying on role removal to cancel an existing stream. For
+the [single-workload broker](notifications.md) serialize publication
+and revocation in one process and persist their order on quorum. Limit
+subscriber credit to one event. Prefer an explicit missing interval to
+an unbounded queue or payload history. Use a separate notification store
+so that its reader, publisher and broker do not need placement credentials.
+The observer can lag the placement decision. It cannot be used as a fence.
+Overlapping brokers require additional leadership and fencing controls
+under task_d04bb67bd55a429eae8c1331726388cd.
