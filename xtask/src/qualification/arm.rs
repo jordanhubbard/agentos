@@ -3,12 +3,17 @@ use super::*;
 
 fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let start = Instant::now();
-    let (mut child, mut q, _sockets) = launch(run, name, overgrant)?;
+    let (mut child, mut q, _sockets) = launch(run, name, overgrant, false)?;
     q.quit(&mut child)?;
     run.event(json!({"boot":name,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
 }
 
-pub(super) fn launch(run: &Run, name: &str, overgrant: Option<&str>) -> Result<RunningBoard> {
+pub(super) fn launch(
+    run: &Run,
+    name: &str,
+    overgrant: Option<&str>,
+    control: bool,
+) -> Result<RunningBoard> {
     let serial = run.dir.join(format!("{name}.serial"));
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
@@ -84,30 +89,35 @@ pub(super) fn launch(run: &Run, name: &str, overgrant: Option<&str>) -> Result<R
             markers = vec!["U-Boot 2024.07", expected_read.as_str(), rejection, "\n=> "];
         }
     } else if name == "native" {
-        cmd.args([
-            "-global",
-            "virtio-mmio.force-legacy=off",
-            "-chardev",
-            "null,id=cc",
-            "-device",
-            "virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0",
-            "-device",
-            "virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1",
-            "-netdev",
-            "user,id=net0,restrict=on",
-            "-device",
-            "virtio-net-device,netdev=net0,bus=virtio-mmio-bus.16,ctrl_vq=off,mq=off",
-            "-device",
-        ])
-        .arg(format!(
-            "loader,file={}/loader.elf,cpu-num=0",
-            run.dir.display()
-        ))
-        .arg("-device")
-        .arg(format!(
-            "loader,file={}/agentos.img,addr=0x48000000",
-            run.dir.display()
-        ));
+        cmd.args(["-global", "virtio-mmio.force-legacy=off", "-chardev"])
+            .arg(if control {
+                format!(
+                    "socket,id=cc,path={},server=on,wait=off",
+                    sockets.path().join("cc").display()
+                )
+            } else {
+                "null,id=cc".into()
+            })
+            .args([
+                "-device",
+                "virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0",
+                "-device",
+                "virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1",
+                "-netdev",
+                "user,id=net0,restrict=on",
+                "-device",
+                "virtio-net-device,netdev=net0,bus=virtio-mmio-bus.16,ctrl_vq=off,mq=off",
+                "-device",
+            ])
+            .arg(format!(
+                "loader,file={}/loader.elf,cpu-num=0",
+                run.dir.display()
+            ))
+            .arg("-device")
+            .arg(format!(
+                "loader,file={}/agentos.img,addr=0x48000000",
+                run.dir.display()
+            ));
         markers = vec![
             "[rt] boot manifest OK: signature verified",
             "[log_drain] ready",

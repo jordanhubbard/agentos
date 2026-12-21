@@ -12,6 +12,9 @@ const ALL: u64 = (1 << 15) - 1;
 const READ: u64 = 1 | 4 | 8;
 
 fn allow(rules: &File, path: &Path, rights: u64, secret: &Path) -> Result<()> {
+    grant_path(rules, path, rights, secret, libc::O_DIRECTORY)
+}
+fn grant_path(rules: &File, path: &Path, rights: u64, secret: &Path, flags: i32) -> Result<()> {
     let path = path.canonicalize()?;
     ensure!(
         !secret.starts_with(&path) && !path.starts_with(secret),
@@ -19,7 +22,7 @@ fn allow(rules: &File, path: &Path, rights: u64, secret: &Path) -> Result<()> {
     );
     let dir = File::options()
         .read(true)
-        .custom_flags(libc::O_PATH | libc::O_DIRECTORY)
+        .custom_flags(libc::O_PATH | flags)
         .open(&path)?;
     let rule = Beneath {
         rights,
@@ -202,5 +205,74 @@ pub(in super::super::super) fn restrict(req: &Request, secret: &Path) -> Result<
             &json!({"instance":req.instance,"direct_denials":5,"proc_denials":5,"inherited_secret_files":0,"unauthorized_slot_denied":true,"signal_and_namespace_probes":true,"protected_inputs":4,"denied_keys":denied}),
         )?,
     )?;
+    Ok(())
+}
+
+// Only an inherited monitor, one API port, a client directory and the
+// etcdctl runtime. The port rule is not an IP filter. TLS pins the API.
+pub(in super::super::super::super) fn gateway_jail(
+    secret: &Path,
+    keys: &Path,
+    port: u16,
+) -> Result<()> {
+    ensure!(
+        port > 0 && secret.is_absolute() && secret.join("root.key").is_file(),
+        "invalid gateway jail"
+    );
+    let attr = [ALL, 3, 3];
+    // SAFETY: Landlock copies the three u64 fields synchronously.
+    let fd = unsafe {
+        libc::syscall(
+            libc::SYS_landlock_create_ruleset,
+            attr.as_ptr(),
+            std::mem::size_of_val(&attr),
+            0_u32,
+        )
+    };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error()).context("gateway ruleset");
+    }
+    // SAFETY: successful create above returned a new owned descriptor.
+    let rules = unsafe { File::from_raw_fd(fd as i32) };
+    let net = [2_u64, port as u64];
+    // SAFETY: NET_PORT takes two u64 fields. Both are live through the call.
+    if unsafe {
+        libc::syscall(
+            libc::SYS_landlock_add_rule,
+            rules.as_raw_fd(),
+            2_u32,
+            net.as_ptr(),
+            0_u32,
+        )
+    } != 0
+    {
+        return Err(std::io::Error::last_os_error()).context("gateway network rule");
+    }
+    let tool = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|dir| dir.join("etcdctl"))
+        .find(|path| path.is_file())
+        .context("no etcdctl")?;
+    grant_path(&rules, &tool, 5, secret, 0)?;
+    grant_path(&rules, Path::new("/dev/null"), 6, secret, 0)?;
+    for path in ["/usr/lib", "/usr/lib64", "/proc/self/task"] {
+        if Path::new(path).is_dir() {
+            allow(&rules, Path::new(path), READ, secret)?;
+        }
+    }
+    allow(&rules, keys, 12, secret)?;
+    // SAFETY: private worker, no thread or privilege changes after this point.
+    if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0
+        || unsafe { libc::syscall(libc::SYS_landlock_restrict_self, rules.as_raw_fd(), 0_u32) } != 0
+    {
+        return Err(std::io::Error::last_os_error()).context("gateway landlock");
+    }
+    confinement::install()?;
+    for key in ["controller", "root", "pc-1", "arm-1", "pc-2", "arm-2"] {
+        ensure!(
+            File::open(secret.join(format!("{key}.key")))
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied),
+            "read private key"
+        );
+    }
     Ok(())
 }

@@ -149,3 +149,7 @@ qualification-storage-epoch: qualification-storage-tools
 .PHONY: qualification-cluster-nodes
 qualification-cluster-nodes:
 	cargo xtask qualify cluster-nodes
+
+.PHONY: qualification-cluster-gateways
+qualification-cluster-gateways:
+	cargo xtask qualify cluster-gateways

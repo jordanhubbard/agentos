@@ -36,6 +36,9 @@ enum Cmd {
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
     QualificationBroker,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationGateway,
     /// Verify a running guest through a functional interactive SSH session.
     GuestSession(xtask::guest_session::GuestSessionArgs),
     /// Compile and run host-side TAP test suites (API + integration)
@@ -130,6 +133,8 @@ fn main() -> anyhow::Result<()> {
         Cmd::QualificationSupervisor => cmd_test::qualification::worker(),
         #[cfg(target_os = "linux")]
         Cmd::QualificationBroker => cmd_test::qualification::broker(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationGateway => cmd_test::qualification::gateway(),
         Cmd::GuestSession(a) => xtask::guest_session::run(&a),
         Cmd::Test(a) => cmd_host_test::run(&a),
         Cmd::QemuTest(a) => cmd_test::run(&a),

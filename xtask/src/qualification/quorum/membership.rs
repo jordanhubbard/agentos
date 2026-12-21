@@ -1,6 +1,8 @@
 //! Host-managed membership. Only the supervisor holds QMP and may certify
 //! local process exit. A client certificate can propose, never evict.
 use super::*;
+#[cfg(target_os = "linux")]
+pub(in super::super) mod gateway;
 const PC: &str = "pc99";
 const ARM: &str = "armvirt";
 
@@ -24,7 +26,12 @@ fn require_terminal_timeout_not_retry_warning() {
 }
 
 fn authority(run: &Run) -> Result<Cluster> {
-    let store = Cluster::bootstrap(run, "node-test", false, &["root", "controller", PC, ARM])?;
+    bootstrap(run, &[])
+}
+fn bootstrap(run: &Run, extra: &[&str]) -> Result<Cluster> {
+    let mut principals = vec!["root", "controller", PC, ARM];
+    principals.extend_from_slice(extra);
+    let store = Cluster::bootstrap(run, "node-test", false, &principals)?;
     let admin = |args: &[&str]| output(store.ctl("root").args(args));
     for user in ["root", "controller", PC, ARM] {
         admin(&["user", "add", user, "--no-password"])?;
@@ -95,6 +102,7 @@ impl Board {
         name: &'static str,
         label: &str,
         epoch: u64,
+        control: bool,
     ) -> Result<Self> {
         let dir = run.dir.join(label);
         fs::create_dir(&dir)?;
@@ -136,7 +144,7 @@ impl Board {
                         pin,
                     )?;
                 }
-                let board = arm::launch(&child, "native", None)?;
+                let board = arm::launch(&child, "native", None, control)?;
                 for file in ["loader.elf", "agentos.img"] {
                     fs::remove_file(child.dir.join(file))?;
                 }
@@ -377,7 +385,7 @@ get {state}
         self.retire(run, store, true)?;
         // Even with the right predecessor, a consumed token cannot rejoin.
         self.propose(run, store, Some(&self.incarnation), false)?;
-        let mut next = Self::start(run, store, input, self.name, label, 2)?;
+        let mut next = Self::start(run, store, input, self.name, label, 2, false)?;
         ensure!(
             self.identity == next.identity && self.incarnation != next.incarnation,
             "wrong node restart"
@@ -453,12 +461,12 @@ fn lose_majority(run: &Run, store: &mut Cluster, pc: &mut Board, arm: &mut Board
 pub(in super::super) fn test(run: &Run) -> Result<Value> {
     let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
     let mut store = authority(run)?;
-    let mut pc = Board::start(run, &store, &input, PC, "pc-first", 1)?;
+    let mut pc = Board::start(run, &store, &input, PC, "pc-first", 1, false)?;
     pc.propose(run, &mut store, None, true)?;
-    let mut arm = Board::start(run, &store, &input, ARM, "arm-first", 1)?;
+    let mut arm = Board::start(run, &store, &input, ARM, "arm-first", 1, false)?;
     ensure!(arm.identity != pc.identity, "shared principal");
     arm.propose(run, &mut store, None, true)?;
-    let mut clone = Board::start(run, &store, &input, PC, "pc-clone", 1)?;
+    let mut clone = Board::start(run, &store, &input, PC, "pc-clone", 1, false)?;
     ensure!(
         clone.identity == pc.identity && clone.incarnation != pc.incarnation,
         "wrong clone"

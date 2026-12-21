@@ -1634,3 +1634,17 @@ proposal. Require the decision transaction to time out with neither
 board paused. Restore quorum, supersede the proposal and inspect the
 durable audit key without retrying the operation. A timed out write
 may have committed. Require fresh reads from both nodes afterward.
+
+## Local gateway separation
+
+Run two independent Linux gateways with one already connected QMP
+stream each. Deny access to bootstrap and peer keys and peer command
+slots. The ARM board must answer fresh CC guest-list calls before
+and after a supervised pause. Require PC99 service IPC evidence from
+each new boot. Try dispatch before authorization and twice after a
+single grant. Kill a gateway after QMP stop, before confirmation.
+Verify the peer stays available. Do not admit a replacement until
+the failed board is reaped, membership retired and credentials
+revoked. Exercise the leaked credential with the new public token.
+Require cleanup on failure and success. Keep the original membership
+suite independent.

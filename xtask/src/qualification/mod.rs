@@ -29,6 +29,8 @@ mod quorum;
 mod receiver_series;
 pub use quorum::controller;
 #[cfg(target_os = "linux")]
+pub use quorum::membership::gateway::serve as gateway;
+#[cfg(target_os = "linux")]
 pub use quorum::notifications::broker;
 pub use quorum::supervisor::worker;
 mod trace_series;
@@ -58,6 +60,8 @@ enum Suite {
     Readback,
     Rehearse,
     ClusterNodes,
+    #[cfg(target_os = "linux")]
+    ClusterGateways,
     Arm,
     Pi5Capture,
     LargeInitrd,
@@ -384,6 +388,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Readback => "readback",
         Suite::Rehearse => "rehearse",
         Suite::ClusterNodes => "cluster-nodes",
+        #[cfg(target_os = "linux")]
+        Suite::ClusterGateways => "cluster-gateways",
         Suite::Arm => "arm",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
@@ -513,6 +519,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Readback => provision::readback(&run),
             Suite::Rehearse => provision::rehearse(&run),
             Suite::ClusterNodes => quorum::membership::test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::ClusterGateways => quorum::membership::gateway::test(&run),
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
             #[cfg(target_os = "linux")]
             Suite::CheckpointVolume => handoff::volume::restart(&run),

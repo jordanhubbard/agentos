@@ -179,3 +179,50 @@ its proposal slot. Neither a nonce nor a disk hash proves machine
 identity. This does not address cloned keys on hostile hosts, durable
 identity across loss of the supervisor, trusted boot or independent
 remote fencing. QMP running status establishes emulator state only.
+
+## Confined per-board gateways
+
+[The gateway trial](../../xtask/src/qualification/quorum/membership/gateway.rs)
+adds a Linux process per active board to the emulator membership lab.
+The supervisor owns boot, stable identities, membership and retirement.
+It hands off its connected QMP descriptor and, on ARM, an authenticated
+CC serial connection. It unlinks the listeners and closes its copies.
+QEMU and the supervisor remain trusted. A gateway can control the whole
+assigned board. Its one-byte protocol only restricts callers of that
+gateway. QMP itself provides no sandbox between PDs.
+
+|Principal|Authority and lifetime|
+|---|---|
+|pc99, armvirt|Membership proposals only as in the original lab, retained by the trusted supervisor|
+|pc-1, pc-2, arm-1, arm-2|Generation-specific mTLS identity, write own gateway request, read own permit, no direct decision writes|
+|Controller|Compare active state, request and unused issue record. Atomically publish permit, consume request and record issue|
+|Bootstrap root|Issue credentials, grant and revoke each generation. Holds copies for denial probes|
+|ARM gateway|One CC connection using the image's development operator handshake. Trusted with that operator authority|
+
+The worker verifies its complete inherited socket set and marks board
+streams close-on-exec before starting etcdctl. Its
+[Landlock policy](../../xtask/src/qualification/quorum/supervisor/linux/storage/isolate.rs)
+permits reads of its own credential directory, runtime libraries and
+task directory, execution of etcdctl, and access to /dev/null. It
+denies opening six keys under the bootstrap directory. Signal and
+namespace probes use the existing worker filter. The API permission
+is scoped by TCP port. It cannot restrict destination IP on its own.
+See the [Linux Landlock documentation](https://docs.kernel.org/userspace-api/landlock.html).
+The [additional socket filter](../../xtask/src/qualification/quorum/membership/gateway/network.rs)
+limits new socket calls to IPv4 TCP streams and blocks several descriptor
+and process inspection paths. Anonymous socket pairs remain available
+for child startup. This is a targeted filter, with no general egress,
+resource quota or hostile-host guarantee.
+
+A private socket pair carries a bounded bootstrap record followed by
+single-byte commands. P submits the fixed incarnation. S asks the
+gateway to read the permit, consume its one local use and pause. C
+acknowledges the pause and requests continuation. A question mark
+checks QMP status and on ARM also requests the CC guest list. Q
+shuts down the board. X injects death after observing the paused
+state but before sending a receipt. The supervisor must see EOF,
+SIGKILL and a still-live emulator. The local log corroborates the
+fault location. It cannot authorize a retry. Terminate the original
+board, reap it, revoke the role and retire the exact active token
+before admitting a fresh board. A committed permit may remain unused.
+Never attach a new gateway to an old monitor on an ambiguous outcome.

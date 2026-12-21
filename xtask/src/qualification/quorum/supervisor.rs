@@ -442,4 +442,6 @@ pub(in super::super) use linux::grant::verify_grant;
 #[cfg(target_os = "linux")]
 pub(in super::super) use linux::jail::{finish as finish_volume, probe, stopped};
 #[cfg(target_os = "linux")]
+pub(super) use linux::storage::isolate::gateway_jail;
+#[cfg(target_os = "linux")]
 pub(in super::super) use linux::volume::fence_writer;

@@ -3155,3 +3155,47 @@ claim. The two boards run on one machine. Data-plane continuity,
 independent host authentication, Pi execution and Ryzen compatibility
 remain open. MAC task_ee666c10891d4b58a0e8832c6811cba0 tracks gateway
 isolation and in-system progress.
+
+## Confined gateway results
+
+MAC task_ee666c10891d4b58a0e8832c6811cba0.
+[Reproduction](runbook.md#exercise-gateway-failures),
+[trust model](roles.md#confined-per-board-gateways),
+[events](dec21/gateways.jsonl), [commands and versions](dec21/gateways.txt)
+and [checksums](dec21/gateways.sha256). Receipts are local under
+_build/evidence by ID. Independent scratch checkouts used the same
+qualification source overlay, IPC PC99 and native ARM virt inputs
+as the two supervised emulator node lab.
+
+|Run|Total ms|Gateway deaths before receipt|Successful replacement pauses|
+|---|---:|---:|---:|
+|cluster-gateways-R7B3Pn|21970|2|2|
+|cluster-gateways-2fstZY|21413|2|2|
+|cluster-gateways-K1icFz|20777|2|2|
+
+Each run used four gateway processes. Each verified inherited socket
+ownership, denial of six key opens, denial of new Unix connections,
+UDP and a second voter port, and two denied quorum mutations.
+The separate ARM and PC99 gateways died after QMP confirmed stop
+but before returning success. Both cuts left the emulator alive.
+The supervisor fenced the process and revoked the old grant. With
+the replacement's public token the old client could neither propose
+nor read the permit. Each new gateway completed one pause, resumed
+and refused replay. Two PC99 boots per run exercised the IPC service.
+ARM returned an empty guest list at both gateways' startup, after the
+first PC99 gateway died and after ARM resumed. These are fresh CC
+requests. No guest ran in this trial. PC99 peer survival between
+boots is a monitor check only.
+
+The initial socket filter also blocked anonymous socket pairs.
+The first gateway failed with EPERM and the controller saw EOF in
+cluster-gateways-1Z4Res. Allowing local pairs restored child launch
+while fresh Unix stream connection probes still returned EPERM.
+The original membership trial cluster-nodes-qRttD0 and the storage
+cancellation regression checkpoint-supervisor-AiQR0Q passed.
+All six retained runs including the failure left no children and
+removed scratch. Offline xtask passed 274 unit and two integration
+tests. Make test-host policy-check passed with remoteos-sdl skipped
+because the external binary was absent. No new target gate, physical
+cluster, formal assurance or live migration result is claimed.
+Guest placement is tracked under task_8a48db4b09f743acb6b80e946e43b2e1.

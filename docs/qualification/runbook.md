@@ -707,3 +707,25 @@ new leader and term, a minority timeout, two confirmed pauses and five
 command denials. Check the guardian cleanup counters. If interrupted,
 retain the evidence and start a new lab. Membership expires with the
 private store. See [the authority model](roles.md#membership-across-pc99-and-arm-virt-restarts).
+
+## Exercise gateway failures
+
+Use the same reviewed inputs as the supervised emulator nodes. Require
+Linux Landlock ABI 6 and seccomp on a little-endian x86_64 or AArch64
+host. The tested layout has etcdctl linked against system libraries.
+Run from the repository root.
+
+```sh
+PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" TMPDIR=/var/tmp \
+  timeout -k 15 420 make qualification-cluster-gateways
+```
+
+Inspect the [role and fault contract](roles.md#confined-per-board-gateways).
+Require four gateway readiness events, two missing pause receipts,
+both survivor checks, two successful replacements and four retirement
+records. Match each killed process's local pause log to its original
+incarnation. Verify the leaked first-generation credentials cannot
+write the public replacement token or read its permit. No guest disks,
+physical network or shared quorum should be supplied. Preserve the
+whole receipt on failure. Start another disposable run only after the
+guardian reports no remaining children and removal of scratch data.
