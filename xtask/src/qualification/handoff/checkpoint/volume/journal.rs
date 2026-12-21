@@ -11,7 +11,7 @@ fn region(file: &File) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-fn record(id: &str, n: u32) -> [u8; 512] {
+pub(super) fn record(id: &str, n: u32) -> [u8; 512] {
     let line = format!("{id}-log-{n}\n");
     let mut bytes = [0; 512];
     bytes[..line.len()].copy_from_slice(line.as_bytes());

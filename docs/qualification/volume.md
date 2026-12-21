@@ -1190,3 +1190,121 @@ successful series removed their private labs. All 21 child receipt
 hashes matched the parent events. Independent SHA-256 readback of
 all eight original files in the final input copy matched the pre-run
 values. These are full scenario durations, not migration downtime.
+
+## Exercise storage-side revocation
+
+Use Linux and the same private, trusted generation-two ARM input as
+[the guardian series](#run-the-guardian-recovery-series). The journal
+area must still be empty. Use a local filesystem with flock, directory
+sync and atomic rename support, and short private Unix socket paths.
+Keep at least 3 GiB free for the disposable copy and boot files.
+The original remains locked for the trial. A successful exit removes
+the disposable disks, grant files, QEMU drive configuration and sockets.
+Only use disposable lab data. Keep evidence private on failure.
+
+The host needs a C compiler, OpenSSL headers, nbdkit and its plugin
+headers, and libnbd development files. Tested with Ubuntu 26.04
+amd64 packages nbdkit and nbdkit-plugin-dev 1.46.2-1ubuntu2,
+libnbd0 and libnbd-dev 1.24.2-1ubuntu1. The [nbdkit plugin
+API](https://libguestfs.org/nbdkit-plugin.3.html) runs our test
+provider in the server process. The [libnbd write
+API](https://libguestfs.org/nbd_pwrite.3.html) drives the fault
+clients. QEMU uses its [Unix socket NBD
+backend](https://www.qemu.org/docs/master/system/images.html).
+Ubuntu package copyright manifests identify the principal nbdkit
+license as BSD-3-Clause and libnbd as LGPL-2.0-or-later. These
+dependencies stay on the Linux test host, outside the boot images.
+
+The trial used an extracted package directory. Use an existing
+installation or run this in a fresh shell with the other ARM
+qualification prerequisites already on PATH.
+
+```sh
+set -e
+pkg=$(mktemp -d)
+(
+  cd "$pkg"
+  apt-get download nbdkit nbdkit-plugin-dev libnbd-dev libnbd0
+  for deb in ./*.deb; do dpkg-deb -x "$deb" .; done
+)
+export PATH="$pkg/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$pkg/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export C_INCLUDE_PATH="$pkg/usr/include${C_INCLUDE_PATH:+:$C_INCLUDE_PATH}"
+export LIBRARY_PATH="$pkg/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}"
+```
+
+Set F to the trusted generation-two restart evidence. Keep
+AOS_VOLUME_ROOT exported. No device node is required.
+
+```sh
+pin=$(jq -er 'select(.passed and .cleanup.scratch_removed and
+  .cleanup.children_remaining==0 and .evidence.volume.generation==2)
+  | .evidence.volume.manifest_sha256' "$F/result.json")
+make qualification-storage-epoch AOS_VOLUME_PIN="$pin"
+```
+
+The [controller](../../xtask/src/qualification/handoff/checkpoint/volume/epoch.rs)
+transfers the pinned chain over local TLS, stages the disk, and
+generates two independent 32-byte random grants. The
+[provider](../../tests/platform/epoch_provider.c) checks the local
+peer UID and export credential at connection time. Each connection
+keeps that grant. Every read, write and flush rechecks it under an
+exclusive lock held through the operation and write synchronization.
+Rotation checks the current value under the same lock, syncs a
+replacement file, renames it and syncs the directory. The lock file
+itself stays in place across renames. An operation already holding
+the lock can finish before the switch. A buffered request waiting
+outside it must recheck authority. Throughput is bounded by this
+serialization and per-write fdatasync.
+
+The [libnbd clients](../../tests/platform/epoch_probe.c) use separate
+processes during transfer. A controlled barrier pauses a poison
+write to record three before the lock. The successor writes the real
+third record, releases the barrier, waits for the old client's
+denials and writes the fourth. The controller checks the provider's
+peer PIDs and offsets. A freshly started server with a read-only
+backing descriptor must return EIO without changing any disk byte.
+A further restart accepts only the new grant. The guest sees
+virtio-blk with the same 64 MiB capacity. After the guest exits the
+controller reaps the provider, compares the full disk, publishes
+generation three and performs an independent raw-disk boot.
+
+This gate uses one trusted Linux UID. A hostile same-UID client could
+read grant files, manipulate the gate, open the raw disk or inspect
+QMP. The active export name is a bearer credential. Never send it
+over a public listener. The exercise assumes the controller and
+filesystem do not roll back. It tests provider SIGKILL with completed
+writes and a backing write error, leaving torn writes, power failure,
+remote fencing, hostile host administrators and ownership changes
+during a live guest outside this claim.
+
+### Storage epoch evidence · December 20, 2026 Pacific
+
+[Receipts, selected events and provider logs](dec20/storage-epoch.jsonl) ·
+[Source and raw log hashes](dec20/storage-epoch.sha256) ·
+[Ubuntu package hashes](dec20/storage-epoch.packages).
+
+The initial plugin load failed because the lab name contained an
+underscore. Changing it to aos-epoch passed plugin discovery. First
+used two connections from a single test process and passed the guest
+and disk checks before the provider PID assertion existed. Observed
+and split failed that new assertion. The latter used separate client
+processes. Both requested a 512-byte marker change, but the provider
+logged a 4096-byte write. The [block layout](../../platform/include/platform/blk_layout.h)
+specifies 4096-byte transfers. The final check requires exactly that
+size at 5242880 from the live QEMU PID and still verifies the entire
+disk against the expected 512-byte sector update.
+
+Fixed and repeat-ok used the listed sources. Both passed malformed
+authority refusal, separate old and new writer processes, buffered and
+late request denial, the injected backing error, restart with unchanged
+authority, five guest journal records, guest HTTP, the synced marker
+and the standalone reboot. Elapsed times were 56.642 s and 57.052 s.
+Both generation-four disk digests matched. A separate original input
+hash check passed. These timings include two cold boots. The unchanged
+whole-board handoff regression took 62.826 s. All six guardians
+reported zero remaining children and removed scratch.
+
+Clean clone cargo test --offline -p xtask passed 260 unit and two
+integration tests. make test-host policy-check passed with optional
+remoteos-sdl absent. These host-only changes did not rerun the OS gate.

@@ -1,0 +1,244 @@
+//! Local storage admission for a private disposable ARM disk. Only the
+//! lab controller changes the owner. QEMU gets an NBD connection.
+use super::*;
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt};
+
+fn grant() -> Result<String> {
+    let mut key = [0u8; 32];
+    openssl::rand::rand_bytes(&mut key)?;
+    Ok(key.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn write_new(path: &Path, data: &[u8]) -> Result<()> {
+    let mut f = File::create_new(path)?;
+    f.write_all(data)?;
+    f.sync_all()?;
+    Ok(())
+}
+
+fn advance(dir: &Path, previous: &str, next: &str) -> Result<bool> {
+    let gate = File::open(dir.join("gate"))?;
+    let start = Instant::now();
+    while unsafe { libc::flock(gate.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        ensure!(
+            std::io::Error::last_os_error().kind() == std::io::ErrorKind::WouldBlock
+                && start.elapsed() < Duration::from_secs(3),
+            "storage gate unavailable"
+        );
+        sleep(Duration::from_millis(10));
+    }
+    let owner = dir.join("owner");
+    if fs::read(&owner)? != previous.as_bytes() {
+        return Ok(false);
+    }
+    let pending = dir.join("pending");
+    write_new(&pending, next.as_bytes())?;
+    fs::rename(pending, owner)?;
+    File::open(dir)?.sync_all()?;
+    Ok(true)
+}
+
+fn wait_for(process: &mut Process, marker: &Path) -> Result<()> {
+    let start = Instant::now();
+    while !marker.try_exists()? {
+        ensure!(
+            process.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(6),
+            "missing storage barrier {}",
+            marker.display()
+        );
+        sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+pub(super) struct Provider {
+    server: Process,
+    socket: PathBuf,
+    pub(super) uri: String,
+}
+
+impl Provider {
+    fn start(run: &Run, tools: &Path, dir: &Path, phase: &str, key: &str) -> Result<Self> {
+        let socket = dir.join("disk.sock");
+        ensure!(!socket.try_exists()?, "unexpected storage socket");
+        let mut cmd = Command::new("nbdkit");
+        cmd.args(["--foreground", "--exit-with-parent", "-U"])
+            .arg(&socket)
+            .arg(tools.join("epoch-provider.so"))
+            .arg(format!("root={}", dir.display()));
+        if phase == "fault" {
+            cmd.arg("fault=readonly");
+        }
+        let mut server = run.launch(&mut cmd, &format!("provider-{phase}"))?;
+        wait_for(&mut server, &socket)?;
+        ensure!(
+            socket.symlink_metadata()?.file_type().is_socket(),
+            "missing NBD socket"
+        );
+        Ok(Self {
+            server,
+            socket: socket.clone(),
+            uri: format!("nbd+unix:///{key}?socket={}", socket.display()),
+        })
+    }
+    pub(super) fn stop(mut self, run: &Run) -> Result<()> {
+        use std::os::unix::process::ExitStatusExt;
+        ensure!(self.server.0.try_wait()?.is_none(), "provider died");
+        self.server.0.kill()?;
+        let status = self.server.0.wait()?;
+        ensure!(
+            status.signal() == Some(libc::SIGKILL),
+            "unexpected provider exit"
+        );
+        fs::remove_file(self.socket)?;
+        run.event(json!({"storage_provider_reaped":self.server.0.id()}))
+    }
+}
+
+pub(super) fn exercise(run: &Run, dir: &Path, m: &Manifest) -> Result<Provider> {
+    let tools = PathBuf::from(
+        std::env::var_os("AOS_EPOCH_TOOLS").context("use make qualification-storage-epoch")?,
+    );
+    ensure!(tools.is_absolute(), "absolute helper directory required");
+    let disk = dir.join("work.raw");
+    journal::check_space(&disk, m)?;
+    let oracle = dir.join("oracle.raw");
+    fs::copy(&disk, &oracle)?;
+    let expected = File::options().write(true).open(&oracle)?;
+    let first = grant()?;
+    let next = grant()?;
+    ensure!(first != next, "duplicate grant");
+    for (name, data) in [
+        ("first", first.as_str()),
+        ("next", next.as_str()),
+        ("owner", "invalid"),
+        ("gate", ""),
+    ] {
+        write_new(&dir.join(name), data.as_bytes())?;
+    }
+    File::open(dir)?.sync_all()?;
+    let mut count = 0;
+    for (phase, total) in [("invalid", 0), ("rotate", 4), ("fault", 4), ("restart", 5)] {
+        if phase == "rotate" {
+            ensure!(advance(dir, "invalid", &first)?, "unexpected initial state");
+        }
+        let server = Provider::start(run, &tools, dir, phase, &next)?;
+        let mut probe = run.launch(
+            Command::new(tools.join("epoch-probe"))
+                .arg(dir)
+                .arg(&m.instance)
+                .arg(phase),
+            &format!("client-{phase}"),
+        )?;
+        if phase == "rotate" {
+            wait_for(&mut probe, &dir.join("queued"))?;
+            ensure!(
+                advance(dir, &first, &next)? && !advance(dir, &first, &first)?,
+                "failed ownership transfer or replay"
+            );
+            let mut successor = run.launch(
+                Command::new(tools.join("epoch-probe"))
+                    .arg(dir)
+                    .arg(&m.instance)
+                    .arg("successor"),
+                "client-successor",
+            )?;
+            successor.finish(20)?;
+            let old = probe.0.id();
+            let new = successor.0.id();
+            let log = fs::read_to_string(run.dir.join("provider-rotate.log"))?;
+            let expected_writes = [old, old, new, new]
+                .iter()
+                .enumerate()
+                .map(|(i, pid)| {
+                    format!("synced peer={pid} offset={} count=512", (6 << 20) + i * 512)
+                })
+                .collect::<Vec<_>>();
+            ensure!(
+                old != new && log.lines().eq(expected_writes.iter().map(String::as_str)),
+                "wrong NBD writers or offsets"
+            );
+            run.event(json!({"old_writer":old,"successor":new,"storage_epoch":2,"previous_epoch_replay":false}))?;
+        }
+        probe.finish(20)?;
+        for n in count + 1..=total {
+            expected.write_all_at(
+                &journal::record(&m.instance, n),
+                (6 << 20) + 512 * (n as u64 - 1),
+            )?;
+        }
+        count = total;
+        let digest = sha256_file(&disk)?;
+        ensure!(
+            digest == sha256_file(&oracle)?
+                && (count == 0 || journal::scan(&File::open(&disk)?, &m.instance)?.0 == count),
+            "wrong provider contents after {phase}"
+        );
+        run.event(json!({"storage_phase":phase,"journal":count,"disk_sha256":digest}))?;
+        if phase == "restart" {
+            ensure!(
+                fs::read(dir.join("owner"))? == next.as_bytes(),
+                "stale grant restored"
+            );
+            return Ok(server);
+        }
+        server.stop(run)?;
+    }
+    bail!("provider unavailable")
+}
+
+pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
+    let pin = std::env::var("AOS_VOLUME_PIN")?;
+    let input = Store::open()?;
+    ensure!(input.latest()? == 2, "requires generation two");
+    move_lab::verify_chain(&input, 2, &pin)?;
+    let tmp = private_dir().tempdir()?;
+    let dir = tmp.path().join("copy");
+    fs::DirBuilder::new().mode(0o700).create(&dir)?;
+    let store = Store::lock(&dir)?;
+    let keys = private_dir().tempdir()?;
+    for role in ["sender", "sink"] {
+        quorum::credentials(run, keys.path(), role)?;
+    }
+    move_lab::transfer(keys.path(), &input, &store, 2, &pin, false)?;
+    let guest = boot_volume(run, &store, pin.clone(), WriteMode::Epoch)?;
+    let next = guest["volume"]["manifest_sha256"]
+        .as_str()
+        .context("missing guest volume")?;
+    ensure!(
+        guest["volume"]["generation"] == 3 && guest["volume"]["parent"] == pin,
+        "wrong guest publication"
+    );
+    let child = Run {
+        dir: run.dir.join("reboot"),
+        root: run.root.clone(),
+        start: run.start,
+    };
+    fs::create_dir(&child.dir)?;
+    let reboot = boot_volume(&child, &store, next.to_owned(), WriteMode::Publish)?;
+    ensure!(
+        reboot["volume"]["parent"] == next
+            && reboot["volume"]["generation"] == 4
+            && reboot["volume"]["instance"] == guest["volume"]["instance"],
+        "wrong reboot disk"
+    );
+    move_lab::verify_chain(&input, 2, &pin)?;
+    Ok(
+        json!({"guest":guest,"reboot":reboot,"backend":"private unix NBD","input_verified":pin,"remote_fence":false}),
+    )
+}
+
+#[test]
+fn owner_compare_exchange_survives_local_reopen() -> Result<()> {
+    let root = private_dir().tempdir()?;
+    let dir = root.path();
+    write_new(&dir.join("gate"), b"")?;
+    write_new(&dir.join("owner"), b"first")?;
+    ensure!(advance(dir, "first", "second")?, "initial switch");
+    assert!(!advance(dir, "first", "other")?);
+    assert_eq!(fs::read(dir.join("owner"))?, b"second");
+    write_new(&dir.join("pending"), b"partial")?;
+    assert!(advance(dir, "second", "third").is_err());
+    assert_eq!(fs::read(dir.join("owner"))?, b"second");
+    Ok(())
+}

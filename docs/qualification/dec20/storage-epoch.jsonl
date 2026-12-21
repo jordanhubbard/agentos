@@ -1,0 +1,117 @@
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":56362,"error":null,"evidence":{"backend":"private unix NBD","guest":{"admission":"local directory lock","cold_boot":true,"http_sha256":"c79394eddfd0acb028814d0578a2edd0730946cdffe026366c952289e18be615","read_generation":2,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"input_verified":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","reboot":{"admission":"local directory lock","cold_boot":true,"http_sha256":"87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77","read_generation":3,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea","parent":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","records":7}},"remote_fence":false},"passed":true,"schema":1,"suite":"checkpoint-storage-epoch","trial":"first","id":"checkpoint-storage-epoch-9SzsK2"}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"rotate"},"us":1133648,"trial":"first","stage":"."}
+{"event":{"storage_provider_reaped":3635390},"us":1138755,"trial":"first","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"invalid"},"us":1302643,"trial":"first","stage":"."}
+{"event":{"storage_provider_reaped":3635397},"us":1307467,"trial":"first","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"fault"},"us":1432690,"trial":"first","stage":"."}
+{"event":{"storage_provider_reaped":3635934},"us":1437724,"trial":"first","stage":"."}
+{"event":{"disk_sha256":"51a25d1d8242e11205e066a4ec319dadb20ef47fe3f93a3ac20f7c68f4b62f3c","journal":5,"storage_phase":"restart"},"us":1547607,"trial":"first","stage":"."}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":2,"guest_journal":5},"us":27231931,"trial":"first","stage":"."}
+{"event":{"storage_provider_reaped":3635944},"us":27974149,"trial":"first","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":28283749,"trial":"first","stage":"."}
+{"trial":"first","log":"provider-fault.log","line":"nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor"}
+{"trial":"first","log":"client-fault.log","line":"fault: backing write failed"}
+{"trial":"first","log":"client-invalid.log","line":"invalid: both grants refused"}
+{"trial":"first","log":"client-restart.log","line":"restart: old grant refused, successor committed"}
+{"trial":"first","log":"client-rotate.log","line":"rotation: buffered write, late write, flush, read and reconnect refused"}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":3,"guest_journal":5},"us":55050943,"trial":"first","stage":"reboot"}
+{"event":{"volume_published":{"disk_sha256":"0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea","parent":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","records":7}},"us":56107228,"trial":"first","stage":"reboot"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":29907,"error":"missing NBD write from guest board","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"observed","id":"checkpoint-storage-epoch-UCtMuU"}
+{"event":{"disk_sha256":"5cdd5ad58710993914e456842a8e52d31154c8274b31d531ad256e4f43a08418","journal":0,"storage_phase":"invalid"},"us":1071514,"trial":"observed","stage":"."}
+{"event":{"storage_provider_reaped":3733768},"us":1077828,"trial":"observed","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"rotate"},"us":1250519,"trial":"observed","stage":"."}
+{"event":{"storage_provider_reaped":3733774},"us":1255575,"trial":"observed","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"fault"},"us":1348232,"trial":"observed","stage":"."}
+{"event":{"storage_provider_reaped":3734314},"us":1353623,"trial":"observed","stage":"."}
+{"event":{"disk_sha256":"51a25d1d8242e11205e066a4ec319dadb20ef47fe3f93a3ac20f7c68f4b62f3c","journal":5,"storage_phase":"restart"},"us":1450777,"trial":"observed","stage":"."}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":2,"guest_journal":5},"us":29120440,"trial":"observed","stage":"."}
+{"event":{"storage_provider_reaped":3734318},"us":29863850,"trial":"observed","stage":"."}
+{"trial":"observed","log":"provider-fault.log","line":"nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor"}
+{"trial":"observed","log":"provider-restart.log","line":"synced peer=3734319 offset=6293504 count=512"}
+{"trial":"observed","log":"provider-restart.log","line":"synced peer=3734850 offset=5242880 count=4096"}
+{"trial":"observed","log":"provider-rotate.log","line":"synced peer=3733794 offset=6291456 count=512"}
+{"trial":"observed","log":"provider-rotate.log","line":"synced peer=3733794 offset=6291968 count=512"}
+{"trial":"observed","log":"provider-rotate.log","line":"synced peer=3733794 offset=6292480 count=512"}
+{"trial":"observed","log":"provider-rotate.log","line":"synced peer=3733794 offset=6292992 count=512"}
+{"trial":"observed","log":"client-fault.log","line":"fault: backing write failed"}
+{"trial":"observed","log":"client-invalid.log","line":"invalid: both grants refused"}
+{"trial":"observed","log":"client-restart.log","line":"restart: old grant refused, successor committed"}
+{"trial":"observed","log":"client-rotate.log","line":"rotation: buffered write, late write, flush, read and reconnect refused"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":28271,"error":"missing NBD write from guest board","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"split","id":"checkpoint-storage-epoch-5HNhKe"}
+{"event":{"disk_sha256":"5cdd5ad58710993914e456842a8e52d31154c8274b31d531ad256e4f43a08418","journal":0,"storage_phase":"invalid"},"us":1233860,"trial":"split","stage":"."}
+{"event":{"storage_provider_reaped":3824985},"us":1239002,"trial":"split","stage":"."}
+{"event":{"old_writer":3825082,"previous_epoch_replay":false,"storage_epoch":2,"successor":3825090},"us":1353370,"trial":"split","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"rotate"},"us":1422084,"trial":"split","stage":"."}
+{"event":{"storage_provider_reaped":3825081},"us":1428289,"trial":"split","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"fault"},"us":1521315,"trial":"split","stage":"."}
+{"event":{"storage_provider_reaped":3825656},"us":1526489,"trial":"split","stage":"."}
+{"event":{"disk_sha256":"51a25d1d8242e11205e066a4ec319dadb20ef47fe3f93a3ac20f7c68f4b62f3c","journal":5,"storage_phase":"restart"},"us":1617916,"trial":"split","stage":"."}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":2,"guest_journal":5},"us":26462482,"trial":"split","stage":"."}
+{"event":{"storage_provider_reaped":3825687},"us":28241792,"trial":"split","stage":"."}
+{"trial":"split","log":"provider-fault.log","line":"nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor"}
+{"trial":"split","log":"provider-restart.log","line":"synced peer=3825691 offset=6293504 count=512"}
+{"trial":"split","log":"provider-restart.log","line":"synced peer=3826204 offset=5242880 count=4096"}
+{"trial":"split","log":"provider-rotate.log","line":"synced peer=3825082 offset=6291456 count=512"}
+{"trial":"split","log":"provider-rotate.log","line":"synced peer=3825082 offset=6291968 count=512"}
+{"trial":"split","log":"provider-rotate.log","line":"synced peer=3825090 offset=6292480 count=512"}
+{"trial":"split","log":"provider-rotate.log","line":"synced peer=3825090 offset=6292992 count=512"}
+{"trial":"split","log":"client-fault.log","line":"fault: backing write failed"}
+{"trial":"split","log":"client-invalid.log","line":"invalid: both grants refused"}
+{"trial":"split","log":"client-restart.log","line":"restart: old grant refused, successor committed"}
+{"trial":"split","log":"client-rotate.log","line":"rotation: buffered write, late write, flush, read and reconnect refused"}
+{"trial":"split","log":"client-successor.log","line":"successor: committed before and after stale requests"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":56642,"error":null,"evidence":{"backend":"private unix NBD","guest":{"admission":"local NBD grant and directory lock","cold_boot":true,"http_sha256":"c79394eddfd0acb028814d0578a2edd0730946cdffe026366c952289e18be615","read_generation":2,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"input_verified":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","reboot":{"admission":"local directory lock","cold_boot":true,"http_sha256":"87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77","read_generation":3,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea","parent":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","records":7}},"remote_fence":false},"passed":true,"schema":1,"suite":"checkpoint-storage-epoch","trial":"fixed","id":"checkpoint-storage-epoch-lutOcQ"}
+{"event":{"disk_sha256":"5cdd5ad58710993914e456842a8e52d31154c8274b31d531ad256e4f43a08418","journal":0,"storage_phase":"invalid"},"us":1086989,"trial":"fixed","stage":"."}
+{"event":{"storage_provider_reaped":3870836},"us":1092130,"trial":"fixed","stage":"."}
+{"event":{"old_writer":3870842,"previous_epoch_replay":false,"storage_epoch":2,"successor":3870845},"us":1208994,"trial":"fixed","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"rotate"},"us":1275964,"trial":"fixed","stage":"."}
+{"event":{"storage_provider_reaped":3870841},"us":1281132,"trial":"fixed","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"fault"},"us":1372515,"trial":"fixed","stage":"."}
+{"event":{"storage_provider_reaped":3871374},"us":1377621,"trial":"fixed","stage":"."}
+{"event":{"disk_sha256":"51a25d1d8242e11205e066a4ec319dadb20ef47fe3f93a3ac20f7c68f4b62f3c","journal":5,"storage_phase":"restart"},"us":1467955,"trial":"fixed","stage":"."}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":2,"guest_journal":5},"us":29269245,"trial":"fixed","stage":"."}
+{"event":{"storage_provider_reaped":3871384},"us":30019034,"trial":"fixed","stage":"."}
+{"event":{"guest_sector_bytes":512,"nbd_writer":3871916,"synced_offset":5242880,"transfer_bytes":4096},"us":30023847,"trial":"fixed","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":30376193,"trial":"fixed","stage":"."}
+{"trial":"fixed","log":"provider-fault.log","line":"nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor"}
+{"trial":"fixed","log":"provider-restart.log","line":"synced peer=3871385 offset=6293504 count=512"}
+{"trial":"fixed","log":"provider-restart.log","line":"synced peer=3871916 offset=5242880 count=4096"}
+{"trial":"fixed","log":"provider-rotate.log","line":"synced peer=3870842 offset=6291456 count=512"}
+{"trial":"fixed","log":"provider-rotate.log","line":"synced peer=3870842 offset=6291968 count=512"}
+{"trial":"fixed","log":"provider-rotate.log","line":"synced peer=3870845 offset=6292480 count=512"}
+{"trial":"fixed","log":"provider-rotate.log","line":"synced peer=3870845 offset=6292992 count=512"}
+{"trial":"fixed","log":"client-fault.log","line":"fault: backing write failed"}
+{"trial":"fixed","log":"client-invalid.log","line":"invalid: both grants refused"}
+{"trial":"fixed","log":"client-restart.log","line":"restart: old grant refused, successor committed"}
+{"trial":"fixed","log":"client-rotate.log","line":"rotation: buffered write, late write, flush, read and reconnect refused"}
+{"trial":"fixed","log":"client-successor.log","line":"successor: committed before and after stale requests"}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":3,"guest_journal":5},"us":55231183,"trial":"fixed","stage":"reboot"}
+{"event":{"volume_published":{"disk_sha256":"0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea","parent":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","records":7}},"us":56271444,"trial":"fixed","stage":"reboot"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":57052,"error":null,"evidence":{"backend":"private unix NBD","guest":{"admission":"local NBD grant and directory lock","cold_boot":true,"http_sha256":"c79394eddfd0acb028814d0578a2edd0730946cdffe026366c952289e18be615","read_generation":2,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"input_verified":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","reboot":{"admission":"local directory lock","cold_boot":true,"http_sha256":"87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77","read_generation":3,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea","parent":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","records":7}},"remote_fence":false},"passed":true,"schema":1,"suite":"checkpoint-storage-epoch","trial":"repeat-ok","id":"checkpoint-storage-epoch-np4gJ0"}
+{"event":{"disk_sha256":"5cdd5ad58710993914e456842a8e52d31154c8274b31d531ad256e4f43a08418","journal":0,"storage_phase":"invalid"},"us":1439921,"trial":"repeat-ok","stage":"."}
+{"event":{"storage_provider_reaped":3903959},"us":1445911,"trial":"repeat-ok","stage":"."}
+{"event":{"old_writer":3904065,"previous_epoch_replay":false,"storage_epoch":2,"successor":3904105},"us":1537426,"trial":"repeat-ok","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"rotate"},"us":1609324,"trial":"repeat-ok","stage":"."}
+{"event":{"storage_provider_reaped":3904064},"us":1617411,"trial":"repeat-ok","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"fault"},"us":1717176,"trial":"repeat-ok","stage":"."}
+{"event":{"storage_provider_reaped":3904505},"us":1723109,"trial":"repeat-ok","stage":"."}
+{"event":{"disk_sha256":"51a25d1d8242e11205e066a4ec319dadb20ef47fe3f93a3ac20f7c68f4b62f3c","journal":5,"storage_phase":"restart"},"us":1824220,"trial":"repeat-ok","stage":"."}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":2,"guest_journal":5},"us":28646509,"trial":"repeat-ok","stage":"."}
+{"event":{"storage_provider_reaped":3904605},"us":30182305,"trial":"repeat-ok","stage":"."}
+{"event":{"guest_sector_bytes":512,"nbd_writer":3905046,"synced_offset":5242880,"transfer_bytes":4096},"us":30187028,"trial":"repeat-ok","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":30496705,"trial":"repeat-ok","stage":"."}
+{"trial":"repeat-ok","log":"provider-fault.log","line":"nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor"}
+{"trial":"repeat-ok","log":"provider-restart.log","line":"synced peer=3904606 offset=6293504 count=512"}
+{"trial":"repeat-ok","log":"provider-restart.log","line":"synced peer=3905046 offset=5242880 count=4096"}
+{"trial":"repeat-ok","log":"provider-rotate.log","line":"synced peer=3904065 offset=6291456 count=512"}
+{"trial":"repeat-ok","log":"provider-rotate.log","line":"synced peer=3904065 offset=6291968 count=512"}
+{"trial":"repeat-ok","log":"provider-rotate.log","line":"synced peer=3904105 offset=6292480 count=512"}
+{"trial":"repeat-ok","log":"provider-rotate.log","line":"synced peer=3904105 offset=6292992 count=512"}
+{"trial":"repeat-ok","log":"client-fault.log","line":"fault: backing write failed"}
+{"trial":"repeat-ok","log":"client-invalid.log","line":"invalid: both grants refused"}
+{"trial":"repeat-ok","log":"client-restart.log","line":"restart: old grant refused, successor committed"}
+{"trial":"repeat-ok","log":"client-rotate.log","line":"rotation: buffered write, late write, flush, read and reconnect refused"}
+{"trial":"repeat-ok","log":"client-successor.log","line":"successor: committed before and after stale requests"}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":3,"guest_journal":5},"us":55763513,"trial":"repeat-ok","stage":"reboot"}
+{"event":{"volume_published":{"disk_sha256":"0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea","parent":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","records":7}},"us":56804721,"trial":"repeat-ok","stage":"reboot"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":62826,"error":null,"evidence":{"id":"18f334888561e42d","scope":"one local emulated board, volatile Buildroot, no persistent volumes","shell":136,"time":[17.87,28.48],"transfer":{"bytes":216791973,"stop_to_running_ms":1696}},"passed":true,"schema":1,"suite":"handoff","trial":"handoff","id":"handoff-LEYBOJ"}

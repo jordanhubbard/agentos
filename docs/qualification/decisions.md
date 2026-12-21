@@ -295,3 +295,16 @@ records and a fence enforced at both compute and storage. A stale
 owner with an outstanding device or network write can outlive its
 process. An HP and a Pi on a shared network cannot establish those
 properties by agreeing on a term alone.
+
+### Fence operations at the storage provider
+
+Closing an admission endpoint cannot withdraw a raw file descriptor
+already held by a writer. For [the Linux storage trial](volume.md#exercise-storage-side-revocation)
+choose a userspace NBD provider with per-operation validation. Reuse
+QEMU's block client and nbdkit's protocol implementation. Avoid a host
+kernel NBD device and privileged host mounts. The cost is an extra
+process, serialization, per-request owner lookup and synchronous writes.
+The provider, controller and host credential store join the lab trust
+boundary. Production placement still needs a quorum-bound storage
+grant, inaccessible backing storage, a rollback-resistant owner record
+and tested fencing at every writable path.

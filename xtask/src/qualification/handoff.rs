@@ -104,6 +104,15 @@ struct Node {
 
 impl Node {
     fn start(run: &Run, sockets: &Path, boot: Boot, disk: Option<&Path>) -> Result<Self> {
+        Self::start_inner(run, sockets, boot, disk, None)
+    }
+    fn start_inner(
+        run: &Run,
+        sockets: &Path,
+        boot: Boot,
+        disk: Option<&Path>,
+        export: Option<&str>,
+    ) -> Result<Self> {
         let name = if boot == Boot::Source {
             "source"
         } else {
@@ -173,15 +182,29 @@ impl Node {
                 path.is_file() && !path.as_os_str().as_encoded_bytes().contains(&b','),
                 "invalid private disk"
             );
-            cmd.arg("-drive")
-                .arg(format!(
+            if let Some(uri) = export {
+                ensure!(
+                    boot == Boot::Source
+                        && uri.starts_with("nbd+unix:///")
+                        && uri
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b":+/.?=_-".contains(&c)),
+                    "invalid private export"
+                );
+                // Keep the short-lived export credential out of argv and the command log.
+                let cfg = sockets.join("drive.cfg");
+                writeln!(File::create_new(&cfg)?, "[drive \"hd0\"]\n if = \"none\"\n format = \"raw\"\n cache = \"writethrough\"\n file = \"{uri}\"")?;
+                cmd.arg("-readconfig").arg(cfg);
+            } else {
+                cmd.arg("-drive").arg(format!(
                     "if=none,id=hd0,format=raw,cache=writethrough,file={}",
                     path.display()
-                ))
-                .args([
-                    "-device",
-                    "virtio-blk-device,drive=hd0,write-cache=off,bus=virtio-mmio-bus.8",
-                ]);
+                ));
+            }
+            cmd.args([
+                "-device",
+                "virtio-blk-device,drive=hd0,write-cache=off,bus=virtio-mmio-bus.8",
+            ]);
         }
         if incoming {
             cmd.args(["-S", "-incoming", "defer"]);
@@ -192,7 +215,9 @@ impl Node {
             vm,
             monitor,
             cc,
-            disk: disk.map(Path::to_path_buf),
+            disk: export
+                .map(PathBuf::from)
+                .or_else(|| disk.map(Path::to_path_buf)),
         })
     }
     fn status(&mut self) -> Result<String> {
@@ -214,7 +239,7 @@ impl Node {
                     && b["ro"] == false
                     && b["image"]["virtual-size"] == 64 << 20
                     && b["cache"]["no-flush"] == false,
-                "unexpected disk {blocks}"
+                "unexpected disk identity, mode, size or flush policy"
             );
         } else {
             ensure!(blocks == json!([]), "unexpected block backend");

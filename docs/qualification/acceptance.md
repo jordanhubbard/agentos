@@ -1407,3 +1407,17 @@ recovery, replay, audit, retired source and independent reboot.
 Assert receipt identity, exact denials, cleanup and generation lineage.
 Recheck the original at the end. Remove disposable files on success,
 keep failed evidence private and bound all child waits.
+
+### Storage epoch acceptance
+
+Use a disposable copy of a trusted ARM generation-two disk. Exercise
+a separate nbdkit process through real NBD clients. Authenticate the
+local UID and per-epoch export. Hold a connected first writer with a
+write inside the provider, change ownership under the storage lock,
+accept a new write and then release the old one. Require stale write,
+read, flush and reconnect denial and exact bytes. Kill and restart the
+provider without resetting ownership. Exercise a failed backing write,
+verify unchanged disk, reject malformed authority and stale credentials.
+Boot the ARM guest with only the new export, check the journal and HTTP
+response and require a synced guest write through NBD. Reboot from the
+published successor and verify the original input remains unchanged.

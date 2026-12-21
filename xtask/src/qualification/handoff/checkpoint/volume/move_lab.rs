@@ -139,7 +139,7 @@ fn receive(mut stream: Stream, destination: &Store, n: u64, pin: &str) -> Result
     Ok(bytes)
 }
 
-fn verify_chain(destination: &Store, n: u64, pin: &str) -> Result<()> {
+pub(super) fn verify_chain(destination: &Store, n: u64, pin: &str) -> Result<()> {
     let mut prior = pin.to_owned();
     let mut instance = None;
     for i in (1..=n).rev() {
@@ -154,7 +154,7 @@ fn verify_chain(destination: &Store, n: u64, pin: &str) -> Result<()> {
     Ok(())
 }
 
-fn transfer(
+pub(super) fn transfer(
     keys: &Path,
     source: &Store,
     destination: &Store,

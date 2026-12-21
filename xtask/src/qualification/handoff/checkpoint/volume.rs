@@ -8,6 +8,7 @@ use std::os::{
     unix::fs::{MetadataExt, OpenOptionsExt},
 };
 
+pub(in super::super::super) mod epoch;
 pub(in super::super::super) mod journal;
 const BYTES: u64 = 64 << 20;
 #[derive(Serialize, Deserialize)]
@@ -275,6 +276,7 @@ pub(in super::super::super) fn restart(run: &Run) -> Result<Value> {
 #[derive(PartialEq)]
 enum WriteMode {
     Publish,
+    Epoch,
     Interrupt,
     Writing,
     Durable,
@@ -290,6 +292,14 @@ fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result
     let next = n.checked_add(1).context("volume generation overflow")?;
     let disk = dir.join("work.raw");
     let expected = dir.join("expected.raw");
+    let mut provider = if mode == WriteMode::Epoch {
+        ensure!(m.journal.is_none(), "epoch trial requires unused journal");
+        let provider = epoch::exercise(run, dir, &m)?;
+        m.journal = Some(5);
+        Some(provider)
+    } else {
+        None
+    };
     fs::copy(&disk, &expected)?;
     let mut sector = [0; 512];
     let line = format!("{id}-{next}\n");
@@ -316,7 +326,13 @@ fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result
     } else {
         disk
     };
-    let mut node = Node::start(&guest, dir, Boot::Source, Some(&disk))?;
+    let mut node = Node::start_inner(
+        &guest,
+        dir,
+        Boot::Source,
+        Some(&disk),
+        provider.as_ref().map(|p| p.uri.as_str()),
+    )?;
     ensure!(node.capacity()? == 2048, "unexpected restart capacity");
     let mut cc = node.connect()?;
     wait_for_guest_console_login_on_cc(
@@ -447,6 +463,20 @@ fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result
     fs::write(run.dir.join("write.console"), write)?;
     node.quit()?;
     ensure!(node.vm.0.try_wait()?.is_some(), "live volume writer");
+    if let Some(p) = provider.take() {
+        p.stop(run)?;
+        let pid = node.vm.0.id();
+        // platform/include/platform/blk_layout.h defines the sDDF unit.
+        // The full-image comparison below still permits only one sector delta.
+        let sync = format!("synced peer={pid} offset={} count=4096", 5 << 20);
+        ensure!(
+            fs::read_to_string(run.dir.join("provider-restart.log"))?
+                .lines()
+                .any(|line| line == sync),
+            "missing NBD write from guest board"
+        );
+        run.event(json!({"nbd_writer":pid,"synced_offset":5<<20,"transfer_bytes":4096,"guest_sector_bytes":512}))?;
+    }
     let hash = sha256_file(&disk)?;
     ensure!(
         hash == sha256_file(&expected)? && hash != m.disk_sha256,
@@ -467,7 +497,7 @@ fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result
     )?;
     Ok(
         json!({"volume":receipt,"read_generation":n,"records_sha256":prefix_hash,"http_sha256":http,
-        "running_writers":0,"admission":"local directory lock","cold_boot":true}),
+        "running_writers":0,"admission":if mode==WriteMode::Epoch {"local NBD grant and directory lock"}else{"local directory lock"},"cold_boot":true}),
     )
 }
 

@@ -1,0 +1,170 @@
+// Linux lab only. One private 64 MiB image, one local authority lock.
+// Each connection retains its original grant across owner changes.
+#define _GNU_SOURCE
+#define NBDKIT_API_VERSION 2
+#define THREAD_MODEL NBDKIT_THREAD_MODEL_SERIALIZE_REQUESTS
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <nbdkit-plugin.h>
+#include <openssl/crypto.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define CAPACITY (64u << 20)
+#define KEY 64
+static int root = -1;
+static bool fault;
+struct client {
+  int gate, disk;
+  char grant[KEY];
+};
+
+static int config(const char *key, const char *value) {
+  if (!strcmp(key, "fault") && !strcmp(value, "readonly")) {
+    fault = true;
+    return 0;
+  }
+  if (strcmp(key, "root") || root != -1)
+    return -1;
+  root = open(value, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  struct stat st;
+  if (root < 0 || fstat(root, &st) || st.st_uid != geteuid() ||
+      (st.st_mode & 077))
+    return -1;
+  return 0;
+}
+
+static int local(const char *name, int flags, off_t size) {
+  int fd = openat(root, name, flags | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  struct stat st;
+  if (fd < 0)
+    return -1;
+  if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
+      st.st_size != size || st.st_uid != geteuid()) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+static void disconnect_client(void *handle) {
+  struct client *c = handle;
+  if (c->gate >= 0)
+    close(c->gate);
+  if (c->disk >= 0)
+    close(c->disk);
+  OPENSSL_cleanse(c, sizeof *c);
+  free(c);
+}
+
+// The lock covers the owner read, disk operation and durable completion.
+// Ownership changes use the same stable inode, never the renamed file.
+static int enter(struct client *c) {
+  if (flock(c->gate, LOCK_EX))
+    return -1;
+  int fd = local("owner", O_RDONLY, KEY);
+  char key[KEY];
+  bool ok = fd >= 0 && read(fd, key, KEY) == KEY &&
+            CRYPTO_memcmp(c->grant, key, KEY) == 0;
+  if (fd >= 0)
+    close(fd);
+  OPENSSL_cleanse(key, sizeof key);
+  if (ok)
+    return 0;
+  flock(c->gate, LOCK_UN);
+  nbdkit_set_error(EPERM);
+  return -1;
+}
+static int leave(struct client *c, bool ok) {
+  if (flock(c->gate, LOCK_UN) || !ok) {
+    nbdkit_set_error(EIO);
+    return -1;
+  }
+  return 0;
+}
+static void *connect_client(int readonly) {
+  const char *grant = nbdkit_export_name();
+  if (readonly || nbdkit_peer_uid() != geteuid() || !grant ||
+      strlen(grant) != KEY)
+    return NULL;
+  struct client *c = calloc(1, sizeof *c);
+  if (!c)
+    return NULL;
+  memcpy(c->grant, grant, KEY);
+  c->gate = local("gate", O_RDWR, 0);
+  c->disk = local("work.raw", fault ? O_RDONLY : O_RDWR, CAPACITY);
+  if (c->gate < 0 || c->disk < 0 || enter(c) || leave(c, true)) {
+    disconnect_client(c);
+    return NULL;
+  }
+  return c;
+}
+static int64_t size(void *handle) {
+  (void)handle;
+  return CAPACITY;
+}
+static int read_block(void *handle, void *data, uint32_t count, uint64_t offset,
+                      uint32_t flags) {
+  struct client *c = handle;
+  if (enter(c))
+    return -1;
+  return leave(c, !flags && offset <= CAPACITY && count <= CAPACITY - offset &&
+                      pread(c->disk, data, count, offset) == count);
+}
+static int write_block(void *handle, const void *data, uint32_t count,
+                       uint64_t offset, uint32_t flags) {
+  struct client *c = handle;
+  // Deterministic pre-lock cut for one old request in this lab only.
+  if (offset == (6u << 20) + 1024 && count == 512 &&
+      ((const uint8_t *)data)[0] == 0xff) {
+    int fd =
+        openat(root, "queued", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
+    if (fd < 0)
+      return -1;
+    close(fd);
+    for (int i = 0; faccessat(root, "release", F_OK, 0); i++) {
+      if (i >= 1000) {
+        nbdkit_set_error(EIO);
+        return -1;
+      }
+      usleep(10000);
+    }
+  }
+  if (enter(c))
+    return -1;
+  bool ok = !(flags & ~NBDKIT_FLAG_FUA) && offset <= CAPACITY &&
+            count <= CAPACITY - offset &&
+            pwrite(c->disk, data, count, offset) == count &&
+            fdatasync(c->disk) == 0;
+  if (!ok)
+    nbdkit_error("backing write failed: %m");
+  else
+    fprintf(stderr,
+            "synced peer=%" PRId64 " offset=%" PRIu64 " count=%" PRIu32 "\n",
+            nbdkit_peer_pid(), offset, count);
+  return leave(c, ok);
+}
+static int flush_block(void *handle, uint32_t flags) {
+  struct client *c = handle;
+  if (enter(c))
+    return -1;
+  return leave(c, !flags && fdatasync(c->disk) == 0);
+}
+static struct nbdkit_plugin plugin = {
+    .name = "aos-epoch",
+    .config = config,
+    .open = connect_client,
+    .close = disconnect_client,
+    .get_size = size,
+    .pread = read_block,
+    .pwrite = write_block,
+    .flush = flush_block,
+};
+NBDKIT_REGISTER_PLUGIN(plugin)
