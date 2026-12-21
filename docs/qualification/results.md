@@ -658,3 +658,50 @@ respects TMPDIR. The final runs used /var/tmp on ext4. In 0Ae0As,
 NlBymZ, YRx2Xs and V4T3tG the parser read console diagnostics before
 the JSON response. The final worker creates a separate replacement.json.
 Raw private logs remain under _build/evidence/custody-1220.
+
+## Workload identity and revocation
+
+Three final [etcd role trials](dec20/roles-trials.jsonl) each recorded
+65 denied commands plus the separate transaction refusals. An otherwise
+permitted transaction could not compare a different tenant's value.
+All three members restarted from their old data, retained the original
+decision, denied revoked callers and allowed the unaffected workload.
+The [role runbook](roles.md) distinguishes the separate store and QEMU
+experiments.
+
+**Existing watch revocation failed as an isolation guarantee.** All three
+final trials, the initial experiment and the first rotation trial delivered
+the retired-key canary to the open watch after reader role removal.
+Fresh requests were denied. In the rotation trials the old publisher
+could no longer write, the new reader saw the new value, and that
+value did not appear in the retired watch log. The positive result
+covers these checks only. The final receipts set watch_revocation_proven
+to false. The earlier pilot lacked that field.
+
+The [initial hashes](dec20/roles-pilot.sha256), [rotation hashes](dec20/roles-rotation.sha256)
+and [final hashes](dec20/roles-final.sha256) identify the code changes over
+7f9e6884f3. The final xtask tests passed 201 library and two integration
+tests. The host suite passed with optional remoteos-sdl absent.
+
+All six [restricted QEMU custody cases](dec20/scoped-trials.jsonl)
+passed with ten server-side permission refusals per case. Each trace
+shows the original principal losing write permission, one successful
+takeover, denial of a duplicate with ownership unchanged, one epoch-3
+admission and cold readback, one final release and fresh access denied
+after revocation. Every acknowledged record survived. The two-slot
+finished case also retained one additional unacknowledged record.
+
+| Slots | Stop | Supervisor kill to guest ms | Custodian kill to receipt ms |
+|---|---|---:|---:|
+| 2 | before | 33,315 | 32,443 |
+| 2 | admitted | 32,878 | 31,638 |
+| 2 | finished | 27,725 | 6,501 |
+| 3 | before | 33,111 | 32,351 |
+| 3 | admitted | 32,429 | 31,422 |
+| 3 | finished | 27,855 | 6,651 |
+
+The unscoped two-slot regression responded in 33,432 ms. The finished
+cases completed guest I/O before the custodian was killed. Both clocks
+include fault probes. Each dedicated owner store had a single workload.
+The physical fence and general multi-tenant scheduler remain unqualified.
+Local logs are under _build/evidence/scoped-1220.

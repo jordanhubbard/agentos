@@ -38,6 +38,7 @@ The capacity transaction does not constrain a malicious controller or
 enforce host memory limits. The receipt digest is visible to that host.
 The [supervisor crash experiment](qualification/supervisor.md) adds a trusted Linux subreaper and local reconciliation processes with controller credentials. They can inspect guest disks and release reservations. Their custody evidence is local to one trusted host. In recovery mode the subreaper also controls replacement boot media, QMP and the new switch.
 The [replacement process](qualification/custody.md) inherits the same authority through private lab credentials. It trusts the prior custodian’s exit evidence and the harness that retains local storage and owns etcd. The one-use transaction cannot constrain a malicious holder of those credentials.
+The [role experiment](qualification/roles.md) trusts the bootstrap administrator and decision broker. It isolates requests by presented certificate at etcd. Processes still share host file authority, and an old watch can outlive its reader grant.
 The [active writer recovery trial](qualification/writer.md#recovery-from-loss-of-a-running-destination)
 also trusts the host to retain the original loader and signed boot image,
 reap the crashed target, keep its backing files private and change quorum

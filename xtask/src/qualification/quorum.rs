@@ -5,6 +5,7 @@ use super::*;
 use std::net::TcpListener;
 
 mod decision;
+pub(super) mod roles;
 pub(super) mod supervisor;
 pub use decision::controller;
 pub(super) use decision::Trial;
@@ -68,12 +69,21 @@ fn credentials(run: &Run, p: &Path, role: &str) -> Result<()> {
 
 impl Cluster {
     pub(super) fn start(run: &Run, id: &str, spare: bool) -> Result<Self> {
+        let mut this = Self::bootstrap(run, id, spare, &[])?;
+        this.admission(run)?;
+        Ok(this)
+    }
+    fn bootstrap(run: &Run, id: &str, spare: bool, principals: &[&str]) -> Result<Self> {
         let private = private_dir().tempdir()?;
         let p = private.path();
         run.event(json!({"etcd":output(command("etcd").arg("--version"))?}))?;
         // Two isolated trust bundles. Members share a lab-only peer identity.
         for role in ["member", "controller"] {
             credentials(run, p, role)?;
+        }
+        let mut client_ca = p.join("controller.crt");
+        if !principals.is_empty() {
+            client_ca = roles::trust_bundle(run, p, principals)?;
         }
         let listeners = (0..6)
             .map(|_| TcpListener::bind(("127.0.0.1", 0)))
@@ -125,7 +135,7 @@ impl Cluster {
                     .arg(p.join("member.key"));
             }
             cmd.arg("--trusted-ca-file")
-                .arg(p.join("controller.crt"))
+                .arg(&client_ca)
                 .arg("--peer-trusted-ca-file")
                 .arg(p.join("member.crt"));
             members.push(run.launch(&mut cmd, &name)?);
@@ -164,6 +174,10 @@ impl Cluster {
             window.split(|b| *b == b'\n').any(rejected_issuer),
             "no server evidence of rejected issuer"
         );
+        Ok(this)
+    }
+    fn admission(&mut self, run: &Run) -> Result<()> {
+        let this = self;
         this.cas(run, None, Some("source-1"), true)?;
         this.cas(run, None, Some("duplicate"), false)?;
         // --cluster may order rows by member ID, independently of the
@@ -175,7 +189,7 @@ impl Cluster {
         this.index = (leader + 1) % 3;
         run.event(
             json!({"leader_reaped":leader,"member_id":retired,"term":term,
-                "endpoint":this.endpoints[leader],"denied":"member-client","slot_mib":2048,"slots":if spare {3} else {2}}),
+                "endpoint":this.endpoints[leader],"denied":"member-client","slot_mib":2048,"slots":if this.spare {3} else {2}}),
         )?;
         this.confirm(run, "source-1")?;
         let after: Value = serde_json::from_str(&output(
@@ -226,7 +240,7 @@ impl Cluster {
         );
         this.confirm(run, "running-1")?;
         this.cas(run, Some("running-1"), Some("admitted-1"), true)?;
-        Ok(this)
+        Ok(())
     }
 
     // Allow elections to settle using reads only. Never replay a write

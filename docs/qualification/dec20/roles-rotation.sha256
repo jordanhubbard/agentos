@@ -1,0 +1,4 @@
+1b0142f959c7fb55bcb7b6e679b77ebbc8ef9afba5b0059b406fbf72ea571195  mk/qualification.mk
+04670565466372a5f7a346c3d35584b846003e3e289b27f4828ce1afe1c5897d  xtask/src/qualification/mod.rs
+0fc0c4e45256aa0bd7f6b538de8c37e3caff5a096d74f428a20ef356ad2e4fce  xtask/src/qualification/quorum.rs
+be192b22866c7e6dc555644757769403ff65b76444befdce1aba49f680da1cbd  xtask/src/qualification/quorum/roles.rs

@@ -73,3 +73,7 @@ qualification-cluster-restart:
 qualification-vnet-rollback:
 	@test -n "$(AOS_PRIOR_ROOT)" && test -n "$(AOS_PRIOR_IMAGE_SHA256)" && test -n "$(AOS_PRIOR_LOADER_SHA256)" || { echo "Set AOS_PRIOR_ROOT, AOS_PRIOR_IMAGE_SHA256 and AOS_PRIOR_LOADER_SHA256"; exit 2; }
 	$(MAKE) test-vnet-two-guest AOS_VNET_ROLLBACK=1
+
+.PHONY: qualification-cluster-roles
+qualification-cluster-roles:
+	cargo xtask qualify cluster-roles

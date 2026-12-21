@@ -71,6 +71,7 @@ enum Suite {
     Partition,
     Cluster,
     ClusterCooldown,
+    ClusterRoles,
     ClusterRestart,
     Storage,
     Fast,
@@ -338,6 +339,7 @@ pub fn run(args: Args) -> Result<()> {
         Suite::Partition => "partition",
         Suite::Cluster => "cluster",
         Suite::ClusterCooldown => "cluster-cooldown",
+        Suite::ClusterRoles => "cluster-roles",
         Suite::ClusterRestart => "cluster-restart",
         Suite::Storage => "storage",
         Suite::Fast => "fast",
@@ -369,6 +371,7 @@ pub fn run(args: Args) -> Result<()> {
         match args.suite {
             Suite::Pair => pair(&run),
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
+            Suite::ClusterRoles => quorum::roles::test(&run),
             Suite::Arm => arm::test(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),

@@ -8,6 +8,7 @@
 
 The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.
 The [custodian replacement lab](docs/qualification/custody.md) records a local inventory on quorum and tests a fresh process at three cold recovery boundaries.
+The [quorum authorization lab](docs/qualification/roles.md) scopes each replacement identity and tests reader and publisher rotation.
 
 [December 20 lab profiles](docs/qualification/arm-checkpoint.md) separate the native
 AArch64 image, the four-PD Pi diagnostic and single-guest export.

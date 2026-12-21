@@ -248,3 +248,13 @@ requires a single successful transaction before boot or release.
 Ambiguous takeover deliberately costs availability. The private
 inventory has no value after host loss without independent storage
 and machine fencing.
+
+### Fence publication before changing readers
+
+In the [etcd authorization trials](roles.md), an established watch
+received an old-key update after its reader role was withdrawn. A role
+removal is insufficient to end streaming access. Fence stale publishers
+and move future data to a disjoint prefix with different identities.
+Keep raw watches out of tenant access. A broker must enforce any
+downstream disconnect and sequence boundary. Task
+task_744c36770a0b469491afc2c5b4f7fb03 tracks that remaining gate.

@@ -396,6 +396,8 @@ pub(super) fn trial(
     loss: Loss,
 ) -> Result<Value> {
     req.job = Some(Job::Original(loss));
+    let original = roles::client_files(&store, "controller")?;
+    req.credentials = original.path().to_owned();
     let mut custodian = req.spawn(run, "custodian", tmp)?;
     wait_stop(&mut custodian)?;
     let pid = custodian.0.id();
@@ -415,6 +417,8 @@ pub(super) fn trial(
         inv.process == pid && inv.stage == loss && inv.instance == id,
         "wrong custodian barrier"
     );
+    let recovery = roles::rotate(run, &store)?;
+    req.credentials = recovery.path().to_owned();
     req.job = Some(Job::Replace);
     decide(
         &req,
@@ -541,8 +545,9 @@ pub(super) fn trial(
             "retained capacity"
         );
     }
+    roles::revoke(run, &store)?;
     Ok(
-        json!({"instance":id,"spare":req.spare,"scope":"same-host custodian replacement","custodian":pid,
+        json!({"instance":id,"spare":req.spare,"scope":"same-host custodian replacement","custodian":pid,"scoped_recovery":true,
         "replacement":next,"inventory":hash,"loss":loss,"custodian_loss_to_receipt_ms":verified,"report":report}),
     )
 }

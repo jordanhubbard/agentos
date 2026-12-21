@@ -1,4 +1,5 @@
 # Recovering a local reservation when its custodian dies
+For the scoped certificate variant, see [workload authority](roles.md#qemu-recovery-with-a-dedicated-certificate).
 
 A QMP supervisor can fail during migration. The [first crash suite](supervisor.md)
 keeps a Linux subreaper alive to adopt and reap QEMU, retain the authoritative

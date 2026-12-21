@@ -347,7 +347,12 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
             .duration_since(std::time::UNIX_EPOCH)?
             .as_nanos()
     );
-    let store = Cluster::start(run, &id, spare)?;
+    let loss = std::env::var_os("AOS_CUSTODY_LOSS");
+    let store = if loss.is_some() {
+        roles::start_custody(run, &id, spare)?
+    } else {
+        Cluster::start(run, &id, spare)?
+    };
     let scratch = private_dir().tempdir_in(std::env::temp_dir().canonicalize()?)?;
     let tmp = scratch.path();
     let req = Request {
@@ -360,7 +365,7 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         spare,
         fence: None,
     };
-    if let Some(value) = std::env::var_os("AOS_CUSTODY_LOSS") {
+    if let Some(value) = loss {
         ensure!(
             phase == Phase::Recovering,
             "custody loss requires recovering"
