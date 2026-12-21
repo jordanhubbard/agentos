@@ -1744,7 +1744,7 @@ subdirectories. Keep the tool directories separate from writable
 scratch. The isolated controller uses the system clang and lld for the
 small guest workload in its evidence directory.
 
-In events.jsonl require four placement entries in order, Reserve,
+For stopped copy require four entries in events.jsonl in order, Reserve,
 Stage, Commit and Writer. Each requires one successful placement-status
 transaction. Check the source and storage fences on Stage, the
 receiver disk and pinned seal on Commit and the registered PID on
@@ -1752,7 +1752,7 @@ Writer. Confirm that writer publication follows the recovered decision.
 The client's quorum-readback writer_reply flag describes direct etcd
 receipts only. Use the observer placement record for this protocol.
 
-Each worker must report ten denied puts, four protected input checks,
+Each worker must report thirteen denied puts, four protected input checks,
 five direct and five procfs key denials, and successful signal and
 namespace probes. If a probe or status read fails, abandon the private
 trial. Preserve the evidence and let the guardian clean up. Never grant
@@ -1816,8 +1816,8 @@ make qualification-fp-recovery AOS_FP_RECOVER=granted
 
 Run missing and damage separately and expect nonzero results. The final
 command is the stopped-copy control. The direct profile requires the
-ordinary private transfer. Dual-controller tests use a different
-authority path and are excluded from this profile.
+ordinary private transfer. The dual-controller variant uses the
+observer protocol below.
 
 On the worker, check two running ram-pass events, advancing journal,
 source storage revocation, final frozen pass, source reaping, storage
@@ -1838,3 +1838,44 @@ race-publish use the recorded decision, even if it differs from the
 intended injection window. Use the recovery timing boundaries above.
 The scratch seal is private to this run and does not survive normal
 cleanup. Loss of the supervisor host or voters is a separate fault.
+
+### Split placement for direct v7 pre-copy
+
+On the same Linux qualification host, repeat the dual-loss cases above
+with file-backed source RAM and direct transfer. For example, run
+
+```sh
+timeout 420 make qualification-fp-recovery AOS_FP_RECOVER=dual-reply AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file
+timeout 420 make qualification-fp-recovery AOS_FP_RECOVER=dual-cancel AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file
+timeout 420 make qualification-fp-recovery AOS_FP_RECOVER=dual-before
+```
+
+For the first command substitute dual-before, dual-retired,
+dual-admitted, dual-grant-reply, dual-writer, dual-activation-reply,
+dual-intent or dual-write for dual-reply. The third command is a
+stopped-copy control. Use a fresh instance each time. A run that
+cancels before the requested kill does not qualify that kill.
+
+In the direct transfer require Reserve, Stage, VerifySeal, Commit and
+Writer. VerifySeal appends opcode 10 to the local 70-byte protocol.
+It carries the staged cut with PID field zero. As for Stage, authenticate
+the controller by its socket credentials. Drop the first reply, reject
+a stale status request and confirm staged-1 from a fresh transaction.
+Check the slot, reservation and stage history, both source and storage
+fences, and absence of target audit, writer, retirement and activation.
+The worker records fp-fence-verified with observer true before sealing.
+The observer independently stages the package and checks the journal
+advance, three passes and frozen RAM digest against the worker transcript
+before recording placement-precopy-verified. Require image verification
+and Commit after that record. Check supervised-precopy after the first
+loss, then apply the original second-loss decision table.
+
+In a disposable checkout apply
+[the receipt fault](dec21/dualpre-wrong.patch) with git apply and run
+dual-before with both pre-copy settings. Require direct receipt mismatch
+after VerifySeal, no Commit or Writer, and clean teardown. The fault
+changes only the digest reported after receiver verification.
+
+For dual-cancel require two running passes, twelve refusals with a
+held write, no frozen transfer, an unsealed replica, source progress
+and Reserve, Cancel, Release. No controller kill is expected here.

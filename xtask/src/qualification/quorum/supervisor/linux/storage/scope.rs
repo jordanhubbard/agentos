@@ -133,12 +133,15 @@ pub(super) fn revoke(run: &Run, store: &Cluster, recovery: bool) -> Result<()> {
     let id = &store.instance;
     let denied = json!([
         format!("activation/{id}/recovered-3"),
+        format!("activation/{id}/target-2"),
+        format!("audit/{id}/staged-1"),
         format!("audit/{id}/target-2"),
         format!("cooldown/{id}"),
         format!("fence/{id}/destination-2"),
         format!("fence/{id}/destination-3"),
         format!("fence/{id}/retired-2"),
         format!("fence/{id}/source-1"),
+        format!("fence/{id}/storage-1"),
         "owner",
         "slots/3",
         "slots/4"

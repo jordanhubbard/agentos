@@ -4019,3 +4019,51 @@ misconfigurations failed before launching children. Offline xtask
 passed 285 unit and two integration tests. Host tests and policy
 passed with remoteos-sdl absent. No board program changed. The existing
 hardware and kernel proof boundaries are unchanged.
+
+### Direct RAM pre-copy with two controller losses, 21 December
+
+[Runbook](volume.md#split-placement-for-direct-v7-pre-copy) ·
+[Trial records](dec21/dualpre.jsonl) ·
+[Host results and pilot hashes](dec21/dualpre.txt) ·
+[Transfer inputs](dec21/dualpre-transfer.sha256) ·
+[Final inputs](dec21/dualpre.sha256)
+
+One Linux host ran QEMU 10.2.1 ARM virt, one emulated Cortex-A57 per
+board, a 512 MiB Buildroot guest, 64 MiB volumes and three local mTLS
+etcd voters. The observer survived both controller kills. Scope is
+process failure with local scratch intact. No seL4 proof, host failure
+tolerance or physical cluster result follows.
+
+Across the development runs all nine requested second-loss points
+were reached. Before retirement, on lost retirement reply and after
+early readback the observer could admit a new execution. After
+admission all six later cases retained recovered-3 and denied retry,
+including both withheld replies and the first observed write.
+The first dual-reply run failed to reach injection. All twelve cuts
+had occupied list registers. It cancelled and released. A fresh run
+recovered in 37.337 s with 131072, 246 and 14 pages written in the
+three passes. The journal advanced from 8 to 21 acknowledged records.
+A fresh HTTP request succeeded. The old connection did not survive.
+Dual-before took 37.281 s with pre-copy and 38.180 s in the stopped
+control. These are individual recovery intervals from first loss
+through validation under concurrent load. They cannot establish a
+speedup or bound the guest pause.
+
+The [altered receipt](dec21/dualpre-wrong.patch) failed with direct
+receipt mismatch after VerifySeal and before Commit. Independent
+busy cancellation released the slot after twelve refusals with the
+source still progressing. These cases never published a writer.
+
+The pilot inputs override three transfer files as recorded in the
+host log. Pilots preceded the explicit observer marker check and
+exercised ten denied writes per role. Transfer runs exercised thirteen
+per role when both roles completed. Final inputs also enable direct
+busy cancellation. The ledger labels each input set separately.
+The base was eea3ab1ccb. Offline xtask passed 285 unit and two
+integration tests. Host tests and policy passed with remoteos-sdl
+absent. Only the host qualification harness and documentation changed.
+
+The final dual-retired repeat took 49.452 s and advanced from 9 to
+23 records. The final dual-write repeat denied retry. All 16 trials,
+including the two nonzero exits, removed scratch and left zero children.
+The full OS gate was not rerun for this host-only change.

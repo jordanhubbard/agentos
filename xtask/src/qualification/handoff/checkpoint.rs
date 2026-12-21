@@ -151,7 +151,10 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 } else {
                     keep.as_deref() == Some(std::ffi::OsStr::new("1"))
                 }) && mode == "copy"
-                    && storage.as_deref() == Some("transfer")
+                    && (storage.as_deref() == Some("transfer")
+                        || (custody
+                            && storage.as_deref() == Some("busy-cancel")
+                            && std::env::var("AOS_FP_RECOVER").as_deref() == Ok("dual-cancel")))
                     && std::env::var_os("AOS_FP_SOURCE_RAM").as_deref()
                         == Some(std::ffi::OsStr::new("file"))
                     && std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").is_none(),

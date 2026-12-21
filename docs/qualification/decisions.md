@@ -649,7 +649,7 @@ worker builds the private seal. It does not change who may run a guest.
 The current worker must have a real attached storage supervisor.
 Environment flags alone cannot enable this path. Accept the ordinary
 copy budget and file-backed RAM. Reject operator retention, staging
-overrides, dual-controller placement and insufficient spare capacity
+overrides and insufficient spare capacity
 before starting voters.
 
 The receiver cannot be the only copy after controller death. Assemble
@@ -662,3 +662,14 @@ current quorum evidence. If dispatch intent might already have taken
 effect, leave the original decision in force even on a lost reply.
 The alternative of booting from a valid manifest alone would permit
 rollback to a stale guest after externally visible execution.
+
+### Retain separate placement authority during online copy
+
+Extend the observer's fixed placement protocol with a read-only
+seal check. Giving the worker additional etcd rights would expose
+records beyond the staged cut. Reusing a Stage acknowledgement would
+miss a changed decision. Compare the cut again in a fresh transaction
+and require a second check of the private package and worker transcript
+at Commit. The transaction establishes a point-in-time observation.
+It grants no lease. Promotion still depends on the guarded ownership
+transition. Busy cancellation may release the reservation before staging.

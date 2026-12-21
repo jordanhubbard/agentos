@@ -1891,3 +1891,22 @@ journal and release. Refuse replacement after dispatch intent or actual
 dispatch. Test missing provider evidence and damaged sealed RAM. Exercise
 an unannounced process loss and repeat a stopped-copy control. A
 successful refusal does not count as a workload recovery.
+
+### Direct v7 pre-copy across two controller failures
+
+Keep the split-controller restrictions and three-slot contract.
+Require the initial worker to request a read-only seal check from
+the placement observer without obtaining quorum write rights. Bind
+the request to the original staged cut and owner, source and storage
+fences, spare, absent target audit, writer and activation. Refuse
+malformed, stale and replayed requests. Before promotion require
+the observer to verify the private manifest, execution image, final
+direct RAM receipt and original journal progress. Reject an altered
+pre-commit transcript. Verify both process deaths and volume fences.
+Only retry after the first three pre-admission losses. Preserve all
+later decisions including lost replies. Compare with stopped-copy
+recovery and confirm zero remaining children and private scratch.
+
+For intentional busy cancellation, require two direct running passes,
+an unsealed cancelled replica, twelve refusals, verified source
+progress, no staging or promotion and release through the observer.

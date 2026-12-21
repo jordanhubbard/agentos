@@ -723,6 +723,10 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             cut.len() == 64 && cut.bytes().all(|b| b.is_ascii_hexdigit()),
             "bad FP cut"
         );
+        #[cfg(target_os = "linux")]
+        if self.delegated_seal(cut)? {
+            return run.event(json!({"phase":"fp-fence-verified","cut":cut,"observer":true}));
+        }
         self.require_staged(run)?;
         let id = &self.instance;
         let prefix = if self.storage_required { "nbd-v1-" } else { "" };

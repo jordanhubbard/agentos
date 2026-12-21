@@ -2351,3 +2351,11 @@ staged. Its transcript is required for consistency and cannot substitute
 for process death, exclusive volume custody or a current quorum decision.
 Both supervisor and worker remain trusted host processes. The private
 seal does not confer a transferable capability.
+
+In dual-loss direct transfers only the surviving observer can attest
+the staged fences for the restricted initial worker. VerifySeal uses
+the same PID-bound local socket and returns a status for one cut.
+Neither restricted worker gains a quorum write grant. The observer
+also validates the sealed package before promotion. This lab trusts
+the observer, host, worker reports, local scratch and quorum. It does
+not tolerate a malicious host or loss of observer state.

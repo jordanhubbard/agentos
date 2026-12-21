@@ -19,7 +19,7 @@ fn one<'a>(events: &'a [Value], phase: &str) -> Result<&'a Value> {
 
 // Corroborate the selected transfer path. These receipts never replace
 // the supervisor's independent process, volume and quorum checks.
-fn direct_receipt(events: &[Value], cut: &str, ram: &str) -> Result<Value> {
+fn direct_receipt(events: &[Value], cut: &str, ram: &str, committed: bool) -> Result<Value> {
     let expected = [
         "ram-pass",
         "ram-pass",
@@ -39,7 +39,10 @@ fn direct_receipt(events: &[Value], cut: &str, ram: &str) -> Result<Value> {
         .filter_map(|e| e["phase"].as_str())
         .filter(|p| expected.contains(p));
     ensure!(
-        phases.eq(expected),
+        phases.eq(expected
+            .iter()
+            .copied()
+            .take(expected.len() - usize::from(!committed))),
         "incomplete or reordered direct transfer"
     );
     let mut pages = Vec::new();
@@ -158,7 +161,8 @@ fn validate(
 pub(in super::super) fn check_precopy() -> Result<()> {
     let mode = std::env::var("AOS_FP_RECOVER")?;
     ensure!(
-        (race::enabled(&mode)
+        (dual::enabled(&mode)
+            || race::enabled(&mode)
             || matches!(
                 mode.as_str(),
                 "committed" | "granted" | "intent" | "dispatched" | "damage" | "missing"
@@ -232,6 +236,21 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
                 let result: Value =
                     serde_json::from_reader(File::open(worker.join("cancelled.json"))?)?;
                 let rows = race::complete(&fs::read(worker.join("events.jsonl"))?)?;
+                if precopy {
+                    let passes: Vec<_> = rows.iter().filter(|v| v["phase"] == "ram-pass").collect();
+                    ensure!(
+                        passes.len() == 2
+                            && passes.iter().enumerate().all(|(i, v)| v["round"] == i + 1
+                                && v["direct"] == true
+                                && v["frozen"] == false)
+                            && one(&rows, "replica-cancelled")?["sealed"] == false
+                            && !rows.iter().any(|v| matches!(
+                                v["phase"].as_str(),
+                                Some("staged" | "fp-sealed" | "commit")
+                            )),
+                        "unexpected pre-copy cancellation state"
+                    );
+                }
                 ensure!(
                     result["source_survived"] == true
                         && result["fp_cancelled"] == true
@@ -449,6 +468,7 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
             m["guest"]["ram_sha256"]
                 .as_str()
                 .context("missing RAM digest")?,
+            true,
         )?)?;
     }
     let logged = |name: &str| {
@@ -679,7 +699,11 @@ fn direct_recovery_requires_ordered_frozen_cut() -> Result<()> {
         json!({"phase":"direct-ram-verified","sha256":"ram"}),
         json!({"phase":"commit"}),
     ];
-    let check = |events: &[Value]| direct_receipt(events, "cut", "ram");
+    let check = |events: &[Value]| direct_receipt(events, "cut", "ram", true);
+    let pending = &rows[..rows.len() - 1];
+    assert!(direct_receipt(pending, "cut", "ram", false).is_ok());
+    assert!(direct_receipt(pending, "cut", "wrong", false).is_err());
+    assert!(direct_receipt(&rows, "cut", "ram", false).is_err());
     assert_eq!(check(&rows)?["pages"], json!([131072, 203, 45]));
     for i in 0..rows.len() {
         let mut copy = rows.clone();

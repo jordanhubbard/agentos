@@ -17,6 +17,7 @@ pub(super) enum Step {
     Activate,
     Cancel,
     Release,
+    VerifySeal,
 }
 
 pub(super) type Frame = [u8; 70];
@@ -103,6 +104,9 @@ impl Cluster {
     }
     pub(in super::super::super::super) fn delegated_reserve(&self) -> Result<bool> {
         self.place(Step::Reserve, &"0".repeat(64), 0)
+    }
+    pub(in super::super::super::super) fn delegated_seal(&self, cut: &str) -> Result<bool> {
+        self.place(Step::VerifySeal, cut, 0)
     }
     pub(in super::super::super::super) fn delegated_stage(
         &self,
@@ -200,6 +204,9 @@ impl Server {
                 store.stage_storage(run, &cut, "transfer")?;
                 "staged-1"
             }
+            // No state transition. Only the fresh quorum read below can
+            // acknowledge this request after the dropped first reply.
+            Step::VerifySeal => "staged-1",
             Step::Commit => {
                 store.commit_cut(run, &cut, false, None)?;
                 "target-2"
@@ -265,6 +272,9 @@ value("audit/{id}/staged-1") = "reserved-1"
 value("fence/{id}/source-1") = "nbd-v1-{cut}"
 value("fence/{id}/storage-1") = "{cut}""#
             ));
+        }
+        if step == Step::VerifySeal {
+            guard.push_str(&format!("\nversion(\"audit/{id}/target-2\") = \"0\""));
         }
         if owner == "target-2" {
             guard.push_str(&format!(
@@ -345,7 +355,7 @@ value("cooldown/{id}") = "target-2""#
             return Ok(None);
         }
         let id = store.instance.clone();
-        self.perform(run, store, child, Step::Stage, 0, || {
+        let cut = self.perform(run, store, child, Step::Stage, 0, || {
             let fence: Value = serde_json::from_reader(File::open(worker.join("fence.json"))?)?;
             let events = race::complete(&fs::read(worker.join("events.jsonl"))?)?;
             let revoked = one(&events, "storage-revoked")?;
@@ -363,8 +373,11 @@ value("cooldown/{id}") = "target-2""#
                 .as_str()
                 .context("missing staged digest")?
                 .to_owned())
-        })
-        .map(Some)
+        })?;
+        if std::env::var_os("AOS_FP_PRECOPY").is_some() {
+            self.perform(run, store, child, Step::VerifySeal, 0, || Ok(cut.clone()))?;
+        }
+        Ok(Some(cut))
     }
 
     pub(super) fn promote(
@@ -403,6 +416,27 @@ value("cooldown/{id}") = "target-2""#
                 if step == Step::Commit {
                     let verify = private_dir().tempdir()?;
                     let manifest = handoff::stage_checkpoint(sealed, pin, verify.path())?;
+                    if std::env::var_os("AOS_FP_PRECOPY").is_some() {
+                        ensure!(
+                            manifest["cut"] == cut
+                                && manifest["disk_sha256"] == hash
+                                && one(&rows, "fp-fence-verified")?["observer"] == true
+                                && one(&rows, "fp-sealed")?["cut"] == cut
+                                && one(&rows, "storage-ack")?["cut"] == cut,
+                            "pre-copy placement cut mismatch"
+                        );
+                        direct_receipt(
+                            &rows,
+                            cut,
+                            manifest["guest"]["ram_sha256"]
+                                .as_str()
+                                .context("missing sealed RAM digest")?,
+                            false,
+                        )?;
+                        run.event(
+                            json!({"phase":"placement-precopy-verified","cut":cut,"pin":pin}),
+                        )?;
+                    }
                     ensure!(
                         manifest["execution_image"]
                             == sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?,
@@ -421,6 +455,11 @@ fn require_placement_bindings() -> Result<()> {
     let cut = "a".repeat(64);
     assert!(frame(Step::Writer, &cut, 0).is_err());
     assert!(frame(Step::Commit, &cut, 1).is_err());
+    assert!(frame(Step::VerifySeal, &cut, 1).is_err());
+    assert_ne!(
+        frame(Step::VerifySeal, &cut, 0)?,
+        frame(Step::Stage, &cut, 0)?
+    );
     assert!(frame(Step::Stage, &"X".repeat(64), 0).is_err());
     assert_ne!(frame(Step::Writer, &cut, 5)?, frame(Step::Writer, &cut, 6)?);
     assert_ne!(frame(Step::Commit, &cut, 0)?, frame(Step::Stage, &cut, 0)?);
