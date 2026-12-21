@@ -98,3 +98,119 @@ fn backing_order_bounds_and_readback() -> Result<()> {
     assert!(capture(&file, &spans, &out("short"), b"cd", 6, false).is_err());
     Ok(())
 }
+
+// A different QEMU machine reads the still-open, unlinked RAM file.
+// It has no guest boot path, disk or NIC. Its physical base is zero.
+#[cfg(target_os = "linux")]
+fn check_mapping(pid: u32, file: &File) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    ensure!(
+        meta.is_file() && meta.len() == 2 << 30 && meta.nlink() == 0,
+        "invalid retained RAM file"
+    );
+    let dev = format!(
+        "{:02x}:{:02x}",
+        libc::major(meta.dev()),
+        libc::minor(meta.dev())
+    );
+    let inode = meta.ino().to_string();
+    let maps = fs::read_to_string(format!("/proc/{pid}/maps"))?;
+    let mut count = 0;
+    for line in maps.lines() {
+        let mut fields = line.split_whitespace();
+        let (Some(range), Some(rights), Some(offset), Some(device), Some(ino)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
+            continue;
+        };
+        if device != dev || ino != inode {
+            continue;
+        }
+        let (start, end) = range.split_once('-').context("bad RAM range")?;
+        ensure!(
+            rights == "r--p"
+                && u64::from_str_radix(offset, 16)? == 0
+                && u64::from_str_radix(end, 16)?.checked_sub(u64::from_str_radix(start, 16)?)
+                    == Some(meta.len()),
+            "unsafe witness mapping"
+        );
+        count += 1;
+    }
+    ensure!(count == 1, "expected one witness mapping");
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn witness(
+    run: &Run,
+    dir: &Path,
+    file: &File,
+    extents: &[(u64, u64)],
+    id: &str,
+    prefix: &[String],
+    expected: &str,
+) -> Result<String> {
+    use std::os::fd::AsRawFd;
+    ensure!(!prefix.is_empty(), "no original QMP spans");
+    let path = dir.join("witness.qmp");
+    ensure!(
+        !path.as_os_str().as_encoded_bytes().contains(&b',') && !path.try_exists()?,
+        "unsafe witness socket"
+    );
+    let mut cmd = Command::new("qemu-system-aarch64");
+    cmd.args(["-no-user-config","-nodefaults","-S","-machine","none,memory-backend=retained",
+        "-accel","tcg","-cpu","cortex-a57","-smp","1","-m","2G","-display","none","-serial","none",
+        "-monitor","none","-nic","none","-object"]).arg(format!(
+        "memory-backend-file,id=retained,size=2G,readonly=on,rom=on,share=off,mem-path=/proc/{}/fd/{}",std::process::id(),file.as_raw_fd()))
+        .arg("-qmp").arg(format!("unix:{},server=on,wait=off",path.display()));
+    let mut process = run.launch(&mut cmd, "ram-witness")?;
+    let pid = process.0.id();
+    let mut monitor = Monitor::open(&path, &mut process)?;
+    let check = |qmp: &mut Monitor| -> Result<()> {
+        let status = qmp.call("query-status", json!({}))?;
+        ensure!(
+            status["status"] == "prelaunch" && status["running"] == false,
+            "witness running"
+        );
+        check_mapping(pid, file)
+    };
+    check(&mut monitor)?;
+    let tmp = dir.join("witness.span");
+    let mut index = 0;
+    let (hash, spans) = read_ram(extents, None, id.as_bytes(), 512 << 20, |base, size| {
+        let val = base
+            .checked_sub(0x40000000)
+            .context("invalid witness base")?;
+        ensure!(
+            val.checked_add(size).is_some_and(|end| end <= 2 << 30),
+            "outside retained RAM"
+        );
+        monitor.call("pmemsave", json!({"val":val,"size":size,"filename":tmp}))?;
+        if let Some(original) = prefix.get(index) {
+            ensure!(
+                &sha256_file(&tmp)? == original,
+                "original QMP prefix mismatch"
+            );
+        }
+        index += 1;
+        let span = File::open(&tmp)?;
+        fs::remove_file(&tmp)?;
+        Ok(span)
+    })?;
+    check(&mut monitor)?;
+    ensure!(
+        spans > prefix.len() && hash == expected,
+        "retained RAM confirmation mismatch"
+    );
+    monitor.quit(&mut process)?;
+    run.event(
+        json!({"phase":"witness-verified","pid":pid,"spans":spans,"original":prefix,
+        "sha256":hash,"bytes":512<<20,"prelaunch":true,"mapping":"r--p","exited":true}),
+    )?;
+    Ok(hash)
+}

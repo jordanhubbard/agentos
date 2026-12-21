@@ -2491,3 +2491,11 @@ consume 2688 extra object bytes in total before allocator overhead.
 Priorities and device authority stay fixed. A smaller burst allowance
 can delay a long request. Diagnostic lines come from the root through
 the existing serial service. Host logs provide no attestation.
+
+The optional [retained RAM verifier](qualification/receiver.md#source-emulator-loss-with-retained-host-memory)
+adds a trusted QEMU process under the Linux controller account. Its
+private read-only mapping exposes the full 2 GiB source board, including
+non-guest state. Only the validated guest frame ranges enter the QMP
+readback. The process receives no guest boot image, disk or NIC.
+Its stopped state and mapping are checked by the host. This is a
+privileged diagnostic reader outside the seL4 proof boundary.

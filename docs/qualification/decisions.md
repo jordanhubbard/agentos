@@ -1032,3 +1032,21 @@ pre-commit receiver export. Parallel disk copying stays private until
 the complete RAM operation succeeds. This deliberately trades longer
 downtime for a chance to finish the same move. Keep strict stop-read
 available without automatic repair.
+
+### Retain independent RAM verification after source process death
+
+The failed rebuild confirmation previously left a fully copied
+receiver and an incomplete QMP read. Linux keeps the unlinked source
+memory alive while its controller descriptor remains open. Use a
+separate stopped QEMU reader to check that mapping end to end. Keep
+the live prefix as an additional check. Require a reaped source,
+a previously accepted frozen snapshot and successful storage denial
+before using the [new option](receiver.md#source-emulator-loss-with-retained-host-memory).
+Reject early or ambiguous loss. Continue to require the independent
+receiver export and existing ownership transitions.
+
+A disposable read-only virt machine probe exited with SIGSEGV.
+A none machine read the sentinel at offset zero while in prelaunch.
+Use that minimal reader and check its actual mapping twice. It has
+access to the full board memory file and belongs in the trusted
+lab boundary. Do not attach controller-owned storage or networking.

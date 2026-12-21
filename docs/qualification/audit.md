@@ -366,3 +366,18 @@ the source fence until the ownership protocol authorizes the new
 writer. All hash checks assume the emulator and controller are
 trusted. Suspected defective memory, corruption of the authoritative
 source and failure of both machines require separate recovery.
+
+### M6 retained RAM verifier
+
+High severity at the privileged host boundary. A stale or writable
+memory mapping, wrong child identity or early source loss could admit
+invalid guest state. High confidence in the risk, M6 priority.
+[Exercise source termination](receiver.md#source-emulator-loss-with-retained-host-memory)
+with and without prior spans and with retained memory damage.
+The verifier runs under the controller account, has read access
+to full board RAM and must remain trusted. The mapping checks
+do not sandbox the process or protect against host compromise.
+A shared memory file cannot independently establish source integrity.
+The strict fallback is to stop before commit. Physical host failure,
+controller restart and loss of the retained descriptor remain separate
+recovery problems.

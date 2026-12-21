@@ -2276,3 +2276,14 @@ exit, then require the ordinary quorum, readback, ownership, disk,
 TCP, FP and clock gates in three fresh injected transfers. Retain
 the five-second limit. An unchanged image must still use a delta.
 A second fault must stop the move without commit or a new writer.
+
+### M6 source emulator loss during rebuild confirmation
+
+Only after the suspended source was fenced, the whole receiver image
+verified, a nonempty QMP prefix obtained and the source child reaped
+with SIGKILL may a new stopped verifier read the retained anonymous
+file. Require the same read-only mapping before and after the scan,
+exact prefix and complete frozen digest agreement, and verifier exit
+before quorum staging. Exercise three fresh source deaths plus missing
+or damaged evidence. Keep all clock, application, storage, ownership
+and callback gates. This test cannot establish survival of host loss.

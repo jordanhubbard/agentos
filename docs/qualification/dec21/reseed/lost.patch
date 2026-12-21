@@ -1,14 +1,14 @@
 --- a/xtask/src/qualification/handoff/checkpoint.rs
 +++ b/xtask/src/qualification/handoff/checkpoint.rs
-@@ -2423,6 +2423,11 @@
-                         dump(src, val, size, &tmp)?;
-                         let file = File::open(&tmp)?;
-                         fs::remove_file(&tmp)?;
-+                        if rebuild && first {
-+                            src.crash()?;
-+                            run.event(json!({"phase":"reseed-source-lost","first_bytes":size}))?;
-+                            first = false;
-+                        }
-                         Ok(file)
-                     })?;
-                 ensure!(
+@@ -2451,6 +2451,11 @@
+                     dump(src, val, size, &tmp)?;
+                     let file = File::open(&tmp)?;
+                     fs::remove_file(&tmp)?;
++                    if rebuild && first {
++                        src.crash()?;
++                        run.event(json!({"phase":"reseed-source-lost","first_bytes":size}))?;
++                        first = false;
++                    }
+                     Ok(file)
+                 });
+                 let reference = match attempt {

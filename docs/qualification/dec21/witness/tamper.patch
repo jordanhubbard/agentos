@@ -1,0 +1,18 @@
+--- a/xtask/src/qualification/handoff/checkpoint/backing.rs
++++ b/xtask/src/qualification/handoff/checkpoint/backing.rs
+@@ -168,6 +168,15 @@
+         "-monitor","none","-nic","none","-object"]).arg(format!(
+         "memory-backend-file,id=retained,size=2G,readonly=on,rom=on,share=off,mem-path=/proc/{}/fd/{}",std::process::id(),file.as_raw_fd()))
+         .arg("-qmp").arg(format!("unix:{},server=on,wait=off",path.display()));
++    // Disposable fault after source exit, before starting the verifier.
++    let damage = File::options().write(true).open(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
++    let offset = extents[0].0 - 0x40000000;
++    let mut byte = [0];
++    file.read_exact_at(&mut byte, offset)?;
++    byte[0] ^= 1;
++    damage.write_all_at(&byte, offset)?;
++    drop(damage);
++    run.event(json!({"phase":"witness-file-damaged"}))?;
+     let mut process = run.launch(&mut cmd, "ram-witness")?;
+     let pid = process.0.id();
+     let mut monitor = Monitor::open(&path, &mut process)?;

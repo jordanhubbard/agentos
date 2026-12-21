@@ -2029,3 +2029,52 @@ reseed-source-lost after the complete third pass, no completed
 reseed-reference, no ownership commit, no new writer and a nonzero
 exit. This injects loss of an emulator process on the same machine.
 It does not simulate power loss or certify cross-host durability.
+
+### Source emulator loss with retained host memory
+
+This Linux QEMU qualification profile is limited to the RAM rebuild
+path. It requires the original controller and its open descriptor for
+the unlinked 2 GiB source memory file, private disk service, isolated
+switch, receiver and local quorum. The guest has 512 MiB. The host
+must permit access to the controller's descriptor via procfs and to
+the verifier's memory map. Never relax host procfs policy to run it.
+
+In a disposable qualification checkout, use the same damage and
+source-loss faults as the previous test. Repeat the make command
+with fresh workloads at least three times.
+
+```sh
+git apply docs/qualification/dec21/stop-read/damage.patch
+git apply docs/qualification/dec21/reseed/lost.patch
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-witness AOS_FP_BACKOFF=context
+```
+
+The test kills and waits for the original source QEMU after one
+successful 32 MiB QMP span. The controller requires the completed
+source cut, revoked storage, full receiver replacement and verified
+readback. On failure of the next span it must observe SIGKILL for
+the owned source child. It starts a separate QEMU machine of type
+none with no disk, network or guest image. The verifier remains in
+prelaunch under -S. Its only source memory mapping must be private,
+read-only, at offset zero and match the device, inode and length of
+the unlinked file. The controller checks the mapping and run state
+before and after reading. The virt board's 0x40000000 physical base
+is subtracted when reading the same guest frames through this
+zero-based machine. Require each original span hash and the entire
+image hash to match. Quit and reap the verifier before staging.
+
+For the strict control use stop-reseed instead of stop-witness.
+For the changed-file control additionally apply
+`git apply docs/qualification/dec21/witness/tamper.patch` to the
+two-patch setup. For early loss use only damage.patch and
+`git apply docs/qualification/dec21/witness/early.patch` in a fresh
+checkout. Each control must exit nonzero without granting a writer
+or dispatching the guest. Discard the fault patches after testing.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/witness/direct/checkpoint-*)" make qualification-check-fp-series
+```
+
+The controller remains trusted. No file descriptor or seL4 capability
+crosses machines. A power failure destroys the assumptions behind this
+test. No recovery is authorized merely by a closed monitor socket.

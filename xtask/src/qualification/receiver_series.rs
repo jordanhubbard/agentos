@@ -465,6 +465,19 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         _ => bail!("invalid rebuild mode"),
     };
     let rebuilt = recovery == Some(true);
+    let witness = match e.get("witness_used") {
+        None => None,
+        Some(Value::Bool(v)) if recovery.is_some() => Some(*v),
+        _ => bail!("invalid witness mode"),
+    };
+    let used = witness == Some(true);
+    ensure!(
+        (!used || rebuilt) && (e["export"]["source_witness"] == true) == used,
+        "inconsistent witness outcome"
+    );
+    row["witness_used"] = json!(witness);
+    let mut source_pid = None;
+    let mut original = Value::Null;
     row["ram_rebuilt"] = json!(recovery);
     let mut observed_digest = None;
     let mut prior_digest = None;
@@ -511,6 +524,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "stop-read",
         "reseed-required",
         "ram-pass",
+        "source-exit-confirmed",
+        "witness-verified",
         "reseed-reference",
         "source-reaped",
         "storage-ack",
@@ -534,6 +549,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if matches!(phase, "source-exit-confirmed" | "witness-verified") {
+            return used;
+        }
         if matches!(phase, "reseed-required" | "reseed-reference") {
             return rebuilt;
         }
@@ -603,6 +621,13 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        ensure!(
+            used || !matches!(
+                phase,
+                "source-exit-confirmed" | "witness-verified" | "reseed-source-lost"
+            ),
+            "undeclared source loss"
+        );
         ensure!(
             rebuilt
                 || !matches!(
@@ -709,6 +734,20 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                             .as_deref()
                             .context("missing observed digest")?
             }
+            "source-exit-confirmed" => {
+                original = v["original"].clone();
+                v["signal"] == 9 && v["pid"].as_u64() == source_pid
+            }
+            "witness-verified" => {
+                let count = check_witness(
+                    v,
+                    &original,
+                    source_pid.context("missing source pid")?,
+                    hash,
+                )?;
+                row["original_spans"] = json!(count);
+                true
+            }
             "reseed-reference" => v["qmp_sha256"] == hash && v["bytes"] == 536870912,
             "source-reaped" => v["board_stream"] == false,
             "fence-read" => {
@@ -761,7 +800,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 v["after"].as_u64().context("no progress count")?
                     > v["before"].as_u64().context("no initial count")?
             }
-            "storage-revoked" => v["disk"].is_string() && v["disk"] == e["disk_sha256"],
+            "storage-revoked" => {
+                source_pid = v["source_pid"].as_u64().filter(|p| *p > 1);
+                v["disk"].is_string() && v["disk"] == e["disk_sha256"]
+            }
             "committed-disk-verified" => v["disk_sha256"] == e["disk_sha256"],
             "qemu-write-denied" => v["stage"].as_str() == denials.next(),
             "verified-before-activation" => v["parallel_verify"] == true,
@@ -841,6 +883,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                     && first["fence_read"] == row["fence_read"]
                     && first["stop_read"] == row["stop_read"]
                     && first["ram_rebuilt"] == row["ram_rebuilt"]
+                    && first["witness_used"] == row["witness_used"]
                     && first["context_mode"] == row["context_mode"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
@@ -904,4 +947,46 @@ fn held_write_requires_resume_and_full_delay() -> Result<()> {
         .finish(&mut row, &json!({"final_stop":{"request_us":69014}}))
         .is_err());
     Ok(())
+}
+
+fn check_witness(v: &Value, original: &Value, source: u64, hash: &str) -> Result<usize> {
+    let prefix = original.as_array().context("missing live QMP prefix")?;
+    ensure!(
+        !prefix.is_empty()
+            && prefix.iter().all(|p| p
+                .as_str()
+                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())))
+            && v["original"] == *original
+            && v["spans"]
+                .as_u64()
+                .is_some_and(|n| (16..=256).contains(&n) && n > prefix.len() as u64)
+            && v["bytes"] == 536870912
+            && v["sha256"] == hash
+            && v["pid"].as_u64().is_some_and(|p| p > 1 && p != source)
+            && v["mapping"] == "r--p"
+            && v["prelaunch"] == true
+            && v["exited"] == true,
+        "invalid retained RAM verification"
+    );
+    Ok(prefix.len())
+}
+
+#[test]
+fn witness_requires_a_complete_independent_read() {
+    let prefix = json!(["a".repeat(64)]);
+    let v = json!({"original":prefix,"spans":16,"bytes":536870912,"sha256":"test","pid":99,"mapping":"r--p","prelaunch":true,"exited":true});
+    assert_eq!(check_witness(&v, &prefix, 98, "test").unwrap(), 1);
+    for (k, value) in [
+        ("spans", json!(1)),
+        ("pid", json!(98)),
+        ("mapping", json!("rw-p")),
+        ("prelaunch", json!(false)),
+        ("exited", json!(false)),
+        ("bytes", json!(123)),
+    ] {
+        let mut broken = v.clone();
+        broken[k] = value;
+        assert!(check_witness(&broken, &prefix, 98, "test").is_err());
+    }
+    assert!(check_witness(&v, &json!([]), 98, "test").is_err());
 }

@@ -114,6 +114,7 @@ pub(super) struct CopyPlan {
     pub stream: bool,
     stop_read: bool,
     allow_rebuild: bool,
+    allow_witness: bool,
     seed_stage: Option<import::SeedStage>,
     pub source_block: bool,
     cut: fp::CutPlan,
@@ -133,12 +134,13 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
     let stage = std::env::var("AOS_FP_STAGE");
-    let allow_rebuild = stage.as_deref() == Ok("stop-reseed");
+    let allow_witness = stage.as_deref() == Ok("stop-witness");
+    let allow_rebuild = allow_witness || stage.as_deref() == Ok("stop-reseed");
     let stop_read = allow_rebuild || stage.as_deref() == Ok("stop-read");
     ensure!(!stop_read || online_v7, "stop-read requires v7 pre-copy");
     let fence_stage = matches!(
         std::env::var("AOS_FP_STAGE").as_deref(),
-        Ok("fence" | "fence-damage" | "stop-read" | "stop-reseed")
+        Ok("fence" | "fence-damage" | "stop-read" | "stop-reseed" | "stop-witness")
     );
     let stream = match std::env::var_os("AOS_FP_WORKLOAD").as_deref() {
         None => false,
@@ -244,7 +246,9 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 Some("parallel") => import::SeedStage::Parallel,
                 Some("parallel-damage") => import::SeedStage::Damage,
                 Some("fence") => import::SeedStage::Fence,
-                Some("stop-read" | "stop-reseed") if storage.as_deref() == Some("transfer") => {
+                Some("stop-read" | "stop-reseed" | "stop-witness")
+                    if storage.as_deref() == Some("transfer") =>
+                {
                     import::SeedStage::Fence
                 }
                 Some("fence-damage") => import::SeedStage::FenceDamage,
@@ -273,6 +277,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         stream,
         stop_read,
         allow_rebuild,
+        allow_witness,
         convergence,
         seed_stage,
         source_block,
@@ -366,6 +371,7 @@ pub(super) fn test(
         stream,
         stop_read,
         allow_rebuild,
+        allow_witness,
         convergence,
         mut seed_stage,
         source_block,
@@ -1044,7 +1050,10 @@ pub(super) fn test(
     let interrupt = matches!(suite, Suite::CheckpointRamLoss);
     let cut_result = frozen_copy(dir, id, service.map(|s| (run, s)), || {
         let mode = if online_ram {
-            Snapshot::Delta(standby.as_mut().context("lost memory standby")?)
+            Snapshot::Delta(
+                standby.as_mut().context("lost memory standby")?,
+                allow_witness,
+            )
         } else if interrupt {
             Snapshot::Interrupt
         } else {
@@ -1133,7 +1142,11 @@ pub(super) fn test(
             );
             run.event(json!({"phase":"replica-verified","before_source_exit":true}))?;
         }
-        src.quit()?;
+        if export["source_witness"] == true {
+            ensure!(allow_witness && rebuilt, "unexpected witness");
+        } else {
+            src.quit()?;
+        }
         ensure!(src.vm.0.try_wait()?.is_some(), "live source");
         #[cfg(target_os = "linux")]
         let storage_mode = frozen.map(|s| s.finish(run, &source, &hash)).transpose()?;
@@ -1403,6 +1416,9 @@ pub(super) fn test(
             result["stop_read"] = json!(true);
             if allow_rebuild {
                 result["ram_rebuilt"] = json!(rebuilt);
+                if allow_witness {
+                    result["witness_used"] = json!(result["export"]["source_witness"] == true);
+                }
             }
         }
         if plan.context {
@@ -2133,7 +2149,7 @@ fn control_address(run: &Run, name: &str) -> Result<u64> {
 }
 
 enum Snapshot<'a> {
-    Delta(&'a mut warm::Standby),
+    Delta(&'a mut warm::Standby, bool),
     Source,
     Interrupt,
     Receiver,
@@ -2322,7 +2338,7 @@ fn export_guest(
     snapshot: Snapshot<'_>,
 ) -> Result<Value> {
     let name = match snapshot {
-        Snapshot::Source | Snapshot::Interrupt | Snapshot::Delta(_) => "source",
+        Snapshot::Source | Snapshot::Interrupt | Snapshot::Delta(_, _) => "source",
         Snapshot::Receiver => "target",
     };
     let page = control_address(run, name)?;
@@ -2409,24 +2425,58 @@ fn export_guest(
     let output = (!matches!(snapshot, Snapshot::Receiver)).then_some(ram.as_path());
     let mut first = true;
     let mut max_span = SPAN;
-    let (ram_sha256, spans) = if let Snapshot::Delta(receiver) = snapshot {
+    let mut witnessed = false;
+    let (ram_sha256, spans) = if let Snapshot::Delta(receiver, allow_witness) = snapshot {
         if src.source_ram.is_some() {
             ensure!(el0, "direct pre-copy requires v7");
             max_span = 2 << 20;
         }
         let rebuild = receiver.seed.as_ref().is_some_and(precopy::Seed::rebuild);
         let result = precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?;
-        if let Some((_, mode)) = src.source_ram.take() {
+        if let Some((_retained, mode)) = src.source_ram.take() {
             if mode == "compare" || rebuild {
-                let (reference, _) =
-                    read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
-                        dump(src, val, size, &tmp)?;
-                        let file = File::open(&tmp)?;
-                        fs::remove_file(&tmp)?;
-                        Ok(file)
-                    })?;
+                let mut prefix = Vec::new();
+                let mut failed_read = false;
+                let mut dump = |node: &mut Node, val: u64, size: u64, path: &Path| -> Result<()> {
+                    if let Err(error) = dump(node, val, size, path) {
+                        failed_read = true;
+                        return Err(error);
+                    }
+                    if allow_witness {
+                        prefix.push(sha256_file(path)?);
+                    }
+                    Ok(())
+                };
+                let attempt = read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
+                    dump(src, val, size, &tmp)?;
+                    let file = File::open(&tmp)?;
+                    fs::remove_file(&tmp)?;
+                    Ok(file)
+                });
+                let reference = match attempt {
+                    Ok((hash, _)) => hash,
+                    #[cfg(target_os = "linux")]
+                    Err(error) if allow_witness && rebuild && failed_read && !prefix.is_empty() => {
+                        use std::os::unix::process::ExitStatusExt;
+                        if !src
+                            .vm
+                            .0
+                            .try_wait()?
+                            .is_some_and(|s| s.signal() == Some(libc::SIGKILL))
+                        {
+                            return Err(error);
+                        }
+                        run.event(json!({"phase":"source-exit-confirmed","signal":libc::SIGKILL,"pid":src.vm.0.id(),"original":prefix}))?;
+                        let hash = backing::witness(
+                            run, dir, &_retained, &extents, id, &prefix, &result.0,
+                        )?;
+                        witnessed = true;
+                        hash
+                    }
+                    Err(error) => return Err(error),
+                };
                 ensure!(
-                    reference == result.0 && src.status()? == "paused",
+                    reference == result.0 && (witnessed || src.status()? == "paused"),
                     "frozen RAM delta differs from QMP"
                 );
                 run.event(json!({"phase":if rebuild {"reseed-reference"}else{"ram-delta-reference"},"qmp_sha256":reference,
@@ -2500,6 +2550,9 @@ fn export_guest(
         "counter_hz":w(392),"virtual_ticks":w(393),
         "user_words":user,"vcpu_words":sys,"cpu_sha256":sha256_file(&dir.join("cpu.bin"))?,
         "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":ram_sha256,"restorable":false});
+    if witnessed {
+        manifest["source_witness"] = json!(true);
+    }
     if let Some(pin) = bank {
         manifest["format"] = json!(if el0 {
             "arm64-le-v7-el0"

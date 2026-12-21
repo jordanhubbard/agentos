@@ -5264,3 +5264,51 @@ scratch and left no children. See [fault inputs](dec21/reseed/lost-overrides.sha
 The test patches were reversed in disposable trees and hashes checked.
 The controller cannot automatically restore execution once that
 source is gone. M6 and crash recovery remain open.
+
+### December 21 · source process loss during RAM confirmation
+
+[Procedure](receiver.md#source-emulator-loss-with-retained-host-memory)
+and [source hashes](dec21/witness/source.sha256) for the opt-in
+stop-witness path on Linux with QEMU 10.2.1 TCG, AArch64 Buildroot,
+512 MiB guest RAM and transferred storage. Each trial damaged one
+byte of the receiver seed and killed source QEMU after the first
+32 MiB of frozen QMP readback. The [pilot](dec21/witness/pilot)
+returned a callback at 6551.076 ms before the series checker update.
+The [three fresh runs](dec21/witness/direct) each confirmed source
+exit, checked the original prefix and the full RAM digest through a
+separate stopped reader, then closed it before staging. Each recorded
+23 acknowledgements, no observed HTTP retry and zero backwards clock
+samples. The verifier interval runs from confirmed exit to verified
+readback and is part of the transfer.
+
+| Trial | Verifier ms | Dispatch ms | Callback ms |
+|---|---:|---:|---:|
+| 3OFXp6 | 503.605 | 3917 | 5209.576 |
+| Hdi4Jx | 490.866 | 5584 | 7417.964 |
+| qhMJsD | 482.341 | 4114 | 5325.540 |
+
+[Series replay](dec21/witness/series.json) passed functional checks
+and failed the strict five-second callback test in all three cases.
+Replay rejected duplicate runs, mixed policies, a removed verification
+event, changed PID, signal or prefix, writable mapping and a reader
+reported still alive.
+
+[Strict mode](dec21/witness/strict) and [loss before the first
+span](dec21/witness/early) failed with broken pipe.
+[Retained memory corruption](dec21/witness/tamper) failed with
+original QMP prefix mismatch. No control staged, granted a destination
+writer or dispatched. All three cleaned scratch and left zero children.
+The witness directory records pilot, loss (also strict), early and
+tamper source overrides. The reseed loss patch was re-anchored for the
+current indentation. Historical results use the version at abf5f6900b.
+Fault patches were reversed in disposable trees and current input hashes
+checked after restoring the pilot checker.
+
+Offline xtask passed 310 unit and two integration tests. The ignored
+SATA test passed separately. Make test-host and policy-check passed
+with optional remoteos-sdl absent. Busy storage, comparison source
+and stream options were rejected before boot. Reseed, stop-read and
+context-retry series retained functional passes and deadline misses.
+Only host qualification code changed. No full board gate ran.
+The controller, Linux host and backing memory survived. Host loss,
+controller loss, physical fencing and the M6 deadline remain open.
