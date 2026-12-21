@@ -1805,3 +1805,44 @@ On worker loss require a complete quorum read after revocation.
 On observer loss the only supported local recovery input is the
 previously protected decision. A missing decision or disagreement
 about the stopped volume requires keeping the root offline.
+
+### HP and Pi SD export from the private archive
+
+Use the [jDGMGk diagnostic disks](dec21/arm-pressure/README.md)
+with the additional SD test below. The retained private handoff is
+`_build/evidence/diagnostic-sd-jDGMGk/agentos-hp-pi5b-diagnostics.tar`
+on madmax. It contains the compressed disks, reader, manifest,
+emulator device tree, license notices and [instructions](dec21/export-sd/USAGE.txt).
+Keep it local. No automatic installer is included. Run in a private
+Linux x86-64 checkout with the full HD rehearsal dependencies,
+qemu-img, mtools and QEMU AArch64 with the raspi4b machine and SD
+trace events. Allow 24 GB plus scratch when sparse files are expanded.
+
+```sh
+set -eu
+proof="$PWD/docs/qualification/dec21/export-sd"
+src="$PWD/_build/evidence/diagnostic-sd-jDGMGk"
+lab=$(mktemp -d /var/tmp/diagnostics.XXXXXXXX)
+(cd "$src" && sha256sum --strict -c "$proof/archive.sha256")
+tar xf "$src/agentos-hp-pi5b-diagnostics.tar" -C "$lab"
+export TMPDIR=/var/tmp AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+export BOOT_KIT="$lab/boot-kit" AOS_SD_DTB="$lab/raspi4b.dtb"
+export BOOT_KIT_SHA256=c41ac2f44a0500533b8e76807a5730c9281905233ad661a18f2070279188c5b6
+BOOT_KIT_EXPORT=sd timeout -k 15 650 make qualification-rehearse
+```
+
+Set F to the printed evidence directory. Check before using either file.
+
+```sh
+set -eu
+jq -e '.passed and .cleanup.scratch_removed and .cleanup.children_remaining==0
+  and .evidence.survivor and .evidence.desktop_full_hd and .evidence.sd.payload_matched
+  and .evidence.sd.board_refused and .evidence.sd.write_operations==0' "$F/result.json"
+(cd "$F/raw-disks" && sha256sum --strict -c "$proof/disks.sha256")
+```
+
+For a local rebuild use the current pinned boot kit and the raspi4b.dtb
+saved by make qualification-arm. AOS_SD_DTB is an emulator input. The
+Pi image retains its own BCM2712 device tree. See the
+[scope and evidence](dec21/export-sd/README.md). Physical geometry,
+authorization and recovery preparation remain separate steps.

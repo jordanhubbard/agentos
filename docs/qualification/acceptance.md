@@ -2973,3 +2973,15 @@ committed incorrect pin. Neither may produce a usable decision.
 Kill the observer after the verified decision, reopen through
 reconciliation and verify the records inside a new guest. The
 cleanup guardian must retain its existing privilege boundary.
+
+### SD controller check before raw pair publication
+
+Add a paired export that runs the complete existing desktop and ARM
+reader checks, then uses the Pi disk's own U-Boot over the QEMU
+raspi4b SD controller. Require the complete current Pi payload and
+its firmware digest success before explicit board refusal. Keep
+the installed capacity and partition table intact. Isolate any
+power-of-two capacity adjustment in a private overlay, check the
+reported size and block counters, and compare the entire backing
+file again before publishing either disk. Reject an untrusted DTB,
+unpaired profiles and missing pins. No Pi 5 execution claim.

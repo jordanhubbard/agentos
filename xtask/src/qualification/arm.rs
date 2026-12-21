@@ -1,7 +1,7 @@
 //! ARM diagnostic media and the separate native agentOS QEMU boot pair.
 use super::*;
 mod cost;
-mod sd;
+pub(super) mod sd;
 const AUDIT: &str =
     "agentOS ARM audit first=135 last=150 overwritten=134 tenants=denied mutation=denied";
 
@@ -466,6 +466,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     )?;
     for (src, dst) in [
         ("pi.raw", "agentos-pi5b.raw"),
+        (
+            "u-boot-2024.07/arch/arm/dts/bcm2711-rpi-4-b.dtb",
+            "raspi4b.dtb",
+        ),
         ("qemu_virt_aarch64/agentos.img", "diagnostic.img"),
         ("rpi5b_2gb/report.txt", "pi5b-report.txt"),
         ("inputs-built.sha256", "inputs-built.sha256"),

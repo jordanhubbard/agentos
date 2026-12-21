@@ -90,8 +90,8 @@ pub(super) fn rehearse(
     export: Option<&str>,
 ) -> Result<Value> {
     ensure!(
-        matches!(export, None | Some("raw" | "efi")),
-        "expected BOOT_KIT_EXPORT=raw or efi"
+        matches!(export, None | Some("raw" | "sd" | "efi")),
+        "expected BOOT_KIT_EXPORT=raw, sd or efi"
     );
     ensure!(
         export.is_none() || pin.is_some(),
@@ -104,6 +104,20 @@ pub(super) fn rehearse(
         json!({"archive_checksums_verified":true,"manifest_sha256":digest,"pinned":pin.is_some(),"receipt_sha256":sha256_file(&dir.join("provision.json"))?}),
     )?;
     let bios = dir.join("virtboot.bin");
+    let dtb = dir.join("raspi4b.dtb");
+    if export == Some("sd") {
+        ensure!(
+            receipt["evidence"]["pi5b"]["fat_sha256"] == PI.fat,
+            "SD export requires current Pi profile"
+        );
+        let source = std::env::var_os("AOS_SD_DTB").context("set AOS_SD_DTB for SD export")?;
+        snapshot(
+            Path::new(&source),
+            &dtb,
+            37040,
+            "0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5",
+        )?;
+    }
     if export == Some("efi") {
         return efi::test(run, dir, &receipt, &digest);
     }
@@ -114,6 +128,16 @@ pub(super) fn rehearse(
     // The caller never selects a destination or a physical device.
     let stage = private_dir().prefix(".raw-pending-").tempdir_in(&run.dir)?;
     let mut proof = verify_pair(run, dir, &receipt, &bios, stage.path())?;
+    if export == Some("sd") {
+        let disk = stage.path().join("pi5b.raw");
+        let sd = arm::sd::export(run, &disk, &dtb)?;
+        ensure!(
+            disk_hash(run, &disk, "sd-after")? == proof["pi5b"]["sha256"],
+            "SD backing file changed"
+        );
+        run.event(json!({"export_sd":sd}))?;
+        proof["sd"] = sd;
+    }
     let mut output = File::create_new(stage.path().join("SHA256SUMS"))?;
     for board in ["pc99", "pi5b"] {
         let (_, hash) = provision_record(&receipt, board)?;
@@ -191,8 +215,9 @@ mod tests {
         fs::write(dir.join("SHA256SUMS"), b"replacement")?;
         for (pin, mode, message) in [
             (None, "raw", "disk export requires BOOT_KIT_SHA256"),
+            (None, "sd", "disk export requires BOOT_KIT_SHA256"),
             (Some(""), "raw", "kit manifest pin mismatch"),
-            (None, "/dev/test", "expected BOOT_KIT_EXPORT=raw or efi"),
+            (None, "/dev/test", "expected BOOT_KIT_EXPORT=raw, sd or efi"),
         ] {
             assert_eq!(
                 rehearse(&run, dir, pin, Some(mode))

@@ -103,6 +103,10 @@ pub(in super::super) fn read_only_stats(name: &str, stats: &Value) -> Result<()>
         stats["rd_bytes"].as_u64().is_some_and(|n| n > 0),
         "unobserved {name} disk"
     );
+    no_writes(name, stats)
+}
+
+pub(in super::super) fn no_writes(name: &str, stats: &Value) -> Result<()> {
     for field in [
         "wr_bytes",
         "wr_operations",

@@ -1,0 +1,12 @@
+sdcard_normal_command SD        GO_IDLE_STATE/ CMD00 arg 0x00000000 (mode identification, state idle)
+sdcard_normal_command SD         SEND_IF_COND/ CMD08 arg 0x000001aa (mode identification, state idle)
+sdcard_normal_command SD         ALL_SEND_CID/ CMD02 arg 0x00000000 (mode identification, state ready)
+sdcard_normal_command SD   SEND_RELATIVE_ADDR/ CMD03 arg 0x00000000 (mode identification, state identification)
+sdcard_normal_command SD             SEND_CSD/ CMD09 arg 0x38ee0000 (mode transfer, state standby)
+sdcard_normal_command SD      (DE)SELECT_CARD/ CMD07 arg 0x38ee0000 (mode transfer, state standby)
+sdcard_normal_command SD      SWITCH_FUNCTION/ CMD06 arg 0x00fffff1 (mode transfer, state transfer)
+sdcard_read_block addr 0x477600 size 0x200
+sdcard_normal_command SD    STOP_TRANSMISSION/ CMD12 arg 0x00000000 (mode transfer, state sendingdata)
+sdcard_normal_command SD         SET_BLOCKLEN/ CMD16 arg 0x00000200 (mode transfer, state transfer)
+sdcard_normal_command SD    READ_SINGLE_BLOCK/ CMD17 arg 0x000023bc (mode transfer, state transfer)
+sdcard_read_block addr 0x477800 size 0x200

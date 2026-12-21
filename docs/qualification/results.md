@@ -6386,3 +6386,12 @@ records per guest and the generation chain matched. The earlier
 timeout assertion failure is retained. Pre-send loss and a committed
 wrong pin both blocked local admission. The stop worker is a trusted
 same-UID lab process. Observer loss before decision sync remains open.
+
+### Full SD export and private diagnostic archive
+
+[Two paired rehearsals](dec21/export-sd/README.md) used the current
+desktop kit and the SD controller trace gate. All payload sectors
+were read and Pi U-Boot refused the emulated Pi 4B. The AMD QEMU
+desktop profile passed the full HD marker and survivor checks.
+Both disks passed independent hash verification after archive
+extraction and replay. Neither physical target is qualified.

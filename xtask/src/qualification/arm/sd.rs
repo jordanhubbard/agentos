@@ -111,57 +111,8 @@ pub(super) fn test(run: &Run, stage: &Path) -> Result<()> {
         }
         let pin = sha256_file(&disk)?;
         let name = format!("sd-{case}");
-        let serial = run.dir.join(format!("{name}.serial"));
-        let qmp = tmp.path().join("qmp");
-        let mut cmd = Command::new("qemu-system-aarch64");
-        cmd.args([
-            "-M",
-            "raspi4b",
-            "-accel",
-            "tcg",
-            "-no-reboot",
-            "-nic",
-            "none",
-            "-display",
-            "none",
-            "-monitor",
-            "none",
-            "-serial",
-            "null",
-            "-serial",
-        ])
-        .arg(format!("file:{}", serial.display()))
-        .arg("-qmp")
-        .arg(format!("unix:{},server=on,wait=off", qmp.display()))
-        .arg("-kernel")
-        .arg(&loader)
-        .arg("-dtb")
-        .arg(&dtb)
-        .arg("-drive")
-        .arg(format!(
-            "if=sd,file={},format=raw,snapshot=on",
-            disk.display().to_string().replace(',', ",,")
-        ));
-        let mut child = run.launch(&mut cmd, &name)?;
-        let mut monitor = Monitor::open(&qmp, &mut child)?;
-        let start = Instant::now();
-        loop {
-            ensure!(
-                start.elapsed() < Duration::from_secs(30) && child.0.try_wait()?.is_none(),
-                "missing {name} refusal"
-            );
-            let log = fs::read_to_string(&serial)?;
-            ensure!(
-                log.len() < 65536 && !log.contains("Starting application"),
-                "unsafe {name} jump or serial overflow"
-            );
-            if log.ends_with("U-Boot> ") {
-                break;
-            }
-            sleep(Duration::from_millis(50));
-        }
-        monitor.quit(&mut child)?;
-        verify(&fs::read_to_string(&serial)?, case, &changed)?;
+        let (serial, _, _) = boot_sd(run, &name, &loader, &dtb, &disk, "raw")?;
+        verify(&serial, case, &changed)?;
         ensure!(
             sha256_file(&disk)? == pin && sha256_file(&base)? == before,
             "changed SD base"
@@ -190,4 +141,261 @@ fn refusal_must_precede_any_jump_and_match_the_case() {
     ] {
         assert!(verify(&bad, "board", "").is_err());
     }
+}
+
+fn boot_sd(
+    run: &Run,
+    name: &str,
+    loader: &Path,
+    dtb: &Path,
+    disk: &Path,
+    format: &str,
+) -> Result<(String, u64, u64)> {
+    let tmp = private_dir().tempdir()?;
+    let serial = run.dir.join(format!("{name}.serial"));
+    let qmp = tmp.path().join("qmp");
+    let mut cmd = Command::new("qemu-system-aarch64");
+    cmd.args([
+        "-M",
+        "raspi4b",
+        "-accel",
+        "tcg",
+        "-no-reboot",
+        "-nic",
+        "none",
+        "-display",
+        "none",
+        "-monitor",
+        "none",
+        "-serial",
+        "null",
+        "-serial",
+    ])
+    .arg(format!("file:{}", serial.display()))
+    .arg("-qmp")
+    .arg(format!("unix:{},server=on,wait=off", qmp.display()))
+    .arg("-kernel")
+    .arg(loader)
+    .arg("-dtb")
+    .arg(dtb)
+    .arg("-drive")
+    .arg(format!(
+        "if=sd,file={},format={format},snapshot=on,id=sdtest",
+        disk.display().to_string().replace(',', ",,")
+    ));
+    let events = tmp.path().join("events");
+    let trace = run.dir.join(format!("{name}.trace"));
+    fs::write(
+        &events,
+        "sdcard_normal_command\nsdcard_read_block\nsdcard_write_block\nsdcard_erase\n",
+    )?;
+    cmd.arg("-trace").arg(format!(
+        "events={},file={}",
+        events.display().to_string().replace(',', ",,"),
+        trace.display().to_string().replace(',', ",,")
+    ));
+    let mut child = run.launch(&mut cmd, name)?;
+    let mut monitor = Monitor::open(&qmp, &mut child)?;
+    let start = Instant::now();
+    loop {
+        ensure!(
+            start.elapsed() < Duration::from_secs(30) && child.0.try_wait()?.is_none(),
+            "missing {name} refusal"
+        );
+        let log = fs::read_to_string(&serial)?;
+        ensure!(
+            log.len() < 65536 && !log.contains("Starting application"),
+            "unsafe {name} jump or serial overflow"
+        );
+        if log.ends_with("U-Boot> ") {
+            break;
+        }
+        sleep(Duration::from_millis(50));
+    }
+
+    monitor.call("stop", json!({}))?;
+    let devices = monitor.call("query-block", json!({}))?;
+    let counters = monitor.call("query-blockstats", json!({}))?;
+    monitor.quit(&mut child)?;
+    fs::write(
+        run.dir.join(format!("{name}-qmp.json")),
+        serde_json::to_vec_pretty(&json!({"devices":devices,"stats":counters}))?,
+    )?;
+    let card = sd_row(&devices)?;
+    let stats = &sd_row(&counters)?["stats"];
+    media::desktop::no_writes("sdtest", stats)?;
+    let bytes = card["inserted"]["image"]["virtual-size"]
+        .as_u64()
+        .context("unknown SD size")?;
+    ensure!(trace.metadata()?.len() < 2 << 20, "oversized SD trace");
+    let read = traffic(&fs::read_to_string(&trace)?, bytes, name == "export-sd")?;
+    Ok((fs::read_to_string(&serial)?, bytes, read))
+}
+
+fn sd_row(rows: &Value) -> Result<&Value> {
+    let mut found = rows
+        .as_array()
+        .context("invalid SD report")?
+        .iter()
+        .filter(|r| r["device"] == "sdtest");
+    let row = found.next().context("missing SD device")?;
+    ensure!(found.next().is_none(), "duplicate SD device");
+    Ok(row)
+}
+
+pub(in super::super) fn export(run: &Run, disk: &Path, dtb: &Path) -> Result<Value> {
+    let tmp = private_dir().tempdir()?;
+    let loader = tmp.path().join("u-boot.bin");
+    run.step(
+        "export-loader",
+        Command::new("mcopy")
+            .arg("-i")
+            .arg(format!("{}@@1048576", disk.display()))
+            .arg("::u-boot.bin")
+            .arg(&loader),
+        30,
+    )?;
+    let hash = sha256_file(&loader)?;
+    ensure!(
+        hash == "6baa3020cf91235cd2f1e9262a623f2d593c4a6a3ddcb9cf832a966d0aeaeab3",
+        "unexpected exported Pi loader"
+    );
+    let bytes = disk.metadata()?.len();
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::FileExt;
+    let mut payload = vec![0; provision::PI.bytes as usize];
+    File::open(disk)?.read_exact_at(&mut payload, PAYLOAD)?;
+    ensure!(
+        format!("{:x}", Sha256::digest(payload)) == provision::PI.payload,
+        "exported Pi extent mismatch"
+    );
+    let capacity = bytes
+        .checked_next_power_of_two()
+        .context("SD size overflow")?;
+    let overlay = tmp.path().join("test.qcow2");
+    run.step(
+        "export-overlay",
+        Command::new("qemu-img")
+            .args(["create", "-f", "qcow2", "-F", "raw", "-b"])
+            .arg(disk)
+            .arg(&overlay)
+            .arg(capacity.to_string()),
+        30,
+    )?;
+    let (log, size, read) = boot_sd(run, "export-sd", &loader, dtb, &overlay, "qcow2")?;
+    verify(&log, "board", "")?;
+    ensure!(
+        size == capacity && read >= provision::PI.bytes,
+        "incomplete exported SD read"
+    );
+    Ok(
+        json!({"machine":"raspi4b","source_bytes":bytes,"emulated_bytes":size,"trace_read_bytes":read,"payload_offset":PAYLOAD,"payload_sectors":provision::PI.bytes.div_ceil(512),"trace_sha256":sha256_file(&run.dir.join("export-sd.trace"))?,"write_operations":0,"loader_sha256":hash,"dtb_sha256":sha256_file(dtb)?,"payload_matched":true,"board_refused":true,"pi_payload_executed":false}),
+    )
+}
+
+#[test]
+fn unambiguous_sd_device() {
+    let row = json!({"device":"sdtest"});
+    assert!(sd_row(&json!([{"device":"other"},row])).is_ok());
+    assert!(sd_row(&json!([row, row])).is_err());
+    assert!(sd_row(&json!([])).is_err());
+}
+
+// Contiguous extent of agentos.img in the pinned current Pi FAT.
+// Verify its bytes independently before requiring all its SD reads.
+const PAYLOAD: u64 = 0x1c1400;
+
+// Generic QMP blockstats can report zero reads on raspi4b. Require
+// actual SD commands and sector transfers. Refuse unknown commands.
+fn traffic(text: &str, capacity: u64, complete: bool) -> Result<u64> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut total = 0;
+    let mut commands = 0;
+    for line in text.lines() {
+        let mut words = line.split_ascii_whitespace();
+        match words.next() {
+            Some("sdcard_read_block") => {
+                ensure!(words.next() == Some("addr"), "missing SD address");
+                let hex = words
+                    .next()
+                    .and_then(|w| w.strip_prefix("0x"))
+                    .context("invalid SD address")?;
+                let offset = u64::from_str_radix(hex, 16)?;
+                ensure!(
+                    words.eq(["size", "0x200"])
+                        && offset.is_multiple_of(512)
+                        && offset.checked_add(512).is_some_and(|n| n <= capacity),
+                    "invalid SD read"
+                );
+                total += 512;
+                seen.insert(offset);
+            }
+            Some("sdcard_normal_command") => {
+                let op = words.nth(2).context("missing SD command")?;
+                ensure!(
+                    matches!(
+                        op,
+                        "CMD00"
+                            | "CMD02"
+                            | "CMD03"
+                            | "CMD06"
+                            | "CMD07"
+                            | "CMD08"
+                            | "CMD09"
+                            | "CMD12"
+                            | "CMD16"
+                            | "CMD17"
+                            | "CMD18"
+                    ),
+                    "unexpected SD command {op}"
+                );
+                if matches!(op, "CMD17" | "CMD18") {
+                    commands += 1;
+                }
+            }
+            _ => bail!("unexpected SD mutation or trace record"),
+        }
+    }
+    ensure!(
+        commands > 0 && seen.contains(&0) && seen.contains(&0x100000),
+        "missing MBR or FAT reads"
+    );
+    if complete {
+        ensure!(
+            (0..provision::PI.bytes.div_ceil(512)).all(|i| seen.contains(&(PAYLOAD + i * 512))),
+            "missing Pi payload sectors"
+        );
+    }
+    Ok(total)
+}
+
+#[test]
+fn sd_traffic_rejects_gaps_and_mutations() {
+    let base="sdcard_normal_command SD READ_SINGLE_BLOCK/ CMD17 arg 0x0\nsdcard_read_block addr 0x0 size 0x200\nsdcard_read_block addr 0x100000 size 0x200\n";
+    let size = 1 << 27;
+    assert_eq!(traffic(base, size, false).unwrap(), 1024);
+    for bad in [
+        "sdcard_write_block",
+        "sdcard_erase",
+        "sdcard_normal_command SD WRITE_BLOCK/ CMD24",
+        "sdcard_read_block addr 0x8000000 size 0x200",
+        "sdcard_read_block addr 0x1 size 0x200",
+    ] {
+        assert!(traffic(&format!("{base}{bad}"), size, false).is_err());
+    }
+    let mut full = base.to_string();
+    for n in 0..provision::PI.bytes.div_ceil(512) {
+        if n != 42 {
+            full.push_str(&format!(
+                "sdcard_read_block addr {:#x} size 0x200\n",
+                PAYLOAD + n * 512
+            ));
+        }
+    }
+    assert!(traffic(&full, size, true).is_err());
+    full.push_str(&format!(
+        "sdcard_read_block addr {:#x} size 0x200\n",
+        PAYLOAD + 42 * 512
+    ));
+    assert!(traffic(&full, size, true).is_ok());
 }
