@@ -280,14 +280,14 @@ impl Request {
         let mut input = tempfile::tempfile()?;
         serde_json::to_writer(&input, self)?;
         input.rewind()?;
-        run.launch_input(
-            Command::new(std::env::current_exe()?)
-                .arg("qualification-supervisor")
-                .env("TMPDIR", tmp),
-            name,
-            input.into(),
-            true,
-        )
+        let mut command = Command::new(std::env::current_exe()?);
+        command.arg("qualification-supervisor").env("TMPDIR", tmp);
+        if self.phase == Phase::Storage
+            && std::env::var("AOS_FP_RECOVER").as_deref() == Ok("dual-cancel")
+        {
+            command.env("AOS_FP_STORAGE", "busy-cancel");
+        }
+        run.launch_input(&mut command, name, input.into(), true)
     }
 
     fn root(&self) -> Result<PathBuf> {
@@ -403,7 +403,14 @@ pub fn worker() -> Result<()> {
     } else {
         Suite::CheckpointWarmWritesRetry
     };
-    handoff::supervise(&run, suite, Some(store))?;
+    let result = handoff::supervise(&run, suite, Some(store))?;
+    if request.phase == Phase::Storage
+        && result["fp_cancelled"] == true
+        && std::env::var("AOS_FP_RECOVER").as_deref() == Ok("dual-cancel")
+    {
+        fs::write(run.dir.join("cancelled.json"), serde_json::to_vec(&result)?)?;
+        return Ok(());
+    }
     bail!("supervisor missed crash point")
 }
 

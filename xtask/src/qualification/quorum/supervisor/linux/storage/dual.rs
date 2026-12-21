@@ -23,11 +23,14 @@ pub(in super::super) fn enabled(mode: &str) -> bool {
             | "dual-writer"
             | "dual-intent"
             | "dual-write"
+            | "dual-grant-reply"
+            | "dual-activation-reply"
+            | "dual-cancel"
     )
 }
 
 impl Job {
-    fn common(&self, id: &str) -> String {
+    pub(super) fn common(&self, id: &str) -> String {
         let Self { cut, slot, pid, .. } = self;
         format!(
             r#"value("slots/3") = "{id}"
@@ -40,7 +43,7 @@ version("activation/{id}/target-2") = "0"
 version("fence/{id}/retired-3") = "0""#
         )
     }
-    fn pending(&self, id: &str) -> String {
+    pub(super) fn pending(&self, id: &str) -> String {
         format!(
             r#"{}
 value("owner") = "{id}-target-2"
@@ -52,7 +55,7 @@ version("activation/{id}/recovered-3") = "0""#,
             self.epoch
         )
     }
-    fn retire(&self, run: &Run, store: &mut Cluster, expected: bool) -> Result<()> {
+    pub(super) fn retire(&self, run: &Run, store: &mut Cluster, expected: bool) -> Result<()> {
         let id = &store.instance;
         store.transition(
             run,
@@ -81,15 +84,8 @@ pub(in super::super::super) fn worker(mut run: Run, job: Job, mut store: Cluster
         "bad custody"
     );
     let start = Instant::now();
-    store.transition(
-        &run,
-        Some("target-2"),
-        None,
-        true,
-        &job.pending(&store.instance),
-        "get owner",
-    )?;
-    job.retire(&run, &mut store, true)?;
+    store.request_retirement(&job.cut)?;
+    run.event(json!({"phase":"retirement-confirmed","cut":job.cut}))?;
     handoff::restore_sealed(
         &run,
         &worker,
@@ -182,6 +178,8 @@ pub(super) fn trial(
     let id = req.instance.clone();
     let cut = &job.cut;
     let scratch = private_dir().tempdir_in(tmp)?;
+    let server = placement::Server::bind(scratch.path())?;
+    let foreign = std::os::unix::net::UnixStream::connect(scratch.path().join("placement"))?;
     let listener = std::os::unix::net::UnixListener::bind(scratch.path().join("admit"))?;
     let path = run.dir.join("custodian");
     let log = path.join("events.jsonl");
@@ -196,29 +194,45 @@ pub(super) fn trial(
         registered: vec![],
         existing,
     };
-    let receiver = if matches!(mode, "dual-before" | "dual-reply") {
-        race::wait_for(
-            &mut child,
-            || {
-                let hit = if mode == "dual-before" {
-                    path.join("txn-1.in").is_file()
-                } else {
-                    path.is_dir()
-                        && race::transaction(&path, &format!("put fence/{id}/retired-2 "), true)?
-                };
-                Ok(hit.then_some(()))
-            },
-            60,
-        )?;
+    server.reject_foreign(run, &mut child, foreign)?;
+    let mut interrupted = server.retirement(run, store, &mut child, &job, mode)?;
+    let receiver = if interrupted.is_some() {
         None
     } else {
         let r = register(run, &mut child, scratch.path(), &log, &mut pins)?;
         if mode != "dual-retired" {
             admission::serve(run, store, &mut child, listener, cut, job.epoch, job.slot)?;
+            if mode != "dual-admitted" {
+                interrupted = server.authorize(
+                    run,
+                    store,
+                    &mut child,
+                    &job,
+                    r.pid,
+                    &r.dir,
+                    false,
+                    mode == "dual-grant-reply",
+                )?;
+                if interrupted.is_none() && mode != "dual-writer" {
+                    interrupted = server.authorize(
+                        run,
+                        store,
+                        &mut child,
+                        &job,
+                        r.pid,
+                        &r.dir,
+                        true,
+                        mode == "dual-activation-reply",
+                    )?;
+                }
+            }
         }
         race::wait_for(
             &mut child,
             || {
+                if interrupted.is_some() {
+                    return Ok(Some(()));
+                }
                 let hit = match mode {
                     "dual-retired" => {
                         fs::read_to_string(&log)?.contains("\"phase\":\"destination-readback\"")
@@ -243,6 +257,7 @@ pub(super) fn trial(
         child.0.wait()?.signal() == Some(libc::SIGKILL),
         "custodian survived"
     );
+    drop(interrupted);
     pins.check(run)?;
     scope::revoke(run, store, true)?;
     ensure!(
@@ -277,7 +292,7 @@ pub(super) fn trial(
             !log.exists()
                 || !race::complete(&fs::read(&log)?)?
                     .iter()
-                    .any(|r| r["to"] == "retired-2"),
+                    .any(|r| r["phase"] == "retirement-confirmed"),
             "missed reply loss"
         );
     }
@@ -290,6 +305,13 @@ pub(super) fn trial(
         pid = r.pid;
         let rows = race::complete(&fs::read(&log)?)?;
         let read = one_early(&rows)?;
+        if matches!(mode, "dual-grant-reply" | "dual-activation-reply") {
+            ensure!(
+                rows.iter()
+                    .all(|v| v["phase"] != "dispatch-intent" && v["phase"] != "dispatched"),
+                "unconfirmed dispatch"
+            );
+        }
         ensure!(
             read["disk"] == hash
                 && read["provider"] == r.provider
@@ -303,7 +325,10 @@ pub(super) fn trial(
             exclusive(&r.volume)? && (stat.dev(), stat.ino()) == (now.dev(), now.ino()),
             "volume custody lost"
         );
-        let published = matches!(mode, "dual-writer" | "dual-intent" | "dual-write");
+        let published = matches!(
+            mode,
+            "dual-writer" | "dual-intent" | "dual-write" | "dual-activation-reply"
+        );
         let writer = r.dir.join("writer");
         ensure!(
             writer.try_exists()? == published
@@ -362,7 +387,7 @@ pub(super) fn trial(
     let active = race::recorded(store, &format!("activation/{id}/recovered-3"), pid, cut)?;
     ensure!(
         writer == (mode != "dual-admitted")
-            && active == matches!(mode, "dual-intent" | "dual-write"),
+            && active == matches!(mode, "dual-intent" | "dual-write" | "dual-activation-reply"),
         "missed grant or activation window"
     );
     let compare = |key: String, set: bool| {

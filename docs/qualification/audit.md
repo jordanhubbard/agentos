@@ -175,12 +175,18 @@ receipts. Only the observer builds images in the dual trial. The
 workers can write their evidence and private scratch. They remain
 trusted for truthful QEMU and storage events.
 
-The observer and its bootstrap keys remain privileged. The active
-custodian can still alter retirement, replacement writer and activation
-records outside their intended guards. Impact remains critical with
-high confidence and P0 priority. MAC task_46476a65d6284b19aaaed5a77e333387
-tracks mediating the remaining mutations. Test live permission denial
-and dropped activation replies before removing that trust assumption.
-Using ordinary etcd write grants instead would leave the compare
-conditions unenforced. Physical fencing, a surviving remote quorum
-and independent host admission remain separate gates.
+The [observer](../../xtask/src/qualification/quorum/supervisor/linux/storage/decisions.rs)
+now owns the retirement, writer and activation transactions in the dual
+trial. Both workers have read-only quorum grants. The same placement
+service handles cancellation and release after exhausted export attempts.
+See [recovery evidence](results.md#observer-mediated-recovery) for
+permission denials, lost replies and the original cancellation failure.
+Ordinary etcd write grants would leave the compare conditions unenforced.
+
+The observer, Linux host and bootstrap keys remain privileged. A
+compromised observer can forge decisions. Worker-supplied evidence
+can misrepresent local activity even with a valid peer PID. Impact
+remains critical with high confidence and P0 priority. Move checks
+to independently managed hosts and repeat denial and partition tests
+with independent fencing before relying on remote admission. Losing
+the observer or its host can still prevent recovery.

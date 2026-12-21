@@ -14,29 +14,8 @@ fn principal(recovery: bool) -> &'static str {
     }
 }
 
-fn keys(id: &str, recovery: bool) -> Vec<(String, &'static str)> {
-    let mut grants = vec![("owner".to_owned(), "read"), ("slots/3".to_owned(), "read")];
-    let names: &[(&str, &str)] = if recovery {
-        &[
-            ("audit/target-2", "read"),
-            ("audit/recovered-3", "read"),
-            ("fence/source-1", "read"),
-            ("fence/storage-1", "read"),
-            ("fence/destination-2", "read"),
-            ("fence/retired-2", "readwrite"),
-            ("fence/destination-3", "readwrite"),
-            ("fence/retired-3", "read"),
-            ("activation/target-2", "read"),
-            ("activation/recovered-3", "readwrite"),
-        ]
-    } else {
-        &[]
-    };
-    for &(path, access) in names {
-        let (prefix, suffix) = path.split_once('/').unwrap();
-        grants.push((format!("{prefix}/{id}/{suffix}"), access));
-    }
-    grants
+fn keys(_id: &str, _recovery: bool) -> Vec<(String, &'static str)> {
+    vec![("owner".to_owned(), "read"), ("slots/3".to_owned(), "read")]
 }
 
 pub(in super::super) fn start(run: &Run, id: &str, spare: bool) -> Result<Cluster> {
@@ -153,9 +132,12 @@ pub(super) fn revoke(run: &Run, store: &Cluster, recovery: bool) -> Result<()> {
     let isolation: Value = serde_json::from_reader(File::open(run.dir.join(file))?)?;
     let id = &store.instance;
     let denied = json!([
+        format!("activation/{id}/recovered-3"),
         format!("audit/{id}/target-2"),
         format!("cooldown/{id}"),
         format!("fence/{id}/destination-2"),
+        format!("fence/{id}/destination-3"),
+        format!("fence/{id}/retired-2"),
         format!("fence/{id}/source-1"),
         "owner",
         "slots/3",
@@ -170,27 +152,11 @@ pub(super) fn revoke(run: &Run, store: &Cluster, recovery: bool) -> Result<()> {
 }
 
 #[test]
-fn activation_is_generation_specific() {
+fn both_workers_have_only_read_grants() {
     for recovery in [false, true] {
-        let grants = keys("sample", recovery);
-        assert!(grants
-            .iter()
-            .all(|(k, _)| !k.ends_with('/') && !k.contains('*')));
         assert_eq!(
-            grants
-                .iter()
-                .filter(|(k, a)| k.starts_with("activation/") && *a == "readwrite")
-                .map(|(k, _)| k.as_str())
-                .collect::<Vec<_>>(),
-            if recovery {
-                vec!["activation/sample/recovered-3"]
-            } else {
-                vec![]
-            }
-        );
-        assert_eq!(
-            grants.iter().find(|(k, _)| k == "slots/3").unwrap().1,
-            "read"
+            keys("sample", recovery),
+            vec![("owner".into(), "read"), ("slots/3".into(), "read")]
         );
     }
 }

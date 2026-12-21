@@ -7,22 +7,30 @@ use std::os::unix::net::{UnixListener, UnixStream};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(u8)]
-enum Step {
+pub(super) enum Step {
     Reserve = 1,
     Stage,
     Commit,
     Writer,
+    Retire,
+    ReplacementWriter,
+    Activate,
+    Cancel,
+    Release,
 }
 
-type Frame = [u8; 70];
+pub(super) type Frame = [u8; 70];
 
-fn frame(step: Step, cut: &str, pid: u32) -> Result<Frame> {
+pub(super) fn frame(step: Step, cut: &str, pid: u32) -> Result<Frame> {
     ensure!(
         cut.len() == 64
             && cut
                 .bytes()
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-            && (step == Step::Writer) == (pid > 0),
+            && matches!(
+                step,
+                Step::Writer | Step::ReplacementWriter | Step::Activate
+            ) == (pid > 0),
         "invalid placement fields"
     );
     let mut msg = [0; 70];
@@ -58,6 +66,10 @@ impl Cluster {
         else {
             return Ok(false);
         };
+        Self::exchange_decision(path, step, cut, pid)?;
+        Ok(true)
+    }
+    pub(super) fn exchange_decision(path: &Path, step: Step, cut: &str, pid: u32) -> Result<()> {
         let request = frame(step, cut, pid)?;
         let mut stream = connect(path)?;
         if step == Step::Reserve {
@@ -80,7 +92,14 @@ impl Cluster {
         exchange(&mut stream, &stale, 0)?;
         exchange(&mut stream, &status, 1)?;
         exchange(&mut stream, &request, 0)?;
-        Ok(true)
+        Ok(())
+    }
+    pub(in super::super::super::super) fn delegated_cancel(&self, release: bool) -> Result<bool> {
+        self.place(
+            if release { Step::Release } else { Step::Cancel },
+            &"0".repeat(64),
+            0,
+        )
     }
     pub(in super::super::super::super) fn delegated_reserve(&self) -> Result<bool> {
         self.place(Step::Reserve, &"0".repeat(64), 0)
@@ -117,7 +136,7 @@ impl Cluster {
 
 pub(super) struct Server(UnixListener);
 
-fn receive(stream: &mut UnixStream) -> Result<Frame> {
+pub(super) fn receive(stream: &mut UnixStream) -> Result<Frame> {
     let mut data = [0; 70];
     stream.read_exact(&mut data)?;
     Ok(data)
@@ -129,7 +148,7 @@ impl Server {
         listener.set_nonblocking(true)?;
         Ok(Self(listener))
     }
-    fn accept(&self, child: &mut Process) -> Result<UnixStream> {
+    pub(super) fn accept(&self, child: &mut Process) -> Result<UnixStream> {
         let socket = race::wait_for(
             child,
             || match self.0.accept() {
@@ -161,6 +180,17 @@ impl Server {
         ensure!(receive(&mut socket)? == wanted, "foreign placement request");
         let id = store.instance.clone();
         let owner = match step {
+            Step::Retire | Step::ReplacementWriter | Step::Activate => {
+                bail!("wrong placement role")
+            }
+            Step::Cancel => {
+                store.cancel_standby(run)?;
+                "cancelled-1"
+            }
+            Step::Release => {
+                store.release_cancelled(run)?;
+                "released"
+            }
             Step::Reserve => {
                 store.reserve(run)?;
                 handoff::prepare_storage_receiver(run)?;
@@ -212,7 +242,23 @@ value("audit/{id}/reserved-1") = "admitted-1"
 version("activation/{id}/target-2") = "0"
 version("fence/{id}/retired-2") = "0""#
         );
-        if step != Step::Reserve {
+        if step == Step::Cancel || step == Step::Release {
+            if step == Step::Release {
+                guard = format!(
+                    r#"version("owner") = "0"
+version("slots/3") = "0"
+value("audit/{id}/reserved-1") = "admitted-1"
+value("audit/{id}/released") = "cancelled-1""#
+                );
+            }
+            guard.push_str(&format!(
+                r#"
+value("audit/{id}/cancelled-1") = "reserved-1"
+version("audit/{id}/target-2") = "0"
+version("fence/{id}/source-1") = "0"
+version("activation/{id}/target-2") = "0""#
+            ));
+        } else if step != Step::Reserve {
             guard.push_str(&format!(
                 r#"
 value("audit/{id}/staged-1") = "reserved-1"
@@ -253,8 +299,51 @@ value("cooldown/{id}") = "target-2""#
         store: &mut Cluster,
         child: &mut Process,
         worker: &Path,
-    ) -> Result<String> {
+    ) -> Result<Option<String>> {
         self.perform(run, store, child, Step::Reserve, 0, || Ok("0".repeat(64)))?;
+        let cancelled = race::wait_for(
+            child,
+            || {
+                if worker.join("fence.json").is_file() {
+                    return Ok(Some(false));
+                }
+                let rows = race::complete(&fs::read(worker.join("events.jsonl"))?)?;
+                Ok(rows
+                    .iter()
+                    .any(|v| v["phase"] == "fp-source-resumed")
+                    .then_some(true))
+            },
+            300,
+        )?;
+        if cancelled {
+            for request in [Step::Cancel, Step::Release] {
+                self.perform(run, store, child, request, 0, || {
+                    let rows = race::complete(&fs::read(worker.join("events.jsonl"))?)?;
+                    ensure!(
+                        !worker.join("fence.json").try_exists()?
+                            && one(&rows, "fp-source-resumed")?["attempts"] == 12,
+                        "wrong cancellation point"
+                    );
+                    if request == Step::Release {
+                        let revoked = one(&rows, "storage-revoked")?;
+                        let pid = revoked["source_pid"]
+                            .as_u64()
+                            .context("missing revoked source")?;
+                        ensure!(
+                            pid > 1
+                                && !Path::new(&format!("/proc/{pid}")).try_exists()?
+                                && one(&rows, "cancelled-storage-revoked")?["after_source_exit"]
+                                    == true
+                                && revoked["retained_denied"]
+                                    == json!(["write", "flush", "read", "reconnect"]),
+                            "failed storage cancellation"
+                        );
+                    }
+                    Ok("0".repeat(64))
+                })?;
+            }
+            return Ok(None);
+        }
         let id = store.instance.clone();
         self.perform(run, store, child, Step::Stage, 0, || {
             let fence: Value = serde_json::from_reader(File::open(worker.join("fence.json"))?)?;
@@ -275,6 +364,7 @@ value("cooldown/{id}") = "target-2""#
                 .context("missing staged digest")?
                 .to_owned())
         })
+        .map(Some)
     }
 
     pub(super) fn promote(

@@ -1583,3 +1583,25 @@ In the same Linux workers require a denied SIGURG to the observer.
 Deny setns and unshare, prevent namespace creation by clone, and
 force clone3 fallback to the inspectable clone flags. Test those
 filters without changing host namespaces. Reject unsupported ABIs.
+
+### Read-only recovery client
+
+Remove the custodian's direct etcd grants for retirement, replacement
+writer and activation. Test denials from both live workers. Use only
+fixed peer-checked requests to the surviving observer. Reject wrong
+peers, malformed requests, stale status queries and duplicate execution.
+Drop the success reply for each mutation and require an atomic status
+read before proceeding. Run all seven dual-loss points plus loss
+after writer grant but before publication, and after activation but
+before the custodian receives any dispatch permit. Keep the original
+controller-only regression. Require no stale execution, no release on
+uncertain dispatch, and full journal, seal, NBD and cleanup checks.
+
+During the first matrix run, source preflight exhausted all twelve
+attempts before supervisor injection. The read-only role denied the
+legacy cancellation transaction. Preserve this failure. Exercise
+cancellation deterministically by holding an actual source write
+through twelve attempts. Require observed source survival and disk
+integrity, no published fence or admitted replacement, guarded
+cancellation and release, and no remaining owner or spare slot.
+An incidental cancellation must never pass a requested crash test.

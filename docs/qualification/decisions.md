@@ -548,3 +548,38 @@ leave ordinary host networking, some metadata operations and system
 directories accessible. Worker receipts are supplied by trusted
 instrumentation. No adversarial host isolation or seL4 verification
 result follows from these host-side checks.
+
+### Restrict recovery to peer-bound decisions
+
+The two sequential-loss workers now have identical read permissions
+on owner and slots/3 with different client identities and grant
+lifetimes. Removing write access prevents a client from skipping
+transaction comparisons through a plain put. The observer retains
+the recovery keys. It exposes no caller-selected path or transaction.
+Admission still uses its separate revision-bound protocol.
+
+The [recovery service](../../xtask/src/qualification/quorum/supervisor/linux/storage/decisions.rs)
+uses the initial placement frame with steps 5 (retire), 6 (replacement
+writer) and 7 (activate). Retire carries a zero PID. The last two
+require the observer's registered replacement PID. The observer checks
+the sealed cut, original writer, slot revision, source and storage
+fences and retirement state. For replacement decisions it compares
+the owner revision to the recovery audit revision. Activation also
+requires the published local writer and matching durable grant.
+
+With a surviving custodian, the observer drops the first response
+and verifies committed state on a new authenticated connection before
+returning confirmation. On an injected lost-reply crash it holds the
+socket open through SIGKILL so the worker cannot observe EOF and query
+status before death. The observer then reconciles from the durable
+decision, disk and process evidence. An activation decision remains
+terminal even if the custodian never received its permit. No restart
+of an admitted epoch, remote ownership transfer or observer failover
+is implied. Local QEMU control and honest workload instrumentation
+remain trusted.
+
+The only branch before Stage is Cancel (step 8) followed by Release
+(step 9). Neither carries a cut or PID. Both use zero placeholders
+and the registered controller connection. Cancellation retains the
+reservation until the observer checks source exit and storage
+revocation. See [the cancellation trial](volume.md#cancellation-before-the-source-fence).

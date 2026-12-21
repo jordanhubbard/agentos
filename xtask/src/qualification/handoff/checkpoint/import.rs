@@ -10,6 +10,11 @@ fn target_dispatch(
     pid: u32,
     recovered: bool,
 ) -> Result<()> {
+    if recovered && store.delegated_activation(cut, pid)? {
+        return run.event(
+            json!({"phase":"dispatch-intent","epoch":3,"pid":pid,"cut":cut,"observer":true}),
+        );
+    }
     let id = &store.instance;
     let (owner, epoch) = if recovered {
         ("recovered-3", 3)

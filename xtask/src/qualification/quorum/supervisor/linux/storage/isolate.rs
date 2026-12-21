@@ -168,6 +168,9 @@ pub(in super::super::super) fn restrict(req: &Request, secret: &Path) -> Result<
     }
     let id = &req.instance;
     let mut denied = vec![
+        format!("activation/{id}/recovered-3"),
+        format!("fence/{id}/destination-3"),
+        format!("fence/{id}/retired-2"),
         "slots/4".to_owned(),
         "owner".into(),
         "slots/3".into(),

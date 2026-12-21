@@ -3,6 +3,7 @@
 use super::*;
 pub(in super::super) mod admission;
 mod confinement;
+mod decisions;
 pub(in super::super) mod dual;
 pub(in super::super) mod isolate;
 mod placement;
@@ -120,7 +121,41 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
     let placement = dual.then(|| placement::Server::bind(tmp)).transpose()?;
     let mut controller = req.spawn(run, "supervisor", tmp)?;
     let staged = if let Some(server) = &placement {
-        Some(server.prepare(run, &mut store, &mut controller, &worker)?)
+        match server.prepare(run, &mut store, &mut controller, &worker)? {
+            Some(cut) => {
+                ensure!(mode != "dual-cancel", "cancel test reached staging");
+                Some(cut)
+            }
+            None => {
+                let exit = controller.finish(15);
+                scope::revoke(run, &store, false)?;
+                exit?;
+                ensure!(
+                    mode == "dual-cancel",
+                    "source cancelled before requested crash"
+                );
+                let result: Value =
+                    serde_json::from_reader(File::open(worker.join("cancelled.json"))?)?;
+                let rows = race::complete(&fs::read(worker.join("events.jsonl"))?)?;
+                ensure!(
+                    result["source_survived"] == true
+                        && result["fp_cancelled"] == true
+                        && result["attempts"] == 12
+                        && result["source_records"].as_u64().is_some_and(|n| n >= 3)
+                        && rows
+                            .iter()
+                            .filter(|v| v["phase"] == "busy-source-resumed")
+                            .count()
+                            == 12
+                        && one(&rows, "held-write-verified")?["pid"].is_number()
+                        && !run.dir.join("custodian").try_exists()?,
+                    "incomplete cancellation"
+                );
+                return Ok(
+                    json!({"mode":mode,"instance":id,"cancellation":result,"released":true,"activated":false}),
+                );
+            }
+        }
     } else {
         None
     };

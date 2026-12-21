@@ -100,7 +100,12 @@ impl Target {
             store.instance == id && pid > 0 && self.retained.is_none(),
             "wrong destination"
         );
-        if recovered || !store.delegated_writer(digest, pid)? {
+        let mediated = if recovered {
+            store.delegated_replacement_writer(digest, pid)?
+        } else {
+            store.delegated_writer(digest, pid)?
+        };
+        if !mediated {
             let (owner, epoch) = if recovered {
                 ("recovered-3", 3)
             } else {

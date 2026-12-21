@@ -1675,7 +1675,9 @@ make qualification-fp-recovery AOS_FP_RECOVER=dual-before
 make qualification-fp-recovery AOS_FP_RECOVER=dual-reply
 make qualification-fp-recovery AOS_FP_RECOVER=dual-retired
 make qualification-fp-recovery AOS_FP_RECOVER=dual-admitted
+make qualification-fp-recovery AOS_FP_RECOVER=dual-grant-reply
 make qualification-fp-recovery AOS_FP_RECOVER=dual-writer
+make qualification-fp-recovery AOS_FP_RECOVER=dual-activation-reply
 make qualification-fp-recovery AOS_FP_RECOVER=dual-intent
 make qualification-fp-recovery AOS_FP_RECOVER=dual-write
 ```
@@ -1688,11 +1690,13 @@ to each process. Match the instance and cut across all three.
 
 |Second kill trigger|Acceptance|
 |---|---|
-|Custodian preflight|Observer must win retirement exactly once|
-|Retirement success in etcdctl output|No matching custodian receipt. Duplicate retirement fails|
+|Retirement request before commit|Observer must win retirement exactly once|
+|Observer commits retirement before replying|No matching custodian receipt. Duplicate retirement fails|
 |Early NBD readback|Replacement dies before admission. Revoke and retry on a fresh board|
 |Epoch 3 commit|No writer or activation. Retain owner and capacity|
+|Grant committed, reply withheld|Quorum writer present, no local publication or dispatch. Retain ownership|
 |Writer publication|Correct PID and no activation. Revoke and deny retry|
+|Activation committed, reply withheld|No dispatch receipt or execution retry. Require an unchanged disk|
 |Activation intent|Preserve decision even without confirmed execution|
 |First observed provider sync|Require a longer contiguous journal and full disk reconstruction|
 
@@ -1717,7 +1721,7 @@ their original client configuration.
 |---|---|
 |Observer|Provisions roles as root, uses a separate observer identity for owner, slot and this instance's cooldown, audit, activation and fencing records|
 |fp-initial|Read owner and spare slot. Request the four fixed observer operations. No direct store writes|
-|fp-custodian|Read owner, spare and protected history. Write retirement 2, destination 3 and activation 3. Ask the observer for one guarded admission|
+|fp-custodian|Read owner and spare slot. Request retirement, admission, writer and activation from the observer. No direct store writes|
 
 Inspect delegated and revoked events in order. Each worker checks for
 inherited quorum descriptors and tries opening five keys both directly
@@ -1731,7 +1735,7 @@ second admission is allowed after an ambiguous response.
 
 ### Initial controller placement
 
-The same seven commands also invoke the placement service. Look for
+The same nine commands also invoke the placement service. Look for
 source-build.log and receiver-build.log at the top level. The observer
 builds the first image before starting the controller and the second
 after the initial guest boots and the slot reservation succeeds. Both
@@ -1748,8 +1752,41 @@ Writer. Confirm that writer publication follows the recovered decision.
 The client's quorum-readback writer_reply flag describes direct etcd
 receipts only. Use the observer placement record for this protocol.
 
-Each worker must report seven denied puts, four protected input checks,
+Each worker must report ten denied puts, four protected input checks,
 five direct and five procfs key denials, and successful signal and
 namespace probes. If a probe or status read fails, abandon the private
 trial. Preserve the evidence and let the guardian clean up. Never grant
 a writer or repeat a mutation to force the next transition.
+
+### Recovery decisions
+
+Check the observer log for foreign-caller-denied before retirement.
+Match recovery_request records to the pinned cut and receiver PID.
+A committed request with interrupt true means the observer killed
+the custodian before allowing a reply. No matching recovery_status
+may appear. Otherwise require a recovery-status transaction and
+a recovery_status entry after reconnect. The request and status
+records have different names from the placement entries.
+
+In dual-grant-reply verify writer=true and intent=false in the
+result and writer=false in the second-fence event. The result records
+quorum authority. The event records local publication. In
+dual-activation-reply verify writer=true and intent=true with no
+dispatch-intent or dispatched event in custodian/events.jsonl.
+In both cases inspect the raw disk digest and the denied duplicate
+and stale transactions. Never turn the missing receipt into a new
+permit.
+
+### Cancellation before the source fence
+
+Run `make qualification-fp-recovery AOS_FP_RECOVER=dual-cancel`.
+The controller holds a source write across twelve failed export
+attempts. Check the worker log for busy-source-resumed, the verified
+write and fp-source-resumed. The observer must see no fence and
+accept only Reserve, Cancel and Release. Release requires the source
+process to have exited and the old storage connection to deny writes,
+flushes, reads and reconnects. Check for dropped replies and guarded
+status reads. The final transaction checks that owner and slots/3 are
+absent and that the release audit record matches cancelled-1. No
+custodian should start. If this happens during a requested controller
+loss trial the trial must still fail because the fault was never injected.

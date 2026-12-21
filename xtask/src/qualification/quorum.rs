@@ -639,11 +639,19 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         Ok(())
     }
     pub(super) fn cancel_standby(&mut self, run: &Run) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        if self.delegated_cancel(false)? {
+            return Ok(());
+        }
         self.cas(run, Some("reserved-1"), Some("cancelled-1"), true)?;
         self.cas(run, Some("reserved-1"), Some("target-2"), false)?;
         self.confirm(run, "cancelled-1")
     }
     pub(super) fn release_cancelled(&mut self, run: &Run) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        if self.delegated_cancel(true)? {
+            return Ok(());
+        }
         self.cas(run, Some("cancelled-1"), None, true)?;
         self.verify_spare_release(run)
     }

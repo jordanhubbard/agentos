@@ -3055,3 +3055,53 @@ xtask runs each passed 272 unit and two integration tests. Make
 test-host and policy-check passed. The optional remoteos-sdl test
 skipped because its external binary was absent. Target OS sources
 were unchanged. No new make gate or physical run is claimed.
+
+## Observer-mediated recovery
+
+MAC task_46476a65d6284b19aaaed5a77e333387. Reproduce with
+[the dual trial commands](volume.md#sequential-arm-process-failures)
+and the [forced cancellation](volume.md#cancellation-before-the-source-fence). See the [trial extracts](dec21/recoveryauth.jsonl),
+[versions and host checks](dec21/recoveryauth.txt) and
+[digests](dec21/recoveryauth.sha256). Full local receipts are under
+_build/evidence by ID. Source hashes identify the qualification overlay
+on separate scratch checkouts. Image hashes describe the final local
+build in each trial, recorded before reusing its workspace.
+
+The pilot dual-before run (checkpoint-supervisor-zg4koK) exhausted
+all twelve export attempts before either controller was killed.
+The read-only initial identity could no longer cancel its standby
+directly. The failed etcd transaction returned permission denied.
+After moving cancellation and release into the observer, dual-cancel
+forced twelve deferrals with a real outstanding write, verified the
+source and write, revoked storage and released the reservation. The
+original fault now has its own successful rerun (before2).
+
+One Linux host ran concurrent, independent QEMU AArch64 virt trials
+with seL4, a Buildroot guest, NBD storage and a local etcd quorum.
+Each time below is one observation from initial controller loss.
+The HTTP probe opened a fresh connection. The interval includes
+recovery work and does not measure a live migration pause.
+
+|Second failure before admission|Fresh HTTP ms|Recovery through release ms|
+|---|---:|---:|
+|Before retirement|33980|40643|
+|After retirement, reply withheld|30368|36182|
+|During early storage readback|43830|49439|
+
+All three restored the export, checked disk readback and extended
+the guest journal. Neither quorum role allowed direct writes.
+
+All six failures at or after admission retained ownership and denied
+retry. With either the writer or activation reply withheld, no
+custodian dispatch receipt appeared and the disk was unchanged. In
+the post-write case, the journal advanced and reconstruction matched.
+The nine dual-loss trials and forced cancellation recorded 190
+denials of direct key writes. The single-controller granted regression
+returned fresh HTTP at 31176 ms and released at 37065 ms. All eleven
+final runs and the failed pilot left zero children and removed scratch.
+
+Five offline xtask runs each passed 273 unit and two integration
+tests. Make test-host and policy-check passed with the optional
+remoteos-sdl binary absent. Host qualification changes only. No new
+make gate, physical boot, remote quorum, continuous network session
+or independent fencing result is claimed.
