@@ -792,3 +792,14 @@ fixed-pair case with an absent cooldown. An expiry crossing the
 snapshot and restart comparison can still fail that comparison.
 This conservatively stops the lab. No ownership or RAM charge is
 released by a store restart.
+
+### Publish the two raw boot diagnostics together
+
+Keep the compressed kit as the portable artifact. A user preparing
+a removable disk may need a raw file with the original GPT geometry.
+Decompressing a single archive by hand would bypass the paired
+receipt checks and the firmware rehearsal. Reuse the existing checks,
+stage both sparse files in the evidence filesystem and publish by a
+single directory rename. Require a separately retained manifest digest
+for export. Rehearsal alone remains available without it. Leave
+physical write authorization and target identity outside the exporter.

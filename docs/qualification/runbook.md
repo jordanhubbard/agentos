@@ -1114,3 +1114,37 @@ exit". An etcdctl write retains the original lease and bytes but
 changes the revision. Require replacement-denied and
 retained-after-replacement, unchanged owner and inventory, and no
 release audit. Check guardian cleanup on all cases.
+
+### Export the two verified diagnostic disks
+
+Use the Linux QEMU and firmware dependencies from the portable kit
+instructions. For the local 27pHca kit the independent digest comes
+from the [transport record](dec21/kit-27pHca.sha256). For a newly
+built kit use manifest_sha256 from its trusted build receipt. Never
+choose the pin from an untrusted copy of the same kit.
+
+```sh
+timeout 650 make qualification-rehearse \
+  BOOT_KIT="$PWD/_build/evidence/boot-kit-27pHca/boot-kit" \
+  BOOT_KIT_SHA256=13c0652d4cc4d57789a5e029e0689a1669ac1b72a2df3eb11a47b439c4d6f221 \
+  BOOT_KIT_EXPORT=raw
+```
+
+Require passed in result.json and the raw_disks path under evidence.
+In that directory run `sha256sum -c SHA256SUMS`. Use only pc99.raw
+and pi5b.raw from a successful run. Ignore partial directories. Omitting
+BOOT_KIT_EXPORT performs rehearsal only. An export cannot name a
+target device. The files are sparse. Allow 24 GB if copied without
+hole preservation, plus space for logs, test partitions and scratch.
+
+|File|Exact bytes for 27pHca|Tested purpose|
+|---|---:|---|
+|pc99.raw|8000000000|Generic x86-64 UEFI seL4 survivor diagnostic with a visible marker|
+|pi5b.raw|16000000000|Pi 5B firmware disk with payload read and checked by the ARM virt firmware reader|
+
+A matching nominal capacity on the device label does not establish
+the sector count. Rebuild using exact target capacities for real media.
+Do not resize a signed-off image or copy it onto an arbitrary larger
+device. This step creates files only. No physical boot, automated
+installation, AMD guest virtualization or Pi payload execution is
+established by this procedure.

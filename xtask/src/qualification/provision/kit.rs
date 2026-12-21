@@ -1,6 +1,7 @@
 //! Portable, local-only diagnostic disks. No paths in transported metadata
 //! are interpreted. The manifest detects copy errors. It cannot authenticate a sender.
 use super::*;
+use sha2::{Digest, Sha256};
 
 const FILES: [&str; 4] = [
     "agentos-pc99.raw.zst",
@@ -35,8 +36,13 @@ fn small(path: &Path) -> Result<Vec<u8>> {
 
 // Snapshot before decoding. Bound compressed files independently of disk
 // capacity: at most a 96 MiB diagnostic image followed by sparse zeroes.
-fn acquire(src: &Path, dest: &Path) -> Result<Value> {
+fn acquire(src: &Path, dest: &Path, pin: Option<&str>) -> Result<(Value, String)> {
     ensure!(src.symlink_metadata()?.is_dir(), "expected kit directory");
+    let sums = small(&src.join("SHA256SUMS"))?;
+    let digest = format!("{:x}", Sha256::digest(&sums));
+    if let Some(expected) = pin {
+        ensure!(expected == digest, "kit manifest pin mismatch");
+    }
     let data = small(&src.join("provision.json"))?;
     let receipt: Value = serde_json::from_slice(&data)?;
     check_profile(&receipt)?;
@@ -56,11 +62,8 @@ fn acquire(src: &Path, dest: &Path) -> Result<Value> {
             .context("archive digest")?;
         snapshot(&src.join(&file), &dest.join(&file), size, pin)?;
     }
-    ensure!(
-        small(&src.join("SHA256SUMS"))? == manifest(dest)?.as_bytes(),
-        "kit manifest mismatch"
-    );
-    Ok(receipt)
+    ensure!(sums == manifest(dest)?.as_bytes(), "kit manifest mismatch");
+    Ok((receipt, digest))
 }
 
 fn check_profile(receipt: &Value) -> Result<()> {
@@ -74,14 +77,47 @@ fn check_profile(receipt: &Value) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn rehearse(run: &Run, src: &Path) -> Result<Value> {
+pub(super) fn rehearse(
+    run: &Run,
+    src: &Path,
+    pin: Option<&str>,
+    export: Option<&str>,
+) -> Result<Value> {
+    ensure!(
+        export.is_none() || export == Some("raw"),
+        "expected BOOT_KIT_EXPORT=raw"
+    );
+    ensure!(
+        export.is_none() || pin.is_some(),
+        "raw export requires BOOT_KIT_SHA256"
+    );
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
-    let receipt = acquire(src, dir)?;
+    let (receipt, digest) = acquire(src, dir, pin)?;
     run.event(
-        json!({"archive_checksums_verified":true,"receipt_sha256":sha256_file(&dir.join("provision.json"))?}),
+        json!({"archive_checksums_verified":true,"manifest_sha256":digest,"pinned":pin.is_some(),"receipt_sha256":sha256_file(&dir.join("provision.json"))?}),
     )?;
-    rehearse_pair(run, dir, &receipt, &dir.join("virtboot.bin"))
+    let bios = dir.join("virtboot.bin");
+    if export.is_none() {
+        return rehearse_pair(run, dir, &receipt, &bios);
+    }
+    // Stage in the evidence filesystem to publish both files in one rename.
+    // The caller never selects a destination or a physical device.
+    let stage = private_dir().prefix(".raw-pending-").tempdir_in(&run.dir)?;
+    let mut proof = verify_pair(run, dir, &receipt, &bios, stage.path())?;
+    let mut output = File::create_new(stage.path().join("SHA256SUMS"))?;
+    for board in ["pc99", "pi5b"] {
+        let (_, hash) = provision_record(&receipt, board)?;
+        writeln!(output, "{hash}  {board}.raw")?;
+    }
+    output.sync_all()?;
+    File::open(stage.path())?.sync_all()?;
+    let published = run.dir.join("raw-disks");
+    fs::rename(stage.path(), &published)?;
+    File::open(&run.dir)?.sync_all()?;
+    proof["raw_disks"] = json!(published);
+    proof["manifest_sha256"] = json!(digest);
+    Ok(proof)
 }
 
 pub(in super::super) fn build(run: &Run) -> Result<Value> {
@@ -119,7 +155,7 @@ pub(in super::super) fn build(run: &Run) -> Result<Value> {
         serde_json::to_vec_pretty(&receipt)?,
     )?;
     fs::write(pending.join("SHA256SUMS"), manifest(&pending)?)?;
-    let proof = rehearse(&run.child("rehearse")?, &pending)?;
+    let proof = rehearse(&run.child("rehearse")?, &pending, None, None)?;
     ensure!(proof["survivor"] == true, "missing survivor witness");
     let digest = sha256_file(&pending.join("SHA256SUMS"))?;
     let kit = run.dir.join("boot-kit");
@@ -133,6 +169,32 @@ pub(in super::super) fn build(run: &Run) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn require_pin_before_export() -> Result<()> {
+        let tmp = private_dir().tempdir()?;
+        let dir = tmp.path();
+        let run = Run {
+            root: dir.to_owned(),
+            dir: dir.to_owned(),
+            start: Instant::now(),
+        };
+        fs::write(dir.join("SHA256SUMS"), b"replacement")?;
+        for (pin, mode, message) in [
+            (None, "raw", "raw export requires BOOT_KIT_SHA256"),
+            (Some(""), "raw", "kit manifest pin mismatch"),
+            (None, "/dev/test", "expected BOOT_KIT_EXPORT=raw"),
+        ] {
+            assert_eq!(
+                rehearse(&run, dir, pin, Some(mode))
+                    .unwrap_err()
+                    .to_string(),
+                message
+            );
+            assert!(!dir.join("raw-disks").exists());
+        }
+        Ok(())
+    }
 
     #[test]
     fn checked_receipt_requires_survivor_partition() {

@@ -4386,3 +4386,38 @@ checks passed with optional remoteos-sdl absent. The separate raw export
 changes came later. No full OS gate ran for this host-only increment.
 Both long delays used a running quorum. Continuous loss of all voters
 for a full lease interval remains untested.
+
+### Pinned PC99 and Pi 5B raw disk export
+
+[Reproduction](runbook.md#export-the-two-verified-diagnostic-disks)
+· [ten receipts](dec21/raw-kit.jsonl)
+· [host checks and published hashes](dec21/raw-kit.txt)
+· [source inputs](dec21/raw-kit.sha256)
+
+The 27pHca kit exported under rehearse-cUCEHd in 37644 ms. A
+separate ordinary rehearsal passed in 37143 ms. QEMU observed
+the PC99 survivor marker with EPYC-Rome-v2 on both port and USB
+runs and shut down via QMP. The ARM virt firmware reader checked
+2813332 bytes from the Pi partition without executing that payload.
+
+The two exported files passed independent qualification-readback
+checks for sizes, disk IDs, FAT contents and whole-disk hashes.
+Copies in the shared workspace were published after sha256sum
+checked both files. The local directory is
+`_build/evidence/diagnostic-disks-rehearse-cUCEHd/`. The sparse
+pc99.raw is 8000000000 bytes and pi5b.raw is 16000000000 bytes.
+They are local diagnostics, excluded from Git.
+
+Missing or mismatched manifest pins, an invalid export mode, a
+modified compressed Pi archive and a missing kit argument failed
+before rehearsal. A separate repacked fixture used a valid new
+manifest pin but an incorrect expected Pi disk digest. The PC disk
+passed before the Pi mismatch. No raw pair was published in any of
+these six negative runs. Preparing the first corruption fixture
+failed to preserve NFS permissions on local storage. A fresh copy
+without ACL preservation allowed the test to run.
+
+Offline xtask passed 291 unit and two integration tests. Host tests
+and policy passed with optional remoteos-sdl unavailable. No full
+OS gate, physical write, physical boot or cluster installation was
+performed for this host-only change.

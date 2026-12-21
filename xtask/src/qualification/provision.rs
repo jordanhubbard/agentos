@@ -860,9 +860,23 @@ fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
 }
 
 pub(super) fn rehearse(run: &Run) -> Result<Value> {
+    let optional = |name| {
+        std::env::var_os(name)
+            .map(|v| {
+                v.into_string()
+                    .map_err(|_| anyhow::anyhow!("invalid {name}"))
+            })
+            .transpose()
+    };
+    let pin = optional("BOOT_KIT_SHA256")?;
+    let export = optional("BOOT_KIT_EXPORT")?;
     if let Some(kit) = std::env::var_os("BOOT_KIT") {
-        return kit::rehearse(run, &PathBuf::from(kit));
+        return kit::rehearse(run, &PathBuf::from(kit), pin.as_deref(), export.as_deref());
     }
+    ensure!(
+        pin.is_none() && export.is_none(),
+        "kit pin and export require BOOT_KIT"
+    );
     let path = |key| {
         std::env::var_os(key)
             .map(PathBuf::from)
@@ -884,9 +898,19 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
 
 fn rehearse_pair(run: &Run, bundle: &Path, receipt: &Value, bios: &Path) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
+    verify_pair(run, bundle, receipt, bios, tmp.path())
+}
+
+fn verify_pair(
+    run: &Run,
+    bundle: &Path,
+    receipt: &Value,
+    bios: &Path,
+    dest: &Path,
+) -> Result<Value> {
     let verify = |board: &str| -> Result<(PathBuf, Value)> {
         let (bytes, pin) = provision_record(receipt, board)?;
-        let disk = tmp.path().join(format!("{board}.raw"));
+        let disk = dest.join(format!("{board}.raw"));
         capture(
             &bundle.join(format!("agentos-{board}.raw.zst")),
             &disk,

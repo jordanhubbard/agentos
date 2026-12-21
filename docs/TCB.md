@@ -2422,3 +2422,11 @@ owner, certified inventory, exit record and target audit. Retaining
 an owner after expiry prevents a live guest from losing its allocation.
 The store does not distinguish expiry from a privileged deletion by a
 writer with equivalent access. Timed tests assume no such deletion.
+
+Pinned kit export trusts the operator to retain the SHA256SUMS digest
+independently. The harness checks those exact manifest bytes against
+a private snapshot before decompression. Fixed file names, bounded
+decoding, whole-disk and partition pins and a private output directory
+limit accidental substitution. A writer controlling both the build and
+the trusted digest could replace the input. The host account, staging
+filesystem, QEMU, UEFI firmware and verification utilities remain trusted.

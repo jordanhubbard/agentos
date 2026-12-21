@@ -2035,3 +2035,14 @@ reply, replay refusal and zero charge. Verify the absent key stays
 absent. Reject an identical replacement cooldown at a new revision,
 even if the lease was preserved. Repeat the original paired recovery,
 inventory race and single-board cooldown controls.
+
+### Pinned diagnostic disk export
+
+Require an independently retained SHA256SUMS digest for raw export.
+Verify it against the manifest bytes used to check the private kit
+snapshot. Refuse missing or wrong pins and altered inputs before
+QEMU. Keep unpinned rehearsal available without export. Publish both
+raw files together under a new run directory only after both disk
+hashes, partition checks and QEMU observations pass. Independently
+verify the resulting files with sha256sum and the existing readback
+suite. No block devices, firmware writes or physical claims.
