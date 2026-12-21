@@ -606,3 +606,19 @@ withholds the success signal on any failed transition. A caller cannot
 request arbitrary reboots or recoveries. The new profile has an
 intentional port fault, so provisioning excludes it. Existing portable
 media keep their previous acceptance policy.
+
+### Online source reads for the fenced v7 experiment
+
+Use the existing private QEMU backing file as an optional source during
+pre-copy. Keep anonymous QMP as the control. Repeated monitor dumps
+require intermediate files and can interrupt the running machine.
+A host read can tear across writes, so the running hashes cover the
+bytes actually sent. Never admit either online image. Pin both layouts,
+check the previous receiver digest before each delta, and feed one
+completed frame offset at a time through a one-entry channel for
+ordered receiver readback. Stop and fence before the final scan.
+Keep the full destination monitor check before activation. Validate
+against a separate frozen source dump in compare mode. This approach
+avoids adding a dirty tracking API but still spends work proportional
+to guest size even when only a single page changes. No durable RAM
+artifact or network transport is introduced.

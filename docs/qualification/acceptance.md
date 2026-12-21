@@ -1828,3 +1828,24 @@ receive seL4_NotEnoughMemory when requesting the whole 2 MiB through
 the active client allocator. No fallback to the general allocator is
 allowed. Require the same size to succeed after reclamation. Only
 root issues these requests. They test the allocation budget at spawn.
+
+### Fenced v7 pre-copy from a private RAM file
+
+In the trusted Linux QEMU lab, compare the final paused guest image
+against a fresh full QMP read in GPA order. Require independent receiver
+hashes on all three passes, the same source and destination frame maps
+throughout, journal progress during online copying, source write denial
+and a single activated writer. Preserve the process, FP, timer, HTTP and
+storage checks. Damage a final destination page and require refusal before
+admission. Reject a damaged seed and a one-page refresh cap with source
+progress and replica cancellation. Compare application interruption against
+the five-second gate and a current anonymous-RAM control. Report misses.
+
+For a repeatability report require at least three distinct completed
+direct transfers with the seven-service period and parallel verification.
+Check the original event stream for ordered passes, source write denial,
+frozen digest, activation, FP result and writer revocation. Require a
+consistent application timestamp and no reported HTTP retry. Reject a
+duplicate instance, missing event, or substituted anonymous control.
+Print individual callback and disk gaps even on a deadline failure.
+Every callback must be strictly below 5000000 µs for a timing pass.

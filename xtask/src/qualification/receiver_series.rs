@@ -139,3 +139,144 @@ fn deadline_is_strict_and_uses_guest_callback() {
     e["application_us"] = Value::Null;
     assert!(timings(&e).is_err());
 }
+
+// Re-evaluate trusted local receipts without starting another board. The
+// transcript is evidence from the controller, not an authenticated log.
+fn fp_trial(dir: &Path) -> Result<Value> {
+    let result: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
+    let e = &result["evidence"];
+    let hash = e["export"]["ram_sha256"]
+        .as_str()
+        .context("missing RAM digest")?;
+    let cut = e["cut"].as_str().context("missing cut")?;
+    ensure!(
+        result["suite"] == "checkpoint-fp-move"
+            && result["passed"] == true
+            && result["cleanup"]["scratch_removed"] == true
+            && result["cleanup"]["children_remaining"] == 0
+            && e["activated"] == true
+            && e["released"] == true
+            && e["switch_connected"] == true
+            && e["export"]["format"] == "arm64-le-v7-el0"
+            && hash.len() == 64
+            && cut.len() == 64
+            && e["readback"]["ram_sha256"] == hash
+            && e["records"]["http_retry_seen"] == false,
+        "incomplete v7 transfer"
+    );
+    let mut row = timings(e)?;
+    let expected = [
+        "fp-armed",
+        "ram-pass",
+        "ram-pass",
+        "ram-online-progress",
+        "storage-revoked",
+        "qemu-write-denied",
+        "ram-pass",
+        "storage-ack",
+        "staged",
+        "verified-before-activation",
+        "qemu-write-denied",
+        "commit",
+        "committed-disk-verified",
+        "destination-writer",
+        "dispatched",
+        "application-receipt",
+        "fp-result",
+        "destination-revoked",
+        "qemu-write-denied",
+    ];
+    let mut sequence = expected.into_iter();
+    let mut profile = false;
+    let mut denials = ["source-revoked", "target-early", "target-revoked"].into_iter();
+    let mut rounds = 0;
+    for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
+        let entry: Value = serde_json::from_str(&line?)?;
+        let v = &entry["event"];
+        if let Some(period) = v.get("receiver_period") {
+            ensure!(!profile && period == "seven", "wrong period profile");
+            profile = true;
+        }
+        let Some(phase) = v["phase"].as_str() else {
+            continue;
+        };
+        if !expected.contains(&phase) {
+            ensure!(
+                phase != "ram-delta-reference",
+                "comparison run in timing series"
+            );
+            continue;
+        }
+        ensure!(
+            sequence.next() == Some(phase),
+            "unexpected transfer event {phase}"
+        );
+        let ok = match phase {
+            "ram-pass" => {
+                rounds += 1;
+                v["round"] == rounds
+                    && v["frozen"] == (rounds == 3)
+                    && v["direct"] == true
+                    && v["source_bytes"] == 536870912
+                    && v["spans"] == 256
+                    && (rounds != 1 || v["pages_written"] == 131072)
+                    && (rounds != 3 || v["sha256"] == hash)
+            }
+            "ram-online-progress" => {
+                v["after"].as_u64().context("no progress count")?
+                    > v["before"].as_u64().context("no initial count")?
+            }
+            "storage-revoked" => v["disk"].is_string() && v["disk"] == e["disk_sha256"],
+            "committed-disk-verified" => v["disk_sha256"] == e["disk_sha256"],
+            "qemu-write-denied" => v["stage"].as_str() == denials.next(),
+            "verified-before-activation" => v["parallel_verify"] == true,
+            "storage-ack" | "staged" | "commit" | "destination-writer" => v["cut"] == cut,
+            "dispatched" => v["elapsed_ms"] == row["dispatch_ms"],
+            "application-receipt" => {
+                v["elapsed_ms"]
+                    == row["application_us"].as_u64().context("missing callback")? / 1000
+            }
+            "fp-result" => {
+                v["matched"] == true && v["expected"].is_string() && v["expected"] == v["observed"]
+            }
+            "destination-revoked" => {
+                v["total"].is_u64() && v["total"] == e["records"]["acknowledged"]
+            }
+            _ => true,
+        };
+        ensure!(ok, "invalid transfer event {phase}");
+    }
+    ensure!(
+        profile && sequence.next().is_none(),
+        "incomplete transfer events"
+    );
+    row["instance"] = e["instance"].clone();
+    row["cut"] = json!(cut);
+    Ok(row)
+}
+
+pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
+    ensure!(runs.len() >= 3, "need three or more runs");
+    let mut ids = BTreeSet::new();
+    let mut cuts = BTreeSet::new();
+    let mut rows = Vec::new();
+    for dir in runs {
+        let row = fp_trial(dir).with_context(|| dir.display().to_string())?;
+        let id = row["instance"].as_str().context("missing instance")?;
+        ensure!(
+            !id.is_empty()
+                && ids.insert(id.to_owned())
+                && cuts.insert(row["cut"].as_str().context("missing cut")?.to_owned()),
+            "duplicate workload or cut"
+        );
+        rows.push(row);
+    }
+    let met = rows.iter().all(|row| row["under_limit"] == true);
+    println!(
+        "{}",
+        json!({"functional":true,"limit_us_exclusive":LIMIT_US,
+        "all_callbacks_under_limit":met,"trials":rows})
+    );
+    ensure!(met, "application deadline missed");
+    Ok(())
+}

@@ -33,6 +33,8 @@ pub use quorum::membership::gateway::serve as gateway;
 #[cfg(target_os = "linux")]
 pub use quorum::notifications::broker;
 pub use quorum::supervisor::worker;
+#[cfg(target_os = "linux")]
+pub use receiver_series::check_fp_series;
 mod trace_series;
 
 fn private_dir() -> tempfile::Builder<'static, 'static> {

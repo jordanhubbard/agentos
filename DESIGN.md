@@ -19,6 +19,7 @@ AArch64 image, the five-PD Pi diagnostic and single-guest export.
 The [stopped receiver](docs/qualification/receiver.md) imports RAM, register,
 interrupt and queue state into fresh seL4 objects without running the guest.
 The [RAM copy path](docs/qualification/standby.md#overlapping-frozen-ram-dumps-with-verification) overlaps sequential QMP dumps with ordered SHA-256 readback while the guest is stopped.
+The [fenced v7 pre-copy lab](docs/qualification/receiver.md#file-backed-v7-pre-copy) can also read guest frames from private Linux host storage while the source runs. Only the final stopped scan can enter admission.
 The [live FP diagnostic](docs/qualification/receiver.md#live-fp-state) exposed
 loss of Q0 through Q31, FPCR and FPSR during independent v5 handoff.
 The v6 positive control restricts capture to a fixed probe loop.

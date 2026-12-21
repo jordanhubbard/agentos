@@ -1500,3 +1500,56 @@ exit, zero children and no build or board launch in events.jsonl.
 make qualification-checkpoint-fp-precopy AOS_FP_MAX_REFRESH_PAGES=0
 make qualification-checkpoint-fp-precopy AOS_FP_PRECOPY=reject AOS_FP_MAX_REFRESH_PAGES=1
 ```
+
+### File-backed v7 pre-copy
+
+Use the fenced pre-copy setup above on Linux with private scratch space
+for another 2 GiB per source. Start with a clean environment. Run each
+line separately. The last three tests expect failure.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=compare
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD=seven AOS_FP_VERIFY=parallel
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=busy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_MAX_REFRESH_PAGES=1
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_PRECOPY=reject
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=mismatch
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=damage
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=compare AOS_FP_MAX_REFRESH_PAGES=1
+```
+
+Require three direct ram-pass events for a move, only the third frozen.
+Each scans 512 MiB in 256 frames. pages_written counts destination
+writes in 4 KiB units. Compare adds ram-delta-reference, whose QMP hash
+must match round three, export and readback. The extra read contributes
+to application_us. Check records.http_retry_seen and application_us
+separately from execution.dispatch_ms. Use the cancellation criteria
+above for cap and reject. Mismatch must retain staged-1. Damage flips
+the last byte on the paused destination after patching and must produce
+guest RAM digest mismatch before staged. It occurs after source fencing.
+Do not infer source recovery from controller cleanup. The invalid
+combination must fail before launch. Compare and damage require default
+transfer storage, ordinary copy and no custom refresh budget.
+
+#### Recheck a direct transfer series
+
+Run the seven-service parallel command above three or more times. Keep
+each printed evidence directory. On Linux pass the space-separated
+directory paths without embedded whitespace in FP_RUNS. For example,
+use the following command to replay the recorded timing miss.
+
+```sh
+make qualification-check-fp-series FP_RUNS="$(echo docs/qualification/dec21/directv7/checkpoint-fp-move-*)"
+```
+
+The checker reads result.json and events.jsonl from each directory
+without starting QEMU. It requires distinct cuts and instances and
+checks the order of the selected RAM, storage, activation and callback
+events. A missing or inconsistent observation fails before a series
+report. A functional series emits JSON even when a callback takes
+5000000 µs or longer and the command then fails. The disk visibility
+gap is a separate upper bound. The committed examples preserve the
+consumed fields and events only. This is a consistency check on trusted
+local observations. It cannot authenticate the producer or detect
+omitted trials. Keep all runs, including functional failures.

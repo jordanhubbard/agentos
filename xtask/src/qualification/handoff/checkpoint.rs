@@ -130,17 +130,29 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool) -> Result<CopyPlan> {
             Some("busy" | "busy-cancel" | "mismatch" | "damaged") => mode == "copy",
             _ => false,
         };
+        if let Some(source) = std::env::var_os("AOS_FP_SOURCE_RAM") {
+            ensure!(
+                cfg!(target_os = "linux")
+                    && (source == "file"
+                        || ((source == "compare" || source == "damage")
+                            && mode == "copy"
+                            && storage.as_deref() == Some("transfer")
+                            && std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").is_none())),
+                "invalid v7 pre-copy source or incompatible corruption check"
+            );
+        }
         let conflicts = [
-            "AOS_FP_SOURCE_RAM",
             "AOS_KEEP_CHECKPOINT",
             "AOS_SUPERVISOR_PHASE",
             "AOS_FP_RECOVER",
         ];
         ensure!(
-            matches!(suite, Suite::CheckpointFpMove) && run_writer && allowed
+            matches!(suite, Suite::CheckpointFpMove)
+                && run_writer
+                && allowed
                 && std::env::var_os("AOS_FP_STAGE").is_none()
                 && conflicts.iter().all(|key| std::env::var_os(key).is_none()),
-            "pre-copy requires an independent fenced v7 move using anonymous RAM and no sealed recovery"
+            "pre-copy requires an independent fenced v7 move and no sealed recovery"
         );
     }
     Ok(CopyPlan {
@@ -1852,15 +1864,19 @@ impl RamDigest {
             if n == 0 {
                 return Ok(());
             }
-            self.bytes += n as u64;
-            self.hash.update(&buf[..n]);
-            if !self.found {
-                // A token may straddle two QMP extents or short reads.
-                self.tail.extend_from_slice(&buf[..n]);
-                self.found = memchr::memmem::find(&self.tail, id).is_some();
-                let discard = self.tail.len().saturating_sub(id.len() - 1);
-                self.tail.drain(..discard);
-            }
+            self.update(&buf[..n], id);
+        }
+    }
+
+    fn update(&mut self, bytes: &[u8], id: &[u8]) {
+        self.bytes += bytes.len() as u64;
+        self.hash.update(bytes);
+        if !self.found {
+            // A token may straddle frames, QMP extents or short reads.
+            self.tail.extend_from_slice(bytes);
+            self.found = memchr::memmem::find(&self.tail, id).is_some();
+            let discard = self.tail.len().saturating_sub(id.len() - 1);
+            self.tail.drain(..discard);
         }
     }
 
@@ -2100,9 +2116,32 @@ fn export_guest(
     let tmp = dir.join("extent");
     let output = (!matches!(snapshot, Snapshot::Receiver)).then_some(ram.as_path());
     let mut first = true;
-    let direct = src.source_ram.take();
     let mut max_span = SPAN;
-    let (ram_sha256, spans) = if let Some((file, mode)) = direct {
+    let (ram_sha256, spans) = if let Snapshot::Delta(receiver) = snapshot {
+        if src.source_ram.is_some() {
+            ensure!(el0, "direct pre-copy requires v7");
+            max_span = 2 << 20;
+        }
+        let result = precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?;
+        if let Some((_, mode)) = src.source_ram.take() {
+            if mode == "compare" {
+                let (reference, _) =
+                    read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
+                        dump(src, val, size, &tmp)?;
+                        let file = File::open(&tmp)?;
+                        fs::remove_file(&tmp)?;
+                        Ok(file)
+                    })?;
+                ensure!(
+                    reference == result.0 && src.status()? == "paused",
+                    "frozen RAM delta differs from QMP"
+                );
+                run.event(json!({"phase":"ram-delta-reference","qmp_sha256":reference,
+                                 "bytes":512<<20}))?;
+            }
+        }
+        result
+    } else if let Some((file, mode)) = src.source_ram.take() {
         ensure!(
             el0 && matches!(snapshot, Snapshot::Source) && src.status()? == "paused",
             "source backing requires stopped v7 guest"
@@ -2139,8 +2178,6 @@ fn export_guest(
             "sha256":result.0,"qmp_sha256":reference,"bytes":512<<20}),
         )?;
         result
-    } else if let Snapshot::Delta(receiver) = snapshot {
-        precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?
     } else {
         read_ram(&extents, output, id.as_bytes(), 512 << 20, |val, size| {
             if !first && matches!(snapshot, Snapshot::Interrupt) {

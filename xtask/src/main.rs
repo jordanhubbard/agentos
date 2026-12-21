@@ -21,6 +21,12 @@ struct Cli {
 enum Cmd {
     /// Run an evidence-producing qualification scenario.
     Qualify(cmd_test::qualification::Args),
+    /// Check direct v7 transfer receipts and enforce the application deadline.
+    #[cfg(target_os = "linux")]
+    CheckFpSeries {
+        #[arg(required = true, num_args = 3..)]
+        runs: Vec<std::path::PathBuf>,
+    },
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
     QualificationGuard(cmd_test::qualification::Args),
@@ -124,6 +130,8 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Cmd::Qualify(a) => cmd_test::qualification::run(a),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs),
         #[cfg(target_os = "linux")]
         Cmd::QualificationGuard(a) => cmd_test::qualification::guard(a),
         #[cfg(target_os = "linux")]

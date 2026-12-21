@@ -110,6 +110,10 @@ qualification-readback:
 qualification-cleanup:
 	cargo xtask qualify cleanup
 
+.PHONY: qualification-check-fp-series
+qualification-check-fp-series:
+	@set -f; cargo xtask check-fp-series -- $$FP_RUNS
+
 .PHONY: qualification-receiver-series
 qualification-receiver-series:
 	cargo xtask qualify receiver-series

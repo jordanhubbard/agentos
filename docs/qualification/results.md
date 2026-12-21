@@ -3802,3 +3802,69 @@ The log identifies six differing inputs. The main.c change was confined
 to the optional recycle branch. The standalone runs above exercised the
 final profile separately. No result here upgrades the prior soak to a
 test of this build.
+
+### Direct RAM sweeps with fenced v7 storage
+
+[Procedure](receiver.md#file-backed-v7-pre-copy) ·
+[Trials](dec21/directv7.jsonl) · [Toolchain and tests](dec21/directv7.txt) ·
+[Source hashes](dec21/directv7.sha256) · [Series inputs](dec21/directv7/)
+
+One Linux host ran separate AArch64 virt-10.2 TCG boards with one
+Cortex-A57 CPU each, the Buildroot workload, the local relay, two block
+providers and the ownership quorum. The controller read 512 MiB on
+each pass. Destination changes below exclude the 131072-page seed.
+The application time includes the remaining half of a request sent by
+the controller after dispatch and the guest callback. It is a local
+workload observation. The final_stop interval in the ledger bounds
+suspension through activation separately.
+
+|Trial|Refresh / final pages|Dispatch ms|Application µs|Journal records|
+|---|---:|---:|---:|---:|
+|Prior anonymous control|226 / 224|4555|6198517|23|
+|Current anonymous control|229 / 37|3945|6242976|24|
+|Stopped file capture without pre-copy|—|3888|7234438|20|
+|Direct file|233 / 24|4752|6469226|25|
+|Direct with extra source QMP read|199 / 216|5689|7970386|26|
+|Busy storage with native IPC|231 / 223|5974|8419804|22|
+|Seven services, parallel verification 1|228 / 42|3595|4969315|22|
+|Seven services, parallel verification 2|243 / 22|4454|7480213|21|
+|Seven services, parallel verification 3|223 / 12|4671|6565879|21|
+
+The second repeat alone rules out a timing pass. The first two frozen
+sweeps took 654405 and 635045 µs. Despite similar scan times, their
+callbacks arrived over 2.5 seconds apart. The relay interval from the
+last data to the callback SYN rose from 1156581 to 2159460 µs. The
+interval from that SYN to the request rose from 4780 to 260689 µs.
+These intervals do not identify the cause. A faster copy cannot be
+assumed to yield a proportional change at the application boundary.
+Trials 1 through 3 ran sequentially on a shared host with other activity,
+including the earlier soak. Other scenarios overlapped. The samples
+do not establish a speedup, tail latency or a physical service bound.
+Next isolate dispatch-to-callback delays using the relay intervals and
+repeat with controlled host load. Do not promote this path by default.
+
+The frozen compare hash matched the independent source dump and receiver.
+The one-page budget and damaged seed cancelled with 18 and 17 verified
+source records. Both retained the FP witness and abandoned the unsealed
+replica. A final receiver bit flip failed before staging after the source
+lost write authority. Recovery from that point is open. A mismatched
+storage receipt left staged-1 in place. Compare with a custom limit,
+an unknown mode, incompatible busy damage, retention and recovery
+requests all failed before launching boards. No trial left children.
+
+The [transfer build](dec21/directv7-run.sha256) used 9d95f76996 plus
+the two checkpoint files. The first control preceded both edits.
+Some early runs preceded the test-only direct sweep case. The later
+[checker build](dec21/directv7.sha256) also adds the offline command.
+The original and reduced receipts gave the same [failed timing verdict](dec21/directv7-series.json) and identical per-instance measurements.
+The checker rejected duplicate identity, a removed storage acknowledgement
+and altered stage, disk, final RAM, direct flag and callback events.
+The first checker policy run flagged Rust import order. Formatting and
+the full host checks passed after correction, with remoteos-sdl absent.
+No board code changed. These observations do not extend the kernel proof,
+qualify a physical node, or establish network migration between hosts.
+
+Separately, [soak cycles 47 through 51](dec21/soak-interim.jsonl)
+passed mixed boots and volatile whole-board moves on the earlier build.
+The five move intervals were 1655–1668 ms from stop to running. Cycle 52
+had begun at collection time. This is interim evidence only.

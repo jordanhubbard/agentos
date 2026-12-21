@@ -139,6 +139,92 @@ impl Seed {
     }
 }
 
+// A guest frame can change during a running read. Hash the exact bytes
+// applied, never a second read of the live source. The worker hashes the
+// receiver independently, in GPA order, only after the writer hands off
+// each complete frame. Both maps have already been checked for aliases.
+fn direct(
+    source: &File,
+    mem: &File,
+    extents: &[(u64, u64)],
+    frames: &[u64],
+    id: &[u8],
+    seed: bool,
+    budget: usize,
+    damage: bool,
+) -> Result<(String, usize)> {
+    const BASE: u64 = 0x40000000;
+    const BOARD: u64 = 2 << 30;
+    let block = FRAME as u64;
+    ensure!(source.metadata()?.len() == BOARD, "wrong source RAM length");
+    ensure!(!id.is_empty() && id.len() <= 64, "bad instance token");
+    let mut offsets = Vec::with_capacity(frames.len());
+    for &(address, len) in extents {
+        let start = address.checked_sub(BASE).context("below virt RAM")?;
+        ensure!(
+            len != 0
+                && start % block == 0
+                && len % block == 0
+                && start < BOARD
+                && len <= BOARD - start
+                && len / block <= (frames.len() - offsets.len()) as u64,
+            "invalid direct RAM range"
+        );
+        offsets.extend((start..start + len).step_by(FRAME));
+    }
+    ensure!(
+        !frames.is_empty() && offsets.len() == frames.len(),
+        "short direct RAM map"
+    );
+    ensure!(
+        !seed || budget >= frames.len() * (FRAME / PAGE),
+        "short seed budget"
+    );
+    std::thread::scope(|scope| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<u64>(1);
+        let verifier = std::thread::Builder::new().spawn_scoped(scope, move || -> Result<_> {
+            let mut buf = vec![0; FRAME];
+            let mut hash = Sha256::new();
+            for offset in rx {
+                mem.read_exact_at(&mut buf, offset)?;
+                hash.update(&buf);
+            }
+            Ok(format!("{:x}", hash.finalize()))
+        })?;
+        let transfer = (|| -> Result<_> {
+            let mut next = vec![0; FRAME];
+            let mut old = vec![0; FRAME];
+            let mut digest = RamDigest::default();
+            let mut pages = 0;
+            for (i, (from, &to)) in offsets.into_iter().zip(frames).enumerate() {
+                source.read_exact_at(&mut next, from)?;
+                digest.update(&next, id);
+                if seed {
+                    mem.write_all_at(&next, to)?;
+                    pages += FRAME / PAGE;
+                } else {
+                    mem.read_exact_at(&mut old, to)?;
+                    pages += patch(mem, to, &old, &next, budget - pages)?;
+                }
+                if damage && i + 1 == frames.len() {
+                    mem.write_all_at(&[next[FRAME - 1] ^ 1], to + block - 1)?;
+                }
+                tx.send(to).context("receiver readback failed")?;
+            }
+            Ok((digest.finish(frames.len() as u64 * block)?, pages))
+        })();
+        drop(tx);
+        let actual = verifier
+            .join()
+            .map_err(|_| anyhow::anyhow!("RAM verifier panicked"))??;
+        let (expected, pages) = transfer?;
+        if actual != expected {
+            return Err(anyhow::Error::msg(import::RamMismatch));
+        }
+        Ok((expected, pages))
+    })
+}
+
 pub(super) fn sweep(
     run: &Run,
     dir: &Path,
@@ -169,43 +255,61 @@ pub(super) fn sweep(
         readback(&standby.mem, &receiver.1, &pin.digest)?;
     }
     let mem = &standby.mem;
-    let mut index = 0;
-    let mut pages = 0;
-    let mut old = vec![0; FRAME];
-    let mut new = vec![0; FRAME];
-    let path = dir.join("online-span");
-    let (digest, spans) = read_ram(extents, None, id.as_bytes(), SIZE, |val, size| {
-        ensure!(
-            size % FRAME as u64 == 0 && !path.try_exists()?,
-            "invalid online span"
-        );
-        src.monitor
-            .call("pmemsave", json!({"val":val,"size":size,"filename":path}))?;
-        let span = File::open(&path)?;
-        fs::remove_file(&path)?;
-        ensure!(span.metadata()?.len() == size, "short online dump");
-        for from in (0..size).step_by(FRAME) {
-            let &offset = receiver.1.get(index).context("too many guest frames")?;
-            span.read_exact_at(&mut new, from)?;
-            if prior.is_none() {
-                mem.write_all_at(&new, offset)?;
-                pages += FRAME / PAGE;
-            } else {
-                mem.read_exact_at(&mut old, offset)?;
-                pages += patch(mem, offset, &old, &new, budget - pages)?;
+    let direct_mode = src.source_ram.is_some();
+    let (digest, spans, pages) = if let Some((source, mode)) = &src.source_ram {
+        ensure!(receiver.1.len() == 256, "wrong direct receiver frame count");
+        let (hash, pages) = direct(
+            source,
+            mem,
+            extents,
+            &receiver.1,
+            id.as_bytes(),
+            prior.is_none(),
+            budget,
+            frozen && mode == "damage",
+        )?;
+        (hash, receiver.1.len(), pages)
+    } else {
+        let mut index = 0;
+        let mut pages = 0;
+        let mut old = vec![0; FRAME];
+        let mut new = vec![0; FRAME];
+        let path = dir.join("online-span");
+        let (digest, spans) = read_ram(extents, None, id.as_bytes(), SIZE, |val, size| {
+            ensure!(
+                size % FRAME as u64 == 0 && !path.try_exists()?,
+                "invalid online span"
+            );
+            src.monitor
+                .call("pmemsave", json!({"val":val,"size":size,"filename":path}))?;
+            let span = File::open(&path)?;
+            fs::remove_file(&path)?;
+            ensure!(span.metadata()?.len() == size, "short online dump");
+            for from in (0..size).step_by(FRAME) {
+                let &offset = receiver.1.get(index).context("too many guest frames")?;
+                span.read_exact_at(&mut new, from)?;
+                if prior.is_none() {
+                    mem.write_all_at(&new, offset)?;
+                    pages += FRAME / PAGE;
+                } else {
+                    mem.read_exact_at(&mut old, offset)?;
+                    pages += patch(mem, offset, &old, &new, budget - pages)?;
+                }
+                index += 1;
             }
-            index += 1;
-        }
-        Ok(span)
-    })?;
+            Ok(span)
+        })?;
+        ensure!(
+            index == receiver.1.len() && index == 256,
+            "wrong RAM frame count"
+        );
+        readback(mem, &receiver.1, &digest)?;
+        (digest, spans, pages)
+    };
     ensure!(
-        index == receiver.1.len()
-            && index == 256
-            && pages > 0
-            && (round == 1 || pages < SIZE as usize / PAGE),
+        pages > 0 && (round == 1 || pages < SIZE as usize / PAGE),
         "unexpected RAM delta"
     );
-    readback(mem, &receiver.1, &digest)?;
     ensure!(
         src.status()? == state
             && standby.node.status()? == "paused"
@@ -213,8 +317,11 @@ pub(super) fn sweep(
         "board changed during RAM pass"
     );
     warm::require_idle(&standby.port)?;
-    run.event(json!({"phase":"ram-pass","round":round,"frozen":frozen,"spans":spans,"pages_written":pages,
-        "bytes_written":pages*PAGE,"source_bytes":SIZE,"sha256":digest,"elapsed_us":start.elapsed().as_micros()}))?;
+    run.event(
+        json!({"phase":"ram-pass","round":round,"frozen":frozen,"spans":spans,"pages_written":pages,
+        "bytes_written":pages*PAGE,"source_bytes":SIZE,"direct":direct_mode,
+        "sha256":digest,"elapsed_us":start.elapsed().as_micros()}),
+    )?;
     standby.seed = Some(Seed {
         layout: extents.to_vec(),
         receiver,
@@ -313,6 +420,71 @@ pub(super) fn online(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_sweep_orders_frames_and_rejects_damage() -> Result<()> {
+        let source = tempfile::tempfile()?;
+        let dst = tempfile::tempfile()?;
+        let block = FRAME as u64;
+        let base = 0x40000000;
+        let spans = [(base + block, block), (base, block)];
+        let frames = [2 * block, 0];
+        source.set_len(2 << 30)?;
+        dst.set_len(3 * block)?;
+        source.write_all_at(b"left", 2 * block - 4)?;
+        source.write_all_at(b"right", 0)?;
+        dst.write_all_at(b"untouched", block)?;
+        let copy = |seed, budget, damage| {
+            direct(
+                &source,
+                &dst,
+                &spans,
+                &frames,
+                b"leftright",
+                seed,
+                budget,
+                damage,
+            )
+        };
+        let total = 2 * FRAME / PAGE;
+        assert!(copy(true, total - 1, false).is_err());
+        let (hash, pages) = copy(true, total, false)?;
+        assert_eq!(pages, total);
+        let mut expected = vec![0; 2 * FRAME];
+        expected[FRAME - 4..FRAME + 5].copy_from_slice(b"leftright");
+        assert_eq!(hash, format!("{:x}", Sha256::digest(&expected)));
+        readback(&dst, &frames, &hash)?;
+        source.write_all_at(b"x", block)?;
+        source.write_all_at(b"y", block - 1)?;
+        assert!(copy(false, 1, false).unwrap_err().is::<RefreshLimit>());
+        let mut byte = [1];
+        dst.read_exact_at(&mut byte, block - 1)?;
+        assert_eq!(byte, [0]);
+        let (new_hash, changed) = copy(false, 1, false)?;
+        assert_eq!(changed, 1);
+        expected[0] = b'x';
+        expected[2 * FRAME - 1] = b'y';
+        assert_eq!(new_hash, format!("{:x}", Sha256::digest(expected)));
+        assert!(copy(false, total, true)
+            .unwrap_err()
+            .is::<import::RamMismatch>());
+        let mut middle = [0; 9];
+        dst.read_exact_at(&mut middle, block)?;
+        assert_eq!(&middle, b"untouched");
+        for bad in [
+            (base - 1, block),
+            (base, 1),
+            (base, 0),
+            (base, 3 * block),
+            (0xc0000000 - block, 2 * block),
+        ] {
+            assert!(direct(&source, &dst, &[bad], &frames, b"x", true, total, false).is_err());
+        }
+        assert!(direct(&source, &dst, &spans, &frames, b"missing", true, total, false).is_err());
+        source.set_len(block)?;
+        assert!(copy(true, total, false).is_err());
+        Ok(())
+    }
 
     #[test]
     fn refresh_stops_before_first_excess_page() -> Result<()> {
