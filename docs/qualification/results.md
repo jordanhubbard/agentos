@@ -4986,3 +4986,49 @@ policy-check passed with optional remoteos-sdl absent. These changes
 affect the host harness and guest workload. The OS gate was not rerun.
 The MAC hub tunnel failed during follow-up creation. Physical link
 saturation, general workload migration and M6 remain unqualified.
+
+### December 21 · stock applications under fenced pre-copy
+
+[Reproduction](receiver.md#stock-application-stream-across-a-direct-cut)
+and [compact receipts](dec21/stock-stream/). Three AArch64 Buildroot
+transfers under QEMU 10.2.1 virt-10.2 TCG, with file-backed source,
+512 MiB guest, separate seL4 receivers, seven shorter service periods,
+IPC pressure, parallel frozen file verification and local voters.
+Other experiments and the earlier soak ran on the same Linux host.
+The [overlay](dec21/stock-stream/source.sha256) uses the existing
+286709131b scratch base. The first direct run preceded the replay
+extension. The remaining two preceded additional unit tests. The
+guest workload and control path were identical in all three.
+
+|Run|CPU user ticks|Final stop upper bound µs|TCP callback µs|Disk gap upper bound ns|Challenge ms|
+|---|---|---:|---:|---:|---:|
+|19pCd7|75 to 567|4024198|5892020|6749824348|27585|
+|974MG5|77 to 632|3798670|5640250|6381164914|26804|
+|FGIzeb|67 to 590|3811095|5656976|5802036122|27639|
+
+Each retained reader PID and birth tick pair survived with a matching
+digest. The controller observed no probe build, ELF or port 82 guest
+forward in the three receipts' original run directories or in the
+[cancellation trial](dec21/stock-stream/cancel/events.jsonl).
+UtBBOP saw twelve block-busy refusals, twelve resumes and 23 source
+records. The source completed the stream and the cancelled reservation
+was released. A separate host sha256sum confirmed its digest.
+
+All three moves passed functional replay and missed the five-second
+gate. The checker refused changed CPU or reader birth ticks, a changed
+digest, missing stream open, enabled probe forward and mixed workload
+series. Prior RAM pressure, source-block and parallel seed samples
+retained their deadline failures. Pilot zj1iqT and cancellation NWUrXf
+preceded the stronger CPU identity check and are excluded. VmblhF
+was the incompatible workload test. The previous stock scenario
+6GXruc also passed functionally.
+
+On the final overlay, B1NP5x with the shorter source block periods
+completed the stock stream after two busy retries at 6860799 µs to
+callback. iY9vjr with the custom probe and ordinary transfer also
+passed through release at 5971456 µs. Both missed the callback target.
+The host suite passed 306 unit and two integration tests plus the
+separately invoked SATA write case. make test-host policy-check passed
+with optional remoteos-sdl absent. The host-only change did not rerun
+the full board gate. The MAC login tunnel remained unavailable.
+These trials provide no physical or cross-ISA migration evidence.

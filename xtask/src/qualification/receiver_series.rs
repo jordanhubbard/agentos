@@ -362,6 +362,40 @@ fn seed_overlap_requires_consistent_windows() {
     assert!(seed_times(&event, true).is_err());
 }
 
+fn stock_digest(id: &str) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    ensure!(
+        id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid stream instance"
+    );
+    let mut message = id.as_bytes().to_vec();
+    message.resize(524304, 0);
+    message.extend_from_slice(format!("finish-{id}").as_bytes());
+    Ok(format!("{:x}", Sha256::digest(message)))
+}
+
+#[test]
+fn stream_reference_includes_both_sides_of_cut() -> Result<()> {
+    // sha256sum of the literal ID, 524288 zero bytes and finish- plus ID.
+    assert_eq!(
+        stock_digest("0123456789abcdef")?,
+        "3529749dc86f94010c29d345eac9eb48d885985da99094a78e4be58949b506f7"
+    );
+    assert!(stock_digest("too-short").is_err());
+    assert!(stock_digest("0123456789abcdeg").is_err());
+    Ok(())
+}
+
+fn stock_identity(v: &Value) -> Result<(u64, u64)> {
+    let pid = v["pid"].as_u64().context("missing process")?;
+    let born = v["start_ticks"].as_u64().context("missing process start")?;
+    ensure!(
+        (2..=u32::MAX as u64).contains(&pid) && born > 0,
+        "invalid stock identity"
+    );
+    Ok((pid, born))
+}
+
 // Re-evaluate trusted local receipts without starting another board. The
 // transcript is evidence from the controller, not an authenticated log.
 pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
@@ -392,7 +426,25 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         .map(|v| v.as_bool().context("invalid seed mode"))
         .transpose()?;
     row["parallel_seed"] = json!(seed);
+    let stream = e["stock_stream"] == true;
+    row["stock_stream"] = json!(stream);
+    let mut cpu = None;
+    let mut reader = None;
+    if stream {
+        ensure!(
+            !dirty
+                && seed.is_none()
+                && e["export"]["fp_sha256"]
+                    .as_str()
+                    .is_some_and(|s| s.len() == 64)
+                && e["readback"]["fp_sha256"] == e["export"]["fp_sha256"],
+            "invalid stock FP readback"
+        );
+    }
     let expected = [
+        "stock-network",
+        "fp-stock",
+        "stream-open",
         "fp-armed",
         "ram-pass",
         "ram-pass",
@@ -412,11 +464,22 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "destination-writer",
         "dispatched",
         "application-receipt",
+        "fp-stock",
+        "stream-close",
         "fp-result",
         "destination-revoked",
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if matches!(
+            phase,
+            "stock-network" | "fp-stock" | "stream-open" | "stream-close"
+        ) {
+            return stream;
+        }
+        if matches!(phase, "fp-armed" | "fp-result") {
+            return !stream;
+        }
         seed.is_some()
             || !matches!(
                 phase,
@@ -432,6 +495,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let entry: Value = serde_json::from_str(&line?)?;
         let v = &entry["event"];
+        ensure!(
+            !stream || v["launch"] != "fp-build",
+            "unexpected probe build"
+        );
         if v.get("source_period").is_some() || v.get("source_services").is_some() {
             let period = v["source_period"]
                 .as_str()
@@ -455,6 +522,17 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        if matches!(
+            phase,
+            "stock-network"
+                | "fp-stock"
+                | "stream-open"
+                | "stream-close"
+                | "fp-armed"
+                | "fp-result"
+        ) {
+            ensure!(selected(phase), "mixed guest workloads");
+        }
         ensure!(
             dirty || !matches!(phase, "guest-page-pressure" | "ram-convergence"),
             "use the RAM pressure checker for convergence trials"
@@ -475,6 +553,32 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "unexpected transfer event {phase}"
         );
         let ok = match phase {
+            "stock-network" => v["probe_forward"] == false,
+            "fp-stock" => {
+                let identity = stock_identity(v)?;
+                let ticks = v["user_ticks"].as_u64().context("missing stock progress")?;
+                if let Some((first, prior)) = cpu {
+                    row["stock_ticks"] = json!([prior, ticks]);
+                    v["sample"] == "finish" && identity == first && ticks > prior
+                } else {
+                    cpu = Some((identity, ticks));
+                    v["sample"] == "start" && ticks > 0
+                }
+            }
+            "stream-open" => {
+                let identity = stock_identity(v)?;
+                reader = Some(identity);
+                v["instance"] == e["instance"]
+                    && v["prefix_bytes"] == 524304
+                    && cpu.is_some_and(|((pid, _), _)| pid != identity.0)
+            }
+            "stream-close" => {
+                let digest = stock_digest(e["instance"].as_str().context("missing instance")?)?;
+                reader == Some(stock_identity(v)?)
+                    && v["site"] == "destination"
+                    && v["instance"] == e["instance"]
+                    && v["sha256"] == digest
+            }
             "standby-populated" => v["disk_sha256"] == e["disk_sha256"],
             "seed-stage" => {
                 row["seed_stage"] = seed_times(v, seed.context("missing seed mode")?)?;
@@ -560,6 +664,10 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             "duplicate workload or cut"
         );
         if let Some(first) = rows.first() {
+            ensure!(
+                first["stock_stream"] == row["stock_stream"],
+                "mixed workload series"
+            );
             ensure!(
                 first["parallel_seed"] == row["parallel_seed"],
                 "mixed seed staging"

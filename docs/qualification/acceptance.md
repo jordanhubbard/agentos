@@ -2209,3 +2209,16 @@ block-receiver launch. Require the original process image to launch
 the replica, then a real storage transfer or safe pre-cut cancellation
 with verified source state and no remaining children. Retain the
 original failure. This tests one local helper across relinking.
+
+### Stock applications during fenced pre-copy
+
+Use only the existing Buildroot applications, without the FP package
+or its forwarding socket. Keep a CPU-bound hash process running and
+a second hash process blocked on a named pipe after writing an
+instance tag and 512 KiB of zeros. Require distinct PIDs and stable
+reader start time. Complete the same stream with a suffix on the
+destination, or on the source after cancellation. Check the entire
+digest independently, CPU progress, three RAM passes on success,
+FP bank readback, continued TCP and disk writes, fencing and release.
+Keep the five-second callback deadline. Reject incompatible inputs
+before launch and refuse missing or altered stream evidence on replay.

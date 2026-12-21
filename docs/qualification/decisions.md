@@ -963,3 +963,16 @@ still trusts its executable, procfs and local launcher. This decision
 covers the block receiver only. Other helper processes and any
 simultaneous rebuild of the OS images require separate review. Use
 independent build outputs for concurrent qualification runs.
+
+### Exercise stock guest processes on the same direct transfer
+
+Keep the register-pattern executable for targeted FP corruption tests.
+For application-level qualification, use BusyBox processes already in
+the guest and omit the package forward. A CPU counter alone does not
+check that a sleeping application retained its input and file
+descriptors. A second process consumes a FIFO across the transfer.
+The host verifies its result separately from the receiver's FP and
+RAM readback. Neither process participates in the migration protocol.
+Both are test workloads started by a trusted console controller. The
+[procedure](receiver.md#stock-application-stream-across-a-direct-cut)
+uses the unchanged storage handoff, cancellation and timing gates.

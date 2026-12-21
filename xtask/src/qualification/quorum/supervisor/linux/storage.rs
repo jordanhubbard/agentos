@@ -175,6 +175,7 @@ pub(in super::super) fn check_precopy() -> Result<()> {
                 "AOS_FP_MAX_REFRESH_PAGES",
                 "AOS_FP_CONVERGE_PAGES",
                 "AOS_FP_DIRTY",
+                "AOS_FP_WORKLOAD",
                 "AOS_FP_STAGE",
                 "AOS_FP_RELOAD",
                 "AOS_CUSTODY_LOSS"

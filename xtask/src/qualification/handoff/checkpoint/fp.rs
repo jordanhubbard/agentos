@@ -666,6 +666,119 @@ pub(super) fn eligible(cpu: &[u8]) -> Result<bool> {
     Ok(cpu[0] & 3 == 0 && cpu[16] & 31 == 0)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Reader {
+    pid: u32,
+    born: u64,
+}
+
+fn reader_identity(output: &str) -> Result<Reader> {
+    let mut rows = output
+        .lines()
+        .filter_map(|s| s.trim().strip_prefix("reader-"));
+    let (pid, born) = rows
+        .next()
+        .and_then(|s| s.split_once('-'))
+        .context("missing FIFO reader")?;
+    let reader = Reader {
+        pid: pid.parse()?,
+        born: born.parse()?,
+    };
+    ensure!(
+        reader.pid > 1 && reader.born > 0 && rows.next().is_none(),
+        "ambiguous FIFO reader"
+    );
+    Ok(reader)
+}
+
+#[test]
+fn require_one_reader_with_start_time() -> Result<()> {
+    let output = "printf '\\nrea%s-%s-%s\\n' der\r\nreader-57-990\r\n";
+    assert_eq!(reader_identity(output)?, Reader { pid: 57, born: 990 });
+    for bad in [
+        "reader-1-990",
+        "reader-57-0",
+        "reader-57",
+        "reader-57-990\nreader-57-991",
+    ] {
+        assert!(reader_identity(bad).is_err());
+    }
+    Ok(())
+}
+
+// The interactive shell keeps fd 8 open across the cut. Launch the
+// reader first so that it cannot inherit its own write end.
+pub(super) fn open_stream(
+    run: &Run,
+    node: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+    id: &str,
+    cpu: u32,
+) -> Result<Reader> {
+    ensure!(
+        id.len() == 16 && id.bytes().all(|c| c.is_ascii_hexdigit()),
+        "bad stream instance"
+    );
+    let fields = stat_fields();
+    let output = node.challenge(cc, profile, &format!(
+        "if mkfifo /tmp/hashpipe; then sha256sum </tmp/hashpipe >/tmp/hashout & reader=$!; \
+         exec 8>/tmp/hashpipe; if printf '%s' {id} >&8 && dd if=/dev/zero bs=4096 count=128 >&8; then \
+         sleep 1; if read {fields} </proc/$reader/stat && test \"$p:$state\" = \"$reader:S\"; then \
+         printf '\\nrea%s-%s-%s\\n' der \"$p\" \"$born\"; fi; fi; fi; printf 'stream-%s\\n' opened"
+    ), "stream-opened")?;
+    fs::write(run.dir.join("stream-start.console"), &output)?;
+    let reader = reader_identity(&output)?;
+    ensure!(reader.pid != cpu, "reused CPU process");
+    run.event(
+        json!({"phase":"stream-open","pid":reader.pid,"start_ticks":reader.born,
+        "instance":id,"prefix_bytes":524304}),
+    )?;
+    Ok(reader)
+}
+
+pub(super) fn close_stream(
+    run: &Run,
+    node: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+    id: &str,
+    before: Reader,
+    site: &str,
+) -> Result<()> {
+    let fields = stat_fields();
+    let suffix = format!("finish-{id}");
+    let output = node.challenge(cc, profile, &format!(
+        "if test \"$reader\" = {pid} && read {fields} </proc/$reader/stat && \
+         test \"$p:$state:$born\" = '{pid}:S:{born}'; then \
+         printf '\\nrea%s-%s-%s\\n' der \"$p\" \"$born\"; \
+         if printf '%s' {suffix} >&8; then exec 8>&-; \
+         if wait $reader && read digest rest </tmp/hashout; then printf '\\ndige%s-%s\\n' st \"$digest\"; fi; fi; fi; \
+         printf 'stream-%s\\n' closed",pid=before.pid,born=before.born
+    ), "stream-closed")?;
+    fs::write(run.dir.join("stream-finish.console"), &output)?;
+    ensure!(reader_identity(&output)? == before, "FIFO process changed");
+    let mut lines = output
+        .lines()
+        .filter_map(|s| s.trim().strip_prefix("digest-"));
+    let digest = lines.next().context("missing stream digest")?;
+    let mut hash = Sha256::new();
+    hash.update(id.as_bytes());
+    for _ in 0..128 {
+        hash.update([0u8; 4096]);
+    }
+    hash.update(suffix.as_bytes());
+    let expected = format!("{:x}", hash.finalize());
+    ensure!(
+        digest == expected && lines.next().is_none(),
+        "stock stream mismatch"
+    );
+    run.event(
+        json!({"phase":"stream-close","pid":before.pid,"start_ticks":before.born,
+        "instance":id,"site":site,"sha256":digest}),
+    )
+}
+
 // Use the existing BusyBox binary. Observe a single process across the
 // cut without using its identity, CPU counters or instructions to admit it.
 pub(super) fn stock(
@@ -673,30 +786,60 @@ pub(super) fn stock(
     node: &mut Node,
     cc: &mut CcClient,
     profile: &HostProfilePlan,
-    before: Option<(u32, u32)>,
-) -> Result<(u32, u32)> {
-    let (prepare, finish, name) = if before.is_none() {
-        ("sha256sum /dev/zero >/dev/null & hasher=$!; ", "", "start")
+    before: Option<(u32, u64, u64)>,
+) -> Result<(u32, u64, u64)> {
+    let (prepare, guard, finish, name) = if let Some((pid, _, born)) = before {
+        (
+            "",
+            format!(" && test \"$p:$born\" = '{pid}:{born}'"),
+            "kill $hasher; wait $hasher; ",
+            "finish",
+        )
     } else {
-        ("", "kill $hasher; wait $hasher; ", "finish")
+        (
+            "sha256sum /dev/zero >/dev/null & hasher=$!; ",
+            String::new(),
+            "",
+            "start",
+        )
     };
+    // Fields 14 and 22 are user CPU ticks and process birth ticks.
+    let fields = format!(
+        "p comm state {}ticks {}born rest",
+        "x ".repeat(10),
+        "x ".repeat(7)
+    );
     let output=node.challenge(cc,profile,&format!(
-        "{prepare}sleep 1; if kill -0 $hasher; then printf 'hash-%s ' $hasher; cut -d' ' -f14 /proc/$hasher/stat; {finish}fi; printf 'sample-%s\\n' complete"
+        "{prepare}sleep 1; if kill -0 $hasher && read {fields} </proc/$hasher/stat && \
+         test \"$p:$state\" = \"$hasher:R\"{guard}; then printf '\\nha%s-%s %s %s\\n' sh \"$p\" \"$ticks\" \"$born\"; \
+         {finish}fi; printf 'sample-%s\\n' complete"
     ),"sample-complete")?;
     fs::write(run.dir.join(format!("stock-{name}.console")), &output)?;
-    let (pid, ticks) = output
+    let mut samples = output
         .lines()
-        .find_map(|l| l.trim().strip_prefix("hash-")?.split_once(' '))
+        .filter_map(|l| l.trim().strip_prefix("hash-"));
+    let (pid, counters) = samples
+        .next()
+        .and_then(|s| s.split_once(' '))
         .context("missing stock workload")?;
+    let (ticks, born) = counters.split_once(' ').context("missing start ticks")?;
     let pid = pid.parse::<u32>()?;
-    let ticks = ticks.parse::<u32>()?;
-    let (expected_pid, prior) = before.unwrap_or((pid, 0));
+    let ticks = ticks.parse::<u64>()?;
+    let born = born.parse::<u64>()?;
+    let (expected_pid, prior, start) = before.unwrap_or((pid, 0, born));
     ensure!(
-        pid > 1 && expected_pid == pid && ticks > prior,
+        pid > 1
+            && expected_pid == pid
+            && ticks > prior
+            && born > 0
+            && start == born
+            && samples.next().is_none(),
         "stock process identity or progress lost"
     );
-    run.event(json!({"phase":"fp-stock","sample":name,"pid":pid,"user_ticks":ticks}))?;
-    Ok((pid, ticks))
+    run.event(
+        json!({"phase":"fp-stock","sample":name,"pid":pid,"user_ticks":ticks,"start_ticks":born}),
+    )?;
+    Ok((pid, ticks, born))
 }
 
 #[test]

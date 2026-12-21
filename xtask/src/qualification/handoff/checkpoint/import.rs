@@ -49,7 +49,8 @@ pub(super) struct Live<'a> {
     pub reload: Reload,
     pub final_stop: Option<(u128, u128)>,
     pub vectors: bool,
-    pub stock: Option<(u32, u32)>,
+    pub stock: Option<(u32, u64, u64)>,
+    pub reader: Option<fp::Reader>,
     pub pair: Option<fp::Pair>,
     pub version: u64,
     pub damage_vectors: bool,
@@ -1399,6 +1400,18 @@ pub(super) fn import_stopped(
         // Collect the register witness even if a later shell check fails.
         if live.stock.is_some() {
             fp::stock(run, &mut dst, &mut cc, live.profile, live.stock)?;
+            if let Some(reader) = live.reader {
+                fp::close_stream(
+                    run,
+                    &mut dst,
+                    &mut cc,
+                    live.profile,
+                    id,
+                    reader,
+                    "destination",
+                )?;
+                receipt["stock_stream"] = json!(true);
+            }
         } else if live.vectors {
             if let Some(times) = live.pair {
                 fp::pair_finish(run, &mut dst, &mut cc, live.profile, id, times)?;
@@ -2128,6 +2141,7 @@ pub(in super::super::super) fn restore_sealed(
         final_stop: None,
         vectors: true,
         stock: None,
+        reader: None,
         pair: None,
         version: 7,
         damage_vectors: false,

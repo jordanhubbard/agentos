@@ -1788,3 +1788,50 @@ child's /proc entry for exe with the worker's. They must agree and
 differ from the replacement. Require a complete release receipt.
 The copy retains the original contents. Do not use this procedure
 on shared builds, installed executables or active deployments.
+
+### Stock application stream across a direct cut
+
+Use the Linux direct pre-copy prerequisites with the existing AArch64
+Buildroot guest. Run three times in separate builds or sequentially.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=stream
+```
+
+For the negative case replace transfer with busy-cancel. Keep the
+private storage provider write pending throughout all twelve attempts.
+Expect a running source, no destination dispatch or grant and a valid
+digest from the original shell on the source after cancellation.
+
+The guest shell starts a stock sha256sum on /dev/zero. Its PID and
+Linux start time must survive, with increasing user CPU ticks. Another
+sha256sum reads from a named pipe. The same shell keeps its writer on
+descriptor 8. Before pre-copy the shell sends the 16 ASCII instance
+bytes and 524288 zero bytes. The reader must be sleeping. After the
+cut the controller verifies that reader's PID and start ticks, appends
+the seven bytes of `finish-` and the instance, closes the descriptor,
+waits for the reader and compares the returned digest with a host
+calculation. Both applications run through the existing console. The
+FP upload socket and port 82 forwarding are absent. The controller
+does not inspect process identity or instruction addresses to decide
+when a cut is eligible.
+
+This checks guest application progress and pipe state on one Linux
+configuration. It does not establish which task occupied the vCPU at
+suspension. The transfer independently verifies the FP register bank
+and guest RAM, the TCP workload and persistent writes. The five-second
+application gate still uses the original TCP callback. The subsequent
+console and FIFO checks run outside that interval.
+
+Replay the three direct moves with the existing series gate.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/stock-stream/direct/checkpoint-*)" make qualification-check-fp-series
+```
+
+Expect nonzero on the retained timing misses. A functional result
+requires the two process histories and digest, matching FP bank and
+RAM readback, ownership checks, storage denials and final release.
+The checker rejects a series mixing the stock and uploaded workloads.
+The trusted host can forge events. These checks test continuity under
+the lab assumptions and do not establish remote identity.

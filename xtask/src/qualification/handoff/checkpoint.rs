@@ -111,6 +111,7 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 }
 
 pub(super) struct CopyPlan {
+    pub stream: bool,
     seed_stage: Option<import::SeedStage>,
     pub source_block: bool,
     cut: fp::CutPlan,
@@ -129,6 +130,32 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
+    let stream = match std::env::var_os("AOS_FP_WORKLOAD").as_deref() {
+        None => false,
+        Some(mode)
+            if mode == "stream"
+                && !custody
+                && !retain_online
+                && precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
+                && matches!(
+                    storage.as_deref(),
+                    Some("transfer" | "busy" | "busy-cancel")
+                )
+                && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
+                && [
+                    "AOS_FP_DIRTY",
+                    "AOS_FP_OBSERVE",
+                    "AOS_FP_STAGE",
+                    "AOS_FP_MAX_REFRESH_PAGES",
+                    "AOS_FP_GATEWAY",
+                ]
+                .iter()
+                .all(|key| std::env::var_os(key).is_none()) =>
+        {
+            true
+        }
+        _ => bail!("AOS_FP_WORKLOAD requires stream on an independent direct file pre-copy"),
+    };
     if let Some(dirty) = std::env::var_os("AOS_FP_DIRTY") {
         ensure!(
             dirty == "16m"
@@ -228,6 +255,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         _ => bail!("AOS_FP_SOURCE_PERIOD requires block on direct file busy pre-copy with seven, IPC and default backoff"),
     };
     Ok(CopyPlan {
+        stream,
         convergence,
         seed_stage,
         source_block,
@@ -316,6 +344,7 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let CopyPlan {
+        stream,
         convergence,
         seed_stage,
         source_block,
@@ -614,8 +643,20 @@ pub(super) fn test(
     let vectors = fp::enabled(suite) || el0;
     let mut cut_bank = None;
     let pairing = matches!(suite, Suite::CheckpointFpPair);
-    let stock = if el0 && !fp::enabled(suite) {
+    let stock = if stream || (el0 && !fp::enabled(suite)) {
         Some(fp::stock(run, &mut src, &mut cc, profile, None)?)
+    } else {
+        None
+    };
+    let reader = if stream {
+        Some(fp::open_stream(
+            run,
+            &mut src,
+            &mut cc,
+            profile,
+            id,
+            stock.context("no stock CPU task")?.0,
+        )?)
     } else {
         None
     };
@@ -864,6 +905,9 @@ pub(super) fn test(
         if vectors {
             if stock.is_some() {
                 fp::stock(run, &mut src, &mut cc, profile, stock)?;
+                if let Some(reader) = reader {
+                    fp::close_stream(run, &mut src, &mut cc, profile, id, reader, "source")?;
+                }
             } else {
                 if let Some(times) = pair {
                     fp::pair_finish(run, &mut src, &mut cc, profile, id, times)?;
@@ -1153,6 +1197,7 @@ pub(super) fn test(
             final_stop,
             vectors,
             stock,
+            reader,
             pair,
             version: fp::version(suite),
             damage_vectors: fp_retry

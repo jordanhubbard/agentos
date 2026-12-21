@@ -286,3 +286,16 @@ frozen memory digest. Exercise both [pressure paths](receiver.md#repeated-ram-re
 A page that changes back between reads remains invisible. The controller
 cannot infer link speed, deadline compliance or hardware dirty rates
 from tag observations. These limits cover guest RAM only.
+
+### M6 stock application state
+
+A PID can be reused and progress in an unrelated process can hide
+lost application state. High impact, high confidence in the coverage
+gap, P1 across guest scheduling, memory and descriptor restoration.
+Require birth ticks as well as PID and compare a stream digest with
+the result computed from the instance ID and both inputs. With a
+held storage write, require the same checks on the source after
+cancellation. The [stock trial](receiver.md#stock-application-stream-across-a-direct-cut)
+needs BusyBox, procfs and the existing shell. A malicious guest can
+forge console responses. These observations provide no attestation
+and cannot authorize a transfer.

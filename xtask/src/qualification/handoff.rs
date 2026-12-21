@@ -720,8 +720,19 @@ pub(super) fn supervise(
         #[cfg(not(target_os = "linux"))]
         bail!("gateway requires Linux")
     } else {
-        let (switch, peer) =
-            private_network(run, sockets.path(), receipt, checkpoint::fp::enabled(suite))?;
+        let (switch, peer) = private_network(
+            run,
+            sockets.path(),
+            receipt,
+            checkpoint::fp::enabled(suite) && !plan.stream,
+        )?;
+        if plan.stream {
+            ensure!(
+                !sockets.path().join("fp").try_exists()?,
+                "unexpected probe socket"
+            );
+            run.event(json!({"phase":"stock-network","probe_forward":false}))?;
+        }
         (Some(switch), peer)
     };
     let disk = sockets.path().join("source.raw");
