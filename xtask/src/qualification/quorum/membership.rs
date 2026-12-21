@@ -119,13 +119,10 @@ impl Board {
         let live = match name {
             PC => {
                 let disk = child.dir.join("boot.raw");
-                provision::snapshot(
-                    &input.join("diagnostics/agentos-pc99.raw"),
-                    &disk,
-                    69206016,
-                    provision::IPC_DISK,
-                )?;
-                let board = media::launch(&child, &disk, "ipc-port", None)?;
+                let mode =
+                    provision::cluster_pc(&input.join("diagnostics/agentos-pc99.raw"), &disk)?;
+                child.event(json!({"pc99_profile":mode,"disk_sha256":sha256_file(&disk)?}))?;
+                let board = media::launch(&child, &disk, mode, None)?;
                 fs::remove_file(disk)?;
                 board
             }
@@ -154,7 +151,11 @@ impl Board {
                             (
                                 "agentos.img",
                                 7281928,
-                                "76436dfc7ed117b1087be93eaa8e780ba15f0d8b1d0c2e23029e843499c0dfce",
+                                if service_media()? != PcMedia::Foundation {
+                                    "5abea993832d3f68ead7cd9431e4323229f6fb8d1f9bd68bc469912e79f92a87"
+                                } else {
+                                    "76436dfc7ed117b1087be93eaa8e780ba15f0d8b1d0c2e23029e843499c0dfce"
+                                },
                             ),
                         ] {
                             provision::snapshot(

@@ -79,6 +79,11 @@ TCB starts. The [PC99 service diagnostic](docs/qualification/runbook.md#pc99-ser
 adds a sixth PD. Its distinct pattern requires a badged completion report
 after 128 entropy service calls, client suspension and deletion of both
 client endpoint slots. Root trusts the signed test client to count replies.
+The [revocation profile](docs/qualification/runbook.md#pc99-revocation-diagnostic)
+keeps the client blocked until the service slot is deleted. Before painting
+32 bars, root requires a report of a failed retry and independently checks
+a badged kernel fault for an unmapped user write. Neither profile gives
+the client display access. See [the authority limits](docs/TCB.md#pc99-revocation-diagnostic).
 See the [display test and limits](docs/qualification/runbook.md#pc99-display-check).
 Its three-member control store and whole-board QEMU handoff are host tools.
 The [offline boot installer](docs/qualification/runbook.md#install-the-two-boot-environments-offline)

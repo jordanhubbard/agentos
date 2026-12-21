@@ -2242,3 +2242,22 @@ reset. A compromised reporter can lie or withhold completion. Root blocks
 during this check and cannot process other faults on its normal endpoint.
 QEMU timeout and operator power-off are external recovery mechanisms.
 No untrusted workload belongs in this composition.
+
+### PC99 revocation diagnostic
+
+With PC99_IPC=1 and PC99_REVOKE=1 the reporter also gets GrantReply
+on slot 48. Root receives its first Call with a dedicated MCS reply
+object. Root deletes slot 47 while the reporter is blocked, then replies.
+The second report is trusted client evidence of the syscall result.
+An in-range empty slot reaches the null-cap case in decodeInvocation
+(vendor/sel4/src/object/objecttype.c), which returns InvalidCapability.
+A service denial alone cannot authenticate a fault.
+
+Root mints a separate derivative of its fault endpoint with badge 0x5044
+for the client TCB during SetSchedParams. It never gives the client a
+CSpace slot for that derivative. Root checks the badge, VMFault label,
+shape, address 0x4000000000 and x86 user data write to a non-present
+page before suspending the client and removing slot 48. An unexpected
+fault on the shared root endpoint aborts success. The diagnostic can
+stall on missing reports or faults. There is no claim of liveness,
+descendant revocation, resource reclamation or cross-tenant integrity.

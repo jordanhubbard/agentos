@@ -2083,12 +2083,17 @@ ifneq ($(AGENTOS_BOARD)/$(AGENTOS_PC99_MARKER),x86_64_generic/1)
 $(error PC99_IPC requires the generic PC99 marker build)
 endif
 CFLAGS_ROOT_TASK += -DAGENTOS_PC99_IPC
+ifeq ($(PC99_REVOKE),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_REVOKE
+PC99_CLIENT_FLAGS := -DAGENTOS_PC99_REVOKE
+endif
+$(BUILD_DIR)/rt_main.o: include/contracts/pc99_ipc.h
 IMAGES += pc99_ipc.elf
 SYSTEM_TOML := $(abspath $(BUILD_DIR)/pc99-ipc.toml)
 $(SYSTEM_TOML): $(REPO_ROOT_MK)/boards/qemu-x86_64/agentos.toml $(GUEST_CONFIG_STAMP)
 	{ cat $<; printf '\n[[pd]]\nname = "pc99_ipc"\npriority = 150\n'; } > $@
-$(BUILD_DIR)/pc99_ipc.o: $(REPO_ROOT_MK)/tests/platform/pc99_ipc.c $(GUEST_CONFIG_STAMP)
-	$(CC) -c $(CFLAGS) $< -o $@
+$(BUILD_DIR)/pc99_ipc.o: $(REPO_ROOT_MK)/tests/platform/pc99_ipc.c $(GUEST_CONFIG_STAMP) include/contracts/pc99_ipc.h
+	$(CC) -c $(CFLAGS) $(PC99_CLIENT_FLAGS) $< -o $@
 $(BUILD_DIR)/pc99_ipc.elf: $(BUILD_DIR)/pc99_ipc.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
 	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
 endif

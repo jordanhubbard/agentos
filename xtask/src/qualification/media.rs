@@ -134,7 +134,7 @@ fn check(text: &str, denied: Option<&str>) -> Result<()> {
     let (_, boot) = text
         .split_once(FIRMWARE)
         .context("no GRUB menu execution")?;
-    check_root(boot, denied, false)
+    check_root(boot, denied, PcMedia::Foundation)
 }
 
 const IPC_SEQUENCE: [&str; 5] = [
@@ -145,13 +145,27 @@ const IPC_SEQUENCE: [&str; 5] = [
     "[rt] parking on fault_ep",
 ];
 
-fn check_service(boot: &str) -> Result<()> {
+const DENIALS: [&str; 2] = [
+    "[rt] PC99 deleted slot retry reported InvalidCapability",
+    "[rt] PC99 unmapped user write denied",
+];
+
+fn check_service(boot: &str, revoke: bool) -> Result<()> {
     ensure!(
         !boot.contains("service report rejected"),
         "rejected service report"
     );
     let mut tail = boot;
-    for marker in IPC_SEQUENCE {
+    let mut sequence = IPC_SEQUENCE.to_vec();
+    if revoke {
+        sequence.splice(2..2, DENIALS);
+    } else {
+        ensure!(
+            !DENIALS.iter().any(|line| boot.contains(line)),
+            "unexpected denial profile"
+        );
+    }
+    for marker in sequence {
         ensure!(
             boot.matches(marker).count() == 1,
             "missing or ambiguous {marker}"
@@ -164,7 +178,8 @@ fn check_service(boot: &str) -> Result<()> {
     Ok(())
 }
 
-fn check_root(boot: &str, denied: Option<&str>, ipc: bool) -> Result<()> {
+fn check_root(boot: &str, denied: Option<&str>, profile: PcMedia) -> Result<()> {
+    let ipc = profile != PcMedia::Foundation;
     if let Some(pd) = denied {
         ensure!(
             boot.contains(&format!(
@@ -192,20 +207,20 @@ fn check_root(boot: &str, denied: Option<&str>, ipc: bool) -> Result<()> {
             ensure!(boot.contains(&format!("] {pd}: vspace...")), "missing {pd}");
         }
         if ipc {
-            check_service(boot)?;
+            check_service(boot, profile == PcMedia::Revoke)?;
         }
     }
     Ok(())
 }
 
-fn marker(ppm: &[u8], ipc: bool) -> Result<bool> {
+fn marker(ppm: &[u8], width: usize) -> Result<bool> {
     let pixels = ppm
         .strip_prefix(b"P6\n1024 768\n255\n")
         .context("unexpected QEMU scanout mode")?;
     ensure!(pixels.len() == 1024 * 768 * 3, "invalid QMP dump length");
     Ok(pixels.chunks_exact(1024 * 3).take(16).all(|row| {
         row.chunks_exact(3).take(512).enumerate().all(|(x, rgb)| {
-            rgb == if (x / if ipc { 32 } else { 64 }) % 2 == 0 {
+            rgb == if (x / width) % 2 == 0 {
                 [0, 255, 0]
             } else {
                 [255, 255, 255]
@@ -214,21 +229,47 @@ fn marker(ppm: &[u8], ipc: bool) -> Result<bool> {
     }))
 }
 
-fn processor(tap: bool, display_only: bool) -> &'static str {
-    if tap || display_only {
+struct Trial {
+    profile: PcMedia,
+    tap: bool,
+    display_only: bool,
+    cpu: &'static str,
+}
+
+fn trial(mode: &str) -> Result<Trial> {
+    let profile = match mode {
+        "revoke-port" | "revoke-usb" | "revoke-optical" => PcMedia::Revoke,
+        "ipc-port" | "ipc-usb" | "ipc-optical" => PcMedia::Service,
+        "amd-port" | "amd-usb" | "installed" | "optical" | "usb" | "headless" | "negative" => {
+            PcMedia::Foundation
+        }
+        _ => bail!("unknown PC99 trial {mode}"),
+    };
+    let tap = mode.ends_with("-port");
+    let display_only = mode.ends_with("-usb");
+    let cpu = if tap || display_only {
         "EPYC-Rome-v2"
     } else {
         "max"
-    }
+    };
+    Ok(Trial {
+        profile,
+        tap,
+        display_only,
+        cpu,
+    })
 }
 
 pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
     let start = Instant::now();
     let (mut child, mut qmp, _sockets) = launch(run, iso, mode, denied)?;
     qmp.quit(&mut child)?;
-    let tap = matches!(mode, "amd-port" | "ipc-port");
-    let display_only = matches!(mode, "amd-usb" | "ipc-usb");
-    let cpu = processor(tap, display_only);
+    let Trial {
+        tap,
+        display_only,
+        cpu,
+        ..
+    } = trial(mode)?;
     if display_only {
         return run.event(json!({"boot":mode,"cpu":cpu,"uart":false,"debugcon":false, "elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}));
     }
@@ -245,10 +286,18 @@ pub(super) fn launch(
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
     let serial = run.dir.join(format!("{mode}.serial"));
-    let ipc = matches!(mode, "ipc-port" | "ipc-usb" | "ipc-optical");
-    let tap = matches!(mode, "amd-port" | "ipc-port");
-    let display_only = matches!(mode, "amd-usb" | "ipc-usb");
-    let cpu = processor(tap, display_only);
+    let Trial {
+        profile,
+        tap,
+        display_only,
+        cpu,
+    } = trial(mode)?;
+    let ipc = profile != PcMedia::Foundation;
+    let width = match profile {
+        PcMedia::Revoke => 16,
+        PcMedia::Service => 32,
+        PcMedia::Foundation => 64,
+    };
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args([
         "-machine",
@@ -316,7 +365,7 @@ pub(super) fn launch(
             sleep(Duration::from_millis(250));
             qmp.call("screendump", json!({"filename":probe}))?;
             // Firmware changes resolution several times during startup.
-            if marker(&fs::read(&probe)?, ipc).unwrap_or(false) {
+            if marker(&fs::read(&probe)?, width).unwrap_or(false) {
                 run.event(json!({"first_marker_ms":start.elapsed().as_millis(),"mode":mode}))?;
                 break;
             }
@@ -350,10 +399,11 @@ pub(super) fn launch(
     if mode != "headless" {
         let path = run.dir.join(format!("{mode}.ppm"));
         qmp.call("screendump", json!({"filename":path}))?;
-        let visible = marker(&fs::read(&path)?, ipc)?;
+        let pixels = fs::read(&path)?;
+        let visible = marker(&pixels, width)?;
         if denied.is_some() {
             ensure!(
-                !marker(&fs::read(&path)?, true)?,
+                !marker(&pixels, 32)? && !marker(&pixels, 16)?,
                 "service marker on refused image"
             );
         }
@@ -371,8 +421,7 @@ pub(super) fn launch(
 }
 
 fn validate_serial(serial: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
-    let ipc = matches!(mode, "ipc-port" | "ipc-usb" | "ipc-optical");
-    let tap = matches!(mode, "amd-port" | "ipc-port");
+    let Trial { profile, tap, .. } = trial(mode)?;
     let text = fs::read_to_string(&serial)?;
     ensure!(
         text.contains("[rt] display marker written") == (mode != "headless" && denied.is_none()),
@@ -384,27 +433,21 @@ fn validate_serial(serial: &Path, mode: &str, denied: Option<&str>) -> Result<()
             "missing serial fallback"
         );
     }
-    if tap || ipc {
+    if tap || profile != PcMedia::Foundation {
         if !tap {
             ensure!(text.contains(FIRMWARE), "no GRUB menu execution");
         }
         ensure!(text.contains("[rt] root_task_main:"), "missing root entry");
-        check_root(&text, None, ipc)?;
+        check_root(&text, None, profile)?;
     } else {
         check(&text, denied)?;
     }
     Ok(())
 }
 
-pub(super) fn test(run: &Run) -> Result<Value> {
-    exercise(run, false)
-}
-
-pub(super) fn ipc(run: &Run) -> Result<Value> {
-    exercise(run, true)
-}
-
-fn exercise(run: &Run, ipc: bool) -> Result<Value> {
+pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
+    let ipc = profile != PcMedia::Foundation;
+    let revoke = profile == PcMedia::Revoke;
     run.make(
         "build",
         &[
@@ -414,6 +457,11 @@ fn exercise(run: &Run, ipc: bool) -> Result<Value> {
             "AGENTOS_REMAP_PATHS=1",
             "AGENTOS_PC99_MARKER=1",
             if ipc { "PC99_IPC=1" } else { "PC99_IPC=0" },
+            if revoke {
+                "PC99_REVOKE=1"
+            } else {
+                "PC99_REVOKE=0"
+            },
         ],
     )?;
     let stage = run.dir.join("stage");
@@ -434,7 +482,9 @@ fn exercise(run: &Run, ipc: bool) -> Result<Value> {
         "xorriso":output(Command::new("xorriso").arg("-version"))?}),
     )?;
     let image = pack(run, &stage, "agentos-pc99")?;
-    if ipc {
+    if revoke {
+        boot(run, &image, "revoke-optical", None)?;
+    } else if ipc {
         boot(run, &image, "ipc-optical", None)?;
     } else {
         boot(run, &image, "optical", None)?;
@@ -443,7 +493,10 @@ fn exercise(run: &Run, ipc: bool) -> Result<Value> {
     }
     let disk = install(run, &stage)?;
     let hash = sha256_file(&disk)?;
-    if ipc {
+    if revoke {
+        boot(run, &disk, "revoke-port", None)?;
+        boot(run, &disk, "revoke-usb", None)?;
+    } else if ipc {
         boot(run, &disk, "ipc-port", None)?;
         boot(run, &disk, "ipc-usb", None)?;
     } else {
@@ -469,7 +522,7 @@ fn exercise(run: &Run, ipc: bool) -> Result<Value> {
     fs::remove_dir_all(stage)?;
     boot(run, &tampered, "negative", Some(&pd))?;
     Ok(
-        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"service_ipc":ipc,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
+        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"service_ipc":ipc,"slot_and_write_denial":revoke,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
     )
 }
 
@@ -479,15 +532,31 @@ mod tests {
     #[test]
     fn service_witness_requires_one_ordered_completion() {
         let log = IPC_SEQUENCE.join("\n");
-        assert!(check_service(&log).is_ok());
+        assert!(check_service(&log, false).is_ok());
         for marker in IPC_SEQUENCE {
-            assert!(check_service(&log.replace(marker, "")).is_err());
-            assert!(check_service(&format!("{log}\n{marker}")).is_err());
+            assert!(check_service(&log.replace(marker, ""), false).is_err());
+            assert!(check_service(&format!("{log}\n{marker}"), false).is_err());
         }
         let mut reversed = IPC_SEQUENCE;
         reversed.swap(2, 3);
-        assert!(check_service(&reversed.join("\n")).is_err());
-        assert!(check_service(&format!("{log}\n[rt] PC99 service report rejected")).is_err());
+        assert!(check_service(&reversed.join("\n"), false).is_err());
+        assert!(
+            check_service(&format!("{log}\n[rt] PC99 service report rejected"), false).is_err()
+        );
+    }
+    #[test]
+    fn denial_profile_requires_both_witnesses_in_order() {
+        let mut lines = IPC_SEQUENCE.to_vec();
+        lines.splice(2..2, DENIALS);
+        let log = lines.join("\n");
+        assert!(check_service(&log, true).is_ok());
+        assert!(check_service(&log, false).is_err());
+        for line in DENIALS {
+            assert!(check_service(&log.replace(line, ""), true).is_err());
+            assert!(check_service(&format!("{log}\n{line}"), true).is_err());
+        }
+        lines.swap(2, 3);
+        assert!(check_service(&lines.join("\n"), true).is_err());
     }
     #[test]
     fn rejection_must_precede_any_domain() {
@@ -520,9 +589,10 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
         !text.contains("QEMU") && text.matches(FIRMWARE).count() == 1,
         "emulated or ambiguous capture"
     );
-    let ipc = service_media()?;
-    check_root(text.split_once(FIRMWARE).unwrap().1, None, ipc)?;
+    let profile = service_media()?;
+    let ipc = profile != PcMedia::Foundation;
+    check_root(text.split_once(FIRMWARE).unwrap().1, None, profile)?;
     Ok(
-        json!({"scope":"offline serial syntax only, asset and media require independent verification","asset":asset,"sha256":sha256_file(&copy)?,"service_ipc":ipc}),
+        json!({"scope":"offline serial syntax only, asset and media require independent verification","asset":asset,"sha256":sha256_file(&copy)?,"service_ipc":ipc,"slot_and_write_denial":profile==PcMedia::Revoke}),
     )
 }

@@ -24,7 +24,11 @@ For ARM media, large initrd and per-guest diagnostic export, see [the lab proced
 For stopped per-guest import, private bundle handling and recovery, see [the v5 procedure](receiver.md).
 For same-host execution without a board stream see [the isolated execution lab](execution.md).
 
-For the latest [paired diagnostic results](results.md#receiver-period-media), match the local bundle against [these checksums](dec20/pair-109xgP.sha256). For Pi boot instructions see [the physical gate](arm-checkpoint.md#physical-gate-still-blocked).
+For the [revocation pair](#pc99-revocation-diagnostic) use the
+[December 21 checksums](dec21/pair-WY3OjN.sha256). The earlier
+[foundation checksums](dec20/pair-109xgP.sha256) apply only to the
+[original pair](results.md#receiver-period-media). For Pi boot instructions
+see [the physical gate](arm-checkpoint.md#physical-gate-still-blocked).
 
 See [offline boot installation](#install-the-two-boot-environments-offline) for exact-capacity disk files.
 
@@ -41,6 +45,53 @@ GRUB keeps firmware text output enabled and adds COM1 when available.
 The last firmware message precedes kernel entry. It cannot confirm root
 startup. The root task writes port 0x3f8 and has no USB host or USB serial
 driver. A USB adapter plugged into the HP is not a substitute for COM1.
+
+### PC99 revocation diagnostic
+
+Run `make qualification-pc99-revoke` for PC99 alone. To prepare both
+diagnostics, start in a separate Linux checkout with the PC99, ARM and
+quorum tools below. Use the paths printed by each command for a new run.
+The capacities shown here describe test files. Measure physical media
+before selecting capacities for any future write.
+
+```sh
+export TMPDIR=/var/tmp AOS_PC99_IPC=revoke
+make qualification-pair
+export PAIR_INPUT="$PWD/_build/evidence/pair-WY3OjN"
+(cd "$PAIR_INPUT/diagnostics" && sha256sum -c SHA256SUMS)
+PC99_BYTES=8000000000 PI5B_BYTES=16000000000 make qualification-provision
+out="$PWD/_build/evidence/provision-ipF8pF"
+export BOOT_RECEIPT="$out/result.json" BOOT_DISKS="$out/boot-disks"
+make qualification-rehearse
+make qualification-cluster-nodes
+make qualification-cluster-gateways
+make qualification-cluster-guest
+make qualification-cluster-guest-io
+make qualification-cluster-guest-recover
+```
+
+For the transferred archives in this workspace set
+`BOOT_DISKS="$out/compressed"` before rehearsal. The
+[recorded receipt](dec21/provision-ipF8pF.json) binds the whole disks
+including the generated GPT identifiers. A fresh provision needs its
+own receipt. The cluster tests use the PC disk and ARM virt inputs or a
+separately built managed ARM guest. They do not execute the Pi image.
+Unset AOS_PC99_IPC when returning to the archived cluster pair.
+
+Look for **32 alternating green and white bars** across the first 512
+pixels of the top 16 rows. The narrower bars distinguish a successful
+retry denial and unmapped write fault from the 16-bar service diagnostic.
+Revoke-port uses a virtual IDE disk with debugcon. Revoke-usb uses
+read-only USB storage without a UART or debugcon. Both use QEMU TCG
+EPYC-Rome-v2. Only the former records a root trace. Revoke-optical uses
+the max CPU and a UART. A missing pattern is inconclusive on hardware.
+
+For each negative trial start with a disposable checkout. Apply one of
+[retained slot](dec21/retain-slot.patch) or
+[wrong address](dec21/wrong-address.patch) using `git apply`, then run
+`make qualification-pc99-revoke`. Require a nonzero exit, a rejection
+ending in retry or fault respectively in revoke-optical.serial, no boot
+completion and a false marker in events.jsonl. Never deploy these images.
 
 ### PC99 service diagnostic
 
@@ -693,7 +744,8 @@ PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" TMPDIR=/var/tmp \
   timeout -k 15 420 make qualification-cluster-nodes
 ```
 
-To build candidate inputs use `AOS_PC99_IPC=1 make qualification-pair`.
+To build current service inputs export `AOS_PC99_IPC=1` for both
+`make qualification-pair` and node trials. Leave it unset for pair-RQ8QH6.
 Use the printed directory as PAIR_INPUT. Check the raw PC99 disk and
 native ARM loader and image against the [reviewed pins](../../xtask/src/qualification/quorum/membership.rs)
 and [IPC disk pin](../../xtask/src/qualification/provision.rs). An ARM

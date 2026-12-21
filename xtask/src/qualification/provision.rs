@@ -6,21 +6,77 @@ use std::os::unix::fs::OpenOptionsExt;
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
 const PINS: &str = include_str!("../../../docs/qualification/dec20/pair-109xgP.sha256");
-pub(super) const IPC_DISK: &str =
-    "ea17b2d2ec821c1dfaa564be9fcdca2b272fcb10765a4b2cd71fd44aeaf3df39";
-const IPC_FAT: &str = "e1cbc360547b633ef7c43483774146fb70d5d20d515a0e9428af1567e18559f9";
-const FOUNDATION_DISK: &str = "c2b8362512f939288a658d67444e2fd3d02cce39641c2fe16f51ebc674d507a9";
-const FOUNDATION_FAT: &str = "f3fa41cfe903bcb2f75b1858b7936d585f69565d20157caea659b8647baad466";
+// Bind disk and ESP as a pair. Previously shipped diagnostics remain readable.
+struct PcPin {
+    profile: PcMedia,
+    disk: &'static str,
+    fat: &'static str,
+}
+
+const PC_PINS: &[PcPin] = &[
+    PcPin {
+        profile: PcMedia::Foundation,
+        disk: "dbaf1a4440836beac80036eaff9deb3ca74884770bcfbafab5746c2b2ed7fa11",
+        fat: "705a26bc21575efdb93fcb3c454849aebec3b2a4b1d5deaa07d74fe3b93d4cb9",
+    },
+    PcPin {
+        profile: PcMedia::Foundation,
+        disk: "c2b8362512f939288a658d67444e2fd3d02cce39641c2fe16f51ebc674d507a9",
+        fat: "f3fa41cfe903bcb2f75b1858b7936d585f69565d20157caea659b8647baad466",
+    },
+    PcPin {
+        profile: PcMedia::Foundation,
+        disk: "53edd3aff773405c1b4b8ff6d2906e93e8f04a5159b30db187621611b7003dc2",
+        fat: "cddf2692b9acf29b91068aa6c23c6da2a5b316f4edde10377d7b468dc98f5a4a",
+    },
+    PcPin {
+        profile: PcMedia::Service,
+        disk: "ea17b2d2ec821c1dfaa564be9fcdca2b272fcb10765a4b2cd71fd44aeaf3df39",
+        fat: "e1cbc360547b633ef7c43483774146fb70d5d20d515a0e9428af1567e18559f9",
+    },
+    PcPin {
+        profile: PcMedia::Service,
+        disk: "186d2a4d459cea6e5b01c3e1fd3ba75f77c9933c3c4a1be63e2eeafb2b3acf53",
+        fat: "1ef9ae214dbd6a43d4605e2d5b7a03f44be82a4a2587502a08f41cef849f7716",
+    },
+    PcPin {
+        profile: PcMedia::Revoke,
+        disk: "4e816f86231ad54f39fe996819071f95abb277ac7d7d2d4c85cb1f2f9f032571",
+        fat: "de13143c1a7287c2cd96ffde5d5067003502993bac07ae148dcd80db61f99af2",
+    },
+];
+
+fn pc_profile(digest: &str) -> Option<PcMedia> {
+    PC_PINS.iter().find(|p| p.fat == digest).map(|p| p.profile)
+}
 
 fn accepted_partition(pc: bool, digest: &str) -> bool {
-    digest == fat_pin(pc) || (pc && matches!(digest, IPC_FAT | FOUNDATION_FAT))
+    if pc {
+        pc_profile(digest).is_some()
+    } else {
+        digest == PI_FAT
+    }
+}
+
+pub(super) fn cluster_pc(src: &Path, dest: &Path) -> Result<&'static str> {
+    let digest = copy_source(src, dest, 66 * MIB)?;
+    let profile = PC_PINS
+        .iter()
+        .find(|p| p.disk == digest)
+        .context("unqualified PC99 disk")?
+        .profile;
+    match (service_media()?, profile) {
+        (PcMedia::Revoke, PcMedia::Revoke) => Ok("revoke-port"),
+        (PcMedia::Foundation | PcMedia::Service, PcMedia::Service) => Ok("ipc-port"),
+        _ => bail!("wrong PC99 cluster profile"),
+    }
 }
 
 fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
-    let modes = if digest == IPC_FAT {
-        ["ipc-port", "ipc-usb"]
-    } else {
-        ["installed", "amd-usb"]
+    let modes = match pc_profile(digest).context("unknown PC99 partition")? {
+        PcMedia::Revoke => ["revoke-port", "revoke-usb"],
+        PcMedia::Service => ["ipc-port", "ipc-usb"],
+        PcMedia::Foundation => ["installed", "amd-usb"],
     };
     for mode in modes {
         media::boot(run, disk, mode, None)?;
@@ -118,11 +174,13 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
         &source,
         original,
     )?;
-    let expected_fat = if pc && service_media()? {
-        ensure!(pin == IPC_DISK, "expected service diagnostic");
-        IPC_FAT
-    } else if pc && pin == FOUNDATION_DISK {
-        FOUNDATION_FAT
+    let expected_fat = if pc {
+        let profile = service_media()?;
+        PC_PINS
+            .iter()
+            .find(|p| p.profile == profile && p.disk == pin)
+            .context("wrong PC99 diagnostic or disk digest")?
+            .fat
     } else {
         let expected = PINS
             .lines()
@@ -131,7 +189,7 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
             .context("missing media pin")?
             .0;
         ensure!(pin == expected, "source digest mismatch");
-        fat_pin(pc)
+        PI_FAT
     };
 
     let disk = stage.join(&filename);
@@ -235,8 +293,12 @@ fn inspect_disk(run: &Run, disk: &Path, pc: bool, bytes: u64) -> Result<(Value, 
     partition(disk, fat, &mut File::create_new(&readback)?)?;
     let digest = sha256_file(&readback)?;
     ensure!(accepted_partition(pc, &digest), "boot partition mismatch");
-    if pc && service_media()? {
-        ensure!(digest == IPC_FAT, "expected service diagnostic");
+    if pc {
+        let expected = service_media()?;
+        ensure!(
+            expected == PcMedia::Foundation || pc_profile(&digest) == Some(expected),
+            "wrong PC99 diagnostic"
+        );
     }
     run.step(
         &format!("{name}-fsck"),
@@ -317,13 +379,7 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
 }
 
 // Independently qualified partition digests from provision-Y1kXvC.
-fn fat_pin(pc: bool) -> &'static str {
-    if pc {
-        "705a26bc21575efdb93fcb3c454849aebec3b2a4b1d5deaa07d74fe3b93d4cb9"
-    } else {
-        "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb"
-    }
-}
+const PI_FAT: &str = "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb";
 
 pub(super) fn readback(run: &Run) -> Result<Value> {
     let board = std::env::var("READBACK_BOARD")?;
@@ -349,7 +405,7 @@ pub(super) fn readback(run: &Run) -> Result<Value> {
     let (id, digest) = inspect_disk(run, &disk, pc, bytes)?;
     Ok(
         json!({"board":board,"disk_id":id,"sha256":hash,"bytes":bytes,"fat_sha256":digest,
-        "pc99_service_ipc":digest==IPC_FAT,"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
+        "pc99_service_ipc":matches!(pc_profile(&digest),Some(PcMedia::Service | PcMedia::Revoke)),"slot_and_write_denial":pc_profile(&digest)==Some(PcMedia::Revoke),"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
     )
 }
 
@@ -391,12 +447,21 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 mod tests {
     #[test]
     fn service_and_foundation_are_pc_only() {
-        for hash in [IPC_FAT, FOUNDATION_FAT, fat_pin(true)] {
+        for pin in PC_PINS {
+            let hash = pin.fat;
+            assert!(pc_profile(hash) == Some(pin.profile));
+            assert!(!accepted_partition(true, pin.disk));
+            assert_eq!(
+                PC_PINS
+                    .iter()
+                    .filter(|p| p.disk == pin.disk || p.fat == pin.fat)
+                    .count(),
+                1
+            );
             assert!(accepted_partition(true, hash));
             assert!(!accepted_partition(false, hash));
         }
-        assert!(!accepted_partition(true, fat_pin(false)));
-        assert!(!accepted_partition(true, IPC_DISK));
+        assert!(!accepted_partition(true, PI_FAT));
     }
     #[test]
     fn rehearsal_requires_a_successful_board_specific_receipt() -> Result<()> {
@@ -411,7 +476,14 @@ mod tests {
                 ("file", json!("../other.raw")),
                 ("disk_id", Value::Null),
                 ("bytes", json!(bytes - 1)),
-                ("fat_sha256", json!(fat_pin(board != "pc99"))),
+                (
+                    "fat_sha256",
+                    json!(if board == "pc99" {
+                        PI_FAT
+                    } else {
+                        PC_PINS[0].fat
+                    }),
+                ),
                 ("sha256", json!("")),
             ] {
                 let mut bad = receipt.clone();
@@ -731,8 +803,8 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
     exercise_pc(run, &pc, profile)?;
     pi_readback(run, &bios, &pi)?;
     Ok(
-        json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":profile != IPC_FAT,
-    "pc99_service_ipc":profile == IPC_FAT,
+        json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":pc_profile(profile)==Some(PcMedia::Foundation),
+    "pc99_service_ipc":matches!(pc_profile(profile),Some(PcMedia::Service | PcMedia::Revoke)),"slot_and_write_denial":pc_profile(profile)==Some(PcMedia::Revoke),
     "pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"physical_boot_tested":false,
     "physical_write":false,"cluster_installer":false}),
     )

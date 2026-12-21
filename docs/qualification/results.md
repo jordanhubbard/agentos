@@ -3482,3 +3482,97 @@ trials miss the five-second application target. Neither establishes
 a performance advantage. All five trials cleaned up. Offline xtask
 passed 276 unit tests and two integration tests. Make test-host and
 policy-check passed with the optional remoteos-sdl check skipped.
+
+### PC99 revocation diagnostic and ARM pair
+
+[Procedure](runbook.md#pc99-revocation-diagnostic) ·
+[Media digests](dec21/pair-WY3OjN.sha256) ·
+[Trace excerpts and scanout hashes](dec21/pc99-denials.txt) ·
+[Trials including failures](dec21/pc99-trials.jsonl) ·
+[Source hashes](dec21/pc99-source.sha256)
+
+On 2026-12-21 two Linux scratch builds, pair-3ZXPKd and pair-WY3OjN,
+produced matching checksums for all three diagnostic files. Build base
+2d2567ed88 with the recorded changes was reconstructed over 286709131b
+in the local test trees. The scratch Git revision alone cannot identify
+this source. Signed ELFs include debug data, so the earlier service and
+foundation disks retain separate disk and partition pins. Both original
+profiles passed QEMU boot tests. The first revocation pilot reached the
+kernel fault check but failed the old 16-bar oracle. The new mode
+requires a separate pattern. Two early pair attempts failed while
+building U-Boot because the assembler could not load its arm64 binutils
+libraries. The reruns used the matching libbfd and libopcodes from the
+cross-toolchain package directory in LD_LIBRARY_PATH.
+
+On Q35 TCG the optical and IDE debug traces each show six starts,
+128 checked service replies, the client's failed retry report,
+a badged unmapped write fault checked by root, suspension and endpoint
+removal. The USB run with no UART or debug port first showed 32 bars
+at 1833 ms from launch. This is one host-side observation including
+firmware and polling. Retaining the service slot and changing the write
+address each caused a different rejection before boot completion. Both
+negative screenshots lacked the success pattern. The damaged signed
+bundle failed before the first PD started. See the [TCB](../TCB.md#pc99-revocation-diagnostic)
+for the distinction between a client report and kernel fault delivery.
+
+The [provisioning receipt](dec21/provision-ipF8pF.json) covers
+8,000,000,000 and 16,000,000,000 byte regular files. The
+[first archival rehearsal](dec21/rehearse-wQ5qst.json) matched both
+whole disks and verified the Pi FAT payload using virt U-Boot. The
+first transferred copy of the pair lacked arm/virtboot.bin. The old
+media rehearsal failed after both disk checks. We copied the reader
+from pair-WY3OjN and verified its pinned digest. Selecting the service
+profile for a revocation archive was rejected. No physical media were
+written. The standalone Pi image still targets rpi5b_2gb. It contains
+no host cluster controller. The ARM virt runs do not execute that Pi
+payload. Upstream [Pi 5](https://docs.sel4.systems/Hardware/Rpi5.html)
+and [PC99 x64](https://docs.sel4.systems/Hardware/X64.html) platform
+notes were checked again on December 21. The HP and Pi remain unqualified.
+
+In the supervised lab the new PC99 boot was admitted alongside a
+separate native ARM virt board. Five starts included a refused clone,
+two replacements and leader and minority failures. The gateway trials
+kept credentials and QMP on the host. Managed Buildroot execution passed
+creation, interruption, restart, HTTP and block tests. With source
+damage the controller staged loader files but stopped before a second
+ARM boot. With destination damage it reported chunk 1023 and retained
+the second slot. The successful recovery copied disk state into a fresh
+guest. No running x86 guest was transferred to ARM.
+
+The [cluster and readback receipts](dec21/pc99-cluster.jsonl) include
+the successful rehearsal using only the transferred pair and archives.
+The old compressed media also passed after the reader was restored.
+The service-only rebuild and original archived service inputs each
+passed their separate five-boot membership run.
+
+The [ARM v7 migration regression](dec21/pc99-transfer.jsonl) used
+separate ARM virt machines and an instrumented Linux workload.
+Run `make qualification-checkpoint-fp-precopy AOS_FP_MAX_REFRESH_PAGES=16384`
+twice and repeat with 1 using the [receiver setup](receiver.md). The
+one-page cap cancelled before final suspension with 18 source records
+and the original writer alive. Both transfers at 16384 matched all
+exported and read-back fields including 512 MiB RAM digests, continued
+the HTTP exchange without observed retry and retained all 24 journal
+records. The table gives host observations in seconds. Stop and write
+gap intervals are rounded outward.
+
+|Run|Final stop bounds|Dispatch|Application receipt|Visible journal gap|
+|---|---:|---:|---:|---:|
+|uuOjR2|3.583–3.797|3.797|4.726|6.930–6.941|
+|PbKOYi|3.696–3.985|3.985|6.446|6.164–6.175|
+
+One application receipt missed the 5 s target. Both journal gaps
+exceeded 6 s. Dispatch alone understates disruption. This is a
+same-ISA lab result under concurrent tests. It establishes neither
+uninterrupted execution nor unmodified production guest compatibility.
+
+[Regression evidence](dec21/pc99-gate.txt) covers 25 ARM, 10 x86
+and 10 RISC-V board passes in make gate, including 71 two-guest VNET
+checks. Its target sources match this change. The gate started before
+the final host-only changes to media, mod, provision and quorum/membership
+under xtask/src/qualification. Separate final harness runs covered
+the new pair, cluster, archive rehearsal, 277 xtask unit tests, two
+integration tests, make test-host and policy-check. The optional
+remoteos-sdl binary was absent. Formatting passed for changed Rust
+files. Cargo fmt --all --check failed on unrelated existing differences
+including libs/rust-pd/src/ipc.rs. The earlier soak is separate.

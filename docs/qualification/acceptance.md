@@ -1762,3 +1762,16 @@ Reject an invalid refresh budget or conflicting configuration before
 the handoff controller builds images or boots any board. Require no
 launch event in either failure, zero remaining children and completion
 of a valid transfer with the admitted configuration.
+
+### PC99 deleted endpoint and memory denial
+
+On the optional six-domain PC99 revocation image require all 128 service
+responses first. Root must delete the service slot before releasing the
+reporting client. Require a repeat call reporting InvalidCapability with
+index zero, then a kernel VMFault with the client's private badge for the
+planned unmapped user write. Suspend it and remove the report endpoint
+before allowing the display. Require optical and USB traces, a distinct
+32-bar display without serial, and signed-image tamper refusal. In disposable
+builds retain the service slot or change the fault address. Neither may
+reach boot completion or paint success. Keep the original paired image
+usable. This tests one slot and one page, without claiming total revocation.

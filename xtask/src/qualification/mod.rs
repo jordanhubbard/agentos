@@ -130,6 +130,7 @@ enum Suite {
     CheckpointAbort,
     Media,
     Pc99Ipc,
+    Pc99Revoke,
     Handoff,
     Interrupted,
     Recovery,
@@ -344,11 +345,7 @@ fn pair(run: &Run) -> Result<Value> {
     };
     let x86 = child("pc99")?;
     let pi = child("arm")?;
-    let pc_result = if service_media()? {
-        media::ipc(&x86)?
-    } else {
-        media::test(&x86)?
-    };
+    let pc_result = media::exercise(&x86, service_media()?)?;
     let arm_result = arm::test(&pi)?;
     // Publish only the three checked media. Failed stages remain separate.
     let stage = run.dir.join("incomplete");
@@ -373,11 +370,19 @@ fn pair(run: &Run) -> Result<Value> {
               "physical_boot_tested":false, "cluster_installer":false}))
 }
 
-fn service_media() -> Result<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PcMedia {
+    Foundation,
+    Service,
+    Revoke,
+}
+
+fn service_media() -> Result<PcMedia> {
     match std::env::var("AOS_PC99_IPC") {
-        Err(std::env::VarError::NotPresent) => Ok(false),
-        Ok(s) if s == "1" => Ok(true),
-        _ => bail!("set AOS_PC99_IPC=1 or leave it unset"),
+        Err(std::env::VarError::NotPresent) => Ok(PcMedia::Foundation),
+        Ok(s) if s == "1" => Ok(PcMedia::Service),
+        Ok(s) if s == "revoke" => Ok(PcMedia::Revoke),
+        _ => bail!("set AOS_PC99_IPC to 1 or revoke, or leave it unset"),
     }
 }
 
@@ -464,6 +469,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::CheckpointAbort => "checkpoint-abort",
         Suite::Media => "media",
         Suite::Pc99Ipc => "pc99-ipc",
+        Suite::Pc99Revoke => "pc99-revoke",
         Suite::Handoff => "handoff",
         Suite::Interrupted => "interrupted",
         Suite::Recovery => "recovery",
@@ -667,8 +673,9 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
                     "console_sha256":sha256_file(&run.dir.join("guest.console"))?}),
                 )
             }
-            Suite::Media => media::test(&run),
-            Suite::Pc99Ipc => media::ipc(&run),
+            Suite::Media => media::exercise(&run, PcMedia::Foundation),
+            Suite::Pc99Ipc => media::exercise(&run, PcMedia::Service),
+            Suite::Pc99Revoke => media::exercise(&run, PcMedia::Revoke),
             Suite::TraceSeries => trace_series::test(&run),
             Suite::Fast => {
                 run.make("host", &["test-host"])?;

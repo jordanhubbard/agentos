@@ -2872,7 +2872,13 @@ static seL4_Error setup_x86_vtx_proof(const pd_desc_t *pd, uint32_t pd_index,
 #ifdef AGENTOS_PC99_IPC
 #include "contracts/pc99_ipc.h"
 #define AOS_PC99_MARKER_COUNT (PC99_CLIENT_INDEX + 1u)
+#ifdef AGENTOS_PC99_REVOKE
+#define PC99_BAR_WIDTH 16u
+#define PC99_REPORT_REPLY 1
+#else
 #define PC99_BAR_WIDTH 32u
+#define PC99_REPORT_REPLY 0
+#endif
 #else
 #define AOS_PC99_MARKER_COUNT 5u
 #define PC99_BAR_WIDTH 64u
@@ -4026,6 +4032,15 @@ void root_task_main(const seL4_BootInfo *bi)
              * MRs  = [mcp, priority]
              */
             seL4_CPtr pd_fault_ep = g_fault_ep;
+#ifdef AGENTOS_PC99_REVOKE
+            /* This derivative lives only in root and the client's TCB. */
+            if (i == PC99_CLIENT_INDEX) {
+                pd_fault_ep = ut_alloc_slot();
+                if (!pd_fault_ep || seL4_CNode_Mint(seL4_CapInitThreadCNode, pd_fault_ep,
+                        64u, seL4_CapInitThreadCNode, g_fault_ep, 64u, seL4_AllRights,
+                        PC99_FAULT_BADGE) != seL4_NoError) return;
+            }
+#endif
 #ifdef ROOT_FAULT_PROBE
             if ((ROOT_PROBE_NATIVE == 4 && pd->self_svc_id == SVC_ID_FRAMEBUFFER_TEST0 + ROOT_PROBE_CLIENT) ||
                 (ROOT_PROBE_NATIVE == 3 && pd->self_svc_id == SVC_ID_OPERATOR_SESSION) ||
@@ -5456,7 +5471,7 @@ void root_task_main(const seL4_BootInfo *bi)
             client_cnode = pd_cnode;
             if (!report || seL4_CNode_Mint(pd_cnode, PC99_REPORT_SLOT,
                     pd->cnode_size_bits, seL4_CapInitThreadCNode, report, 64u,
-                    seL4_CapRights_new(0, 0, 0, 1), PC99_REPORT_BADGE) != seL4_NoError)
+                    seL4_CapRights_new(PC99_REPORT_REPLY, 0, 0, 1), PC99_REPORT_BADGE) != seL4_NoError)
                 return;
             cap_acct_record(seL4_CapNull, report, seL4_EndpointObject, i, pd->name);
         }
@@ -5819,6 +5834,41 @@ void root_task_main(const seL4_BootInfo *bi)
         started != sys->pd_count) return;
     dbg_puts("[rt] awaiting PC99 service report\n");
     seL4_Word sender = 0;
+#ifdef AGENTOS_PC99_REVOKE
+    seL4_CPtr ack;
+    if (ut_alloc_cap(seL4_ReplyObject, 0u, &ack) != seL4_NoError) return;
+    unsigned depth = sys->pds[PC99_CLIENT_INDEX].cnode_size_bits;
+    seL4_MessageInfo_t result = seL4_Recv(report, &sender, ack);
+    if (sender != PC99_REPORT_BADGE || seL4_MessageInfo_get_label(result) != PC99_REPORT_LABEL ||
+        seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
+        seL4_GetMR(0) != PC99_ROUNDS ||
+        seL4_CNode_Delete(client_cnode, PD_CNODE_SLOT_ENTROPY_PD_EP, depth) != seL4_NoError) {
+        dbg_puts("[rt] PC99 service report rejected\n");
+        return;
+    }
+    seL4_Send(ack, seL4_MessageInfo_new(0, 0, 0, 0));
+    result = seL4_Wait(report, &sender);
+    if (sender != PC99_REPORT_BADGE || seL4_MessageInfo_get_label(result) != PC99_RETRY_LABEL ||
+        seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
+        seL4_GetMR(0) != 1) {
+        dbg_puts("[rt] PC99 service report rejected: retry\n");
+        return;
+    }
+    dbg_puts("[rt] PC99 deleted slot retry reported InvalidCapability\n");
+    result = seL4_Wait(g_fault_ep, &sender);
+    /* x86 page fault bits P=0, W=1, U=1, RSVD=0, I/D=0. */
+    if (sender != PC99_FAULT_BADGE || seL4_MessageInfo_get_label(result) != seL4_Fault_VMFault ||
+        seL4_MessageInfo_get_length(result) != seL4_VMFault_Length ||
+        seL4_MessageInfo_get_extraCaps(result) ||
+        seL4_GetMR(seL4_VMFault_Addr) != PC99_FAULT_ADDRESS ||
+        seL4_GetMR(seL4_VMFault_PrefetchFault) || (seL4_GetMR(seL4_VMFault_FSR) & 31u) != 6u ||
+        seL4_TCB_Suspend(reporter) != seL4_NoError ||
+        seL4_CNode_Delete(client_cnode, PC99_REPORT_SLOT, depth) != seL4_NoError) {
+        dbg_puts("[rt] PC99 service report rejected: fault\n");
+        return;
+    }
+    dbg_puts("[rt] PC99 unmapped user write denied\n");
+#else
     seL4_MessageInfo_t result = seL4_Wait(report, &sender);
     seL4_Word rounds = seL4_GetMR(0);
     unsigned depth = sys->pds[PC99_CLIENT_INDEX].cnode_size_bits;
@@ -5832,6 +5882,7 @@ void root_task_main(const seL4_BootInfo *bi)
         dbg_puts("[rt] PC99 service report rejected\n");
         return;
     }
+#endif
     dbg_puts("[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed\n");
 #endif
     dbg_puts("[rt] boot complete — yielding to PDs\n");

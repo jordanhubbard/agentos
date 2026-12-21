@@ -169,3 +169,7 @@ qualification-cluster-guest-io:
 .PHONY: qualification-cluster-guest-recover
 qualification-cluster-guest-recover:
 	cargo xtask qualify cluster-guest-recover
+
+.PHONY: qualification-pc99-revoke
+qualification-pc99-revoke:
+	cargo xtask qualify pc99-revoke
