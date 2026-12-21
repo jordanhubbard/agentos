@@ -1255,3 +1255,15 @@ Keep both [media profiles](../../xtask/src/qualification/provision.rs)
 for offline rollback, with exact disk, partition, firmware reader and
 payload pairs. A newly built archive has its own GPT identities and
 must be reviewed before admission to the fixed installer test.
+
+### Bind the portable lab to one desktop release
+
+Use a separate Cargo binary with a fixed list of suites and child roles.
+The full development CLI remains the source-build interface. A renamed
+xtask binary allowed callers to omit the portable environment or dispatch
+other commands. A shell wrapper would leave that interface in the kit.
+The dedicated binary shares the existing qualification library and the
+guardian. Its release-specific desktop pin adds rebuild work for each
+new GPT identity. The ARM inputs retain the existing managed and empty
+profile pins. This decision does not change native service or kernel
+authority. See the [trial record](dec21/disk-runner/README.md).

@@ -1,0 +1,9 @@
+56f49182492ee9b82e3d88e62ba3e20676a987733b85117bffa59665e1b2e912  changed.raw
+setup => Error: unsupported disk lab command [1]
+guest-profile --profile linux-base.toml --placement default --print-ram-size => Error: unsupported disk lab command [1]
+qualify arm => Error: unsupported disk lab suite [1]
+qualify cluster-nodes => Error: unapproved desktop identity [1]
+qualification-guard cluster-guest-io => Error: unapproved desktop identity [1]
+qualification-inner cluster-guest-io => Error: unapproved desktop identity [1]
+qualify cluster-guest-io => Error: disk lab mode required [1]
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":5989,"error":"installed desktop digest mismatch","evidence":null,"passed":false,"schema":1,"suite":"cluster-nodes"}

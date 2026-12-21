@@ -23,7 +23,7 @@ sha256sum --strict -c MEDIA.sha256
 test ! -e pc99.raw && test ! -L pc99.raw || exit 1
 zstd -d --sparse pc99.raw.zst -o pc99.raw
 export PC99_INSTALLED="$PWD/pc99.raw"
-export PC99_INSTALLED_SHA256=7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a
+export PC99_INSTALLED_SHA256=03704bb5fb38f25da1fc89b69dde0ed09d52220896b03f57f18f90e8473f01d6
 printf '%s  pc99.raw\n' "$PC99_INSTALLED_SHA256" | sha256sum -c -
 export AOS_PORTABLE_LAB=1 AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
 export ARMVIRT_BOOT_DIR="$PWD/empty"
@@ -45,3 +45,10 @@ The inputs include the U-Boot 2024.07 source archive, profile
 configuration and build recipes. Treat the runner and development-signed
 images as trusted lab inputs only. Preserve local receipts separately
 and review third-party source and licensing obligations before sharing.
+
+This runner accepts the four suites above. The expanded desktop
+digest is fixed in the executable. Supplying a different digest with
+a replacement image fails before staging. The runner retains internal
+controller, gateway, recovery and guardian commands and one Buildroot
+capacity query. Run the kit only as a trusted local user. The command
+restrictions do not isolate a hostile operator.

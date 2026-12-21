@@ -29,6 +29,9 @@ an outer Linux process retains the boot files and their expected hashes.
 Only after local process exit, renewed authority, quarantine and media
 verification may a replacement boot. The portable runner uses this same
 path with two pinned ARM virt profiles and one PC99 disk.
+The [dedicated runner](xtask/src/qualification/lab.rs) fixes the
+desktop digest for all four suites and both guardian entry points.
+Only the trusted Linux account should invoke its internal helper roles.
 The [desktop rehearsal](docs/qualification/runbook.md#full-hd-desktop-rehearsal) binds a full-HD PC99 variant to a distinct boot partition. The host checks emulated SATA and NVMe traffic while booting read-only USB. This changes no target authority.
 Linux noninteractive board and TAP test launchers [bind direct children to launcher lifetime](docs/qualification/runbook.md#direct-qemu-launcher-loss-on-linux). ARM target acceptance checks the entire service transcript, including output through an independent serial slot.
 The [Linux per-board gateway](docs/qualification/roles.md#confined-per-board-gateways) receives neither QMP nor the ARM operator console. The supervisor claims each pause or guest creation once on quorum before acting.

@@ -6318,3 +6318,20 @@ host orchestration with a PC99 disk and ARM virt, separate from Pi
 firmware execution. M1 physical, M3 general resource isolation, M5
 physical membership and M6 transparent migration remain open.
 The MAC task hub SSH tunnel failed during follow-up creation.
+
+### December 21 · Dedicated portable runner and voter allocation
+
+[portable-475JjF](dec21/disk-runner/README.md) passed all four installed
+disk scenarios, supervisor restore and two quarantine cuts. Five further
+controls stopped at their expected errors without launching another
+ARM board. Each scenario used six distinct numeric voter ports.
+[The earlier collision](dec21/disk-runner/port-failure.jsonl) blocked
+a gateway before the intended fault. New allocations retry collisions.
+Persisted endpoints are validated before reopening. No gateway access
+check was relaxed. The separate Linux runner pins the desktop image
+and accepts only the documented suites and their helper roles.
+
+The latest host tests and [runbook](runbook.md#disk-lab-without-a-checkout)
+cover one local QEMU lab. The preceding board gate applied to the ARM
+collector change. This host-only increment did not repeat make gate.
+The MAC task creation attempt failed at SSH tunnel establishment.

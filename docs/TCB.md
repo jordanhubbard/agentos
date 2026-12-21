@@ -2491,6 +2491,13 @@ failure can stall the operation or cause retirement of its own board.
 The supervisor can act as guest root through CC. No physical
 management or cross-host isolation follows from this test.
 
+The Linux gateway uses [Landlock TCP port rules](https://docs.kernel.org/userspace-api/landlock.html)
+for outgoing connects. The [allocator](../xtask/src/qualification/quorum/voter_ports.rs)
+requires six distinct port numbers across API and peer addresses.
+This protects the distinction among voters within one local cluster.
+Authorization still depends on the selected IP, TLS identity and
+store permissions. A port number alone cannot authenticate a process.
+
 The [managed recovery observer](qualification/roles.md#managed-supervisor-loss)
 is a separate trusted Linux subreaper inside the ordinary cleanup
 guardian. After reaping the nested supervisor and its children it
@@ -2560,9 +2567,13 @@ profiles, change private boot files for fault injection and start the
 replacement. Portable qualification records its own executable digest
 in place of checkout metadata. Trust the digest source, host kernel,
 account, extraction directory, runtime search path, libraries and
-firmware. No new seL4 device authority is granted. The executable
-still contains other xtask commands. Restricting portable qualification
-to four suites is a harness check, not a sandbox for invoking the binary.
+firmware. No new seL4 device authority is granted. The Linux disk
+[runner](../xtask/src/qualification/lab.rs) has a separate entry point
+from xtask. The suite and guard paths check the desktop digest against
+a fixed pin, then staging checks the copied disk. The controller, gateway,
+recovery client, guardian and one fixed guest capacity query still run
+inside this trust boundary. Local callers can invoke internal commands
+directly. Command filtering provides no host user isolation.
 
 ### Offline UEFI tools
 

@@ -2881,3 +2881,29 @@ exact retained records and loss count, and completion within five host
 seconds at 1 ms per 10 ms. With the reader budget raised to 10 ms per
 10 ms require repeated completed PPC batches spanning two seconds with no
 worker entry or pass. Keep both variants off the boot media.
+
+### Dedicated portable disk runner
+
+From an extracted archive with no checkout, verify the runner rejects
+unrelated developer commands, unsupported suites, wrong disk identity
+(even with caller-supplied matching digest), absent lab mode and
+unapproved guest profile queries before launching a scenario. Require
+all four installed suites plus recovery after supervisor loss, matching
+runner digests and guardian cleanup. Retain the desktop artifact and
+two ARM virt profiles under independent digest checks. This change
+limits command selection within a trusted Linux account.
+
+### Voter port allocation
+
+Force two actual TCP listeners on different Linux loopback addresses to
+receive the same numeric port. The allocator must retain the first,
+retry the second, return six distinct ports in transport order and
+release all reservations on failure. Bound retries. Keep the gateway
+EACCES requirement. Rebuild the extracted kit and require boot-disk
+corruption to reach post-supervisor verification, refuse replacement,
+and reap the seven children. Check all six recorded voter ports in each
+successful run.
+
+Require the identical six-port invariant before reopening persisted
+members. Reject the observed duplicate across distinct IPs before
+starting any member. Keep original endpoints on valid recovery.

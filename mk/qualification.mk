@@ -229,16 +229,16 @@ $(installed_suites):
 # Pack only the reviewed emulator profiles. Never collect live disks or keys.
 .PHONY: qualification-portable-kit
 qualification-portable-kit:
-	cargo build --locked --offline -p xtask --target-dir _build/cargo
+	cargo build --locked --offline -p xtask --bin agentos-lab --target-dir _build/cargo
 	@set -eu; umask 077; mkdir -p _build/evidence; \
 	out=$$(mktemp -d _build/evidence/portable-XXXXXX); echo "Portable evidence: $$out"; \
 	base=$${LAB_MEDIA_ROOT:-_build/evidence}; kit=$$out/agentos-lab; \
 	mkdir -p "$$kit/guest-profiles" "$$kit/empty" "$$kit/managed"; \
-	install -m 700 _build/cargo/debug/xtask "$$kit/agentos-lab"; strip --strip-debug "$$kit/agentos-lab"; \
+	install -m 700 _build/cargo/debug/agentos-lab "$$kit/agentos-lab"; strip --strip-debug "$$kit/agentos-lab"; \
 	cp LICENSE boards/qemu-aarch64/LAB.md "$$kit/"; \
 	cp guest-profiles/buildroot.toml guest-profiles/linux-base.toml "$$kit/guest-profiles/"; \
 	copy_media() { test -f "$$1" && test ! -L "$$1" || exit 1; install -m 600 "$$1" "$$2"; }; \
-	copy_media "$$base/desktop-kit-XD1SPa/boot-kit/agentos-pc99.raw.zst" "$$kit/pc99.raw.zst"; \
+	copy_media "$$base/desktop-kit-jDGMGk/boot-kit/agentos-pc99.raw.zst" "$$kit/pc99.raw.zst"; \
 	copy_media "$$base/armvirt-managed-NBWfvm/boot.tar.gz" "$$kit/boot.tar.gz"; \
 	for profile in managed empty; do \
 	  case $$profile in managed) src=armvirt-managed-NBWfvm;; empty) src=armvirt-zpq2Mm;; esac; \

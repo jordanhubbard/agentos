@@ -18,6 +18,8 @@ mod cleanup;
 #[cfg(target_os = "linux")]
 mod drain;
 #[cfg(target_os = "linux")]
+pub mod lab;
+#[cfg(target_os = "linux")]
 pub use cleanup::{guard, inner};
 mod guest_clock;
 mod handoff;

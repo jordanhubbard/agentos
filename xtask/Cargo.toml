@@ -1,6 +1,7 @@
 [package]
 license.workspace = true
 name = "xtask"
+default-run = "xtask"
 version = "0.8.0"
 edition = "2021"
 
@@ -30,3 +31,7 @@ ed25519-dalek = { version = "2", features = ["std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 openssl = "0.10"
+
+[[bin]]
+name = "agentos-lab"
+path = "src/lab.rs"

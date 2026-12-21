@@ -786,3 +786,27 @@ variants of make qualification-arm. Their different ELF and scheduling
 parameters are confined to the lab. Residual risks include scheduling
 interference through the observer, metadata disclosure to the authorized
 reader and event overwrite.
+
+### M5 / M8 · Portable disk runner entry points
+
+Medium impact, high confidence, P1 at the developer to lab handoff.
+The original package copied the development CLI and trusted the caller
+to supply the PC disk identity. A stale shell or a second disk and
+matching hash could select a different input. Keep the desktop release
+bound to the dedicated lab executable. The existing authenticated
+archive procedure is still required. A compromised host can substitute
+an executable and its digest together. The [package trials](dec21/disk-runner/README.md)
+exercise refusal before staging, disk readback, cluster admission and
+loss of the controller. Pin changes require a fresh package and retest.
+
+### M5 · Duplicate numeric ports in the loopback quorum
+
+High confidence, high impact on availability, P1 between the gateway
+and the host voter APIs. The [captured failure](dec21/disk-runner/port-failure.jsonl)
+preceded the intended boot-disk fault. Per-address socket uniqueness
+alone permits overlap in a policy which limits connect by port number.
+The existing gateway refused its equal-port case. Reserve six distinct
+ports at creation and reject conflicting persisted values on restart.
+Avoid silently renumbering a saved member. The bind handoff remains
+racy on a shared host. The [tests](dec21/disk-runner/README.md) include
+an actual duplicate bind, bounded exhaustion and the recorded endpoint set.

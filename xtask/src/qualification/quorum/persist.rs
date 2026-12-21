@@ -299,25 +299,14 @@ value("move/{id}/done") = "{head}""#
             self.version == output(command("etcd").arg("--version"))?,
             "different etcd build"
         );
-        ensure!(
-            self.clients.len() == 3 && self.peers.len() == 3,
-            "incomplete endpoints"
-        );
-        for (i, url) in self.clients.iter().chain(&self.peers).enumerate() {
-            let addr: std::net::SocketAddr = url
-                .strip_prefix("https://")
-                .context("expected TLS")?
-                .parse()?;
-            ensure!(
-                addr.ip() == transport::address(i) && addr.port() != 0,
-                "invalid persisted endpoint"
-            );
+        for addr in voter_ports::persisted(&self.clients, &self.peers)? {
             TcpListener::bind(addr).context("voter address occupied")?;
         }
         Ok(())
     }
 
     pub(in super::super) fn reopen(self, run: &Run, id: &str, path: &Path) -> Result<Cluster> {
+        voter_ports::persisted(&self.clients, &self.peers)?;
         let private = private_dir().tempdir()?;
         let p = private.path();
         let retired = p.join("retired");

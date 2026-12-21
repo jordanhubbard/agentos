@@ -19,6 +19,7 @@ pub(super) mod roles;
 pub(super) mod supervisor;
 mod transport;
 mod txn_wait;
+mod voter_ports;
 pub use decision::controller;
 pub(super) use decision::Trial;
 
@@ -172,9 +173,7 @@ impl Cluster {
         if !principals.is_empty() {
             client_ca = roles::trust_bundle(run, p, principals)?;
         }
-        let listeners = (0..6)
-            .map(|i| TcpListener::bind((transport::address(i), 0)))
-            .collect::<std::io::Result<Vec<_>>>()?;
+        let listeners = voter_ports::reserve()?;
         let urls = listeners
             .iter()
             .map(|s| Ok(format!("https://{}", s.local_addr()?)))
