@@ -123,19 +123,25 @@ pub(in super::super) fn volume_process(
     credentials: &Path,
     name: &str,
 ) -> Result<Process> {
-    Request {
+    let mut job = job;
+    let (volume, slot) = job.isolate()?;
+    let mut cmd = linux::jail::command(run, store, tmp, credentials, &volume, slot)?;
+    let request = Request {
         volume: Some(job),
         job: None,
         replacement: None,
         instance: store.instance.clone(),
         endpoint: store.endpoints[store.index].clone(),
-        credentials: credentials.to_owned(),
-        evidence: run.dir.clone(),
+        credentials: "/client".into(),
+        evidence: "/repo/_build/evidence/run".into(),
         phase: Phase::Staged,
         spare: false,
         fence: None,
-    }
-    .spawn(run, name, tmp)
+    };
+    let mut input = tempfile::tempfile()?;
+    serde_json::to_writer(&input, &request)?;
+    input.rewind()?;
+    run.launch_input(&mut cmd, name, input.into(), true)
 }
 
 impl Request {
@@ -151,6 +157,14 @@ impl Request {
             input.into(),
             true,
         )
+    }
+
+    fn root(&self) -> Result<PathBuf> {
+        #[cfg(target_os = "linux")]
+        if self.volume.is_some() {
+            return Ok("/repo".into());
+        }
+        repo_root()
     }
 
     fn validate(&self) -> Result<()> {
@@ -170,7 +184,7 @@ impl Request {
             self.credentials.is_absolute()
                 && self.evidence.canonicalize()?.parent()
                     == Some(
-                        repo_root()?
+                        self.root()?
                             .join("_build/evidence")
                             .canonicalize()?
                             .as_path()
@@ -191,7 +205,7 @@ pub fn worker() -> Result<()> {
         bail!("Linux custody required");
     }
     let run = Run {
-        root: repo_root()?,
+        root: request.root()?,
         dir: request.evidence.join("worker"),
         start: Instant::now(),
     };
@@ -262,6 +276,6 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub(in super::super) use linux::volume::fence_writer;
+pub(in super::super) use linux::jail::{finish as finish_volume, probe, stopped};
 #[cfg(target_os = "linux")]
-pub(in super::super) use linux::wait_stop;
+pub(in super::super) use linux::volume::fence_writer;

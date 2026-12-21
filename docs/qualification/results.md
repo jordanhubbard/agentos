@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [Linux volume worker isolation](volume.md#linux-process-boundary-for-volume-recovery) for the host namespace tests and remaining shared authority.
 See [volume worker authority](volume.md#volume-worker-authority) for the separate worker certificates and full voter restart.
 See [persistent ARM writes](volume.md#preserve-synchronized-destination-writes) for the opt-in journal and its durability boundary.
 See [active writer recovery](volume.md#recover-from-loss-during-guest-writes) for the scratch write loss boundary.

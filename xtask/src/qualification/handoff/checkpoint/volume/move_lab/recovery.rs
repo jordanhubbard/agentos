@@ -2,7 +2,6 @@
 //! The custodian retains the parent directory lock and the original quorum.
 use super::*;
 use quorum::roles::volume::Access;
-use std::os::unix::process::ExitStatusExt;
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -88,6 +87,59 @@ fn pin(value: &Value) -> Result<&str> {
 }
 
 impl Job {
+    // Publication belongs to the custodian. The child never sees the
+    // destination parent or the retired source.
+    pub(in super::super::super::super::super) fn isolate(
+        &mut self,
+    ) -> Result<(PathBuf, &'static str)> {
+        let job = &*self;
+        if job.replacement != job.point.named() {
+            let parent = directory(job.target.parent().context("missing destination parent")?)?;
+            ensure!(
+                job.stage.parent()
+                    == Some(fs::canonicalize(job.target.parent().unwrap())?.as_path()),
+                "stage outside parent"
+            );
+            let src = std::ffi::CString::new(
+                job.stage
+                    .file_name()
+                    .context("missing stage")?
+                    .as_encoded_bytes(),
+            )?;
+            let dst = std::ffi::CString::new(
+                job.target
+                    .file_name()
+                    .context("missing target")?
+                    .as_encoded_bytes(),
+            )?;
+            let fd = parent.as_raw_fd();
+            if unsafe {
+                libc::renameat2(fd, src.as_ptr(), fd, dst.as_ptr(), libc::RENAME_NOREPLACE)
+            } != 0
+            {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            parent.sync_all()?;
+        }
+
+        let volume = if self.replacement || self.point.named() {
+            self.target.clone()
+        } else {
+            self.stage.clone()
+        };
+        let store = pending(&volume)?;
+        store.latest()?;
+        self.stage = "/volume".into();
+        self.target = self.stage.clone();
+        Ok((
+            volume,
+            if self.replacement {
+                "replacement-volume"
+            } else {
+                "first-volume"
+            },
+        ))
+    }
     fn stop(&self, run: &Run, point: Point) -> Result<()> {
         if !self.replacement && self.point == point {
             run.event(json!({"worker_loss":point}))?;
@@ -202,7 +254,7 @@ pub(in super::super::super::super::super) fn worker(
     } else {
         "first-volume"
     });
-    fs::create_dir(&run.dir)?;
+    quorum::supervisor::probe(&run)?;
     let id = cluster.instance.clone();
     let origin = pin(&job.source)?;
     let n = job.source["volume"]["generation"]
@@ -246,32 +298,6 @@ pub(in super::super::super::super::super) fn worker(
     access.verify(&run, &cluster, &head)?;
     job.stop(&run, Point::Staged)?;
     job.stop(&run, Point::Commit)?;
-    if !named {
-        let parent = directory(job.target.parent().context("missing destination parent")?)?;
-        ensure!(
-            job.stage.parent() == Some(fs::canonicalize(job.target.parent().unwrap())?.as_path()),
-            "stage outside parent"
-        );
-        let src = std::ffi::CString::new(
-            job.stage
-                .file_name()
-                .context("missing stage")?
-                .as_encoded_bytes(),
-        )?;
-        let dst = std::ffi::CString::new(
-            job.target
-                .file_name()
-                .context("missing target")?
-                .as_encoded_bytes(),
-        )?;
-        let fd = parent.as_raw_fd();
-        if unsafe { libc::renameat2(fd, src.as_ptr(), fd, dst.as_ptr(), libc::RENAME_NOREPLACE) }
-            != 0
-        {
-            return Err(std::io::Error::last_os_error().into());
-        }
-        parent.sync_all()?;
-    }
     let mode = match (job.point, job.replacement) {
         (Point::Durable, false) => WriteMode::Durable,
         (Point::Writing, false) => WriteMode::Writing,
@@ -360,15 +386,45 @@ version("move/{id}/{ack}") = "0""#,
     )
 }
 
+// Slots are created by the custodian. Never follow worker links or
+// block on a pipe while consuming a receipt or a crash marker.
+pub(in super::super::super::super::super) fn output_file(
+    dir: &Path,
+    name: &str,
+) -> Result<impl Read> {
+    let root = File::options()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(dir)?;
+    Ok(import::input_file(&root, name, 65536)?.take(65537))
+}
+
+#[test]
+fn reject_indirect_worker_output() -> Result<()> {
+    use std::os::unix::fs::symlink;
+    let tmp = private_dir().tempdir()?;
+    let path = tmp.path();
+    let receipt = path.join("receipt");
+    fs::write(&receipt, "ok")?;
+    let mut body = String::new();
+    output_file(path, "receipt")?.read_to_string(&mut body)?;
+    assert_eq!(body, "ok");
+    symlink(&receipt, path.join("alias"))?;
+    symlink(path, path.join("link"))?;
+    assert!(output_file(path, "alias").is_err());
+    assert!(output_file(&path.join("link"), "receipt").is_err());
+    File::options().write(true).open(&receipt)?.set_len(65537)?;
+    assert!(output_file(path, "receipt").is_err());
+    Ok(())
+}
+
 pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let live = matches!(job.point, Point::Writing | Point::Durable);
-    if live {
-        ensure!(
-            unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
-            "missing writer subreaper"
-        );
-    }
+    ensure!(
+        unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
+        "missing worker subreaper"
+    );
     let origin = pin(&job.source)?;
     cluster.stage_cut(run, origin)?;
     if job.point != Point::Staged {
@@ -447,18 +503,17 @@ version("move/{id}/replacement") = "0""#
         }
     } else {
         if job.point == Point::Published {
-            quorum::supervisor::wait_stop(&mut first)?;
-            let receipt: Value =
-                serde_json::from_reader(File::open(run.dir.join("first-volume/receipt.json"))?)?;
+            let stopped = quorum::supervisor::stopped(&mut first)?;
+            let receipt: Value = serde_json::from_reader(output_file(
+                &run.dir.join("first-volume"),
+                "receipt.json",
+            )?)?;
             acknowledge(run, cluster, &job, &receipt)?;
-            first.0.kill()?;
+            stopped.kill()?;
         }
-        ensure!(
-            first.finish(130).is_err()
-                && first.0.try_wait()?.and_then(|s| s.signal()) == Some(libc::SIGKILL),
-            "missing move worker SIGKILL"
-        );
-        let log = fs::read_to_string(run.dir.join("first-volume/events.jsonl"))?;
+        quorum::supervisor::finish_volume(&mut first, 130, true)?;
+        let mut log = String::new();
+        output_file(&run.dir.join("first-volume"), "events.jsonl")?.read_to_string(&mut log)?;
         let last: Value = serde_json::from_str(log.lines().last().context("missing barrier")?)?;
         ensure!(
             last["event"]["worker_loss"] == json!(job.point),
@@ -502,20 +557,23 @@ version("move/{id}/replacement") = "0""#
     };
     dispatch(run, cluster, &job, &head)?;
     let next_files = Access::Replacement.grant(run, cluster)?;
+    let next_tmp = private_dir().tempdir()?;
     let mut next = quorum::supervisor::volume_process(
         run,
         cluster,
-        tmp.path(),
+        next_tmp.path(),
         job.clone(),
         next_files.path(),
         "move-next",
     )?;
     run.event(json!({"replacement_worker":next.0.id()}))?;
-    next.finish(130)?;
+    quorum::supervisor::finish_volume(&mut next, 130, false)?;
     Access::Replacement.revoke(run, cluster)?;
     drop(next_files);
-    let after: Value =
-        serde_json::from_reader(File::open(run.dir.join("replacement-volume/receipt.json"))?)?;
+    let after: Value = serde_json::from_reader(output_file(
+        &run.dir.join("replacement-volume"),
+        "receipt.json",
+    )?)?;
     acknowledge(run, cluster, &job, &after)?;
     let store = pending(&job.target)?;
     let current = pin(&after)?;

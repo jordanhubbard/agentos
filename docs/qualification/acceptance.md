@@ -1311,3 +1311,12 @@ and recheck access before dispatch. Require guest and independent
 reboot verification. Repeat damaged and unconfirmed cases and
 regress existing worker crash barriers. This tests etcd authorization
 within a trusted host, not confinement of a hostile Linux account.
+
+For Linux volume recovery require a private PID and mount view for each
+worker. Before dispatch, attempt to open real administrator and signing
+keys, inspect and signal the custodian and a voter, and write-open each
+committed disk and the pending marker. Require denial and successful
+authorized reads. Retain the live writer, process death, lock, voter
+restart, guest readback and independent reboot checks. Exercise staged
+loss, committed loss, publication and corrupt journal rejection. Fail
+closed when namespace setup fails.

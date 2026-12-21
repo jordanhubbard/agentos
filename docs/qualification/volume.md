@@ -561,7 +561,7 @@ identical application records including revisions and lease IDs, and
 denial of stale operations. It probes the revoked initial certificate
 again after restart. Only then does it grant the replacement read.
 
-**Trust boundary.** The parent retains administrative access. Files,
+**Trust boundary of these earlier trials.** The parent retains administrative access. Files,
 processes and test certificates share a trusted Linux UID. This
 demonstrates per-credential enforcement by etcd. It cannot contain a
 hostile process that can read other host credentials, replace the
@@ -607,3 +607,81 @@ seven-record digest. Unconfirmed and tail refused recovery. Ten retired
 sources and both pending targets rejected ordinary restart. All 31
 guardian results, including cluster-restart, confirmed scratch cleanup
 and zero remaining children.
+
+## Linux process boundary for volume recovery
+
+Use the preceding AOS_MOVE_RESUME procedures with
+[Bubblewrap](https://github.com/containers/bubblewrap) installed at
+/usr/bin/bwrap. The tested host package is 0.11.1 (LGPL-2+ in the
+Ubuntu copyright file), invoked separately. The target images are
+unchanged. The harness depends on the Ubuntu merged /usr layout,
+permitted nested user namespaces during setup, private PID namespaces,
+procfs visibility from the custodian, and Linux
+[pidfds](https://man7.org/linux/man-pages/man2/pidfd_open.2.html).
+Keep TMPDIR=/var/tmp. The launcher expects Bubblewrap's monitor,
+namespace init and payload process tree. Requalify package changes.
+There is no fallback to unrestricted execution if setup fails.
+
+The [custodian](../../xtask/src/qualification/handoff/checkpoint/volume/move_lab/recovery.rs)
+publishes the destination name after dispatch using RENAME_NOREPLACE.
+The pending marker still blocks ordinary startup. Each
+[worker](../../xtask/src/qualification/quorum/supervisor/linux/jail.rs)
+gets its own process tree, procfs, temporary directory, IPC namespace,
+device view and output slot. It can append a new generation. Existing
+entries are individually mounted read-only, including the admission
+marker. Only the scoped client files are mounted from the credential
+set. The worker receives the real host paths of the two privileged
+keys and host PIDs of the custodian and a voter for negative probes.
+Before each guest or crash barrier it requires ENOENT for the keys,
+absent proc entries and ESRCH for signal zero, no effective capabilities
+and EROFS on write-open of every prior disk and the marker. It can
+still read those disks. The controller bounds worker output reads and
+rejects symbolic links, extra hard links, pipes and oversized receipts.
+
+For active writers the custodian retains the disk descriptor, verifies
+the holder and advancing counter, signals the stopped supervisor by
+pidfd and requires exit readiness on both QEMU pidfds. It checks the
+wrapper exit code, collects an adopted namespace init in that process
+group and requires the exclusive disk lock before replacement. The
+outer guardian still treats unexpected adopted children as failures.
+The stopped supervisor barrier and role checks assume cooperative lab
+code. The worker can corrupt pending data, exhaust host resources or
+forge its own logs. The host network including abstract sockets remains
+shared for loopback communication. No network confinement, distinct
+host UID, protection against hostile host processes, autonomous
+multi-host fencing or additional seL4 assurance follows. The origin
+board and the ordinary single-controller path remain trusted.
+
+### Namespace trial ledger · December 20, 2026 Pacific
+
+[Filtered events and guardian receipts](dec20/volume-jail.jsonl) and
+[source and local evidence hashes](dec20/volume-jail.sha256) retain
+the development failures first. Trial durable omitted the read-only
+guest profile directory and the first worker failed before guest start.
+Restart, staged, tail-old, published, durable2, writing, commit and
+unconfirmed-old exposed namespace init processes to guardian cleanup.
+Two also detected their intended data faults. None qualify as passes.
+The final implementation sets the custodian as a subreaper for every
+phase and bounds collection by process group and timeout.
+
+Trial final used AOS_MOVE_RESUME=durable. The 446,190,199-byte loopback
+copy took 893 ms. The provider acknowledged five synchronized records
+and recovered six. The 15.551 ms kill-to-collection interval excludes
+the subsequent exclusive lock check and all reboot time. Voters
+restored 13 unchanged keys at term 4. The replacement read generation
+four and published five. Tail rejected damaged record five before
+replacement. Unconfirmed rejected a successor without quorum approval.
+These are local cold starts with visible guest restart and loss of
+connections.
+
+Checkpoint (staged), ownership (commit), ack (published), scratch
+(writing) and final (durable) passed, followed by five independent
+HTTP and record readback boots. All seven retired sources and both
+pending targets refused restart. Twelve workers passed confinement
+probes. All 21 final guardian receipts had empty adoption lists, no
+remaining children and removed scratch. The clean clone passed
+cargo test --offline -p xtask (254 unit and two integration tests)
+and make test-host policy-check. The optional remoteos-sdl binary was
+absent. The earlier OS gate and ongoing soak use other revisions.
+The remaining shared network is tracked as
+task_ad7c54e578a54f6488a0c2e0cbb28a76.

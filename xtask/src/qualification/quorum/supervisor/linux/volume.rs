@@ -48,18 +48,25 @@ pub(in super::super::super::super) fn fence_writer(
     dispatch: (&str, &str),
     durable: Option<&Path>,
 ) -> Result<Option<(File, u32, String)>> {
-    wait_stop(worker)?;
-    let pid = worker.0.id();
+    let stopped = jail::stopped(worker)?;
+    let pid = stopped.pid;
     let root = run.dir.join("first-volume/destination");
-    let dir: PathBuf = serde_json::from_reader(File::open(root.join("writer.json"))?)?;
+    let dir: PathBuf = serde_json::from_reader(handoff::volume::move_lab::recovery::output_file(
+        &root,
+        "writer.json",
+    )?)?;
     ensure!(
-        dir.canonicalize()?.parent() == Some(tmp.canonicalize()?.as_path()),
+        dir.parent() == Some(tmp) && dir.file_name().is_some(),
         "writer outside scratch"
     );
-    let work = disk(&durable.map_or_else(
-        || dir.join("work.raw"),
-        |p| p.join(".stage-writer/work.raw"),
-    ))?;
+    let parent = File::options()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(durable.map_or_else(|| dir, |p| p.join(".stage-writer")))?;
+    let work = disk(&PathBuf::from(format!(
+        "/proc/self/fd/{}/work.raw",
+        parent.as_raw_fd()
+    )))?;
     let meta = work.metadata()?;
     let kids = children(pid)?;
     ensure!(kids.len() == 2, "unexpected writer children");
@@ -151,13 +158,14 @@ version("move/{id}/replacement") = "0""#
     ensure!(last < 256 && !exclusive(&work)?, "writer finished early");
     run.event(json!({"live_writer":writer,"switch":switch,"worker":pid,"before":first,"after":last,"live_dispatch_denied":true}))?;
     let kill = Instant::now();
-    worker.0.kill()?;
-    ensure!(
-        worker.0.wait()?.signal() == Some(libc::SIGKILL),
-        "worker survived"
-    );
-    for child in &kids {
-        reap(*child)?;
+    let handles = kids
+        .iter()
+        .map(|&p| jail::Handle::open(p as u32))
+        .collect::<Result<Vec<_>>>()?;
+    stopped.kill()?;
+    jail::finish(worker, 10, true)?;
+    for handle in handles {
+        handle.exited()?;
     }
     let elapsed = kill.elapsed().as_micros();
     ensure!(exclusive(&work)?, "writer lock survived");

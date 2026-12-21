@@ -1,4 +1,5 @@
 use super::*;
+pub(super) mod jail;
 pub(super) mod replacement;
 pub(super) mod takeover;
 pub(super) mod volume;
@@ -50,7 +51,7 @@ fn children(pid: u32) -> Result<Vec<i32>> {
     Ok(found)
 }
 
-pub(in super::super::super) fn wait_stop(child: &mut Process) -> Result<()> {
+fn wait_stop(child: &mut Process) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(600);
     loop {
         ensure!(
