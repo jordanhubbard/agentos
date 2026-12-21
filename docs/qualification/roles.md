@@ -271,3 +271,24 @@ unexpected byte leaves the slot held until the disposable quorum is
 removed. The controller and local UID remain trusted. A diagnostic
 console can act as guest root. The HTTP path tests continuity through
 suspension on one board, without external routing or client retries.
+
+### Managed cold replacement
+
+The controller copies a retired guest's disk using the same pinned
+regular-file snapshot routine as the boot images. It verifies the
+destination before starting QEMU. The local controller is trusted
+to select the parent. No gateway receives a host file path or a
+storage credential. A restore permit includes both the prior job
+and a new execution ID. Its transaction checks the prior release
+token and disk hash, records one attachment and issues the new
+permit atomically. Failure after issue requires reconciliation.
+There is no automatic replay. Keeping the retired source private
+and unwritable by gateways depends on controller custody and process
+exit. The trusted host UID could still change either file.
+
+The Buildroot shell independently reads sector 16384 and checks
+for absence of the prior temporary file before writing. The gateway
+compares the reported sector digest to a locally constructed record.
+The replacement writes two subsequent sectors and uses a new TCP
+connection. This is cold recovery of application data only. A
+machine failure would also lose this lab's private storage and voters.

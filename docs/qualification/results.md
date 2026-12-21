@@ -3266,3 +3266,33 @@ passed 275 unit and two integration tests. Make test-host and policy-check
 passed with remoteos-sdl skipped. This host harness exercises an
 instrumented Buildroot workload on ARM virt with a PC99 IPC peer.
 It supplies no physical DMA or multi-host storage evidence.
+
+### Cold data recovery after gateway loss on 21 December
+
+[Transactions and receipts](dec21/jobrestore.jsonl) ·
+[Toolchain and tests](dec21/jobrestore.txt) ·
+[Implementation and local evidence hashes](dec21/jobrestore.sha256)
+
+Three runs took 63.280, 65.500 and 63.639 seconds end to end.
+The new 64 MiB copy was synced and verified 125.112, 115.090 and
+137.112 ms after the original release transaction returned. From that
+release to suspension of the cold replacement after its first new
+write took 21.596, 23.186 and 22.111 seconds. These controller times
+include board startup, authorization, guest boot and application work.
+They exclude the earlier detection and fencing interval.
+
+All three runs denied a wrong digest and duplicate attachment. Host
+sha256sum matched the guest's inherited sector and both full disk
+images in each run. The original remained unchanged. The replacement
+used a fresh shell, temporary file and HTTP request. No memory or
+network session moved. The source fault failed with source digest
+mismatch before a second board launched. The destination fault failed
+in chunk 1023 and verified the retained slot. Both had zero children
+and removed scratch. Fresh I/O and plain placement passed. Offline
+xtask passed 275 unit and two integration tests. Make test-host
+and policy-check passed with the optional remoteos-sdl binary absent.
+
+Rehearsal D28U90 against the ZkqGSY compressed disks passed in 30.432 s.
+The x86 USB diagnostic reached its IPC marker. ARM virt firmware read
+and hashed the Pi payload without executing it. Neither archive installs
+the managed guest or cluster controller. No physical media was written.

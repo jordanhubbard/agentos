@@ -66,6 +66,8 @@ enum Suite {
     ClusterGuest,
     #[cfg(target_os = "linux")]
     ClusterGuestIo,
+    #[cfg(target_os = "linux")]
+    ClusterGuestRecover,
     Arm,
     Pi5Capture,
     LargeInitrd,
@@ -398,6 +400,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::ClusterGuest => "cluster-guest",
         #[cfg(target_os = "linux")]
         Suite::ClusterGuestIo => "cluster-guest-io",
+        #[cfg(target_os = "linux")]
+        Suite::ClusterGuestRecover => "cluster-guest-recover",
         Suite::Arm => "arm",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
@@ -530,9 +534,13 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             #[cfg(target_os = "linux")]
             Suite::ClusterGateways => quorum::membership::gateway::test(&run),
             #[cfg(target_os = "linux")]
-            Suite::ClusterGuest => quorum::membership::gateway::guest::test(&run, false),
+            Suite::ClusterGuest => quorum::membership::gateway::guest::test(&run, false, false),
             #[cfg(target_os = "linux")]
-            Suite::ClusterGuestIo => quorum::membership::gateway::guest::test(&run, true),
+            Suite::ClusterGuestIo => quorum::membership::gateway::guest::test(&run, true, false),
+            #[cfg(target_os = "linux")]
+            Suite::ClusterGuestRecover => {
+                quorum::membership::gateway::guest::test(&run, true, true)
+            }
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
             #[cfg(target_os = "linux")]
             Suite::CheckpointVolume => handoff::volume::restart(&run),

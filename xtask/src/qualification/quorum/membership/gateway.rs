@@ -21,6 +21,7 @@ struct Init {
     console: Option<i32>,
     managed: bool,
     io: bool,
+    parent: Option<String>,
 }
 
 fn inherited(fd: i32) -> Result<UnixStream> {
@@ -162,7 +163,11 @@ pub fn serve() -> Result<()> {
         let response = match byte(&mut link)? {
             op @ (b'B' | b'F') if !used && workload.is_some() => {
                 let permit = permit()?;
-                if let Some(id) = guest::authorized(&permit, &init.token, init.io) {
+                if let Some(id) = guest::authorized(
+                    &permit,
+                    &guest::scope(&init.token, init.parent.as_deref()),
+                    init.io,
+                ) {
                     used = true;
                     guest::execute(
                         cc.as_mut().context("missing CC")?,
@@ -171,6 +176,7 @@ pub fn serve() -> Result<()> {
                         id,
                         op == b'F',
                         init.io,
+                        init.parent.as_deref(),
                     )?;
                     b'D'
                 } else {
@@ -228,7 +234,14 @@ pub fn serve() -> Result<()> {
     }
 }
 
+struct Recovery {
+    id: String,
+    token: String,
+    digest: String,
+    path: PathBuf,
+}
 struct Managed {
+    recovery: Option<Recovery>,
     qemu: Process,
     gateway: Process,
     link: UnixStream,
@@ -248,7 +261,7 @@ impl Managed {
         node: &'static str,
         user: &'static str,
         old: Option<&Self>,
-        pins: Option<(&[String; 2], bool)>,
+        pins: Option<(&[String; 2], bool, Option<Recovery>)>,
     ) -> Result<Self> {
         let label = format!("gw-{user}");
         let board = Board::start(
@@ -258,9 +271,14 @@ impl Managed {
             node,
             &label,
             if old.is_some() { 2 } else { 1 },
-            pins.map_or(ArmBoot::Pinned(true), |(p, io)| {
-                ArmBoot::Managed(p.clone(), io)
-            }),
+            pins.as_ref()
+                .map_or(ArmBoot::Pinned(true), |(p, io, seed)| {
+                    ArmBoot::Managed(
+                        (*p).clone(),
+                        *io,
+                        seed.as_ref().map(|s| (s.path.clone(), s.digest.clone())),
+                    )
+                }),
         )?;
         let state = board.state();
         let base = format!("nodes/{node}/gateway");
@@ -317,7 +335,10 @@ impl Managed {
             monitor: q.0.get_ref().as_raw_fd(),
             console: cc.as_ref().map(AsRawFd::as_raw_fd),
             managed: pins.is_some(),
-            io: pins.is_some_and(|(_, io)| io),
+            io: pins.as_ref().is_some_and(|(_, io, _)| *io),
+            parent: pins
+                .as_ref()
+                .and_then(|(_, _, s)| s.as_ref().map(|v| v.id.clone())),
         };
         let (mut link, rx) = UnixStream::pair()?;
         link.set_read_timeout(Some(Duration::from_secs(210)))?;
@@ -356,6 +377,7 @@ impl Managed {
             _keys: keys,
             _sockets: sockets,
             io: init.io,
+            recovery: pins.and_then(|(_, _, s)| s),
         })
     }
 

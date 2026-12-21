@@ -3,7 +3,7 @@ use super::*;
 
 fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let start = Instant::now();
-    let (mut child, mut q, _sockets) = launch(run, name, overgrant, false, false)?;
+    let (mut child, mut q, _sockets) = launch(run, name, overgrant, false, false, None)?;
     q.quit(&mut child)?;
     run.event(json!({"boot":name,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
 }
@@ -14,6 +14,7 @@ pub(super) fn launch(
     overgrant: Option<&str>,
     control: bool,
     io: bool,
+    seed: Option<(PathBuf, String)>,
 ) -> Result<RunningBoard> {
     let serial = run.dir.join(format!("{name}.serial"));
     let sockets = private_dir().tempdir()?;
@@ -98,7 +99,13 @@ pub(super) fn launch(
                 !disk.as_os_str().as_encoded_bytes().contains(&b','),
                 "invalid disk path"
             );
-            File::create_new(&disk)?.set_len(64 << 20)?;
+            if let Some((src, digest)) = seed {
+                provision::snapshot(&src, &disk, 64 << 20, &digest)?;
+                File::open(&disk)?.sync_all()?;
+                run.event(json!({"restored_disk":digest,"bytes":64<<20}))?;
+            } else {
+                File::create_new(&disk)?.set_len(64 << 20)?;
+            }
             cmd.args([
                 "-drive",
                 &format!(

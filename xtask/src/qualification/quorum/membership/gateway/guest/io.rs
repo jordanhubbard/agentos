@@ -49,12 +49,30 @@ pub(super) fn send_tail(run: &Run, s: &mut UnixStream, id: &str) -> Result<()> {
     run.event(json!({"http_tail_during_suspend":id,"bytes":HALF,"combined":digest(id,true)}))
 }
 
+pub(super) fn read_parent(
+    cc: &mut CcClient,
+    p: &HostProfilePlan,
+    h: u32,
+    old: &str,
+) -> Result<String> {
+    let mut sector = format!("{old}-{}\n", digest(old, false)).into_bytes();
+    sector.resize(512, 0);
+    let expected = format!("{:x}", Sha256::digest(&sector));
+    let cmd=format!("test ! -e /tmp/owner && d=$(dd if=/dev/vda bs=512 skip={SECTOR} count=1 2>/dev/null | sha256sum) && printf 'prior-%s end\\n' ${{d%% *}}");
+    cc_send_console_line(cc, h, cmd.as_bytes())?;
+    ensure!(
+        expect(cc, p, h, " end\r\n")?.contains(&format!("prior-{expected} end")),
+        "missing inherited sector"
+    );
+    Ok(expected)
+}
 pub(super) fn transfer(
     cc: &mut CcClient,
     p: &HostProfilePlan,
     h: u32,
     id: &str,
     complete: bool,
+    restored: bool,
 ) -> Result<()> {
     if !complete {
         // Restrict the write probe even if the expected device was not attached.
@@ -67,7 +85,7 @@ pub(super) fn transfer(
         "test -f /tmp/body && test \"$(wc -c </tmp/body)\" -eq 16384"
     };
     let n = usize::from(complete);
-    let sector = SECTOR + n;
+    let sector = SECTOR + n + usize::from(restored);
     let cmd=format!("until {wait}; do sleep 1; done; d=$(sha256sum /tmp/body) && d=${{d%% *}} && echo {id}-$d | dd of=/dev/vda bs=512 seek={sector} 2>/dev/null && sync && printf 'received-%s-%s end\\n' {n} $d");
     let marker = format!("received-{n}-{}", digest(id, complete));
     ensure!(!cmd.contains(&marker), "echoable HTTP proof");
@@ -90,7 +108,7 @@ pub(super) fn verify(
         disk.symlink_metadata()?.is_file() && fs::metadata(&disk)?.len() == BYTES as u64,
         "unexpected disk"
     );
-    let damage = !lose && std::env::var_os("AOS_CLUSTER_GUEST_DAMAGE").is_some();
+    let damage = !lose && std::env::var("AOS_CLUSTER_GUEST_DAMAGE").as_deref() == Ok("disk");
     use std::os::unix::fs::{FileExt, OpenOptionsExt};
     let mut file = File::options()
         .read(true)
@@ -102,15 +120,25 @@ pub(super) fn verify(
         file.sync_all()?;
         run.event(json!({"damaged":id,"offset":BYTES-1}))?;
     }
+    let inherited = usize::from(node.recovery.is_some());
     let mut buf = [0; 65536];
     let mut hash = Sha256::new();
     for i in 0..BYTES / buf.len() {
         file.read_exact(&mut buf)?;
         hash.update(buf);
         if i == SECTOR * 512 / buf.len() {
+            if let Some(parent) = &node.recovery {
+                let record = format!("{}-{}\n", parent.id, digest(&parent.id, false));
+                ensure!(
+                    buf.starts_with(record.as_bytes()),
+                    "inherited record changed"
+                );
+                buf[..record.len()].fill(0);
+            }
             for n in 0..if lose { 1 } else { 2 } {
                 let record = format!("{id}-{}\n", digest(id, n == 1));
-                let bytes = &mut buf[n * 512..n * 512 + record.len()];
+                let start = (n + inherited) * 512;
+                let bytes = &mut buf[start..start + record.len()];
                 ensure!(bytes == record.as_bytes(), "disk record {n} differs");
                 bytes.fill(0);
             }
@@ -121,6 +149,6 @@ pub(super) fn verify(
         );
     }
     let result = format!("{:x}", hash.finalize());
-    run.event(json!({"verified_disk":id,"records":if lose{1}else{2},"bytes":BYTES,"sha256":result,"requests":1}))?;
+    run.event(json!({"verified_disk":id,"records":if lose{1}else{2+inherited},"bytes":BYTES,"sha256":result,"requests":1}))?;
     Ok(result)
 }

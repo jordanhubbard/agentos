@@ -32,6 +32,9 @@ pub(super) fn profile() -> Result<HostProfilePlan> {
     Ok(p)
 }
 
+pub(super) fn scope(token: &str, parent: Option<&str>) -> String {
+    parent.map_or_else(|| token.to_owned(), |id| format!("{token}-restore-{id}"))
+}
 pub(super) fn authorized<'a>(permit: &'a str, token: &str, io: bool) -> Option<&'a str> {
     permit
         .strip_prefix(&format!("create-{}-{token}-", model(io)))
@@ -137,6 +140,7 @@ pub(super) fn execute(
     id: &str,
     lose: bool,
     io: bool,
+    parent: Option<&str>,
 ) -> Result<()> {
     ensure!(
         cc.call(MSG_CC_GUEST_STATUS, 0, 0, 0, &[])?.mr[0] == CC_ERR_BAD_HANDLE,
@@ -150,13 +154,16 @@ pub(super) fn execute(
     ensure!(login.contains("Welcome to Buildroot"), "wrong guest");
     cc_send_console_line(cc, h, b"root")?;
     expect(cc, p, h, "# ")?;
+    let inherited = parent
+        .map(|old| io::read_parent(cc, p, h, old))
+        .transpose()?;
     if io {
-        io::transfer(cc, p, h, id, false)?;
+        io::transfer(cc, p, h, id, false, parent.is_some())?;
     }
     let first = witness(cc, p, h, id, true)?;
     println!(
         "{}",
-        json!({"created":id,"handle":h,"pid":first.pid,"uptime":first.uptime,"kib":first.kib,"sha256":first.hash})
+        json!({"created":id,"parent":parent,"inherited_sector":inherited,"handle":h,"pid":first.pid,"uptime":first.uptime,"kib":first.kib,"sha256":first.hash})
     );
     std::io::stdout().flush()?;
     if lose {
@@ -174,7 +181,7 @@ pub(super) fn execute(
     state(cc, h, 4)?;
     sleep(Duration::from_millis(300));
     if io {
-        io::transfer(cc, p, h, id, true)?;
+        io::transfer(cc, p, h, id, true, parent.is_some())?;
     }
     let second = witness(cc, p, h, id, false)?;
     ensure!(
@@ -311,9 +318,10 @@ fn place(
     cancel(run, store, &token, &withdrawn, true)?;
     let id = race(run, store, node)?;
     let value = format!("{token}-{id}");
-    let permit = format!("create-{required}-{value}");
+    let owner = scope(&token, node.recovery.as_ref().map(|r| r.id.as_str()));
+    let permit = format!("create-{required}-{owner}-{id}");
     node.check(b'P', b'P')?;
-    let issue = format!(
+    let mut issue = format!(
         r#"value("nodes/armvirt/state") = "{token}"
 value("nodes/armvirt/model") = "{required}"
 value("{SLOT}") = "{value}"
@@ -322,11 +330,39 @@ version("{PERMIT}") = "0"
 version("nodes/cancelled/{id}") = "0"
 version("nodes/issued/{id}") = "0""#
     );
-    let op = format!(
+    let mut op = format!(
         "put {PERMIT} {permit}\nput nodes/issued/{id} {token}\ndel nodes/armvirt/gateway/request"
     );
+    if let Some(parent) = &node.recovery {
+        let prior = &parent.id;
+        ensure!(prior != &id, "attempt reused");
+        issue.push_str(&format!("\nvalue(\"nodes/released/{prior}\") = \"{}\"\nversion(\"nodes/attached/{prior}\") = \"0\"",parent.token));
+        op.push_str(&format!("\nput nodes/attached/{prior} {value}"));
+        let pin = |digest: &str| format!("\nvalue(\"nodes/disk/{prior}\") = \"{digest}\"");
+        store.transition(
+            run,
+            Some(prior),
+            Some("bad-parent"),
+            false,
+            &format!("{issue}{}", pin(&"0".repeat(64))),
+            &op,
+        )?;
+        issue.push_str(&pin(&parent.digest));
+    }
     for expected in [true, false] {
         store.transition(run, Some(&id), Some("create"), expected, &issue, &op)?;
+    }
+    if let Some(parent) = &node.recovery {
+        let prior = &parent.id;
+        store.transition(
+            run,
+            Some(prior),
+            Some("attach-replay"),
+            false,
+            &format!("version(\"nodes/attached/{prior}\") = \"0\""),
+            &format!("put nodes/attached/{prior} duplicate"),
+        )?;
+        run.event(json!({"parent":prior,"digest":parent.digest,"attempt":id}))?;
     }
     run.event(json!({"issued":id,"board":token,"mib":512,"candidates":2,"wrong_arch_denied":true,"cancelled":withdrawn}))?;
     let mut stream = if node.io {
@@ -387,10 +423,14 @@ version("nodes/released/{id}") = "0"
 version("nodes/disk/{id}") = "0"
 version("{PERMIT}") = "0""#
     );
+    let mut disk = None;
     let mut commit = format!("del {SLOT}\nput nodes/released/{id} {token}");
     if let Some(s) = stream.as_mut() {
         match io::verify(run, s, node, &id, lose) {
-            Ok(digest) => commit.push_str(&format!("\nput nodes/disk/{id} {digest}")),
+            Ok(digest) => {
+                commit.push_str(&format!("\nput nodes/disk/{id} {digest}"));
+                disk = Some(digest);
+            }
             Err(err) => {
                 store.transition(
                     run,
@@ -406,15 +446,15 @@ version("{PERMIT}") = "0""#
     }
     store.transition(run, Some(&id), Some("released"), true, &release, &commit)?;
     Ok(
-        json!({"workload":id,"guest":rows,"lost_create_reply":lose,"slot_released":true,"busy_denied":true}),
+        json!({"workload":id,"disk":disk,"guest":rows,"lost_create_reply":lose,"slot_released":true,"busy_denied":true}),
     )
 }
 
-pub(in super::super::super::super) fn test(run: &Run, io: bool) -> Result<Value> {
+pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -> Result<Value> {
     if let Some(mode) = std::env::var_os("AOS_CLUSTER_GUEST_DAMAGE") {
         ensure!(
-            io && mode == "disk",
-            "damage requires the I/O suite and disk mode"
+            (io && mode == "disk") || (recover && mode == "source"),
+            "use disk with I/O or source with recovery"
         );
     }
     let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
@@ -452,8 +492,45 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool) -> Result<Value>
         "version(\"nodes/pc99/model\") = \"0\"",
         "put nodes/pc99/model x86_64-ipc",
     )?;
-    let mut arm = Managed::start(run, &mut store, &dir, ARM, "arm-1", None, Some((&pins, io)))?;
+    let mut arm = Managed::start(
+        run,
+        &mut store,
+        &dir,
+        ARM,
+        "arm-1",
+        None,
+        Some((&pins, io, None)),
+    )?;
     let interrupted = place(run, &mut store, &mut arm, &mut pc, true)?;
+    let seed = if recover {
+        let path = arm._sockets.path().join("guest.raw");
+        let digest = interrupted["disk"]
+            .as_str()
+            .context("missing digest")?
+            .to_owned();
+        let id = interrupted["workload"]
+            .as_str()
+            .context("missing parent")?
+            .to_owned();
+        if std::env::var("AOS_CLUSTER_GUEST_DAMAGE").as_deref() == Ok("source") {
+            use std::os::unix::fs::{FileExt, OpenOptionsExt};
+            let f = File::options()
+                .write(true)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(&path)?;
+            f.write_all_at(&[1], 0)?;
+            f.sync_all()?;
+            run.event(json!({"source_damage":id}))?;
+        }
+        Some(Recovery {
+            id,
+            token: arm.token.clone(),
+            digest,
+            path,
+        })
+    } else {
+        None
+    };
     let mut replacement = Managed::start(
         run,
         &mut store,
@@ -461,7 +538,7 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool) -> Result<Value>
         ARM,
         "arm-2",
         Some(&arm),
-        Some((&pins, io)),
+        Some((&pins, io, seed)),
     )?;
     let old = interrupted["workload"]
         .as_str()
@@ -486,6 +563,13 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool) -> Result<Value>
         &format!("del {PERMIT}"),
     )?;
     let completed = place(run, &mut store, &mut replacement, &mut pc, false)?;
+    if let Some(parent) = &replacement.recovery {
+        ensure!(
+            sha256_file(&parent.path)? == parent.digest,
+            "prior disk changed"
+        );
+        run.event(json!({"source_unchanged":parent.digest}))?;
+    }
     pc.pause(run, &mut store, false)?;
     pc.retire(run, &mut store)?;
     Ok(json!({"interrupted":interrupted,"completed":completed,"physical":false,"migration":false}))
@@ -508,6 +592,11 @@ mod tests {
         ] {
             assert_eq!(authorized(&proposal, "arm-1", false), None);
         }
+        let restore = scope("arm-1", Some(id));
+        assert_eq!(authorized(&pin, &restore, false), None);
+        let scoped = format!("create-{}-{restore}-{id}", model(true));
+        assert_eq!(authorized(&scoped, &restore, true), Some(id));
+        assert_eq!(authorized(&scoped, "arm-1", true), None);
         assert_eq!(authorized(&pin, "arm-2", false), None);
         assert_eq!(authorized(&pin, "arm-1", true), None);
     }

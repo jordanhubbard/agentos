@@ -774,3 +774,25 @@ verified_disk SHA-256 to a nodes/disk put in the same successful
 transaction as slot deletion. Inspect the HTTP request files, gateway
 logs, events and serial receipts. The first connection ends with its
 board. The second must finish one response across suspension.
+
+### Recover a managed guest's data after gateway loss
+
+Use the managed I/O prerequisites. The controller injects gateway
+loss itself. The only storage used is private scratch.
+
+```sh
+export PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" TMPDIR=/var/tmp
+timeout -k 15 600 make qualification-cluster-guest-recover
+timeout -k 15 600 make qualification-cluster-guest-recover AOS_CLUSTER_GUEST_DAMAGE=source
+timeout -k 15 600 make qualification-cluster-guest-recover AOS_CLUSTER_GUEST_DAMAGE=disk
+```
+
+Only the first command should succeed. Match the released source
+digest to gw-arm-2/events.jsonl restored_disk, the parent comparison
+in the successful create transaction and the final source_unchanged
+event. Require failed bad-parent and attach-replay transactions.
+Compare gw-arm-2.log inherited_sector to a SHA-256 of the old ID,
+a hyphen, the prefix digest, newline and 414 zero bytes. Check the
+three records on the replacement and both release receipts. Source
+damage must stop before a second board boots. Destination damage must
+retain the second slot. Require zero surviving children for all runs.

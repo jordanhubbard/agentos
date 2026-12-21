@@ -161,3 +161,7 @@ qualification-cluster-guest:
 .PHONY: qualification-cluster-guest-io
 qualification-cluster-guest-io:
 	cargo xtask qualify cluster-guest-io
+
+.PHONY: qualification-cluster-guest-recover
+qualification-cluster-guest-recover:
+	cargo xtask qualify cluster-guest-recover

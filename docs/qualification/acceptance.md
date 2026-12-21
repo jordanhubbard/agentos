@@ -1693,3 +1693,16 @@ result, no second slot release, a successful linearizable transaction
 proving the slot remains held, and full guardian cleanup. On normal
 runs commit the verified disk digest in the same transaction as slot
 release. A diagnostic digest in a client log alone is insufficient.
+
+### Managed cold recovery after gateway loss
+
+Require source reap, credential revocation, verified disk and quorum
+release before copying the full private disk into a new board. A
+corrupted source must fail before a replacement starts. Bind the new
+permit to the parent job, compare its release token and exact disk
+digest and consume attachment once. Try a wrong digest and a duplicate.
+Require the cold guest to demonstrate the old sector hash and absence
+of /tmp/owner before any writes, then preserve that sector through
+suspend, HTTP completion and two new records. Recheck all bytes and
+the unchanged source. Preserve plain placement and fresh disk tests.
+This is a new execution attempt with lost RAM and connection state.
