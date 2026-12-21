@@ -1876,3 +1876,18 @@ trusted pin and the complete offline fault sweep. Reject a corrupted
 archive write before publication or promotion. Reject incompatible
 storage and retention options before boot. Measure publication time
 and full interruption without changing the existing deadline.
+
+### Recover a staged direct pre-copy under supervisor custody
+
+Use the same three-slot Linux custody and independent storage tests as
+the fenced ARM controller recovery suite. Require three direct passes
+with a frozen digest matching the sealed RAM, source reaping, matching
+storage and source fences, and a private package before primary commit.
+No retained user archive or alternate RAM dump may authorize recovery.
+Kill the controller after commit and after writer grant. Require the
+supervisor to retire the original board and provider, independently
+admit epoch 3, verify reloaded state, reconnect HTTP, advance the
+journal and release. Refuse replacement after dispatch intent or actual
+dispatch. Test missing provider evidence and damaged sealed RAM. Exercise
+an unannounced process loss and repeat a stopped-copy control. A
+successful refusal does not count as a workload recovery.

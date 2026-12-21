@@ -7,6 +7,7 @@
 **Status:** Authoritative architecture and implementation design
 
 The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.
+The [direct v7 recovery lab](docs/qualification/volume.md#controller-loss-after-direct-v7-pre-copy) seals the final guest state in supervisor scratch and gates a fresh execution on retirement of the old provider and absence of prior activation intent.
 The [custodian replacement lab](docs/qualification/custody.md) records a local inventory on quorum and tests a fresh process at three cold recovery boundaries.
 The [quorum authorization lab](docs/qualification/roles.md) scopes each replacement identity and tests reader and publisher rotation.
 The [three-voter Linux lab](docs/qualification/roles.md#voter-transport-separation) gives each voter separate API and peer keys. It tests offline replacement during a full store outage.

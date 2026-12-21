@@ -17,6 +17,75 @@ fn one<'a>(events: &'a [Value], phase: &str) -> Result<&'a Value> {
     Ok(first)
 }
 
+// Corroborate the selected transfer path. These receipts never replace
+// the supervisor's independent process, volume and quorum checks.
+fn direct_receipt(events: &[Value], cut: &str, ram: &str) -> Result<Value> {
+    let expected = [
+        "ram-pass",
+        "ram-pass",
+        "ram-online-progress",
+        "storage-revoked",
+        "ram-pass",
+        "source-reaped",
+        "storage-ack",
+        "staged",
+        "fp-fence-verified",
+        "fp-sealed",
+        "direct-ram-verified",
+        "commit",
+    ];
+    let phases = events
+        .iter()
+        .filter_map(|e| e["phase"].as_str())
+        .filter(|p| expected.contains(p));
+    ensure!(
+        phases.eq(expected),
+        "incomplete or reordered direct transfer"
+    );
+    let mut pages = Vec::new();
+    for row in events.iter().filter(|e| e["phase"] == "ram-pass") {
+        let i = pages.len();
+        let count = row["pages_written"]
+            .as_u64()
+            .context("missing RAM page count")?;
+        ensure!(
+            row["round"] == i + 1
+                && row["direct"] == true
+                && row["frozen"] == (i == 2)
+                && row["spans"] == 256
+                && row["source_bytes"] == 536870912
+                && if i == 0 {
+                    count == 131072
+                } else {
+                    (1..131072).contains(&count)
+                },
+            "invalid direct pass"
+        );
+        ensure!(i != 2 || row["sha256"] == ram, "frozen digest mismatch");
+        pages.push(count);
+    }
+    let seal = one(events, "fp-sealed")?;
+    let progress = one(events, "ram-online-progress")?;
+    ensure!(
+        seal["direct_precopy"] == true
+            && seal["seal_us"].is_u64()
+            && one(events, "fp-fence-verified")?["cut"] == cut
+            && one(events, "staged")?["cut"] == cut
+            && one(events, "direct-ram-verified")?["sha256"] == ram
+            && progress["after"]
+                .as_u64()
+                .context("missing journal progress")?
+                > progress["before"]
+                    .as_u64()
+                    .context("missing journal start")?,
+        "direct receipt mismatch"
+    );
+    Ok(
+        json!({"phase":"supervised-precopy","cut":cut,"ram_sha256":ram,
+        "pages":pages,"seal_us":seal["seal_us"]}),
+    )
+}
+
 fn validate(
     events: &[Value],
     cut: &str,
@@ -86,10 +155,36 @@ fn validate(
     Ok(())
 }
 
+pub(in super::super) fn check_precopy() -> Result<()> {
+    let mode = std::env::var("AOS_FP_RECOVER")?;
+    ensure!(
+        (race::enabled(&mode)
+            || matches!(
+                mode.as_str(),
+                "committed" | "granted" | "intent" | "dispatched" | "damage" | "missing"
+            ))
+            && std::env::var("AOS_FP_STORAGE").as_deref() == Ok("transfer")
+            && std::env::var("AOS_FP_PRECOPY")? == "copy"
+            && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
+            && [
+                "AOS_KEEP_CHECKPOINT",
+                "AOS_FP_MAX_REFRESH_PAGES",
+                "AOS_FP_STAGE",
+                "AOS_FP_RELOAD",
+                "AOS_CUSTODY_LOSS"
+            ]
+            .iter()
+            .all(|key| std::env::var_os(key).is_none()),
+        "supervised pre-copy requires a private direct transfer"
+    );
+    Ok(())
+}
+
 pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path) -> Result<Value> {
     let mode = std::env::var("AOS_FP_RECOVER")?;
     let dual = dual::enabled(&mode);
     let racing = dual || race::enabled(&mode);
+    let precopy = std::env::var_os("AOS_FP_PRECOPY").is_some();
     ensure!(
         req.spare
             && (racing
@@ -342,6 +437,20 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
         published,
         racing && !ambiguous,
     )?;
+    if precopy {
+        ensure!(
+            !dir.join("ram.bin").try_exists()?
+                && !worker.join("sensitive-checkpoint").try_exists()?,
+            "unexpected secondary guest archive"
+        );
+        run.event(direct_receipt(
+            &events,
+            cut,
+            m["guest"]["ram_sha256"]
+                .as_str()
+                .context("missing RAM digest")?,
+        )?)?;
+    }
     let logged = |name: &str| {
         events
             .iter()
@@ -547,5 +656,56 @@ fn receipts_bind_board_provider_disk_and_unique_cut() -> Result<()> {
     }
     events.swap(6, 8);
     assert!(check(&events, true).is_err());
+    Ok(())
+}
+
+#[test]
+fn direct_recovery_requires_ordered_frozen_cut() -> Result<()> {
+    let pass = |n, count| {
+        json!({"phase":"ram-pass","round":n,"direct":true,"frozen":n==3,
+        "spans":256,"source_bytes":536870912,"pages_written":count,"sha256":"ram"})
+    };
+    let rows = vec![
+        pass(1, 131072),
+        pass(2, 203),
+        json!({"phase":"ram-online-progress","before":4,"after":5}),
+        json!({"phase":"storage-revoked"}),
+        pass(3, 45),
+        json!({"phase":"source-reaped"}),
+        json!({"phase":"storage-ack"}),
+        json!({"phase":"staged","cut":"cut"}),
+        json!({"phase":"fp-fence-verified","cut":"cut"}),
+        json!({"phase":"fp-sealed","direct_precopy":true,"seal_us":3}),
+        json!({"phase":"direct-ram-verified","sha256":"ram"}),
+        json!({"phase":"commit"}),
+    ];
+    let check = |events: &[Value]| direct_receipt(events, "cut", "ram");
+    assert_eq!(check(&rows)?["pages"], json!([131072, 203, 45]));
+    for i in 0..rows.len() {
+        let mut copy = rows.clone();
+        copy.remove(i);
+        assert!(check(&copy).is_err());
+        let mut copy = rows.clone();
+        copy.push(rows[i].clone());
+        assert!(check(&copy).is_err());
+        let mut copy = rows.clone();
+        copy.swap(i, (i + 1) % rows.len());
+        assert!(check(&copy).is_err());
+    }
+    for (i, key, bad) in [
+        (0, "pages_written", json!(1)),
+        (1, "direct", json!(false)),
+        (2, "after", json!(4)),
+        (4, "sha256", json!("other")),
+        (4, "frozen", json!(false)),
+        (4, "pages_written", json!(131072)),
+        (8, "cut", json!("other")),
+        (9, "direct_precopy", json!(false)),
+        (10, "sha256", json!("other")),
+    ] {
+        let mut copy = rows.clone();
+        copy[i][key] = bad;
+        assert!(check(&copy).is_err());
+    }
     Ok(())
 }

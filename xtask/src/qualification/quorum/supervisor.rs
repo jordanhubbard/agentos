@@ -431,6 +431,13 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
             !phase.sealed() || slots == "3",
             "sealed recovery requires three slots"
         );
+        if std::env::var_os("AOS_FP_PRECOPY").is_some() {
+            ensure!(
+                phase == Phase::Storage && slots == "3",
+                "pre-copy recovery requires storage and three slots"
+            );
+            linux::storage::check_precopy()?;
+        }
         linux::trial(run, phase, slots == "3")
     }
 }

@@ -116,7 +116,7 @@ pub(super) struct CopyPlan {
 
 // Admit the request once. Invalid options must not start a board,
 // open a volume, or reserve a quorum slot.
-pub(super) fn copy_plan(suite: Suite, run_writer: bool) -> Result<CopyPlan> {
+pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result<CopyPlan> {
     let precopy_mode = std::env::var_os("AOS_FP_PRECOPY");
     let online_v7 = precopy_mode.is_some();
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
@@ -144,15 +144,18 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool) -> Result<CopyPlan> {
                 "invalid v7 pre-copy source or incompatible corruption check"
             );
         }
-        if retain_online {
+        if retain_online || custody {
             ensure!(
-                keep.as_deref() == Some(std::ffi::OsStr::new("1"))
-                    && mode == "copy"
+                (if custody {
+                    keep.is_none()
+                } else {
+                    keep.as_deref() == Some(std::ffi::OsStr::new("1"))
+                }) && mode == "copy"
                     && storage.as_deref() == Some("transfer")
                     && std::env::var_os("AOS_FP_SOURCE_RAM").as_deref()
                         == Some(std::ffi::OsStr::new("file"))
                     && std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").is_none(),
-                "online retention requires the ordinary direct file transfer"
+                "online sealing requires the ordinary direct file transfer"
             );
         }
         let conflicts = ["AOS_SUPERVISOR_PHASE", "AOS_FP_RECOVER"];
@@ -161,8 +164,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool) -> Result<CopyPlan> {
                 && run_writer
                 && allowed
                 && std::env::var_os("AOS_FP_STAGE").is_none()
-                && conflicts.iter().all(|key| std::env::var_os(key).is_none()),
-            "pre-copy requires an independent fenced v7 move and no sealed recovery"
+                && (custody || conflicts.iter().all(|key| std::env::var_os(key).is_none())),
+            "pre-copy requires an independent fenced v7 move or attached storage supervisor"
         );
     }
     Ok(CopyPlan {
@@ -1139,10 +1142,25 @@ pub(super) fn test(
                     "archive_us":start.elapsed().as_micros()}),
                 )?;
             } else if custody {
-                let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest, None)?;
+                let begin = Instant::now();
+                let trial = live.as_mut().context("missing supervised receiver")?;
+                let receiver = if online_v7 {
+                    Some(trial.standby.as_mut().context("missing pre-copy standby")?)
+                } else {
+                    None
+                };
+                let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest, receiver)?;
+                if online_v7 {
+                    trial
+                        .cluster
+                        .as_mut()
+                        .context("missing supervised quorum")?
+                        .check_fp_fence(run, &cut)?;
+                }
                 fs::rename(private.path(), dir.join("sealed"))?;
                 File::open(dir)?.sync_all()?;
-                run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin}))?;
+                run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin,
+                    "direct_precopy":online_v7,"seal_us":begin.elapsed().as_micros()}))?;
             } else if reload {
                 let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest, None)?;
                 run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin,

@@ -2343,3 +2343,11 @@ teardown. Only the trusted host controller assembles the private archive.
 The operator must protect the storage, trusted pin and backups. A crash
 can strand a partial package. Neither a digest nor an offline import
 grants the right to execute the tenant or reconnect storage.
+
+In direct pre-copy controller-loss tests the surviving local supervisor
+owns the scratch lifetime, quorum clients, process custody and authority
+to admit a spare. The worker assembles the guest-only package while
+staged. Its transcript is required for consistency and cannot substitute
+for process death, exclusive volume custody or a current quorum decision.
+Both supervisor and worker remain trusted host processes. The private
+seal does not confer a transferable capability.

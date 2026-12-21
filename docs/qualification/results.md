@@ -3968,3 +3968,54 @@ The raw disk regression used `make qualification-checkpoint-fp-exhaust
 AOS_RECEIVER_PERIOD=seven`. Both intentionally damaged register banks
 were rejected under the original unprefixed source fence. Neither
 receiver activated. All six scenarios left zero child processes.
+
+### Supervised recovery after direct pre-copy
+
+[Procedure](volume.md#controller-loss-after-direct-v7-pre-copy) ·
+[Trial ledger](dec21/recoverv7.jsonl) · [Build inputs](dec21/recoverv7.sha256) ·
+[Versions, host tests and admission failures](dec21/recoverv7.txt)
+
+One Linux host ran QEMU virt-10.2 AArch64 TCG boards with Buildroot,
+one emulated A57 per board, 512 MiB guest RAM, 64 MiB disks, local
+NBD providers and three mTLS voters. The supervisor survived. Each
+scenario reserved three slots. The original board and provider were
+reaped before replacement. The worker's private seal came from the
+final paused guest frames. Neither a whole-board stream nor a user
+archive was used. The stopped-copy control omitted the online passes.
+
+Times in ms start at injected controller loss. HTTP is a new connection.
+Completion includes verification, shutdown and release. These numbers
+exclude detection and the preceding migration. The concurrent trials
+do not measure a physical recovery bound or planned migration downtime.
+
+|Trial|Replacement dispatch|Fresh HTTP|Completion|Journal before / after|
+|---|---:|---:|---:|---:|
+|committed|10238|34346|40158|9 / 25|
+|grant|11103|31448|37282|9 / 22|
+|race, unannounced after writer publication|9235|25744|31314|8 / 21|
+|full, repeated grant|10478|30726|37850|8 / 22|
+|plain, stopped-copy grant|9006|29661|35463|7 / 21|
+
+All five replacements matched the complete exported state, verified
+the FP witness, advanced their journals and released ownership. The
+race controller received SIGKILL 48186 µs after its trigger. The
+quorum recorded a writer grant and no dispatch decision. Each successful
+replacement used epoch 3 and a new HTTP connection. No uninterrupted
+execution or original socket survival is claimed.
+
+Intent (uncertain), actual dispatch (dispatched) and lost activation
+reply (replay) each retained target-2 and refused replacement. In
+replay the quorum held the decision even though neither a successful
+activation response nor dispatch appeared in the worker transcript.
+Damage and missing deliberately failed on truncated RAM and absent
+provider evidence respectively. Neither committed epoch 3. All ten
+runs removed scratch and left zero children.
+
+The committed, grant, uncertain and damage pilots ran before moving
+option validation ahead of voter startup and adding the transcript
+unit test. The pilot supervisor file hashes are in the host log.
+The other six used final inputs over 37e8347b2a. Seven additional
+misconfigurations failed before launching children. Offline xtask
+passed 285 unit and two integration tests. Host tests and policy
+passed with remoteos-sdl absent. No board program changed. The existing
+hardware and kernel proof boundaries are unchanged.

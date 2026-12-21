@@ -640,3 +640,25 @@ read-only quorum transaction. Publish by rename, then use the original
 receiver import and ownership transition. The transaction is a check
 at one instant. The archive carries no execution lease. The normal
 commit still compares the cut with the current owner and storage fence.
+
+### Supervisor recovery from a pre-copied receiver
+
+Use the existing storage custodian and independent epoch-3 admission
+for a direct pre-copy worker. The transport choice changes how the
+worker builds the private seal. It does not change who may run a guest.
+The current worker must have a real attached storage supervisor.
+Environment flags alone cannot enable this path. Accept the ordinary
+copy budget and file-backed RAM. Reject operator retention, staging
+overrides, dual-controller placement and insufficient spare capacity
+before starting voters.
+
+The receiver cannot be the only copy after controller death. Assemble
+its verified guest frames into supervisor scratch after source removal
+and before epoch-2 promotion. Check the storage and source fences and
+the inactive target audit record before publishing the seal. Keep the
+operator archive separate. Require the pass transcript in addition to
+the existing sealed manifest, process custody, storage retirement and
+current quorum evidence. If dispatch intent might already have taken
+effect, leave the original decision in force even on a lost reply.
+The alternative of booting from a valid manifest alone would permit
+rollback to a stale guest after externally visible execution.

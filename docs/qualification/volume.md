@@ -1790,3 +1790,51 @@ status reads. The final transaction checks that owner and slots/3 are
 absent and that the release audit record matches cancelled-1. No
 custodian should start. If this happens during a requested controller
 loss trial the trial must still fail because the fault was never injected.
+
+### Controller loss after direct v7 pre-copy
+
+Use the [fenced controller setup](#fenced-arm-controller-recovery) on
+Linux with private scratch for another 2 GiB source backing file.
+Use three slots. Leave retention, stage, reload and custom refresh
+limits unset. Use separate checkouts for overlapping trials. Each
+invocation uses its own supervisor, board processes, providers and
+three mTLS voters.
+
+```sh
+export AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file
+make qualification-fp-recovery AOS_FP_RECOVER=committed
+make qualification-fp-recovery AOS_FP_RECOVER=granted
+make qualification-fp-recovery AOS_FP_RECOVER=intent
+make qualification-fp-recovery AOS_FP_RECOVER=dispatched
+make qualification-fp-recovery AOS_FP_RECOVER=race-publish
+make qualification-fp-recovery AOS_FP_RECOVER=dispatch-reply
+make qualification-fp-recovery AOS_FP_RECOVER=missing
+make qualification-fp-recovery AOS_FP_RECOVER=damage
+unset AOS_FP_PRECOPY AOS_FP_SOURCE_RAM
+make qualification-fp-recovery AOS_FP_RECOVER=granted
+```
+
+Run missing and damage separately and expect nonzero results. The final
+command is the stopped-copy control. The direct profile requires the
+ordinary private transfer. Dual-controller tests use a different
+authority path and are excluded from this profile.
+
+On the worker, check two running ram-pass events, advancing journal,
+source storage revocation, final frozen pass, source reaping, storage
+acknowledgement, staged owner, fp-fence-verified and fp-sealed.
+The worker checks the same receiver bytes again before commit. The
+supervisor checks the ordered transcript after controller death and
+emits supervised-precopy with the frozen digest, page counts, cut
+and seal duration. Missing evidence can terminate validation earlier.
+The original receiver's partial RAM and the online passes cannot
+authorize a restart. No operator archive is accepted.
+
+Require independent storage-custody and quorum-readback evidence.
+For committed and granted require a fresh epoch, matching register,
+RAM and device readback, FP confirmation, journal progress, a fresh
+HTTP request and release. For intent, dispatched or lost dispatch
+reply require ambiguous_dispatch_denied and no replacement. For
+race-publish use the recorded decision, even if it differs from the
+intended injection window. Use the recovery timing boundaries above.
+The scratch seal is private to this run and does not survive normal
+cleanup. Loss of the supervisor host or voters is a separate fault.
