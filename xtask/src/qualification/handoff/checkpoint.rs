@@ -1905,18 +1905,18 @@ fn reject_replaced_recovery_images() -> Result<()> {
 
 // Bind admission to the digests already checked against independent
 // expected data. Do not accept a new baseline from a reopened file.
-#[derive(Clone, Copy, PartialEq)]
-pub(in super::super) enum Restart {
+#[derive(Clone, Copy)]
+pub(in super::super) enum Restart<'a> {
     Normal,
     AlreadyAdmitted,
     FrozenAdmitted,
-    Witnessed([u8; 32]),
+    Witnessed([u8; 32], Option<&'a File>),
     ActiveAdmitted,
     DeferRelease,
 }
 
 enum Admission<'a> {
-    Active(Option<Restart>),
+    Active(Option<Restart<'a>>),
     Frozen(&'a str),
 }
 
@@ -2010,7 +2010,7 @@ fn recover(
     let frozen = matches!(
         admission,
         Admission::Frozen(_)
-            | Admission::Active(Some(Restart::FrozenAdmitted | Restart::Witnessed(_)))
+            | Admission::Active(Some(Restart::FrozenAdmitted | Restart::Witnessed(..)))
     );
     match admission {
         Admission::Frozen(cut) => {
@@ -2018,7 +2018,7 @@ fn recover(
             store.admit_frozen(run, cut, digest)?;
         }
         Admission::Active(Some(
-            Restart::Witnessed(_)
+            Restart::Witnessed(..)
             | Restart::AlreadyAdmitted
             | Restart::FrozenAdmitted
             | Restart::ActiveAdmitted,
@@ -2097,7 +2097,7 @@ fn recover(
     if matches!(
         admission,
         Admission::Active(Some(
-            Restart::Witnessed(_) | Restart::ActiveAdmitted | Restart::FrozenAdmitted
+            Restart::Witnessed(..) | Restart::ActiveAdmitted | Restart::FrozenAdmitted
         ))
     ) {
         let path = format!("cold-{id}");
@@ -2149,15 +2149,29 @@ fn recover(
     #[cfg(target_os = "linux")]
     let publication = if matches!(
         admission,
-        Admission::Active(Some(Restart::ActiveAdmitted | Restart::FrozenAdmitted))
+        Admission::Active(Some(
+            Restart::ActiveAdmitted | Restart::FrozenAdmitted | Restart::Witnessed(_, Some(_))
+        ))
     ) && std::env::var_os("AOS_VOLUME_ROOT").is_some()
     {
         let (boot, count) = writer.context("missing recovery boot")?;
-        Some(volume::initial(run, id, boot, count, &disk, &final_hash)?)
+        let reserved = match admission {
+            Admission::Active(Some(Restart::Witnessed(_, file))) => file,
+            _ => None,
+        };
+        Some(volume::initial(
+            run,
+            id,
+            boot,
+            count,
+            &disk,
+            &final_hash,
+            reserved,
+        )?)
     } else {
         None
     };
-    if !matches!(admission, Admission::Active(Some(Restart::Witnessed(_)))) {
+    if !matches!(admission, Admission::Active(Some(Restart::Witnessed(..)))) {
         store.release_recovery(run)?;
         run.event(json!({"phase":"cold-released","epoch":3,"elapsed_ms":elapsed.as_millis()}))?;
     }
@@ -2835,11 +2849,11 @@ pub(in super::super) fn restart_fenced(
     id: &str,
     count: usize,
     lost: Instant,
-    restart: Restart,
+    restart: Restart<'_>,
 ) -> Result<Value> {
     ensure!((1..64).contains(&count), "invalid record count");
     let manifest = fs::read(run.dir.join("worker/boot.json"))?;
-    if let Restart::Witnessed(pin) = restart {
+    if let Restart::Witnessed(pin, _) = restart {
         let actual: [u8; 32] = Sha256::digest(&manifest).into();
         ensure!(actual == pin, "admitted boot manifest changed");
     }
@@ -2874,7 +2888,7 @@ pub(in super::super) fn verify_replacement(
     dir: &Path,
     id: &str,
     count: usize,
-    restart: Restart,
+    restart: Restart<'_>,
 ) -> Result<String> {
     ensure!((1..64).contains(&count), "invalid record count");
     let target = dir.join("standby.raw");
@@ -2882,7 +2896,7 @@ pub(in super::super) fn verify_replacement(
     let file = expected.as_file();
     file.set_len(64 << 20)?;
     file.write_all_at(format!("{id}\n").as_bytes(), 1 << 20)?;
-    if !matches!(restart, Restart::FrozenAdmitted | Restart::Witnessed(_)) {
+    if !matches!(restart, Restart::FrozenAdmitted | Restart::Witnessed(..)) {
         file.write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
         file.write_all_at(id.repeat(16384).as_bytes(), 4 << 20)?;
     }

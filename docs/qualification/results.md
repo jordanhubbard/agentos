@@ -6355,3 +6355,15 @@ After admission a boot failure retained the new reservation. The
 original cleanup-only case still retired the reservation without a boot.
 This experiment requires the surviving local observer and voters.
 Physical host loss and recovery during a second dispatch remain open.
+
+### Witnessed disk through reboot and cold transfer
+
+[Measurements, failures and receipts](dec21/witness-volume/README.md)
+cover three retained Buildroot recoveries, a disposable control, two
+blocked pending roots and one five-generation chain. A fresh reader
+matched the cold record hash on each retained instance. One initial
+capture exhausted its four attempts and resumed the source. The local
+transfer retired a disposable source and preserved the record hash
+through another destination restart. No external storage fence,
+portable live state, physical fault tolerance or recovery of a pending
+publication is established by these tests.

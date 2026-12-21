@@ -2020,3 +2020,51 @@ Require the retained TCP and journal checks described above. In the
 ram-damage case require recovery-frame-damaged at frame 255, a readback
 digest failure before import submission and no fallback or dispatch.
 The stale revision patch also applies with direct and granted.
+
+## Retain a witnessed cold disk
+
+Use the same private local filesystem prerequisites as above and the
+[witnessed loss setup](custody.md#cold-service-after-a-witnessed-release).
+Run the producer in a clean environment and wait for a successful exit.
+Keep the complete result outside the store. Set F to the printed evidence
+directory. The new receipt path differs from the restore takeover case.
+
+```sh
+set -eu
+export TMPDIR=/var/tmp
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
+unset AOS_RESTORE_LOSS AOS_RESTORE_TAKEOVER AOS_VOLUME_PIN AOS_VOLUME_FAULT
+export AOS_VOLUME_ROOT="$(mktemp -d /var/tmp/witness.XXXXXXXX)"
+timeout -k 15 405 make qualification-checkpoint-supervisor AOS_CUSTODY_LOSS=witnessed AOS_CUSTODY_COLD=1 AOS_SUPERVISOR_PHASE=claimed AOS_SUPERVISOR_SLOTS=2
+```
+
+```sh
+set -eu
+pin=$(jq -er 'select(.passed and .cleanup.scratch_removed and .cleanup.children_remaining == 0 and
+  .evidence.stop_revision > .evidence.cold_revision and
+  .evidence.recovery.volume.disk_sha256 == .evidence.recovery.recovered_disk) |
+  .evidence.recovery.volume.manifest_sha256 | select(test("^[0-9a-f]{64}$"))' "$F/result.json")
+timeout -k 12 180 make qualification-checkpoint-volume AOS_VOLUME_PIN="$pin"
+```
+
+For another restart retain the new successful receipt and use the usual
+generation update above. Omitting AOS_VOLUME_ROOT on the producer leaves
+recovery disposable. A retained root must be private, empty and dedicated
+to one instance. Never select a pin by inspecting an untrusted store.
+
+The cold controller reserves the root under flock before asking for
+ownership. It creates and synchronizes a directory called `.incoming`.
+Ordinary readers refuse pending roots. Move recovery requires a regular
+marker file and cannot complete this operation. The producer copies the
+private guest's checked disk and boot pair after exit, synchronizes the
+generation, and binds its manifest digest and start revision together in
+the stop transaction. After revocation and a negative authorization
+probe, it reimports the generation under the same lock and only then
+removes the marker and synchronizes the directory. Treat any unsuccessful
+producer or missing receipt as quarantined, including loss between marker
+removal and delivery of the receipt. Do not remove markers manually.
+
+This is a local protocol between cooperating processes. The same UID
+or root can bypass it. The temporary voter cluster goes away with the
+test. Receipts require independent trusted retention. Reopening the disk
+does not restore RAM, CPU state, sockets or unfinished I/O.

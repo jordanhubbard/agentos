@@ -436,8 +436,13 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         ensure!(
             phase.consumed()
                 && loss.as_deref() == Some(std::ffi::OsStr::new("witnessed"))
-                && matches!(mode.to_str(), Some("1" | "damage" | "boot" | "late"))
-                && std::env::var_os("AOS_VOLUME_ROOT").is_none(),
+                && match mode.to_str() {
+                    Some("1") => true,
+                    Some("pending" | "crash") => std::env::var_os("AOS_VOLUME_ROOT").is_some(),
+                    Some("damage" | "boot" | "late") =>
+                        std::env::var_os("AOS_VOLUME_ROOT").is_none(),
+                    _ => false,
+                },
             "cold recovery requires witnessed activation loss and private storage"
         );
     }

@@ -2936,3 +2936,15 @@ Repeat boot-manifest tampering after admission and before loading.
 Require the new owner to remain reserved, the temporary role revoked
 and no cold board launched. The parser must validate the exact bytes
 it consumes against the pre-loss pin.
+
+### Durable cold service after witnessed loss
+
+Before granting a cold owner, reserve a new private volume exclusively.
+Require the exact recovered disk and checked boot pair to survive scratch
+cleanup. Bind the manifest pin to the conditional stop record. Until stop,
+role revocation and verification, refuse an independent reader even with
+the correct pin. Interrupt before stop and demonstrate that refusal after
+lock release. On success restart in a separate process, read the recovered
+sector and record stream inside Buildroot, verify fresh HTTP and a single
+generation-sector change, then refuse the old pin. Reject modified media
+before launch. Retain the existing disposable recovery profile.

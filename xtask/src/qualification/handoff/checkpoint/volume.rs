@@ -169,8 +169,12 @@ pub(super) fn initial(
     count: usize,
     disk: &Path,
     hash: &str,
+    reserved: Option<&File>,
 ) -> Result<(Store, Value)> {
-    let store = Store::open()?;
+    let store = match reserved {
+        Some(file) => Store(file.try_clone()?),
+        None => Store::open()?,
+    };
     ensure!(store.latest()? == 0, "volume already initialized");
     boot.check()?;
     let manifest = Manifest {
@@ -614,6 +618,36 @@ mod tests {
         );
         symlink("gen-1", root.path().join("gen-3"))?;
         ensure!(lock.latest().is_err(), "linked generation accepted");
+        Ok(())
+    }
+}
+
+// A directory marker cannot be consumed as the regular file used for
+// interrupted inter-store moves. Keep the exclusive descriptor through
+// the stop CAS and role revocation. Any earlier exit leaves a closed gate.
+pub(in super::super::super) struct ColdVolume {
+    store: Store,
+}
+
+impl ColdVolume {
+    pub(in super::super::super) fn reserve() -> Result<Self> {
+        let store = Store::open()?;
+        ensure!(store.latest()? == 0, "volume already initialized");
+        fs::create_dir(store.path().join(".incoming"))?;
+        store.0.sync_all()?;
+        Ok(Self { store })
+    }
+
+    pub(in super::super::super) fn file(&self) -> &File {
+        &self.store.0
+    }
+
+    pub(in super::super::super) fn admit(self, pin: &str) -> Result<()> {
+        let tmp = private_dir().tempdir()?;
+        let m = self.store.stage(pin, tmp.path())?;
+        ensure!(m.generation == 1, "unexpected cold generation");
+        fs::remove_dir(self.store.path().join(".incoming"))?;
+        self.file().sync_all()?;
         Ok(())
     }
 }

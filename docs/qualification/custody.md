@@ -207,9 +207,11 @@ includes the disk and boot hashes and previous release revision.
 Refuse an older release, retry of admission, stale stop or a new start
 after stop. The probe separately verifies the boot file hashes at use.
 It reads all records from guest disk and checks a whole-volume digest
-against an independently constructed expected image. The temporary
-recovery disk is disposable. New service writes are checked and discarded
-after the test.
+against an independently constructed expected image. By default recovery
+writes are discarded after verification. With a dedicated AOS_VOLUME_ROOT,
+the [durable variant](volume.md#retain-a-witnessed-cold-disk) reserves a
+locked root before cold admission, binds generation one to cold-stop,
+and admits readers after revocation and full revalidation.
 
 For failures after admission, preserve the reservation. Inspect the
 original quorum, owner, activation, witness, takeover and both cold

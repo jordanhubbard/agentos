@@ -1,0 +1,4 @@
+{"event":{"cut_attempt":1,"elapsed_ms":6,"occupied_lrs":1,"rehearsal":true},"us":56932391}
+{"event":{"cut_attempt":2,"elapsed_ms":188,"occupied_lrs":1,"rehearsal":false},"us":57114400}
+{"event":{"cut_attempt":3,"elapsed_ms":554,"occupied_lrs":1,"rehearsal":false},"us":57479908}
+{"event":{"cut_attempt":4,"elapsed_ms":1033,"occupied_lrs":1,"rehearsal":false},"us":57959455}

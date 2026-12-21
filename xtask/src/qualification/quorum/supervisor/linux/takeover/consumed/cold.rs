@@ -72,7 +72,10 @@ pub(super) fn recover(
         format!("{boot_digest:x}") == boot,
         "cold boot manifest changed"
     );
-    let kind = handoff::Restart::Witnessed(boot_digest.into());
+    let volume = std::env::var_os("AOS_VOLUME_ROOT")
+        .map(|_| handoff::volume::ColdVolume::reserve())
+        .transpose()?;
+    let kind = handoff::Restart::Witnessed(boot_digest.into(), volume.as_ref().map(|v| v.file()));
     let disk = handoff::verify_replacement(dir, id, count, kind)?;
     ensure!(disk == inv.hashes[0], "unwitnessed disk");
     let fence: Value = serde_json::from_reader(File::open(run.dir.join("worker/fence.json"))?)?;
@@ -153,7 +156,19 @@ mod("{begin}") = "{r}"
 version("{end}") = "0""#
             )
         };
-        let release = format!("del owner\nput {end} {admission}");
+        let mut receipt = admission.to_string();
+        if volume.is_some() {
+            let pin = result["volume"]["manifest_sha256"]
+                .as_str()
+                .context("missing cold pin")?;
+            ensure!(
+                result["volume"]["disk_sha256"] == result["recovered_disk"],
+                "cold publication changed"
+            );
+            receipt.push_str(&format!("-{pin}"));
+            ensure!(mode != "pending", "interrupted before cold stop");
+        }
+        let release = format!("del owner\nput {end} {receipt}");
         for (r, expected) in [(epoch, false), (admission, true), (admission, false)] {
             store.transition_as(
                 run,
@@ -176,7 +191,7 @@ version("{end}") = "0""#
         ensure!(
             stopped > admission
                 && read(store, "owner")?.is_empty()
-                && read(store, &end)? == admission.to_string(),
+                && read(store, &end)? == receipt,
             "cold release missing"
         );
         activation::verify(store, inv.phase, &inv.proof, run, epoch)?;
@@ -201,6 +216,33 @@ version("{end}") = "0""#
             "ambiguous boot failure"
         );
         run.event(json!({"owner_held_after_boot_change":true,"temporary_grant_revoked":true}))?;
+    }
+    if let Some(volume) = volume {
+        if mode == "pending" {
+            ensure!(
+                outcome
+                    .as_ref()
+                    .is_err_and(|e| e.to_string() == "interrupted before cold stop")
+                    && read(store, "owner")? == format!("{id}-recovered-3")
+                    && read(store, &end)?.is_empty(),
+                "cold owner lost"
+            );
+            run.event(json!({"cold_stop_pending":true,"temporary_grant_revoked":true}))?;
+        }
+        let result = outcome?;
+        let pin = result["recovery"]["volume"]["manifest_sha256"]
+            .as_str()
+            .context("missing volume pin")?;
+        if mode == "crash" {
+            run.event(json!({"cold_stop_committed":result["stop_revision"],"temporary_grant_revoked":true,"pending_pin":pin}))?;
+            unsafe {
+                libc::raise(libc::SIGKILL);
+            }
+            anyhow::bail!("cold controller kill failed");
+        }
+        volume.admit(pin)?;
+        run.event(json!({"cold_volume_admitted":pin,"stop_revision":result["stop_revision"]}))?;
+        return Ok(result);
     }
     outcome
 }

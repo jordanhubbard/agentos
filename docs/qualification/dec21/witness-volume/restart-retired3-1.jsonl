@@ -1,0 +1,2 @@
+{"event":{"generation":1,"instance":"18f361a2cfc8028d","local_volume_lock":true,"manifest_sha256":"531cca43f35c08635d2adcf23cd9664b638b2d84a4416fcb7be99a9d20c8211f"},"us":143365}
+{"event":{"volume_published":{"disk_sha256":"e2c86b8169f856677390e957db9728fd56c5221e5611e74869ff806d6db7a41c","generation":2,"instance":"18f361a2cfc8028d","manifest_sha256":"d4ba6368c6b7a05aac819f4bf21630c33ee5c6353b222b159792618fcba01666","parent":"531cca43f35c08635d2adcf23cd9664b638b2d84a4416fcb7be99a9d20c8211f","records":4}},"us":24770653}
