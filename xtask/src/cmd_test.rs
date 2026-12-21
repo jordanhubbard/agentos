@@ -4209,6 +4209,26 @@ fn validate_x86_distinct_media(primary: &Path, secondary: &Path) -> anyhow::Resu
     Ok(())
 }
 
+// The board tests create their own process groups. On Linux a killed
+// launcher cannot run ChildGuard::drop, so also bind the child to its
+// spawning thread. Keep the post-fork hook allocation-free. The parent
+// check closes the gap between fork and installing the death signal.
+#[cfg(target_os = "linux")]
+pub(crate) fn bind_to_launcher(cmd: &mut std::process::Command) {
+    unsafe {
+        let parent = libc::getpid();
+        cmd.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::getppid() != parent {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            Ok(())
+        });
+    }
+}
+
 pub(crate) fn spawn_qemu_with_guest(
     board: &str,
     repo_root: &Path,
@@ -4603,6 +4623,10 @@ pub(crate) fn spawn_qemu_with_guest(
         ));
     }
 
+    #[cfg(target_os = "linux")]
+    if !interactive_serial {
+        bind_to_launcher(&mut cmd);
+    }
     let child = if interactive_serial {
         cmd.stdin(Stdio::inherit())
             .stdout(Stdio::inherit())
@@ -10779,6 +10803,33 @@ fn tail_chars(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn separate_group_dies_with_launcher() -> std::io::Result<()> {
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
+        let mut child = std::thread::spawn(|| {
+            let mut cmd = std::process::Command::new("sleep");
+            cmd.arg("30").process_group(0);
+            super::bind_to_launcher(&mut cmd);
+            cmd.spawn()
+        })
+        .join()
+        .unwrap()?;
+        let start = std::time::Instant::now();
+        loop {
+            if let Some(status) = child.try_wait()? {
+                assert_eq!(status.signal(), Some(libc::SIGKILL));
+                return Ok(());
+            }
+            if start.elapsed() >= std::time::Duration::from_secs(5) {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("child survived launcher exit");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn batch_requires_exact_positions_and_collector_order() {
         let log:String=(1..=100).map(|i|{

@@ -31,7 +31,7 @@ the IPC contract holds on real seL4.
 | Host unit/mock   | `tests/**/*_test.c` under `-DAGENTOS_TEST_HOST` | **No** — `tests/microkit.h` stub echoes MR0 | `make test-host` |
 | Source lint (not a test) | `tests/platform/lint_source_invariants.c` reads headers, the compiled topology, guest FDTs, profiles | **No** — no code under test runs | `make lint-source` (part of `make test-host`) |
 | Simulator        | `userspace/sim/` in-memory seL4 model       | Modeled, in-process | `cargo test -p agentos-sim`                 |
-| **Target proof** | seL4 root task + PDs in QEMU/hardware        | **Yes** — real `microkit_ppcall` | `make test-target`, `make run-tests`        |
+| **Target proof** | seL4 root task + PDs in QEMU/hardware        | **Yes** — real seL4 calls on AArch64 | `make test-target`, `make run-tests`        |
 | **Dual-guest acceptance** | seL4 + Ubuntu + FreeBSD + agentOS virtualizers | **Yes** | `make demo-test` |
 
 > Rule of record (CLAUDE.md): never mock seL4 IPC for tests — the host stub is a
@@ -79,17 +79,13 @@ See `docs/demo.md` for the complete operator flow.
 
 ## Target proof layer (real seL4 IPC) — agentos-0h4
 
-The target suite boots the actual seL4 root task and PDs in QEMU and issues
-**real** `microkit_ppcall()`s across real channels, then reads the live replies.
+On qemu_virt_aarch64 the test image runs a separate client PD with
+EventBus, serial mux and log drain endpoints. CC-PD and guest lifecycle
+require separate device-backed scenarios and are excluded. The host
+requires all 16 ordered assertions, a UART line from the independent
+slot, the matching plan and counters and one success sentinel. A boot
+message alone fails. The UART is a trusted, shared diagnostic channel.
 
-- Runner: `tests/harness/target_contract_runner.c`
-  → `target_contract_runner_main()` runs the SAME `run_*_tests(ch)` bodies that
-  the host mock compiles, but against real channels:
-  EventBus (`MONITOR_CH_EVENTBUS`), CC-PD (`CH_CC_PD`), serial_pd
-  (`CH_SERIAL_PD`), log_drain (`CH_LOG_DRAIN`), guest lifecycle (`CH_GUEST_PD`).
-- TAP: emitted to the serial console via `microkit_dbg_puts` (no libc), ending
-  in the `TAP_DONE:<code>` sentinel that `xtask run-tests`
-  (`xtask/src/cmd_run_tests.rs`) waits on.
 - Image build: `make sel4-test-image BOARD=<board>` (sets `SEL4_TEST_IMAGE=1`,
   `GUEST_OS=none`).
 - Gate: `make test-target` (per board) / `make test-target-all` (both arches),
@@ -129,27 +125,24 @@ The root `Makefile` includes the gates (`-include mk/target-tests.mk`), and on
 aarch64 a dedicated `test_runner` PD runs the contract suites against real seL4
 IPC. The pieces:
 
-1. **Runner PD** — `tests/harness/target_contract_runner.c` unity-`#include`s the
-   `eventbus`, `serial_pd`, and `log_drain` suites (test_framework's `static`
-   counters require a single translation unit), defines a libmicrokit shim
-   (`microkit_dbg_*`, `microkit_name`, `microkit_pps`) that routes output to the
-   PL011 UART — the release kernel disables `CONFIG_PRINTING` — and provides
-   `pd_main`, which calls `target_contract_runner_main()` then emits `TAP_DONE`.
-2. **Build** — `kernel/agentos-root-task/Makefile` compiles `target_contract_runner.o`
-   (with `-Itests -Itests/harness`), links `test_runner.elf`, adds it to `IMAGES`,
-   and appends a `test_runner` entry to a generated `agentos-test.toml` so
-   `gen-pd-bundle` embeds it — all under `SEL4_TEST_IMAGE` only.
-3. **Spawn + caps** — `system_desc_aarch64.c` appends the `test_runner` PD
-   (`AGENTOS_SEL4_TEST_IMAGE` only) with the EventBus/serial_pd/log_drain
-   endpoints minted at CNode slots `74 + ch` (`microkit_ppcall(ch)` =
-   `seL4_Call(BASE_ENDPOINT_CAP + ch)`), priority 250 so a busy-polling PD can't
-   starve it. `main.c` maps UART0 into the runner's vspace and, on aarch64,
-   defers `TAP_DONE` to the runner (emitting it from the root task would make
-   run-tests tear down QEMU before any PD runs).
+1. The runner includes the EventBus and log drain suites. Their Microkit
+   calls cross real endpoints. Serial probes use the full sel4_msg_t frame
+   required by serial_dispatch. They open a second slot, configure it,
+   reject a truncated write, send a line through the shared page, check a
+   zero-limit read and exact transmit count, close and verify stale access
+   fails. There is no interactive input or physical UART qualification.
+2. The test-only link uses the freestanding C primitives in
+   libs/rust-pd/runtime/memory.c for compiler-generated memory operations.
+   The AArch64 descriptor and test manifest start test_runner and event_bus.
+3. The runner has endpoint slots 74 + channel and priority 250. The root
+   maps the common serial transfer page. The UART remains owned by serial_pd.
+   Clients on the common page must be trusted even though their slots are
+   badge checked. The host matches the contract records in cmd_run_tests.rs
+   while ignoring unrelated PD diagnostics. Changes to the assertion text
+   require corresponding review of ARM_CONTRACT.
 
-Result: `make test-target TARGET_ARCH=aarch64 GUEST_OS=none` boots the image and
-the runner emits real-IPC TAP (`ok 1..14`, `TAP_DONE:0`). On x86_64 (reduced
-smoke, no runner) the root task still emits the boot-proof stub TAP.
+Use `make test-target-aarch64` for the contract run. The generic x86_64
+image emits only a one-point root boot test. It establishes no service IPC.
 
 ### NIC IRQ receive dispatch
 

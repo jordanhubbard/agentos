@@ -2130,3 +2130,15 @@ and require refusal. Keep previous kit pins and tests. Reject a wrong
 geometry, malformed scanout, mismatched profile or media hash.
 Produce and independently rehearse a new paired diagnostic archive
 and raw files with readback. No attached host disks or physical boot.
+
+### Linux emulator lifetime
+
+The direct QEMU test and TAP launchers must still create a new process
+group. Terminate a disposable xtask runner after its emulator starts
+and require the exact child to disappear within five seconds. Repeat
+with a normal run. Keep interactive terminal group handling unchanged.
+Retest qualification scenarios that use the common launch policy.
+
+The AArch64 test image must resolve the compiler-emitted memset in
+serial_log_flush using the existing freestanding runtime, start the
+contract runner and report real TAP assertions and a successful sentinel.

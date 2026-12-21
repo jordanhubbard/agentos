@@ -1365,3 +1365,40 @@ the IPC evidence. The USB trial captures only QMP counters and pixels.
 Never write the test floppy, negative images or disk fixtures to media.
 These diagnostics stop after the checks. They have no installer or
 persistent cluster agent. Retain the previous kit for fallback.
+
+### Direct QEMU launcher loss on Linux
+
+Use an isolated Linux checkout. The board and TAP launchers tie
+noninteractive direct QEMU children to the spawning thread with
+PR_SET_PDEATHSIG. The normal guard still handles orderly shutdown.
+For the fast process test and board checks run
+
+```sh
+cargo test --offline -p xtask separate_group_dies_with_launcher
+make test-target-all QEMU_TEST_TIMEOUT=120
+make test-vnet-two-guest QEMU_TEST_TIMEOUT=420
+```
+
+For the injection, start the last command in its own disposable run.
+Use the QEMU pid line from that invocation. Confirm the emulator's cwd
+is the disposable checkout and its process group equals its PID.
+Read its PPid from /proc and verify that process has the same cwd,
+the exact local _build/cargo/debug/xtask executable and the qemu-test
+vnet-dual arguments. Verify both identities again immediately before
+sending SIGKILL to that xtask only. Never use a name-based kill.
+Expect nonzero Make status and disappearance of the child within
+five seconds. If the child survives, preserve evidence, recheck its
+identity and terminate only that test instance. Repeat without the
+injection and require the final spoof denial and durable VNET pass.
+Keep the TAP logs. Run the offline check with
+
+```sh
+cargo xtask run-tests --board qemu_virt_aarch64 --input-log "$ARM_SERIAL"
+```
+
+Repeat against copies with the serial-slot-probe line removed, with a
+lone success sentinel and with the x86 root transcript. All must fail.
+A replay tests parsing alone. A test launcher can still consume output
+from a compromised PD on the same serial channel. Separate interactive
+runs, non-Linux hosts and arbitrary descendants are outside the Linux
+parent-death test.

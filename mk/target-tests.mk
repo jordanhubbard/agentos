@@ -11,8 +11,8 @@
 #
 # Targets defined here:
 #   test-target              — build the seL4 test image and run the target
-#                              contract TAP suite (EventBus, CC-PD, serial_pd,
-#                              log_drain, guest lifecycle) for the current BOARD.
+#                              board-specific suite (AArch64 service IPC,
+#                              x86_64 root boot only).
 #   test-target-aarch64      — same, pinned to TARGET_ARCH=aarch64 GUEST_OS=none.
 #   test-target-x86_64       — same, pinned to TARGET_ARCH=x86_64  GUEST_OS=none.
 #   test-target-all          — both arches.
@@ -34,10 +34,10 @@
 test-target:
 	@echo ""
 	@echo "╔══════════════════════════════════════════════╗"
-	@echo "║  agentOS — target contract TAP (real seL4)    ║"
+	@echo "║  agentOS — target TAP (board-specific)       ║"
 	@echo "╚══════════════════════════════════════════════╝"
 	@echo ""
-	@echo "[target-tests] BOARD=$(BOARD) — building image + running real-IPC TAP"
+	@echo "[target-tests] BOARD=$(BOARD) — building image + checking board-specific TAP"
 	@$(MAKE) run-tests BOARD=$(BOARD)
 
 test-target-aarch64:

@@ -4718,3 +4718,48 @@ retry on the held connection. The guest memory challenge covered
 running. These are single-run observations. The rejection trial refused
 the damaged seed before the final suspension, left the receiver switch
 disconnected and observed the source continuing through 18 records.
+
+### December 21 launcher cleanup and ARM service transcripts
+
+[Evidence extract](dec21/launcher.txt) ·
+[Build inputs](dec21/launcher.sha256) ·
+[Reproduction](runbook.md#direct-qemu-launcher-loss-on-linux)
+
+The first externally bounded board gate expired at 660 seconds after
+44 board checks during the two-guest VNET case. The process group
+contained the launcher. The emulator had its own group and survived.
+After checking the scratch directory, serial log and exact PID, the
+operator stopped it with SIGTERM and verified exit. The isolated
+networking rerun passed 71 challenges. With the direct Linux launcher
+fix, killing xtask after QEMU started made its child disappear within
+49 ms, including polling. The subsequent ordinary two-guest VNET
+run passed all 71 challenges. This applies to direct noninteractive
+test children. It provides no distributed workload fence.
+
+The ARM TAP link initially failed on memset. Linking m3_bare_metal.o
+unblocked the ARM test but introduced a log_drain_rings_vaddr dependency
+on x86. The final test-only rule uses the memory-only C runtime. The
+first boot failed assertion six because the old serial OPEN used short
+messages. The driver rejected it and the old test skipped five checks.
+After the runner switched to the documented mux framing, three QEMU
+runs produced 16 successes, the shared-page line and zero failures.
+
+The final `make test-target-all QEMU_TEST_TIMEOUT=120` passed both
+transcript checks. AArch64 exercised EventBus, serial and log drain.
+Generic x86 checked root boot only. ARM replay accepted the intact
+capture and refused the x86 capture, a missing serial line, a lone
+success sentinel and the original failing run. CC-PD and guest
+lifecycle are outside this TAP image. The host unit suite passed 298
+tests and two integration cases. The excluded SeaBIOS write case
+passed separately. Host tests and language policy passed with the
+optional remoteos-sdl binary absent.
+
+The 1800-second rerun of `make gate QEMU_TEST_TIMEOUT=420` exited
+zero with 25 AArch64, 10 x86_64 and 10 RISC-V board passes including
+two-guest VNET. It used the desktop overlay before the launcher and
+TAP changes. The changed launch paths have the focused checks above.
+The [final host regressions](dec21/launcher.jsonl) repeated pinned
+kit rehearsal and managed supervisor loss with the 1080p selector.
+Both removed scratch with zero remaining children. The 87179 ms
+restore run was a cold replacement. No additional full gate ran on
+the launcher overlay.

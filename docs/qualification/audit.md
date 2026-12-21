@@ -216,3 +216,21 @@ early DMA, firmware boot entries and the real framebuffer remain
 unqualified. First physical trials require a separate plan and
 authorization for media writes. Keep internal drives disconnected or
 firmware-disabled where possible and retain original boot settings.
+
+### Linux direct launcher and target evidence
+
+High confidence, high priority. A timed-out board gate left an orphaned
+QEMU in a separate process group, retaining guest state and host resources.
+Linux now terminates direct noninteractive test emulators on launcher loss.
+The qualification worker uses the same post-fork check. Group teardown
+alone missed that boundary. A general subtree still needs the existing
+guardian. [Loss procedure](runbook.md#direct-qemu-launcher-loss-on-linux).
+
+High confidence, high impact on validation. A root-only success sentinel
+could pass the ARM contract checker. The real TAP client also used a
+short serial frame and skipped the slot checks on open failure.
+[Target tests](../../tests/TARGET_TESTS.md) now exercise the deployed mux
+contract and require the complete transcript. The exact record names
+create a maintenance dependency. Review both sides together. This
+reduces false passes on trusted serial capture. It confers no authority
+to trust arbitrary serial producers.

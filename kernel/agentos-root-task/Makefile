@@ -1716,13 +1716,13 @@ $(BUILD_DIR)/serial_pd.elf: $(SERIAL_PD_OBJS)
 	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
 
 # agentos-8f5: on-target contract TAP runner PD (test image only).  The runner
-# unity-#includes the tests/contracts/*_test.c suites, so a single object holds
+# includes the EventBus and log_drain suites, so a single object holds
 # all suite logic; -Itests/-Itests/harness let its relative includes resolve.
 $(BUILD_DIR)/target_contract_runner.o: $(REPO_ROOT)/tests/harness/target_contract_runner.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) -I$(REPO_ROOT)/tests -I$(REPO_ROOT)/tests/harness $< -o $@
 
-$(BUILD_DIR)/test_runner.elf: $(BUILD_DIR)/target_contract_runner.o
+$(BUILD_DIR)/test_runner.elf: $(BUILD_DIR)/target_contract_runner.o $(BUILD_DIR)/rust_pd_memory.o
 	$(LD) $(LDFLAGS) $^ $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/pd_entry.o $(LIBS) -o $@
 
 $(BUILD_DIR)/swap_slot.elf: $(SWAPSLOT_OBJS) $(WASM3_OBJS)

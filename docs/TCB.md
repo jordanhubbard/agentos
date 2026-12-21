@@ -2477,3 +2477,9 @@ for reports. The NASM fixture runs only in the separate SeaBIOS test.
 The host can forge counters, pixels or content. A displayed pattern
 is a diagnostic, never authorization or attestation. No additional
 guest device mapping, seL4 capability or kernel proof is introduced.
+
+The AArch64 test_runner client uses its existing serial endpoint and
+shared page for the [target TAP checks](../tests/TARGET_TESTS.md).
+A second mux slot has the same caller badge. A closed-slot denial
+does not establish cross-badge denial or shared-page confidentiality.
+No direct UART or interrupt capability was added.

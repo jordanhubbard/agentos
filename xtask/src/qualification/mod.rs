@@ -225,17 +225,7 @@ impl Run {
             .stdout(file)
             .stderr(errors);
         #[cfg(target_os = "linux")]
-        unsafe {
-            let parent = libc::getpid();
-            cmd.pre_exec(move || {
-                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0
-                    || libc::getppid() != parent
-                {
-                    return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
-                }
-                Ok(())
-            });
-        }
+        super::bind_to_launcher(cmd);
         Ok(Process(
             cmd.spawn().with_context(|| format!("launch {name}"))?,
         ))

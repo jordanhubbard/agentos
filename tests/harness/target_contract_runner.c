@@ -1,38 +1,15 @@
 /*
  * target_contract_runner.c — on-target seL4 contract TAP runner (agentos-0h4)
  *
- * This is the Microkit protection domain that proves the *core* agentOS IPC
- * contracts against REAL seL4 IPC, on real (or QEMU-emulated) seL4 hardware.
- * It is the target-proof counterpart to the host-only mock suite that runs
- * under -DAGENTOS_TEST_HOST with the tests/microkit.h stub: where the host
- * suite issues PPCs into a stub that merely echoes MR0 back, this PD issues
- * genuine microkit_ppcall()s across real channels into the live PDs and
- * observes their real replies.
- *
- *   HOST  (mock):   make test-integration            (tests/microkit.h stub)
- *   TARGET (proof): make sel4-test-image + run-tests  (this PD, real IPC)
- *
- * Scope (the core IPC contracts named in agentos-0h4):
- *   - EventBus        (MONITOR_CH_EVENTBUS)
- *   - CC-PD           (CH_CC_PD)
- *   - serial_pd       (CH_SERIAL_PD)
- *   - log_drain       (CH_LOG_DRAIN)
- *   - guest lifecycle (CH_GUEST_PD)
- *
- * Each suite is the SAME run_*_tests(ch) function compiled into the host mock
- * suite — there is exactly one contract assertion body per PD, exercised in
- * two environments.  We do not fork a parallel set of assertions.
+ * The AArch64 test image starts this client PD with endpoint caps for
+ * EventBus, the serial mux and log_drain. EventBus and log_drain use
+ * the shared Microkit-style contract suites. The UART mux speaks the
+ * raw sel4_msg_t contract. See tests/TARGET_TESTS.md.
  *
  * Output: TAP version 14 on the serial console, terminated by the
  * "TAP_DONE:<code>" sentinel that xtask run-tests (cmd_run_tests.rs) waits on.
  * tf_tap_finish() emits the plan + pass/fail summary but NOT the sentinel, so
  * this runner emits it explicitly after the summary.
- *
- * Wiring (owned by the root-task build, see tests/TARGET_TESTS.md):
- *   Build this file plus the five tests/contracts/_test.c suites into the
- *   root task when SEL4_TEST_IMAGE=1, and call target_contract_runner_main()
- *   from main.c under #ifdef AGENTOS_SEL4_TEST_IMAGE in place of the current
- *   one-line stub TAP.
  *
  * Copyright (c) 2026 The agentOS Project
  * SPDX-License-Identifier: BSD-2-Clause
@@ -59,7 +36,6 @@
  *     guest-enabled test image.
  */
 #include "../contracts/eventbus_test.c"
-#include "../contracts/serial_pd_test.c"
 #include "../contracts/log_drain_test.c"
 #include "../../kernel/agentos-root-task/include/serial_log.h"
 
@@ -96,6 +72,78 @@ void microkit_dbg_put32(seL4_Uint32 x)
     microkit_dbg_puts(&buf[i]);
 }
 
+/* The PL011 mux requires a full raw IPC frame. The legacy host suite's
+ * short MR calls are invalid here. Keep test traffic off the TAP log slot. */
+static sel4_msg_t serial_probe(uint32_t opcode, uint32_t size, uint32_t slot,
+                               uint32_t value)
+{
+    sel4_msg_t req = {0}, rep = {0};
+    req.opcode = opcode;
+    req.length = size;
+    serial_log_wr32(req.data, 0, slot);
+    serial_log_wr32(req.data, 4, value);
+    sel4_call(TEST_RUNNER_SERIAL_EP, &req, &rep);
+    return rep;
+}
+
+static int serial_success(const sel4_msg_t *rep, uint32_t size)
+{
+    return rep->opcode == SEL4_ERR_OK && rep->length == size &&
+           serial_log_rd32(rep->data, 0) == SERIAL_OK;
+}
+
+static void serial_check(int ok, const char *name)
+{
+    if (ok) _tf_ok(name);
+    else _tf_fail_point(name, "unexpected serial reply");
+}
+
+static void run_target_serial_tests(void)
+{
+    TEST_SECTION("serial_pd");
+    sel4_msg_t rep = serial_probe(MSG_SERIAL_OPEN, sizeof(struct serial_req_open), 0, 0);
+    uint32_t slot = serial_log_rd32(rep.data, 4);
+    int opened = serial_success(&rep, sizeof(struct serial_reply_open)) &&
+                 slot < SERIAL_MAX_CLIENTS && slot != g_test_log.slot;
+    serial_check(opened, "serial_pd: OPEN independent slot");
+    if (!opened) return;
+
+    rep = serial_probe(MSG_SERIAL_CONFIGURE, sizeof(struct serial_req_configure), slot, 115200);
+    serial_check(serial_success(&rep, sizeof(struct serial_reply_configure)),
+                 "serial_pd: CONFIGURE 115200");
+
+    rep = serial_probe(MSG_SERIAL_WRITE, sizeof(struct serial_req_write) - 1, slot, 1);
+    serial_check(rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 0,
+                 "serial_pd: reject truncated WRITE");
+
+    static const char line[] = "# serial-slot-probe\n";
+    volatile uint8_t *page = (volatile uint8_t *)AGENTOS_SERIAL_SHMEM_VA;
+    for (uint32_t i = 0; i < sizeof(line) - 1; ++i)
+        page[SERIAL_SHMEM_SLOT_OFFSET(slot) + i] = (uint8_t)line[i];
+    rep = serial_probe(MSG_SERIAL_WRITE, sizeof(struct serial_req_write), slot, sizeof(line) - 1);
+    serial_check(serial_success(&rep, sizeof(struct serial_reply_write)) &&
+                 serial_log_rd32(rep.data, 4) == sizeof(line) - 1,
+                 "serial_pd: WRITE shared slot");
+
+    rep = serial_probe(MSG_SERIAL_READ, sizeof(struct serial_req_read), slot, 0);
+    serial_check(serial_success(&rep, sizeof(struct serial_reply_read)) &&
+                 serial_log_rd32(rep.data, 4) == 0, "serial_pd: READ zero limit");
+
+    rep = serial_probe(MSG_SERIAL_STATUS, sizeof(struct serial_req_status), slot, 0);
+    serial_check(serial_success(&rep, sizeof(struct serial_reply_status)) &&
+                 serial_log_rd32(rep.data, 4) == 115200 &&
+                 serial_log_rd32(rep.data, 12) == sizeof(line) - 1,
+                 "serial_pd: STATUS exact transmit count");
+
+    rep = serial_probe(MSG_SERIAL_CLOSE, sizeof(struct serial_req_close), slot, 0);
+    serial_check(serial_success(&rep, sizeof(struct serial_reply_close)),
+                 "serial_pd: CLOSE");
+    rep = serial_probe(MSG_SERIAL_STATUS, sizeof(struct serial_req_status), slot, 0);
+    serial_check(rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4 &&
+                 serial_log_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT,
+                 "serial_pd: reject closed slot");
+}
+
 /* ── Emit the run-tests sentinel ──────────────────────────────────────────── */
 /*
  * tf_tap_finish() prints "1..N", "# passed", "# failed" but intentionally does
@@ -122,7 +170,7 @@ void target_contract_runner_main(void)
     tf_tap_init("agentOS-target-contracts");
 
     run_eventbus_tests((microkit_channel)MONITOR_CH_EVENTBUS);
-    run_serial_pd_tests((microkit_channel)CH_SERIAL_PD);
+    run_target_serial_tests();
     run_log_drain_tests((microkit_channel)CH_LOG_DRAIN);
     _tf_puts("# skip: cc_pd (virtio-serial protocol) + guest (no VMM under GUEST_OS=none)\n");
 
