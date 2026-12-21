@@ -5759,3 +5759,34 @@ test separately. The MAC login tunnel failed during follow-up creation.
 The writer installs diagnostic media only. Physical boot, onboard
 network and storage drivers, production authority and cluster enrollment
 are open. No guest migration or availability result follows.
+
+### M6 bounded direct RAM hashing · December 21
+
+[Reproduce](receiver.md#direct-sweep-timing) with the [inputs and
+controller receipts](dec21/hash-pipeline/README.md). One Linux host,
+QEMU 10.2.1, independent AArch64 boards and guest-only v7 transfer.
+These are concurrent lab measurements. No target image changes.
+
+| Three runs per variant | Median frozen scan ms | Dispatch ms in run order | Application receipt ms | Under 5 s |
+| --- | ---: | --- | --- | ---: |
+| Baseline | 422.959 | 3737, 3490, 3349 | 5421, 5063, 4927 | 1/3 |
+| Source worker | 348.624 | 3287, 6293, 3502 | 4868, 9306, 5164 | 1/3 |
+| Worker and bounded token window | 335.839 | 3278, 3335, 5757 | 5399, 4570, 7487 | 1/3 |
+
+All nine transfers passed the functional checker. All three series
+failed the application deadline. Dispatch uses the recorded millisecond
+field. Callback times above round to nearest ms. The combined variant
+gave a 20.6% lower observed median scan. Its final suspension bounds
+across runs spanned 3.088–3.609 s and write visibility upper bounds
+were 5.308, 5.378 and 6.305 s. The last run needed nine attempts,
+with 2.149 s before the last stop request. The 9.306 s worker-only
+outlier also needed nine attempts. Host scheduling was uncontrolled.
+
+Both comparison exports matched frozen QMP reads. The QMP-only
+transfer also passed. Both byte flips failed receiver verification.
+Both one-page caps stopped before page two with a surviving source.
+Storage mismatch stopped with staged ownership. None of those five
+refusals dispatched. All 17 runs removed scratch and left zero tracked
+children. The [host tests](dec21/hash-pipeline/versions.txt) include
+the separately selected SATA write test. The OS gate was not rerun
+for this host change. M6 remains partial.

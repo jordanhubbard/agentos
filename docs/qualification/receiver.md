@@ -2113,3 +2113,33 @@ or stage an owner. Run the checker from an unpatched checkout.
 ```sh
 FP_RUNS="$(echo docs/qualification/dec21/sealed/direct/checkpoint-*)" make qualification-check-fp-series
 ```
+
+### Direct sweep timing
+
+On the Linux lab host with the [receiver prerequisites](#file-backed-v7-pre-copy),
+run the first command three times with fresh evidence directories.
+Set FP_RUNS to the three space-separated paths printed by the runs.
+The second command below instead checks the archived combined runs.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context
+FP_RUNS="$(echo docs/qualification/dec21/hash-pipeline/bounded/checkpoint-*)" make qualification-check-fp-series
+```
+
+Inspect functional and all_callbacks_under_limit separately. A missed
+deadline fails Make even if every transfer completed. frozen_sweep_us
+measures the final scan including readback. final_stop brackets the
+suspension interval. The application timer includes attempts before the
+final stop and subsequent network activity. The disk observation gap
+measures the interval across two observed workload writes.
+
+Use separate runs for safety checks. Compare takes an independent
+QMP snapshot. Damage changes one byte before receiver readback.
+The one-page cap must cancel online replication while the original
+source can still run. Omit both source and limit for the QMP-only path.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_SOURCE_RAM=compare
+make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_SOURCE_RAM=damage
+make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_SOURCE_RAM=file AOS_FP_MAX_REFRESH_PAGES=1
+```

@@ -2188,10 +2188,19 @@ impl RamDigest {
         self.hash.update(bytes);
         if !self.found {
             // A token may straddle frames, QMP extents or short reads.
-            self.tail.extend_from_slice(bytes);
-            self.found = memchr::memmem::find(&self.tail, id).is_some();
-            let discard = self.tail.len().saturating_sub(id.len() - 1);
-            self.tail.drain(..discard);
+            // Search large chunks in place. Only a boundary match can
+            // need bytes from both sides, at most 63 from each.
+            let keep = id.len() - 1;
+            self.tail.extend_from_slice(&bytes[..bytes.len().min(keep)]);
+            self.found = memchr::memmem::find(&self.tail, id).is_some()
+                || memchr::memmem::find(bytes, id).is_some();
+            if bytes.len() >= keep {
+                self.tail.clear();
+                self.tail.extend_from_slice(&bytes[bytes.len() - keep..]);
+            } else {
+                let discard = self.tail.len().saturating_sub(keep);
+                self.tail.drain(..discard);
+            }
         }
     }
 
@@ -2317,6 +2326,32 @@ fn ordered_ram_spans_fail_closed() -> Result<()> {
     assert!(read_ram(&[(0, 3)], None, b"def", 6, digest).is_err());
     assert!(read_ram(&[(u64::MAX, 3)], None, b"def", 3, digest).is_err());
     Ok(())
+}
+
+#[test]
+fn bounded_token_window_handles_every_split() {
+    let token: Vec<u8> = (1..=64).collect();
+    for len in 1..=64 {
+        let id = &token[..len];
+        let mut ram = RamDigest::default();
+        ram.update(&[0; 8192], id);
+        assert!(ram.tail.capacity() <= 128);
+        for byte in id {
+            assert!(!ram.found);
+            ram.update(std::slice::from_ref(byte), id);
+        }
+        assert!(ram.found);
+        for split in 0..=len {
+            let mut ram = RamDigest::default();
+            ram.update(&id[..split], id);
+            ram.update(&[], id);
+            let mut rest = id[split..].to_vec();
+            rest.resize(128, 0);
+            ram.update(&rest, id);
+            assert!(ram.found);
+            assert!(ram.tail.len() < len);
+        }
+    }
 }
 
 #[test]

@@ -291,14 +291,32 @@ fn direct(
             }
             Ok(format!("{:x}", hash.finalize()))
         })?;
-        let transfer = (|| -> Result<_> {
-            let mut next = vec![0; FRAME];
-            let mut old = vec![0; FRAME];
+        // Hash the exact source bytes used for each patch. A running VM
+        // can change its RAM before a second read. Transfer ownership
+        // instead, keeping two frames in circulation and only one queued.
+        // The digest worker receives no RAM files or control channels.
+        let (ready, pending) = std::sync::mpsc::sync_channel::<Vec<u8>>(1);
+        let (recycle, available) = std::sync::mpsc::sync_channel(2);
+        for _ in 0..2 {
+            recycle
+                .send(vec![0; FRAME])
+                .context("source buffer setup")?;
+        }
+        let hasher = std::thread::Builder::new().spawn_scoped(scope, move || -> Result<_> {
             let mut digest = RamDigest::default();
+            for frame in pending {
+                digest.update(&frame, id);
+                // Both buffers fit even if the transfer stopped early.
+                recycle.send(frame).context("return source frame")?;
+            }
+            Ok(digest)
+        })?;
+        let transfer = (|| -> Result<_> {
+            let mut old = vec![0; FRAME];
             let mut pages = 0;
             for (i, (from, &to)) in offsets.into_iter().zip(frames).enumerate() {
+                let mut next = available.recv().context("source hasher stopped")?;
                 source.read_exact_at(&mut next, from)?;
-                digest.update(&next, id);
                 if seed {
                     mem.write_all_at(&next, to)?;
                     pages += FRAME / PAGE;
@@ -313,14 +331,19 @@ fn direct(
                     mem.write_all_at(&[next[FRAME - 1] ^ 1], to + block - 1)?;
                 }
                 tx.send(to).context("receiver readback failed")?;
+                ready.send(next).context("source hash failed")?;
             }
-            Ok((digest.finish(frames.len() as u64 * block)?, pages))
+            Ok(pages)
         })();
         drop(tx);
-        let actual = verifier
-            .join()
-            .map_err(|_| anyhow::anyhow!("RAM verifier panicked"))??;
-        let (expected, pages) = transfer?;
+        drop(ready);
+        let source_result = hasher.join();
+        let receiver_result = verifier.join();
+        let pages = transfer?;
+        let expected = source_result
+            .map_err(|_| anyhow::anyhow!("source hasher panicked"))??
+            .finish(frames.len() as u64 * block)?;
+        let actual = receiver_result.map_err(|_| anyhow::anyhow!("RAM verifier panicked"))??;
         if actual != expected {
             return Err(anyhow::Error::msg(import::RamMismatch));
         }
@@ -459,6 +482,7 @@ pub(super) fn sweep(
     run.event(
         json!({"phase":"ram-pass","round":round,"frozen":frozen,"spans":spans,"pages_written":pages,
         "bytes_written":pages*PAGE,"source_bytes":SIZE,"direct":direct_mode,
+        "source_hash_buffers":if direct_mode {2}else{0},
         "sha256":digest,"elapsed_us":start.elapsed().as_micros()}),
     )?;
     standby.seed = Some(Seed {
@@ -705,6 +729,45 @@ mod tests {
         );
         source.set_len(block)?;
         assert!(copy(true, total, false).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn direct_recycles_frames_and_joins_on_partial_failure() -> Result<()> {
+        let source = tempfile::tempfile()?;
+        source.set_len(2 << 30)?;
+        let receiver = tempfile::NamedTempFile::new()?;
+        let mem = receiver.as_file();
+        let block = FRAME as u64;
+        let frames = [4 * block, 0, 3 * block, block, 2 * block];
+        let spans = [(0x40000000, 5 * block)];
+        let mut image = vec![0; 5 * FRAME];
+        for i in 0..5 {
+            image[i * FRAME + 123] = i as u8 + 1;
+        }
+        let token = b"recycled";
+        image[4 * FRAME - 3..4 * FRAME + 5].copy_from_slice(token);
+        source.write_all_at(&image, 0)?;
+        let pages = image.len() / PAGE;
+        let copy = |file: &File, seed, limit| {
+            direct(
+                &source, file, &spans, &frames, token, seed, limit, false, None,
+            )
+        };
+        let expected = format!("{:x}", Sha256::digest(&image));
+        assert_eq!(copy(mem, true, pages)?, (expected.clone(), pages));
+        assert_eq!(copy(mem, false, 0)?, (expected, 0));
+        source.write_all_at(b"x", 3 * block + 100)?;
+        assert!(copy(mem, false, 0).unwrap_err().is::<RefreshLimit>());
+        image[3 * FRAME + 100] = b'x';
+        assert_eq!(
+            copy(mem, false, 1)?,
+            (format!("{:x}", Sha256::digest(&image)), 1)
+        );
+        let write_only = File::options().write(true).open(receiver.path())?;
+        assert!(copy(&write_only, true, pages).is_err());
+        let read_only = File::open(receiver.path())?;
+        assert!(copy(&read_only, true, pages).is_err());
         Ok(())
     }
 

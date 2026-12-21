@@ -1,0 +1,25 @@
+6cea16b968a62c8c7386e81790cba709c52c82d2
+286709131b2d15fed5b596f61eff1c4a9a7b9257
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+LLD 23.0.0 (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918) (compatible with GNU linkers)
+make test-host policy-check
+121
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.
+cargo test --offline -p xtask
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ignored, requires NASM, QEMU and SeaBIOS
+test cmd_test::qualification::receiver_series::sweep_reports_reject_inconsistent_or_mixed_profiles ... ok
+test cmd_test::qualification::handoff::checkpoint::bounded_token_window_handles_every_split ... ok
+test cmd_test::qualification::handoff::checkpoint::precopy::tests::direct_recycles_frames_and_joins_on_partial_failure ... ok
+test result: ok. 315 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.56s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+make qualification-desktop-write
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 315 filtered out; finished in 0.63s
+[policy-check] repository language and UI policy passed

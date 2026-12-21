@@ -2405,3 +2405,28 @@ whole-disk comparisons as an independent check.
 Refuse an otherwise eligible read-only enrollment with zero attempted
 writes, and require the firmware write and flush methods before any
 body change. Revalidate enrollment between body flush and header commit.
+
+### Overlap source hashing with direct pre-copy
+
+Compare three unchanged and three candidate direct file-backed v7
+clock runs with the same stop-read, context backoff, seven-service
+receiver, IPC and independent disk transfer settings. Preserve ordered
+source hashing of the bytes actually used, cross-frame token detection,
+all receiver readbacks, refresh limits, frozen state checks and the
+ownership protocol. Use only two source buffers and one queued frame
+per digest worker. Join on every path, including missing tokens, failed
+I/O and budget exhaustion. Inject final RAM corruption and require no
+dispatch. Check a low page limit before the ownership transition.
+Report frozen sweep time alongside dispatch, application receipt and
+write visibility. A faster sweep cannot substitute for the five-second
+application and dispatch limits.
+
+Repeat with bounded token search scratch space. Check token lengths
+1 through 64 across every split, including one-byte fragments, empty
+updates and absent tokens. Run the frozen QMP comparison and refusal
+checks again on the combined change.
+
+The series checker must report frozen sweep duration and pages,
+reject inconsistent byte counts, buffer counts and mixed pipeline
+profiles, and still read older unlabelled traces. Run each group of
+three through the same strict callback gate.

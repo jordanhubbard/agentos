@@ -2322,8 +2322,11 @@ The Linux host controller opens a read-only descriptor for **all** source
 board RAM, including seL4 and other domains. QEMU retains write access.
 The controller unlinks the private file after opening QMP. Unlinking
 does not erase backing data. Treat scratch storage and host backups as
-privileged. The host also controls all paused destination RAM. A worker
-in that same process hashes handed-off frames. This detects accidental
+privileged. The host also controls all paused destination RAM. Two scoped
+workers in that same process hash the source buffers used to patch RAM
+and reread the receiver frames respectively. The source worker receives
+only bytes and an instance token through its Rust interface. Process
+authority still includes all controller descriptors. This detects accidental
 copy errors and supplies no independent protection from the controller.
 No descriptor is delegated to a PD or guest. Only a trusted test guest
 and isolated lab images are in scope. No native seL4 grant or proof

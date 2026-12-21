@@ -456,3 +456,25 @@ and full readback again for changed firmware, sector sizes or new
 layouts. Identical bytes after shutdown alone do not establish absence
 of writes. The [QMP checks](../../xtask/src/qualification/provision/efi/monitor.rs)
 cover guest operations at the emulated block interface only.
+
+### M6 direct RAM scan and callback deadline · partial
+
+High impact on availability, high confidence for the tested lab
+profile, priority before a timing claim. The
+[direct sweep trials](dec21/hash-pipeline/README.md) exercise
+handoff/checkpoint/precopy.rs and checkpoint.rs under the Linux
+controller. A correct RAM transfer can still miss the guest deadline
+after repeated export refusals and the post-dispatch TCP exchange.
+Moving the digest to a worker adds scheduling and buffer pressure
+inside the same trusted process. Queue depth bounds memory in flight
+but supplies no temporal isolation.
+
+Keep the two full reads, final freeze and storage guards. Preserve the
+sequential version as a comparison via the parent revision. Next
+measure context retries and the download ACK, close and reconnect
+intervals separately with pinned host resources. A tighter retry loop
+can starve the guest needed for a valid cut. Require three fresh
+matching workload profiles with every callback under five seconds,
+the same integrity and refusal tests, then repeat on independent
+hosts before considering physical support. Do not count an early
+dispatch as application progress.

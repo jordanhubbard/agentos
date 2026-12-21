@@ -1178,3 +1178,20 @@ keeps the full upstream source archive in the private build cache.
 OVMF and AAVMF remain test-host dependencies. The installer embeds
 third-party boot software with its own licensing and source obligations.
 The local artifacts have no external distribution clearance.
+
+### Overlap the direct RAM scan within the lab controller
+
+Keep one patching thread, one ordered source digest and a separate
+receiver digest. A second read of the source could see a later version
+during the running passes. A copied frame queue would also grow with
+the producer's lead. Instead, move ownership of two 2 MiB buffers
+through a one-slot channel. The hashing worker returns each buffer
+only after processing it. The receiver worker reads from destination
+offsets independently. Both workers join before a pass can succeed.
+
+This costs one extra thread and one extra source frame relative to
+the sequential source digest. In-place token matching keeps only
+the boundary window. Keep full readback and the original stop,
+fence and activation sequence. Revert the host optimization if CPU
+contention dominates on another host. No image format change or
+guest update is required.

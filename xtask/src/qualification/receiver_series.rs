@@ -412,6 +412,57 @@ fn stock_identity(v: &Value) -> Result<(u64, u64)> {
     Ok((pid, born))
 }
 
+fn sweep_metrics(row: &mut Value, v: &Value, round: usize) -> Result<()> {
+    let buffers = match v.get("source_hash_buffers") {
+        None => Value::Null, // Earlier traces had no worker count.
+        Some(n) if n == 2 => n.clone(),
+        _ => bail!("invalid source hash buffer count"),
+    };
+    ensure!(
+        round == 1 || row["source_hash_buffers"] == buffers,
+        "mixed RAM hash profiles"
+    );
+    let pages = v["pages_written"]
+        .as_u64()
+        .filter(|n| *n <= 131072)
+        .context("invalid sweep coverage")?;
+    ensure!(v["bytes_written"] == pages * 4096, "invalid sweep bytes");
+    let us = v["elapsed_us"]
+        .as_u64()
+        .filter(|n| *n > 0)
+        .context("invalid sweep duration")?;
+    row["source_hash_buffers"] = buffers;
+    if round == 3 {
+        row["frozen_sweep_us"] = json!(us);
+        row["frozen_pages"] = json!(pages);
+    }
+    Ok(())
+}
+
+#[test]
+fn sweep_reports_reject_inconsistent_or_mixed_profiles() -> Result<()> {
+    let mut row = json!({});
+    let mut pass = json!({"pages_written":2,"bytes_written":8192,"elapsed_us":10});
+    sweep_metrics(&mut row, &pass, 1)?;
+    pass["source_hash_buffers"] = json!(2);
+    assert!(sweep_metrics(&mut row, &pass, 2).is_err());
+    sweep_metrics(&mut row, &pass, 1)?;
+    sweep_metrics(&mut row, &pass, 3)?;
+    assert_eq!(row["frozen_sweep_us"], 10);
+    assert_eq!(row["frozen_pages"], 2);
+    for (field, value) in [
+        ("pages_written", u64::MAX),
+        ("bytes_written", 1),
+        ("elapsed_us", 0),
+        ("source_hash_buffers", 3),
+    ] {
+        let mut invalid = pass.clone();
+        invalid[field] = json!(value);
+        assert!(sweep_metrics(&mut row, &invalid, 1).is_err());
+    }
+    Ok(())
+}
+
 // Re-evaluate trusted local receipts without starting another board. The
 // transcript is evidence from the controller, not an authenticated log.
 pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
@@ -780,6 +831,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "direct-ram-verified" => v["sha256"] == hash && v["ram_file"] == false,
             "ram-pass" => {
                 rounds += 1;
+                sweep_metrics(&mut row, v, rounds)?;
                 if stop_read && rounds == 2 {
                     prior_digest = Some(
                         v["sha256"]
@@ -889,6 +941,10 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             "duplicate workload or cut"
         );
         if let Some(first) = rows.first() {
+            ensure!(
+                first["source_hash_buffers"] == row["source_hash_buffers"],
+                "mixed RAM hash profiles"
+            );
             ensure!(
                 first["stock_stream"] == row["stock_stream"]
                     && first["fence_read"] == row["fence_read"]
