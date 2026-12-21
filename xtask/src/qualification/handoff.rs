@@ -8,7 +8,7 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
-pub(super) use checkpoint::fenced_records;
+pub(super) use checkpoint::{fenced_records, restart_fenced};
 
 // Keep TCP termination outside both boards. Only private Unix sockets are
 // opened. The one-request HTTP peer supplies the second half after fencing.
@@ -403,10 +403,7 @@ pub(super) fn supervise(
         build.push("GUEST_EXPORT_TEST=1");
     }
     run.make("build", &build)?;
-    let profiles = run.root.join("guest-profiles");
-    let mut profile = cmd_guest_profile::host_profile_plan(&profiles, Path::new("buildroot.toml"))?;
-    // Allow bounded ARP/link startup. Every subsequent operation still needs live TCP and ICMP.
-    profile.console.probe_line = Some("ifconfig eth0 10.0.2.15 up && ping -c 3 -W 5 10.0.2.2 && printf 'agentos-net-%s\\n' roundtrip".into());
+    let profile = buildroot_profile(run)?;
     let sockets = private_dir().tempdir()?;
     let id = if let Some(c) = &attached {
         c.instance.clone()
@@ -740,4 +737,11 @@ fn witness(s: &str, marker: &str) -> Result<(u32, f64)> {
     let time: f64 = fields.next().context("time")?.parse()?;
     ensure!(pid > 0 && time.is_finite() && time >= 0., "bad witness");
     Ok((pid, time))
+}
+fn buildroot_profile(run: &Run) -> Result<HostProfilePlan> {
+    let profiles = run.root.join("guest-profiles");
+    let mut profile = cmd_guest_profile::host_profile_plan(&profiles, Path::new("buildroot.toml"))?;
+    // Allow bounded ARP/link startup. Every subsequent operation still needs live TCP and ICMP.
+    profile.console.probe_line = Some("ifconfig eth0 10.0.2.15 up && ping -c 3 -W 5 10.0.2.2 && printf 'agentos-net-%s\\n' roundtrip".into());
+    Ok(profile)
 }

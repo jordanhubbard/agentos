@@ -508,3 +508,19 @@ Also kill the supervisor during active target writes in both inventories.
 Require a post-transfer guest sync report, a live writer, at least two
 new records and complete on-disk readback of the acknowledged prefix
 after process death before releasing the charge.
+
+### Cold boot after local supervisor death
+
+Run a separate recovering scenario with two and three slots. Preserve
+the active-writer fencing probes and check the entire destination disk
+against independently reconstructed bytes. Keep ownership continuously
+charged through a digest-bound epoch change, reject stale volume, repeated
+admission and old release, then boot a new guest from a private copy.
+Require previous volatile state absent, last record and saved payload
+readable, new durable write, ping and verified final disk within 120 s
+to guest response. Confirm no remaining owner or spare after shutdown.
+
+For the three-slot recovering run kill the reconciler after its fence
+transaction succeeds and before it returns a reply. Require SIGKILL,
+empty response, denied replay, linearizable owner and audit readback
+and unchanged spare revision before allowing a boot.

@@ -360,7 +360,10 @@ impl Cluster {
             if new == Some("reserved-1") {
                 compare.push_str("\nversion(\"slots/3\") = \"0\"");
                 op.push_str(&format!("\nput slots/3 {id}"));
-            } else if matches!(old, Some("reserved-1" | "staged-1" | "target-2")) {
+            } else if matches!(
+                old,
+                Some("reserved-1" | "staged-1" | "target-2" | "fenced-2" | "recovered-3")
+            ) {
                 compare.push_str(&format!("\nvalue(\"slots/3\") = \"{id}\""));
                 if new.is_none() {
                     op.push_str("\ndel slots/3");
@@ -720,6 +723,11 @@ impl Cluster {
             Some(current),
         )?;
         self.cas_volume(run, Some("target-2"), Some("fenced-2"), true, Some(current))?;
+        self.admit_fenced(run, stale, current)
+    }
+
+    pub(super) fn admit_fenced(&mut self, run: &Run, stale: &str, current: &str) -> Result<()> {
+        ensure!(stale != current, "no durable post-transfer change");
         self.cas_volume(
             run,
             Some("fenced-2"),

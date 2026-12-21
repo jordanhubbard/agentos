@@ -12,6 +12,7 @@ pub(in super::super) enum Phase {
     Staged,
     Committed,
     Writing,
+    Recovering,
     Exited,
 }
 
@@ -20,7 +21,7 @@ impl Phase {
         match self {
             Self::Running => "reserved-1",
             Self::Staged => "staged-1",
-            Self::Committed | Self::Writing | Self::Exited => "target-2",
+            Self::Committed | Self::Writing | Self::Recovering | Self::Exited => "target-2",
         }
     }
     fn disks(self, spare: bool) -> Vec<&'static str> {
@@ -33,7 +34,7 @@ impl Phase {
             if spare {
                 disks.push("standby.raw");
             }
-        } else if matches!(self, Self::Committed | Self::Writing) {
+        } else if matches!(self, Self::Committed | Self::Writing | Self::Recovering) {
             disks.push("standby.raw");
         }
         disks
@@ -42,9 +43,17 @@ impl Phase {
 
 impl Cluster {
     pub(in super::super) fn writing_barrier(&self) -> bool {
-        self.barrier == Some(Phase::Writing)
+        matches!(self.barrier, Some(Phase::Writing | Phase::Recovering))
+    }
+    pub(in super::super) fn recovering(&self) -> bool {
+        self.barrier == Some(Phase::Recovering)
     }
     pub(in super::super) fn barrier(&self, run: &Run, phase: Phase, dir: &Path) -> Result<()> {
+        let phase = if phase == Phase::Writing && self.recovering() {
+            Phase::Recovering
+        } else {
+            phase
+        };
         if self.barrier == Some(phase) {
             run.event(json!({"supervisor_stop":phase,"owner":phase.owner()}))?;
             let file = File::create_new(run.dir.join("paused.json"))?;

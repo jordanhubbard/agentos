@@ -156,4 +156,4 @@ one permit, dispatch at 4.130 s, shell response at 8.128 s and a
 
 The separate [supervisor crash suite](supervisor.md) kills the QMP
 supervisor while an outer process retains the local store and child
-inventory. It ends after reservation cleanup.
+inventory. The default ends after reservation cleanup. The recovering variant retains ownership through a cold boot.

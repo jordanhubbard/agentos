@@ -238,13 +238,25 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
         "value(\"owner\") = \"{id}-{old}\"\nmod(\"owner\") = \"{}\"\nversion(\"{record}\") = \"0\"",
         proof.revision
     );
-    let mut action = format!("put {record} {old}-{}\ndel owner", proof.revision);
+    let restarting = req.phase == Phase::Recovering;
+    let mut action = format!("put {record} {old}-{}", proof.revision);
+    if restarting {
+        let key = format!("fence/{id}/target-2");
+        _locks[0].sync_all()?;
+        let digest = sha256_file(&proof.directory.join("standby.raw"))?;
+        compare.push_str(&format!("\nversion(\"{key}\") = \"0\""));
+        action.push_str(&format!("\nput owner {id}-fenced-2\nput {key} {digest}"));
+    } else {
+        action.push_str("\ndel owner");
+    }
     if req.spare {
         compare.push_str(&format!(
             "\nvalue(\"slots/3\") = \"{id}\"\nmod(\"slots/3\") = \"{}\"",
             proof.slot_revision
         ));
-        action.push_str("\ndel slots/3");
+        if !restarting {
+            action.push_str("\ndel slots/3");
+        }
     } else {
         compare.push_str("\nversion(\"slots/3\") = \"0\"");
     }
@@ -270,6 +282,15 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
             .stdin(input),
     )?;
     match reply.lines().next() {
+        Some("SUCCESS") if restarting && req.spare => {
+            // Lose the fence reply after commit, before returning to the custodian.
+            eprintln!("fault after fence");
+            unsafe {
+                libc::raise(libc::SIGKILL);
+            }
+            bail!("reconciler survived SIGKILL");
+        }
+        Some("SUCCESS") if restarting => println!("fenced"),
         Some("SUCCESS") => println!("released"),
         Some("FAILURE") => println!("denied"),
         _ => bail!("missing transaction result"),
@@ -288,7 +309,15 @@ fn decide(req: &Request, run: &Run, tmp: &Path, name: &str, expected: &str) -> R
     } else {
         expected
     };
-    if matches!(expected, "released" | "denied") {
+    if expected == "lost fence reply" {
+        ensure!(
+            result.is_err()
+                && reply.is_empty()
+                && err == "fault after fence\n"
+                && child.0.try_wait()?.and_then(|s| s.signal()) == Some(libc::SIGKILL),
+            "wrong fence reply failure"
+        );
+    } else if matches!(expected, "released" | "denied" | "fenced") {
         result.with_context(|| format!("{name}: {err}"))?;
         ensure!(
             reply.trim() == expected,
@@ -317,7 +346,7 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
             .duration_since(std::time::UNIX_EPOCH)?
             .as_nanos()
     );
-    let store = Cluster::start(run, &id, spare)?;
+    let mut store = Cluster::start(run, &id, spare)?;
     let scratch = private_dir().tempdir_in("/tmp")?;
     let tmp = scratch.path();
     let mut req = Request {
@@ -362,7 +391,8 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
     // Deliberately retain a conflicting write lock across a fresh recovery attempt.
     let guard = disk(&proof.directory.join(&proof.disks[0].0))?;
     ensure!(exclusive(&guard)?, "disk not fenced");
-    let records = if phase == Phase::Writing {
+    let restarting = phase == Phase::Recovering;
+    let records = if phase == Phase::Writing || restarting {
         let log = fs::read_to_string(run.dir.join("worker/active.console"))?;
         handoff::fenced_records(
             &disk(&proof.directory.join("source.raw"))?,
@@ -400,8 +430,56 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         decide(&req, run, tmp, "stale-slot", "denied")?;
         req.fence = Some(proof.clone());
     }
-    decide(&req, run, tmp, "cleanup", "released")?;
+    decide(
+        &req,
+        run,
+        tmp,
+        "cleanup",
+        if restarting && spare {
+            "lost fence reply"
+        } else if restarting {
+            "fenced"
+        } else {
+            "released"
+        },
+    )?;
     decide(&req, run, tmp, "replay", "denied")?;
+    let audit_key = format!("audit/{id}/supervisor-fenced");
+    let read_audit = || {
+        output(store.ctl("controller").args([
+            "get",
+            &audit_key,
+            "--consistency=l",
+            "--print-value-only",
+        ]))
+    };
+    let prior = read_audit()?;
+    ensure!(
+        prior == format!("{}-{}", phase.owner(), proof.revision),
+        "missing fence audit"
+    );
+    run.event(json!({"fence_audit":prior,"reply_lost":restarting && spare}))?;
+    let recovery = if restarting {
+        store.confirm(run, "fenced-2")?;
+        if spare {
+            ensure!(
+                revision(&store, "slots/3")? == proof.slot_revision,
+                "spare changed"
+            );
+        }
+        let _media = custody(&req, &proof)?;
+        let count = records["target"].as_u64().context("missing target count")?;
+        handoff::restart_fenced(
+            run,
+            &mut store,
+            &proof.directory,
+            &id,
+            count as usize,
+            start,
+        )?
+    } else {
+        Value::Null
+    };
     for key in ["owner", "slots/3"] {
         let result: Value = serde_json::from_str(&output(
             store.ctl("controller").args(["get", key, "-w", "json"]),
@@ -411,19 +489,17 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
             "retained {key}"
         );
     }
-    let audit = output(store.ctl("controller").args([
-        "get",
-        &format!("audit/{id}/supervisor-fenced"),
-        "--print-value-only",
-    ]))?;
-    ensure!(
-        audit == format!("{}-{}", phase.owner(), proof.revision),
-        "bad audit"
-    );
+    let audit = output(
+        store
+            .ctl("controller")
+            .args(["get", &audit_key, "--print-value-only"]),
+    )?;
+    ensure!(audit == prior, "bad audit");
     Ok(
         json!({"phase":phase,"instance":id,"spare":spare,"supervisor":pid,"children_reaped":proof.children,
         "kill_to_reap_ms":fence_ms,"kill_to_verified_release_ms":start.elapsed().as_millis(),"audit":audit,
-        "scope":"local fenced retirement","running_writers":0,"restarted":false,"records":records}),
+        "scope":if restarting {"local cold restart"} else {"local fenced retirement"},
+        "running_writers":0,"restarted":restarting,"records":records,"recovery":recovery}),
     )
 }
 

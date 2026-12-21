@@ -6,7 +6,7 @@
 
 **Status:** Authoritative architecture and implementation design
 
-The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity.
+The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.
 
 [December 20 lab profiles](docs/qualification/arm-checkpoint.md) separate the native
 AArch64 image, the four-PD Pi diagnostic and single-guest export.

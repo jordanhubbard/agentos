@@ -225,3 +225,13 @@ experiment](supervisor.md). A lease expiry cannot prove loss of disk or
 network access. Requiring child exit status, disk locks and a matching
 store revision sacrifices availability if the custodian dies. Keep that
 failure closed until independent host and storage fencing is available.
+
+### Retain admission for cold recovery
+
+Use an explicit fenced owner for [local restart](supervisor.md#cold-restart-after-supervisor-loss).
+Deleting ownership and then acquiring it again would leave a placement
+window for another controller. The custodian instead keeps the existing
+admission while it verifies and copies the post-crash disk. It cannot
+safely revert to the source cut once the destination has acknowledged
+writes. A failed recovery leaves the reservation unavailable. A new
+network and fresh kernel make connection loss visible to the caller.

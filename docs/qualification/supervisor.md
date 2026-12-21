@@ -79,10 +79,10 @@ are disposable. A successful retirement deliberately leaves zero writers.
 
 ## December 20 evidence and limitations
 
-The [source manifest](dec20/supervisor-source.sha256) identifies the
+The [source manifest](dec20/supervisor-source.sha256) at b0112da257 identifies the
 qualification changes over 58cfa1fbcb used by all matrix workers. The
 additional warm.rs change is test-only. Check with
-`sha256sum -c docs/qualification/dec20/supervisor-source.sha256`.
+`sha256sum -c docs/qualification/dec20/supervisor-source.sha256` at that commit.
 The [trial records](dec20/supervisor-trials.jsonl) contain selected
 outer events followed by worker events. Their order across processes
 does not represent a common clock. Each receipt measures from the kill
@@ -108,5 +108,65 @@ additional tests. No kernel, PD or guest source changed in this increment.
 
 Control checkpoint-warm-writes-spare-LF5XCE completed in 77,893 ms
 with 15 synchronized records on disk. Application receipt took 5,574 ms,
-missing the 5,000 ms target. Service recovery after a supervisor crash
-remains open under task_48e47453ce964f0f89567eb1e83f731c.
+missing the 5,000 ms target. See the separate cold restart trial
+under task_48e47453ce964f0f89567eb1e83f731c.
+
+## Cold restart after supervisor loss
+
+Run the following in the same lab, one command at a time.
+
+```sh
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=recovering AOS_SUPERVISOR_SLOTS=2
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=recovering AOS_SUPERVISOR_SLOTS=3
+make qualification-checkpoint-warm-writes-recovery
+```
+
+The first two variants use the writing barrier. The final command
+exercises the earlier [guest loss case](writer.md) with the supervisor
+alive. Before building the receiver the supervisor saves the original
+loader and image and records their digests. The outer process retains
+the private directory after supervisor loss.
+
+For recovering, the transaction at the cleanup probe changes target-2 to
+fenced-2 and records the destination disk digest while holding the disk
+lock. It retains the admission and any spare charge. The outer process
+checks this state on quorum, takes custody again, checks the saved boot
+files and reconstructs every destination byte from the instance and
+validated record sequence. Its independent expectation includes zeroes
+outside the authorized ranges. A mismatch prevents any boot.
+
+The existing cold boot path copies the disk to new storage, checks the
+copy, rejects admission with the original stale digest and requires the
+fenced digest for epoch 3. Replay and old-owner release must fail. The
+outer process now directly controls a fresh switch and board. Guest
+checks cover absent temporary files, the last record, saved page digest,
+both disk tokens, a new synced write and ICMP. The timer starts at the
+supervisor kill attempt and stops at the guest success marker. It
+includes minority and stale-request probes. The test then shuts down
+the new board, checks the whole changed disk and both originals and
+releases the charge. The outer process reads back key absence and audit.
+
+RAM, shell state and connections are lost. The response measures a
+fresh diagnostic workload, with no automatic resumption of the old
+application. These tests assume the Linux custodian and local media
+survived. If it fails during restart, leave ownership reserved pending
+independent fencing. No remote power or storage authority is exercised.
+
+### Missing fence reply
+
+In the three-slot recovering case a second SIGKILL terminates the
+reconciler after etcd reports success but before the custodian receives
+a decision. The parent checks the signal, diagnostic and empty reply.
+It requires a denied retry, a matching linearizable fence audit, the
+fenced owner and the original spare revision. The recovery admission
+transaction still has to match the digest in the store. The two-slot
+case receives the reply normally. This tests loss of the reconciler
+reply with a surviving quorum. A timed-out transaction during loss of
+quorum still requires independent readback before any restart.
+
+The [restart trial records](dec20/restart-trials.jsonl) identify the
+[initial implementation](dec20/restart-source.sha256) as `restart` and
+the [additional reply failure](dec20/reply-source.sha256) as `reply`.
+Both use b0112da257 as their base. Events from the custodian come first,
+then the supervisor's events. The two streams have independent clocks.
+The shared receipt timer measures the interval across both deaths.

@@ -601,6 +601,7 @@ pub(super) fn import_stopped(
                     live.profile,
                     id,
                     RecoveryDisks {
+                        fenced: false,
                         current: &disk,
                         stale: &dir.join("source.raw"),
                         digest: &written,

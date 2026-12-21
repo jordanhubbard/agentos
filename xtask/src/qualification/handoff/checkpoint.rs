@@ -120,6 +120,11 @@ pub(super) fn test(
             fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),
             "execution requires active hvc0"
         );
+        if cluster.as_ref().is_some_and(|s| s.recovering()) {
+            let boot = RecoveryBoot::save(&run.root, dir)?;
+            run.event(json!({"recovery_boot":boot.hashes}))?;
+            serde_json::to_writer(File::create_new(run.dir.join("boot.json"))?, &boot.hashes)?;
+        }
         let recovery = matches!(suite, Suite::CheckpointWarmWritesRecovery)
             .then(|| RecoveryBoot::save(&run.root, dir))
             .transpose()?;
@@ -550,6 +555,7 @@ pub(super) fn test(
                 json!({"phase":"post-write-loss","running_writers":0,"previous_owner":"target-2"}),
             )?;
             let disks = RecoveryDisks {
+                fenced: false,
                 current: writable,
                 stale: frozen,
                 digest: &written,
@@ -672,6 +678,7 @@ fn reject_replaced_recovery_images() -> Result<()> {
 // Bind admission to the digests already checked against independent
 // expected data. Do not accept a new baseline from a reopened file.
 struct RecoveryDisks<'a> {
+    fenced: bool,
     current: &'a Path,
     stale: &'a Path,
     digest: &'a str,
@@ -690,6 +697,7 @@ fn recover(
     let fresh = private_dir().tempdir()?;
     let disk = fresh.path().join("recover.raw");
     let RecoveryDisks {
+        fenced,
         current,
         stale,
         digest,
@@ -714,7 +722,11 @@ fn recover(
     } else {
         run.root.clone()
     };
-    store.recover_volume(run, old, digest)?;
+    if fenced {
+        store.admit_fenced(run, old, digest)?;
+    } else {
+        store.recover_volume(run, old, digest)?;
+    }
     let dir = run.dir.join("cold");
     fs::create_dir(&dir)?;
     let reboot = Run {
@@ -1061,4 +1073,56 @@ fn export_guest(
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
     run.event(manifest.clone())?;
     Ok(manifest)
+}
+
+// The subreaper holds the original media locked throughout. Derive all
+// bytes independently before admitting an epoch on a private disk copy.
+pub(in super::super) fn restart_fenced(
+    run: &Run,
+    store: &mut quorum::Cluster,
+    dir: &Path,
+    id: &str,
+    count: usize,
+    lost: Instant,
+) -> Result<Value> {
+    ensure!((1..64).contains(&count), "invalid record count");
+    let boot = RecoveryBoot {
+        root: dir.join("boot"),
+        hashes: serde_json::from_reader(File::open(run.dir.join("worker/boot.json"))?)?,
+    };
+    boot.check()?;
+    let source = dir.join("source.raw");
+    let target = dir.join("standby.raw");
+    let expected = dir.join("recovery-expected.raw");
+    let file = File::create_new(&expected)?;
+    file.set_len(64 << 20)?;
+    for offset in [1 << 20, 2 << 20] {
+        file.write_all_at(format!("{id}\n").as_bytes(), offset)?;
+    }
+    file.write_all_at(id.repeat(16384).as_bytes(), 4 << 20)?;
+    for n in 0..count {
+        file.write_all_at(format!("{id}-{n}\n").as_bytes(), (8 << 20) + 512 * n as u64)?;
+    }
+    let digest = sha256_file(&expected)?;
+    ensure!(
+        sha256_file(&target)? == digest,
+        "unexpected recovered sector"
+    );
+    let old = sha256_file(&source)?;
+    let profile = buildroot_profile(run)?;
+    recover(
+        run,
+        store,
+        &profile,
+        id,
+        RecoveryDisks {
+            fenced: true,
+            current: &target,
+            stale: &source,
+            digest: &digest,
+            old: &old,
+        },
+        lost,
+        Some((&boot, count)),
+    )
 }

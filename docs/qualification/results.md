@@ -593,3 +593,31 @@ record was outside the acknowledged prefix. These are single-host
 Buildroot observations with zero remaining writers and no restart.
 See the [receipts](dec20/supervisor-trials.jsonl) and [pilot failures
 and control](supervisor.md#december-20-evidence-and-limitations).
+
+## Cold reboot from a fenced writer after supervisor death
+
+The [local restart procedure](supervisor.md#cold-restart-after-supervisor-loss)
+uses AArch64 Buildroot on QEMU 10.2.1 and three private etcd 3.5.16
+members. The [receipts](dec20/restart-trials.jsonl) include the initial
+two- and three-slot boots in 34,934 and 35,557 ms and the earlier
+supervisor-alive recovery control in 28,231 ms. The final two cases
+checked the fence audit before boot and again after shutdown.
+
+| Slots | Fence reply | Reap ms | Guest response ms | Verified release ms | Acknowledged / on disk |
+|---|---|---:|---:|---:|---:|
+| 2 | Received | 91 | 32,814 | 33,067 | 15 / 15 |
+| 3 | Reconciler killed | 111 | 33,496 | 33,752 | 17 / 17 |
+
+Each started with four source records. Both denied stale-digest
+admission, repeated admission and old-owner release. A fresh instance
+read the saved payload and last record, made a new durable write and
+reached the private gateway. Both were shut down and released after
+validation. These timings include the deliberate loss of quorum and
+measure cold boot with lost connections. They give no availability
+bound for a fleet or a general guest. The outer process and its disks
+remained available. Loss of that process is tracked separately under
+task_df931493339a4468ba5c320cea3fbfad.
+
+The final host suite passed with the optional remoteos-sdl binary
+absent. The xtask run passed 201 library and two additional tests.
+The three-slot writing regression also retired capacity without restart on both source variants.

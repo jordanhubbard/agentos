@@ -1,4 +1,5 @@
 # Qualification runbook
+See [cold restart after supervisor loss](supervisor.md#cold-restart-after-supervisor-loss) for the two recovery commands and lost-reply case.
 See [supervisor crash and capacity reconciliation](supervisor.md) for the Linux fault matrix.
 See the [PC99 display trial](results.md#pc99-display-trial) and its
 [implementation hashes](dec20/hp-source.sha256). Earlier receipts identify their own source variants.
