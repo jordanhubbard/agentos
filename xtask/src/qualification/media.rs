@@ -214,18 +214,41 @@ fn marker(ppm: &[u8], ipc: bool) -> Result<bool> {
     }))
 }
 
+fn processor(tap: bool, display_only: bool) -> &'static str {
+    if tap || display_only {
+        "EPYC-Rome-v2"
+    } else {
+        "max"
+    }
+}
+
 pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
+    let start = Instant::now();
+    let (mut child, mut qmp, _sockets) = launch(run, iso, mode, denied)?;
+    qmp.quit(&mut child)?;
+    let tap = matches!(mode, "amd-port" | "ipc-port");
+    let display_only = matches!(mode, "amd-usb" | "ipc-usb");
+    let cpu = processor(tap, display_only);
+    if display_only {
+        return run.event(json!({"boot":mode,"cpu":cpu,"uart":false,"debugcon":false, "elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}));
+    }
+    validate_serial(&run.dir.join(format!("{mode}.serial")), mode, denied)?;
+    run.event(json!({"boot":mode,"cpu":cpu,"uart":!tap,"rejected_pd":denied,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
+}
+
+pub(super) fn launch(
+    run: &Run,
+    iso: &Path,
+    mode: &str,
+    denied: Option<&str>,
+) -> Result<RunningBoard> {
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
     let serial = run.dir.join(format!("{mode}.serial"));
     let ipc = matches!(mode, "ipc-port" | "ipc-usb" | "ipc-optical");
     let tap = matches!(mode, "amd-port" | "ipc-port");
     let display_only = matches!(mode, "amd-usb" | "ipc-usb");
-    let cpu = if tap || display_only {
-        "EPYC-Rome-v2"
-    } else {
-        "max"
-    };
+    let cpu = processor(tap, display_only);
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args([
         "-machine",
@@ -340,11 +363,16 @@ pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> R
             "{mode} unexpected startup pattern"
         );
     }
-    qmp.quit(&mut child)?;
     if display_only {
-        return run.event(json!({"boot":mode,"cpu":cpu,"uart":false,"debugcon":false,
-            "elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}));
+        return Ok((child, qmp, sockets));
     }
+    validate_serial(&serial, mode, denied)?;
+    Ok((child, qmp, sockets))
+}
+
+fn validate_serial(serial: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
+    let ipc = matches!(mode, "ipc-port" | "ipc-usb" | "ipc-optical");
+    let tap = matches!(mode, "amd-port" | "ipc-port");
     let text = fs::read_to_string(&serial)?;
     ensure!(
         text.contains("[rt] display marker written") == (mode != "headless" && denied.is_none()),
@@ -365,7 +393,7 @@ pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> R
     } else {
         check(&text, denied)?;
     }
-    run.event(json!({"boot":mode,"cpu":cpu,"uart":!tap,"rejected_pd":denied,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
+    Ok(())
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {

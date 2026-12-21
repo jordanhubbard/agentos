@@ -3105,3 +3105,53 @@ tests. Make test-host and policy-check passed with the optional
 remoteos-sdl binary absent. Host qualification changes only. No new
 make gate, physical boot, remote quorum, continuous network session
 or independent fencing result is claimed.
+
+## Two supervised emulator nodes
+
+MAC task_bd79f63db480478fb2d1f4a3e0b54b60. See the
+[runbook](runbook.md#two-supervised-emulator-nodes),
+[authority model](roles.md#membership-across-pc99-and-arm-virt-restarts),
+[event extracts](dec21/nodes.jsonl), [input pins and versions](dec21/nodes.txt)
+and [local receipt digests](dec21/nodes.sha256). Raw logs live under
+_build/evidence by run ID. Separate local scratch trees received the
+same qualification files. The PC99 disk uses the EPYC-Rome-v2 TCG
+model and port tap with no guest UART. Its QEMU log warns about
+unsupported CPU features. The ARM virt board uses the native loader
+and Cortex-A57. The host runs three mTLS etcd voters on loopback.
+
+|Run|Elapsed ms|Pause record after timeout|QMP dispatch on timeout|
+|---|---:|---|---|
+|cluster-nodes-8OAnkt|33093|Committed|None|
+|cluster-nodes-BH5jqi|35548|Committed|None|
+|cluster-nodes-56oANf|33067|Committed|None|
+
+All three observed PC99 IPC endpoint removal and the native ARM ring
+self-check across five boots per run including a duplicate PC99.
+Each refused six prohibited store operations and the duplicate join.
+The elected leader died, term 2 advanced to 3 and another voter was
+suspended during a pause decision. The server timed out in each
+run. The decision was present after the voter resumed. The controller
+withheld delivery and checked the running monitors and active states.
+Each original emulator then died by SIGKILL in turn. Both rejoined
+with stable certificate fingerprints and fresh boot tokens. In each
+run two authorized pauses reached QMP paused and resumed. One clone,
+two stale and two replayed commands were refused. All runs cleaned up.
+
+Development run cluster-nodes-cAlepV failed because the harness
+recognized only client deadline errors. The corrected check accepts
+the terminal server timeout too. The separate negative test
+cluster-nodes-iCtNHf overwrote the first four bytes of a private
+copy of arm/agentos.img with BAD! after copying the pair inputs.
+PC99 joined. The ARM snapshot failed its digest check before launch.
+Both failure receipts report zero surviving children and scratch removal.
+
+The installed disk rehearsal rehearse-jjFt0v passed with the updated
+PC99 launch path and Pi payload readback. The initial host formatting
+check failed on the widened IPC disk constant. After rustfmt,
+make test-host policy-check passed with the optional remoteos-sdl
+binary missing. Offline xtask passed 274 unit and two integration
+tests. This host-only change makes no new target gate or verification
+claim. The two boards run on one machine. Data-plane continuity,
+independent host authentication, Pi execution and Ryzen compatibility
+remain open. MAC task_ee666c10891d4b58a0e8832c6811cba0 tracks gateway
+isolation and in-system progress.

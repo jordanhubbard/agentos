@@ -5,6 +5,7 @@ use super::*;
 use std::net::TcpListener;
 
 mod decision;
+pub(super) mod membership;
 #[cfg(target_os = "linux")]
 pub(super) mod notifications;
 #[cfg(target_os = "linux")]

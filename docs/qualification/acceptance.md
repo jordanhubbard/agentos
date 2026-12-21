@@ -1605,3 +1605,32 @@ through twelve attempts. Require observed source survival and disk
 integrity, no published fence or admitted replacement, guarded
 cancellation and release, and no remaining owner or spare slot.
 An incidental cancellation must never pass a requested crash test.
+
+## Heterogeneous emulator membership
+
+Before considering physical admission, require simultaneous native
+ARM virt and PC99 IPC boots from pinned inputs. Require successful
+service checks on each fresh boot, distinct mTLS principals, cross-node
+write denial and an atomic registration decision. A second PC99 boot
+with copied identity must lose while the original owns its slot.
+Kill each original emulator in turn. Require the other to remain
+running, refuse replacement until local reap, restart using the same
+node credential and reject old proposals and stale retirement after
+rejoin. Keep credentials out of the evidence directory. Preserve
+separate serial captures, transaction records and shutdown status.
+This gate is for a trusted host supervisor, without hardware identity
+or a claim of guest-originated enrollment.
+
+A membership decision must also gate an actual management operation.
+Try to pause the incumbent using the cloned boot and each restarted
+board using its prior boot. Require refusal and a running target.
+The current member may pause and resume once per incarnation, with
+QMP state checks and a denial on replay. Do not retry an uncertain
+dispatch. Require the other emulator to remain running.
+
+With both boards admitted, kill the elected voter, verify a new term
+and interrupt the surviving majority after an authenticated pause
+proposal. Require the decision transaction to time out with neither
+board paused. Restore quorum, supersede the proposal and inspect the
+durable audit key without retrying the operation. A timed out write
+may have committed. Require fresh reads from both nodes afterward.

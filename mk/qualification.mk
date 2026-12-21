@@ -145,3 +145,7 @@ qualification-fp-recovery: qualification-storage-tools
 
 qualification-storage-epoch: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify checkpoint-storage-epoch
+
+.PHONY: qualification-cluster-nodes
+qualification-cluster-nodes:
+	cargo xtask qualify cluster-nodes

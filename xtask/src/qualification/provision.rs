@@ -6,7 +6,8 @@ use std::os::unix::fs::OpenOptionsExt;
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
 const PINS: &str = include_str!("../../../docs/qualification/dec20/pair-109xgP.sha256");
-const IPC_DISK: &str = "ea17b2d2ec821c1dfaa564be9fcdca2b272fcb10765a4b2cd71fd44aeaf3df39";
+pub(super) const IPC_DISK: &str =
+    "ea17b2d2ec821c1dfaa564be9fcdca2b272fcb10765a4b2cd71fd44aeaf3df39";
 const IPC_FAT: &str = "e1cbc360547b633ef7c43483774146fb70d5d20d515a0e9428af1567e18559f9";
 const FOUNDATION_DISK: &str = "c2b8362512f939288a658d67444e2fd3d02cce39641c2fe16f51ebc674d507a9";
 const FOUNDATION_FAT: &str = "f3fa41cfe903bcb2f75b1858b7936d585f69565d20157caea659b8647baad466";
@@ -38,7 +39,7 @@ fn capacity(text: &str, minimum: u64) -> Result<u64> {
 
 // Copy once and only consume the authenticated private snapshot. Bound the
 // copy even if someone grows the input file during acquisition.
-fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<()> {
+pub(super) fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<()> {
     ensure!(
         copy_source(src, dest, len)? == pin,
         "source digest mismatch"

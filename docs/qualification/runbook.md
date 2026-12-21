@@ -680,3 +680,30 @@ virtual timer refusals use their separate retry status. An unknown
 combination, ABI mismatch or unrecognized interrupt profile must
 abort. Never copy a rejected diagnostic page into the receiver.
 See [busy disk injection](volume.md#exercise-a-busy-arm-source).
+
+## Two supervised emulator nodes
+
+Use Linux with the quorum dependencies in [roles](roles.md), OpenSSL,
+OVMF, both QEMU system emulators and the reviewed IPC pair. Start from
+the repository root. The lab uses loopback and private Unix sockets.
+It kills only processes it starts. No physical disk is opened.
+
+```sh
+PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" TMPDIR=/var/tmp \
+  timeout -k 15 420 make qualification-cluster-nodes
+```
+
+To build candidate inputs use `AOS_PC99_IPC=1 make qualification-pair`.
+Use the printed directory as PAIR_INPUT. Check the raw PC99 disk and
+native ARM loader and image against the [reviewed pins](../../xtask/src/qualification/quorum/membership.rs)
+and [IPC disk pin](../../xtask/src/qualification/provision.rs). An ARM
+build with different bytes needs provenance review before changing the
+pin. Do not bypass the snapshot check. The Pi FAT payload cannot boot
+on virt. This test uses the pair's native ARM files.
+
+Inspect result.json, events.jsonl, per-boot serial captures, txn-*.in,
+pc-minority.stderr and the command logs. Require six role denials, a
+new leader and term, a minority timeout, two confirmed pauses and five
+command denials. Check the guardian cleanup counters. If interrupted,
+retain the evidence and start a new lab. Membership expires with the
+private store. See [the authority model](roles.md#membership-across-pc99-and-arm-virt-restarts).

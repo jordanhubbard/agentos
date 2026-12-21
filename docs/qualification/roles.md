@@ -138,3 +138,44 @@ key custody. The lab does not revoke an established TLS session by
 replacing a file. All members are stopped first. Read the
 [acceptance conditions](role-acceptance.md) and the
 [transport results](results.md#voter-transport-regression) together.
+
+## Membership across PC99 and ARM virt restarts
+
+The [membership trial](../../xtask/src/qualification/quorum/membership.rs)
+uses the supervisor as a local machine manager. It keeps one temporary
+certificate per node across emulator restarts. The fingerprint covers
+the PEM file. For each new process the supervisor combines that identity
+with an epoch and a fresh 128-bit nonce. The Linux guardian owns cleanup.
+The two processors have different instruction sets and pinned boot paths.
+No RAM, kernel capability or device state moves between them.
+
+|Actor|Allowed in this experiment|Boundary|
+|---|---|---|
+|pc99 or armvirt client|Write its proposal and read its state only|Own state mutation and peer proposal writes or reads of peer state must fail|
+|Controller|Read and write nodes/ and read owner for the transaction failure branch|Checks the registered process before retirement and binds QMP commands to the admitted incarnation|
+|Bootstrap root and host supervisor|Provision users, certificates and voters, access all files and emulator monitors|Fully trusted, including the mapping from credentials to process handles|
+|Emulated systems|Boot and perform their platform checks|Do not receive credential files or issue enrollment traffic|
+
+A candidate requires an absent state or the exact retired predecessor,
+a matching proposal and an unused incarnation. A single transaction
+installs the new state, records the consumed token and removes the
+proposal. Retirement requires local process exit and a compare against
+the incumbent. A paused process, lost link or missing response cannot
+authorize retirement. The test retains the last tombstone through
+shutdown of the temporary store.
+
+A pause decision compares the current incarnation, proposal and absence
+of an issued record in one transaction. Only a positive reply for the
+target's registered incarnation permits QMP stop. Check paused status
+before continuing, running status afterward and the linearizable member
+read. An issued record prevents replay even if the supervisor fails
+between issuance and execution. A timeout can leave the audit key
+present. Replace the proposal before checking the key so a delayed
+transaction cannot newly match. Never redispatch from that key.
+
+The supervisor serializes requests. It can impersonate either client.
+A copied credential alone cannot overwrite active state but can disrupt
+its proposal slot. Neither a nonce nor a disk hash proves machine
+identity. This does not address cloned keys on hostile hosts, durable
+identity across loss of the supervisor, trusted boot or independent
+remote fencing. QMP running status establishes emulator state only.

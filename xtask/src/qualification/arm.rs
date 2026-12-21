@@ -2,6 +2,13 @@
 use super::*;
 
 fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
+    let start = Instant::now();
+    let (mut child, mut q, _sockets) = launch(run, name, overgrant)?;
+    q.quit(&mut child)?;
+    run.event(json!({"boot":name,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
+}
+
+pub(super) fn launch(run: &Run, name: &str, overgrant: Option<&str>) -> Result<RunningBoard> {
     let serial = run.dir.join(format!("{name}.serial"));
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
@@ -124,7 +131,7 @@ fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let start = Instant::now();
     let mut first_tick = None;
     let mut child = run.launch(&mut cmd, name)?;
-    let mut q = Monitor::open(&path, &mut child)?;
+    let q = Monitor::open(&path, &mut child)?;
     loop {
         let bytes = fs::read(&serial)?;
         let log = String::from_utf8_lossy(&bytes);
@@ -213,8 +220,7 @@ fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
         );
         sleep(Duration::from_millis(100));
     }
-    q.quit(&mut child)?;
-    run.event(json!({"boot":name,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
+    Ok((child, q, sockets))
 }
 
 fn firmware_boot(run: &Run) -> Result<()> {

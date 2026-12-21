@@ -57,6 +57,7 @@ enum Suite {
     Provision,
     Readback,
     Rehearse,
+    ClusterNodes,
     Arm,
     Pi5Capture,
     LargeInitrd,
@@ -269,6 +270,7 @@ impl Drop for Process {
     }
 }
 
+type RunningBoard = (Process, Monitor, tempfile::TempDir);
 struct Monitor(BufReader<UnixStream>);
 impl Monitor {
     fn open(path: &Path, child: &mut Process) -> Result<Self> {
@@ -381,6 +383,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Provision => "provision",
         Suite::Readback => "readback",
         Suite::Rehearse => "rehearse",
+        Suite::ClusterNodes => "cluster-nodes",
         Suite::Arm => "arm",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
@@ -509,6 +512,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Provision => provision::test(&run),
             Suite::Readback => provision::readback(&run),
             Suite::Rehearse => provision::rehearse(&run),
+            Suite::ClusterNodes => quorum::membership::test(&run),
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
             #[cfg(target_os = "linux")]
             Suite::CheckpointVolume => handoff::volume::restart(&run),
