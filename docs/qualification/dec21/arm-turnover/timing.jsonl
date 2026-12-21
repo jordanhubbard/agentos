@@ -1,0 +1,10 @@
+{"boot":"native","elapsed_ms":1870,"shutdown":"QMP quit"}
+{"boot":"diagnostic","elapsed_ms":161,"shutdown":"QMP quit"}
+{"boot":"fat","elapsed_ms":261,"shutdown":"QMP quit"}
+{"boot":"missing","elapsed_ms":161,"shutdown":"QMP quit"}
+{"boot":"changed","elapsed_ms":261,"shutdown":"QMP quit"}
+{"boot":"extended","elapsed_ms":261,"shutdown":"QMP quit"}
+{"boot":"starvation","elapsed_ms":2172,"shutdown":"QMP quit"}
+{"boot":"overfresh","elapsed_ms":162,"shutdown":"QMP quit"}
+{"boot":"overread","elapsed_ms":162,"shutdown":"QMP quit"}
+{"boot":"overwrite","elapsed_ms":161,"shutdown":"QMP quit"}

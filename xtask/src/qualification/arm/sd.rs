@@ -29,13 +29,13 @@ fn verify(log: &str, case: &str, changed: &str) -> Result<()> {
         );
         tail = tail.split_once(marker).context("SD boot order")?.1;
     }
+    let size = provision::PI.bytes;
+    let exact = format!("\n{size} bytes read in ");
+    let extended = format!("\n{} bytes read in ", size + 1);
     let (read, reason) = match case {
-        "board" => (
-            "\n2813332 bytes read in ",
-            "AOS payload matched\nAOS board refused",
-        ),
-        "changed" => ("\n2813332 bytes read in ", "AOS hash refused"),
-        "extended" => ("\n2813333 bytes read in ", "AOS length refused"),
+        "board" => (exact.as_str(), "AOS payload matched\nAOS board refused"),
+        "changed" => (exact.as_str(), "AOS hash refused"),
+        "extended" => (extended.as_str(), "AOS length refused"),
         "missing" => ("Failed to load 'agentos.img'", "AOS FAT load refused"),
         _ => bail!("unknown SD case"),
     };
@@ -51,8 +51,9 @@ fn verify(log: &str, case: &str, changed: &str) -> Result<()> {
     if case == "changed" {
         ensure!(
             tail.contains(&format!(
-                "sha256 for 10000000 ... 102aed93 ==> {changed} != {} ** ERROR **",
-                provision::PI_DIGEST
+                "sha256 for 10000000 ... {:x} ==> {changed} != {} ** ERROR **",
+                0x10000000 + size - 1,
+                provision::PI.payload
             )),
             "missing SD digest comparison"
         );
@@ -67,7 +68,7 @@ pub(super) fn test(run: &Run, stage: &Path) -> Result<()> {
     let loader = stage.join("readback/u-boot.bin");
     let payload = stage.join("readback/agentos.img");
     ensure!(
-        sha256_file(&payload)? == provision::PI_DIGEST
+        sha256_file(&payload)? == provision::PI.payload
             && sha256_file(&loader)? == sha256_file(&stage.join("fw/u-boot.bin"))?,
         "unexpected Pi boot files"
     );
@@ -172,13 +173,13 @@ pub(super) fn test(run: &Run, stage: &Path) -> Result<()> {
 
 #[test]
 fn refusal_must_precede_any_jump_and_match_the_case() {
-    let text="U-Boot 2024.07\nRPI 4 Model B (0xb03115)\nMMC:   mmc@7e300000: 0\nHit any key to stop autoboot: 0\n2813332 bytes read in 600 ms\nAOS payload matched\nAOS board refused\nU-Boot> ";
+    let text="U-Boot 2024.07\nRPI 4 Model B (0xb03115)\nMMC:   mmc@7e300000: 0\nHit any key to stop autoboot: 0\n2828660 bytes read in 600 ms\nAOS payload matched\nAOS board refused\nU-Boot> ";
     verify(text, "board", "").unwrap();
     assert!(verify(text, "missing", "").is_err());
     for bad in [
         text.repeat(2),
         text.replace("RPI 4", "RPI 5"),
-        text.replace("2813332", "12813332"),
+        text.replace("2828660", "12828660"),
         text.replace("AOS payload matched\n", ""),
         text.replace(
             "600 ms",

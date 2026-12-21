@@ -2,6 +2,7 @@
     <memory_region name="private" size="0x1000"/>
     <memory_region name="sentinel" size="0x1000"/>
     <memory_region name="progress" size="0x1000"/>
+    <memory_region name="fresh" size="0x1000"/>
     <protection_domain name="observer" priority="104">
         <program_image path="observer.elf"/>
         <map mr="private" vaddr="0x4000000" perms="rw"/>
@@ -18,12 +19,20 @@
             <program_image path="spinner.elf"/>
             <map mr="progress" vaddr="0x4002000" perms="rw"/>
         </protection_domain>
+        <protection_domain name="worker" priority="99" id="4">
+            <program_image path="worker.elf"/>
+        </protection_domain>
     </protection_domain>
-    <protection_domain name="worker" priority="99">
-        <program_image path="worker.elf"/>
+    <protection_domain name="successor" priority="98">
+        <program_image path="successor.elf"/>
+        <map mr="fresh" vaddr="0x4003000" perms="rw"/>
     </protection_domain>
     <channel>
         <end pd="observer" id="0"/>
         <end pd="worker" id="0" pp="true"/>
+    </channel>
+    <channel>
+        <end pd="observer" id="1"/>
+        <end pd="successor" id="0" pp="true"/>
     </channel>
 </system>

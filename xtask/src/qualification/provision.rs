@@ -8,7 +8,38 @@ pub(super) mod kit;
 
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
-const PI_DISK: &str = "62abe8532b85806e3981af25ab88fa93e020c1cfefa72d118a6038452d57de87";
+pub(super) struct PiPin {
+    disk: &'static str,
+    fat: &'static str,
+    reader: &'static str,
+    pub(super) payload: &'static str,
+    pub(super) bytes: u64,
+}
+
+pub(super) const PI: PiPin = PiPin {
+    disk: "f35575affcc9f8568a8f7965e1e869328f3c9c11d50fa4062b0682367dc82d82",
+    fat: "90a0ce3c7deff206f4b927adbf7bc18043f544efae62efb82116e727604ee5a4",
+    reader: "8c96ce7bafbe6876c809ebb6144f227ed292be1f0cc89cdba5cdecf770e39ae9",
+    payload: "444fc97bcc5b6a83a22f6c8a907fe98962c45be4d70dc26d070a083c0019c900",
+    bytes: 2828660,
+};
+const PI_PINS: &[PiPin] = &[
+    PI,
+    PiPin {
+        disk: "62abe8532b85806e3981af25ab88fa93e020c1cfefa72d118a6038452d57de87",
+        fat: "58654760914f4b1da00aebfe98b4eeec014f6df946d590e7a7bb04b7d67ad9bb",
+        reader: "65cbea82b55b22f150cd284e14040efe23ba0ae8f9ce0dbfe7f78070ef46e580",
+        payload: "ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184",
+        bytes: 2813332,
+    },
+];
+
+fn pi_profile(fat: &str, reader: &str) -> Result<&'static PiPin> {
+    PI_PINS
+        .iter()
+        .find(|p| p.fat == fat && p.reader == reader)
+        .context("unqualified Pi FAT and reader combination")
+}
 // Bind disk and ESP as a pair. Previously shipped diagnostics remain readable.
 struct PcPin {
     profile: PcMedia,
@@ -119,7 +150,7 @@ fn accepted_partition(pc: bool, digest: &str) -> bool {
     if pc {
         pc_profile(digest).is_some()
     } else {
-        digest == PI_FAT
+        PI_PINS.iter().any(|p| p.fat == digest)
     }
 }
 
@@ -299,8 +330,11 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
             .context("wrong PC99 diagnostic or disk digest")?
             .fat
     } else {
-        ensure!(pin == PI_DISK, "source digest mismatch");
-        PI_FAT
+        PI_PINS
+            .iter()
+            .find(|p| p.disk == pin)
+            .context("source digest mismatch")?
+            .fat
     };
 
     let disk = stage.join(&filename);
@@ -339,7 +373,7 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
         exercise_pc(run, &disk, &digest)?;
     } else {
         let bios = reader_firmware(run, input)?;
-        pi_readback(run, &bios, &disk)?;
+        pi_readback(run, &bios, &disk, &digest)?;
     }
     let hash = disk_hash(run, &disk, name)?;
     let archive = format!("{filename}.zst");
@@ -490,8 +524,8 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
     Ok(())
 }
 
-// Independently qualified partition digests from provision-Y1kXvC.
-const PI_FAT: &str = "58654760914f4b1da00aebfe98b4eeec014f6df946d590e7a7bb04b7d67ad9bb";
+#[cfg(test)]
+const PI_FAT: &str = PI.fat;
 
 pub(super) fn readback(run: &Run) -> Result<Value> {
     let board = std::env::var("READBACK_BOARD")?;
@@ -625,6 +659,9 @@ mod tests {
         assert!(provision_record(&receipt, "pi5b").is_err());
         // Only a parser fixture. Actual disk contents are checked by verify_pair.
         receipt["evidence"]["pi5b"]["fat_sha256"] = json!(PI_FAT);
+        receipt["evidence"]["pi5b"]["source_sha256"] = json!(PI_PINS[1].disk);
+        assert!(provision_record(&receipt, "pi5b").is_err());
+        receipt["evidence"]["pi5b"]["source_sha256"] = json!(PI.disk);
         for (board, bytes) in [("pc99", 8_000_000_000), ("pi5b", 16_000_000_000)] {
             let (size, pin) = provision_record(&receipt, board)?;
             assert_eq!(size, bytes);
@@ -703,16 +740,30 @@ mod tests {
 
     #[test]
     fn firmware_requires_complete_read_and_matching_digest() {
-        let valid=format!("load\n2813332 bytes read in 1 ms\nsha256 for 70000000 ... 702aed93 ==> {PI_DIGEST}\naosdigest={PI_DIGEST}\n");
-        assert!(verify_read(&valid).is_ok());
-        for bad in [
-            valid.replace("2813332", "2813333"),
-            valid.replace("702aed93", "702aed92"),
-            valid.replacen(PI_DIGEST, "00", 1),
-            valid.replace("aosdigest=", ""),
-            valid[..valid.len() - 2].to_owned(),
-        ] {
-            assert!(verify_read(&bad).is_err());
+        for p in PI_PINS {
+            let valid = format!(
+                "load\n{} bytes read in 1 ms\nsha256 for 70000000 ... {:x} ==> {}\naosdigest={}\n",
+                p.bytes,
+                0x70000000 + p.bytes - 1,
+                p.payload,
+                p.payload
+            );
+            for other in PI_PINS {
+                assert_eq!(verify_read(&valid, other).is_ok(), p.disk == other.disk);
+                assert_eq!(
+                    pi_profile(p.fat, other.reader).is_ok(),
+                    p.disk == other.disk
+                );
+            }
+            for bad in [
+                valid.replace(&p.bytes.to_string(), &(p.bytes + 1).to_string()),
+                valid.replace("70000000", "70000001"),
+                valid.replacen(p.payload, "00", 1),
+                valid.replace("aosdigest=", ""),
+                valid[..valid.len() - 2].to_owned(),
+            ] {
+                assert!(verify_read(&bad, p).is_err());
+            }
         }
     }
     #[test]
@@ -779,16 +830,17 @@ fn reader_firmware(run: &Run, input: &Path) -> Result<PathBuf> {
 }
 
 fn copy_reader(src: &Path, dest: &Path) -> Result<()> {
-    snapshot(
-        src,
-        dest,
-        1058456,
-        "65cbea82b55b22f150cd284e14040efe23ba0ae8f9ce0dbfe7f78070ef46e580",
-    )
+    let digest = copy_source(src, dest, 1058456)?;
+    ensure!(
+        PI_PINS.iter().any(|p| p.reader == digest),
+        "unqualified firmware reader"
+    );
+    Ok(())
 }
 
-fn pi_readback(run: &Run, bios: &Path, disk: &Path) -> Result<()> {
+fn pi_readback(run: &Run, bios: &Path, disk: &Path, fat: &str) -> Result<&'static str> {
     use std::os::fd::OwnedFd;
+    let pin = pi_profile(fat, &sha256_file(bios)?)?;
     let sockets = private_dir().tempdir()?;
     let qmp = sockets.path().join("qmp");
     let mut cmd = Command::new("qemu-system-aarch64");
@@ -845,33 +897,31 @@ fn pi_readback(run: &Run, bios: &Path, disk: &Path) -> Result<()> {
                 "missing cross-board refusal"
             );
             if !sent {
-                tx.write_all(b"if fatload virtio 0:1 70000000 agentos.img 2aed95; then hash sha256 70000000 2aed94 aosdigest && printenv aosdigest; fi\r")?;
+                write!(tx,"if fatload virtio 0:1 70000000 agentos.img {:x}; then hash sha256 70000000 {:x} aosdigest && printenv aosdigest; fi\r",pin.bytes+1,pin.bytes)?;
                 sent = true;
             } else if let Some((output, _)) = tail.split_once("\n=> ") {
-                verify_read(output)?;
+                verify_read(output, pin)?;
                 break;
             }
         }
         sleep(Duration::from_millis(50));
     }
     monitor.quit(&mut child)?;
-    run.event(json!({"pi_firmware_read":2813332,"pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"shutdown":"QMP quit"}))
+    run.event(json!({"pi_firmware_read":pin.bytes,"pi_payload_sha256":pin.payload,"pi_payload_executed":false,"shutdown":"QMP quit"}))?;
+    Ok(pin.payload)
 }
 
-pub(super) const PI_DIGEST: &str =
-    "ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184";
-
-fn verify_read(output: &str) -> Result<()> {
+fn verify_read(output: &str, pin: &PiPin) -> Result<()> {
     let (_, tail) = output
-        .split_once("\n2813332 bytes read in ")
+        .split_once(&format!("\n{} bytes read in ", pin.bytes))
         .context("wrong Pi payload length")?;
     let mut lines = tail.lines().skip(1);
     ensure!(
-        lines
-            .next()
-            .and_then(|s| s.strip_prefix("sha256 for 70000000 ... 702aed93 ==> "))
-            == Some(PI_DIGEST)
-            && lines.next().and_then(|s| s.strip_prefix("aosdigest=")) == Some(PI_DIGEST)
+        lines.next().and_then(|s| s.strip_prefix(&format!(
+            "sha256 for 70000000 ... {:x} ==> ",
+            0x70000000 + pin.bytes - 1
+        ))) == Some(pin.payload)
+            && lines.next().and_then(|s| s.strip_prefix("aosdigest=")) == Some(pin.payload)
             && lines.next().is_none(),
         "wrong Pi payload digest"
     );
@@ -901,6 +951,14 @@ fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
         min,
     )?;
     let pin = record["sha256"].as_str().context("missing disk hash")?;
+    if board == "pi5b" {
+        ensure!(
+            PI_PINS
+                .iter()
+                .any(|p| record["source_sha256"] == p.disk && record["fat_sha256"] == p.fat),
+            "Pi source and partition disagree"
+        );
+    }
     ensure!(
         pin.len() == 64
             && pin.bytes().all(|b| b.is_ascii_hexdigit())
@@ -1001,11 +1059,18 @@ fn verify_pair(
         .as_str()
         .context("missing verified PC99 FAT")?;
     exercise_pc(run, &pc, profile)?;
-    pi_readback(run, bios, &pi)?;
+    let payload = pi_readback(
+        run,
+        bios,
+        &pi,
+        pi5b["fat_sha256"]
+            .as_str()
+            .context("missing verified Pi FAT")?,
+    )?;
     Ok(
         json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":pc_profile(profile)==Some(PcMedia::Foundation),
     "desktop_full_hd":desktop_fat(profile),"pc99_service_ipc":matches!(pc_profile(profile),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(profile),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(profile)==Some(PcMedia::Survive),
-    "pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"physical_boot_tested":false,
+    "pi_payload_sha256":payload,"pi_payload_executed":false,"physical_boot_tested":false,
     "physical_write":false,"cluster_installer":false}),
     )
 }

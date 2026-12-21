@@ -48,6 +48,9 @@ pub(super) fn launch(
         "agentOS ARM stopped reader=1 writer=2",
         "agentOS ARM worker entered",
         "agentOS ARM spinner stopped samples=3",
+        "agentOS ARM retired epoch=1 replay=denied forge=denied",
+        "agentOS ARM worker stopped id=4 write fault",
+        "agentOS ARM successor epoch=2 clean=4096 stale=denied replay=denied",
         "agentOS ARM qemu_virt_aarch64 PASS calls=128 denied=2 lost=1",
     ];
     let expected_read;
@@ -202,11 +205,8 @@ pub(super) fn launch(
         ));
     }
     if let Some(failure) = overgrant {
-        markers = vec![
-            "agentOS ARM observer ready",
-            failure,
-            "agentOS ARM probe FAILED",
-        ];
+        markers.truncate(if name == "overfresh" { 5 } else { 1 });
+        markers.extend([failure, "agentOS ARM probe FAILED"]);
     }
     let start = Instant::now();
     let mut first_tick = None;
@@ -246,7 +246,13 @@ pub(super) fn launch(
             .iter()
             .any(|x| log.contains(x))
                 && if overgrant.is_some() {
-                    !log.contains(" PASS ") && !log.contains("stopped reader=")
+                    !log.contains(" PASS ")
+                        && if name == "overfresh" {
+                            !log.contains("worker stopped id=4")
+                                && !log.contains("successor epoch=")
+                        } else {
+                            !log.contains("stopped reader=")
+                        }
                 } else {
                     !log.contains("FAILED")
                 },
@@ -437,6 +443,12 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     for (name, from, to, failure) in [
         ("starvation", r#"budget="2000""#, r#"budget="10000""#, None),
         (
+            "overfresh",
+            r#"<program_image path="worker.elf"/>"#,
+            r#"<program_image path="worker.elf"/><map mr="fresh" vaddr="0x4003000" perms="rw"/>"#,
+            Some("agentOS ARM successor write FAILED"),
+        ),
+        (
             "overread",
             r#"<program_image path="reader.elf"/>"#,
             r#"<program_image path="reader.elf"/><map mr="private" vaddr="0x4000000" perms="r"/>"#,
@@ -479,7 +491,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         writeln!(hashes, "{}  {file}", sha256_file(&run.dir.join(file))?)?;
     }
     Ok(
-        json!({"qemu":["agentos.img with loader.elf","diagnostic.img","virt U-Boot FAT boot"],"fat_refusals":["missing","changed","extended"],"overgrants_detected":["read","write","cpu"],"sd_refusals":["board","missing","changed","extended"],"pi5b":"Pi 4B refusal, physical Pi 5B boot pending"}),
+        json!({"qemu":["agentos.img with loader.elf","diagnostic.img","virt U-Boot FAT boot"],"fat_refusals":["missing","changed","extended"],"overgrants_detected":["read","write","cpu","successor-page"],"worker_epochs":[1,2],"sd_refusals":["board","missing","changed","extended"],"pi5b":"Pi 4B refusal, physical Pi 5B boot pending"}),
     )
 }
 
@@ -508,6 +520,9 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
         "agentOS ARM stopped reader=1 writer=2",
         "agentOS ARM worker entered",
         "agentOS ARM spinner stopped samples=3",
+        "agentOS ARM retired epoch=1 replay=denied forge=denied",
+        "agentOS ARM worker stopped id=4 write fault",
+        "agentOS ARM successor epoch=2 clean=4096 stale=denied replay=denied",
         "agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1",
     ];
     let mut rest = log.as_ref();

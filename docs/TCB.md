@@ -2195,12 +2195,16 @@ operator. This path cannot demonstrate a working virtio console.
 
 For the separate [Pi 5B and virt diagnostic](../boards/rpi5/probe.system),
 the Microkit monitor and active observer are privileged. The observer
-controls three probe children via parent rights. Child 3 has a private
+controls four probe children via parent rights. Child 3 has a private
 scheduling context and sole write access to a progress page mapped
 read-only by the observer. Its loop counter is test evidence from
-trusted instrumentation, never an input to admission. The worker can
+trusted instrumentation, never an input to admission. Child 4 (worker) can
 call the observer and has no mapping of its test pages. Child 1 has
 neither mapping. Child 2 can read the sentinel page, with no write grant.
+The worker has no access to the successor’s 4 KiB page. The observer
+revokes service access by channel and epoch, clears its slot and stops
+child 4 on a validated write fault. The separate successor can call the
+observer on channel 1. Neither endpoint is deleted during turnover.
 No PD in this topology receives a device frame or IRQ. The debug kernel
 output path spans domains. It cannot support untrusted tenant audit.
 The [fault checks](qualification/arm-checkpoint.md#supervised-fault-probes)

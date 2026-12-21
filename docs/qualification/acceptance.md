@@ -2476,3 +2476,19 @@ Reject mismatched trace and receipt, mixed priority groups and
 unsupported profiles. Compare the host relay interval and guest
 run queue delay separately. Retain missed deadlines, failed moves
 and cancellations. No new prerequisite for ordinary transfers.
+
+### ARM diagnostic worker turnover
+
+After the 128 original protected calls and trace overflow, retire the
+first worker's authority to submit samples. Require denial of its old
+request and a forged successor request, a correctly attributed write
+fault on the successor's unmapped page, and suspension by the observer.
+The successor must verify a clean 4 KiB page, reject an old epoch,
+complete its own call with distinct state and reject replay. Check the
+same protocol through direct and FAT firmware boots in QEMU. Recompose
+a control with an accidental write grant to the retiring worker and
+require the test to detect it without a pass. Preserve both existing
+fault controls and starvation. Build a new Pi image, require the new
+ordered serial evidence for hardware intake, and keep physical boot
+open. This is static PD replacement with broker revocation. It cannot
+establish dynamic CSpace reclamation or native cluster membership.

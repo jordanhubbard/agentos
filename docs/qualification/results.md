@@ -5876,3 +5876,36 @@ background-plain and trace with paced backoff were rejected before
 voter launch. The host gate passed after formatting, 319 xtask
 unit and two integration tests passed and the ignored SATA test
 passed separately. No OS gate rerun for this host harness change.
+
+### December 21 · ARM service retirement and refreshed paired media
+
+The [test record](dec21/arm-turnover/README.md) includes failed pin
+checks and [machine-readable results](dec21/arm-turnover/results.jsonl).
+On the Microkit 2.3.1 debug image, observer channel 0 lost access and
+child 4 faulted on the successor's page. Channel 1 then claimed epoch 2.
+The [FAT boot](dec21/arm-turnover/fat.serial) took 261 ms through QMP
+quit and the direct diagnostic took 161 ms in arm-GKUdrj. Deliberate
+[overgrant](dec21/arm-turnover/overfresh.serial) and [omitted
+reset](dec21/arm-turnover/stale.serial) both suppressed success.
+The final offline arm-8lEnY1 rerun matched all five output digests.
+
+The [kit](runbook.md#arm-worker-turnover-kit-hwwyu0) couples the PC99
+survivor image with the new Pi payload. Whole-disk verification passed
+on both published raw files. The UEFI rehearsal took 129874 ms including
+failure controls, writes, readback and PC execution. The sized rehearsal
+also passed. Inventory matched the expected 1080p screen. The Pi payload
+was checked without execution on virt. Pi 4B tested refusal only.
+No physical boot, cluster join, guest migration, native dynamic
+reallocation or additional formal verification follows from these runs.
+
+The final host suite passed make test-host policy-check and cargo test
+--offline -p xtask with 319 unit tests and two integration tests. The
+ignored disk test passed separately via make qualification-desktop-write.
+
+[make gate QEMU_TEST_TIMEOUT=300](dec21/arm-turnover/gate.txt)
+exited zero with 45 board passes and 71 two-guest VNET markers.
+This run used the initial host overlay before pin updates. Its target
+code matches the final diagnostic. The standalone ARM test exercises
+the new diagnostic separately from the native OS gate. MAC task creation
+and ready lookup failed at the client login tunnel. Reconcile the
+turnover evidence with task_a718430d799a40059215d54000fcb8c6 when available.

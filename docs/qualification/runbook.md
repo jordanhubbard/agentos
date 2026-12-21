@@ -1626,3 +1626,42 @@ retain the original cards and recovery media. Prepare exact write
 and recovery operations and obtain separate authorization. A capacity,
 ordinal, USB label or enrollment string alone cannot identify a device.
 No hardware write instructions are authorized by this rehearsal.
+
+### ARM worker turnover kit HwWYu0
+
+Keep the earlier XD1SPa directory intact for rollback. The two kits have
+different Pi loaders and payloads. Never mix files. For the new offline
+bundle, use the dependency setup in [USB firmware inventory and diagnostic
+installation](#usb-firmware-inventory-and-diagnostic-installation)
+through the GNU_EFI_SOURCE export. Use private regular files on local
+Linux storage. These commands only exercise emulators. No disk enrollment,
+physical write or network configuration is authorized by this procedure.
+
+```sh
+set -eu
+proof="$PWD/docs/qualification/dec21/arm-turnover"
+kit="$PWD/_build/evidence/desktop-kit-HwWYu0"
+export ARM_INPUTS="$kit/pi-inputs"
+(cd "$kit" && sha256sum --strict -c "$proof/archive.sha256")
+(cd "$kit/boot-kit" && sha256sum --strict -c SHA256SUMS)
+(cd "$ARM_INPUTS" && sha256sum --strict -c "$proof/offline.sha256")
+export AOS_PC99_DISPLAY=1080p AOS_PC99_IPC=survive TMPDIR=/var/tmp
+unset BOOT_KIT BOOT_KIT_SHA256 BOOT_KIT_EXPORT PAIR_INPUT
+timeout -k 15 660 make qualification-arm
+PC99_BYTES=8000000000 PI5B_BYTES=16000000000 timeout -k 15 800 make qualification-desktop-kit
+export BOOT_KIT="$kit/boot-kit"
+export BOOT_KIT_SHA256=99c8fa4b211c39fa7dc3cd455a84b056d3a6bb30148d6fc2e15011fb0174dd48
+BOOT_KIT_EXPORT=raw timeout -k 15 660 make qualification-rehearse
+timeout -k 20 1600 make qualification-efi-install
+unset BOOT_KIT BOOT_KIT_SHA256
+timeout -k 20 300 make qualification-efi-inventory
+PAIR_INPUT="$kit/pair" PC99_BYTES=101187072 PI5B_BYTES=108004864 timeout -k 20 1600 make qualification-efi-sized
+(cd _build/evidence/desktop-disks-HwWYu0 && sha256sum --strict -c "$proof/disks.sha256")
+(cd _build/evidence/uefi-HwWYu0 && sha256sum --strict -c "$proof/media.sha256")
+```
+
+The last two checks refer to retained artifacts. A fresh build creates
+new identities, so check its own receipts. The fixed installer test above
+uses the retained reviewed archive. **Keep writer/install.img off physical
+machines.** It can overwrite enrolled targets automatically. The separate
+inventory program has no writer. Neither image installs cluster services.

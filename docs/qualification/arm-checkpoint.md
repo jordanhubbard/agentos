@@ -24,6 +24,8 @@ QEMU virt -> qemu_arm64 U-Boot -> virtio disk -> FAT -> same diagnostic
     diagnostic seL4 -> Microkit monitor -> worker --PPC--> active observer
                                              <--reply--   private log ring
                               reader and writer --fault--> observer
+                              successor --PPC (channel 1)--> observer
+                              observer --notify after worker fault--> successor
                               spinner --counter page (RO to observer)--> observer
 ```
 
@@ -113,7 +115,8 @@ Provisioning and rehearsal now require the board-checked image.
   QMP quit. These files are for QEMU only.
 * Both diagnostics use upstream [Microkit 2.3.1](https://github.com/seL4/microkit/releases/tag/2.3.1)
   debug kernels. The [composition](../../boards/rpi5/probe.system) grants
-  one worker call channel. Observer priority 104, worker 99. No agentOS
+  separate worker and successor call channels at the observer.
+  Priorities are 104 (observer), 99 (worker), 98 (successor). No agentOS
   root, guest, assigned device, guest payload, NIC or cluster agent.
   Two negative children test memory permissions. The observer validates
   fault origin, direction and length. A third child consumes CPU.
@@ -151,7 +154,8 @@ RAM, EEPROM version, DTB, card hash, adapter and operator. Verify U-Boot
 loads mmc 0:1 after its two-second countdown. Require `RPI 5 Model B (`,
 `AOS payload matched` and `AOS Pi 5B selected` before
 the jump at 0x10000000, observer ready,
-the two memory stops, worker entry, spinner stop and
+the two memory stops, worker entry, spinner stop, retirement, worker
+write fault, successor claim and
 `agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1` within 120 s on
 three cold boots. Preserve each log separately.
 
@@ -357,17 +361,38 @@ suspension, resistance to state forgery or multicore interference.
 The [Microkit 2.3.1 manual](https://docs.sel4.systems/projects/microkit/manual/2.3.1/)
 describes parent fault delivery. The SDK monitor, initializer, kernel,
 parent and debug serial receiver remain trusted. No general supervisor
-API, capability revocation, replacement worker or physical device driver
+API, kernel capability revocation, dynamic PD creation or device driver
 is exercised. Debug print access can spoof text. Serial capture is an
 operator diagnostic, never a remote attestation.
 
 The [harness](../../xtask/src/qualification/arm.rs) requires the observer
 line, exactly one `agentOS ARM stopped reader=1 writer=2`, worker entry,
-spinner suspension and board-specific success in order. The Pi capture
-check also requires the U-Boot version first. Three controls are generated only
+spinner suspension, retirement, worker suspension, successor and success in order. The Pi capture
+check also requires the U-Boot version first. Four controls are generated only
 for virt, after FAT readback. The read variant maps the private frame,
 the write variant grants write access to the sentinel. Both must report
 the specific unexpected access and fail the worker challenge. Never
 deploy an overgrant image. The third control gives child 3 the full
 period. QEMU must show repeated heartbeats over two host seconds without
 worker entry. A hung emulator or silent system cannot pass this control.
+
+The fourth control gives child 4 write access to the successor page.
+Require the unexpected write and failure markers without a stop, claim
+or pass. In the ordinary image the following sequence must complete.
+
+1. Worker 4 writes and reads a pattern through a two-word SWAP on
+   observer channel 0. RETIRE on epoch 1 clears the observer slot.
+   The observer denies a second retirement, both epoch guesses on SWAP
+   and a forged claim. The final denied=2 counts only the sample protocol.
+2. A store to 0x4003000 must fault. The observer checks child, address,
+   ARM syndrome and protocol phase, stops the worker, withholds the
+   fault reply and notifies the successor.
+3. The successor checks every word of its private 4096-byte mapping.
+   Observer channel 1 cannot swap before a claim. Only epoch 2 can
+   claim once, with the spinner counter unchanged. The first swap must
+   return zero. An epoch 1 swap must leave the new value intact.
+
+This tests two fixed principals. A stopped caller still owns its static
+endpoint. The observer retains historical instrumentation and clears
+only the service slot. Neither a recycled frame nor a reused CSpace is
+exercised. See the [turnover evidence](dec21/arm-turnover/README.md).

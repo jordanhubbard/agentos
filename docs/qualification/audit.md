@@ -490,3 +490,17 @@ the controller trace and receipt, including a real changed wait
 before granting retry coverage. The host clock and controller
 remain trusted. A forged transcript can still misrepresent a run.
 Keep the five-second gate open until a complete series passes.
+
+### ARM turnover on removable diagnostics
+
+M2 remains partial, high severity and high confidence. A client retaining
+its endpoint after withdrawal could corrupt the next worker's service
+state if the observer relied on caller-supplied epochs. The
+[diagnostic](../../boards/rpi5/probe.c) checks static channel identity
+and clears the slot. [Controls](dec21/arm-turnover/README.md) exercise
+overgrant and omitted reset. Revocation depends on a trusted observer,
+and debug serial is shared. Before admitting tenants, exercise endpoint
+revocation, pending sends, untyped reclamation, identifier reuse and
+complete frame inspection on repeated native destroy/create cycles.
+Require no old access, no residue and bounded progress for an independent
+client. Treat static partitioning as the fallback until those pass.

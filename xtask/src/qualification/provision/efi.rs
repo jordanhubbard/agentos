@@ -4,6 +4,7 @@ use super::*;
 mod monitor;
 
 const KIT: &str = "ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b22419c";
+const TURNOVER_KIT: &str = "99c8fa4b211c39fa7dc3cd455a84b056d3a6bb30148d6fc2e15011fb0174dd48";
 const HEADERS: &str = "b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8";
 struct Layout {
     pc: u64,
@@ -410,7 +411,10 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
 }
 
 pub(super) fn test(run: &Run, dir: &Path, receipt: &Value, digest: &str) -> Result<Value> {
-    ensure!(digest == KIT, "installer only accepts XD1SPa");
+    ensure!(
+        matches!(digest, KIT | TURNOVER_KIT),
+        "installer only accepts XD1SPa or HwWYu0"
+    );
     qualify(run, dir, receipt)
 }
 
@@ -494,7 +498,7 @@ fn qualify(run: &Run, dir: &Path, receipt: &Value) -> Result<Value> {
         if board == "pc99" {
             exercise_pc(run, &file, &fat)?;
         } else {
-            pi_readback(run, &dir.join("virtboot.bin"), &file)?;
+            pi_readback(run, &dir.join("virtboot.bin"), &file, &fat)?;
         }
     }
     let out = run.dir.join("install.img");

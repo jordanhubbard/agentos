@@ -1240,3 +1240,18 @@ lab. No extra PD, cross-guest inspection path or kernel change is
 needed. Do not use guest-provided counters to grant ownership or
 compute host downtime. Changing the witness priority alters the
 workload. Neither sampled priority replaces the unsampled baseline.
+
+### ARM diagnostic service handoff
+
+Keep the SDK's static domains and use separate protected-call channels.
+A generation counter alone would let the old client predict the next
+token. Bind each operation to the caller channel, protocol phase and
+epoch. A failed or unexpected fault leaves the service unavailable.
+Use a separate successor page to test the old worker's missing mapping.
+Actual reuse needs a trusted allocator, endpoint revocation and frame
+scrubbing in the native runtime. Adding those to a board probe would
+give the diagnostic privileges absent from its current threat model.
+Keep both [media profiles](../../xtask/src/qualification/provision.rs)
+for offline rollback, with exact disk, partition, firmware reader and
+payload pairs. A newly built archive has its own GPT identities and
+must be reviewed before admission to the fixed installer test.

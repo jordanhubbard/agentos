@@ -48,6 +48,12 @@ fn acquire(src: &Path, dest: &Path, pin: Option<&str>) -> Result<(Value, String)
     check_profile(&receipt)?;
     File::create_new(dest.join("provision.json"))?.write_all(&data)?;
     copy_reader(&src.join("virtboot.bin"), &dest.join("virtboot.bin"))?;
+    pi_profile(
+        receipt["evidence"]["pi5b"]["fat_sha256"]
+            .as_str()
+            .context("missing Pi FAT")?,
+        &sha256_file(&dest.join("virtboot.bin"))?,
+    )?;
     for board in ["pc99", "pi5b"] {
         provision_record(&receipt, board)?;
         let record = &receipt["evidence"][board];
