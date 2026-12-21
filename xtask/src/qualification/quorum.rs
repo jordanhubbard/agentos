@@ -336,7 +336,7 @@ impl Cluster {
             Some(s) => format!("value(\"owner\") = \"{id}-{s}\""),
         };
         let mut op = new.map_or_else(|| "del owner".to_owned(), |s| format!("put owner {id}-{s}"));
-        if new == Some("staged-1") || old == Some("staged-1") {
+        if new == Some("staged-1") || matches!(old, Some("staged-1" | "reloading-1")) {
             let digest = volume.context("missing independent cut digest")?;
             ensure!(
                 digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -348,7 +348,20 @@ impl Cluster {
                 compare.push_str(&format!("\nversion(\"{fence}\") = \"0\""));
                 op.push_str(&format!("\nput {fence} {digest}"));
             } else {
-                ensure!(new == Some("target-2"), "invalid staged transition");
+                if new == Some("reloading-1") {
+                    ensure!(old == Some("staged-1") && self.spare, "invalid reload");
+                    compare.push_str(&format!(
+                        "\nversion(\"audit/{id}/target-2\") = \"0\"\nvalue(\"audit/{id}/staged-1\") = \"reserved-1\""
+                    ));
+                } else {
+                    ensure!(new == Some("target-2"), "invalid staged transition");
+                    if old == Some("reloading-1") {
+                        self.require_spare()?;
+                        compare.push_str(&format!(
+                            "\nvalue(\"audit/{id}/reloading-1\") = \"staged-1\""
+                        ));
+                    }
+                }
                 compare.push_str(&format!("\nvalue(\"{fence}\") = \"{digest}\""));
             }
         }
@@ -402,6 +415,7 @@ impl Cluster {
                     "reserved-1"
                         | "cancelled-1"
                         | "staged-1"
+                        | "reloading-1"
                         | "target-2"
                         | "fenced-2"
                         | "recovered-3"
@@ -635,13 +649,35 @@ impl Cluster {
         );
         Ok(())
     }
-    pub(super) fn commit_cut(&mut self, run: &Run, digest: &str) -> Result<()> {
+    pub(super) fn admit_reload(&mut self, run: &Run, digest: &str) -> Result<()> {
+        self.require_spare()?;
+        ensure!(
+            digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "bad reload digest"
+        );
         let mut wrong = digest.to_owned();
         wrong.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });
         for (value, expected) in [(wrong.as_str(), false), (digest, true), (digest, false)] {
             self.cas_volume(
                 run,
                 Some("staged-1"),
+                Some("reloading-1"),
+                expected,
+                Some(value),
+            )?;
+        }
+        // Even an otherwise valid commit from the old receiver must fail.
+        self.cas_volume(run, Some("staged-1"), Some("target-2"), false, Some(digest))?;
+        self.confirm(run, "reloading-1")
+    }
+
+    pub(super) fn commit_cut(&mut self, run: &Run, digest: &str, reload: bool) -> Result<()> {
+        let mut wrong = digest.to_owned();
+        wrong.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });
+        for (value, expected) in [(wrong.as_str(), false), (digest, true), (digest, false)] {
+            self.cas_volume(
+                run,
+                Some(if reload { "reloading-1" } else { "staged-1" }),
                 Some("target-2"),
                 expected,
                 Some(value),

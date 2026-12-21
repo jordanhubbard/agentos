@@ -1093,3 +1093,36 @@ control write and wait. Exercise a failed first read, persistent read
 failure, wrong generation and actual SIGKILL. Require a complete digest
 on positive trials and no wake on identity failures. Repeat the failed
 disk verification pair and retain the original error.
+
+### Recovery after both v7 receivers reject the register bank
+
+Use the existing private exhaust trial, original HTTP flow, sustained
+writer, native IPC pressure and three-member etcd store. Enable recovery
+only with explicit AOS_FP_RELOAD=1. Seal an owner-private checked cut
+before either import. Keep the original no-retry exhaust behavior.
+Require proof of source exit and both paused receivers reaped, no writers,
+no previous commit and a matching owner, reservation and fence. Require a
+single atomic reload admission, deny wrong cut, replay and the old commit
+path. Load only from the sealed package in a fresh directory, start a new
+isolated board in the existing reservation and repeat all checks before
+committing and connecting it. Require the same guest and writer PIDs,
+matching register bank, memory, block data, timed TCP exchange, native
+IPC progress and reservation release. No fourth attempt.
+
+Inject a changed sealed component, a lost reservation before admission,
+a changed fence before commit and an interrupted new receiver. Require
+failed commands and no activation. Record timings including sealing and
+cold board preparation. Repeat ordinary spare, exhaust, standalone
+stopped load and the host tests. Report timing misses. This is local
+precommit recovery with a live trusted controller, not controller takeover.
+
+In an additional disposable-tree trial, move all seven loose checkpoint
+and disk inputs out of their normal paths after the second rejection.
+Require success from the sealed copy alone. Independently exercise
+opt-in retention after reloading and check the retained pin against
+the originally sealed one. Verify a stopped load with no activation.
+
+Also remove the second live voter between fresh register verification
+and commit. Require actual quorum unavailability, no delivery of the
+execute request and no retry after ambiguous outcome. Keep this
+destructive fault limited to a disposable private etcd member.

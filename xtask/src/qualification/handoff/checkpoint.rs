@@ -156,6 +156,11 @@ pub(super) fn test(
             | Suite::CheckpointSpareDisk
     );
     let fp_retry = matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust);
+    let reload = match std::env::var_os("AOS_FP_RELOAD").as_deref() {
+        None => false,
+        Some(value) if value == "1" && matches!(suite, Suite::CheckpointFpExhaust) => true,
+        _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
+    };
     let plan = fp::CutPlan::read(fp_retry)?;
     let parallel_verify = match std::env::var_os("AOS_FP_VERIFY").as_deref() {
         None => fp_retry,
@@ -853,7 +858,8 @@ pub(super) fn test(
                 warm::Standby::prepare(run, dir)?
             });
         }
-        let live = prepared.map(|(image, recovery)| import::Live {
+        let mut live = prepared.map(|(image, recovery)| import::Live {
+            reload: import::Reload::Disabled,
             final_stop,
             vectors,
             stock,
@@ -899,7 +905,7 @@ pub(super) fn test(
         // The live destination may already have written a newer generation.
         let retain_fp =
             retain && matches!(suite, Suite::CheckpointFpMove | Suite::CheckpointFpExhaust);
-        let retained = if retain_fp {
+        let retained = if retain_fp || reload {
             let image = &live.as_ref().context("missing FP receiver")?.image;
             let cut = import::cut_id(id, image, &export, &hash);
             let fence: Value = serde_json::from_reader(File::open(run.dir.join("fence.json"))?)?;
@@ -907,8 +913,16 @@ pub(super) fn test(
                 fence["instance"] == id && fence["cut"] == cut && fence["source_reaped"] == true,
                 "retention fence mismatch"
             );
-            Some(json!({"instance":id,"disk_sha256":hash,"guest":export,
-                        "execution_image":image,"cut":cut}))
+            let manifest = json!({"instance":id,"disk_sha256":hash,"guest":export,
+                        "execution_image":image,"cut":cut});
+            if reload {
+                let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest)?;
+                run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin,
+                    "elapsed_ms":start.elapsed().as_millis()}))?;
+                live.as_mut().context("missing reload controller")?.reload =
+                    import::Reload::Sealed(private, pin);
+            }
+            retain_fp.then_some(manifest)
         } else {
             None
         };
@@ -1118,9 +1132,23 @@ pub(super) fn test(
 // Explicit opt-in only. Exclude the root's physical map, QMP control
 // page and sockets. Never retain partial dumps after an ordinary error.
 fn publish_checkpoint(run: &Run, dir: &Path, frozen: &Path, manifest: &Value) -> Result<String> {
+    let (private, manifest_sha256) = seal_checkpoint(&run.dir, dir, frozen, manifest)?;
+    let published = run.dir.join("sensitive-checkpoint");
+    fs::rename(private.path(), &published)?;
+    File::open(&run.dir)?.sync_all()?;
+    run.event(json!({"sensitive":published,"manifest_sha256":manifest_sha256}))?;
+    Ok(manifest_sha256)
+}
+
+fn seal_checkpoint(
+    parent: &Path,
+    dir: &Path,
+    frozen: &Path,
+    manifest: &Value,
+) -> Result<(tempfile::TempDir, String)> {
     use std::os::unix::fs::PermissionsExt;
     let export = &manifest["guest"];
-    let private = private_dir().prefix(".partial-").tempdir_in(&run.dir)?;
+    let private = private_dir().prefix(".partial-").tempdir_in(parent)?;
     let mut components = vec![
         ("cpu.bin", "cpu_sha256"),
         ("devices.bin", "devices_sha256"),
@@ -1155,11 +1183,8 @@ fn publish_checkpoint(run: &Run, dir: &Path, frozen: &Path, manifest: &Value) ->
         file.sync_all()?;
     }
     File::open(private.path())?.sync_all()?;
-    let published = run.dir.join("sensitive-checkpoint");
-    fs::rename(private.path(), &published)?;
-    File::open(&run.dir)?.sync_all()?;
-    run.event(json!({"sensitive":published,"manifest_sha256":manifest_sha256}))?;
-    Ok(manifest_sha256)
+    File::open(parent)?.sync_all()?;
+    Ok((private, manifest_sha256))
 }
 
 // Building the importer replaces both boot files in the build directory.

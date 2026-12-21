@@ -36,6 +36,13 @@ allows one pre-admitted spare after a damaged register readback.
 The controller reaps the rejected board and verifies the original
 fence and reservation before importing the same cut on the spare.
 This trial requires a surviving controller and an intact local cut.
+The [bounded reload experiment](docs/qualification/receiver.md#reload-after-two-rejected-register-banks)
+can reuse the vacated reservation after both receiver processes have
+exited. A one-use quorum transition from staged-1 to reloading-1
+prevents the earlier commit path. The trusted controller verifies
+a private snapshot against the fenced cut and boots a fresh board
+with an isolated NIC. Only matching readback and target-2 ownership
+allow connection and execution. No lease expiry enables a restart.
 The [import mailbox](docs/qualification/receiver.md#receiver-publication-order)
 can carry the next request as soon as the VMM publishes a response.
 Import and re-export retain their own completion status locally.

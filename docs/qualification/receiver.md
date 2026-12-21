@@ -1203,3 +1203,67 @@ requires a subsequent successful read and completion.
 [Wrong start tick](dec20/due-identity.txt) requires exit-identity.
 Use AOS_FP_OBSERVE=exit without a patch to require a confirmed
 SIGKILL. Inspect fp-stop.console and fp-exit.console as applicable.
+
+### Reload after two rejected register banks
+
+The v7 exhaust command still stops with no writers by default.
+The opt-in path uses the trusted controller, one private switch and
+the same local three-member etcd store throughout. Run these separately
+with the [lab setup](runbook.md). AOS_KEEP_CHECKPOINT remains optional.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-exhaust
+make qualification-checkpoint-fp-exhaust AOS_FP_RELOAD=1
+make qualification-checkpoint-fp-exhaust AOS_FP_RELOAD=1 AOS_KEEP_CHECKPOINT=1
+```
+
+The controller syncs a private copy of the manifest and all six
+components before corrupting any receiver. It keeps the manifest pin
+in memory. After both register readbacks fail, the controller requires
+both QEMU processes to have exited and checks the original staged cut.
+The reload uses a fresh scratch directory, validates all components,
+and recomputes the cut with the original execution image. The only
+external input retained for communication is the original switch and
+its client sockets. A new paused board boots with a separate NIC, disk
+and frame map. Its guest state comes from the authenticated copy.
+The controller checks a new readback before committing ownership.
+
+```text
+source reaped → staged-1 → primary rejected and reaped
+                          → spare rejected and reaped
+                          → verify package and reserve reload
+               reloading-1 → isolated board, independent readback
+               target-2    → attach switch, activate, verify, reap
+               released    → remove owner and spare reservation
+```
+
+The reloading-1 transaction checks owner, slot 3, source fence,
+original admission audit and absence of prior reload and destination
+records. A duplicate claim and the old staged commit must fail. Commit
+checks the reload record, owner, slot, original fence and cooldown.
+The controller never grants simultaneous writable execution. This
+depends on local process exit, controller custody of every QMP socket,
+and correctly functioning local storage. The laboratory does not
+provide independent physical fencing. The disposable store and scratch
+package do not survive controller loss as a recovery service.
+
+Use separate disposable trees to apply exactly one patch with git apply.
+Run the reload command without AOS_KEEP_CHECKPOINT. Preserve the failed
+result and events. In the five negative trials require no successful
+target-2 transaction, switch link, dispatch or application receipt.
+
+|Patch|Effect and required result|
+|---|---|
+|[withdraw](dec20/reload-withdraw.txt)|Move all seven loose files aside before loading. Require successful execution from the sealed copy.|
+|[tamper](dec20/reload-tamper.txt)|Truncate the private FP component. Reject before admission.|
+|[slot](dec20/reload-slot.txt)|Transfer the reservation to a different holder. Reject the admission and leave ownership staged.|
+|[fence](dec20/reload-fence.txt)|Replace the source fence after fresh readback. Refuse commit.|
+|[death](dec20/reload-death.txt)|Kill the new paused board. Require failure before importing its RAM.|
+|[minority](dec20/reload-minority.txt)|Reap another disposable voter after fresh readback. Require a failed quorum operation and no retry.|
+
+On an uncertain controller or storage outcome, keep all writers
+fenced. Preserve the original cut, audit revisions and logs. Establish
+actual board exit and obtain a fresh linearizable ownership read
+before any intervention. There is no supported manual resume command.
+Do not treat a standalone loader receipt as a restart permit.

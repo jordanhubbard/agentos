@@ -1,6 +1,14 @@
 use super::*;
 
+pub(super) enum Reload {
+    Disabled,
+    Sealed(tempfile::TempDir, String),
+    // Only the original private network sockets survive the reload.
+    Admitted(PathBuf),
+}
+
 pub(super) struct Live<'a> {
+    pub reload: Reload,
     pub final_stop: Option<(u128, u128)>,
     pub vectors: bool,
     pub stock: Option<(u32, u32)>,
@@ -822,6 +830,7 @@ pub(super) fn import_stopped(
         )?;
         dst.crash()?;
         ensure!(dst.vm.0.try_wait()?.is_some(), "FP receiver still alive");
+        drop((dst, mem, volume, port));
         let verification = Instant::now();
         verify_frozen(
             &[&disk, &dir.join("source.raw"), &dir.join("target.raw")],
@@ -855,15 +864,71 @@ pub(super) fn import_stopped(
             )?;
             trial.standby = Some(spare);
             trial.damage_vectors = damage;
+            let reload = matches!(trial.reload, Reload::Sealed(..));
             // The spare was consumed above. Re-enter the entire import
             // verifier once, with the original fence, clock and HTTP peer.
             let mut result = import_stopped(run, dir, id, export, hash, Some(trial))?;
             ensure!(
-                result["cut"] == cut && result["activated"] == !damage,
+                result["cut"] == cut && result["activated"] == (!damage || reload),
                 "FP replacement changed cut or activation"
             );
             result["fp_replacement"] = json!({"primary":rejected,"spare":replacement,
                 "exhausted":damage});
+            return Ok(result);
+        }
+        if let Reload::Sealed(package, pin) = std::mem::replace(&mut trial.reload, Reload::Disabled)
+        {
+            ensure!(
+                wanted == 7 && trial.fp_stage.is_some(),
+                "unexpected reload mode"
+            );
+            let fresh = private_dir().tempdir_in(dir)?;
+            let manifest = stage_checkpoint(package.path(), &pin, fresh.path())?;
+            ensure!(
+                manifest["instance"] == id
+                    && manifest["disk_sha256"] == hash
+                    && manifest["guest"] == export
+                    && manifest["execution_image"] == trial.image
+                    && manifest["cut"] == cut,
+                "reload cut changed"
+            );
+            ensure!(
+                sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
+                "reload image changed"
+            );
+            let store = trial.cluster.as_mut().context("no reload quorum")?;
+            store.admit_reload(run, &cut)?;
+            run.event(json!({"phase":"fp-reload-admitted","cut":cut,"manifest_sha256":pin,
+                "owner":"reloading-1","running_writers":0,"elapsed_ms":trial.start.elapsed().as_millis()}))?;
+            for suffix in ["serial", "log"] {
+                fs::rename(
+                    run.dir.join(format!("target.{suffix}")),
+                    run.dir.join(format!("rejected-spare.{suffix}")),
+                )?;
+            }
+            let replacement = warm::Standby::prepare(run, fresh.path())?;
+            let pid = replacement.node.vm.0.id();
+            ensure!(pid != rejected, "reused receiver PID");
+            run.event(
+                json!({"phase":"fp-reload-ready","pid":pid,"switch_connected":false,
+                "elapsed_ms":trial.start.elapsed().as_millis()}),
+            )?;
+            trial.standby = Some(replacement);
+            trial.damage_vectors = false;
+            trial.reload = Reload::Admitted(dir.to_owned());
+            let mut result = import_stopped(
+                run,
+                fresh.path(),
+                id,
+                manifest["guest"].clone(),
+                hash,
+                Some(trial),
+            )?;
+            ensure!(
+                result["activated"] == true && result["cut"] == cut && result["released"] == true,
+                "reload execution incomplete"
+            );
+            result["fp_reload"] = json!({"pid":pid,"manifest_sha256":pin,"reaped_spare":rejected});
             return Ok(result);
         }
         return Ok(
@@ -920,6 +985,11 @@ pub(super) fn import_stopped(
         receipt["switch_connected"] = json!(false);
     }
     if let Some(mut live) = live {
+        let network_dir = match &live.reload {
+            Reload::Admitted(path) => path.as_path(),
+            Reload::Disabled => dir,
+            Reload::Sealed(..) => bail!("reload requires both receiver refusals"),
+        };
         run.event(json!({"phase":"verified-before-activation","elapsed_ms":live.start.elapsed().as_millis(),
             "parallel_verify":parallel_verify,"verify_us":verify_us}))?;
         if let Some(store) = &mut live.cluster {
@@ -941,7 +1011,7 @@ pub(super) fn import_stopped(
                 warm::require_idle(port.as_ref().context("missing private NIC")?)?;
                 ensure!(sha256_file(&disk)? == hash, "paused receiver disk changed");
             } else {
-                store.commit_cut(run, &digest)?;
+                store.commit_cut(run, &digest, matches!(live.reload, Reload::Admitted(_)))?;
             }
             ensure!(dst.status()? == "paused", "receiver ran during commit");
             run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
@@ -1028,8 +1098,11 @@ pub(super) fn import_stopped(
             }
         }
         let link = if let Some(port) = port {
-            let link =
-                warm::Link::connect(dir, port, live.application_receipt.then_some(live.start))?;
+            let link = warm::Link::connect(
+                network_dir,
+                port,
+                live.application_receipt.then_some(live.start),
+            )?;
             receipt["switch_connected"] = json!(true);
             run.event(
                 json!({"phase":"standby-linked","elapsed_ms":live.start.elapsed().as_millis()}),
@@ -1045,7 +1118,7 @@ pub(super) fn import_stopped(
             .transpose()?;
         let mut report = live
             .application_receipt
-            .then(|| UnixStream::connect(dir.join("receipt")))
+            .then(|| UnixStream::connect(network_dir.join("receipt")))
             .transpose()?;
         let pressure = ipc_pressure()?;
         let read_rounds = || ipc_rounds(&fs::read_to_string(run.dir.join("target.serial"))?);

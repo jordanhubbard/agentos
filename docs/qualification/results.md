@@ -2133,3 +2133,57 @@ the three ledgers above reported zero children remaining and scratch
 removal. Eight commands failed, including six intended refusals, the
 unresolved original proc read and the disk trial that could not
 reach injection. No failed command is counted as a successful move.
+
+### Bounded reload from a private ARM guest cut
+
+[Host inputs](dec20/reload-source.sha256), [procedure and fault patches](receiver.md#reload-after-two-rejected-register-banks)
+and [trial events](dec20/reload-runs.jsonl) cover v7 ARM Buildroot
+on separate local virt-10.2 TCG processes with the original period
+seven and native IPC configuration. The three-member etcd store
+already had one leader reaped and a replacement elected. The same
+trusted controller remained alive. No physical cluster was used.
+
+|Run|Case|Dispatch ms|HTTP callback ms|Write visibility gap ms|Source / final acknowledged writes|Minimum IPC rounds|
+|---|---|---:|---:|---:|---:|---:|
+|o0jvZB|Sealed copy|14483|16068|16954–16964|7 / 20|1552|
+|Ybgv1h|Seven loose inputs withdrawn|12383|13612|14100–14111|7 / 20|1680|
+|F5twCm|Retained after handoff|12791|14200|15184–15194|7 / 19|1344|
+
+Times run from the first suspend request except for write visibility,
+which brackets the inter-record gap observed on the host. Every reload
+missed five seconds. In o0jvZB sealing completed at 1912 ms and
+reload admission at 5307 ms. Booting a fresh board to standby took
+7227 ms. These measurements include local contention. The guest's
+register digest, working memory, process and writer identity, disk
+contents and original split HTTP transfer passed. The network test
+covers one established lab flow. It does not measure general outage
+or transparent behavior on a shared network.
+
+In o0jvZB transactions 13–16 rejected a wrong cut, admitted one
+reload, refused replay and refused the old staged commit. Transactions
+17–20 rejected a wrong digest, committed the verified cut, refused
+a duplicate and denied reversal. Transaction 21 released ownership
+and the extra slot after guest exit. The [retained file checks](dec20/reload-files.txt)
+for F5twCm matched the manifest pin from before either failed import.
+
+|Fault or regression|Observed outcome|
+|---|---|
+|9q0WiS|Truncated FP bank rejected before admission.|
+|uFkpKJ|Reassigned slot denied at transaction 14. Owner remained staged-1.|
+|FJvXSe|Changed fence after readback denied at transaction 18. Owner remained reloading-1.|
+|52SioH|Reaping the isolated new receiver before staging produced a broken pipe. No fourth receiver.|
+|6gXgBX|Default double rejection left no writer.|
+|zV3WMq|Ordinary spare dispatch 4310 ms and HTTP callback 6060 ms.|
+|jIaQqi|The earlier zCDBYr package passed offline load and the negative sweep without activation.|
+|3l4DQT|A second etcd voter exited after fresh readback. Lease 16 failed with context deadline exceeded.|
+|n45upz|Offline load matched F5twCm's manifest and cut. Ten invalid variants were rejected. Source boot and activation were both false.|
+
+All five injected failures returned nonzero. None recorded a successful
+target commit, switch link, dispatch or application receipt. All twelve
+runs reported zero remaining children and removed scratch directories.
+The [log checksums](dec20/reload-logs.sha256) are relative to the local
+`_build/evidence/reload-1220/` archive. Guest memory and disk contents
+are excluded from the repository. `cargo test -p xtask` passed 243 unit
+and two integration tests. `make test-host policy-check` succeeded with
+the optional remoteos-sdl check skipped. This controller change did
+not rerun the full OS gate or the 24-hour soak.

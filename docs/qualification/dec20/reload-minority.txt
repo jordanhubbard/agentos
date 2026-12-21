@@ -1,0 +1,7 @@
+--- a/xtask/src/qualification/quorum.rs
++++ b/xtask/src/qualification/quorum.rs
+@@ -674,3 +674,4 @@
+     pub(super) fn commit_cut(&mut self, run: &Run, digest: &str, reload: bool) -> Result<()> {
++        if reload { let other = &mut self.members[(self.index+1)%3]; other.0.kill()?; other.0.wait()?; run.event(json!({"phase":"fp-reload-minority","reaped":other.0.id()}))?; }
+         let mut wrong = digest.to_owned();
+         wrong.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });

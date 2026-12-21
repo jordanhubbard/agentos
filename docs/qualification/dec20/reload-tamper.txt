@@ -1,0 +1,8 @@
+--- a/xtask/src/qualification/handoff/checkpoint/import.rs
++++ b/xtask/src/qualification/handoff/checkpoint/import.rs
+@@ -884,4 +884,5 @@
+             );
+             let fresh = private_dir().tempdir_in(dir)?;
++            let file = File::options().write(true).open(package.path().join("fp.bin"))?; file.set_len(527)?;
+             let manifest = stage_checkpoint(package.path(), &pin, fresh.path())?;
+             ensure!(

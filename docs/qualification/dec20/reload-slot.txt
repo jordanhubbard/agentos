@@ -1,0 +1,8 @@
+--- a/xtask/src/qualification/quorum.rs
++++ b/xtask/src/qualification/quorum.rs
+@@ -651,4 +651,5 @@
+     }
+     pub(super) fn admit_reload(&mut self, run: &Run, digest: &str) -> Result<()> {
++        output(self.ctl("controller").args(["put","slots/3","other"]))?;
+         self.require_spare()?;
+         ensure!(
