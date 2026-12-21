@@ -530,6 +530,7 @@ pub(super) fn supervise(
         | Suite::CheckpointControllerLoss => (suite, true),
         other => (other, false),
     };
+    let plan = checkpoint::copy_plan(suite, writes)?;
     if let Some(value) = std::env::var_os("AOS_RECEIVER_CPU") {
         ensure!(
             cfg!(target_os = "linux") && value == "1" && measure_application(suite, writes),
@@ -766,7 +767,7 @@ pub(super) fn supervise(
     if checkpoint {
         return checkpoint::test(
             run,
-            (suite, writes),
+            (suite, writes, plan),
             (src, cc),
             &profile,
             &id,

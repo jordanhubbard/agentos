@@ -107,9 +107,52 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
     Ok(())
 }
 
+pub(super) struct CopyPlan {
+    online_v7: bool,
+    reject_seed: bool,
+    refresh_limit: usize,
+}
+
+// Admit the request once. Invalid options must not start a board,
+// open a volume, or reserve a quorum slot.
+pub(super) fn copy_plan(suite: Suite, run_writer: bool) -> Result<CopyPlan> {
+    let precopy_mode = std::env::var_os("AOS_FP_PRECOPY");
+    let online_v7 = precopy_mode.is_some();
+    let storage = std::env::var("AOS_FP_STORAGE").ok();
+    let refresh_limit = precopy::refresh_limit(
+        std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").as_deref(),
+        precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
+            && storage.as_deref() == Some("transfer"),
+    )?;
+    if let Some(mode) = precopy_mode.as_deref() {
+        let allowed = match storage.as_deref() {
+            Some("transfer") => mode == "copy" || mode == "reject",
+            Some("busy" | "busy-cancel" | "mismatch" | "damaged") => mode == "copy",
+            _ => false,
+        };
+        let conflicts = [
+            "AOS_FP_SOURCE_RAM",
+            "AOS_KEEP_CHECKPOINT",
+            "AOS_SUPERVISOR_PHASE",
+            "AOS_FP_RECOVER",
+        ];
+        ensure!(
+            matches!(suite, Suite::CheckpointFpMove) && run_writer && allowed
+                && std::env::var_os("AOS_FP_STAGE").is_none()
+                && conflicts.iter().all(|key| std::env::var_os(key).is_none()),
+            "pre-copy requires an independent fenced v7 move using anonymous RAM and no sealed recovery"
+        );
+    }
+    Ok(CopyPlan {
+        online_v7,
+        reject_seed: precopy_mode.as_deref() == Some(std::ffi::OsStr::new("reject")),
+        refresh_limit,
+    })
+}
+
 pub(super) fn test(
     run: &Run,
-    (suite, run_writer): (Suite, bool),
+    (suite, run_writer, plan): (Suite, bool, CopyPlan),
     (mut src, mut cc): (Node, CcClient),
     profile: &HostProfilePlan,
     id: &str,
@@ -180,36 +223,15 @@ pub(super) fn test(
             Some(value) if value == "1" && matches!(suite, Suite::CheckpointFpExhaust) => true,
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
+    let CopyPlan {
+        online_v7,
+        reject_seed,
+        refresh_limit,
+    } = plan;
     let plan = fp::CutPlan::read(fp_retry)?;
     let measure_move =
         matches!(suite, Suite::CheckpointFpMove) && std::env::var_os("AOS_FP_STORAGE").is_some();
     let stage_option = measure_move && std::env::var_os("AOS_FP_STAGE").is_some();
-    let precopy_mode = std::env::var_os("AOS_FP_PRECOPY");
-    let online_v7 = precopy_mode.is_some();
-    let storage = std::env::var("AOS_FP_STORAGE").ok();
-    let refresh_limit = precopy::refresh_limit(
-        std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").as_deref(),
-        precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
-            && storage.as_deref() == Some("transfer"),
-    )?;
-    if let Some(mode) = precopy_mode.as_deref() {
-        let allowed = match storage.as_deref() {
-            Some("transfer") => mode == "copy" || mode == "reject",
-            Some("busy" | "busy-cancel" | "mismatch" | "damaged") => mode == "copy",
-            _ => false,
-        };
-        let conflicts = [
-            "AOS_FP_SOURCE_RAM",
-            "AOS_KEEP_CHECKPOINT",
-            "AOS_SUPERVISOR_PHASE",
-            "AOS_FP_RECOVER",
-        ];
-        ensure!(
-            measure_move && run_writer && !stage_option && allowed
-                && conflicts.iter().all(|key| std::env::var_os(key).is_none()),
-            "pre-copy requires an independent fenced v7 move using anonymous RAM and no sealed recovery"
-        );
-    }
     let parallel_verify = match std::env::var_os("AOS_FP_VERIFY").as_deref() {
         None => fp_retry,
         Some(mode) if (fp_retry || measure_move) && mode == "serial" => false,
@@ -342,8 +364,7 @@ pub(super) fn test(
     let limited = matches!(suite, Suite::CheckpointDiskBudget);
     let slow = matches!(suite, Suite::CheckpointReplicaSlow);
     let disconnected = matches!(suite, Suite::CheckpointReplicaCut);
-    let reject = matches!(suite, Suite::CheckpointRamReject)
-        || precopy_mode.as_deref() == Some(std::ffi::OsStr::new("reject"));
+    let reject = matches!(suite, Suite::CheckpointRamReject) || reject_seed;
     let online_ram = online_v7
         || reject
         || matches!(

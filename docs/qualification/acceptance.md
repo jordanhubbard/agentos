@@ -1757,3 +1757,8 @@ result to match on the destination or surviving source. Verify this
 ordering in events, include cancellation and keep the original guest
 writer, HTTP, storage and state checks. Compare frozen delta counts
 and report full elapsed time separately from dispatch.
+
+Reject an invalid refresh budget or conflicting configuration before
+the handoff controller builds images or boots any board. Require no
+launch event in either failure, zero remaining children and completion
+of a valid transfer with the admitted configuration.

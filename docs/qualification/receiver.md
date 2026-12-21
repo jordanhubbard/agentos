@@ -1494,7 +1494,7 @@ workload is a guest user process. This test neither changes the guest
 kernel nor establishes compatibility with arbitrary vCPU states.
 
 To check invalid configuration run each separately and expect nonzero
-exit, zero children and no replica update or dispatch.
+exit, zero children and no build or board launch in events.jsonl.
 
 ```sh
 make qualification-checkpoint-fp-precopy AOS_FP_MAX_REFRESH_PAGES=0

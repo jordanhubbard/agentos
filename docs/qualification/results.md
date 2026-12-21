@@ -3444,3 +3444,41 @@ witness and cancelled the replica. A mismatched storage receipt stopped
 promotion. A zero page budget and a conflicting rejection mode both
 failed before replication but took 39434 and 39687 ms because the
 controller had already booted a source. All ten runs cleaned up.
+
+### Full regression gate and interim soak
+
+The [full gate](dec21/cadence-gate.txt) at 1e1ed08e2f exited zero
+with 25 ARM virt, 10 generic x86 and 10 RISC-V board passes, including
+71 two-guest VNET challenges. The optional remoteos-sdl binary was
+absent. The dedicated receiver tests exercise the opt-in profile.
+Subsequent host-side pre-copy changes ran separate tests.
+
+For the separate 24-hour soak, [cycles 0 through 46](dec21/soak-interim.jsonl)
+each had a mixed native NIC and Linux guest pass, then a successful
+volatile whole-board handoff with advancing guest uptime. Host
+stop-to-running times ranged from 1645 to 1734 ms with a median of
+1668 ms. This is an interim sample from soak-kdItZg on the
+[earlier source](dec20/soak-source.sha256), checked against the
+running checkout. It does not cover per-guest pre-copy, current
+release readiness or completion of the soak.
+
+### Pre-copy admission before board startup
+
+[Receipts](dec21/earlyplan.jsonl) · [Host tests](dec21/earlyplan.txt) ·
+[Source and artifact hashes](dec21/earlyplan.sha256)
+
+The same zero and conflicting budgets now fail in 31 and 34 ms
+respectively from scenario start. Both event logs contain only the
+source record. These intervals exclude Make and Cargo startup.
+The one-page case cancelled before the second changed page with
+18 source records. The 16384-page case wrote 228 refresh pages and
+31 frozen pages. Its last stop was bounded by 4.017–4.230 s. Dispatch
+took 4229 ms, application receipt 7042255 µs and the observed gap
+between journal writes was 7.342–7.353 s. All 23 records survived.
+The ordinary fenced control verified 24 records with 5182 ms to
+dispatch and 7637245 µs to application receipt. Both retained the
+HTTP request and matched the entire state readback. These shared-host
+trials miss the five-second application target. Neither establishes
+a performance advantage. All five trials cleaned up. Offline xtask
+passed 276 unit tests and two integration tests. Make test-host and
+policy-check passed with the optional remoteos-sdl check skipped.
