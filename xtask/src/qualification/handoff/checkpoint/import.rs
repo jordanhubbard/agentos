@@ -1,5 +1,12 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(super) enum SeedStage {
+    Serial,
+    Parallel,
+    Damage,
+}
+
 // Irreversible before the first possible receiver execution. Never
 // infer non-execution from an absent event or a dead controller.
 #[cfg(target_os = "linux")]
@@ -49,6 +56,7 @@ pub(super) struct Live<'a> {
     // One already admitted receiver. The flag injects damage on it too.
     pub fp_spare: Option<(warm::Standby, bool)>,
     pub fp_stage: Option<bool>,
+    pub seed_stage: Option<SeedStage>,
     pub parallel_verify: bool,
     pub damage_seed: bool,
     pub disk_after_commit: bool,
@@ -529,6 +537,7 @@ pub(super) fn import_stopped(
     const BLOCK: u64 = 2 << 20;
     let begin = Instant::now();
     let mode = live.as_ref().and_then(|l| l.fp_stage);
+    let seed_stage = live.as_ref().and_then(|l| l.seed_stage);
     let parallel_verify = live.as_ref().is_some_and(|l| l.parallel_verify);
     let wanted = live.as_ref().map_or_else(
         || {
@@ -563,6 +572,16 @@ pub(super) fn import_stopped(
         "cannot reconstruct occupied hardware list registers"
     );
     let mut staged = None;
+    if seed_stage.is_some() {
+        ensure!(
+            mode.is_none()
+                && seed.is_some()
+                && wanted == 7
+                && live.as_ref().is_some_and(|l| l.vectors && !l.damage_seed)
+                && !dir.join("ram.bin").try_exists()?,
+            "seed staging requires the original pre-copy receiver"
+        );
+    }
     let (mut dst, mem, page, disk, port, prep, volume) = if let Some(mut standby) =
         live.as_mut().and_then(|l| l.standby.take())
     {
@@ -570,7 +589,51 @@ pub(super) fn import_stopped(
             live.as_ref().is_some_and(|l| l.cluster.is_some()),
             "standby requires ownership store"
         );
-        if let Some(parallel) = mode {
+        if let Some(stage) = seed_stage {
+            let seed = seed.as_ref().context("missing final seed")?;
+            ensure!(standby.recovered_map.is_none(), "unexpected recovered RAM");
+            standby.check_ready()?;
+            let mem = standby.mem.try_clone()?;
+            let map = receiver_frames(&mem, standby.page)?;
+            let mut abi = [0; 8];
+            mem.read_exact_at(&mut abi, standby.page + 8)?;
+            ensure!(u64::from_le_bytes(abi) == 7, "unexpected seed ABI");
+            let parallel = !matches!(stage, SeedStage::Serial);
+            if matches!(stage, SeedStage::Damage) {
+                let offset = *map.1.first().context("empty seed")?;
+                let mut byte = [0];
+                mem.read_exact_at(&mut byte, offset)?;
+                byte[0] ^= 1;
+                mem.write_all_at(&byte, offset)?;
+                run.event(json!({"phase":"seed-damaged"}))?;
+            }
+            let start = Instant::now();
+            let result = stage_pair(
+                parallel,
+                || standby.stage_ready(run, &dir.join("target.raw"), hash),
+                || seed.verify(&mem, map.0, &map.1, &export["ram_sha256"]),
+            );
+            let total_us = start.elapsed().as_micros();
+            ensure!(standby.node.status()? == "paused", "seed receiver resumed");
+            warm::require_idle(&standby.port)?;
+            if matches!(stage, SeedStage::Damage) {
+                ensure!(
+                    result.is_err_and(|err| err.is::<RamMismatch>()),
+                    "expected damaged seed"
+                );
+                live.as_mut()
+                    .and_then(|l| l.cluster.as_mut())
+                    .context("missing seed ownership")?
+                    .require_staged(run)?;
+                run.event(json!({"phase":"seed-rejected","owner":"staged-1","paused":true}))?;
+                bail!("damaged seed refused before CPU import");
+            }
+            let (disk_us, ram_us) = result?;
+            run.event(json!({"phase":"seed-stage","parallel":parallel,
+                "sha256":export["ram_sha256"],"disk_us":disk_us,"ram_us":ram_us,
+                "total_us":total_us,"disk_sha256":hash}))?;
+            staged = Some(map);
+        } else if let Some(parallel) = mode {
             ensure!(
                 seed.is_none()
                     && live.as_ref().is_some_and(|l| l.version == 7 && l.vectors)
@@ -663,6 +726,9 @@ pub(super) fn import_stopped(
             prior_dist == dist && prior_offsets == offsets,
             "receiver frame map changed"
         );
+        if seed_stage.is_some() {
+            run.event(json!({"phase":"direct-ram-verified","sha256":export["ram_sha256"],"ram_file":false}))?;
+        }
     } else if let Some(seed) = seed {
         ensure!(
             !dir.join("ram.bin").try_exists()?,
@@ -1076,6 +1142,9 @@ pub(super) fn import_stopped(
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,
         "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
         "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false});
+    if let Some(stage) = seed_stage {
+        receipt["parallel_seed"] = json!(matches!(stage, SeedStage::Parallel));
+    }
     if let Some(ms) = prep {
         receipt["standby_ms"] = json!(ms);
         receipt["switch_connected"] = json!(false);
@@ -2064,6 +2133,7 @@ pub(in super::super::super) fn restore_sealed(
         damage_vectors: false,
         fp_spare: None,
         fp_stage: Some(true),
+        seed_stage: None,
         parallel_verify: true,
         damage_seed: false,
         disk_after_commit: false,

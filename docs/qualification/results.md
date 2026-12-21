@@ -4873,3 +4873,61 @@ two-guest routing and durable reconciliation. This gate used the
 same target code as final replay. The dedicated migration runs above
 exercise the opt-in source image. The MAC task hub login tunnel was
 unavailable. Keep M6 open under the existing qualification parent.
+
+### December 21 · direct pre-copy disk staging and seed verification
+
+[Procedure](receiver.md#stage-a-disk-while-rereading-a-seeded-receiver)
+and [local evidence extracts](dec21/seed-stage/). The source and
+receiver use the same AArch64 TCG topology as the block scheduling
+trial, with short source block periods, seven receiver services,
+native IPC pressure and parallel frozen file verification. Concurrent
+builds, transfers and a soak share the host. The controller overlaps
+full receiver seed readback and disk population only after staging.
+Measurements include host preemption.
+
+The scratch trees used the previous source-block overlay and the
+three updated Rust files. The [pilot](dec21/seed-stage/pilot.sha256)
+preceded the explicit parallel_seed receipt field. Pilot Tl7hDc
+took 256420 µs for staging and 6363604 µs to callback. EQ1o4R used
+serial staging at 313543 µs and 5914567 µs to callback. Both passed
+functionally and are excluded from replay. The first matched pair used
+the [trial overlay](dec21/seed-stage/trial.sha256). Only the offline
+checker changed for the [final overlay](dec21/seed-stage/warm.sha256)
+and replay. No target code changed.
+
+The replay tool rejected mixed staging modes, a missing stage event,
+a modified RAM digest, an impossible total duration, an undeclared
+stage and a changed mode flag. Existing directv7 and both source-block
+series replayed with their timing failures intact. Host results were
+302 unit and two integration tests passed. The ignored SATA write
+case passed separately. make test-host policy-check passed with the
+optional remoteos-sdl binary absent. The preceding full board gate was
+on 52c01306bf target code. This host-only change did not rerun it.
+
+|Pair|Mode|Run|Staging µs|Overlap lower bound µs|Stop upper bound µs|Callback µs|Disk gap upper bound ms, rounded up|Challenge ms|
+|---|---|---|---:|---:|---:|---:|---:|---:|
+|1|Serial|lqVxKs|320415|0|4125183|6266772|7155|26436|
+|1|Parallel|hpn5Dl|253599|76684|3985615|6467746|6053|26645|
+|2|Serial|NUSlIV|317601|0|4274447|6382018|7090|27550|
+|2|Parallel|pK1Jxw|245951|67531|4355401|7271473|6658|26621|
+|3|Serial|69hgTj|319090|0|3651676|6060248|6604|26452|
+|3|Parallel|cbvpGJ|249286|62525|3678789|5462545|6351|23557|
+
+All six functional transfers passed. Both series returned nonzero on
+the five-second callback gate. Median staging fell from 319090 to
+249286 µs. Median callback increased from 6266772 to 6467746 µs.
+These few concurrent runs support keeping this opt-in. The measured
+overlap alone cannot account for the remaining delay.
+
+[Failure extracts](dec21/seed-stage/injections.jsonl) include a
+pre-launch refusal for incompatible storage and two late one-byte
+corruptions, pilot 6Drwb4 and final dIdkAd. Both completed disk
+population before RAM refusal. The receiver remained paused, the
+quorum confirmed staged-1, and no commit, destination writer or
+dispatch event appeared. All three guardians reported zero remaining
+children and scratch removal. No automatic rollback is inferred.
+
+A separate ordinary transfer C7l8RZ with AOS_FP_STORAGE=transfer,
+AOS_FP_STAGE=parallel and no source period override passed through
+release. Its callback took 6585962 µs. This run is outside both busy
+series. The MAC task hub SSH tunnel failed during follow-up creation.

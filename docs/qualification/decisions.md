@@ -926,3 +926,16 @@ Retain the normal retry schedule and every export and ownership check.
 The [paired runs](receiver.md#source-storage-scheduling) measure
 refusals and application timing. They cannot identify the exact kernel
 refill that let a particular request complete.
+
+### Overlap disk population and final seed readback
+
+Keep disk operations on the controller thread because they use QMP
+and validate the open device identity. A scoped worker can reread
+the inactive pre-copy frames while this happens. Its file descriptor
+is a clone of the receiver memory handle. The worker is trusted host
+code and has no separate privilege boundary. It receives no quorum
+or monitor client. Keep serial mode for reproducibility. The
+[experiment](receiver.md#stage-a-disk-while-rereading-a-seeded-receiver)
+does not assume a fast readback alone proves a guest can be released.
+Both jobs have to finish before any register import. The final QMP
+digest comparison remains independent.

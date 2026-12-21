@@ -111,6 +111,7 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 }
 
 pub(super) struct CopyPlan {
+    seed_stage: Option<import::SeedStage>,
     pub source_block: bool,
     cut: fp::CutPlan,
     online_v7: bool,
@@ -127,6 +128,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
+    let mut seed_stage = None;
     let refresh_limit = precopy::refresh_limit(
         std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").as_deref(),
         precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
@@ -167,11 +169,27 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             );
         }
         let conflicts = ["AOS_SUPERVISOR_PHASE", "AOS_FP_RECOVER"];
+        if let Some(stage) = std::env::var_os("AOS_FP_STAGE") {
+            ensure!(
+                !custody
+                    && !retain_online
+                    && mode == "copy"
+                    && matches!(storage.as_deref(), Some("busy" | "transfer"))
+                    && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
+                    && std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").is_none(),
+                "seed staging requires an independent direct file move"
+            );
+            seed_stage = Some(match stage.to_str() {
+                Some("serial") => import::SeedStage::Serial,
+                Some("parallel") => import::SeedStage::Parallel,
+                Some("parallel-damage") => import::SeedStage::Damage,
+                _ => bail!("unknown seed staging mode"),
+            });
+        }
         ensure!(
             matches!(suite, Suite::CheckpointFpMove)
                 && run_writer
                 && allowed
-                && std::env::var_os("AOS_FP_STAGE").is_none()
                 && (custody || conflicts.iter().all(|key| std::env::var_os(key).is_none())),
             "pre-copy requires an independent fenced v7 move or attached storage supervisor"
         );
@@ -187,6 +205,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         _ => bail!("AOS_FP_SOURCE_PERIOD requires block on direct file busy pre-copy with seven, IPC and default backoff"),
     };
     Ok(CopyPlan {
+        seed_stage,
         source_block,
         cut: fp::CutPlan::read(
             matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust),
@@ -273,6 +292,7 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let CopyPlan {
+        seed_stage,
         source_block,
         cut: plan,
         online_v7,
@@ -292,6 +312,7 @@ pub(super) fn test(
         }
     };
     let concurrent = match std::env::var_os("AOS_FP_STAGE").as_deref() {
+        _ if seed_stage.is_some() => false,
         None => fp_retry,
         Some(mode) if (fp_retry || measure_move) && mode == "serial" => false,
         Some(mode) if (fp_retry || measure_move) && mode == "parallel" => true,
@@ -1108,7 +1129,8 @@ pub(super) fn test(
             damage_vectors: fp_retry
                 || matches!(suite, Suite::CheckpointFpReject | Suite::CheckpointFpFault),
             fp_spare: spare.map(|node| (node, matches!(suite, Suite::CheckpointFpExhaust))),
-            fp_stage: (fp_retry || stage_option).then_some(concurrent),
+            fp_stage: (fp_retry || (stage_option && seed_stage.is_none())).then_some(concurrent),
+            seed_stage,
             parallel_verify,
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
             held_since: None,

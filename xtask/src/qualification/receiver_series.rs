@@ -328,6 +328,40 @@ fn stop_bounds_include_dispatch_rounding() {
     assert!(check_stop(&stop, 1).is_err());
 }
 
+fn seed_times(event: &Value, parallel: bool) -> Result<Value> {
+    let time = |key: &str| {
+        event[key]
+            .as_u64()
+            .filter(|t| *t > 0)
+            .with_context(|| format!("invalid {key}"))
+    };
+    let disk = time("disk_us")?;
+    let ram = time("ram_us")?;
+    let total = time("total_us")?;
+    let work = disk.checked_add(ram).context("stage duration overflow")?;
+    ensure!(
+        total >= disk.max(ram) && (parallel || total >= work),
+        "inconsistent seed staging durations"
+    );
+    // The outer interval includes join and scheduling overhead. Both
+    // inner measurements round down, while total may lose a fraction.
+    Ok(json!({"disk_us":disk,"ram_us":ram,"total_us":total,
+        "overlap_min_us":work.saturating_sub(total).saturating_sub(1)}))
+}
+
+#[test]
+fn seed_overlap_requires_consistent_windows() {
+    let mut event = json!({"disk_us":200,"ram_us":400,"total_us":430});
+    assert_eq!(seed_times(&event, true).unwrap()["overlap_min_us"], 169);
+    assert!(seed_times(&event, false).is_err());
+    event["total_us"] = json!(605);
+    assert_eq!(seed_times(&event, false).unwrap()["overlap_min_us"], 0);
+    event["total_us"] = json!(399);
+    assert!(seed_times(&event, true).is_err());
+    event["ram_us"] = json!(u64::MAX);
+    assert!(seed_times(&event, true).is_err());
+}
+
 // Re-evaluate trusted local receipts without starting another board. The
 // transcript is evidence from the controller, not an authenticated log.
 fn fp_trial(dir: &Path) -> Result<Value> {
@@ -353,6 +387,11 @@ fn fp_trial(dir: &Path) -> Result<Value> {
         "incomplete v7 transfer"
     );
     let mut row = timings(e)?;
+    let seed = e
+        .get("parallel_seed")
+        .map(|v| v.as_bool().context("invalid seed mode"))
+        .transpose()?;
+    row["parallel_seed"] = json!(seed);
     let expected = [
         "fp-armed",
         "ram-pass",
@@ -363,6 +402,9 @@ fn fp_trial(dir: &Path) -> Result<Value> {
         "ram-pass",
         "storage-ack",
         "staged",
+        "standby-populated",
+        "seed-stage",
+        "direct-ram-verified",
         "verified-before-activation",
         "qemu-write-denied",
         "commit",
@@ -374,7 +416,14 @@ fn fp_trial(dir: &Path) -> Result<Value> {
         "destination-revoked",
         "qemu-write-denied",
     ];
-    let mut sequence = expected.into_iter();
+    let selected = |phase: &str| {
+        seed.is_some()
+            || !matches!(
+                phase,
+                "standby-populated" | "seed-stage" | "direct-ram-verified"
+            )
+    };
+    let mut sequence = expected.into_iter().filter(|p| selected(p));
     let mut profile = false;
     let mut denials = ["source-revoked", "target-early", "target-revoked"].into_iter();
     let mut rounds = 0;
@@ -406,7 +455,11 @@ fn fp_trial(dir: &Path) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
-        if !expected.contains(&phase) {
+        ensure!(
+            phase != "seed-stage" || seed.is_some(),
+            "undeclared seed stage"
+        );
+        if !expected.contains(&phase) || !selected(phase) {
             ensure!(
                 phase != "ram-delta-reference",
                 "comparison run in timing series"
@@ -418,6 +471,14 @@ fn fp_trial(dir: &Path) -> Result<Value> {
             "unexpected transfer event {phase}"
         );
         let ok = match phase {
+            "standby-populated" => v["disk_sha256"] == e["disk_sha256"],
+            "seed-stage" => {
+                row["seed_stage"] = seed_times(v, seed.context("missing seed mode")?)?;
+                v["parallel"] == e["parallel_seed"]
+                    && v["sha256"] == hash
+                    && v["disk_sha256"] == e["disk_sha256"]
+            }
+            "direct-ram-verified" => v["sha256"] == hash && v["ram_file"] == false,
             "ram-pass" => {
                 rounds += 1;
                 v["round"] == rounds
@@ -495,6 +556,10 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             "duplicate workload or cut"
         );
         if let Some(first) = rows.first() {
+            ensure!(
+                first["parallel_seed"] == row["parallel_seed"],
+                "mixed seed staging"
+            );
             ensure!(
                 first["source_period"] == row["source_period"],
                 "mixed source periods"

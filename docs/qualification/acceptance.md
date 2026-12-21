@@ -2168,3 +2168,14 @@ Replay must recompute the final suspension to activation bounds for
 both busy series and reject reordered or altered samples. Report the
 separate conservative time through QMP dispatch, allowing for truncated
 milliseconds. Old non-busy receipts may lack these timestamps.
+
+### Overlap pre-copy validation with disk staging
+
+Compare three serial and three parallel v7 direct busy cuts under
+the same short source block profile, seven receiver services and IPC
+pressure. Require a paused isolated destination, stable frame map,
+three complete RAM passes, independent full seed readback, disk sync
+and verification, worker join before CPU import, QMP readback and the
+unchanged storage fence and five-second application gate. Reject a
+one-byte error introduced after staging ownership and before RAM
+verification. Fail incompatible combinations before board launch.

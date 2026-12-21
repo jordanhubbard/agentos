@@ -1680,3 +1680,46 @@ The additional through_dispatch_max_us covers the interval from the
 final suspension request through that command, using the last possible
 microsecond of the reported dispatch millisecond. It cannot establish
 when the destination next executed a guest instruction.
+
+### Stage a disk while rereading a seeded receiver
+
+The final RAM sweep has already patched all changed guest pages.
+The source board must exit and storage ownership must be staged before
+the receiver's private disk can be populated. With AOS_FP_STAGE set on
+a direct pre-copy, the host verifies the entire three-pass seed against
+the frozen source digest. The parallel variant runs that check in a
+scoped worker while the controller populates, syncs and verifies the
+disk. The controller joins the worker even on disk failure. Both paths
+check the paused board, disconnected NIC and frame map before proceeding
+to CPU and device import. QMP still independently reads back guest RAM.
+
+Run on Linux in separate worktrees or serially, three times per mode.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=busy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_SOURCE_PERIOD=block AOS_FP_STAGE=serial
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=busy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_SOURCE_PERIOD=block AOS_FP_STAGE=parallel
+```
+
+Use parallel-damage for an expected failure. It flips one receiver
+RAM byte after ownership staging. Require standby-populated followed by
+seed-rejected with staged-1, no commit, dispatch or destination writer,
+and guardian cleanup. An ambiguous ownership record still requires
+operator recovery. The harness deliberately refuses retained archives,
+supervised recovery, refresh caps and storage mismatch injections with
+this option. Omitting AOS_FP_STAGE keeps the original pre-copy path.
+
+Replay the retained matched samples with one command per mode.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/seed-stage/serial/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo docs/qualification/dec21/seed-stage/parallel/checkpoint-*)" make qualification-check-fp-series
+```
+
+A nonzero result with functional true and all_callbacks_under_limit
+false means the five-second deadline was missed. The replay checks
+disk population, seed readback and frame-map confirmation in order,
+then requires full verification before activation. Both inner clocks
+run inside total_us. The conservative overlap is the sum of inner
+durations less total_us and one microsecond for clock truncation,
+clamped at zero. These are elapsed intervals. They include blocking
+and preemption and cannot prove simultaneous CPU execution.

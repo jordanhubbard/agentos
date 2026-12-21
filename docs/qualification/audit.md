@@ -260,3 +260,16 @@ releases during retries. This requires the private ARM64 MCS image.
 Shorter bursts may hurt throughput. Keep the current default until
 mixed workload and deadline evidence supports a change. Retain the
 option to cancel safely even if availability suffers.
+
+### M6 parallel staging
+
+An early return after a failed disk operation can leave an unobserved
+RAM worker. A successful disk check can also conceal a damaged receiver
+seed if the controller skips the worker result. Critical impact, high
+confidence, P0 between the controller and the staged receiver. The
+[opt-in trial](receiver.md#stage-a-disk-while-rereading-a-seeded-receiver)
+joins both jobs, checks the paused, isolated destination and rechecks
+the frame map. Reject late seed corruption while retaining staged
+ownership. Serial validation remains available. The experiment needs
+private memory backing and a trusted local controller. Thread overlap
+can add contention. It cannot fence a remote controller or hostile host.
