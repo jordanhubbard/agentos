@@ -1489,3 +1489,15 @@ A rejected volume must release its unissued lock even when another
 descriptor references the same open file description. Require immediate
 readmission after clearing the pending marker and continued exclusion
 while a successful store or its duplicate still owns the lock.
+
+### Fenced source RAM backing
+
+Before enabling any faster default, compare the complete paused source
+RAM file in guest frame order with a separate QMP pmemsave sweep of the
+same VM. Require the instance token, exact length, identical SHA-256
+for input, assembled artifact and receiver QMP readback, and rejection
+of a changed byte before staging. Keep the default anonymous source
+and all disk, authority, register, TCP and cleanup checks. Exercise the
+file path with ordinary and seven-period native IPC workloads, and
+with a busy disk. Compare elapsed times including sync and readback.
+The application target remains below 5000000 microseconds.

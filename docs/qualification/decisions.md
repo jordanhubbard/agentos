@@ -376,3 +376,21 @@ contention failure never owns the lock and cannot unlock it. Preserve
 close-on-last-reference behavior for successfully issued stores, since
 their lifetime can span multiple descriptors. A regression uses real
 descriptor duplication and nonblocking locks for both paths.
+
+### Source RAM transport in the fenced lab
+
+Keep anonymous QEMU RAM and pmemsave as the default. In an opt-in
+experiment compare a shared file mapping with a separate monitor
+sweep before trying the mapping alone. The full source mapping belongs
+inside the existing privileged host boundary. File mode adds scratch
+pressure and potential persistence of host board data. Never expose
+the file, frame list or handle to a guest. A different physical map
+requires a separate implementation and evidence.
+
+The controller hashes only guest frames and writes them into a new
+artifact. A single bounded channel carries completed lengths to one
+reader. A worker failure, missing instance token, wrong digest, short
+file or failed sync aborts before staging. This permits the output
+digest to overlap the copy. It does not assume an fsync proves media
+survival or that a successful hash authorizes dispatch. The receiver
+still uses QMP for its entire independent RAM readback.

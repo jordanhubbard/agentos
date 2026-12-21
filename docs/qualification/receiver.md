@@ -1348,3 +1348,46 @@ attempts. Continue to evaluate the full application_us including
 any initial fault hold and retry delays against 5000000 microseconds.
 The HTTP result measures one connection with a controller-held half
 response. It is workload specific.
+
+### Source RAM backing comparison
+
+Use the [two-provider setup](volume.md#arm-v7-fenced-move) on a trusted
+Linux host. Allow an additional 2 GiB of private scratch per file-backed
+source. Keep scratch on protected local storage. The file can contain
+the entire source board, including other protection domains. The trusted
+harness creates it exclusively, keeps a read-only handle and unlinks
+the name once the QEMU monitor connects. Unlinking does not erase data
+from the filesystem or protect it from other processes with host authority.
+
+For a paired run in the same shell use
+
+```sh
+export AOS_FP_STAGE=parallel AOS_FP_VERIFY=parallel
+unset AOS_RECEIVER_IPC AOS_RECEIVER_PERIOD
+make qualification-checkpoint-fp-fenced AOS_FP_SOURCE_RAM=compare
+make qualification-checkpoint-fp-fenced AOS_FP_SOURCE_RAM=damage
+export AOS_RECEIVER_IPC=1 AOS_RECEIVER_PERIOD=seven
+make qualification-checkpoint-fp-fenced AOS_FP_SOURCE_RAM=file
+make qualification-checkpoint-fp-fenced
+make qualification-checkpoint-fp-fenced AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=busy
+unset AOS_RECEIVER_IPC AOS_RECEIVER_PERIOD
+make qualification-checkpoint-fp-fenced AOS_FP_SOURCE_RAM=file
+make qualification-checkpoint-fp-fenced
+unset AOS_FP_STAGE AOS_FP_VERIFY
+```
+
+Run the damage case separately if using exit-on-error. It must fail
+with source RAM copy mismatch before staging or committing. Compare
+requires a full independent QMP digest on the same stopped source.
+File mode hashes the input and independently rereads completed ranges
+while the producer writes subsequent ranges. It requires sync, exact length
+and matching hashes before returning.
+Both modes retain the receiver QMP sweep and the usual device, disk,
+quorum and application checks. Omitting AOS_FP_SOURCE_RAM keeps the
+anonymous source and QMP path. Compare capture_us excludes its extra
+QMP sweep. The application measurement includes it.
+
+This mapping is specific to the single 2 GiB virt-10.2 RAM region
+starting at 0x40000000. Only validated 2 MiB guest frames are copied,
+in guest physical order. The source is stopped and its writer revoked
+first. The experiment does not grant a guest or PD a host memory handle.

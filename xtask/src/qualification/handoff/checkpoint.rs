@@ -4,6 +4,7 @@ use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
 use replica::{Replica, Update};
 use std::os::unix::fs::FileExt;
+mod backing;
 pub(super) mod fp;
 mod import;
 mod precopy;
@@ -2011,7 +2012,46 @@ fn export_guest(
     let tmp = dir.join("extent");
     let output = (!matches!(snapshot, Snapshot::Receiver)).then_some(ram.as_path());
     let mut first = true;
-    let (ram_sha256, spans) = if let Snapshot::Delta(receiver) = snapshot {
+    let direct = src.source_ram.take();
+    let mut max_span = SPAN;
+    let (ram_sha256, spans) = if let Some((file, mode)) = direct {
+        ensure!(
+            el0 && matches!(snapshot, Snapshot::Source) && src.status()? == "paused",
+            "source backing requires stopped v7 guest"
+        );
+        max_span = 4 << 20;
+        let result = backing::capture(
+            &file,
+            &extents,
+            &ram,
+            id.as_bytes(),
+            512 << 20,
+            mode == "damage",
+        )?;
+        let capture_us = started.elapsed().as_micros();
+        let reference = if mode == "compare" {
+            let (reference, _) =
+                read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
+                    dump(src, val, size, &tmp)?;
+                    let extent = File::open(&tmp)?;
+                    fs::remove_file(&tmp)?;
+                    Ok(extent)
+                })?;
+            ensure!(reference == result.0, "source backing differs from QMP");
+            Some(reference)
+        } else {
+            None
+        };
+        ensure!(
+            src.status()? == "paused",
+            "source resumed during RAM export"
+        );
+        run.event(
+            json!({"phase":"source-backing","mode":mode,"capture_us":capture_us,
+            "sha256":result.0,"qmp_sha256":reference,"bytes":512<<20}),
+        )?;
+        result
+    } else if let Snapshot::Delta(receiver) = snapshot {
         precopy::sweep(run, dir, src, receiver, id, &extents, true)?
     } else {
         read_ram(&extents, output, id.as_bytes(), 512 << 20, |val, size| {
@@ -2032,7 +2072,7 @@ fn export_guest(
         })?
     };
     run.event(
-        json!({"ram_readback":name,"extents":extents.len(),"ram_sha256":ram_sha256,"spans":spans,"max_span":SPAN,
+        json!({"ram_readback":name,"extents":extents.len(),"ram_sha256":ram_sha256,"spans":spans,"max_span":max_span,
                      "elapsed_ms":started.elapsed().as_millis()}),
     )?;
     let mut manifest = json!({"format":"arm64-le-v5","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),

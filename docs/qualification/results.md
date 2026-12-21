@@ -2745,3 +2745,60 @@ reconciliation scenario on ARM. Some trust tests check only a loader
 marker. These counts do not qualify physical boot, guest migration on
 another ISA, or a production deployment. The separate long soak was
 still running and uses earlier sources.
+
+### ARM source RAM comparison, December 21
+
+[Commands and trusted scratch](receiver.md#source-ram-backing-comparison) ·
+[Selected receipts](dec21/backing.jsonl) · [Checksums](dec21/backing.sha256) ·
+[Host tests](dec21/backing.txt).
+
+These single-host AArch64 TCG trials used two real NBD providers,
+parallel staging and parallel frozen-file verification. The initial
+sequential file copy (file) took 1046 ms for RAM against 666 ms
+for its anonymous control (qmp). Compare added a second, independent
+QMP sweep. Damage altered the last byte of the output. These four
+runs used an earlier implementation before overlapping readback.
+The first pair used the default period, as confirmed from receiver
+build commands. Only IPC-labelled rows and busy use period seven
+with extra native IPC. All rows include the time for retries in the
+dispatch and HTTP columns.
+
+Pipe rows use the bounded readback worker, control rows use anonymous
+QEMU RAM. Compare2 repeated the same-source comparison with the
+worker. Both compare runs matched all 536870912 bytes by digest
+against QMP. Their file capture times before the extra sweep were
+897.262 and 676.435 ms respectively. Corrupt repeated the last-byte
+fault with the worker. Both negative trials failed with source RAM
+copy mismatch after source revocation and before staging, commit or
+dispatch. No recovery from that failure is implied.
+
+|Trial|Source RAM ms|Receiver RAM ms|Dispatch ms|HTTP ms|Final records|Minimum IPC rounds|
+|---|---:|---:|---:|---:|---:|---:|
+|busy|719|400|7875|10063|22|1840|
+|compare|1298|387|4924|6754|22|—|
+|compare2|1080|394|4838|7213|22|—|
+|control|909|384|6368|11290|22|—|
+|control2|778|381|4436|6957|22|—|
+|controlipc|817|431|4842|6526|19|1696|
+|controlipc2|744|382|4787|7537|20|1696|
+|file|1046|380|5220|6424|20|—|
+|pipe|801|382|5323|7682|22|—|
+|pipe2|713|383|4177|5366|20|—|
+|pipeipc|787|413|4858|6801|19|1632|
+|pipeipc2|722|395|4295|6052|19|1728|
+|qmp|666|414|4398|6769|21|—|
+
+Across the four paired comparisons the worker path recorded 22–108 ms
+less source RAM time. Application time rose in one loaded pair. No
+receipt met the strict five-second goal. The trials shared a host with
+other jobs, so neither paired deltas nor the 5366 ms best case are
+service guarantees. Keep the monitor default.
+
+All 13 successful runs matched export and readback, progressed beyond
+the source journal count, acknowledged every final record, reported
+no HTTP retry and denied direct QEMU writes at all three boundaries.
+Busy also verified the held source write. All 15 reported scratch
+removal and zero remaining children. The host suite and policy check
+passed with remoteos-sdl skipped. Cargo passed 265 unit and two
+integration tests. This change is confined to host qualification.
+No new full OS gate, hardware or cross-host result is claimed.

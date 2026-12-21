@@ -96,6 +96,7 @@ enum Boot {
 }
 
 struct Node {
+    source_ram: Option<(File, String)>,
     #[cfg(target_os = "linux")]
     storage: Option<volume::epoch::fenced::Source>,
     #[cfg(target_os = "linux")]
@@ -146,6 +147,34 @@ impl Node {
             "none",
             "-no-reboot",
         ]);
+        let mut backing = None;
+        if boot == Boot::Source {
+            if let Some(mode) = std::env::var_os("AOS_FP_SOURCE_RAM") {
+                let mode = mode
+                    .into_string()
+                    .map_err(|_| anyhow::anyhow!("invalid RAM mode"))?;
+                ensure!(
+                    export.is_some()
+                        && std::env::var_os("AOS_FP_STORAGE").is_some()
+                        && matches!(mode.as_str(), "file" | "compare" | "damage"),
+                    "source RAM requires a fenced v7 move and file, compare or damage"
+                );
+                let path = sockets.join("source.memory");
+                ensure!(
+                    !path.as_os_str().as_encoded_bytes().contains(&b','),
+                    "unsafe RAM path"
+                );
+                let file = File::create_new(&path)?;
+                file.set_len(2 << 30)?;
+                cmd.arg("-object")
+                    .arg(format!(
+                        "memory-backend-file,id=source,size=2G,share=on,mem-path={}",
+                        path.to_str().context("non-UTF8 memory path")?
+                    ))
+                    .args(["-machine", "memory-backend=source"]);
+                backing = Some((File::open(&path)?, mode, path));
+            }
+        }
         if matches!(boot, Boot::StoppedImport | Boot::Standby) {
             ensure!(disk.is_some(), "import requires a private disk");
             let path = sockets.join("receiver.memory");
@@ -219,7 +248,14 @@ impl Node {
         }
         let mut vm = run.launch(&mut cmd, name)?;
         let monitor = Monitor::open(&qmp, &mut vm)?;
+        let source_ram = if let Some((file, mode, path)) = backing {
+            fs::remove_file(path)?;
+            Some((file, mode))
+        } else {
+            None
+        };
         Ok(Self {
+            source_ram,
             #[cfg(target_os = "linux")]
             storage: None,
             #[cfg(target_os = "linux")]
