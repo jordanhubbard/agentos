@@ -173,3 +173,11 @@ qualification-cluster-guest-recover:
 .PHONY: qualification-pc99-revoke
 qualification-pc99-revoke:
 	cargo xtask qualify pc99-revoke
+
+.PHONY: qualification-pc99-survive
+qualification-pc99-survive:
+	cargo xtask qualify pc99-survive
+
+.PHONY: qualification-boot-kit
+qualification-boot-kit:
+	AOS_PC99_IPC=survive cargo xtask qualify boot-kit

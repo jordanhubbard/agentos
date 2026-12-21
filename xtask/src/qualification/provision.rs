@@ -2,6 +2,7 @@
 use super::*;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::OpenOptionsExt;
+pub(super) mod kit;
 
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
@@ -44,6 +45,26 @@ const PC_PINS: &[PcPin] = &[
         disk: "4e816f86231ad54f39fe996819071f95abb277ac7d7d2d4c85cb1f2f9f032571",
         fat: "de13143c1a7287c2cd96ffde5d5067003502993bac07ae148dcd80db61f99af2",
     },
+    PcPin {
+        profile: PcMedia::Foundation,
+        disk: "262418ce2445f91503aea7ea1f15d1c4d7adfc0d1e52ce17bc2ffbd06ef9d006",
+        fat: "71b096c425e751262350c2cb53cf8276548b35486df5702ca2cbfe851ebced7b",
+    },
+    PcPin {
+        profile: PcMedia::Service,
+        disk: "93d41d7e8cc2ce066c20e358f88b312e0dc22dcfd6414fa3df8603c81c8a3b00",
+        fat: "94e2b6d185170d8365db067862462226aa2b92e9e4fcc141719b34dc1ebd4b6e",
+    },
+    PcPin {
+        profile: PcMedia::Revoke,
+        disk: "8180e39cc7bf692242d5efcbb3bbb425c7402ee553c192f78a46ab113e8781a5",
+        fat: "bffd02ef14676759e6a1461f5a4fb2e071a0dfa32d31b824a25026568e57185e",
+    },
+    PcPin {
+        profile: PcMedia::Survive,
+        disk: "945bd2a61b7d4c63d22bf6f27e2a52220ece41a189af4143eb6d9197ee2bc181",
+        fat: "338b48cb023cfe4e4e1417aae7a563d54ce0d59b1fae0d6e3ea5a1d09a46d31c",
+    },
 ];
 
 fn pc_profile(digest: &str) -> Option<PcMedia> {
@@ -66,14 +87,32 @@ pub(super) fn cluster_pc(src: &Path, dest: &Path) -> Result<&'static str> {
         .context("unqualified PC99 disk")?
         .profile;
     match (service_media()?, profile) {
+        (PcMedia::Survive, PcMedia::Survive) => Ok("survive-port"),
         (PcMedia::Revoke, PcMedia::Revoke) => Ok("revoke-port"),
         (PcMedia::Foundation | PcMedia::Service, PcMedia::Service) => Ok("ipc-port"),
         _ => bail!("wrong PC99 cluster profile"),
     }
 }
 
+// Pin the private copy, including the ARM build used by the archived pair.
+// The survivor suite requires the current build even when the length agrees.
+pub(super) fn cluster_arm(src: &Path, dest: &Path) -> Result<String> {
+    let digest = copy_source(src, dest, 7281928)?;
+    const ORIGINAL: &str = "76436dfc7ed117b1087be93eaa8e780ba15f0d8b1d0c2e23029e843499c0dfce";
+    const EARLIER: &str = "5abea993832d3f68ead7cd9431e4323229f6fb8d1f9bd68bc469912e79f92a87";
+    const CURRENT: &str = "51cb1569103559299173e91fa0b0bda46d26037ac1ad47896a7c3725bc162d3f";
+    let valid = match service_media()? {
+        PcMedia::Survive => digest == CURRENT,
+        PcMedia::Service | PcMedia::Revoke => matches!(digest.as_str(), EARLIER | CURRENT),
+        PcMedia::Foundation => digest == ORIGINAL,
+    };
+    ensure!(valid, "wrong ARM virt companion");
+    Ok(digest)
+}
+
 fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
     let modes = match pc_profile(digest).context("unknown PC99 partition")? {
+        PcMedia::Survive => ["survive-port", "survive-usb"],
         PcMedia::Revoke => ["revoke-port", "revoke-usb"],
         PcMedia::Service => ["ipc-port", "ipc-usb"],
         PcMedia::Foundation => ["installed", "amd-usb"],
@@ -405,7 +444,7 @@ pub(super) fn readback(run: &Run) -> Result<Value> {
     let (id, digest) = inspect_disk(run, &disk, pc, bytes)?;
     Ok(
         json!({"board":board,"disk_id":id,"sha256":hash,"bytes":bytes,"fat_sha256":digest,
-        "pc99_service_ipc":matches!(pc_profile(&digest),Some(PcMedia::Service | PcMedia::Revoke)),"slot_and_write_denial":pc_profile(&digest)==Some(PcMedia::Revoke),"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
+        "pc99_service_ipc":matches!(pc_profile(&digest),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(&digest),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(&digest)==Some(PcMedia::Survive),"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
     )
 }
 
@@ -413,10 +452,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let input = PathBuf::from(
         std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT to the pair evidence directory")?,
     );
+    provision_pair(run, &input)
+}
+
+fn provision_pair(run: &Run, input: &Path) -> Result<Value> {
     let stage = run.dir.join("incomplete");
     fs::create_dir(&stage)?;
-    let pc = install(run, &stage, &input, true)?;
-    let pi = install(run, &stage, &input, false)?;
+    let pc = install(run, &stage, input, true)?;
+    let pi = install(run, &stage, input, false)?;
     let mut sums = File::create_new(stage.join("SHA256SUMS"))?;
     let mut archives = File::create_new(stage.join("SHA256SUMS.zst-files"))?;
     for d in [&pc, &pi] {
@@ -617,13 +660,17 @@ mod tests {
 // jumping to it. No expected digest is sent to the firmware.
 fn reader_firmware(run: &Run, input: &Path) -> Result<PathBuf> {
     let bios = run.dir.join("virtboot.bin");
+    copy_reader(&input.join("arm/virtboot.bin"), &bios)?;
+    Ok(bios)
+}
+
+fn copy_reader(src: &Path, dest: &Path) -> Result<()> {
     snapshot(
-        &input.join("arm/virtboot.bin"),
-        &bios,
+        src,
+        dest,
         1058456,
         "65cbea82b55b22f150cd284e14040efe23ba0ae8f9ce0dbfe7f78070ef46e580",
-    )?;
-    Ok(bios)
+    )
 }
 
 fn pi_readback(run: &Run, bios: &Path, disk: &Path) -> Result<()> {
@@ -753,6 +800,9 @@ fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
 }
 
 pub(super) fn rehearse(run: &Run) -> Result<Value> {
+    if let Some(kit) = std::env::var_os("BOOT_KIT") {
+        return kit::rehearse(run, &PathBuf::from(kit));
+    }
     let path = |key| {
         std::env::var_os(key)
             .map(PathBuf::from)
@@ -768,9 +818,14 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
     receipt.take(MIB + 1).read_to_end(&mut data)?;
     ensure!(data.len() <= MIB as usize, "oversized receipt");
     let receipt: Value = serde_json::from_slice(&data)?;
+    let bios = reader_firmware(run, &path("PAIR_INPUT")?)?;
+    rehearse_pair(run, &bundle, &receipt, &bios)
+}
+
+fn rehearse_pair(run: &Run, bundle: &Path, receipt: &Value, bios: &Path) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let verify = |board: &str| -> Result<(PathBuf, Value)> {
-        let (bytes, pin) = provision_record(&receipt, board)?;
+        let (bytes, pin) = provision_record(receipt, board)?;
         let disk = tmp.path().join(format!("{board}.raw"));
         capture(
             &bundle.join(format!("agentos-{board}.raw.zst")),
@@ -795,16 +850,15 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
     };
     let (pc, pc99) = verify("pc99")?;
     let (pi, pi5b) = verify("pi5b")?;
-    let bios = reader_firmware(run, &path("PAIR_INPUT")?)?;
-    run.event(json!({"pair_verified":true,"reader_sha256":sha256_file(&bios)?}))?;
+    run.event(json!({"pair_verified":true,"reader_sha256":sha256_file(bios)?}))?;
     let profile = pc99["fat_sha256"]
         .as_str()
         .context("missing verified PC99 FAT")?;
     exercise_pc(run, &pc, profile)?;
-    pi_readback(run, &bios, &pi)?;
+    pi_readback(run, bios, &pi)?;
     Ok(
         json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":pc_profile(profile)==Some(PcMedia::Foundation),
-    "pc99_service_ipc":matches!(pc_profile(profile),Some(PcMedia::Service | PcMedia::Revoke)),"slot_and_write_denial":pc_profile(profile)==Some(PcMedia::Revoke),
+    "pc99_service_ipc":matches!(pc_profile(profile),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(profile),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(profile)==Some(PcMedia::Survive),
     "pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"physical_boot_tested":false,
     "physical_write":false,"cluster_installer":false}),
     )

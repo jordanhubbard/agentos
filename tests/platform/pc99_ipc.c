@@ -45,6 +45,10 @@ void pd_main(seL4_CPtr self, seL4_CPtr ns)
         seL4_GetMR(0) == 0;
     seL4_SetMR(0, denied);
     seL4_Send(PC99_REPORT_SLOT, seL4_MessageInfo_new(PC99_RETRY_LABEL, 0, 0, 1));
+#ifdef AGENTOS_PC99_SURVIVE
+    /* No syscalls or voluntary yield until the denied write. */
+    for (volatile unsigned i = 0; i < 5000000u; ++i) {}
+#endif
     *(volatile uint32_t *)PC99_FAULT_ADDRESS = 1;
 #else
     seL4_Send(PC99_REPORT_SLOT, seL4_MessageInfo_new(PC99_REPORT_LABEL, 0, 0, 1));

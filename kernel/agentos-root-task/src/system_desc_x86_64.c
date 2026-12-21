@@ -328,7 +328,7 @@ const system_desc_t system_desc_x86_64 = {
 /* The default smoke stays at five PDs. Only the service diagnostic adds a client. */
 #ifdef AGENTOS_PC99_IPC
 #include "contracts/pc99_ipc.h"
-#define AOS_X86_64_GENERIC_PD_COUNT (PC99_CLIENT_INDEX + 1u)
+#define AOS_X86_64_GENERIC_PD_COUNT PC99_DOMAIN_COUNT
 #else
 #define AOS_X86_64_GENERIC_PD_COUNT 5u
 #endif
@@ -427,6 +427,14 @@ const system_desc_t system_desc_x86_64 = {
             .init_ep_count = 1u,
             .init_eps = {{ SVC_ID_ENTROPY_PD, PD_CNODE_SLOT_ENTROPY_PD_EP }},
         },
+#ifdef AGENTOS_PC99_SURVIVE
+        [PC99_SURVIVOR_INDEX] = {
+            .name = "pc99_survivor", .elf_path = "pc99_survivor.elf",
+            .stack_size = 0x4000u, .cnode_size_bits = 10u, .priority = 149u,
+            .init_ep_count = 1u,
+            .init_eps = {{ SVC_ID_ENTROPY_PD, PD_CNODE_SLOT_ENTROPY_PD_EP }},
+        },
+#endif
 #endif
     },
 };

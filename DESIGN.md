@@ -84,6 +84,12 @@ keeps the client blocked until the service slot is deleted. Before painting
 32 bars, root requires a report of a failed retry and independently checks
 a badged kernel fault for an unmapped user write. Neither profile gives
 the client display access. See [the authority limits](docs/TCB.md#pc99-revocation-diagnostic).
+The [survivor profile](docs/qualification/runbook.md#pc99-survivor-and-portable-kit)
+adds a lower-priority client with one private page at the same numerical
+address. The first client cannot write there. Root measures consumption
+on the first client's scheduling context and checks the second client's
+progress before and after the fault. This is a short diagnostic protocol
+with external timeout and no in-place domain reuse.
 See the [display test and limits](docs/qualification/runbook.md#pc99-display-check).
 Its three-member control store and whole-board QEMU handoff are host tools.
 The [offline boot installer](docs/qualification/runbook.md#install-the-two-boot-environments-offline)
@@ -92,6 +98,10 @@ compositions. It regenerates the GPT for the selected PC disk geometry
 and retains the Pi firmware partition. The build host verifies the
 boot partitions before publishing the pair. Node enrollment, durable
 workload storage and membership remain outside these images.
+The portable kit bundles the two compressed disks, their receipt and a
+pinned U-Boot reader for ARM virt. It is published only after rehearsal
+from a private copy. The reader loads and checks bytes from the Pi FAT
+partition. The actual Pi firmware path is still a hardware gate.
 
 The [ARM diagnostic supervisor](docs/qualification/arm-checkpoint.md#supervised-fault-probes) checks two kernel faults, requires progress against a budgeted CPU-bound child and suspends that child during the worker IPC test. The [network rollback suite](docs/qualification/runbook.md#candidate-image-rollback) keeps the host controller fixed while replacing complete AArch64 images.
 The opt-in [Intel early console](docs/qualification/arm-checkpoint.md#intel-early-console-follow-up) mirrors bounded output to the existing guest serial endpoint.

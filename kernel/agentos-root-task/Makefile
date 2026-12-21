@@ -2086,12 +2086,29 @@ CFLAGS_ROOT_TASK += -DAGENTOS_PC99_IPC
 ifeq ($(PC99_REVOKE),1)
 CFLAGS_ROOT_TASK += -DAGENTOS_PC99_REVOKE
 PC99_CLIENT_FLAGS := -DAGENTOS_PC99_REVOKE
+ifeq ($(PC99_SURVIVE),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_SURVIVE
+PC99_CLIENT_FLAGS += -DAGENTOS_PC99_SURVIVE
+IMAGES += pc99_survivor.elf
+$(BUILD_DIR)/rt_main.o: src/pc99_survivor.h
+$(BUILD_DIR)/pc99_survivor.o: $(REPO_ROOT_MK)/tests/platform/pc99_survivor.c $(GUEST_CONFIG_STAMP) include/contracts/pc99_ipc.h
+	$(CC) -c $(CFLAGS) $< -o $@
+$(BUILD_DIR)/pc99_survivor.elf: $(BUILD_DIR)/pc99_survivor.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
+	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
 endif
+endif
+$(BUILD_DIR)/rt_system_desc_x86_64.o: include/contracts/pc99_ipc.h
 $(BUILD_DIR)/rt_main.o: include/contracts/pc99_ipc.h
 IMAGES += pc99_ipc.elf
 SYSTEM_TOML := $(abspath $(BUILD_DIR)/pc99-ipc.toml)
-$(SYSTEM_TOML): $(REPO_ROOT_MK)/boards/qemu-x86_64/agentos.toml $(GUEST_CONFIG_STAMP)
-	{ cat $<; printf '\n[[pd]]\nname = "pc99_ipc"\npriority = 150\n'; } > $@
+# A priority change in this recipe need not change compiler flags. Regenerate
+# on every invocation and invalidate the bundle only on a content change.
+$(SYSTEM_TOML): $(REPO_ROOT_MK)/boards/qemu-x86_64/agentos.toml $(GUEST_CONFIG_STAMP) FORCE
+	{ cat $< && printf '\n[[pd]]\nname = "pc99_ipc"\npriority = 150\n'; } > $@.tmp
+ifeq ($(PC99_SURVIVE),1)
+	printf '\n[[pd]]\nname = "pc99_survivor"\npriority = 149\n' >> $@.tmp
+endif
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 $(BUILD_DIR)/pc99_ipc.o: $(REPO_ROOT_MK)/tests/platform/pc99_ipc.c $(GUEST_CONFIG_STAMP) include/contracts/pc99_ipc.h
 	$(CC) -c $(CFLAGS) $(PC99_CLIENT_FLAGS) $< -o $@
 $(BUILD_DIR)/pc99_ipc.elf: $(BUILD_DIR)/pc99_ipc.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o

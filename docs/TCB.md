@@ -2261,3 +2261,28 @@ page before suspending the client and removing slot 48. An unexpected
 fault on the shared root endpoint aborts success. The diagnostic can
 stall on missing reports or faults. There is no claim of liveness,
 descendant revocation, resource reclamation or cross-tenant integrity.
+
+### PC99 survivor and CPU pressure
+
+The seven-domain build adds [pc99_survivor](../tests/platform/pc99_survivor.c)
+at priority 149 below the existing client at 150. Both use private
+VSpaces and CSpaces. Their numeric slot conventions are identical.
+
+|Subject|Authority added or changed|Accountability and trust|
+|---|---|---|
+|Root|Allocates another endpoint, reply object and page. Keeps the frame caps including a read-only derivative for inspection. Sets client 5 to 1000 µs per 100000 µs.|Checks the full 4096 bytes before release, during pressure, after the fault and at teardown. Reads the scheduling context and local TSC. Can inspect all clients.|
+|Client 5|Same report and service rights as the revocation probe. Spins after reporting retry denial, then writes to 0x4000000000.|Cannot name the survivor frame or its report endpoint. Its kernel fault cap is unchanged.|
+|Client 6|Gets a writable mapping at that address, no frame cap, and Write and GrantReply to entropy at slot 47 and a separate endpoint badged 0x5045 at 48.|Signed code checks each of two sets of 32 replies. A dishonest client could misreport counts. It gets no Grant, device, debug or CSpace-management authority from this protocol.|
+|Entropy service|No change to executable or authority. A second sender badge includes client index 6.|Answers the same version and unavailable checks. A blocked service can prevent the signal.|
+
+See the [wire constants](../kernel/agentos-root-task/include/contracts/pc99_ipc.h)
+and [root checks](../kernel/agentos-root-task/src/pc99_survivor.h).
+Each reply object permits a single response to one pending Call. The TSC
+value distinguishes rounds within this boot and drives the version pattern.
+It is predictable and supplies no authentication. Provenance depends on
+the endpoint distribution, badge, signed clients and kernel. An incomplete
+reply leaves root waiting. An invalid result prevents the display. After
+both rounds, both clients are suspended, the four endpoint slots are
+deleted and both survivor page mappings are removed. Root still holds
+capabilities and memory. No restart, complete revocation of derivatives,
+zeroization, timing proof, DMA isolation or formal assurance is inferred.

@@ -150,19 +150,64 @@ const DENIALS: [&str; 2] = [
     "[rt] PC99 unmapped user write denied",
 ];
 
-fn check_service(boot: &str, revoke: bool) -> Result<()> {
+const READY: &str = "[rt] PC99 survivor page ready";
+const FIRST: &str = "[rt] PC99 pressure first_us=";
+const REMAINING: &str = "[rt] PC99 pressure remaining_us=";
+const TICKS: &str = "[rt] PC99 survivor ticks=";
+const DONE: &str = "[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped";
+
+fn reading(boot: &str, prefix: &str) -> Result<u64> {
+    let value = boot
+        .lines()
+        .find_map(|line| line.strip_prefix(prefix))
+        .and_then(|word| word.strip_prefix("0x"))
+        .context("missing PC99 measurement")?;
+    ensure!(
+        value.len() == 16 && value.bytes().all(|b| b.is_ascii_hexdigit()),
+        "bad counter"
+    );
+    Ok(u64::from_str_radix(value, 16)?)
+}
+
+fn check_service(boot: &str, profile: PcMedia) -> Result<()> {
     ensure!(
         !boot.contains("service report rejected"),
         "rejected service report"
     );
     let mut tail = boot;
     let mut sequence = IPC_SEQUENCE.to_vec();
-    if revoke {
+    if profile == PcMedia::Survive {
+        sequence.splice(1..1, ["] pc99_survivor: vspace...", READY]);
+        sequence.splice(
+            4..4,
+            [DENIALS[0], FIRST, DENIALS[1], REMAINING, TICKS, DONE],
+        );
+        let first = reading(boot, FIRST)?;
+        let remaining = reading(boot, REMAINING)?;
+        ensure!(
+            first > 0
+                && remaining > 0
+                && first
+                    .checked_add(remaining)
+                    .is_some_and(|total| total > 1000),
+            "missing budget exhaustion"
+        );
+        ensure!(
+            (1..(1u64 << 32)).contains(&reading(boot, TICKS)?),
+            "late survivor"
+        );
+    } else if profile == PcMedia::Revoke {
         sequence.splice(2..2, DENIALS);
     } else {
         ensure!(
             !DENIALS.iter().any(|line| boot.contains(line)),
             "unexpected denial profile"
+        );
+    }
+    if profile != PcMedia::Survive {
+        ensure!(
+            !boot.contains("PC99 survivor") && !boot.contains("PC99 pressure"),
+            "unexpected survivor"
         );
     }
     for marker in sequence {
@@ -191,7 +236,12 @@ fn check_root(boot: &str, denied: Option<&str>, profile: PcMedia) -> Result<()> 
     } else {
         ensure!(
             boot.contains("[rt] boot manifest OK: signature verified")
-                && boot.matches("[rt] pd started ok").count() == if ipc { 6 } else { 5 }
+                && boot.matches("[rt] pd started ok").count()
+                    == match profile {
+                        PcMedia::Foundation => 5,
+                        PcMedia::Survive => 7,
+                        _ => 6,
+                    }
                 && boot.contains("[rt] boot complete")
                 && !boot.contains("[rt] FAULT")
                 && boot.contains("[rt] parking on fault_ep"),
@@ -207,7 +257,7 @@ fn check_root(boot: &str, denied: Option<&str>, profile: PcMedia) -> Result<()> 
             ensure!(boot.contains(&format!("] {pd}: vspace...")), "missing {pd}");
         }
         if ipc {
-            check_service(boot, profile == PcMedia::Revoke)?;
+            check_service(boot, profile)?;
         }
     }
     Ok(())
@@ -238,6 +288,7 @@ struct Trial {
 
 fn trial(mode: &str) -> Result<Trial> {
     let profile = match mode {
+        "survive-port" | "survive-usb" | "survive-optical" => PcMedia::Survive,
         "revoke-port" | "revoke-usb" | "revoke-optical" => PcMedia::Revoke,
         "ipc-port" | "ipc-usb" | "ipc-optical" => PcMedia::Service,
         "amd-port" | "amd-usb" | "installed" | "optical" | "usb" | "headless" | "negative" => {
@@ -295,6 +346,7 @@ pub(super) fn launch(
     let ipc = profile != PcMedia::Foundation;
     let width = match profile {
         PcMedia::Revoke => 16,
+        PcMedia::Survive => 8,
         PcMedia::Service => 32,
         PcMedia::Foundation => 64,
     };
@@ -403,7 +455,7 @@ pub(super) fn launch(
         let visible = marker(&pixels, width)?;
         if denied.is_some() {
             ensure!(
-                !marker(&pixels, 32)? && !marker(&pixels, 16)?,
+                !marker(&pixels, 32)? && !marker(&pixels, 16)? && !marker(&pixels, 8)?,
                 "service marker on refused image"
             );
         }
@@ -447,7 +499,8 @@ fn validate_serial(serial: &Path, mode: &str, denied: Option<&str>) -> Result<()
 
 pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     let ipc = profile != PcMedia::Foundation;
-    let revoke = profile == PcMedia::Revoke;
+    let survive = profile == PcMedia::Survive;
+    let revoke = matches!(profile, PcMedia::Revoke | PcMedia::Survive);
     run.make(
         "build",
         &[
@@ -457,6 +510,11 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
             "AGENTOS_REMAP_PATHS=1",
             "AGENTOS_PC99_MARKER=1",
             if ipc { "PC99_IPC=1" } else { "PC99_IPC=0" },
+            if survive {
+                "PC99_SURVIVE=1"
+            } else {
+                "PC99_SURVIVE=0"
+            },
             if revoke {
                 "PC99_REVOKE=1"
             } else {
@@ -482,7 +540,9 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
         "xorriso":output(Command::new("xorriso").arg("-version"))?}),
     )?;
     let image = pack(run, &stage, "agentos-pc99")?;
-    if revoke {
+    if survive {
+        boot(run, &image, "survive-optical", None)?;
+    } else if revoke {
         boot(run, &image, "revoke-optical", None)?;
     } else if ipc {
         boot(run, &image, "ipc-optical", None)?;
@@ -493,7 +553,10 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     }
     let disk = install(run, &stage)?;
     let hash = sha256_file(&disk)?;
-    if revoke {
+    if survive {
+        boot(run, &disk, "survive-port", None)?;
+        boot(run, &disk, "survive-usb", None)?;
+    } else if revoke {
         boot(run, &disk, "revoke-port", None)?;
         boot(run, &disk, "revoke-usb", None)?;
     } else if ipc {
@@ -522,7 +585,7 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     fs::remove_dir_all(stage)?;
     boot(run, &tampered, "negative", Some(&pd))?;
     Ok(
-        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"service_ipc":ipc,"slot_and_write_denial":revoke,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
+        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"service_ipc":ipc,"slot_and_write_denial":revoke,"survivor":survive,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
     )
 }
 
@@ -532,31 +595,66 @@ mod tests {
     #[test]
     fn service_witness_requires_one_ordered_completion() {
         let log = IPC_SEQUENCE.join("\n");
-        assert!(check_service(&log, false).is_ok());
+        assert!(check_service(&log, PcMedia::Service).is_ok());
         for marker in IPC_SEQUENCE {
-            assert!(check_service(&log.replace(marker, ""), false).is_err());
-            assert!(check_service(&format!("{log}\n{marker}"), false).is_err());
+            assert!(check_service(&log.replace(marker, ""), PcMedia::Service).is_err());
+            assert!(check_service(&format!("{log}\n{marker}"), PcMedia::Service).is_err());
         }
         let mut reversed = IPC_SEQUENCE;
         reversed.swap(2, 3);
-        assert!(check_service(&reversed.join("\n"), false).is_err());
-        assert!(
-            check_service(&format!("{log}\n[rt] PC99 service report rejected"), false).is_err()
-        );
+        assert!(check_service(&reversed.join("\n"), PcMedia::Service).is_err());
+        assert!(check_service(
+            &format!("{log}\n[rt] PC99 service report rejected"),
+            PcMedia::Service
+        )
+        .is_err());
     }
     #[test]
     fn denial_profile_requires_both_witnesses_in_order() {
         let mut lines = IPC_SEQUENCE.to_vec();
         lines.splice(2..2, DENIALS);
         let log = lines.join("\n");
-        assert!(check_service(&log, true).is_ok());
-        assert!(check_service(&log, false).is_err());
+        assert!(check_service(&log, PcMedia::Revoke).is_ok());
+        assert!(check_service(&log, PcMedia::Service).is_err());
         for line in DENIALS {
-            assert!(check_service(&log.replace(line, ""), true).is_err());
-            assert!(check_service(&format!("{log}\n{line}"), true).is_err());
+            assert!(check_service(&log.replace(line, ""), PcMedia::Revoke).is_err());
+            assert!(check_service(&format!("{log}\n{line}"), PcMedia::Revoke).is_err());
         }
         lines.swap(2, 3);
-        assert!(check_service(&lines.join("\n"), true).is_err());
+        assert!(check_service(&lines.join("\n"), PcMedia::Revoke).is_err());
+    }
+    #[test]
+    fn survivor_requires_two_intervals_and_bounded_response() {
+        let mut lines = IPC_SEQUENCE.to_vec();
+        lines.splice(1..1, ["] pc99_survivor: vspace...", READY]);
+        lines.splice(
+            4..4,
+            [DENIALS[0], FIRST, DENIALS[1], REMAINING, TICKS, DONE],
+        );
+        let log = lines
+            .join("\n")
+            .replace("_us=", "_us=0x0000000000000200")
+            .replace("ticks=", "ticks=0x0000000000002000");
+        let valid = |s: &str| check_service(s, PcMedia::Survive).is_ok();
+        assert!(valid(&log));
+        assert!(check_service(&log, PcMedia::Revoke).is_err());
+        for line in lines {
+            assert!(!valid(&log.replace(line, "")));
+            assert!(!valid(&format!("{log}\n{line}")));
+        }
+        for bad in ["0", "0000000000000000", "0000000100000000", "xyz"] {
+            assert!(!valid(&log.replace("0000000000002000", bad)));
+        }
+        assert!(!valid(&log.replace("0200", "01f4")));
+        assert!(!valid(
+            &log.replace("0200", "ffff")
+                .replace("000000000000ffff", "ffffffffffffffff")
+        ));
+        assert!(!valid(
+            &log.replace(FIRST, "TEMP")
+                .replace(REMAINING, FIRST)
+                .replace("TEMP", REMAINING)
+        ));
     }
     #[test]
     fn rejection_must_precede_any_domain() {
@@ -593,6 +691,6 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
     let ipc = profile != PcMedia::Foundation;
     check_root(text.split_once(FIRMWARE).unwrap().1, None, profile)?;
     Ok(
-        json!({"scope":"offline serial syntax only, asset and media require independent verification","asset":asset,"sha256":sha256_file(&copy)?,"service_ipc":ipc,"slot_and_write_denial":profile==PcMedia::Revoke}),
+        json!({"scope":"offline serial syntax only, asset and media require independent verification","asset":asset,"sha256":sha256_file(&copy)?,"service_ipc":ipc,"slot_and_write_denial":matches!(profile,PcMedia::Revoke|PcMedia::Survive),"survivor":profile==PcMedia::Survive}),
     )
 }

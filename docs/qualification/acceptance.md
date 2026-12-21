@@ -1775,3 +1775,39 @@ before allowing the display. Require optical and USB traces, a distinct
 builds retain the service slot or change the fault address. Neither may
 reach boot completion or paint success. Keep the original paired image
 usable. This tests one slot and one page, without claiming total revocation.
+
+### PC99 progress after a peer faults
+
+Require seven signed domains. Before releasing client 5 to retry and
+fault, root must see client 6 blocked in a Call, a complete sentinel
+page initialized by client 6, and a distinct badge. Both use the same
+numeric address. Only client 6 maps the page. After the badged VMFault,
+suspend client 5, remove both of its service and report slots and check
+the entire page again. Issue a fresh challenge to client 6. Require 32
+status-checked calls, a matching response, an intact page, and teardown
+of the two client 6 endpoint slots and page mapping within 2^32 TSC
+ticks of challenge issuance. Use the virtual TSC as a local deadline
+only. Bound missing IPC with the external QEMU watchdog. Require visible
+success without UART, with optical and debug port traces validating
+the order. Reject stale challenge, corrupted page, retained service
+slot and missed deadline independently. No physical boot, full CSpace
+reclamation or general scheduling guarantee follows.
+
+For contention, run client 5 above client 6 with a 1 ms budget per
+100 ms. Between reporting the retry result and faulting it must run
+a finite CPU loop. Require a first set of 32 calls by client 6 and
+an intact page before the fault, followed by a second, distinct
+challenge after suspension. Sample client 5's MCS consumption on
+both sides of the first response. Require positive work after that
+response and total work exceeding one full budget.
+
+### Portable diagnostic media
+
+Build the pair, provision both target capacities and rehearse in one
+invocation. Publish a directory only after both disk hashes, both partitions,
+the PC99 boot and U-Boot readback pass. Include only the two compressed
+images, the provision receipt, the pinned virt reader and checksums.
+Repeat rehearsal from the copied directory with no PAIR_INPUT, BOOT_DISKS
+or BOOT_RECEIPT. A changed or missing reader, modified compressed input,
+wrong receipt, symlink or unexpected profile must fail closed. This is
+local transport for testing only. File hashes do not establish provenance.

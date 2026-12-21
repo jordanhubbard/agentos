@@ -57,6 +57,7 @@ enum Suite {
     WitnessSeries,
     Pair,
     Provision,
+    BootKit,
     Readback,
     Rehearse,
     ClusterNodes,
@@ -131,6 +132,7 @@ enum Suite {
     Media,
     Pc99Ipc,
     Pc99Revoke,
+    Pc99Survive,
     Handoff,
     Interrupted,
     Recovery,
@@ -333,18 +335,21 @@ impl Monitor {
     }
 }
 
-fn pair(run: &Run) -> Result<Value> {
-    let child = |name: &str| -> Result<Run> {
-        let dir = run.dir.join(name);
+impl Run {
+    fn child(&self, name: &str) -> Result<Self> {
+        let dir = self.dir.join(name);
         fs::create_dir(&dir)?;
         Ok(Run {
-            root: run.root.clone(),
+            root: self.root.clone(),
             dir,
-            start: run.start,
+            start: self.start,
         })
-    };
-    let x86 = child("pc99")?;
-    let pi = child("arm")?;
+    }
+}
+
+fn pair(run: &Run) -> Result<Value> {
+    let x86 = run.child("pc99")?;
+    let pi = run.child("arm")?;
     let pc_result = media::exercise(&x86, service_media()?)?;
     let arm_result = arm::test(&pi)?;
     // Publish only the three checked media. Failed stages remain separate.
@@ -375,6 +380,7 @@ enum PcMedia {
     Foundation,
     Service,
     Revoke,
+    Survive,
 }
 
 fn service_media() -> Result<PcMedia> {
@@ -382,7 +388,8 @@ fn service_media() -> Result<PcMedia> {
         Err(std::env::VarError::NotPresent) => Ok(PcMedia::Foundation),
         Ok(s) if s == "1" => Ok(PcMedia::Service),
         Ok(s) if s == "revoke" => Ok(PcMedia::Revoke),
-        _ => bail!("set AOS_PC99_IPC to 1 or revoke, or leave it unset"),
+        Ok(s) if s == "survive" => Ok(PcMedia::Survive),
+        _ => bail!("set AOS_PC99_IPC to 1, revoke or survive, or leave it unset"),
     }
 }
 
@@ -396,6 +403,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::WitnessSeries => "witness-series",
         Suite::Pair => "pair",
         Suite::Provision => "provision",
+        Suite::BootKit => "boot-kit",
         Suite::Readback => "readback",
         Suite::Rehearse => "rehearse",
         Suite::ClusterNodes => "cluster-nodes",
@@ -470,6 +478,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Media => "media",
         Suite::Pc99Ipc => "pc99-ipc",
         Suite::Pc99Revoke => "pc99-revoke",
+        Suite::Pc99Survive => "pc99-survive",
         Suite::Handoff => "handoff",
         Suite::Interrupted => "interrupted",
         Suite::Recovery => "recovery",
@@ -534,6 +543,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::WitnessSeries => handoff::volume::move_lab::series::test(&run),
             Suite::Pair => pair(&run),
             Suite::Provision => provision::test(&run),
+            Suite::BootKit => provision::kit::build(&run),
             Suite::Readback => provision::readback(&run),
             Suite::Rehearse => provision::rehearse(&run),
             Suite::ClusterNodes => quorum::membership::test(&run),
@@ -676,6 +686,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Media => media::exercise(&run, PcMedia::Foundation),
             Suite::Pc99Ipc => media::exercise(&run, PcMedia::Service),
             Suite::Pc99Revoke => media::exercise(&run, PcMedia::Revoke),
+            Suite::Pc99Survive => media::exercise(&run, PcMedia::Survive),
             Suite::TraceSeries => trace_series::test(&run),
             Suite::Fast => {
                 run.make("host", &["test-host"])?;

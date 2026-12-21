@@ -2871,8 +2871,12 @@ static seL4_Error setup_x86_vtx_proof(const pd_desc_t *pd, uint32_t pd_index,
 #include "pc99_marker.h"
 #ifdef AGENTOS_PC99_IPC
 #include "contracts/pc99_ipc.h"
-#define AOS_PC99_MARKER_COUNT (PC99_CLIENT_INDEX + 1u)
-#ifdef AGENTOS_PC99_REVOKE
+#define AOS_PC99_MARKER_COUNT PC99_DOMAIN_COUNT
+#ifdef AGENTOS_PC99_SURVIVE
+#include "pc99_survivor.h"
+#define PC99_BAR_WIDTH 8u
+#define PC99_REPORT_REPLY 1
+#elif defined(AGENTOS_PC99_REVOKE)
 #define PC99_BAR_WIDTH 16u
 #define PC99_REPORT_REPLY 1
 #else
@@ -2916,6 +2920,9 @@ void root_task_main(const seL4_BootInfo *bi)
 #ifdef AGENTOS_PC99_IPC
     seL4_CPtr report = seL4_CapNull, reporter = seL4_CapNull;
     seL4_CPtr client_cnode = seL4_CapNull;
+#ifdef AGENTOS_PC99_SURVIVE
+    pc99_survivor_t survivor = {0};
+#endif
 #endif
 #endif
     /*
@@ -3974,6 +3981,12 @@ void root_task_main(const seL4_BootInfo *bi)
 
             seL4_Word sc_budget = PD_DEFAULT_SC_BUDGET_US;
             seL4_Word sc_period = PD_DEFAULT_SC_PERIOD_US;
+#ifdef AGENTOS_PC99_SURVIVE
+            if (i == PC99_CLIENT_INDEX) {
+                sc_budget = PC99_BUDGET_US;
+                sc_period = PC99_PERIOD_US;
+            }
+#endif
 #ifdef AGENTOS_RECEIVER_GROUPS
             if (short_period) {
                 sc_budget /= 10u;
@@ -4371,7 +4384,7 @@ void root_task_main(const seL4_BootInfo *bi)
             }
             seL4_Error ep_mint_err;
 #ifdef AGENTOS_PC99_IPC
-            if (i == PC99_CLIENT_INDEX) {
+            if (i >= PC99_CLIENT_INDEX && i < PC99_DOMAIN_COUNT) {
                 if (ep_spec->service_id != SVC_ID_ENTROPY_PD) return;
                 ep_mint_err = seL4_CNode_Mint(pd_cnode, ep_spec->cnode_slot,
                     pd->cnode_size_bits, seL4_CapInitThreadCNode, service_ep,
@@ -5475,6 +5488,16 @@ void root_task_main(const seL4_BootInfo *bi)
                 return;
             cap_acct_record(seL4_CapNull, report, seL4_EndpointObject, i, pd->name);
         }
+#ifdef AGENTOS_PC99_SURVIVE
+        if (i == PC99_SURVIVOR_INDEX) {
+            survivor.tcb = tr.tcb_cap;
+            survivor.cnode = pd_cnode;
+            survivor.depth = pd->cnode_size_bits;
+            if (!pc99_prepare(&survivor, vspace)) return;
+            cap_acct_record(seL4_CapNull, survivor.endpoint, seL4_EndpointObject, i, pd->name);
+            cap_acct_record(seL4_CapNull, survivor.frame, seL4_ARM_SmallPageObject, i, pd->name);
+        }
+#endif
 #endif
         seL4_CPtr self_ep = seL4_CapNull;
         if (pd->self_svc_id != 0u) {
@@ -5830,8 +5853,15 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
 
 #ifdef AGENTOS_PC99_IPC
-    if (!pc99_signature_verified || !report || started != PC99_CLIENT_INDEX + 1u ||
+    if (!pc99_signature_verified || !report || started != PC99_DOMAIN_COUNT ||
         started != sys->pd_count) return;
+#ifdef AGENTOS_PC99_SURVIVE
+    if (!pc99_ready(&survivor)) {
+        dbg_puts("[rt] PC99 service report rejected: sentinel\n");
+        return;
+    }
+    dbg_puts("[rt] PC99 survivor page ready\n");
+#endif
     dbg_puts("[rt] awaiting PC99 service report\n");
     seL4_Word sender = 0;
 #ifdef AGENTOS_PC99_REVOKE
@@ -5855,6 +5885,12 @@ void root_task_main(const seL4_BootInfo *bi)
         return;
     }
     dbg_puts("[rt] PC99 deleted slot retry reported InvalidCapability\n");
+#ifdef AGENTOS_PC99_SURVIVE
+    if (!pc99_progress(&survivor)) {
+        dbg_puts("[rt] PC99 service report rejected: pressure\n");
+        return;
+    }
+#endif
     result = seL4_Wait(g_fault_ep, &sender);
     /* x86 page fault bits P=0, W=1, U=1, RSVD=0, I/D=0. */
     if (sender != PC99_FAULT_BADGE || seL4_MessageInfo_get_label(result) != seL4_Fault_VMFault ||
@@ -5868,6 +5904,13 @@ void root_task_main(const seL4_BootInfo *bi)
         return;
     }
     dbg_puts("[rt] PC99 unmapped user write denied\n");
+#ifdef AGENTOS_PC99_SURVIVE
+    if (!pc99_challenge(&survivor)) {
+        dbg_puts("[rt] PC99 service report rejected: survivor\n");
+        return;
+    }
+    dbg_puts("[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped\n");
+#endif
 #else
     seL4_MessageInfo_t result = seL4_Wait(report, &sender);
     seL4_Word rounds = seL4_GetMR(0);

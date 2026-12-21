@@ -1,0 +1,163 @@
+//! Portable, local-only diagnostic disks. No paths in transported metadata
+//! are interpreted. The manifest detects copy errors. It cannot authenticate a sender.
+use super::*;
+
+const FILES: [&str; 4] = [
+    "agentos-pc99.raw.zst",
+    "agentos-pi5b.raw.zst",
+    "provision.json",
+    "virtboot.bin",
+];
+
+fn manifest(dir: &Path) -> Result<String> {
+    let mut text = String::new();
+    for file in FILES {
+        text.push_str(&format!("{}  {file}\n", sha256_file(&dir.join(file))?));
+    }
+    Ok(text)
+}
+
+fn small(path: &Path) -> Result<Vec<u8>> {
+    ensure!(
+        path.symlink_metadata()?.is_file(),
+        "expected regular kit metadata"
+    );
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    ensure!(file.metadata()?.is_file(), "unexpected kit metadata type");
+    let mut data = Vec::new();
+    file.take(MIB + 1).read_to_end(&mut data)?;
+    ensure!(data.len() <= MIB as usize, "oversized kit metadata");
+    Ok(data)
+}
+
+// Snapshot before decoding. Bound compressed files independently of disk
+// capacity: at most a 96 MiB diagnostic image followed by sparse zeroes.
+fn acquire(src: &Path, dest: &Path) -> Result<Value> {
+    ensure!(src.symlink_metadata()?.is_dir(), "expected kit directory");
+    let data = small(&src.join("provision.json"))?;
+    let receipt: Value = serde_json::from_slice(&data)?;
+    check_profile(&receipt)?;
+    File::create_new(dest.join("provision.json"))?.write_all(&data)?;
+    copy_reader(&src.join("virtboot.bin"), &dest.join("virtboot.bin"))?;
+    for board in ["pc99", "pi5b"] {
+        provision_record(&receipt, board)?;
+        let record = &receipt["evidence"][board];
+        let file = format!("agentos-{board}.raw.zst");
+        let size = record["archive_bytes"].as_u64().context("archive length")?;
+        ensure!(
+            (1..=128 * MIB).contains(&size) && record["archive"] == file,
+            "invalid archive record"
+        );
+        let pin = record["archive_sha256"]
+            .as_str()
+            .context("archive digest")?;
+        snapshot(&src.join(&file), &dest.join(&file), size, pin)?;
+    }
+    ensure!(
+        small(&src.join("SHA256SUMS"))? == manifest(dest)?.as_bytes(),
+        "kit manifest mismatch"
+    );
+    Ok(receipt)
+}
+
+fn check_profile(receipt: &Value) -> Result<()> {
+    let fat = receipt["evidence"]["pc99"]["fat_sha256"]
+        .as_str()
+        .context("missing PC99 partition")?;
+    ensure!(
+        pc_profile(fat) == Some(PcMedia::Survive),
+        "expected survivor kit"
+    );
+    Ok(())
+}
+
+pub(super) fn rehearse(run: &Run, src: &Path) -> Result<Value> {
+    let tmp = private_dir().tempdir()?;
+    let dir = tmp.path();
+    let receipt = acquire(src, dir)?;
+    run.event(
+        json!({"archive_checksums_verified":true,"receipt_sha256":sha256_file(&dir.join("provision.json"))?}),
+    )?;
+    rehearse_pair(run, dir, &receipt, &dir.join("virtboot.bin"))
+}
+
+pub(in super::super) fn build(run: &Run) -> Result<Value> {
+    ensure!(
+        service_media()? == PcMedia::Survive,
+        "boot kit requires survivor profile"
+    );
+    for (key, min) in [("PC99_BYTES", 66 * MIB), ("PI5B_BYTES", 96 * MIB)] {
+        capacity(
+            &std::env::var(key).with_context(|| format!("set {key}"))?,
+            min,
+        )?;
+    }
+    let inputs = run.child("pair")?;
+    let board_results = pair(&inputs)?;
+    let stage = run.child("provision")?;
+    let start = Instant::now();
+    let mut disks = provision_pair(&stage, &inputs.dir)?;
+    let source = stage.dir.join("boot-disks");
+    let pending = run.dir.join("incomplete");
+    fs::create_dir(&pending)?;
+    for board in ["pc99", "pi5b"] {
+        let file = format!("agentos-{board}.raw.zst");
+        fs::copy(source.join(&file), pending.join(&file))?;
+    }
+    copy_reader(
+        &inputs.dir.join("arm/virtboot.bin"),
+        &pending.join("virtboot.bin"),
+    )?;
+    disks["bundle"] = json!(".");
+    let receipt = json!({"schema":1,"suite":"provision","elapsed_ms":start.elapsed().as_millis(),
+        "passed":true,"error":null,"evidence":disks});
+    fs::write(
+        pending.join("provision.json"),
+        serde_json::to_vec_pretty(&receipt)?,
+    )?;
+    fs::write(pending.join("SHA256SUMS"), manifest(&pending)?)?;
+    let proof = rehearse(&run.child("rehearse")?, &pending)?;
+    ensure!(proof["survivor"] == true, "missing survivor witness");
+    let digest = sha256_file(&pending.join("SHA256SUMS"))?;
+    let kit = run.dir.join("boot-kit");
+    fs::rename(pending, &kit)?;
+    Ok(
+        json!({"kit":kit,"manifest_sha256":digest,"pair":board_results,"rehearsal":proof,
+        "physical_write":false,"physical_boot_tested":false,"cluster_installer":false}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checked_receipt_requires_survivor_partition() {
+        for pin in PC_PINS {
+            let receipt = json!({"evidence":{"pc99":{"fat_sha256":pin.fat}}});
+            assert_eq!(
+                check_profile(&receipt).is_ok(),
+                pin.profile == PcMedia::Survive
+            );
+        }
+        assert!(check_profile(&json!({})).is_err());
+    }
+
+    #[test]
+    fn bounded_regular_metadata_only() -> Result<()> {
+        let tmp = private_dir().tempdir()?;
+        let path = tmp.path().join("provision.json");
+        fs::write(&path, b"{}")?;
+        assert_eq!(small(&path)?, b"{}");
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&path, &link)?;
+        assert!(small(&link).is_err());
+        assert!(small(tmp.path()).is_err());
+        File::create(&path)?.set_len(MIB + 1)?;
+        assert!(small(&path).is_err());
+        Ok(())
+    }
+}

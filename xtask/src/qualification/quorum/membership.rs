@@ -142,29 +142,17 @@ impl Board {
                         (true, io, seed)
                     }
                     ArmBoot::Pinned(control) => {
-                        for (file, len, pin) in [
-                            (
-                                "loader.elf",
-                                88960,
-                                "31c2f873a748ef6cc2937867191c9afc8ecc832fbe0c59c1d2aa5b30d3afde09",
-                            ),
-                            (
-                                "agentos.img",
-                                7281928,
-                                if service_media()? != PcMedia::Foundation {
-                                    "5abea993832d3f68ead7cd9431e4323229f6fb8d1f9bd68bc469912e79f92a87"
-                                } else {
-                                    "76436dfc7ed117b1087be93eaa8e780ba15f0d8b1d0c2e23029e843499c0dfce"
-                                },
-                            ),
-                        ] {
-                            provision::snapshot(
-                                &input.join("arm").join(file),
-                                &child.dir.join(file),
-                                len,
-                                pin,
-                            )?;
-                        }
+                        provision::snapshot(
+                            &input.join("arm/loader.elf"),
+                            &child.dir.join("loader.elf"),
+                            88960,
+                            "31c2f873a748ef6cc2937867191c9afc8ecc832fbe0c59c1d2aa5b30d3afde09",
+                        )?;
+                        let digest = provision::cluster_arm(
+                            &input.join("arm/agentos.img"),
+                            &child.dir.join("agentos.img"),
+                        )?;
+                        child.event(json!({"arm_virt_sha256":digest}))?;
                         (control, false, None)
                     }
                 };

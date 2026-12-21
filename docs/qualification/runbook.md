@@ -24,7 +24,8 @@ For ARM media, large initrd and per-guest diagnostic export, see [the lab proced
 For stopped per-guest import, private bundle handling and recovery, see [the v5 procedure](receiver.md).
 For same-host execution without a board stream see [the isolated execution lab](execution.md).
 
-For the [revocation pair](#pc99-revocation-diagnostic) use the
+For the seven-domain image start with [the portable kit](#pc99-survivor-and-portable-kit).
+For the archived [revocation pair](#pc99-revocation-diagnostic) use the
 [December 21 checksums](dec21/pair-WY3OjN.sha256). The earlier
 [foundation checksums](dec20/pair-109xgP.sha256) apply only to the
 [original pair](results.md#receiver-period-media). For Pi boot instructions
@@ -45,6 +46,58 @@ GRUB keeps firmware text output enabled and adds COM1 when available.
 The last firmware message precedes kernel entry. It cannot confirm root
 startup. The root task writes port 0x3f8 and has no USB host or USB serial
 driver. A USB adapter plugged into the HP is not a substitute for COM1.
+
+### PC99 survivor and portable kit
+
+Use a Linux build host with the generic x86 seL4 SDK, the PC99 UEFI
+tools below, the [ARM inputs](arm-checkpoint.md) and zstd. For a local
+cross-toolchain extraction include its host directory containing arm64
+libbfd and libopcodes in LD_LIBRARY_PATH. Run from a separate checkout.
+The capacities below are decimal test file sizes. Both must be multiples
+of 512. Confirm the actual geometry before making any physical write.
+
+```sh
+TMPDIR=/var/tmp PC99_BYTES=8000000000 PI5B_BYTES=16000000000 make qualification-boot-kit
+```
+
+Use the printed evidence directory. Require a successful result.json
+and a completed boot-kit directory. Keep the top-level manifest digest
+separately from any copy. The kit contains two .raw.zst files, provision.json,
+virtboot.bin and SHA256SUMS. Copy only this directory for local rehearsal.
+Do not distribute the kit as a release. U-Boot, the Raspberry Pi firmware
+and the system images retain their respective licensing obligations.
+
+```sh
+export BOOT_KIT="$PWD/_build/evidence/boot-kit-RUN_ID/boot-kit"
+sha256sum "$BOOT_KIT/SHA256SUMS"
+TMPDIR=/var/tmp AOS_PC99_IPC=survive make qualification-rehearse
+unset BOOT_KIT
+```
+
+Compare the first result with the retained manifest digest. BOOT_KIT
+takes precedence over the three older paths. Rehearsal snapshots only
+fixed regular files and checks both archive and disk digests, partition
+layout, known FAT pins, the firmware pin and the QEMU observations.
+The hashes detect corruption. Anyone able to rewrite both metadata and
+files could replace them together. Use trusted sources. No command here
+opens a block device for writing. Do not use incomplete, scratch, or
+negative test files as boot media.
+
+Use `make qualification-pc99-survive` for just the ISO and raw PC trial.
+The USB boot signal is **64 alternating green and white bars**, eight
+pixels each, across the first 512 pixels of the top 16 rows. On the
+serial and port runs check survive-optical.serial and survive-port.serial.
+Require a nonzero first and remaining CPU sample, total over 1000 µs,
+and a final elapsed count below 2^32 ticks. No TSC frequency or physical
+upper bound is assumed. An unresponsive client may leave root waiting.
+The 60 s serial watchdog terminates that QEMU case. See the
+[authority model](../TCB.md#pc99-survivor-and-cpu-pressure).
+
+The full build also retains a pair directory for supervised QEMU use.
+Set PAIR_INPUT to that directory, export AOS_PC99_IPC=survive and run
+the [cluster trials](#two-supervised-emulator-nodes). Those trials
+need the original pair with ARM virt files. The portable rehearsal
+requires only the five files in the kit and the host tools.
 
 ### PC99 revocation diagnostic
 

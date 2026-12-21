@@ -1,0 +1,219 @@
+---- repeat-1 pc99-survive-04z27G ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x0000000000000140
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000004b6c
+[rt] PC99 survivor ticks=0x0000000000257b9c
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+survive-port.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x00000000000000e0
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000005784
+[rt] PC99 survivor ticks=0x0000000000466a06
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-optical"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-port"}
+{"first_marker_ms":5399,"mode":"survive-usb"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-usb"}
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}
+---- repeat-2 pc99-survive-q0kEdj ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x0000000000000131
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000003a55
+[rt] PC99 survivor ticks=0x00000000003d2318
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+survive-port.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x000000000000030a
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x00000000000047e7
+[rt] PC99 survivor ticks=0x0000000000429329
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-optical"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-port"}
+{"first_marker_ms":5667,"mode":"survive-usb"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-usb"}
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}
+---- repeat-3 pc99-survive-o9iQsx ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x0000000000000270
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000003c59
+[rt] PC99 survivor ticks=0x000000000028adee
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+survive-port.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x00000000000002da
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000004976
+[rt] PC99 survivor ticks=0x0000000000263017
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-optical"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-port"}
+{"first_marker_ms":7258,"mode":"survive-usb"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-usb"}
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}
+---- repeat-4 pc99-survive-wpX0bM ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x00000000000000db
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x00000000000034cb
+[rt] PC99 survivor ticks=0x00000000003fa676
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+survive-port.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x00000000000002f1
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000004862
+[rt] PC99 survivor ticks=0x000000000027bc45
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-optical"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-port"}
+{"first_marker_ms":5911,"mode":"survive-usb"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-usb"}
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}
+---- repeat-5 pc99-survive-dTc5Ww ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x00000000000002da
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000005810
+[rt] PC99 survivor ticks=0x000000000051824c
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+survive-port.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x0000000000000217
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x00000000000060e9
+[rt] PC99 survivor ticks=0x00000000002e1bee
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-optical"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-port"}
+{"first_marker_ms":6160,"mode":"survive-usb"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-usb"}
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}
+---- fresh pc99-survive-t0rELl ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x0000000000000132
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000005f65
+[rt] PC99 survivor ticks=0x00000000002860be
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+survive-port.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x0000000000000062
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000006344
+[rt] PC99 survivor ticks=0x0000000000272b8c
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-optical"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-port"}
+{"first_marker_ms":4627,"mode":"survive-usb"}
+{"marker":true,"ppm_sha256":"43b3dee2e0c4920faa7fccb24a30510cd73cca90ca0fe8ec2c3667fa8fc4a269","scanout":"survive-usb"}
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"}
+---- stale pc99-survive-8gycAq ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 service report rejected: pressure
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"survive-optical"}
+---- corruption pc99-survive-soxQVJ ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x0000000000000273
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000003783
+[rt] PC99 service report rejected: survivor
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"survive-optical"}
+---- late pc99-survive-CJ1Fwo ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x00000000000001a2
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000004ce4
+[rt] PC99 survivor ticks=0x000000000043fe81
+[rt] PC99 service report rejected: survivor
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"survive-optical"}
+---- nopressure pc99-survive-ThKtLH ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x0000000000000030
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000000000
+[rt] PC99 service report rejected: survivor
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"survive-optical"}
+---- retained pc99-survive-JWMMJG ----
+survive-optical.serial
+[rt] PC99 survivor page ready
+[rt] PC99 service report rejected: retry
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"survive-optical"}

@@ -3576,3 +3576,120 @@ integration tests, make test-host and policy-check. The optional
 remoteos-sdl binary was absent. Formatting passed for changed Rust
 files. Cargo fmt --all --check failed on unrelated existing differences
 including libs/rust-pd/src/ipc.rs. The earlier soak is separate.
+
+### PC99 survivor and portable media
+
+[Procedure](runbook.md#pc99-survivor-and-portable-kit) ·
+[Root traces and screen hashes](dec21/survivor-serial.txt) ·
+[Trial index](dec21/survivor-trials.jsonl) ·
+[Trust limits](../TCB.md#pc99-survivor-and-cpu-pressure)
+
+The new PC99 client executes in a seventh VSpace. Client 5 has no
+mapping at 0x4000000000. Client 6 has a private 4096-byte page there.
+Root checks all 512 words, including while client 6 is blocked. Client
+5 has priority 150 and a 1000 µs budget per 100000 µs. Its finite loop
+makes no voluntary yields. The lower-priority client 6 (149) checks
+32 replies before that loop finishes and a further 32 after the
+faulting client is suspended. A separate report endpoint and two
+different TSC challenges distinguish these rounds. Root checks the
+TSC deadline locally and requires a badged VMFault on a non-present
+user write. The count is trusted client testimony. The frame check
+and scheduling samples are independent root observations.
+
+A clean PC99 output directory and five more runs exercised 12 traced
+boots and six USB-only boots. All six disk hashes agreed. In those
+traces root observed 98–778 µs of client 5 usage before the first
+response and 13515–25412 µs after it, 13734–25510 µs total across
+the two intervals. This exceeds one budget and includes kernel costs.
+The TSC interval for the second challenge through suspension and
+unmapping ranged from 2456476 to 5341772 ticks. QEMU USB first observed
+64 green and white bars at 4627–7258 ms including firmware and polling.
+No hardware timing limit follows. All six signed-bundle damage trials
+withheld the signal.
+
+Each of five separate optical negative builds returned failure and an
+absent marker. In a fresh checkout per trial run
+`make qualification-pc99-survive` after one of these changes.
+
+|Trial|Change|Last rejection|
+|---|---|---|
+|stale|In pc99_survivor.c XOR the returned challenge with 1.|pressure|
+|corruption|After the second respond call toggle bit 0 of page word 511.|survivor|
+|late|In pc99_challenge set only the final elapsed limit to 1 tick.|survivor|
+|nopressure|Reduce the client 5 loop from 5000000 iterations to 1.|survivor, zero remaining usage|
+|retained|Replace the service-slot deletion test before the first root reply with false.|retry|
+
+The first pilot used the old 32-bar checker and was rejected. The
+first harness build lacked an exhaustive match. The first unit test
+build had a borrowed temporary and the initial kit build had a length
+type mismatch. Corrected runs are listed separately.
+
+#### Correcting a stale priority in incremental builds
+
+The trial index retains superseded results. Do not use pc99-survive-JUXVKy,
+pair-OcL0Ut, provision-ipp51n, rehearse-znFKiF, cluster-nodes-cf4M5B,
+cluster-gateways-AHkTEB, cluster-guest-recover-pPAHsw or boot-kit-y1r7Oz
+as release inputs. They used a scratch tree whose TOML still said 151.
+Its disk digest began aa26ef3a. The root task configured priority 149
+from system_desc_x86_64.c, but the generated PD table did not agree.
+Two trees had matching individual ELF hashes while their PD bundles
+differed at the priority byte. A second kit build (JsiMDh) rejected
+the fresh disk under the first pin. A change to the generation recipe
+alone had left the configuration stamp unchanged.
+
+The recipe now compares a freshly generated table on every build and
+replaces it on a content change. The [build checks](dec21/survivor-checks.txt)
+include the table transition and the clean and repaired disk hashes.
+The stale disk was subsequently rejected in provision-BRWlOj.
+The [current pair](dec21/survivor-pair.sha256) matches across the two
+kits. The [source list](dec21/survival-source.sha256) binds the changed
+code in four scratch trees. The earlier service and revocation profiles
+retain their archived media identities. They also accept the rebuilt
+ARM virt companion. The survivor profile requires the newer companion.
+
+#### Portable rehearsal
+
+[Final lab receipts](dec21/survivor-lab.jsonl) ·
+[Kit receipt](dec21/kit-27pHca.json) ·
+[Transport and file digests](dec21/kit-27pHca.sha256)
+
+The first corrected kit in the shared workspace is under
+`_build/evidence/boot-kit-27pHca/`. Extract agentos-diagnostic-kit.tar
+into an empty directory. It contains only boot-kit/. Compare the archive
+and manifest hashes against the transport record before use.
+The intermediate raw pair is outside that archive under pair/.
+The archive is a local test artifact, excluded from Git. Rebuild with
+the [kit command](runbook.md#pc99-survivor-and-portable-kit).
+A fresh install generates new GPT identifiers. Keep its provision.json
+and SHA256SUMS with those exact files.
+
+Both the copied directory and an independent archive extraction passed
+with PAIR_INPUT, BOOT_RECEIPT, BOOT_DISKS and AOS_PC99_IPC unset.
+The corrected membership, gateway and managed guest recovery runs
+used the pinned seven-domain disk. Supervisor credentials remained on
+the build host. Seven separate rehearsal attempts with modified copies
+failed before QEMU launch. The guardian reported zero remaining children.
+To repeat, copy the five files per trial, set BOOT_KIT to that copy,
+apply one change, and require a failing make qualification-rehearse.
+
+|Change|Expected refusal|
+|---|---|
+|Move virtboot.bin aside|Missing file|
+|Overwrite four bytes at reader offset 128|Pinned digest mismatch|
+|Append junk to SHA256SUMS|Manifest mismatch|
+|Set passed to false in provision.json|Unsuccessful provision receipt|
+|Overwrite four bytes at compressed Pi archive offset 128|Archive digest mismatch|
+|Replace the PC archive by a symlink to its original bytes|Regular input required|
+|Substitute the earlier six-domain provision receipt|Wrong PC profile|
+
+The [regression gate](dec21/survivor-gate.txt) passed 25 ARM, 10
+generic x86 and 10 RISC-V board checks, including 71 two-guest VNET
+challenges. It used the same target C code and started before the
+portable kit, final pin and PC99 TOML regeneration changes. Normal
+make gate does not exercise the opt-in PC99 table. The final sources
+separately passed the clean and incremental builds, both kit runs,
+rehearsal, membership, gateway failure, managed recovery, make test-host,
+policy-check, 280 xtask unit and two integration tests. The optional
+remoteos-sdl binary was absent. Rust formatting passed for the changed
+files. The ongoing soak belongs to earlier source. No physical host,
+cross-ISA guest transfer or production installation was qualified.

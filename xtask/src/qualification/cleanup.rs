@@ -16,6 +16,7 @@ pub(super) fn protected(suite: Suite) -> bool {
             suite,
             Suite::Handoff
                 | Suite::Rehearse
+                | Suite::BootKit
                 | Suite::Interrupted
                 | Suite::Recovery
                 | Suite::Partition
