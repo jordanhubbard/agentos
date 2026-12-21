@@ -133,3 +133,34 @@ returned array and count and verifies every value and revision. VrPppu
 and CYSCbr passed before the lifecycle integration. The final series
 uses the [source changes](dec20/notification-source.sha256) over
 813b9fc82a. Inspect private pilot logs under _build/evidence/notifications-1220.
+
+## Replacing a broker on one Linux host
+
+Run `make qualification-notification-failover` with the same Linux tools.
+The [scenario](../../xtask/src/qualification/quorum/notifications/scenario/failover.rs)
+runs two processes against three loopback members. They share the pinned
+TLS server identity. Their separate store identities can read the owner
+key. Only the trusted parent has authority to advance it. Each broker
+transaction compares the epoch, head and absence of its audit key.
+The standby waits for a linearizable read of epoch 2 before binding.
+
+The harness stops epoch 1 inside rotation after committing 2-0 and before
+replying. It checks that promotion fails while the process lives, pauses
+two members until the standby records a failed read, restores them,
+kills and reaps the old broker and checks EOF on both client connections.
+It revokes the first store writer and tests a denied write, grants the
+replacement role and advances the epoch with a compare-and-swap against
+the confirmed rotation, recording the transition in the same transaction.
+Replaying that transaction must fail. A separate delayed commit uses the
+current store credentials and correct head with epoch 1 to isolate the
+epoch check. The subscriber reconnects after an offline event and must
+see the exact missing range. No event payload can be reconstructed from
+the digest.
+
+The parent is the fence. The store cannot establish process death.
+The parent, host UID and brokers remain trusted. The writer role allows
+direct prefix writes outside this protocol. A paused process, failed read
+or unacknowledged rotation alone cannot authorize takeover. If the parent
+fails halfway, keep service offline until process death, grants, epoch,
+head and audit have been reconciled. This test provides no remote node
+fence, automated parent recovery or guest storage authority.

@@ -738,3 +738,23 @@ The Linux xtask suite passed 202 library and two integration tests.
 The host gate passed with optional remoteos-sdl skipped. No kernel or
 target code changed. The existing raw store watch remains unsuitable
 for downstream notification delivery.
+
+### Two local notification brokers · December 20
+
+Three [replacement runs and a single-broker regression](dec20/broker-failover.jsonl)
+passed on the [same source delta](dec20/broker-failover.sha256) in private
+Linux checkouts based on 58cfa1fbcb. See the [procedure and limits](notifications.md#replacing-a-broker-on-one-linux-host).
+Each run lost the rotation response at revision 5, withheld standby
+service during a failed quorum read and required process death. Each
+denied all eight negative controls, reported the missing 2-1 event and
+delivered 2-2. The 18.929–19.512 s range covers the entire disposable
+lab including key generation and faults. It measures no guest pause.
+A pilot under the original suite name is excluded. During extraction
+of the dedicated target a missing Rust error propagation operator
+blocked compilation. Fixed before all four runs. Private logs under
+`_build/evidence/notifications-1220/failover/` include these failures.
+Physical fencing and controller recovery remain open under
+task_dbf7b60651cb65b9d9e29467d3bf419e.
+
+Host regression passed with the optional remoteos-sdl binary unavailable.
+The xtask suite passed 202 library and two integration tests.

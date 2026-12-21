@@ -25,9 +25,12 @@ fn subscribe(generation: u64, after: u64) -> Request {
 
 impl Lab {
     fn new(run: &Run) -> Result<Self> {
-        let store = Cluster::bootstrap(run, "notifications", false, &["root", "controller"])?;
+        Self::bootstrap(run, &["root", "controller"])
+    }
+    fn bootstrap(run: &Run, principals: &[&str]) -> Result<Self> {
+        let store = Cluster::bootstrap(run, "notifications", false, principals)?;
         let root = |args: &[&str]| output(store.ctl("root").args(args));
-        for name in ["root", "controller"] {
+        for &name in principals {
             root(&["user", "add", name, "--no-password"])?;
         }
         root(&["user", "grant-role", "root", "root"])?;
@@ -98,16 +101,29 @@ impl Lab {
             keys: self.keys.path().to_owned(),
             ready: self.keys.path().join(label),
             interrupt,
+            epoch: None,
         };
+        let process = Self::launch(run, label, &config)?;
+        Self::ready(run, label, &config, process)
+    }
+    fn launch(run: &Run, label: &str, config: &Config) -> Result<Process> {
         let mut input = tempfile::tempfile()?;
-        serde_json::to_writer(&mut input, &config)?;
+        serde_json::to_writer(&mut input, config)?;
         input.rewind()?;
-        let mut process = run.launch_input(
+        let process = run.launch_input(
             Command::new(std::env::current_exe()?).arg("qualification-broker"),
             label,
             input.into(),
             true,
         )?;
+        Ok(process)
+    }
+    fn ready(
+        run: &Run,
+        label: &str,
+        config: &Config,
+        mut process: Process,
+    ) -> Result<(Process, SocketAddr)> {
         let start = Instant::now();
         loop {
             if let Ok(text) = fs::read_to_string(&config.ready) {
@@ -630,3 +646,6 @@ fn observe(run: &Run, id: &str, loss: bool, rx: Receiver<(Notice, Instant)>) -> 
         "release_notice_ms":released.elapsed().as_millis()}),
     )
 }
+mod failover;
+pub(super) use failover::await_owner;
+pub(in super::super::super) use failover::test as failover_test;

@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Seek};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 mod scenario;
-pub(in super::super) use scenario::test;
 pub(super) use scenario::Feed;
+pub(in super::super) use scenario::{failover_test, test};
 
 const SUBJECTS: [&str; 5] = ["admin", "reader1", "reader2", "writer1", "writer2"];
 const LIMIT: usize = 512;
@@ -21,6 +21,7 @@ struct Config {
     keys: PathBuf,
     ready: PathBuf,
     interrupt: Option<Head>,
+    epoch: Option<u64>,
 }
 
 #[derive(Debug, Copy, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -167,6 +168,9 @@ impl Broker {
     fn commit(&mut self, next: Head, record: &str) -> Result<()> {
         let key = format!("notify/audit/{}", next.encode());
         let mut file = tempfile::tempfile()?;
+        if let Some(epoch) = self.config.epoch {
+            writeln!(file, r#"value("leadership/owner") = "{epoch}""#)?;
+        }
         writeln!(file,"value(\"notify/head\") = \"{}\"\nversion(\"{key}\") = \"0\"\n\nput notify/head {}\nput {key} {record}\n\nget notify/head\n",self.head.encode(),next.encode())?;
         file.rewind()?;
         let reply = output(self.config.ctl().arg("txn").stdin(file))?;
@@ -179,7 +183,11 @@ impl Broker {
         if self.config.interrupt == Some(next) {
             // Deliberate process loss with a committed gap and no reply.
             unsafe {
-                libc::raise(libc::SIGKILL);
+                libc::raise(if self.config.epoch.is_some() {
+                    libc::SIGSTOP
+                } else {
+                    libc::SIGKILL
+                });
             }
             bail!("missed broker crash");
         }
@@ -311,6 +319,9 @@ pub fn broker() -> Result<()> {
     acceptor.set_cert_store(trust.build());
     acceptor.set_verify(SslVerifyMode::PEER | SslVerifyMode::FAIL_IF_NO_PEER_CERT);
     let acceptor = acceptor.build();
+    if let Some(epoch) = config.epoch {
+        scenario::await_owner(&config, epoch)?;
+    }
     let head = config.head()?;
     let mut broker = Broker {
         config,

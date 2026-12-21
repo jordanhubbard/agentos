@@ -76,6 +76,8 @@ enum Suite {
     ClusterRoles,
     #[cfg(target_os = "linux")]
     ClusterNotifications,
+    #[cfg(target_os = "linux")]
+    NotificationFailover,
     ClusterRestart,
     Storage,
     Fast,
@@ -346,6 +348,8 @@ pub fn run(args: Args) -> Result<()> {
         Suite::ClusterRoles => "cluster-roles",
         #[cfg(target_os = "linux")]
         Suite::ClusterNotifications => "cluster-notifications",
+        #[cfg(target_os = "linux")]
+        Suite::NotificationFailover => "notification-failover",
         Suite::ClusterRestart => "cluster-restart",
         Suite::Storage => "storage",
         Suite::Fast => "fast",
@@ -380,6 +384,8 @@ pub fn run(args: Args) -> Result<()> {
             Suite::ClusterRoles => quorum::roles::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterNotifications => quorum::notifications::test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::NotificationFailover => quorum::notifications::failover_test(&run),
             Suite::Arm => arm::test(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),

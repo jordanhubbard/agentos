@@ -86,3 +86,7 @@ AOS_NOTIFY_MODE ?= live
 .PHONY: qualification-custody-notifications
 qualification-custody-notifications:
 	AOS_NOTIFY_MODE=$(AOS_NOTIFY_MODE) AOS_CUSTODY_LOSS=before AOS_SUPERVISOR_PHASE=recovering cargo xtask qualify checkpoint-supervisor
+
+.PHONY: qualification-notification-failover
+qualification-notification-failover:
+	cargo xtask qualify notification-failover

@@ -25,3 +25,13 @@ correlated with verified release and no broker credentials for the
 placement store. When the observer is killed require a witnessed outage
 before recovery rotation, explicit lost notices and the same guest,
 fencing, audit and release checks. Do not use the notice as authority.
+
+## Broker replacement
+
+Run two broker processes with separate store identities. Hold the first
+after a durable rotation and before its reply. The standby must stay
+unbound through quorum loss and until an independent parent reaps the
+old process, removes write authority and advances the epoch against the
+confirmed cut. Reject an old epoch with a current head, delayed writes,
+stale acknowledgements and rotation replay. Verify the new reader's
+gap and next event against the durable audit. This tests local fencing.
