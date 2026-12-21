@@ -1,6 +1,7 @@
 // Terminal cleanup after the supervisor and then its custodian die.
 // The fixture retains the voters. No activation credential is issued.
 use super::*;
+mod cold;
 mod witness;
 
 #[derive(Serialize, Deserialize)]
@@ -213,7 +214,7 @@ pub(super) fn replace(req: &Request, store: &Cluster, job: Job) -> Result<()> {
 
 pub(in super::super) fn trial(
     run: &Run,
-    store: Cluster,
+    mut store: Cluster,
     mut req: Request,
     tmp: &Path,
     loss: Loss,
@@ -227,6 +228,9 @@ pub(in super::super) fn trial(
     let pid = custodian.0.id();
     let path = tmp.join("inventory.json");
     let witnessed = loss == Loss::Witnessed;
+    let boot_pin = std::env::var_os("AOS_CUSTODY_COLD")
+        .map(|_| sha256_file(&run.dir.join("worker/boot.json")))
+        .transpose()?;
     let observed = if witnessed {
         Some(witness::observe(run, &store, &req, tmp, pid, &path)?)
     } else {
@@ -431,6 +435,10 @@ pub(in super::super) fn trial(
     }
     let elapsed = start.elapsed().as_millis();
     roles::revoke(run, &store)?;
+    if let Some(pin) = boot_pin {
+        ensure!(witnessed, "missing independent witness");
+        return cold::recover(run, &mut store, &req, &inv, &hash, &pin, epoch, start);
+    }
     Ok(
         json!({"instance":id,"phase":req.phase,"spare":req.spare,"publisher":pid,"replacement":next,
         "inventory":hash,"witnessed":witnessed,"release_revision":epoch,"lost_reply":req.spare,"running_writers":0,

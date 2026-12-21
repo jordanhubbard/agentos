@@ -1787,3 +1787,11 @@ retires. In audit-starvation.serial expect repeated completed batches
 and no worker entry. Both controls are separate from the Pi filesystem.
 The installed suites use a private expanded PC99 file and emulated ARM
 virt media. Avoid changing a shared disk or running the UEFI writer.
+
+### Witnessed activation recovery
+
+Use [the private QEMU procedure](dec21/witness-cold/README.md). The
+opt-in cold mode requires independent witness custody. Unset
+AOS_CUSTODY_COLD for ordinary terminal cleanup. Do not automatically
+retry a failed admission or clear an owner without proving exclusion.
+See [the recovery boundaries](custody.md#cold-service-after-a-witnessed-release).

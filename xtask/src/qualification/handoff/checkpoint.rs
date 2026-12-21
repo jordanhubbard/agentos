@@ -1910,6 +1910,7 @@ pub(in super::super) enum Restart {
     Normal,
     AlreadyAdmitted,
     FrozenAdmitted,
+    Witnessed([u8; 32]),
     ActiveAdmitted,
     DeferRelease,
 }
@@ -2008,7 +2009,8 @@ fn recover(
     };
     let frozen = matches!(
         admission,
-        Admission::Frozen(_) | Admission::Active(Some(Restart::FrozenAdmitted))
+        Admission::Frozen(_)
+            | Admission::Active(Some(Restart::FrozenAdmitted | Restart::Witnessed(_)))
     );
     match admission {
         Admission::Frozen(cut) => {
@@ -2016,7 +2018,10 @@ fn recover(
             store.admit_frozen(run, cut, digest)?;
         }
         Admission::Active(Some(
-            Restart::AlreadyAdmitted | Restart::FrozenAdmitted | Restart::ActiveAdmitted,
+            Restart::Witnessed(_)
+            | Restart::AlreadyAdmitted
+            | Restart::FrozenAdmitted
+            | Restart::ActiveAdmitted,
         )) => {} // one-use takeover transaction checked owner and digest
         Admission::Active(Some(_)) => store.admit_fenced(run, old, digest)?,
         Admission::Active(None) => store.recover_volume(run, old, digest)?,
@@ -2091,7 +2096,9 @@ fn recover(
     )?;
     if matches!(
         admission,
-        Admission::Active(Some(Restart::ActiveAdmitted | Restart::FrozenAdmitted))
+        Admission::Active(Some(
+            Restart::Witnessed(_) | Restart::ActiveAdmitted | Restart::FrozenAdmitted
+        ))
     ) {
         let path = format!("cold-{id}");
         let body = path.repeat(1024);
@@ -2150,8 +2157,10 @@ fn recover(
     } else {
         None
     };
-    store.release_recovery(run)?;
-    run.event(json!({"phase":"cold-released","epoch":3,"elapsed_ms":elapsed.as_millis()}))?;
+    if !matches!(admission, Admission::Active(Some(Restart::Witnessed(_)))) {
+        store.release_recovery(run)?;
+        run.event(json!({"phase":"cold-released","epoch":3,"elapsed_ms":elapsed.as_millis()}))?;
+    }
     ensure!(
         elapsed < Duration::from_secs(120),
         "recovery missed deadline"
@@ -2829,9 +2838,14 @@ pub(in super::super) fn restart_fenced(
     restart: Restart,
 ) -> Result<Value> {
     ensure!((1..64).contains(&count), "invalid record count");
+    let manifest = fs::read(run.dir.join("worker/boot.json"))?;
+    if let Restart::Witnessed(pin) = restart {
+        let actual: [u8; 32] = Sha256::digest(&manifest).into();
+        ensure!(actual == pin, "admitted boot manifest changed");
+    }
     let boot = RecoveryBoot {
         root: dir.join("boot"),
-        hashes: serde_json::from_reader(File::open(run.dir.join("worker/boot.json"))?)?,
+        hashes: serde_json::from_slice(&manifest)?,
     };
     boot.check()?;
     let source = dir.join("source.raw");
@@ -2868,7 +2882,7 @@ pub(in super::super) fn verify_replacement(
     let file = expected.as_file();
     file.set_len(64 << 20)?;
     file.write_all_at(format!("{id}\n").as_bytes(), 1 << 20)?;
-    if restart != Restart::FrozenAdmitted {
+    if !matches!(restart, Restart::FrozenAdmitted | Restart::Witnessed(_)) {
         file.write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
         file.write_all_at(id.repeat(16384).as_bytes(), 4 << 20)?;
     }

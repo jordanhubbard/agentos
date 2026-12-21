@@ -1,0 +1,7 @@
+{"event":{"children":[3358248,3461414],"custodian":3320452,"observed_inventory":"afa6db1426d06fa1d42fab2371d1d5375e7f0d3465f9583c304a4cad6dbe1883","observed_supervisor":3320534,"owner_revision":7,"source_exclusive":true,"target_locked":true},"us":84350773}
+{"event":{"custodian_reaped":3320452,"inventory":"afa6db1426d06fa1d42fab2371d1d5375e7f0d3465f9583c304a4cad6dbe1883"},"us":84899721}
+{"event":{"adopted_reaped":[3358248,3461414],"signal":9,"supervisor_reaped":3320534},"us":84955627}
+{"event":{"observed":"unauthenticated inventory","probe":"unanchored","reconciler":3482276},"us":85006828}
+{"event":{"observer_revoked":true,"original_inventory_absent":true,"witnessed":"afa6db1426d06fa1d42fab2371d1d5375e7f0d3465f9583c304a4cad6dbe1883"},"us":85205119}
+{"event":{"activation_retained":"retired","activation_revision":8,"cut":"286252e1633186a3abb3abb7e23bdacbf5a34b02fdca70a315b776fbc26ece6b","owner_revision":7,"release_revision":10},"us":91756081}
+{"event":{"fresh_request_denied":true,"revoked":"restore-18f3614cfe08b404"},"us":91849988}

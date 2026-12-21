@@ -6343,3 +6343,15 @@ The 24-hour gate failed after 23 h 38 min. Cycle 86 reached the Ubuntu
 prompt but did not return the console marker. The follow-up instance
 soak-BbufAN has a fresh clock and additional phase timings.
 M8 remains open. A separate Buildroot network probe passed.
+
+### December 21 · Cold recovery after supervisor and custodian loss
+
+The [witnessed trial](dec21/witness-cold/README.md) restored a new
+Buildroot instance after a claimed or retired activation in all four
+two-slot and three-slot cases. Time from custodian kill through new
+HTTP payload verification ranged from 35.360 to 36.139 seconds under
+local QEMU load. A disk and two boot-manifest faults blocked startup.
+After admission a boot failure retained the new reservation. The
+original cleanup-only case still retired the reservation without a boot.
+This experiment requires the surviving local observer and voters.
+Physical host loss and recovery during a second dispatch remain open.

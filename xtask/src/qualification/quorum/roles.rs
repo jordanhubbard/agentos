@@ -307,6 +307,9 @@ pub(super) fn start_custody(run: &Run, id: &str, spare: bool, consumed: bool) ->
     let mut users = vec!["root", "controller", name.as_str()];
     if consumed {
         users.push("witness");
+        if std::env::var_os("AOS_CUSTODY_COLD").is_some() {
+            users.push("cold");
+        }
     }
     let mut store = Cluster::bootstrap(run, id, spare, &users)?;
     store.admission(run)?;

@@ -1,0 +1,16 @@
+{"event":{"children":[3228969,3306088],"custodian":3186386,"observed_inventory":"908dac59bd3f13069e4e7243bce19dce2f8d3a3676fe0ad3d301f701a5917875","observed_supervisor":3186433,"owner_revision":9,"source_exclusive":true,"target_locked":true},"us":84890726}
+{"event":{"custodian_reaped":3186386,"inventory":"908dac59bd3f13069e4e7243bce19dce2f8d3a3676fe0ad3d301f701a5917875"},"us":85238418}
+{"event":{"adopted_reaped":[3228969,3306088],"signal":9,"supervisor_reaped":3186433},"us":85275731}
+{"event":{"observed":"unauthenticated inventory","probe":"unanchored","reconciler":3349949},"us":85313034}
+{"event":{"observer_revoked":true,"original_inventory_absent":true,"witnessed":"908dac59bd3f13069e4e7243bce19dce2f8d3a3676fe0ad3d301f701a5917875"},"us":85464513}
+{"event":{"activation_retained":"3347793","activation_revision":10,"cut":"7d1ef5853ff1452b130c0b5ec36742a373ae977c565f75216fa7f69cc0efc1d5","owner_revision":9,"release_revision":12},"us":92184373}
+{"event":{"fresh_request_denied":true,"revoked":"restore-18f3613fcaa94365"},"us":92447050}
+{"event":{"denied":["get","owner"],"principal":"cold"},"us":92609148}
+{"event":{"denied":["del","activation/18f3613fcaa94365/target-2"],"principal":"cold"},"us":92911155}
+{"event":{"denied":["put","slots/3","replay"],"principal":"cold"},"us":92946258}
+{"event":{"actor":"cold","from":null,"instance":"18f3613fcaa94365","launch_to_reap_us":29167,"result":"FAILURE","to":"recovered-3","transaction":"txn-5","wait":"pidfd"},"us":92983917}
+{"event":{"actor":"cold","from":null,"instance":"18f3613fcaa94365","launch_to_reap_us":27115,"result":"SUCCESS","to":"recovered-3","transaction":"txn-6","wait":"pidfd"},"us":93026859}
+{"event":{"actor":"cold","from":null,"instance":"18f3613fcaa94365","launch_to_reap_us":36856,"result":"FAILURE","to":"recovered-3","transaction":"txn-7","wait":"pidfd"},"us":93075468}
+{"event":{"boot":"06bf76a3160fd1a5c03beb2b8034a8a02669fe3834b2fb7615d8233cd90f59b3","cold_admitted":13,"disk":"baf3d1a62a362068fd39270487efdce8f456d01157309a228d1b8119681b4a53","previous_release":12,"records":4},"us":93135886}
+{"event":{"denied":["put","owner","replay"],"principal":"cold"},"us":93192188}
+{"event":{"owner_held_after_boot_change":true,"temporary_grant_revoked":true},"us":93229894}

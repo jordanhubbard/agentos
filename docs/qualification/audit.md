@@ -810,3 +810,16 @@ ports at creation and reject conflicting persisted values on restart.
 Avoid silently renumbering a saved member. The bind handoff remains
 racy on a shared host. The [tests](dec21/disk-runner/README.md) include
 an actual duplicate bind, bounded exhaustion and the recorded endpoint set.
+
+### M7 · Service unavailable after a consumed activation
+
+High impact, high confidence, P1 at the boundary between completed
+retirement and a new owner. Reusing a previously consumed permit risks
+duplicate dispatch. Cleanup alone left the service down. The
+[optional cold path](custody.md#cold-service-after-a-witnessed-release)
+requires verified reaping, original evidence, two equal locked frozen
+volumes, a known boot chain and a new admission revision. A separate
+role makes the decision. Reject reordered transitions and attempts to
+change disk or boot inputs. Retain a post-admission reservation on
+failure. Depend on the surviving local observer and original quorum.
+No automatic retry of ambiguous dispatch or physical host fencing.

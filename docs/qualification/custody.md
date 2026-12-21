@@ -175,3 +175,50 @@ version, plus absence of the alternate publication. If the observer
 loses the original digest or cannot account for a descendant, keep
 the capacity fenced. Do not regenerate the evidence from surviving
 paths or restart the guest. See the [receipts](dec21/custody-witness/README.md).
+
+### Cold service after a witnessed release
+
+The original witnessed experiment ends with zero writers and no owner.
+The optional [cold path](../../xtask/src/qualification/quorum/supervisor/linux/takeover/consumed/cold.rs)
+is for the specific frozen Buildroot disk after a stopped receiver,
+custodian loss and verified death of the old tree. It cannot restore
+arbitrary media or resolve a missing observation. The outer observer
+retains a hash of the boot manifest while the custodian is still alive.
+
+```text
+stopped target   -> witness inspects tree, pins volumes and boot manifest
+custodian killed -> reap supervisor, switch and target
+release worker   -> compare witness, owner, slot and activation, retire owner
+observer         -> revoke release worker, reacquire both disk locks
+cold principal   -> empty owner and spare slot + exact release and activation
+                 -> recovered-3 + one-time cold-start audit in one transaction
+replacement      -> verify boot bytes, copy frozen disk, start new guest
+                 -> read records, write test sector, sync, ping, fresh HTTP
+observer         -> confirm board exit, compare both originals and copy
+cold principal   -> delete owner + create cold-stop at matching admission
+observer         -> revoke cold role and verify denial
+```
+
+The spare slot is already free. No transition reuses the activation
+token or writes a new value to it. The new admission checks its
+revision and value, the source fence, the witness digest, three common
+release revisions and absent start and stop records. The start value
+includes the disk and boot hashes and previous release revision.
+Refuse an older release, retry of admission, stale stop or a new start
+after stop. The probe separately verifies the boot file hashes at use.
+It reads all records from guest disk and checks a whole-volume digest
+against an independently constructed expected image. The temporary
+recovery disk is disposable. New service writes are checked and discarded
+after the test.
+
+For failures after admission, preserve the reservation. Inspect the
+original quorum, owner, activation, witness, takeover and both cold
+audit records. Confirm process and storage exclusion independently.
+Never clear the reservation based on elapsed time. This local test
+has no automated recovery from a second loss during cold service.
+A wrong manifest after admission must leave the owner held with no
+cold board and no cold-stop receipt. Quorum outage or failed revocation
+requires operator review. The lab destroys its temporary voters at
+teardown, so these results establish no durable physical fence.
+
+See [commands and results](dec21/witness-cold/README.md).

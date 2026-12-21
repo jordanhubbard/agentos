@@ -2916,3 +2916,23 @@ probe window and completion time. Keep the profile's 180 second cap
 for the Ubuntu probe, the original 1800 second process limit, all
 network, console and transfer markers, and the full 24-hour duration.
 Do not retry a failed command or join elapsed time across runs.
+
+### Cold restart after witnessed activation loss
+
+Enable only with witnessed custody, a paused target and a claimed or
+retired activation. Require removal and reaping of the old tree, the
+original takeover audit and release, revoked prior writers, intact
+boot manifest and two equal exclusively locked volumes. Require an
+independent expected sector image. A separate principal must atomically
+claim an empty owner at a new revision. Refuse stale audit revisions,
+conflicting media and any replay. Keep the original activation immutable.
+Boot a new Buildroot guest on a private copy, check durable records,
+a new sector and fresh networking. Require verified shutdown before
+conditional release and revoke the temporary grant. No RAM continuation
+or ongoing service claim. Run both slot counts and both dispositions,
+preserve the cleanup-only control and inject changed media.
+
+Repeat boot-manifest tampering after admission and before loading.
+Require the new owner to remain reserved, the temporary role revoked
+and no cold board launched. The parser must validate the exact bytes
+it consumes against the pre-loss pin.

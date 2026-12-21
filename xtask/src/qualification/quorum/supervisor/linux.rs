@@ -432,6 +432,15 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         );
     }
     let loss = std::env::var_os("AOS_CUSTODY_LOSS");
+    if let Some(mode) = std::env::var_os("AOS_CUSTODY_COLD") {
+        ensure!(
+            phase.consumed()
+                && loss.as_deref() == Some(std::ffi::OsStr::new("witnessed"))
+                && matches!(mode.to_str(), Some("1" | "damage" | "boot" | "late"))
+                && std::env::var_os("AOS_VOLUME_ROOT").is_none(),
+            "cold recovery requires witnessed activation loss and private storage"
+        );
+    }
     if let Some(point) = std::env::var_os("AOS_RESTORE_TAKEOVER") {
         ensure!(
             phase == Phase::Restore

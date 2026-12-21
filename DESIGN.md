@@ -29,6 +29,9 @@ an outer Linux process retains the boot files and their expected hashes.
 Only after local process exit, renewed authority, quarantine and media
 verification may a replacement boot. The portable runner uses this same
 path with two pinned ARM virt profiles and one PC99 disk.
+The [witnessed recovery trial](docs/qualification/custody.md#cold-service-after-a-witnessed-release)
+uses a separate owner generation to boot from frozen storage after
+verified local process loss. The original activation stays consumed.
 The [dedicated runner](xtask/src/qualification/lab.rs) fixes the
 desktop digest for all four suites and both guardian entry points.
 Only the trusted Linux account should invoke its internal helper roles.

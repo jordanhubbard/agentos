@@ -459,3 +459,16 @@ and cleanup audits and original inventory. It cannot change owner or
 delete activation. The test removes the grant immediately after the
 publication attempt. The root test principal administers credentials
 and remains trusted. Only fresh requests are used to verify revocation.
+
+### Temporary cold recovery principal
+
+| Principal | Read | Write | Lifetime |
+| --- | --- | --- | --- |
+| cold | owner, slots/3, witness, committed source fence, original activation, supervisor-fenced, activation-fenced, takeover, cold-start and cold-stop | owner, cold-start and cold-stop | After verified terminal release until the cold attempt returns |
+
+The two audit keys are per workload. The other paths are scoped to the
+observed workload except the singleton owner and spare slot. The store
+administrator grants the role after revoking the replacement worker and
+checks fresh owner writes are denied after revocation. Keys reside on
+the trusted lab host. [Ordering and residual authority](custody.md#cold-service-after-a-witnessed-release)
+matter even when all ACL probes pass.

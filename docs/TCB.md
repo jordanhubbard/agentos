@@ -2676,3 +2676,20 @@ boundary against that process. Kernel process state, file identities,
 local locks, trusted administration and continuous observation through
 death remain assumptions. Neither node failure nor loss of all witnesses
 is covered.
+
+### Cold owner after witnessed custody loss
+
+The [cold experiment](qualification/custody.md#cold-service-after-a-witnessed-release)
+trusts the surviving Linux subreaper, its local boot digest, the private
+scratch tree and the original three mTLS voters. One additional client
+has no role during the original handoff. After release the administrator
+grants it write access to owner and two workload-specific audit keys,
+read access to the spare, activation, witness, source fence and release
+evidence, then revokes the role after the attempt. It cannot rewrite
+the original activation. The controller and recovery credentials are
+not given this grant. The observer runs this client and holds the
+administrator credential. It is trusted to follow the transaction
+protocol. Store ACLs alone cannot force a holder of owner write access
+to submit the required comparisons. File locks are advisory. A hostile
+host account, arbitrary firmware changes, physical device assignment
+and host loss remain outside the experiment. No PD authority changes.

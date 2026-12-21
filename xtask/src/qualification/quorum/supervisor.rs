@@ -139,6 +139,8 @@ version("audit/{id}/recovered-3") = "0""#
     }
     pub(in super::super) fn save_cold_boot(&self) -> bool {
         self.recovering()
+            || (self.barrier.is_some_and(Phase::consumed)
+                && std::env::var_os("AOS_CUSTODY_COLD").is_some())
             || (self.barrier == Some(Phase::Restore)
                 && std::env::var_os("AOS_RESTORE_TAKEOVER").is_some())
     }
