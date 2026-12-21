@@ -945,3 +945,38 @@ To test the admission check in a disposable checkout, apply
 The patch changes only the expected digest in the read transaction.
 Require a failed comparison, a staged owner in the failure branch,
 no fp-replace event and no activation. Discard the mutated copy.
+
+### Overlapping disk and RAM staging
+
+For the two v7 spare scenarios, select the copy strategy explicitly
+with the same IPC load and service period. Run one at a time per build
+tree. The second command is the default for these scenarios.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-spare AOS_FP_STAGE=serial
+make qualification-checkpoint-fp-spare AOS_FP_STAGE=parallel
+make qualification-checkpoint-fp-exhaust AOS_FP_STAGE=parallel
+```
+
+Each attempt starts with the normal receiver readiness checks, including
+verification of the blank disk. Validate the v7 control ABI and frame
+map and open the fixed-length 512 MiB RAM file. In parallel mode a
+scoped worker copies the frames in guest address order while hashing
+the consumed bytes. It uses positional writes on a duplicate memory
+descriptor. The caller alone controls QMP and stages, synchronizes and
+verifies the 64 MiB disk. Both operations must finish before the caller
+rechecks paused status, NIC isolation, frame map and ABI. A failed
+operation aborts the trial and cannot trigger spare activation. The
+trusted controller owns both files and the worker shares its address
+space. The worker is not a new isolation domain.
+
+The fp-stage event reports microseconds for initial validation and
+readiness, the two jobs and their joint wall interval. Disk time
+includes the standby-populated event sync. Joint time includes thread
+creation and join in parallel mode. The separate fp-submit event
+measures malformed submissions and the final VMM submission to stop
+acknowledgement. The subsequent independent register and RAM readbacks,
+fence comparisons, commit, activation and application checks remain
+mandatory. No copy to the spare starts before the primary rejection
+and reaping checks complete.

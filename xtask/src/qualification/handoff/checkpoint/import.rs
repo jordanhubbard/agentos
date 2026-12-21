@@ -8,6 +8,7 @@ pub(super) struct Live<'a> {
     pub damage_vectors: bool,
     // One already admitted receiver. The flag injects damage on it too.
     pub fp_spare: Option<(warm::Standby, bool)>,
+    pub fp_stage: Option<bool>,
     pub damage_seed: bool,
     pub disk_after_commit: bool,
     pub application_receipt: bool,
@@ -373,6 +374,36 @@ fn stage_ram(
     Ok(())
 }
 
+// Only the calling thread owns QMP, disk and the run log. The RAM
+// worker is joined even on disk failure. No submission can race a write.
+fn stage_pair(
+    parallel: bool,
+    disk: impl FnOnce() -> Result<()>,
+    ram: impl FnOnce() -> Result<()> + Send,
+) -> Result<(u128, u128)> {
+    let copy = || {
+        let at = Instant::now();
+        ram()?;
+        Ok::<_, anyhow::Error>(at.elapsed().as_micros())
+    };
+    std::thread::scope(|scope| {
+        let start = Instant::now();
+        if !parallel {
+            disk()?;
+            return Ok((start.elapsed().as_micros(), copy()?));
+        }
+        let worker = std::thread::Builder::new().spawn_scoped(scope, copy)?;
+        let at = Instant::now();
+        let result = disk();
+        let disk_us = at.elapsed().as_micros();
+        let ram_us = worker
+            .join()
+            .map_err(|_| anyhow::anyhow!("RAM worker panicked"))?;
+        result?;
+        Ok((disk_us, ram_us?))
+    })
+}
+
 // An isolated, trusted emulator controller stages only the guest bytes.
 // The VMM page and every destination frame come from this new boot.
 pub(super) fn import_stopped(
@@ -385,6 +416,8 @@ pub(super) fn import_stopped(
 ) -> Result<Value> {
     const BASE: u64 = 0x40000000;
     const BLOCK: u64 = 2 << 20;
+    let begin = Instant::now();
+    let mode = live.as_ref().and_then(|l| l.fp_stage);
     if let Some(trial) = &live {
         ensure!(
             sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
@@ -397,13 +430,58 @@ pub(super) fn import_stopped(
         .as_mut()
         .and_then(|l| l.standby.as_mut())
         .and_then(|s| s.seed.take());
+    let cpu = fixed_state::<{ 60 * 8 }>(&dir.join("cpu.bin"), &export["cpu_sha256"])?;
+    let devices = fixed_state::<{ 70 * 8 }>(&dir.join("devices.bin"), &export["devices_sha256"])?;
+    let interrupts = fixed_state::<{ 4096 + 70 * 8 }>(
+        &dir.join("interrupts.bin"),
+        &export["interrupts_sha256"],
+    )?;
+    ensure!(
+        export["occupied_lrs"] == 0,
+        "cannot reconstruct occupied hardware list registers"
+    );
+    let mut staged = None;
     let (mut dst, mem, page, disk, port, prep, volume) =
         if let Some(mut standby) = live.as_mut().and_then(|l| l.standby.take()) {
             ensure!(
                 live.as_ref().is_some_and(|l| l.cluster.is_some()),
                 "standby requires ownership store"
             );
-            standby.stage(run, &dir.join("target.raw"), hash)?;
+            if let Some(parallel) = mode {
+                ensure!(
+                    seed.is_none()
+                        && live.as_ref().is_some_and(|l| l.version == 7 && l.vectors)
+                        && export["fp_sha256"].is_string(),
+                    "invalid FP staging mode"
+                );
+                standby.check_ready()?;
+                let mem = standby.mem.try_clone()?;
+                let map = receiver_frames(&mem, standby.page)?;
+                let mut version = [0; 8];
+                mem.read_exact_at(&mut version, standby.page + 8)?;
+                ensure!(u64::from_le_bytes(version) == 7, "wrong FP standby ABI");
+                let ram = component(&dir.join("ram.bin"), BLOCK * map.1.len() as u64)?;
+                let ready_us = begin.elapsed().as_micros();
+                let start = Instant::now();
+                let (disk_us, ram_us) = stage_pair(
+                    parallel,
+                    || standby.stage_ready(run, &dir.join("target.raw"), hash),
+                    || stage_ram(ram, &mem, &map.1, BLOCK as usize, &export["ram_sha256"]),
+                )?;
+                let total_us = start.elapsed().as_micros();
+                ensure!(
+                    standby.node.status()? == "paused",
+                    "receiver resumed during staging"
+                );
+                warm::require_idle(&standby.port)?;
+                run.event(
+                    json!({"phase":"fp-stage","parallel":parallel,"pid":standby.node.vm.0.id(),
+                    "ready_us":ready_us,"disk_us":disk_us,"ram_us":ram_us,"total_us":total_us}),
+                )?;
+                staged = Some(map);
+            } else {
+                standby.stage(run, &dir.join("target.raw"), hash)?;
+            }
             (
                 standby.node,
                 standby.mem,
@@ -428,23 +506,18 @@ pub(super) fn import_stopped(
         u64::from_le_bytes(version) == wanted && vectors == export["fp_sha256"].is_string(),
         "FP version mismatch"
     );
-    let cpu = fixed_state::<{ 60 * 8 }>(&dir.join("cpu.bin"), &export["cpu_sha256"])?;
-    let devices = fixed_state::<{ 70 * 8 }>(&dir.join("devices.bin"), &export["devices_sha256"])?;
-    let interrupts = fixed_state::<{ 4096 + 70 * 8 }>(
-        &dir.join("interrupts.bin"),
-        &export["interrupts_sha256"],
-    )?;
-    ensure!(
-        export["occupied_lrs"] == 0,
-        "cannot reconstruct occupied hardware list registers"
-    );
     ensure!(
         dst.status()? == "paused",
         "receiver running before RAM import"
     );
     let damage = live.as_ref().is_some_and(|l| l.damage_seed);
     ensure!(!damage || seed.is_some(), "missing direct RAM seed");
-    if let Some(seed) = seed {
+    if let Some((prior_dist, prior_offsets)) = staged {
+        ensure!(
+            prior_dist == dist && prior_offsets == offsets,
+            "receiver frame map changed"
+        );
+    } else if let Some(seed) = seed {
         ensure!(
             !dir.join("ram.bin").try_exists()?,
             "unexpected RAM fallback"
@@ -508,6 +581,7 @@ pub(super) fn import_stopped(
     }
     ensure!(dst.status()? == "paused", "receiver ran during RAM import");
     run.event(json!({"phase":"import-buffers-verified","ram_bytes":BLOCK*offsets.len() as u64}))?;
+    let negative_start = Instant::now();
     let hz = export["counter_hz"].as_u64().context("missing frequency")?;
     let ticks = export["virtual_ticks"]
         .as_u64()
@@ -661,8 +735,16 @@ pub(super) fn import_stopped(
         byte[0] ^= 1;
         mem.write_all_at(&byte, offset)?;
     }
+    let negative_us = negative_start.elapsed().as_micros();
+    let load_start = Instant::now();
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 1)?;
+    if mode.is_some() {
+        run.event(
+            json!({"phase":"fp-submit","pid":dst.vm.0.id(),"negative_us":negative_us,
+            "load_us":load_start.elapsed().as_micros()}),
+        )?;
+    }
     if wanted == 7 {
         let mut control = [0; 4096];
         mem.read_exact_at(&mut control, page)?;
@@ -1294,6 +1376,43 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn parallel_stage_joins_before_returning_errors() -> Result<()> {
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc::channel,
+        };
+        for failure in ["disk", "ram", "none"] {
+            let (started, ready) = channel();
+            let (release, resume) = channel();
+            let finished = AtomicBool::new(false);
+            let flag = &finished;
+            let result = stage_pair(
+                true,
+                || {
+                    ready.recv_timeout(Duration::from_secs(3))?;
+                    release.send(())?;
+                    ensure!(failure != "disk", "disk");
+                    Ok(())
+                },
+                move || {
+                    started.send(())?;
+                    resume.recv_timeout(Duration::from_secs(3))?;
+                    flag.store(true, Ordering::Release);
+                    ensure!(failure != "ram", "ram");
+                    Ok(())
+                },
+            );
+            assert!(finished.load(Ordering::Acquire));
+            if failure == "none" {
+                result?;
+            } else {
+                assert_eq!(result.unwrap_err().to_string(), failure);
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn import_hashes_the_consumed_state_in_frame_order() -> Result<()> {

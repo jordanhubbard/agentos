@@ -1822,3 +1822,65 @@ rejection controls and the disk-spare regression passed. All seven
 corrected-series runs including the mutated refusal reported zero
 remaining children and scratch removal. Local evidence under
 _build/evidence/fp-retry-1220 has [these hashes](dec20/fp-retry-logs.sha256).
+
+### Concurrent paused import · December 20
+
+The two earlier spare runs differed in more than copy speed. 63exu5
+needed a third suspension attempt and spent about 1.02 s across the
+two intervals from EL1 refusal to register readback, versus 0.47 s
+in qT47ZO. These intervals include deliberate malformed inputs. Both
+receivers also performed sequential disk and memory staging. The
+[concurrent implementation](receiver.md#overlapping-disk-and-ram-staging)
+keeps every refusal and verification step.
+
+Four private build trees each ran a serial and parallel trial under
+the seven-service profile and native IPC pressure. Trees 1 and 3
+started serially and trees 2 and 4 started in parallel mode. Other
+trials and an older soak ran on the same builder. The sample has
+shared load and no hard timing guarantee. [Filtered receipts](dec20/parallel-trials.jsonl)
+include the input hashes and protocol observations for each run.
+[Source hashes](dec20/parallel-source.sha256) cover the selected
+inputs before a test-only change from an unbounded barrier to timed
+channels. [Updated test inputs](dec20/parallel-tests.sha256) were
+used by the RAM pre-copy regression and final host checks.
+
+[Phase times](dec20/parallel-phases.tsv) are rounded milliseconds.
+Ready, disk, RAM, joint staging, malformed inputs and load are sums
+across primary and spare. Disk and RAM overlap in parallel mode.
+The staging milestone runs from handoff start through publication of
+the original fence. The rejection interval includes reaping and
+quorum checks through spare selection. Readback starts with the
+second register verdict and includes independent export, timer and
+disk checks. Commit includes readiness and ownership checks. Callback
+lag starts at dispatch. Event intervals include log synchronization
+and these columns are not all additive.
+
+|Pair in run order|Serial run|Parallel run|Joint serial / parallel (ms)|Dispatch serial / parallel (ms)|Callback serial / parallel (ms)|
+|---|---|---|---:|---:|---:|
+|1 serial first|ZwTgpB|2UUuxI|764 / 605|4539 / 4184|6125 / 6126|
+|2 parallel first|xHan1W|MHlIK9|723 / 694|4350 / 4755|6707 / 6324|
+|3 serial first|vCKL9r|YOmZTd|811 / 606|4790 / 4466|6530 / 6006|
+|4 parallel first|Y7U2T6|ni02oT|729 / 705|4464 / 4535|6494 / 6214|
+
+The median joint staging interval across both attempts fell from
+746.5 to 650 ms using the rounded samples. It fell in every pair.
+Keep parallel staging as the spare experiment default. Dispatch
+medians were 4501.5 and 4500.5 ms. The second trial in each pair
+dispatched sooner regardless of strategy. There is no evidence of
+a consistent end-to-end improvement. Malformed submissions alone
+ranged from 336 to 580 ms, and callback lag ranged from 1540 to
+2357 ms. All eight trials required exactly two suspension attempts.
+The five-second target held for these dispatches. The earlier
+three-attempt miss remains unresolved.
+
+All eight register outputs matched, writes continued with matching
+acknowledged counts and at least 1312 complete native IPC rounds per
+trial. The double corruption case kLhIZI rejected both imports.
+TgRsx7 deliberately changed the expected fence using the previous
+mutation patch and failed at transaction 10 before spare import.
+The RAM pre-copy and corrupted-primary RAM fallback controls passed.
+All twelve results including the expected failed command reported no
+remaining children and scratch removal. Both host test passes ran
+238 plus 2 xtask tests and passed make test-host policy-check with
+the optional remoteos-sdl check skipped. [Local log hashes](dec20/parallel-logs.sha256)
+refer to _build/evidence/parallel-1220.

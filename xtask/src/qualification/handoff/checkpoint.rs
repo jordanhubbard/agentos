@@ -156,6 +156,12 @@ pub(super) fn test(
             | Suite::CheckpointSpareDisk
     );
     let fp_retry = matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust);
+    let concurrent = match std::env::var_os("AOS_FP_STAGE").as_deref() {
+        None => fp_retry,
+        Some(mode) if fp_retry && mode == "serial" => false,
+        Some(mode) if fp_retry && mode == "parallel" => true,
+        _ => bail!("AOS_FP_STAGE expects serial or parallel for FP spare scenarios"),
+    };
     let retry = extra_slot || matches!(suite, Suite::CheckpointWarmRetry);
     let corrupt = matches!(suite, Suite::CheckpointSpareCorrupt);
     let disk_fault = matches!(suite, Suite::CheckpointSpareDisk);
@@ -814,6 +820,7 @@ pub(super) fn test(
             damage_vectors: fp_retry
                 || matches!(suite, Suite::CheckpointFpReject | Suite::CheckpointFpFault),
             fp_spare: spare.map(|node| (node, matches!(suite, Suite::CheckpointFpExhaust))),
+            fp_stage: fp_retry.then_some(concurrent),
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {

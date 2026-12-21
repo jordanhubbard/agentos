@@ -977,3 +977,17 @@ In a disposable harness copy change one hex digit of the expected
 source fence only in the read-only approval transaction. Require a
 failed compare before spare import. Keep the ordinary designated
 workload, reservation and stored fence unchanged.
+
+### Concurrent paused import
+
+Compare serial and concurrent staging with identical v7 spare workloads,
+native IPC pressure, host build and fault probes. Keep the original
+handoff clock and five-second dispatch target. Time each attempt's
+readiness, disk copy and verification, ordered RAM copy and hashing,
+malformed submissions, register load, readback, fencing, commit and
+application reply. Require both independent jobs to finish before any
+VMM submission. Inject either job failing, verify join and propagate
+the failure. Never modify the spare before its own approval. Require
+the complete cut readback, native IPC and disk continuity on success.
+Repeat both-receivers-corrupt and wrong-fence controls. Preserve missed
+targets and report observed dispersion separately from safety checks.

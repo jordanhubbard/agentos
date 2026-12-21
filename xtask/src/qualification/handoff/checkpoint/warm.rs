@@ -272,6 +272,10 @@ impl Standby {
     // serving the old inode. The VMM must also read back the disk marker.
     pub fn stage(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
         self.check_ready()?;
+        self.stage_ready(run, verified, digest)
+    }
+
+    pub(super) fn stage_ready(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         let input = File::options()
             .read(true)
