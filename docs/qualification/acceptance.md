@@ -1454,3 +1454,15 @@ Missing or incorrect storage records must block promotion. Kill the
 controller on both sides of rotation and require bounded cleanup without
 activation. Require existing receiver RAM, CPU, FP, write and open TCP
 checks on success. This lab trusts the host and private destination.
+
+### ARM v7 destination grant
+
+Keep the source revoke and all guest continuity checks. Require a second
+provider for the standby, a paused receiver, the actual open disk inode,
+a full protocol readback and refused early writes before promotion. Issue
+write access only to the designated receiver after the exact quorum
+decision and repeat validation. Require real destination writes while an
+independent client is denied. Revoke before releasing ownership and
+reject retained requests and reconnect. Kill the worker after commit
+before grant and after grant before dispatch. Corrupt the staged disk
+after commit and require refusal. Preserve ordinary and cold controls.

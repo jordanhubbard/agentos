@@ -338,3 +338,15 @@ The controller records the provider result. It remains trusted to
 observe actual revocation and to guard the new private file and QMP.
 Until an independent storage service controls both hosts, prohibit
 automated takeover after controller loss in this configuration.
+
+### Separate destination read access from write authority
+
+Keep standby boot and the independent file checks. Use a second
+provider so a paused receiver can have the real export attached
+throughout import without gaining early write permission. Switching
+drives on resume would invalidate the checked attachment. The
+[local writer grant](volume.md#destination-provider-and-fault-cuts)
+adds a live process check to the private credential and a one-use
+decision in quorum. A trusted controller bridges the two operations.
+Loss between them aborts the isolated run. Durable cross-host recovery
+requires independently witnessed storage authority and reconciliation.

@@ -692,6 +692,10 @@ pub(super) fn test(
         .take()
         .map(|s| s.freeze(run, dir, src.vm.0.id()))
         .transpose()?;
+    #[cfg(target_os = "linux")]
+    if frozen.is_some() {
+        volume::epoch::denied_write(run, &mut src, &source, "source-revoked")?;
+    }
     let cut = Instant::now();
     let interrupt = matches!(suite, Suite::CheckpointRamLoss);
     let cut_result = frozen_copy(dir, id, service.map(|s| (run, s)), || {

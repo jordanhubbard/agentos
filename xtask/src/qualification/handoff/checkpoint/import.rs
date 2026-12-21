@@ -200,7 +200,21 @@ pub(super) fn receiver(
     disk: &Path,
 ) -> Result<(Node, File, u64)> {
     const BASE: u64 = 0x40000000;
-    let mut dst = Node::start(run, dir, boot, Some(disk))?;
+    #[cfg(target_os = "linux")]
+    let destination = if boot == Boot::Standby && std::env::var_os("AOS_FP_STORAGE").is_some() {
+        Some(volume::epoch::destination::Target::start(run, disk)?)
+    } else {
+        None
+    };
+    #[cfg(target_os = "linux")]
+    let uri = destination.as_ref().map(|d| d.uri());
+    #[cfg(not(target_os = "linux"))]
+    let uri = None;
+    let mut dst = Node::start_inner(run, dir, boot, Some(disk), uri)?;
+    #[cfg(target_os = "linux")]
+    {
+        dst.destination = destination;
+    }
     let mem = File::options()
         .read(true)
         .write(true)
@@ -1020,6 +1034,11 @@ pub(super) fn import_stopped(
             } else {
                 ensure!(sha256_file(&disk)? == hash, "unverified receiver disk");
             }
+            #[cfg(target_os = "linux")]
+            if let Some(target) = &mut dst.destination {
+                target.readback(run, id, "early", hash)?;
+                volume::epoch::denied_write(run, &mut dst, &disk, "target-early")?;
+            }
             let digest = cut_id(id, &live.image, &received, hash);
             if let Some(nic) = &port {
                 warm::require_idle(nic)?;
@@ -1042,6 +1061,14 @@ pub(super) fn import_stopped(
             restore_loss(run, live.admission.is_some(), "commit")?;
             receipt["cut"] = json!(digest);
             let fault_at = Instant::now();
+            #[cfg(target_os = "linux")]
+            if let Some(target) = &dst.destination {
+                target.boundary(run, "committed")?;
+                if target.damage() {
+                    warm::damage(volume.as_ref().context("missing standby disk")?, &disk)?;
+                    run.event(json!({"phase":"destination-damaged"}))?;
+                }
+            }
             if live.disk_after_commit {
                 warm::damage(
                     volume.as_ref().context("no attached standby volume")?,
@@ -1100,6 +1127,11 @@ pub(super) fn import_stopped(
                 }
                 check?;
                 run.event(json!({"phase":"committed-disk-verified","pid":dst.vm.0.id(),"disk_sha256":hash}))?;
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(target) = &mut dst.destination {
+                target.admit(run, id, &digest, hash, dst.vm.0.id(), store)?;
+                ensure!(dst.status()? == "paused", "receiver ran during grant");
             }
             if live.loss || matches!(live.controller, Some(quorum::Trial::LostPermit)) {
                 dst.crash()?;
@@ -1326,6 +1358,14 @@ pub(super) fn import_stopped(
             }
             writes::stop(run, &mut dst, &mut cc, live.profile, writer, &mut live.peer)?;
         }
+        #[cfg(target_os = "linux")]
+        if let Some(mut target) = dst.destination.take() {
+            dst.monitor.call("stop", json!({}))?;
+            ensure!(dst.status()? == "paused", "destination still running");
+            target.revoke(run, id, &disk, dst.vm.0.id())?;
+            volume::epoch::denied_write(run, &mut dst, &disk, "target-revoked")?;
+            dst.destination = Some(target);
+        }
         let challenge = live.start.elapsed().as_millis();
         let lost_at = Instant::now();
         if live.recovery.is_some() {
@@ -1334,6 +1374,10 @@ pub(super) fn import_stopped(
                 "elapsed_ms":challenge,"previous_owner":"target-2"}))?;
         } else {
             dst.quit()?;
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(target) = dst.destination.take() {
+            target.stop(run)?;
         }
         if pressure {
             let completed = read_rounds()?;

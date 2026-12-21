@@ -3,8 +3,50 @@
 use super::*;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt};
 
+pub(in super::super::super) mod destination;
 pub(in super::super::super) mod fenced;
 mod handoff;
+// HMP may return an empty string even on failure. Require a fresh
+// denial for this exact QEMU peer at the provider and unchanged bytes.
+pub(in super::super) fn denied_write(
+    run: &Run,
+    node: &mut Node,
+    path: &Path,
+    stage: &str,
+) -> Result<()> {
+    let (provider, reason) = match stage {
+        "source-revoked" => ("fp", "fenced"),
+        "target-early" => ("destination", "withheld"),
+        "target-revoked" => ("destination", "fenced"),
+        _ => bail!("unknown write cut"),
+    };
+    ensure!(
+        node.status()? == "paused",
+        "write probe requires a paused board"
+    );
+    let pid = node.vm.0.id();
+    let line = format!("{reason} peer={pid} offset=1048576 count=4096");
+    let count = || -> Result<usize> {
+        Ok(
+            fs::read_to_string(run.dir.join(format!("provider-{provider}.log")))?
+                .lines()
+                .filter(|l| *l == line)
+                .count(),
+        )
+    };
+    let previous = count()?;
+    let hash = sha256_file(path)?;
+    node.monitor.call(
+        "human-monitor-command",
+        json!({"command-line":r#"qemu-io hd0 "write -P 0xab 1048576 4096""#}),
+    )?;
+    ensure!(
+        count()? == previous + 1 && sha256_file(path)? == hash && node.status()? == "paused",
+        "missing QEMU write denial at {stage}"
+    );
+    run.event(json!({"phase":"qemu-write-denied","stage":stage,"pid":pid,"disk":hash}))
+}
+
 fn grant() -> Result<String> {
     let mut key = [0u8; 32];
     openssl::rand::rand_bytes(&mut key)?;
@@ -68,6 +110,9 @@ impl Provider {
             .arg(&socket)
             .arg(tools.join("epoch-provider.so"))
             .arg(format!("root={}", dir.display()));
+        if phase == "destination" {
+            cmd.arg("destination=yes");
+        }
         if phase == "fp" {
             cmd.arg("source=yes");
         }

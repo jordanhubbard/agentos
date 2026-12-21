@@ -1468,7 +1468,71 @@ Guest time and network delivery can pause. The host-controlled peer
 holds half the response, so the measured receipt interval is specific
 to this workload. The single trusted UID can open the raw files and
 control the boards and store. NBD grants protect protocol operations
-only. The destination has its own private writable copy and depends on
-the controller to withhold execution. Controller death aborts this lab.
+only. A second provider gates writes to the private receiver copy.
+The controller still gates execution. Controller death aborts this lab.
 No multi-host storage exclusion, recovery of the paused VM, live disk
 precopy or cross-ISA execution is established.
+
+### Destination provider and fault cuts
+
+The [receiver grant](../../xtask/src/qualification/handoff/checkpoint/volume/epoch/destination.rs)
+uses its own private directory, lock, random credential and Unix
+socket. The controller populates the disk while paused. The standby
+can read it for boot. The provider checks the current credential for
+each operation. For writes it also requires the peer PID published
+after promotion. Compare QMP backend identity, the provider's actual
+open inode in /proc, the retained file descriptor and a complete
+64 MiB libnbd readback. Before admission the receiver must be paused
+and off the switch. After commit check again, then atomically compare
+the target owner, tagged source fence, matching storage receipt and
+unused destination record in etcd. Record the receiver PID and cut,
+reject replay, then publish the synced local writer file by a
+non-replacing hard link. A second client with the read credential
+must still fail to write. A trusted host can bypass these checks.
+
+A monitor write on the actual source connection after revocation
+and on the actual receiver connection before grant and after revocation
+targets the marker sector. Require a new provider denial for that PID,
+offset and length and an unchanged disk hash. An empty QMP reply alone
+proves nothing. These probes deliberately risk corrupting disposable
+files if enforcement fails. Never attach persistent data to this lab.
+
+After writer stop, pause the receiver, verify its complete NBD digest
+and require provider sync coverage of the 2 MiB marker and all new
+512-byte records. Rotate the grant, require denial on a retained
+connection and on reconnect, then quit QEMU and stop the provider
+before releasing ownership. The ordinary final disk reconstruction
+still compares every byte. A PID identifies a live local process only.
+The guardian and private namespace must outlive the clients. Neither
+the PID nor the bearer credential is a remote principal.
+
+Run these additional negative tests on the same setup.
+
+```sh
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=committed
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=granted
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=damaged
+```
+
+All three must exit nonzero with a commit event, no dispatch, no
+successful destination write and clean guardian teardown. Committed
+and granted must end at the corresponding destination-boundary event
+with SIGKILL. Only granted should have a destination-writer phase.
+Damaged changes the last disk byte after commit and must fail the
+standby digest comparison before the grant. Never infer permission
+to resume from a commit record left by one of these fault scenarios.
+
+For a receiver with the seven-service period profile and native IPC
+pressure run the following variant.
+
+```sh
+make qualification-checkpoint-fp-fenced AOS_RECEIVER_IPC=1 AOS_RECEIVER_PERIOD=seven
+```
+
+Require the native_ipc progress and denial counters in result.json.
+Evaluate application_ms separately even on functional success. The
+writer shutdown witness now checks up to six times at one-second
+guest intervals for two additional acknowledged records. The outer
+console deadline is 40 host seconds. Require the reported prior and
+total counts, the complete increasing sequence and disk reconstruction.
+A completed writer without this evidence fails the run.

@@ -20,13 +20,17 @@
 #define CAPACITY (64u << 20)
 #define KEY 64
 static int root = -1;
-static bool fault, guest, source;
+static bool fault, guest, source, destination;
 struct client {
   int gate, disk;
   char grant[KEY];
 };
 
 static int config(const char *key, const char *value) {
+  if (!strcmp(key, "destination") && !strcmp(value, "yes")) {
+    destination = true;
+    return 0;
+  }
   if (!strcmp(key, "source") && !strcmp(value, "yes")) {
     source = true;
     return 0;
@@ -136,8 +140,9 @@ static int write_block(void *handle, const void *data, uint32_t count,
   struct client *c = handle;
   // Deterministic pre-lock cut for one old request in this lab only.
   bool held = guest && offset == (6u << 20) + 8192 && count == 4096;
-  if (held || (!guest && !source && offset == (6u << 20) + 1024 &&
-               count == 512 && ((const uint8_t *)data)[0] == 0xff)) {
+  if (held ||
+      (!guest && !source && !destination && offset == (6u << 20) + 1024 &&
+       count == 512 && ((const uint8_t *)data)[0] == 0xff)) {
     int fd =
         openat(root, "queued", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
     if (fd < 0)
@@ -152,11 +157,30 @@ static int write_block(void *handle, const void *data, uint32_t count,
     }
   }
   if (enter(c)) {
-    if (held)
+    if (held || source || destination)
       fprintf(stderr,
               "fenced peer=%" PRId64 " offset=%" PRIu64 " count=%" PRIu32 "\n",
               nbdkit_peer_pid(), offset, count);
     return -1;
+  }
+  // The controller publishes one local QEMU PID after quorum admission.
+  // enter() already pinned this connection's grant under the rotation lock.
+  if (destination) {
+    int64_t pid = -1;
+    int fd = local("writer", O_RDONLY, sizeof pid);
+    bool admitted = fd >= 0 && read(fd, &pid, sizeof pid) == sizeof pid &&
+                    pid > 0 && pid == nbdkit_peer_pid();
+    if (fd >= 0)
+      close(fd);
+    if (!admitted) {
+      fprintf(stderr,
+              "withheld peer=%" PRId64 " offset=%" PRIu64 " count=%" PRIu32
+              "\n",
+              nbdkit_peer_pid(), offset, count);
+      if (leave(c, true) == 0)
+        nbdkit_set_error(EPERM);
+      return -1;
+    }
   }
   bool ok = !(flags & ~NBDKIT_FLAG_FUA) && offset <= CAPACITY &&
             count <= CAPACITY - offset &&

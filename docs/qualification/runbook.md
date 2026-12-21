@@ -659,3 +659,12 @@ Use a fresh private lab for each command. Keep the reported evidence
 directory on failure. Do not manually resume either board or retry
 a grant against the old socket. Require guardian cleanup before
 recreating the lab. This scenario has no persistent restart authority.
+
+For [destination faults](volume.md#destination-provider-and-fault-cuts)
+check provider-destination.log alongside events.jsonl. On success,
+qemu-write-denied should occur in source-revoked, target-early,
+target-revoked order. Require destination-readback at early, committed,
+granted and final. Match the final disk hash to execution.written_sha256
+and the first and total indices to records.source and records.target
+in result.json. No manual writer publication or recovery from this
+temporary store is supported.

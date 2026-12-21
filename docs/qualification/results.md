@@ -2552,3 +2552,84 @@ integration tests. make test-host policy-check passed with the optional
 remoteos-sdl check skipped. No new kernel or target image change,
 full OS gate or physical acceptance was claimed. Destination provider
 enforcement remains open under task_2845c9a2c53546989ec21f1679897492.
+
+### ARM v7 destination storage enforcement, December 20–21
+
+[Protocol and reproduction](volume.md#destination-provider-and-fault-cuts) ·
+[Receipts and selected events](dec20/destination-fp.jsonl) ·
+[Final source and local evidence hashes](dec20/destination-fp.sha256).
+
+Single Linux host, QEMU AArch64 TCG, Buildroot, arm64-le-v7-el0,
+512 MiB RAM and a 64 MiB disposable disk. Two separate nbdkit
+providers, the lab controller and three etcd members share the host.
+Dispatch and HTTP application receipt are measured from the existing
+suspension origin. The overall guardian duration includes setup,
+boot and post-transfer testing. Concurrent qualification runs share
+CPU and I/O. These are observations, not an isolated benchmark.
+
+#### Failure history
+
+* The first host compile failed on a missing mutable binding. Fixed
+  before launching any guest with the new path.
+* Pilot and primary failed the original receiver write assertion.
+  Both first wrote at 8392704. The assertion assumed 8388608.
+  The replacement checks coverage for the actual range of records
+  and the marker, including writeback crossing a page. Primary added
+  direct monitor writes to the independent libnbd probes.
+* Committed, granted and damaged and their final-prefixed reruns
+  reached the requested fault before dispatch. The final-prefixed
+  runs include the QEMU probes. Both kill points reported SIGKILL,
+  and the modified disk failed its digest check. The providers logged
+  no successful destination writes. Missing and mismatch reached
+  receiver verification and failed the promotion transaction.
+* Final-main and pressure passed with the original fixed sleep for
+  writer shutdown. Ordinary and cold passed their separate controls.
+  Repeat returned to the guest prompt without the requested writer
+  marker. It cannot establish the final write count. The replacement
+  polls for two further acknowledgments and checks the count against
+  the recorded sequence. Early numeric loop labels wrapped in the
+  echoed command and could be parsed as sequence data. Use alphabetic
+  labels. The 40-second host deadline remains.
+* Default stopped at invalid source cut before grant rotation.
+  The ABI check combines several conditions. This evidence does not
+  identify which failed. Keep that refusal and investigate under
+  task_a2b0ef40f0774bb5a689fc11e0529fa1.
+
+Retry, load and raw all recorded an echoed line starting with
+`4 5 6;` and failed the sequence parser. Success, stressed and
+baseline used the corrected polling command and required explicit
+counts. Baseline is the ordinary raw-file control. Pressure and
+stressed use AOS_RECEIVER_IPC=1 and AOS_RECEIVER_PERIOD=seven.
+Both native workloads progressed across the move. Stressed observed
+at least 2000 complete rounds, 8000 malformed request denials and
+2000 network refusals.
+
+|Trial|Dispatch ms|Application ms|Visible write gap s|Records at cut → total|Guardian s|
+|---|---:|---:|---:|---:|---:|
+|final-main|3964|5438|5.922–5.933|7 → 23|102.169|
+|pressure|7622|9916|9.911–9.922|8 → 22|118.577|
+|success|4920|6123|6.996–7.007|7 → 22|113.928|
+|stressed|4660|6047|6.833–6.844|7 → 20|116.054|
+|baseline|3970|6133|6.224–6.236|7 → 24|95.116|
+|confirmation|6271|7952|8.245–8.256|7 → 23|113.042|
+
+The fenced functional passes matched export and readback including
+RAM, CPU, interrupts, virtual timer state, devices and FP. They
+preserved the split HTTP response and reported no HTTP retry. Both
+ends denied the actual QEMU writes outside their grant. There is
+no guarantee of uninterrupted service. The application target of
+less than 5000 ms was missed. See task_34b95a55447c44fab76a17ff08e1020f.
+Recovery across controller death before first dispatch remains open
+under task_87cea2763afc4ccd9346562b7fc605b2.
+
+The final source manifest applies to success, baseline, stressed and
+confirmation. The earlier failure cuts preceded the polling change,
+which runs only after dispatch. Guardian records, provider logs and
+serial captures are retained locally in _build/evidence by ID. The
+clean final clone passed cargo test --offline -p xtask (262 unit
+tests and two integration tests) and make test-host policy-check.
+Optional remoteos-sdl was unavailable. This host-only change did not
+run make gate or qualify physical hardware or cross-host fencing.
+
+All 23 guardian receipts reported zero remaining children and
+scratch removal. These include the failed development runs.

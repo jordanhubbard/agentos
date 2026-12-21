@@ -98,6 +98,8 @@ enum Boot {
 struct Node {
     #[cfg(target_os = "linux")]
     storage: Option<volume::epoch::fenced::Source>,
+    #[cfg(target_os = "linux")]
+    destination: Option<volume::epoch::destination::Target>,
     vm: Process,
     monitor: Monitor,
     cc: PathBuf,
@@ -186,7 +188,7 @@ impl Node {
             );
             if let Some(uri) = export {
                 ensure!(
-                    boot == Boot::Source
+                    matches!(boot, Boot::Source | Boot::Standby)
                         && uri.starts_with("nbd+unix:///")
                         && uri
                             .bytes()
@@ -194,7 +196,11 @@ impl Node {
                     "invalid private export"
                 );
                 // Keep the short-lived export credential out of argv and the command log.
-                let cfg = sockets.join("drive.cfg");
+                let cfg = sockets.join(if boot == Boot::Source {
+                    "drive.cfg"
+                } else {
+                    "standby.cfg"
+                });
                 writeln!(File::create_new(&cfg)?, "[drive \"hd0\"]\n if = \"none\"\n format = \"raw\"\n cache = \"writethrough\"\n file = \"{uri}\"")?;
                 cmd.arg("-readconfig").arg(cfg);
             } else {
@@ -216,6 +222,8 @@ impl Node {
         Ok(Self {
             #[cfg(target_os = "linux")]
             storage: None,
+            #[cfg(target_os = "linux")]
+            destination: None,
             vm,
             monitor,
             cc,

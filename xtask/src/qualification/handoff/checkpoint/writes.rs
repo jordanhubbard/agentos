@@ -149,12 +149,52 @@ pub(super) fn stop(
     peer: &mut UnixStream,
 ) -> Result<()> {
     let text=node.challenge(cc,profile,&format!(
-        "test \"$w\" = {pid} && kill -0 $w && prior=$(wc -l </tmp/seq) && sleep 3 && touch /tmp/stop && \
-         while ! test -e /tmp/done; do sleep 1; done && test $(wc -l </tmp/seq) -ge $((prior+2)) && \
-         cat /tmp/seq && printf 'worker-%s\\n' stopped"),
+        "test \"$w\" = {pid} && kill -0 $w && prior=$(wc -l </tmp/seq) && \
+         for tick in a b c d e f; do sleep 1; if test $(wc -l </tmp/seq) -ge $((prior+2)); then break; fi; done && \
+         touch /tmp/stop && while ! test -e /tmp/done; do sleep 1; done && \
+         cat /tmp/seq && printf 'progress-%s %s %s\\n' count $prior $(wc -l </tmp/seq) && printf 'worker-%s\\n' stopped"),
          "worker-stopped")?;
-    fs::write(run.dir.join("stopped.console"), text)?;
+    fs::write(run.dir.join("stopped.console"), &text)?;
+    let (prior, total) = progress(&text)?;
+    run.event(json!({"phase":"writer-stopped","prior":prior,"total":total}))?;
     check_peer(peer)
+}
+
+fn progress(text: &str) -> Result<(usize, usize)> {
+    let mut lines = text
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("progress-count "));
+    let mut fields = lines
+        .next()
+        .context("missing writer counts")?
+        .split_whitespace();
+    let prior = fields
+        .next()
+        .context("missing prior count")?
+        .parse::<usize>()?;
+    let total = fields
+        .next()
+        .context("missing final count")?
+        .parse::<usize>()?;
+    ensure!(
+        lines.next().is_none()
+            && fields.next().is_none()
+            && total <= LIMIT
+            && total.saturating_sub(prior) >= 2
+            && parse_times(text)?.len() == total,
+        "insufficient or inconsistent writer progress from {prior} to {total}"
+    );
+    Ok((prior, total))
+}
+
+#[test]
+fn stop_requires_two_fresh_records_and_consistent_counts() -> Result<()> {
+    let seq = "0 1.0\n1 2.0\n2 3.0\n";
+    assert_eq!(progress(&format!("{seq}progress-count 1 3"))?, (1, 3));
+    for bad in ["2 3", "1 4", "1 3 x", "1 3\nprogress-count 0 3", "4 3"] {
+        assert!(progress(&format!("{seq}progress-count {bad}")).is_err());
+    }
+    Ok(())
 }
 
 // Capture the guest's acknowledged prefix without requesting shutdown.

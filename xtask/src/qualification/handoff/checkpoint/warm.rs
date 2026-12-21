@@ -165,7 +165,12 @@ pub(super) fn verify_disk(
         "volume check requires paused receiver"
     );
     #[cfg(target_os = "linux")]
-    require_open(node.vm.0.id(), identity(volume, path)?)?;
+    require_open(
+        node.destination
+            .as_ref()
+            .map_or_else(|| node.vm.0.id(), |d| d.provider_pid()),
+        identity(volume, path)?,
+    )?;
     check_volume(volume, path, expected)?;
     ensure!(
         node.status()? == "paused",
@@ -231,7 +236,14 @@ impl Standby {
 
     pub fn prepare(run: &Run, dir: &Path) -> Result<Self> {
         let start = Instant::now();
-        let path = dir.join("standby.raw");
+        let path = if cfg!(target_os = "linux") && std::env::var_os("AOS_FP_STORAGE").is_some() {
+            use std::os::unix::fs::DirBuilderExt;
+            let root = dir.join("destination");
+            fs::DirBuilder::new().mode(0o700).create(&root)?;
+            root.join("work.raw")
+        } else {
+            dir.join("standby.raw")
+        };
         let volume = File::create_new(&path)?;
         volume.set_len(64 << 20)?;
         let blank = sha256_file(&path)?;

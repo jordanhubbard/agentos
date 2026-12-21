@@ -32,7 +32,14 @@ impl Source {
                 && std::env::var_os("AOS_KEEP_CHECKPOINT").is_none()
                 && matches!(
                     mode.as_str(),
-                    "transfer" | "before" | "after" | "missing" | "mismatch"
+                    "transfer"
+                        | "before"
+                        | "after"
+                        | "missing"
+                        | "mismatch"
+                        | "committed"
+                        | "granted"
+                        | "damaged"
                 ),
             "use the fenced FP move without retention"
         );

@@ -48,13 +48,37 @@ static void buffered(struct nbd_handle *arg) {
   CHECK(nbd_pwrite(arg, poison, sizeof poison, JOURNAL + 1024, 0) == -1 &&
         nbd_get_errno() == EPERM);
 }
+static void disk_digest(struct nbd_handle *next) {
+  EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+  CHECK(ctx && EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) == 1);
+  unsigned char *chunk = malloc(1u << 20), digest[EVP_MAX_MD_SIZE];
+  unsigned int len = 0;
+  CHECK(chunk);
+  for (unsigned i = 0; i < 64; i++) {
+    CHECK(nbd_pread(next, chunk, 1u << 20, i << 20, 0) == 0);
+    CHECK(EVP_DigestUpdate(ctx, chunk, 1u << 20) == 1);
+  }
+  free(chunk);
+  CHECK(EVP_DigestFinal_ex(ctx, digest, &len) == 1 && len == 32);
+  EVP_MD_CTX_free(ctx);
+  printf("nbd-sha256=");
+  for (unsigned i = 0; i < len; i++)
+    printf("%02x", digest[i]);
+  puts("");
+}
 int main(int argc, char **argv) {
   CHECK(argc == 4 && chdir(argv[1]) == 0 && strlen(argv[2]) == 16);
   instance = argv[2];
   const char *mode = argv[3];
   unsigned char poison[512];
   memset(poison, 0xab, sizeof poison);
-  if (!strcmp(mode, "retained")) {
+  if (!strcmp(mode, "readback")) {
+    struct nbd_handle *h = connect_epoch("first", 1);
+    CHECK(nbd_pwrite(h, poison, sizeof poison, 1 << 20, 0) == -1 &&
+          nbd_get_errno() == EPERM);
+    disk_digest(h);
+    nbd_close(h);
+  } else if (!strcmp(mode, "retained")) {
     struct nbd_handle *old = connect_epoch("first", 1);
     unsigned char data[512];
     CHECK(nbd_pread(old, data, sizeof data, 1 << 20, 0) == 0);
@@ -124,22 +148,7 @@ int main(int argc, char **argv) {
         CHECK(nbd_pread(next, data, 512, 5u << 20, 0) == 0 &&
               !memcmp(data, expected, 512));
         CHECK(nbd_flush(next, 0) == 0);
-        EVP_MD_CTX *ctx = EVP_MD_CTX_new();
-        CHECK(ctx && EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) == 1);
-        unsigned char *chunk = malloc(1u << 20), digest[EVP_MAX_MD_SIZE];
-        unsigned int len = 0;
-        CHECK(chunk);
-        for (unsigned i = 0; i < 64; i++) {
-          CHECK(nbd_pread(next, chunk, 1u << 20, i << 20, 0) == 0);
-          CHECK(EVP_DigestUpdate(ctx, chunk, 1u << 20) == 1);
-        }
-        free(chunk);
-        CHECK(EVP_DigestFinal_ex(ctx, digest, &len) == 1 && len == 32);
-        EVP_MD_CTX_free(ctx);
-        printf("nbd-sha256=");
-        for (unsigned i = 0; i < len; i++)
-          printf("%02x", digest[i]);
-        puts("");
+        disk_digest(next);
         puts("successor read generation 3 and records 1-2, flushed, old export "
              "refused");
       }
