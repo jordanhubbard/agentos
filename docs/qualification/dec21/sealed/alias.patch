@@ -1,0 +1,20 @@
+--- a/xtask/src/qualification/handoff/checkpoint/backing.rs
++++ b/xtask/src/qualification/handoff/checkpoint/backing.rs
+@@ -159,7 +159,16 @@
+     ensure!(!prefix.is_empty(), "no original QMP spans");
+     let sealed = std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-sealed");
+     if sealed {
+-        freeze(file)?;
++        let writer = File::options().read(true).write(true).open(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
++        // SAFETY: no references into this page. Unmap before returning.
++        let mapping = unsafe { libc::mmap(std::ptr::null_mut(),4096,libc::PROT_READ | libc::PROT_WRITE,libc::MAP_SHARED,writer.as_raw_fd(),0) };
++        ensure!(mapping != libc::MAP_FAILED, "alias creation failed");
++        let result = freeze(file);
++        ensure!(unsafe { libc::munmap(mapping,4096) } == 0, "alias cleanup failed");
++        let error = result.expect_err("accepted shared writer");
++        ensure!(error.downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error()) == Some(libc::EBUSY), "wrong seal failure");
++        run.event(json!({"phase":"alias-blocked-seal","errno":libc::EBUSY}))?;
++        return Err(error);
+     }
+     let path = dir.join("witness.qmp");
+     ensure!(

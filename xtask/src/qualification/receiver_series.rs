@@ -476,6 +476,12 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "inconsistent witness outcome"
     );
     row["witness_used"] = json!(witness);
+    let seal_required = match e.get("seal_required") {
+        None => false,
+        Some(Value::Bool(true)) if witness.is_some() => true,
+        _ => bail!("invalid RAM seal policy"),
+    };
+    row["seal_required"] = json!(seal_required);
     let mut source_pid = None;
     let mut original = Value::Null;
     row["ram_rebuilt"] = json!(recovery);
@@ -739,6 +745,11 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 v["signal"] == 9 && v["pid"].as_u64() == source_pid
             }
             "witness-verified" => {
+                ensure!(
+                    v.get("sealed")
+                        .map_or(!seal_required, |s| *s == seal_required),
+                    "inconsistent RAM seal evidence"
+                );
                 let count = check_witness(
                     v,
                     &original,
@@ -884,6 +895,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                     && first["stop_read"] == row["stop_read"]
                     && first["ram_rebuilt"] == row["ram_rebuilt"]
                     && first["witness_used"] == row["witness_used"]
+                    && first["seal_required"] == row["seal_required"]
                     && first["context_mode"] == row["context_mode"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"

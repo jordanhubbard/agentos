@@ -4,7 +4,7 @@ use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
 use replica::{Replica, Update};
 use std::os::unix::fs::FileExt;
-mod backing;
+pub(super) mod backing;
 pub(super) mod fp;
 mod import;
 pub(super) mod job;
@@ -134,13 +134,17 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
     let stage = std::env::var("AOS_FP_STAGE");
-    let allow_witness = stage.as_deref() == Ok("stop-witness");
+    let allow_witness = matches!(stage.as_deref(), Ok("stop-witness" | "stop-sealed"));
+    ensure!(
+        cfg!(target_os = "linux") || stage.as_deref() != Ok("stop-sealed"),
+        "stop-sealed requires Linux"
+    );
     let allow_rebuild = allow_witness || stage.as_deref() == Ok("stop-reseed");
     let stop_read = allow_rebuild || stage.as_deref() == Ok("stop-read");
     ensure!(!stop_read || online_v7, "stop-read requires v7 pre-copy");
     let fence_stage = matches!(
         std::env::var("AOS_FP_STAGE").as_deref(),
-        Ok("fence" | "fence-damage" | "stop-read" | "stop-reseed" | "stop-witness")
+        Ok("fence" | "fence-damage" | "stop-read" | "stop-reseed" | "stop-witness" | "stop-sealed")
     );
     let stream = match std::env::var_os("AOS_FP_WORKLOAD").as_deref() {
         None => false,
@@ -246,7 +250,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 Some("parallel") => import::SeedStage::Parallel,
                 Some("parallel-damage") => import::SeedStage::Damage,
                 Some("fence") => import::SeedStage::Fence,
-                Some("stop-read" | "stop-reseed" | "stop-witness")
+                Some("stop-read" | "stop-reseed" | "stop-witness" | "stop-sealed")
                     if storage.as_deref() == Some("transfer") =>
                 {
                     import::SeedStage::Fence
@@ -1418,6 +1422,9 @@ pub(super) fn test(
                 result["ram_rebuilt"] = json!(rebuilt);
                 if allow_witness {
                     result["witness_used"] = json!(result["export"]["source_witness"] == true);
+                    if std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-sealed") {
+                        result["seal_required"] = json!(true);
+                    }
                 }
             }
         }

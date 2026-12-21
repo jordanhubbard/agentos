@@ -170,15 +170,26 @@ impl Node {
                     !path.as_os_str().as_encoded_bytes().contains(&b','),
                     "unsafe RAM path"
                 );
-                let file = File::create_new(&path)?;
-                file.set_len(2 << 30)?;
+                let (file, path, cleanup) =
+                    if std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-sealed") {
+                        #[cfg(target_os = "linux")]
+                        {
+                            let (file, path) = checkpoint::backing::anonymous()?;
+                            (file, path, None)
+                        }
+                        #[cfg(not(target_os = "linux"))]
+                        bail!("stop-sealed requires Linux")
+                    } else {
+                        File::create_new(&path)?.set_len(2 << 30)?;
+                        (File::open(&path)?, path.clone(), Some(path))
+                    };
                 cmd.arg("-object")
                     .arg(format!(
                         "memory-backend-file,id=source,size=2G,share=on,mem-path={}",
                         path.to_str().context("non-UTF8 memory path")?
                     ))
                     .args(["-machine", "memory-backend=source"]);
-                backing = Some((File::open(&path)?, mode, path));
+                backing = Some((file, mode, cleanup));
             }
         }
         if matches!(boot, Boot::StoppedImport | Boot::Standby) {
@@ -255,7 +266,9 @@ impl Node {
         let mut vm = run.launch(&mut cmd, name)?;
         let monitor = Monitor::open(&qmp, &mut vm)?;
         let source_ram = if let Some((file, mode, path)) = backing {
-            fs::remove_file(path)?;
+            if let Some(path) = path {
+                fs::remove_file(path)?;
+            }
             Some((file, mode))
         } else {
             None

@@ -1,0 +1,4 @@
+05110226f07f957ae58a9190ea3e572b1743a230e3e9f9286ed8b1d3107e4e1c  xtask/src/qualification/handoff/checkpoint.rs
+862cd989bd93a7adb2f5a7cfab6fecbcb74880aeb9b9740dcc489e59212e79d3  xtask/src/qualification/handoff/checkpoint/precopy.rs
+1ac8fea097b9dc54d5b07a6a7dc13fbc220e2bd96e438a2ccabd4f9b2ddda487  xtask/src/qualification/handoff/checkpoint/backing.rs
+3ee5e30f7eee5865460842b3d4f31df9c50f49e8992be72341c56b7475b69a34  xtask/src/qualification/receiver_series.rs

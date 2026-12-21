@@ -2078,3 +2078,38 @@ FP_RUNS="$(echo docs/qualification/dec21/witness/direct/checkpoint-*)" make qual
 The controller remains trusted. No file descriptor or seL4 capability
 crosses machines. A power failure destroys the assumptions behind this
 test. No recovery is authorized merely by a closed monitor socket.
+
+### Kernel seals for retained board memory
+
+Use a Linux lab host with memfd file seals, procfs access between
+the controller and its QEMU children, and headroom for a 2 GiB
+source board plus the existing receiver and workload. Use the same
+[host and workload](#source-emulator-loss-with-retained-host-memory)
+in a disposable checkout. Each run must start fresh.
+
+```sh
+git apply docs/qualification/dec21/stop-read/damage.patch
+git apply docs/qualification/dec21/reseed/lost.patch
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-sealed AOS_FP_BACKOFF=context
+```
+
+The controller requests a sealable anonymous file, sets its size,
+locks growth and shrinkage, and keeps a read-only descriptor. Source
+QEMU opens it through procfs with a shared writable mapping. After
+confirmed source death the controller temporarily opens a writer to
+set F_SEAL_WRITE and F_SEAL_SEAL and checks all four bits with
+F_GET_SEALS. A surviving shared writable mapping must stop recovery.
+The reader still rechecks the original prefix and full digest to
+detect changes made before sealing. A healthy transfer that never
+needs a verifier does not claim a post-exit seal.
+
+For separate failure trials add one of these patches to the two
+above before running Make. The [alias](dec21/sealed/alias.patch)
+keeps a writable mapping across the seal attempt and requires EBUSY.
+The [write](dec21/witness/tamper.patch) tries to flip a guest byte
+after sealing. Require EPERM. Neither run may launch the verifier
+or stage an owner. Run the checker from an unpatched checkout.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/sealed/direct/checkpoint-*)" make qualification-check-fp-series
+```

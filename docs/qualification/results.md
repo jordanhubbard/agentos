@@ -5312,3 +5312,50 @@ context-retry series retained functional passes and deadline misses.
 Only host qualification code changed. No full board gate ran.
 The controller, Linux host and backing memory survived. Host loss,
 controller loss, physical fencing and the M6 deadline remain open.
+
+### December 21 · kernel seals after source exit
+
+[Procedure](receiver.md#kernel-seals-for-retained-board-memory)
+and [source inputs](dec21/sealed/source.sha256) for QEMU 10.2.1
+TCG AArch64 Buildroot on Linux. The [pilot](dec21/sealed/pilot)
+returned a callback at 5675.413 ms. Its source differs in the test
+fixture and offline series checker. The measured trials include the
+same one-byte seed corruption and source death after a 32 MiB QMP
+prefix as the preceding experiment. Overrides in the sealed directory
+identify injected and pilot sources.
+
+An [outstanding writable mapping](dec21/sealed/aliasseal) produced
+EBUSY. A [write attempt](dec21/sealed/writeseal) after sealing
+returned EPERM. Neither reached verifier launch, staging, writer
+grant or dispatch. Both removed scratch and left zero children.
+[Busy storage, stream and comparison options](dec21/sealed/options.jsonl)
+failed before any launch.
+
+The first host test opened a write-only descriptor for a readable
+shared mapping and failed at mmap. With read-write access the kernel
+denied sealing until unmap and denied the old writer after sealing.
+Offline xtask passed 311 unit and two integration tests. The ignored
+SATA write test passed separately. Make test-host and policy-check
+succeeded. Only the host harness changed. No full board gate ran.
+
+[Three fresh runs](dec21/sealed/direct) and their [series replay](dec21/sealed/series.json)
+passed functional checks. Each confirmed a sealed independent 512 MiB
+read, no HTTP retry and zero backward clock samples. The verifier
+interval includes sealing, from confirmed source exit through reader
+completion. The FIN to SYN interval covers download close to callback
+connection start.
+
+| Trial | Verifier ms | Dispatch ms | FIN to SYN ms | Callback ms | Acknowledgements |
+|---|---:|---:|---:|---:|---:|
+| E0VqEU | 551.430 | 4349 | 1719.298 | 6305.387 | 23 |
+| PNpn6J | 548.908 | 4188 | 1155.415 | 6117.826 | 24 |
+| S36V1T | 511.166 | 4430 | 1617.996 | 6353.925 | 23 |
+
+All callbacks missed the five-second target. The concurrent trials
+do not isolate the cost of sealing. Replay rejected missing and false
+seal evidence, a mixed sealed and legacy cohort, missing verification,
+altered PID, prefix, signal, mapping or live-reader state. The earlier
+unsealed cohort replayed with the same functional success and deadline
+failure. After reversing injections and refreshing the pilot test and
+checker, all six disposable trees matched the source input hashes.
+M6, controller and host loss remain open.

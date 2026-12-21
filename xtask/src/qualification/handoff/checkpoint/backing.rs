@@ -157,6 +157,10 @@ pub(super) fn witness(
 ) -> Result<String> {
     use std::os::fd::AsRawFd;
     ensure!(!prefix.is_empty(), "no original QMP spans");
+    let sealed = std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-sealed");
+    if sealed {
+        freeze(file)?;
+    }
     let path = dir.join("witness.qmp");
     ensure!(
         !path.as_os_str().as_encoded_bytes().contains(&b',') && !path.try_exists()?,
@@ -209,8 +213,109 @@ pub(super) fn witness(
     );
     monitor.quit(&mut process)?;
     run.event(
-        json!({"phase":"witness-verified","pid":pid,"spans":spans,"original":prefix,
+        json!({"phase":"witness-verified","sealed":sealed,"pid":pid,"spans":spans,"original":prefix,
         "sha256":hash,"bytes":512<<20,"prelaunch":true,"mapping":"r--p","exited":true}),
     )?;
     Ok(hash)
+}
+
+#[cfg(target_os = "linux")]
+const FIXED: i32 = libc::F_SEAL_SHRINK | libc::F_SEAL_GROW;
+#[cfg(target_os = "linux")]
+const LOCKED: i32 = FIXED | libc::F_SEAL_WRITE | libc::F_SEAL_SEAL;
+
+#[cfg(target_os = "linux")]
+fn lock(file: &File, flags: i32) -> Result<()> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: the borrowed descriptor stays open. Neither command uses pointers.
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, flags) } < 0 {
+        return Err(std::io::Error::last_os_error()).context("source RAM seal refused");
+    }
+    let actual = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) };
+    ensure!(
+        actual >= 0 && actual & flags == flags,
+        "source RAM seals missing"
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub(in super::super) fn anonymous() -> Result<(File, PathBuf)> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    // SAFETY: static NUL-terminated name, unique ownership on success.
+    let fd = unsafe {
+        libc::memfd_create(
+            c"agentos-source".as_ptr(),
+            libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING,
+        )
+    };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error()).context("source memfd");
+    }
+    let writer = unsafe { File::from_raw_fd(fd) };
+    writer.set_len(2 << 30)?;
+    lock(&writer, FIXED)?;
+    let reader = File::open(format!("/proc/self/fd/{fd}"))?;
+    let path = PathBuf::from(format!(
+        "/proc/{}/fd/{}",
+        std::process::id(),
+        reader.as_raw_fd()
+    ));
+    Ok((reader, path))
+}
+
+#[cfg(target_os = "linux")]
+fn freeze(file: &File) -> Result<()> {
+    use std::os::fd::AsRawFd;
+    let writer = File::options()
+        .write(true)
+        .open(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
+    lock(&writer, LOCKED)?;
+    ensure!(file.metadata()?.len() == 2 << 30, "changed source RAM size");
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn seal_excludes_shared_mappings_and_old_writers() -> Result<()> {
+    use std::os::fd::AsRawFd;
+    let (reader, path) = anonymous()?;
+    let writer = File::options().read(true).write(true).open(&path)?;
+    writer.write_all_at(b"original", 0)?;
+    assert!(writer.set_len(1).is_err());
+    assert!(writer.set_len((2 << 30) + 1).is_err());
+    // SAFETY: no references into this page are made. Unmap exactly once.
+    let mapping = unsafe {
+        libc::mmap(
+            std::ptr::null_mut(),
+            4096,
+            libc::PROT_READ | libc::PROT_WRITE,
+            libc::MAP_SHARED,
+            writer.as_raw_fd(),
+            0,
+        )
+    };
+    assert_ne!(mapping, libc::MAP_FAILED);
+    let rejected = freeze(&reader);
+    assert_eq!(unsafe { libc::munmap(mapping, 4096) }, 0);
+    assert_eq!(
+        rejected
+            .unwrap_err()
+            .downcast_ref::<std::io::Error>()
+            .unwrap()
+            .raw_os_error(),
+        Some(libc::EBUSY)
+    );
+    freeze(&reader)?;
+    assert_eq!(
+        writer.write_at(b"x", 0).unwrap_err().raw_os_error(),
+        Some(libc::EPERM)
+    );
+    assert!(writer.set_len(1).is_err());
+    assert!(writer.set_len((2 << 30) + 1).is_err());
+    let mut actual = [0; 8];
+    reader.read_exact_at(&mut actual, 0)?;
+    assert_eq!(&actual, b"original");
+    assert!(freeze(&tempfile::tempfile()?).is_err());
+    Ok(())
 }

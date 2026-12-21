@@ -1,0 +1,15 @@
+{"event":{"bytes_written":536870912,"direct":true,"elapsed_us":433711,"frozen":false,"pages_written":131072,"phase":"ram-pass","round":1,"sha256":"c13610c2f263478b6cadc4781466991abf53f4e88d5ada4aa2ec9340344a030c","source_bytes":536870912,"spans":256},"us":103665729}
+{"event":{"bytes_written":966656,"direct":true,"elapsed_us":859391,"frozen":false,"pages_written":236,"phase":"ram-pass","round":2,"sha256":"eaf329c5b5da978a164a7faf317c90345ee4e7594ea5a55c445c436958f1eeda","source_bytes":536870912,"spans":256},"us":104716560}
+{"event":{"attempt":1,"phase":"export-refusal","reason":"virtual-timer"},"us":104754329}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4325908,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":true},"us":104765380}
+{"event":{"attempt":1,"busy":false,"busy_only":false,"delay_ms":137,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":7,"resume_us":34702,"running_us":45931,"short":false,"suspended_us":13322,"withheld":false},"us":104786358}
+{"event":{"attempt":2,"eligible":true,"mode":0,"occupied":0,"pc":4325832,"phase":"fp-cut","relocated_probe":false,"state":1,"timer_asserted":false},"us":105048720}
+{"event":{"phase":"stop-seed-damaged"},"us":105059216}
+{"event":{"disk":"eb6ddc50aba51ef3f9da449709e8360f7c9a10a07add4a9c040a1c2f2ecec75f","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":2220340,"writes":10},"us":105188038}
+{"event":{"disk":"eb6ddc50aba51ef3f9da449709e8360f7c9a10a07add4a9c040a1c2f2ecec75f","phase":"qemu-write-denied","pid":2220340,"stage":"source-revoked"},"us":105266407}
+{"event":{"observed":"2230b9f1b57b5b9be945d932234801dae82c8c6f4e17e2d554f773a1b86e37c3","phase":"stop-read","ram_us":262677,"sha256":"eaf329c5b5da978a164a7faf317c90345ee4e7594ea5a55c445c436958f1eeda","stop_us":203770,"total_us":262797},"us":105331826}
+{"event":{"expected":"eaf329c5b5da978a164a7faf317c90345ee4e7594ea5a55c445c436958f1eeda","observed":"2230b9f1b57b5b9be945d932234801dae82c8c6f4e17e2d554f773a1b86e37c3","phase":"reseed-required"},"us":105338576}
+{"event":{"bytes_written":536870912,"direct":true,"elapsed_us":418782,"frozen":true,"pages_written":131072,"phase":"ram-pass","round":3,"sha256":"ad88b473b2473a511235fe45c56c02b89668cc1598dc318c4400950ec53df016","source_bytes":536870912,"spans":256},"us":105768936}
+{"event":{"first_bytes":33554432,"phase":"reseed-source-lost"},"us":105840220}
+{"event":{"original":["519e3bc0430b740bf433de31f96b4683480f94ae8b4f5f2ac8f1abdcbf3e24cc"],"phase":"source-exit-confirmed","pid":2220340,"signal":9},"us":105924463}
+{"event":{"errno":16,"phase":"alias-blocked-seal"},"us":105932524}

@@ -2287,3 +2287,15 @@ exact prefix and complete frozen digest agreement, and verifier exit
 before quorum staging. Exercise three fresh source deaths plus missing
 or damaged evidence. Keep all clock, application, storage, ownership
 and callback gates. This test cannot establish survival of host loss.
+
+### Sealed retained memory after source loss
+
+For Linux stop-sealed, retain the existing workload, storage revocation,
+source death and independent QMP checks. Require a size-locked 2 GiB
+anonymous file at launch. After reaping the source, require kernel
+write and seal locks before opening the verifier. Prove an existing
+writable mapping prevents sealing and an existing writable descriptor
+cannot change bytes or size after sealing. Reject seal failures before
+staging. Exercise three independent kills after 32 MiB and replay
+with missing or mixed seal evidence. Report the same strict five-second
+application deadline separately from functional recovery.

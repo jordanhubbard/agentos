@@ -2499,3 +2499,10 @@ non-guest state. Only the validated guest frame ranges enter the QMP
 readback. The process receives no guest boot image, disk or NIC.
 Its stopped state and mapping are checked by the host. This is a
 privileged diagnostic reader outside the seL4 proof boundary.
+
+In [stop-sealed](qualification/receiver.md#kernel-seals-for-retained-board-memory)
+the Linux controller may reopen its own anonymous backing file for
+write to apply kernel seals after source exit. Host kernel enforcement
+prevents subsequent file changes through existing descriptors. The
+controller and source remain trusted before sealing. Seals confer no
+read isolation, attestation or persistence across host loss.

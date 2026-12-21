@@ -381,3 +381,18 @@ A shared memory file cannot independently establish source integrity.
 The strict fallback is to stop before commit. Physical host failure,
 controller restart and loss of the retained descriptor remain separate
 recovery problems.
+
+### Retained file aliases during recovery
+
+High impact, high confidence, M6. In the host recovery path,
+[the verifier](../../xtask/src/qualification/handoff/checkpoint/backing.rs)
+checks its own private mapping. Another writable descriptor could
+invalidate the backing contents during or after a sequential read.
+Digest comparison alone cannot establish continued immutability.
+[Linux stop-sealed](receiver.md#kernel-seals-for-retained-board-memory)
+requires full file seals before starting QMP verification. Test a
+stale writable mapping and a post-seal byte flip. An outstanding
+mapping blocks progress. Refuse activation in that case. The original
+stop-witness path retains the old trust assumption. No mode protects
+against an untrusted Linux kernel, controller or pre-seal substitution
+of all evidence. Anonymous memory adds host pressure and is volatile.

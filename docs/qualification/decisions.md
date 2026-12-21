@@ -1050,3 +1050,16 @@ A none machine read the sentinel at offset zero while in prelaunch.
 Use that minimal reader and check its actual mapping twice. It has
 access to the full board memory file and belongs in the trusted
 lab boundary. Do not attach controller-owned storage or networking.
+
+### Lock the retained source before independent verification
+
+A private read-only QEMU mapping constrains one reader. A second
+descriptor could still modify the backing file. Use an opt-in Linux
+memfd with fixed length and irreversible write protection once the
+original process has exited. A full extra RAM copy would still need
+a stable original during the copy. A pathname permission change would
+leave existing writers intact. Keep the original comparison and
+witness paths available for regression tests. Fail closed on missing
+seal support, outstanding writable mappings or unverifiable flags.
+This changes the host memory and swap requirements and adds no new
+seL4 authority. See the [procedure](receiver.md#kernel-seals-for-retained-board-memory).
