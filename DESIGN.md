@@ -12,9 +12,10 @@ The [quorum authorization lab](docs/qualification/roles.md) scopes each replacem
 The [lifecycle notification lab](docs/qualification/notifications.md) uses a separate authenticated stream for each reader generation. Its observer receives a bounded subset of host lifecycle events.
 
 [December 20 lab profiles](docs/qualification/arm-checkpoint.md) separate the native
-AArch64 image, the four-PD Pi diagnostic and single-guest export.
+AArch64 image, the five-PD Pi diagnostic and single-guest export.
 The [stopped receiver](docs/qualification/receiver.md) imports RAM, register,
 interrupt and queue state into fresh seL4 objects without running the guest.
+The [RAM copy path](docs/qualification/standby.md#overlapping-frozen-ram-dumps-with-verification) overlaps sequential QMP dumps with ordered SHA-256 readback while the guest is stopped.
 The [v5 receiver](docs/qualification/queue-cut.md) validates posted writable
 buffers, restores the console receive cursor and checks network identity.
 It rejects occupied hardware interrupt slots. The separate

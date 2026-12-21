@@ -575,3 +575,28 @@ prefix. Both mutations must read from FAT and return to the prompt
 without entering the loader. Preserve the missing-file control. No
 secure-boot or rollback resistance claim follows from a digest stored
 on the same untrusted medium.
+
+### Frozen RAM transfer and service latency
+
+Run ordinary writer and admitted-spare replacement with the same guest
+HTTP digest callback. First record serial-copy controls. Keep all RAM,
+disk, queue, clock, ownership, instance, connection and writer checks.
+Bound outstanding memory dumps and preserve guest frame order even across
+noncontiguous physical extents. Require short, corrupt, out-of-order and
+interrupted transfers to fail before activation. Confirm standby loss
+before dispatch leaves a single owner and zero writers. Compare at least
+three candidate trials per ordinary and spare path, measuring suspension
+to dispatch, application receipt, shell and write visibility separately.
+Require every application receipt below 5000 ms to pass the service
+target for that inventory. Report write gaps separately and keep the
+two-slot cold retry as an independent control. No remote fence claim.
+
+### Source loss inside a frozen RAM export
+
+Kill the source QEMU after its first real RAM span is handed off. Require
+reaping, failed next read, joined workers, a partial RAM file, matching
+private disk copy and verified source records. No manifest, published
+disk, source fence or admission of a fabricated staged cut may appear.
+Require reserved-1 in the independent quorum and an untouched paused,
+disconnected receiver through teardown. Do not attempt crash recovery
+from partial state.

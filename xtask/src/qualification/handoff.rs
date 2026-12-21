@@ -357,6 +357,16 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     supervise(run, suite, None)
 }
 
+// Use the same end-to-end guest transaction for the ordinary, replacement
+// and spare trials. Both ends must agree before opening the private switch.
+fn measure_application(suite: Suite, writes: bool) -> bool {
+    writes
+        && matches!(
+            suite,
+            Suite::CheckpointWarm | Suite::CheckpointWarmRetry | Suite::CheckpointWarmWritesSpare
+        )
+}
+
 pub(super) fn supervise(
     run: &Run,
     suite: Suite,
@@ -373,6 +383,7 @@ pub(super) fn supervise(
         Suite::CheckpointWarmWritesLoss => (Suite::CheckpointWarmLoss, true),
         Suite::CheckpointWarmWritesRecovery
         | Suite::CheckpointWarmWritesSpare
+        | Suite::CheckpointRamLoss
         | Suite::CheckpointControllerRestart
         | Suite::CheckpointControllerLoss => (suite, true),
         other => (other, false),
@@ -393,6 +404,7 @@ pub(super) fn supervise(
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
+            | Suite::CheckpointRamLoss
             | Suite::CheckpointAbort
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
@@ -433,6 +445,7 @@ pub(super) fn supervise(
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
+            | Suite::CheckpointRamLoss
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
             | Suite::CheckpointRecovery
@@ -445,11 +458,7 @@ pub(super) fn supervise(
     } else {
         None
     };
-    let receipt = writes
-        && matches!(
-            suite,
-            Suite::CheckpointWarmRetry | Suite::CheckpointWarmWritesSpare
-        );
+    let receipt = measure_application(suite, writes);
     let (mut switch, mut peer) = private_network(run, sockets.path(), receipt)?;
     let disk = sockets.path().join("source.raw");
     if checkpoint {

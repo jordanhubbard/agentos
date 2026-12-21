@@ -836,3 +836,17 @@ The later firmware recipe, ARM harness and test-only lock regression
 were covered separately on the final tree by the three media runs,
 `make test-host` and `cargo test -p xtask` (202 library and two
 integration passes). Optional remoteos-sdl testing was unavailable.
+
+### Stopped guest transfer · December 20
+
+See the [RAM transfer comparison](standby.md#december-20-timing-comparison)
+and [loss inside export](standby.md#interrupting-the-copy). The local
+pipeline reduced observed dispatch times. Repeated application and
+write-visibility targets remain open. No live transfer, shared writable
+disk or cross-host fence was tested. Private artifacts are under
+`_build/evidence/ram-pipeline/`. Each manifest of checkout changes
+includes the ignored Cargo.lock used for those runs. The final Linux
+host tools passed `make test-host policy-check test-guest-ring-cut-host`
+and `cargo test -p xtask` (203 library and two integration passes).
+The optional remoteos-sdl binary was absent. No seL4 image source was
+changed by this increment. The ongoing soak predates the host changes.

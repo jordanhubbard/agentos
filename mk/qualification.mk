@@ -40,7 +40,7 @@ qualification-arm:
 	cargo xtask qualify arm
 
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
-    qualification-checkpoint-warm-writes-recovery qualification-checkpoint-warm-writes-spare \
+    qualification-checkpoint-warm-writes-recovery qualification-checkpoint-warm-writes-spare qualification-checkpoint-ram-loss \
     qualification-checkpoint-supervisor qualification-checkpoint-controller-restart qualification-checkpoint-controller-loss \
     qualification-checkpoint-abort qualification-checkpoint-import qualification-checkpoint-execute \
     qualification-checkpoint-execute-quorum qualification-checkpoint-execute-loss \

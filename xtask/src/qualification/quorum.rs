@@ -491,6 +491,31 @@ impl Cluster {
         self.cas(run, Some("reserved-1"), Some("rollback-1"), false)?;
         self.confirm(run, "staged-1")
     }
+    pub(super) fn reject_partial_cut(&mut self, run: &Run) -> Result<()> {
+        self.cas_volume(
+            run,
+            Some("staged-1"),
+            Some("target-2"),
+            false,
+            Some(&"0".repeat(64)),
+        )?;
+        self.confirm(run, "reserved-1")?;
+        let key = format!("fence/{}/source-1", self.instance);
+        let reply: Value = serde_json::from_str(&output(self.ctl("controller").args([
+            "get",
+            &key,
+            "--consistency=l",
+            "-w",
+            "json",
+        ]))?)?;
+        ensure!(
+            reply["header"]["revision"].is_number()
+                && reply.get("kvs").is_none()
+                && reply.get("count").is_none_or(|count| count == 0),
+            "unexpected source fence"
+        );
+        Ok(())
+    }
     pub(super) fn commit_cut(&mut self, run: &Run, digest: &str) -> Result<()> {
         let mut wrong = digest.to_owned();
         wrong.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });

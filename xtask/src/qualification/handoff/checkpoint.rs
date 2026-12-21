@@ -102,6 +102,7 @@ pub(super) fn test(
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
+            | Suite::CheckpointRamLoss
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart
             | Suite::CheckpointControllerLoss
@@ -310,14 +311,61 @@ pub(super) fn test(
     };
     check(&source, 1 << 20)?;
     let cut = Instant::now();
-    let (export, hash, disk_ms) = frozen_copy(dir, id, || {
-        let export = export_guest(run, dir, &mut src, id, Snapshot::Source)?;
+    let interrupt = matches!(suite, Suite::CheckpointRamLoss);
+    let cut_result = frozen_copy(dir, id, || {
+        let mode = if interrupt {
+            Snapshot::Interrupt
+        } else {
+            Snapshot::Source
+        };
+        let export = export_guest(run, dir, &mut src, id, mode)?;
         if independent || retain {
             ensure!(export["occupied_lrs"] == 0, "occupied list at final cut");
         }
         run.event(json!({"guest_export_ms":cut.elapsed().as_millis()}))?;
         Ok(export)
-    })?;
+    });
+    if interrupt {
+        use std::os::unix::process::ExitStatusExt;
+        let error = cut_result.err().context("interrupted export succeeded")?;
+        ensure!(
+            error.to_string() == "source reaped during RAM dump"
+                && src
+                    .vm
+                    .0
+                    .try_wait()?
+                    .is_some_and(|s| s.signal() == Some(libc::SIGKILL)),
+            "unexpected loss: {error:#}"
+        );
+        let partial = fs::metadata(dir.join("ram.bin"))?.len();
+        ensure!(
+            (1..=SPAN).contains(&partial)
+                && !dest.try_exists()?
+                && !dir.join("manifest.json").try_exists()?
+                && !run.dir.join("fence.json").try_exists()?,
+            "partial cut published"
+        );
+        let hash = sha256_file(&source)?;
+        ensure!(
+            sha256_file(&dir.join("copy.partial"))? == hash,
+            "private copy mismatch"
+        );
+        let rows = writes::verify_source(dir, id)?;
+        let mut receiver = standby.context("no standby")?;
+        receiver.check_ready()?;
+        cluster
+            .as_mut()
+            .context("no quorum")?
+            .reject_partial_cut(run)?;
+        receiver.check_ready()?;
+        receiver.node.quit()?;
+        return Ok(
+            json!({"instance":id,"source_reaped":true,"partial_ram_bytes":partial,
+            "source_records":rows,"private_disk_sha256":hash,"owner":"reserved-1",
+            "false_commit_denied":true,"activated":false,"switch_connected":false,"running_writers":0}),
+        );
+    }
+    let (export, hash, disk_ms) = cut_result?;
     run.event(json!({"disk_sha256":hash,"corrupt_copy_rejected":true,
                      "disk_stage_ms":disk_ms,"combined_ms":cut.elapsed().as_millis(),
                      "copy_and_export_ms":start.elapsed().as_millis()}))?;
@@ -380,7 +428,7 @@ pub(super) fn test(
             });
         }
         let live = prepared.map(|(image, recovery)| import::Live {
-            application_receipt: retry && run_writer,
+            application_receipt: measure_application(suite, run_writer),
             controller: match suite {
                 Suite::CheckpointControllerRestart => Some(quorum::Trial::Restart),
                 Suite::CheckpointControllerLoss => Some(quorum::Trial::LostPermit),
@@ -895,6 +943,7 @@ fn control_address(run: &Run, name: &str) -> Result<u64> {
 
 enum Snapshot {
     Source,
+    Interrupt,
     Receiver,
 }
 
@@ -920,7 +969,7 @@ impl RamDigest {
             if !self.found {
                 // A token may straddle two QMP extents or short reads.
                 self.tail.extend_from_slice(&buf[..n]);
-                self.found = self.tail.windows(id.len()).any(|b| b == id);
+                self.found = memchr::memmem::find(&self.tail, id).is_some();
                 let discard = self.tail.len().saturating_sub(id.len() - 1);
                 self.tail.drain(..discard);
             }
@@ -932,6 +981,123 @@ impl RamDigest {
         ensure!(self.found, "guest token missing from RAM");
         Ok(format!("{:x}", self.hash.finalize()))
     }
+}
+
+// QMP serializes commands on one socket. While it dumps the next span,
+// hash the last one in GPA order. The rendezvous has no queued slots:
+// one unlinked file per side, and no worker access to QMP or the VMM.
+const SPAN: u64 = 32 << 20;
+
+fn read_ram(
+    extents: &[(u64, u64)],
+    output: Option<&Path>,
+    id: &[u8],
+    expected: u64,
+    mut dump: impl FnMut(u64, u64) -> Result<File>,
+) -> Result<(String, usize)> {
+    let mut out = output.map(File::create_new).transpose()?;
+    let mut reader = output.map(File::open).transpose()?;
+    std::thread::scope(|scope| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<(u64, u64, File)>(0);
+        let worker =
+            std::thread::Builder::new().spawn_scoped(scope, move || -> Result<String> {
+                let mut digest = RamDigest::default();
+                for (offset, size, mut span) in rx {
+                    ensure!(
+                        offset == digest.bytes && span.metadata()?.len() == size,
+                        "RAM span mismatch"
+                    );
+                    if let (Some(file), Some(input)) = (&mut out, &mut reader) {
+                        ensure!(std::io::copy(&mut span, file)? == size, "short RAM copy");
+                        // Re-read the assembled output, not the input buffer.
+                        digest.consume(input.take(size), id)?;
+                    } else {
+                        digest.consume(span, id)?;
+                    }
+                    ensure!(digest.bytes == offset + size, "short RAM readback");
+                }
+                if let Some(file) = out {
+                    file.sync_all()?;
+                    ensure!(
+                        file.metadata()?.len() == expected,
+                        "unexpected RAM file length"
+                    );
+                }
+                digest.finish(expected)
+            })?;
+        let result = (|| -> Result<Option<usize>> {
+            let mut count = 0;
+            let mut offset = 0;
+            for &(base, len) in extents {
+                ensure!(
+                    len > 0 && base.checked_add(len).is_some() && len <= expected - offset,
+                    "invalid RAM span"
+                );
+                let mut done = 0;
+                while done < len {
+                    let size = (len - done).min(SPAN);
+                    let file = dump(base + done, size)?;
+                    if tx.send((offset, size, file)).is_err() {
+                        return Ok(None); // Report the reader's own error below.
+                    }
+                    done += size;
+                    offset += size;
+                    count += 1;
+                }
+            }
+            Ok(Some(count))
+        })();
+        drop(tx);
+        let hash = worker
+            .join()
+            .map_err(|_| anyhow::anyhow!("RAM reader failed"))?;
+        let count = result?;
+        Ok((hash?, count.context("RAM reader exited early")?))
+    })
+}
+
+#[test]
+fn ordered_ram_spans_fail_closed() -> Result<()> {
+    let dir = private_dir().tempdir()?;
+    let path = dir.path().join("ram.bin");
+    let span = |bytes: &[u8]| -> Result<File> {
+        use std::io::Seek;
+        let mut file = tempfile::tempfile()?;
+        file.write_all(bytes)?;
+        file.rewind()?;
+        Ok(file)
+    };
+    // Physical addresses descend but GPA and token order must not.
+    let extents = [(4096, 3), (0, 3)];
+    let digest = |base, _| span(if base == 4096 { b"abc" } else { b"def" });
+    let (expected, n) = read_ram(&extents, Some(&path), b"cde", 6, digest)?;
+    assert_eq!(n, 2);
+    assert_eq!(fs::read(&path)?, b"abcdef");
+    assert_eq!(sha256_file(&path)?, expected);
+    assert_eq!(read_ram(&extents, None, b"cde", 6, digest)?.0, expected);
+    for altered in [*b"abxdef", *b"defabc"] {
+        let result = read_ram(&extents, None, b"de", 6, |base, _| {
+            span(if base == 4096 {
+                &altered[..3]
+            } else {
+                &altered[3..]
+            })
+        })?;
+        assert_ne!(expected, result.0);
+    }
+    assert!(read_ram(&extents, None, b"x", 6, |_, _| span(b"x")).is_err());
+    assert!(read_ram(&extents, None, b"abc", 6, |base, _| {
+        if base == 0 {
+            bail!("interrupted dump")
+        }
+        span(b"abc")
+    })
+    .unwrap_err()
+    .to_string()
+    .contains("interrupted dump"));
+    assert!(read_ram(&[(0, 3)], None, b"def", 6, digest).is_err());
+    assert!(read_ram(&[(u64::MAX, 3)], None, b"def", 3, digest).is_err());
+    Ok(())
 }
 
 #[test]
@@ -961,7 +1127,7 @@ fn export_guest(
 ) -> Result<Value> {
     const BLOCK: u64 = 2 << 20;
     let name = match snapshot {
-        Snapshot::Source => "source",
+        Snapshot::Source | Snapshot::Interrupt => "source",
         Snapshot::Receiver => "target",
     };
     let page = control_address(run, name)?;
@@ -1060,31 +1226,28 @@ fn export_guest(
         extents.push((p, BLOCK));
     }
     let ram = dir.join("ram.bin");
-    let mut out = match snapshot {
-        Snapshot::Source => Some(File::create_new(&ram)?),
-        Snapshot::Receiver => None,
-    };
-    let mut digest = RamDigest::default();
     let started = Instant::now();
     let tmp = dir.join("extent");
-    for &(val, size) in &extents {
-        dump(src, val, size, &tmp)?;
-        let mut extent = File::open(&tmp)?;
-        if let Some(file) = &mut out {
-            ensure!(std::io::copy(&mut extent, file)? == size, "short RAM");
-        } else {
-            // Independent QMP readback, never the importer's write buffer.
-            digest.consume(extent, id.as_bytes())?;
+    let output = (!matches!(snapshot, Snapshot::Receiver)).then_some(ram.as_path());
+    let mut first = true;
+    let (ram_sha256, spans) = read_ram(&extents, output, id.as_bytes(), 512 << 20, |val, size| {
+        if !first && matches!(snapshot, Snapshot::Interrupt) {
+            src.crash()?;
+            ensure!(
+                dump(src, val, size, &tmp).is_err(),
+                "dead source returned RAM"
+            );
+            run.event(json!({"phase":"source-reaped-mid-export","next_read_failed":true}))?;
+            bail!("source reaped during RAM dump");
         }
+        dump(src, val, size, &tmp)?;
+        first = false;
+        let extent = File::open(&tmp)?;
         fs::remove_file(&tmp)?;
-    }
-    if let Some(file) = out {
-        file.sync_all()?;
-        digest.consume(File::open(&ram)?, id.as_bytes())?;
-    }
-    let ram_sha256 = digest.finish(512 << 20)?;
+        Ok(extent)
+    })?;
     run.event(
-        json!({"ram_readback":name,"extents":extents.len(),"ram_sha256":ram_sha256,
+        json!({"ram_readback":name,"extents":extents.len(),"ram_sha256":ram_sha256,"spans":spans,"max_span":SPAN,
                      "elapsed_ms":started.elapsed().as_millis()}),
     )?;
     let manifest = json!({"format":"arm64-le-v5","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
