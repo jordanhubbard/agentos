@@ -1,0 +1,318 @@
+// Local host operator -> private Unix socket -> PL011 -> sDDF -> manager PPC.
+use super::*;
+use std::io::Read;
+
+const START: u8 = 1;
+const STOP: u8 = 2;
+const STATUS: u8 = 3;
+const OK: u8 = 4;
+const DENIED: u8 = 5;
+const INVALID: u8 = 128;
+const ORDER: u8 = 129;
+
+fn xor(data: &[u8]) -> u8 {
+    data.iter().fold(0, |a, b| a ^ b)
+}
+fn request(seq: u8, op: u8, id: u8, epoch: u8) -> [u8; 8] {
+    let mut data = [1, seq, op, id, epoch, 0, 0, 0];
+    data[7] = xor(&data);
+    data
+}
+
+struct Operator<'a> {
+    socket: UnixStream,
+    run: &'a Run,
+    name: &'a str,
+    serial: PathBuf,
+    start: Instant,
+}
+impl Operator<'_> {
+    fn exchange(&mut self, data: [u8; 8], expected: u8, state: [u8; 3]) -> Result<[u64; 4]> {
+        ensure!(
+            self.start.elapsed() < Duration::from_secs(60),
+            "operator deadline"
+        );
+        let sent = Instant::now();
+        if data == request(4, START, 1, 1) && expected == OK {
+            self.socket.write_all(&data[..7])?;
+            sleep(Duration::from_millis(100));
+            ensure!(
+                !fs::read_to_string(&self.serial)?.contains("resumed="),
+                "partial frame admitted"
+            );
+            self.socket.write_all(&data[7..])?;
+        } else {
+            self.socket.write_all(&data)?;
+        }
+        let mut reply = [0; 39];
+        self.socket
+            .read_exact(&mut reply)
+            .with_context(|| format!("{} missing reply to {data:?}", self.name))?;
+        let mut counters = [0; 4];
+        for (slot, chunk) in counters.iter_mut().zip(reply[6..38].chunks_exact(8)) {
+            *slot = u64::from_le_bytes(chunk.try_into()?);
+        }
+        self.run.event(json!({"operator":self.name,"request":data,"header":&reply[..6],"counters":counters,"elapsed_us":sent.elapsed().as_micros()}))?;
+        ensure!(
+            xor(&reply) == 0 && reply[..3] == [1, data[1], expected] && reply[3..6] == state,
+            "invalid reply to {data:?}: {reply:?}"
+        );
+        if expected >= INVALID {
+            ensure!(counters == [0; 4], "disclosed status");
+        }
+        Ok(counters)
+    }
+
+    fn exercise(&mut self) -> Result<()> {
+        let idle = [0, 1, 0];
+        let running = [1, 1, 0];
+        let stopped = [0, 2, 1];
+        let done = [0, 3, 3];
+        let mut damaged = request(1, START, 1, 1);
+        damaged[7] ^= 1;
+        self.exchange(damaged, INVALID, [0; 3])?;
+        self.exchange(request(2, START, 1, 1), ORDER, [0; 3])?;
+        ensure!(
+            self.exchange(request(1, STATUS, 0, 0), OK, idle)? == [0; 4],
+            "premature work"
+        );
+        self.exchange(request(2, START, 3, 1), DENIED, idle)?;
+        self.exchange(request(3, START, 1, 2), DENIED, idle)?;
+        self.exchange(request(4, START, 1, 1), OK, running)?;
+        self.exchange(request(4, START, 1, 1), ORDER, [0; 3])?;
+        self.exchange(request(5, START, 2, 1), DENIED, running)?;
+        let before = self.exchange(request(6, STOP, 1, 2), DENIED, running)?;
+        let mut seq = 7;
+        loop {
+            let after = self.exchange(request(seq, STATUS, 0, 0), OK, running)?;
+            seq += 1;
+            ensure!(
+                after[1] == 0 && after[3] == 0 && seq < 80,
+                "missing exclusive progress"
+            );
+            if after[0] > before[0] && after[0] >= 4096 {
+                break;
+            }
+        }
+        if self.name == "port-close" {
+            for n in seq..=255 {
+                self.exchange(request(n, STATUS, 0, 0), OK, running)?;
+            }
+            self.exchange(request(255, START, 2, 1), DENIED, [0; 3])?;
+            self.exchange(request(255, STOP, 1, 2), DENIED, running)?;
+            self.exchange(request(255, STOP, 1, 1), OK, stopped)?;
+            self.exchange(request(255, STOP, 1, 1), ORDER, [0; 3])?;
+            self.exchange(request(1, START, 2, 2), ORDER, [0; 3])?;
+            return Ok(());
+        }
+        let frozen = self.exchange(request(seq, STOP, 1, 1), OK, stopped)?;
+        ensure!(
+            frozen[0] >= 4096 && (frozen[0] + 3..=frozen[0] + 4).contains(&frozen[2]),
+            "wrong denial count"
+        );
+        seq += 1;
+        ensure!(
+            self.exchange(request(seq, START, 1, 2), DENIED, stopped)? == frozen,
+            "retired state changed"
+        );
+        seq += 1;
+        ensure!(
+            self.exchange(request(seq, START, 2, 1), DENIED, stopped)? == frozen,
+            "epoch accepted"
+        );
+        seq += 1;
+        let mut retired = frozen;
+        retired[1] = 1;
+        retired[3] = 3;
+        ensure!(
+            self.exchange(request(seq, START, 2, 2), OK, done)? == retired,
+            "bad turnover"
+        );
+        // Cross both queue boundaries and exhaust this boot's sequence space.
+        for n in seq + 1..=255 {
+            ensure!(
+                self.exchange(request(n, STATUS, 0, 0), OK, done)? == retired,
+                "post-fault drift"
+            );
+        }
+        self.exchange(request(0, START, 1, 3), ORDER, [0; 3])?;
+        self.exchange(request(1, START, 1, 3), ORDER, [0; 3])?;
+        Ok(())
+    }
+}
+
+fn boot_port(run: &Run, name: &str) -> Result<()> {
+    let fat = name == "port-fat";
+    let sockets = private_dir().tempdir()?;
+    let qmp = sockets.path().join("qmp");
+    let uart = sockets.path().join("uart");
+    let serial = run.dir.join(format!("{name}.serial"));
+    let mut q = Command::new("qemu-system-aarch64");
+    q.args([
+        "-machine",
+        "virt,virtualization=on,secure=off,highmem=off",
+        "-cpu",
+        "cortex-a57",
+        "-accel",
+        "tcg",
+        "-m",
+        "2G",
+        "-smp",
+        "1",
+        "-nodefaults",
+        "-display",
+        "none",
+        "-monitor",
+        "none",
+        "-serial",
+    ])
+    .arg(format!("file:{}", serial.display()))
+    .arg("-serial")
+    .arg(format!("unix:{},server=on,wait=off", uart.display()))
+    .arg("-qmp")
+    .arg(format!("unix:{},server=on,wait=off", qmp.display()));
+    if fat {
+        q.arg("-bios")
+            .arg(run.dir.join("port-boot.bin"))
+            .arg("-drive")
+            .arg(format!(
+                "if=none,id=media,format=raw,readonly=on,file={}/port.raw",
+                run.dir.display()
+            ))
+            .args(["-device", "virtio-blk-pci,drive=media"]);
+    } else {
+        q.arg("-device").arg(format!(
+            "loader,file={}/port.img,addr=0x70000000,cpu-num=0,force-raw=on",
+            run.dir.display()
+        ));
+    }
+    let start = Instant::now();
+    let mut child = run.launch(&mut q, name)?;
+    let mut monitor = Monitor::open(&qmp, &mut child)?;
+    let socket = UnixStream::connect(&uart)?;
+    socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+    socket.set_write_timeout(Some(Duration::from_secs(3)))?;
+    loop {
+        let log = fs::read_to_string(&serial)?;
+        if log.contains("AOS node management UART ready") {
+            break;
+        }
+        ensure!(
+            start.elapsed() < Duration::from_secs(10) && child.0.try_wait()?.is_none(),
+            "no UART"
+        );
+        sleep(Duration::from_millis(20));
+    }
+    Operator {
+        socket,
+        run,
+        name,
+        serial: serial.clone(),
+        start,
+    }
+    .exercise()?;
+    monitor.quit(&mut child)?;
+    let log = fs::read_to_string(&serial)?;
+    ensure!(
+        !log.contains("FAILED") && !log.contains("MON|ERROR") && !log.contains("unexecuted reply"),
+        "board failure"
+    );
+    let mut rest = log.as_str();
+    for marker in [
+        "AOS payload matched",
+        "AOS node admission ready",
+        "AOS node management UART ready",
+        "AOS node resumed=1",
+        "AOS node eviction complete",
+        "AOS node resumed=2",
+        "AOS node cross-write fault retired=2",
+    ]
+    .iter()
+    .skip(usize::from(!fat))
+    {
+        if name == "port-close" && marker.ends_with("=2") {
+            ensure!(!log.contains(marker), "unexpected second worker");
+            continue;
+        }
+        ensure!(log.matches(marker).count() == 1, "wrong count for {marker}");
+        rest = rest.split_once(marker).context("unexpected UART order")?.1;
+    }
+    run.event(json!({"boot":name,"shutdown":"QMP quit","elapsed_ms":start.elapsed().as_millis(),"exhausted":255}))
+}
+
+pub(super) fn test(run: &Run, dir: &Path) -> Result<()> {
+    let out = dir.join("port");
+    fs::create_dir(&out)?;
+    for elf in ["manager.elf", "first.elf", "second.elf", "service.elf"] {
+        fs::copy(dir.join("qemu_virt_aarch64").join(elf), out.join(elf))?;
+    }
+    let system = fs::read_to_string(run.root.join("boards/rpi5/admission.system"))?;
+    let controller = r#"<protection_domain name="controller" priority="100">"#;
+    ensure!(
+        system.matches(controller).count() == 1,
+        "missing controller"
+    );
+    let config = system
+        .replace(
+            "<system>",
+            &format!(
+                "<system>\n{}",
+                include_str!("../../../../boards/rpi5/port.xml")
+            ),
+        )
+        .replace(
+            controller,
+            r#"<protection_domain name="controller" priority="97" budget="1000" period="10000">
+        <map mr="front" vaddr="0x5002000" perms="rw"/>"#,
+        );
+    fs::write(out.join("port.system"), config)?;
+    run.step(
+        "build-port",
+        Command::new("make")
+            .arg("-f")
+            .arg(run.root.join("boards/rpi5/admission.mk"))
+            .args(["port", "TARGET=qemu_virt_aarch64"])
+            .arg(format!("SDK={}/microkit-sdk-2.3.1", dir.display()))
+            .arg(format!("OUT={}", out.display())),
+        60,
+    )?;
+    for name in ["port.img", "port-report.txt", "port.system"] {
+        fs::copy(out.join(name), run.dir.join(name))?;
+    }
+    let report = fs::read_to_string(out.join("port-report.txt"))?;
+    ensure!(
+        reviewed_cnodes(&report, include_str!("../../../../boards/rpi5/port.caps"))?
+            && report.contains("'frame_mr_uart_000000000' @ 0x000009040000"),
+        "unexpected port authority"
+    );
+    boot_port(run, "port")?;
+    boot_port(run, "port-close")?;
+    fs::copy(out.join("port.img"), out.join("agentos.img"))?;
+    run.step(
+        "port-loader",
+        Command::new("make")
+            .arg("-C")
+            .arg(dir)
+            .arg("-f")
+            .arg(run.root.join("boards/rpi5/media.mk"))
+            .arg("port-boot"),
+        240,
+    )?;
+    fs::copy(
+        dir.join("virtboot/u-boot.bin"),
+        run.dir.join("port-boot.bin"),
+    )?;
+    let disk = run.dir.join("port.raw");
+    fs::copy(run.dir.join("missing.raw"), &disk)?;
+    run.step(
+        "port-copy",
+        Command::new("mcopy")
+            .env("SOURCE_DATE_EPOCH", "1720396800")
+            .env("TZ", "UTC")
+            .args(["-i", &format!("{}@@1048576", disk.display())])
+            .arg(out.join("port.img"))
+            .arg("::agentos.img"),
+        30,
+    )?;
+    boot_port(run, "port-fat")
+}

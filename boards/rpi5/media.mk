@@ -68,3 +68,10 @@ endif
 	$(MAKE) -C virtboot qemu_arm64_defconfig
 	$(call configure_loader,virtboot,qemu_virt_aarch64,virtio,0x70000000,virtio scan; ,-2)
 	$(MAKE) -C virtboot -j4
+
+# Only after the ordinary FAT checks. The original U-Boot has already
+# been copied to evidence. Rebuild the virt loader for the port payload.
+.PHONY: port-boot
+port-boot:
+	$(call configure_loader,virtboot,port,virtio,0x70000000,virtio scan; ,-2)
+	$(MAKE) -C virtboot -j4

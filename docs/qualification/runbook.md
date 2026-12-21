@@ -2077,3 +2077,22 @@ initial refusals. Zero and one are permitted. One does not distinguish
 a delayed reply from a worker stopped before updating the page.
 Do not try to resume a retired worker, service or interrupted call.
 See [results](dec21/arm-flood/README.md) for failures and limits.
+
+### Private Arm management UART
+
+Run the [local admission commands](#local-arm-execution-admission).
+The same suite builds port.img, port.raw and port-boot.bin for QEMU
+virt only. Use the loader and disk as a matched pair. Check result.json,
+SHA256SUMS, port.system, port-report.txt, port.serial, port-close.serial,
+port-fat.serial and events.jsonl in the printed evidence directory.
+
+```sh
+sha256sum --strict -c SHA256SUMS
+jq -c '.event | select(.operator or .exhausted)' events.jsonl
+```
+
+Keep both management and QMP sockets private. Never expose them over
+TCP. A failed read, truncated stream or lost response leaves execution
+uncertain. Terminate that QEMU instance and confirm exit before any
+replacement. Never retry a START across boots or grant external writable
+state on this evidence. See the [protocol and results](dec21/arm-port/README.md).

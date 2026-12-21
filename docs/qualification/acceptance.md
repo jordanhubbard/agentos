@@ -3102,3 +3102,18 @@ service, successful successor admission, then a fault on the attempted
 cross-write. Keep all controls off the ordinary FAT images. Require
 each direct and FAT scenario to finish within five seconds of host
 launch through marker observation under TCG. No hard deadline follows.
+
+### Private Arm management UART
+
+[Issue 444](https://github.com/jordanhubbard/agentos/issues/444)
+requires direct and verified FAT boots of the QEMU virt admission image.
+Review the CNodes and secondary UART frame. Before START, require idle
+status and zero counters. Reject corrupt, reordered, repeated, unknown
+worker, stale generation, occupied and retired requests. Hold the last
+byte of START for 100 ms and check the serial log for premature resume.
+Require at least 4096 publications and observable progress before eviction.
+Check the stopped counts through successor fault and queue wrap. Exhaust
+all 255 sequence values with no rollover. On a separate boot hold worker
+one active until 255, refuse another start and stale stop, then require a
+successful final stop and reject replay. Bound each I/O wait to three
+seconds and the command loop to 60 seconds per boot. Require QMP exit.

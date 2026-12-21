@@ -1,6 +1,7 @@
 //! ARM diagnostic media and the separate native agentOS QEMU boot pair.
 use super::*;
 mod cost;
+mod port;
 pub(super) mod sd;
 const AUDIT: &str =
     "agentOS ARM audit first=135 last=150 overwritten=134 tenants=denied mutation=denied";
@@ -549,6 +550,10 @@ fn firmware_boot(run: &Run, name: &str) -> Result<()> {
 // Compare every reported slot, including the raw fault routes. A hostile
 // program need not restrict itself to the channels exposed by libmicrokit.
 fn admission_cnodes(report: &str) -> Result<bool> {
+    reviewed_cnodes(report, include_str!("../../../boards/rpi5/admission.caps"))
+}
+
+fn reviewed_cnodes(report: &str, expected: &str) -> Result<bool> {
     const START: &str = "# CNode Details";
     const END: &str = "# Architecture Specific Details";
     ensure!(
@@ -561,7 +566,7 @@ fn admission_cnodes(report: &str) -> Result<bool> {
     Ok(report[start..end + END.len()]
         .lines()
         .map(str::trim_end)
-        .eq(include_str!("../../../boards/rpi5/admission.caps").lines()))
+        .eq(expected.lines()))
 }
 
 #[test]
@@ -678,11 +683,15 @@ pub(super) fn admission(run: &Run) -> Result<Value> {
     boot(run, "miswired", Some("AOS node private IPC FAILED"))?;
     boot(run, "exposed", Some("AOS node premature execution FAILED"))?;
     firmware_boot(run, "node-fat")?;
+    port::test(run, dir)?;
     let mut hashes = File::create_new(run.dir.join("SHA256SUMS"))?;
     for file in [
         "node.img",
         "virtboot.bin",
         "node-fat.raw",
+        "port.img",
+        "port.raw",
+        "port-boot.bin",
         "agentos-pi5b.raw",
     ] {
         writeln!(hashes, "{}  {file}", sha256_file(&run.dir.join(file))?)?;

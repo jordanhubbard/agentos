@@ -2745,3 +2745,15 @@ qualification transcript as evidence for these known programs only.
 Suspension retains memory and capabilities. The manager permanently
 retires each used slot until reboot and never resets a worker context
 for another tenant. No verification result is claimed for this build.
+
+### QEMU Arm admission port
+
+Only the optional QEMU admission port composition gives serial_pd a
+single uncached PL011 frame at 0x09040000. It has no IRQ or DMA grant.
+The kernel keeps the debug UART. serial_virt forwards one sDDF queue
+pair to the controller via another pair. Both PDs and the controller
+are trusted for command integrity and availability. Only the controller
+has a management PPC. No worker or private service maps the queues.
+The local operator, socket directory, host, QEMU and firmware are
+trusted. This interface has no authenticated network transport or
+physical deployment approval. Do not bridge it to a shared endpoint.
