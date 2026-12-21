@@ -1445,7 +1445,7 @@ pub(super) fn import_stopped(
 // Linux lab only. Hold the directory open through staging so replacing
 // a path cannot redirect later opens. Names are constants, never supplied
 // by the manifest. Bind every hash to the operator's out-of-band pin.
-fn input_file(root: &File, name: &str, max: u64) -> Result<File> {
+pub(super) fn input_file(root: &File, name: &str, max: u64) -> Result<File> {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let file = File::options()

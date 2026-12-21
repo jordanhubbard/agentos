@@ -11,6 +11,8 @@ mod relay;
 mod rx;
 #[cfg(target_os = "linux")]
 mod scheduling;
+#[cfg(target_os = "linux")]
+pub(in super::super) mod volume;
 mod warm;
 mod writes;
 use import::import_stopped;
@@ -1566,16 +1568,32 @@ fn recover(
             "retained":retained,"pids":pids}),
         );
     }
+    #[cfg(target_os = "linux")]
+    let publication = if matches!(
+        admission,
+        Admission::Active(Some(Restart::ActiveAdmitted | Restart::FrozenAdmitted))
+    ) && std::env::var_os("AOS_VOLUME_ROOT").is_some()
+    {
+        let (boot, count) = writer.context("missing recovery boot")?;
+        Some(volume::initial(run, id, boot, count, &disk, &final_hash)?)
+    } else {
+        None
+    };
     store.release_recovery(run)?;
     run.event(json!({"phase":"cold-released","epoch":3,"elapsed_ms":elapsed.as_millis()}))?;
     ensure!(
         elapsed < Duration::from_secs(120),
         "recovery missed deadline"
     );
-    Ok(
-        json!({"epoch":3,"loss_to_service_ms":elapsed.as_millis(),"cut_disk":old,
-        "durable_disk":digest,"recovered_disk":final_hash,"network":"fresh","running_writers":0}),
-    )
+    let result = json!({"epoch":3,"loss_to_service_ms":elapsed.as_millis(),"cut_disk":old,
+        "durable_disk":digest,"recovered_disk":final_hash,"network":"fresh","running_writers":0});
+    #[cfg(target_os = "linux")]
+    if let Some((_lock, receipt)) = publication {
+        let mut result = result;
+        result["volume"] = receipt;
+        return Ok(result);
+    }
+    Ok(result)
 }
 
 // Recheck the wire image independently of the producer. No range may

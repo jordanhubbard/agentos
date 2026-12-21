@@ -2454,3 +2454,47 @@ Private logs are under `_build/evidence/checkpoint-supervisor-<suffix>`.
 Final `cargo test --offline -p xtask` passed 247 unit and two integration
 tests. `make test-host policy-check` passed with optional remoteos-sdl
 absent. The full OS gate was not rerun for these host controller changes.
+
+### ARM volume restart across lab teardown, December 20
+
+[Runbook and trust model](volume.md) · [Selected events and receipts](dec20/volume.jsonl)
+· [Source and local log digests](dec20/volume.sha256)
+
+Base 31e9b98079 with the indicated controller changes. Linux local
+storage, QEMU 10.2.1 TCG virt-10.2 AArch64, Buildroot, saved seL4
+source boot pair, one 64 MiB disk. Both generation-one producers
+published before releasing recovered-3. Each subsequent boot started
+in a fresh guardian after the preceding lab removed scratch.
+
+|Producer and instance|Records|Restart observations|
+|---|---:|---|
+|hSTIQe writing, 18f32f3de4a467de|23|oCq8yY published generation two in 27,802 ms. MfA98A read it and published generation three in 28,504 ms.|
+|EoWs3i commit, 18f32f46b6fd287b|7|wKYkri published generation two in 25,411 ms.|
+
+These are complete restart scenario durations. Each guest verified
+the cold marker, previous generation sector, record prefix and new
+HTTP payload before syncing the next marker. Independent file checks
+confirmed each manifest pin, predecessor and component digest. Direct
+comparisons of successive disks matched everywhere outside the one
+512-byte sector at 5 MiB. The writing producer preceded the restart
+marker check refinement. The commit producer and all restarts used
+the final source.
+
+Tsldaw killed the publishing worker after sync and before rename.
+The guardian reaped the switch. No generation two was visible. The
+retry used generation one and produced files byte-identical to the
+interrupted staging directory. A concurrent process 7NZUPL failed
+on the lock. Ng8ZOP refused generation one's pin after publication.
+Independent private copies failed before launch with a missing loader
+(C2PkqS), linked loader (ZqtHKl), altered image (7wtmS8) or altered
+disk (OmLVm8). All seven expected failures retain failed verdicts.
+The staged duplicate and damaged test copies were removed after
+verification. All twelve guardians reported scratch removal and zero
+remaining children. Private logs use the full run names in the receipts
+under `_build/evidence/`.
+
+`cargo test --offline -p xtask` passed 249 unit and two integration
+tests. `make test-host policy-check` passed with optional remoteos-sdl
+absent. The full OS gate was not rerun for these host changes. M6–M8
+remain partial. Task `task_7266739f47734f7eb3d79e57e03abfd1` covers
+transfer and exclusive admission across separate storage roots.

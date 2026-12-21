@@ -8,6 +8,8 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
+#[cfg(target_os = "linux")]
+pub(super) use checkpoint::volume;
 pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
 #[cfg(target_os = "linux")]
 pub(super) use checkpoint::{frozen_records, load_sealed, restore_sealed, verify_replacement};

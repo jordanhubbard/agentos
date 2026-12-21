@@ -1215,3 +1215,18 @@ volume under epoch three. Verify a cold boot, missing volatile markers,
 guest readback through the last durable record, new network traffic
 and one synchronized write. Release only after exit and full disk
 verification. A damaged active volume must prevent restart.
+
+### Retained volume after lab teardown
+
+Opt in during second-controller cold recovery. Publish the guest's
+verified 64 MiB disk, boot images and pinned manifest in a new
+owner-private generation. Require complete publication before release.
+After the producing lab exits and its scratch disappears, start a
+different process with a trusted pin and exclusive local admission.
+Require the same instance and record prefix, the cold marker and
+the previous generation's write on repeated restarts, fresh HTTP,
+exit, independent full disk comparison and a synchronized successor.
+Refuse concurrent writers, stale pins, unsafe links, changed or
+incomplete input. Interrupt publication before rename and require
+the prior generation to remain usable. Never expose a committed
+generation to guest writes or treat a pin as cross-host fencing.

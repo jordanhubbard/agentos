@@ -1,0 +1,368 @@
+//! Local generation store for the disposable ARM recovery lab. The caller
+//! supplies a trusted root and an independently retained latest receipt.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::os::{
+    fd::AsRawFd,
+    unix::fs::{MetadataExt, OpenOptionsExt},
+};
+
+const BYTES: u64 = 64 << 20;
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    format: String,
+    instance: String,
+    generation: u64,
+    parent: Option<String>,
+    disk_sha256: String,
+    boot: [String; 2],
+    records: usize,
+}
+
+fn directory(path: &Path) -> Result<File> {
+    let root = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
+        .open(path)?;
+    let m = root.metadata()?;
+    ensure!(
+        m.uid() == unsafe { libc::geteuid() } && m.mode() & 0o077 == 0,
+        "volume directory must be owner-private"
+    );
+    Ok(root)
+}
+
+pub(super) struct Store(File);
+impl Store {
+    fn lock(path: &Path) -> Result<Self> {
+        ensure!(path.is_absolute(), "absolute volume path required");
+        let root = directory(path)?;
+        if unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err(std::io::Error::last_os_error()).context("volume lock unavailable");
+        }
+        Ok(Self(root))
+    }
+    fn open() -> Result<Self> {
+        Self::lock(&PathBuf::from(
+            std::env::var_os("AOS_VOLUME_ROOT").context("set AOS_VOLUME_ROOT")?,
+        ))
+    }
+    fn path(&self) -> PathBuf {
+        PathBuf::from(format!("/proc/self/fd/{}", self.0.as_raw_fd()))
+    }
+    fn latest(&self) -> Result<u64> {
+        let mut highest = 0;
+        let mut count = 0u64;
+        for entry in fs::read_dir(self.path())? {
+            let file = entry?;
+            let name = file
+                .file_name()
+                .into_string()
+                .map_err(|_| anyhow::anyhow!("invalid volume entry"))?;
+            if name.starts_with(".stage-") && file.file_type()?.is_dir() {
+                continue;
+            }
+            let n: u64 = name
+                .strip_prefix("gen-")
+                .context("unknown volume entry")?
+                .parse()?;
+            ensure!(
+                file.file_type()?.is_dir() && n > 0 && name == format!("gen-{n}"),
+                "invalid generation"
+            );
+            highest = highest.max(n);
+            count += 1;
+        }
+        ensure!(count == highest, "missing volume generation");
+        Ok(highest)
+    }
+    fn publish(
+        &self,
+        run: &Run,
+        m: &Manifest,
+        source: &Path,
+        board: &Path,
+        interrupt: bool,
+    ) -> Result<Value> {
+        ensure!(
+            self.latest()?.checked_add(1) == Some(m.generation),
+            "unexpected generation"
+        );
+        let stage = private_dir().prefix(".stage-").tempdir_in(self.path())?;
+        let copy = |from: &Path, name: &str, digest: &str| -> Result<()> {
+            let path = stage.path().join(name);
+            fs::copy(from, &path)?;
+            File::open(&path)?.sync_all()?;
+            ensure!(
+                sha256_file(&path)? == digest,
+                "publication digest mismatch for {name}"
+            );
+            Ok(())
+        };
+        copy(source, "disk.raw", &m.disk_sha256)?;
+        for (name, hash) in RecoveryBoot::FILES.iter().zip(&m.boot) {
+            copy(&board.join(name), name, hash)?;
+        }
+        let bytes = serde_json::to_vec(m)?;
+        let pin = format!("{:x}", Sha256::digest(&bytes));
+        let mut file = File::create_new(stage.path().join("manifest.json"))?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        File::open(stage.path())?.sync_all()?;
+        if interrupt {
+            run.event(json!({"volume_interrupted":m.generation}))?;
+            unsafe {
+                libc::raise(libc::SIGKILL);
+            }
+            bail!("publication interrupt failed");
+        }
+        // No replacement of an existing generation even on an empty
+        // directory. Both names are anchored to the locked directory.
+        let src = std::ffi::CString::new(stage.path().file_name().unwrap().as_encoded_bytes())?;
+        let dst = std::ffi::CString::new(format!("gen-{}", m.generation))?;
+        let fd = self.0.as_raw_fd();
+        if unsafe { libc::renameat2(fd, src.as_ptr(), fd, dst.as_ptr(), libc::RENAME_NOREPLACE) }
+            != 0
+        {
+            return Err(std::io::Error::last_os_error()).context("volume publication");
+        }
+        self.0.sync_all()?;
+        let receipt = json!({"generation":m.generation,"manifest_sha256":pin,"parent":m.parent,
+            "disk_sha256":m.disk_sha256,"instance":m.instance,"records":m.records});
+        run.event(json!({"volume_published":receipt}))?;
+        Ok(receipt)
+    }
+}
+
+pub(super) fn initial(
+    run: &Run,
+    id: &str,
+    boot: &RecoveryBoot,
+    count: usize,
+    disk: &Path,
+    hash: &str,
+) -> Result<(Store, Value)> {
+    let store = Store::open()?;
+    ensure!(store.latest()? == 0, "volume already initialized");
+    boot.check()?;
+    let manifest = Manifest {
+        format: "agentos-arm-volume-v1".into(),
+        instance: id.into(),
+        generation: 1,
+        parent: None,
+        disk_sha256: hash.into(),
+        boot: boot.hashes.clone(),
+        records: count,
+    };
+    let receipt = store.publish(
+        run,
+        &manifest,
+        disk,
+        &boot.root.join(RecoveryBoot::BOARD),
+        false,
+    )?;
+    Ok((store, receipt))
+}
+
+impl Store {
+    fn stage(&self, pin: &str, tmp: &Path) -> Result<Manifest> {
+        let n = self.latest()?;
+        ensure!(n > 0, "uninitialized volume");
+        let dir = directory(&self.path().join(format!("gen-{n}")))?;
+        let mut data = Vec::new();
+        import::input_file(&dir, "manifest.json", 4096)?
+            .take(4097)
+            .read_to_end(&mut data)?;
+        ensure!(
+            data.len() <= 4096 && format!("{:x}", Sha256::digest(&data)) == pin,
+            "stale or untrusted volume pin"
+        );
+        let m: Manifest = serde_json::from_slice(&data)?;
+        ensure!(
+            m.format == "agentos-arm-volume-v1"
+                && m.generation == n
+                && m.instance.len() == 16
+                && m.instance.bytes().all(|v| v.is_ascii_hexdigit())
+                && (3..64).contains(&m.records)
+                && (n == 1) == m.parent.is_none(),
+            "invalid volume identity"
+        );
+        if let Some(parent) = &m.parent {
+            let prior = directory(&self.path().join(format!("gen-{}", n - 1)))?;
+            let mut bytes = Vec::new();
+            import::input_file(&prior, "manifest.json", 4096)?
+                .take(4097)
+                .read_to_end(&mut bytes)?;
+            ensure!(
+                bytes.len() <= 4096 && &format!("{:x}", Sha256::digest(bytes)) == parent,
+                "volume predecessor mismatch"
+            );
+        }
+        let copy = |name: &str, to: &Path, max: u64, digest: &str| -> Result<()> {
+            let mut input = import::input_file(&dir, name, max)?.take(max + 1);
+            let len = std::io::copy(&mut input, &mut File::create_new(to)?)?;
+            ensure!(
+                (1..=max).contains(&len) && sha256_file(to)? == digest,
+                "invalid volume component {name}"
+            );
+            Ok(())
+        };
+        let disk = tmp.join("work.raw");
+        copy("disk.raw", &disk, BYTES, &m.disk_sha256)?;
+        let f = File::open(&disk)?;
+        ensure!(
+            f.metadata()?.len() == BYTES && writes::records(&f, &m.instance)? == m.records,
+            "inconsistent volume records"
+        );
+        let board = tmp.join(RecoveryBoot::BOARD);
+        fs::create_dir_all(&board)?;
+        for (name, hash) in RecoveryBoot::FILES.iter().zip(&m.boot) {
+            copy(name, &board.join(name), 256 << 20, hash)?;
+        }
+        Ok(m)
+    }
+}
+
+pub(in super::super::super) fn restart(run: &Run) -> Result<Value> {
+    let interrupt = match std::env::var_os("AOS_VOLUME_FAULT").as_deref() {
+        None => false,
+        Some(v) if v == "before-rename" => true,
+        _ => bail!("unknown AOS_VOLUME_FAULT"),
+    };
+    let pin = std::env::var("AOS_VOLUME_PIN")
+        .context("set AOS_VOLUME_PIN from successful producer receipt")?;
+    let store = Store::open()?;
+    let tmp = private_dir().tempdir()?;
+    let dir = tmp.path();
+    let mut m = store.stage(&pin, dir)?;
+    let id = &m.instance;
+    let n = m.generation;
+    let next = n.checked_add(1).context("volume generation overflow")?;
+    let disk = dir.join("work.raw");
+    let expected = dir.join("expected.raw");
+    fs::copy(&disk, &expected)?;
+    let mut sector = [0; 512];
+    let line = format!("{id}-{next}\n");
+    sector[..line.len()].copy_from_slice(line.as_bytes());
+    File::options()
+        .write(true)
+        .open(&expected)?
+        .write_all_at(&sector, 5 << 20)?;
+    let mut prefix = vec![0; m.records * 512];
+    File::open(&disk)?.read_exact_at(&mut prefix, 8 << 20)?;
+    let prefix_hash = format!("{:x}", Sha256::digest(prefix));
+    run.event(
+        json!({"local_volume_lock":true,"generation":n,"instance":id,"manifest_sha256":pin}),
+    )?;
+    let guest = Run {
+        root: dir.to_owned(),
+        dir: run.dir.clone(),
+        start: run.start,
+    };
+    let profile = buildroot_profile(run)?;
+    let (_switch, mut peer) = network(&guest, dir)?;
+    let mut node = Node::start(&guest, dir, Boot::Source, Some(&disk))?;
+    ensure!(node.capacity()? == 2048, "unexpected restart capacity");
+    let mut cc = node.connect()?;
+    wait_for_guest_console_login_on_cc(
+        &node.cc,
+        &mut cc,
+        0,
+        "buildroot",
+        Some(&profile),
+        Duration::from_secs(120),
+        &mut node.vm.0,
+        None,
+    )?;
+    let mut previous = [0; 512];
+    if n > 1 {
+        let prior = format!("{id}-{n}\n");
+        previous[..prior.len()].copy_from_slice(prior.as_bytes());
+    }
+    let previous_hash = format!("{:x}", Sha256::digest(previous));
+    let check=node.challenge(&mut cc,&profile,&format!(
+        "test ! -e /tmp/seq && test ! -e /tmp/new-data && \
+         test \"$(dd if=/dev/vda bs=512 skip=6144 count=1 2>/dev/null | head -1)\" = {id} && \
+         dd if=/dev/vda bs=512 skip=10240 count=1 2>/dev/null | sha256sum && \
+         dd if=/dev/vda bs=512 skip=16384 count={} 2>/dev/null | sha256sum && printf 'volume-%s\\n' read",m.records),"volume-read")?;
+    fs::write(run.dir.join("readback.console"), &check)?;
+    ensure!(
+        check.contains(&prefix_hash) && check.contains(&previous_hash),
+        "guest record or generation digest mismatch"
+    );
+    let path = format!("restart-{id}-{next}");
+    let body = path.repeat(1024);
+    let response = fresh_request(
+        &guest, &mut node, &mut cc, &profile, &mut peer, &path, &body,
+    )?;
+    let http = format!("{:x}", Sha256::digest(body.as_bytes()));
+    ensure!(response.contains(&http), "volume restart HTTP mismatch");
+    fs::write(run.dir.join("payload.console"), response)?;
+    let write=node.challenge(&mut cc,&profile,&format!(
+        "echo {id}-{next} | dd of=/dev/vda bs=512 seek=10240 conv=sync && sync && printf 'volume-%s\\n' written"),"volume-written")?;
+    fs::write(run.dir.join("write.console"), write)?;
+    node.quit()?;
+    ensure!(node.vm.0.try_wait()?.is_some(), "live volume writer");
+    let hash = sha256_file(&disk)?;
+    ensure!(
+        hash == sha256_file(&expected)? && hash != m.disk_sha256,
+        "unexpected restart write"
+    );
+    // Recheck the input after guest exit before publishing any successor.
+    let verify = private_dir().tempdir()?;
+    store.stage(&pin, verify.path())?;
+    m.parent = Some(pin);
+    m.generation = next;
+    m.disk_sha256 = hash;
+    let receipt = store.publish(run, &m, &disk, &dir.join(RecoveryBoot::BOARD), interrupt)?;
+    Ok(
+        json!({"volume":receipt,"read_generation":n,"records_sha256":prefix_hash,"http_sha256":http,
+        "running_writers":0,"admission":"local directory lock","cold_boot":true}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn root_must_be_private_and_lock_exclusive() -> Result<()> {
+        let root = private_dir().tempdir()?;
+        let path = root.path();
+        let lock = Store::lock(path)?;
+        ensure!(Store::lock(path).is_err(), "second lock acquired");
+        drop(lock);
+        Store::lock(path)?;
+        symlink(path, path.join("alias"))?;
+        ensure!(
+            Store::lock(&path.join("alias")).is_err(),
+            "followed symlink"
+        );
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
+        ensure!(Store::lock(path).is_err(), "public volume admitted");
+        Ok(())
+    }
+
+    #[test]
+    fn incomplete_generations_never_select_an_older_disk() -> Result<()> {
+        let root = private_dir().tempdir()?;
+        let lock = Store::lock(root.path())?;
+        let stage = private_dir().prefix(".stage-").tempdir_in(root.path())?;
+        assert_eq!(lock.latest()?, 0);
+        fs::rename(stage.path(), root.path().join("gen-2"))?;
+        ensure!(lock.latest().is_err(), "accepted missing generation");
+        let first = private_dir().tempdir_in(root.path())?;
+        fs::rename(first.path(), root.path().join("gen-1"))?;
+        assert_eq!(lock.latest()?, 2);
+        let tmp = private_dir().tempdir()?;
+        ensure!(
+            lock.stage("missing", tmp.path()).is_err(),
+            "incomplete head accepted"
+        );
+        symlink("gen-1", root.path().join("gen-3"))?;
+        ensure!(lock.latest().is_err(), "linked generation accepted");
+        Ok(())
+    }
+}

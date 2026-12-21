@@ -313,6 +313,10 @@ jq -es --arg point "$POINT" '
 
 ## Cold recovery after a second controller dies
 
+To retain the cold guest's verified disk and boot files, use the
+[volume procedure](volume.md) before launching this case. Without
+`AOS_VOLUME_ROOT` the guardian removes all guest data on teardown.
+
 Use the Linux restore setup above. Use separate disposable checkouts
 or run sequentially. Leave `AOS_RESTORE_LOSS` and `AOS_CUSTODY_LOSS`
 unset. The three board slots stay reserved through recovery.

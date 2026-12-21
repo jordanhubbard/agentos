@@ -324,8 +324,10 @@ A normal run reaps its VMs. On failure retain the directory, inspect
 `events.jsonl` for the last transition and inspect process identity and
 arguments before intervening. Never kill by program name. A lost reply is
 ambiguous. Do not resume a candidate while another process may own state.
-The lab has no persistent workload. Confirm all run-specific processes
-are gone before starting a fresh run. Temporary keys and quorum data are
+By default guest state disappears with scratch. For opt-in recovery
+across lab teardown follow the [ARM volume procedure](volume.md) and
+preserve the latest successful receipt independently of the volume.
+Confirm all run-specific processes are gone before starting a fresh run. Temporary keys and quorum data are
 discarded on normal cleanup. After an abrupt controller failure inspect
 the private scratch path for residual keys, retire that identity and
 preserve failure evidence. The prototype cannot recover a quorum in place.
