@@ -1139,3 +1139,21 @@ complete Pi payload read and digest without a jump. Require clean QMP exit.
 Change the second disk or firmware and require a failed result before
 either launch. Retest single-board static readback. No physical boot,
 device writes or cluster installation are covered.
+
+### PC99 service diagnostic
+
+Before allowing the framebuffer marker require signed startup of six
+domains and a badged report from the sixth after 128 real service calls.
+Exercise valid requests on a device-free board, wrong versions, zero
+lengths and reserved bits. Require exact error replies without payload.
+Test USB on emulated AMD without serial, a serial witness, a corrupted
+manifest member and an incorrect report. Require no success signal on
+either refusal. Retest the five-domain default. This proves no RNG
+availability or physical boot.
+
+For an isolated rights test, attach the entropy endpoint itself to
+each request and observe the server's extra badge word. Require zero
+for the diagnostic grant and a nonzero unwrapped badge for a disposable
+control adding Grant. The instrumented handler must reject the latter
+and prevent the display signal. The experiment covers the same-endpoint
+unwrapping rule only. Never provision either modified image.

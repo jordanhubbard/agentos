@@ -2218,3 +2218,72 @@ remain open. No block device was written.
 `cargo test -p xtask` passed 244 unit tests and two integration tests.
 `make test-host policy-check` passed with the optional remoteos-sdl
 binary absent. The OS gate was not rerun for these host-only changes.
+
+### PC99 service media
+
+[Reproduction and recovery](runbook.md#pc99-service-diagnostic) ·
+[Source hashes](dec20/pc99-service-source.sha256) ·
+[Selected results](dec20/pc99-service.jsonl) ·
+[Serial excerpts](dec20/pc99-service-serial.txt)
+
+The [paired images](dec20/pair-RQ8QH6.sha256) are in
+`_build/evidence/pair-RQ8QH6/diagnostics/`. The compressed example
+disks are in `_build/evidence/provision-ZkqGSY/compressed/`. Compare the
+[archive hashes](dec20/provision-ZkqGSY-compressed.sha256) and use the
+[independent receipt](dec20/provision-ZkqGSY.json) for raw verification.
+The receipt omits the build host's absolute output path. The examples
+are 8000000000 and 16000000000 bytes decoded. Neither size is a measured
+capacity for an authorized target.
+
+|Run|Observation|
+|---|---|
+|L1l9sC, HjTFnb|Six domains started on PC99. The new client checked 128 RPCs. Root accepted the report after suspending the client and deleting its two endpoint slots.|
+|2tZjTG, 88zhQk|Changing the count by one or returning range instead of unavailable produced a rejected report and no marker. Both suites exited nonzero. Restoring the real service reproduced the ISO and raw disk.|
+|Ebgdov, MAleGS|Default five-domain images passed after switching back. Both builds produced identical bytes with a new digest compared with 109xgP.|
+|aUY7cE, sQj1SX, wCeeVw|Both earlier and rebuilt foundation inputs passed provisioning. The latter passed rehearsal.|
+|J1Hma2, 2FBDvq, 6JjTym|Requesting the service profile with foundation media failed at installation, readback and rehearsal respectively.|
+|EGtBZl|Changing only the trusted FAT field to the other allowed profile failed before emulator launch.|
+|ZihRp1, UScbAV|The first pair builds failed on missing Bison data then missing libbfd and libopcodes. Setting BISON_PKGDATADIR, M4 and the private binutils runtime library path fixed the relocatable toolchain.|
+|RQ8QH6|Both architectures passed. The opt-in image matched L1l9sC. A corrupted nameserver ELF stopped startup before any PD. ARM virt executed its own 128-call payload with fault attribution and one lost trace write.|
+|ZkqGSY, KU7Gjw|Provisioning and local rehearsal passed in 48.430 s and 30.637 s.|
+|6acbDL, MQKJHg, F1eE7b|Both transported archives passed individual readback. Rehearsal from the workspace copies took 30.105 s with zero surviving children and scratch removed.|
+
+The PC99 USB first-marker samples for RQ8QH6, ZkqGSY, KU7Gjw and
+F1eE7b were 1828, 1581, 1833 and 1827 ms from host launch. QEMU 10.2.1
+TCG q35 used EPYC-Rome-v2 with unsupported feature warnings. The
+separate port trace observes writes at 0x3f8. The USB test disables
+both UART and debug port. The marker attests only to the trusted
+diagnostic code reaching that point. No continuous health check,
+device entropy, Ryzen virtualization or physical display is established.
+The Pi raw disk was read by ARM virt firmware, which refused execution
+and matched the payload hash. A Pi 5B cold boot remains outstanding.
+
+The trial set includes intermediary builds on 247ca44b33. The final
+source hashes apply to L1l9sC, HjTFnb, MAleGS, RQ8QH6, ZkqGSY,
+KU7Gjw and the workspace transport trials. The earlier service trials
+used the same target code with less strict host transcript checks.
+The two malformed cases deliberately changed one line in a private
+checkout. The host suite passed 246 xtask unit tests and two integration
+tests. `make test-host policy-check` passed with the optional remoteos-sdl
+binary absent.
+
+#### PC99 endpoint rights
+
+The [three disposable variants](runbook.md#pc99-service-diagnostic)
+attached the calling endpoint to each request. With Write and GrantReply
+only, UQnAeZ saw no extra badge and completed. Adding Grant in B1RaC5
+caused the zero-badge check to fail and the display stayed unmarked.
+With Grant and a requirement that the extra badge equal the nonzero
+caller badge, v2aOLJ completed. This exercises actual kernel unwrapping
+on the same endpoint. No authority was added to the published client.
+
+After restoring the client, server and root, kpWWCw reproduced both
+published PC99 digests. The [gate](dec20/pc99-gate.txt) exited zero
+with 45 board passes including two-guest durable network reconciliation.
+The secondary guest was ready on the second create attempt.
+[Gate source hashes](dec20/pc99-gate-source.sha256) match the final
+target changes. The gate ran concurrently with the later host changes
+to media.rs, mod.rs and provision.rs. Their final versions were tested
+by the host suite and the separate media runs above. The [local log
+checksums](dec20/pc99-service-logs.sha256) are relative to
+`_build/evidence/pc99-service/`. The ongoing soak uses an older build.

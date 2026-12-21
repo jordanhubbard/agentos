@@ -6,6 +6,26 @@ use std::os::unix::fs::OpenOptionsExt;
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
 const PINS: &str = include_str!("../../../docs/qualification/dec20/pair-109xgP.sha256");
+const IPC_DISK: &str = "ea17b2d2ec821c1dfaa564be9fcdca2b272fcb10765a4b2cd71fd44aeaf3df39";
+const IPC_FAT: &str = "e1cbc360547b633ef7c43483774146fb70d5d20d515a0e9428af1567e18559f9";
+const FOUNDATION_DISK: &str = "c2b8362512f939288a658d67444e2fd3d02cce39641c2fe16f51ebc674d507a9";
+const FOUNDATION_FAT: &str = "f3fa41cfe903bcb2f75b1858b7936d585f69565d20157caea659b8647baad466";
+
+fn accepted_partition(pc: bool, digest: &str) -> bool {
+    digest == fat_pin(pc) || (pc && matches!(digest, IPC_FAT | FOUNDATION_FAT))
+}
+
+fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
+    let modes = if digest == IPC_FAT {
+        ["ipc-port", "ipc-usb"]
+    } else {
+        ["installed", "amd-usb"]
+    };
+    for mode in modes {
+        media::boot(run, disk, mode, None)?;
+    }
+    Ok(())
+}
 
 fn capacity(text: &str, minimum: u64) -> Result<u64> {
     let bytes: u64 = text.parse()?;
@@ -19,6 +39,14 @@ fn capacity(text: &str, minimum: u64) -> Result<u64> {
 // Copy once and only consume the authenticated private snapshot. Bound the
 // copy even if someone grows the input file during acquisition.
 fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<()> {
+    ensure!(
+        copy_source(src, dest, len)? == pin,
+        "source digest mismatch"
+    );
+    Ok(())
+}
+
+fn copy_source(src: &Path, dest: &Path, len: u64) -> Result<String> {
     ensure!(src.symlink_metadata()?.is_file(), "expected regular input");
     let file = File::options()
         .read(true)
@@ -31,8 +59,7 @@ fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<()> {
         std::io::copy(&mut file.take(len + 1), &mut out)? == len,
         "short or growing input"
     );
-    ensure!(sha256_file(dest)? == pin, "source digest mismatch");
-    Ok(())
+    sha256_file(dest)
 }
 
 fn partition(file: &Path, size: u64, out: &mut File) -> Result<()> {
@@ -84,19 +111,27 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
         original,
     )?;
     let filename = format!("agentos-{name}.raw");
-    let pin = PINS
-        .lines()
-        .filter_map(|line| line.split_once("  "))
-        .find(|(_, file)| *file == filename)
-        .context("missing media pin")?
-        .0;
     let source = run.dir.join(format!("{name}.source"));
-    snapshot(
+    let pin = copy_source(
         &input.join("diagnostics").join(&filename),
         &source,
         original,
-        pin,
     )?;
+    let expected_fat = if pc && service_media()? {
+        ensure!(pin == IPC_DISK, "expected service diagnostic");
+        IPC_FAT
+    } else if pc && pin == FOUNDATION_DISK {
+        FOUNDATION_FAT
+    } else {
+        let expected = PINS
+            .lines()
+            .filter_map(|line| line.split_once("  "))
+            .find(|(_, file)| *file == filename)
+            .context("missing media pin")?
+            .0;
+        ensure!(pin == expected, "source digest mismatch");
+        fat_pin(pc)
+    };
 
     let disk = stage.join(&filename);
     let mut out = File::create_new(&disk)?;
@@ -126,13 +161,12 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
     let expected = run.dir.join(format!("{name}.expected"));
     partition(&source, fat, &mut File::create_new(&expected)?)?;
     ensure!(
-        sha256_file(&expected)? == fat_pin(pc),
+        sha256_file(&expected)? == expected_fat,
         "unqualified source FAT"
     );
     let (id, digest) = inspect_disk(run, &disk, pc, bytes)?;
     if pc {
-        media::boot(run, &disk, "installed", None)?;
-        media::boot(run, &disk, "amd-usb", None)?;
+        exercise_pc(run, &disk, &digest)?;
     } else {
         let bios = reader_firmware(run, input)?;
         pi_readback(run, &bios, &disk)?;
@@ -199,7 +233,10 @@ fn inspect_disk(run: &Run, disk: &Path, pc: bool, bytes: u64) -> Result<(Value, 
     let readback = run.dir.join(format!("{name}.fat"));
     partition(disk, fat, &mut File::create_new(&readback)?)?;
     let digest = sha256_file(&readback)?;
-    ensure!(fat_pin(pc) == digest, "boot partition mismatch");
+    ensure!(accepted_partition(pc, &digest), "boot partition mismatch");
+    if pc && service_media()? {
+        ensure!(digest == IPC_FAT, "expected service diagnostic");
+    }
     run.step(
         &format!("{name}-fsck"),
         Command::new("fsck.fat").arg("-n").arg(&readback),
@@ -311,7 +348,7 @@ pub(super) fn readback(run: &Run) -> Result<Value> {
     let (id, digest) = inspect_disk(run, &disk, pc, bytes)?;
     Ok(
         json!({"board":board,"disk_id":id,"sha256":hash,"bytes":bytes,"fat_sha256":digest,
-        "zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
+        "pc99_service_ipc":digest==IPC_FAT,"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
     )
 }
 
@@ -351,6 +388,15 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn service_and_foundation_are_pc_only() {
+        for hash in [IPC_FAT, FOUNDATION_FAT, fat_pin(true)] {
+            assert!(accepted_partition(true, hash));
+            assert!(!accepted_partition(false, hash));
+        }
+        assert!(!accepted_partition(true, fat_pin(false)));
+        assert!(!accepted_partition(true, IPC_DISK));
+    }
     #[test]
     fn rehearsal_requires_a_successful_board_specific_receipt() -> Result<()> {
         let receipt: Value = serde_json::from_str(include_str!(
@@ -624,7 +670,9 @@ fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
         pin.len() == 64
             && pin.bytes().all(|b| b.is_ascii_hexdigit())
             && record["file"] == format!("agentos-{board}.raw")
-            && record["fat_sha256"] == fat_pin(board == "pc99")
+            && record["fat_sha256"]
+                .as_str()
+                .is_some_and(|hash| accepted_partition(board == "pc99", hash))
             && record["disk_id"].is_string(),
         "unexpected {board} receipt"
     );
@@ -661,6 +709,10 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
         ensure!(hash == pin, "{board} whole disk mismatch");
         let (id, digest) = inspect_disk(run, &disk, board == "pc99", bytes)?;
         ensure!(
+            receipt["evidence"][board]["fat_sha256"] == digest,
+            "{board} profile mismatch"
+        );
+        ensure!(
             receipt["evidence"][board]["disk_id"] == id,
             "{board} disk ID mismatch"
         );
@@ -672,11 +724,14 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
     let (pi, pi5b) = verify("pi5b")?;
     let bios = reader_firmware(run, &path("PAIR_INPUT")?)?;
     run.event(json!({"pair_verified":true,"reader_sha256":sha256_file(&bios)?}))?;
-    media::boot(run, &pc, "amd-usb", None)?;
-    media::boot(run, &pc, "installed", None)?;
+    let profile = pc99["fat_sha256"]
+        .as_str()
+        .context("missing verified PC99 FAT")?;
+    exercise_pc(run, &pc, profile)?;
     pi_readback(run, &bios, &pi)?;
     Ok(
-        json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":true,
+        json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":profile != IPC_FAT,
+    "pc99_service_ipc":profile == IPC_FAT,
     "pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"physical_boot_tested":false,
     "physical_write":false,"cluster_installer":false}),
     )

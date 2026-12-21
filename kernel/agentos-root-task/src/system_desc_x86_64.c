@@ -325,11 +325,13 @@ const system_desc_t system_desc_x86_64 = {
  *   166  entropy_pd      — polls; no device on this machine
  */
 
-/* Five PDs, unconditionally.  The x86_64_generic image has no guest, test or
- * fault-injection variants — every one of those is a VTX board — so unlike
- * AArch64 there is nothing to add here under an #ifdef.  xtask's
- * X86_64_EXPECTED_PDS asserts exactly this number. */
+/* The default smoke stays at five PDs. Only the service diagnostic adds a client. */
+#ifdef AGENTOS_PC99_IPC
+#include "contracts/pc99_ipc.h"
+#define AOS_X86_64_GENERIC_PD_COUNT (PC99_CLIENT_INDEX + 1u)
+#else
 #define AOS_X86_64_GENERIC_PD_COUNT 5u
+#endif
 
 const system_desc_t system_desc_x86_64 = {
     .pd_count = AOS_X86_64_GENERIC_PD_COUNT,
@@ -418,6 +420,14 @@ const system_desc_t system_desc_x86_64 = {
                 { SVC_ID_LOG_DRAIN,  PD_CNODE_SLOT_LOG_DRAIN_EP  },
             },
         },
+#ifdef AGENTOS_PC99_IPC
+        [PC99_CLIENT_INDEX] = {
+            .name = "pc99_ipc", .elf_path = "pc99_ipc.elf",
+            .stack_size = 0x4000u, .cnode_size_bits = 10u, .priority = 150u,
+            .init_ep_count = 1u,
+            .init_eps = {{ SVC_ID_ENTROPY_PD, PD_CNODE_SLOT_ENTROPY_PD_EP }},
+        },
+#endif
     },
 };
 #endif

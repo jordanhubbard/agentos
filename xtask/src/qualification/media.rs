@@ -134,10 +134,37 @@ fn check(text: &str, denied: Option<&str>) -> Result<()> {
     let (_, boot) = text
         .split_once(FIRMWARE)
         .context("no GRUB menu execution")?;
-    check_root(boot, denied)
+    check_root(boot, denied, false)
 }
 
-fn check_root(boot: &str, denied: Option<&str>) -> Result<()> {
+const IPC_SEQUENCE: [&str; 5] = [
+    "] pc99_ipc: vspace...",
+    "[rt] awaiting PC99 service report",
+    "[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed",
+    "[rt] boot complete",
+    "[rt] parking on fault_ep",
+];
+
+fn check_service(boot: &str) -> Result<()> {
+    ensure!(
+        !boot.contains("service report rejected"),
+        "rejected service report"
+    );
+    let mut tail = boot;
+    for marker in IPC_SEQUENCE {
+        ensure!(
+            boot.matches(marker).count() == 1,
+            "missing or ambiguous {marker}"
+        );
+        tail = tail
+            .split_once(marker)
+            .context("out of order service witness")?
+            .1;
+    }
+    Ok(())
+}
+
+fn check_root(boot: &str, denied: Option<&str>, ipc: bool) -> Result<()> {
     if let Some(pd) = denied {
         ensure!(
             boot.contains(&format!(
@@ -149,7 +176,7 @@ fn check_root(boot: &str, denied: Option<&str>) -> Result<()> {
     } else {
         ensure!(
             boot.contains("[rt] boot manifest OK: signature verified")
-                && boot.matches("[rt] pd started ok").count() == 5
+                && boot.matches("[rt] pd started ok").count() == if ipc { 6 } else { 5 }
                 && boot.contains("[rt] boot complete")
                 && !boot.contains("[rt] FAULT")
                 && boot.contains("[rt] parking on fault_ep"),
@@ -164,18 +191,21 @@ fn check_root(boot: &str, denied: Option<&str>) -> Result<()> {
         ] {
             ensure!(boot.contains(&format!("] {pd}: vspace...")), "missing {pd}");
         }
+        if ipc {
+            check_service(boot)?;
+        }
     }
     Ok(())
 }
 
-fn marker(ppm: &[u8]) -> Result<bool> {
+fn marker(ppm: &[u8], ipc: bool) -> Result<bool> {
     let pixels = ppm
         .strip_prefix(b"P6\n1024 768\n255\n")
         .context("unexpected QEMU scanout mode")?;
     ensure!(pixels.len() == 1024 * 768 * 3, "invalid QMP dump length");
     Ok(pixels.chunks_exact(1024 * 3).take(16).all(|row| {
         row.chunks_exact(3).take(512).enumerate().all(|(x, rgb)| {
-            rgb == if (x / 64) % 2 == 0 {
+            rgb == if (x / if ipc { 32 } else { 64 }) % 2 == 0 {
                 [0, 255, 0]
             } else {
                 [255, 255, 255]
@@ -188,8 +218,9 @@ pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> R
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
     let serial = run.dir.join(format!("{mode}.serial"));
-    let tap = mode == "amd-port";
-    let display_only = mode == "amd-usb";
+    let ipc = matches!(mode, "ipc-port" | "ipc-usb" | "ipc-optical");
+    let tap = matches!(mode, "amd-port" | "ipc-port");
+    let display_only = matches!(mode, "amd-usb" | "ipc-usb");
     let cpu = if tap || display_only {
         "EPYC-Rome-v2"
     } else {
@@ -262,10 +293,23 @@ pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> R
             sleep(Duration::from_millis(250));
             qmp.call("screendump", json!({"filename":probe}))?;
             // Firmware changes resolution several times during startup.
-            if marker(&fs::read(&probe)?).unwrap_or(false) {
+            if marker(&fs::read(&probe)?, ipc).unwrap_or(false) {
                 run.event(json!({"first_marker_ms":start.elapsed().as_millis(),"mode":mode}))?;
                 break;
             }
+        }
+        sleep(Duration::from_secs(2));
+    } else if ipc {
+        loop {
+            let log = fs::read_to_string(&serial)?;
+            if log.contains("[rt] parking on fault_ep") || log.contains("service report rejected") {
+                break;
+            }
+            ensure!(
+                child.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(60),
+                "no service diagnostic completion"
+            );
+            sleep(Duration::from_millis(100));
         }
         sleep(Duration::from_secs(2));
     } else if denied.is_some() {
@@ -283,7 +327,13 @@ pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> R
     if mode != "headless" {
         let path = run.dir.join(format!("{mode}.ppm"));
         qmp.call("screendump", json!({"filename":path}))?;
-        let visible = marker(&fs::read(&path)?)?;
+        let visible = marker(&fs::read(&path)?, ipc)?;
+        if denied.is_some() {
+            ensure!(
+                !marker(&fs::read(&path)?, true)?,
+                "service marker on refused image"
+            );
+        }
         run.event(json!({"scanout":mode,"marker":visible,"ppm_sha256":sha256_file(&path)?}))?;
         ensure!(
             visible == denied.is_none(),
@@ -306,9 +356,12 @@ pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> R
             "missing serial fallback"
         );
     }
-    if tap {
+    if tap || ipc {
+        if !tap {
+            ensure!(text.contains(FIRMWARE), "no GRUB menu execution");
+        }
         ensure!(text.contains("[rt] root_task_main:"), "missing root entry");
-        check_root(&text, None)?;
+        check_root(&text, None, ipc)?;
     } else {
         check(&text, denied)?;
     }
@@ -316,6 +369,14 @@ pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> R
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {
+    exercise(run, false)
+}
+
+pub(super) fn ipc(run: &Run) -> Result<Value> {
+    exercise(run, true)
+}
+
+fn exercise(run: &Run, ipc: bool) -> Result<Value> {
     run.make(
         "build",
         &[
@@ -324,6 +385,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             "GUEST_OS=none",
             "AGENTOS_REMAP_PATHS=1",
             "AGENTOS_PC99_MARKER=1",
+            if ipc { "PC99_IPC=1" } else { "PC99_IPC=0" },
         ],
     )?;
     let stage = run.dir.join("stage");
@@ -344,14 +406,23 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         "xorriso":output(Command::new("xorriso").arg("-version"))?}),
     )?;
     let image = pack(run, &stage, "agentos-pc99")?;
-    boot(run, &image, "optical", None)?;
-    boot(run, &image, "usb", None)?;
-    boot(run, &image, "headless", None)?;
+    if ipc {
+        boot(run, &image, "ipc-optical", None)?;
+    } else {
+        boot(run, &image, "optical", None)?;
+        boot(run, &image, "usb", None)?;
+        boot(run, &image, "headless", None)?;
+    }
     let disk = install(run, &stage)?;
     let hash = sha256_file(&disk)?;
-    boot(run, &disk, "installed", None)?;
-    boot(run, &disk, "amd-port", None)?;
-    boot(run, &disk, "amd-usb", None)?;
+    if ipc {
+        boot(run, &disk, "ipc-port", None)?;
+        boot(run, &disk, "ipc-usb", None)?;
+    } else {
+        boot(run, &disk, "installed", None)?;
+        boot(run, &disk, "amd-port", None)?;
+        boot(run, &disk, "amd-usb", None)?;
+    }
     ensure!(sha256_file(&disk)? == hash, "base disk changed during boot");
     fs::write(
         run.dir.join("SHA256SUMS"),
@@ -370,13 +441,26 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     fs::remove_dir_all(stage)?;
     boot(run, &tampered, "negative", Some(&pd))?;
     Ok(
-        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
+        json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"service_ipc":ipc,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn service_witness_requires_one_ordered_completion() {
+        let log = IPC_SEQUENCE.join("\n");
+        assert!(check_service(&log).is_ok());
+        for marker in IPC_SEQUENCE {
+            assert!(check_service(&log.replace(marker, "")).is_err());
+            assert!(check_service(&format!("{log}\n{marker}")).is_err());
+        }
+        let mut reversed = IPC_SEQUENCE;
+        reversed.swap(2, 3);
+        assert!(check_service(&reversed.join("\n")).is_err());
+        assert!(check_service(&format!("{log}\n[rt] PC99 service report rejected")).is_err());
+    }
     #[test]
     fn rejection_must_precede_any_domain() {
         let s = format!(
@@ -408,8 +492,9 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
         !text.contains("QEMU") && text.matches(FIRMWARE).count() == 1,
         "emulated or ambiguous capture"
     );
-    check(&text, None)?;
+    let ipc = service_media()?;
+    check_root(text.split_once(FIRMWARE).unwrap().1, None, ipc)?;
     Ok(
-        json!({"scope":"offline serial syntax only, asset and media require independent verification","asset":asset,"sha256":sha256_file(&copy)?}),
+        json!({"scope":"offline serial syntax only, asset and media require independent verification","asset":asset,"sha256":sha256_file(&copy)?,"service_ipc":ipc}),
     )
 }

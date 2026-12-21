@@ -1,0 +1,75 @@
+[pc99-ipc-L1l9sC/ipc-optical.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+[pc99-ipc-88zhQk/ipc-optical.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 service report rejected
+[pc99-ipc-2tZjTG/ipc-optical.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 service report rejected
+[pc99-ipc-HjTFnb/ipc-optical.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+[pair-RQ8QH6/pc99/ipc-port.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+[pair-RQ8QH6/pc99/negative.serial]
+[rt] boot manifest OK: signature verified
+[rt] pd nameserver: ELF digest MISMATCH against signed manifest; refusing boot
+[pair-RQ8QH6/arm/fat.serial]
+AOS payload matched
+agentOS ARM observer ready
+agentOS ARM stopped reader=1 writer=2
+agentOS ARM worker entered
+agentOS ARM spinner stopped samples=3
+agentOS ARM qemu_virt_aarch64 PASS calls=128 denied=2 lost=1
+[rehearse-F1eE7b/ipc-port.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+[rehearse-F1eE7b/pi-reader.log]
+AOS length refused
+2813332 bytes read in 1 ms (2.6 GiB/s)
+aosdigest=ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184
+[pc99-ipc-UQnAeZ/ipc-optical.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+[pc99-ipc-B1RaC5/ipc-optical.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 service report rejected
+[pc99-ipc-v2aOLJ/ipc-optical.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep
+[pc99-ipc-kpWWCw/ipc-optical.serial]
+[rt] boot manifest OK: signature verified
+[rt] awaiting PC99 service report
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] parking on fault_ep

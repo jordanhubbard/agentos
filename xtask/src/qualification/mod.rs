@@ -110,6 +110,7 @@ enum Suite {
     CheckpointRecovery,
     CheckpointAbort,
     Media,
+    Pc99Ipc,
     Handoff,
     Interrupted,
     Recovery,
@@ -323,7 +324,11 @@ fn pair(run: &Run) -> Result<Value> {
     };
     let x86 = child("pc99")?;
     let pi = child("arm")?;
-    let pc_result = media::test(&x86)?;
+    let pc_result = if service_media()? {
+        media::ipc(&x86)?
+    } else {
+        media::test(&x86)?
+    };
     let arm_result = arm::test(&pi)?;
     // Publish only the three checked media. Failed stages remain separate.
     let stage = run.dir.join("incomplete");
@@ -346,6 +351,14 @@ fn pair(run: &Run) -> Result<Value> {
     fs::rename(stage, &bundle)?;
     Ok(json!({"bundle":bundle, "pc99":pc_result, "arm":arm_result,
               "physical_boot_tested":false, "cluster_installer":false}))
+}
+
+fn service_media() -> Result<bool> {
+    match std::env::var("AOS_PC99_IPC") {
+        Err(std::env::VarError::NotPresent) => Ok(false),
+        Ok(s) if s == "1" => Ok(true),
+        _ => bail!("set AOS_PC99_IPC=1 or leave it unset"),
+    }
 }
 
 fn suite_name(suite: Suite) -> &'static str {
@@ -413,6 +426,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::CheckpointRecovery => "checkpoint-recovery",
         Suite::CheckpointAbort => "checkpoint-abort",
         Suite::Media => "media",
+        Suite::Pc99Ipc => "pc99-ipc",
         Suite::Handoff => "handoff",
         Suite::Interrupted => "interrupted",
         Suite::Recovery => "recovery",
@@ -598,6 +612,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
                 )
             }
             Suite::Media => media::test(&run),
+            Suite::Pc99Ipc => media::ipc(&run),
             Suite::TraceSeries => trace_series::test(&run),
             Suite::Fast => {
                 run.make("host", &["test-host"])?;

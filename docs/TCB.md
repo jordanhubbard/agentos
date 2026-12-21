@@ -2225,3 +2225,20 @@ aperture. Root checks each physical address before writing, uses uncached
 scratch mappings and delegates no frame or IRQ. Retyped caps and any skipped
 device prefixes remain reserved to root until reboot. No display driver,
 input or tenant data is involved.
+
+The optional PC99_IPC build trusts [pc99_ipc](../tests/platform/pc99_ipc.c)
+to check replies and report its completed round count. Root mints only
+Write and GrantReply on the entropy service endpoint for PD 5 at slot 47.
+The client has no service receive or capability transfer right there.
+Slot 48 carries Write on a separate endpoint badged 0x5043. Only root
+receives the completion word. The diagnostic adds no device, IRQ,
+nameserver endpoint or entropy source. Ordinary PD infrastructure such as
+the IPC buffer and reply object still applies. All five foundation domains
+retain their original authority.
+
+Root suspends the reporter and deletes both client endpoint caps before
+signalling success. The CSpace, memory and TCB remain allocated until
+reset. A compromised reporter can lie or withhold completion. Root blocks
+during this check and cannot process other faults on its normal endpoint.
+QEMU timeout and operator power-off are external recovery mechanisms.
+No untrusted workload belongs in this composition.

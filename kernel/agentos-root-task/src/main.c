@@ -2860,6 +2860,14 @@ static seL4_Error setup_x86_vtx_proof(const pd_desc_t *pd, uint32_t pd_index,
 
 #ifdef AGENTOS_PC99_MARKER
 #include "pc99_marker.h"
+#ifdef AGENTOS_PC99_IPC
+#include "contracts/pc99_ipc.h"
+#define AOS_PC99_MARKER_COUNT (PC99_CLIENT_INDEX + 1u)
+#define PC99_BAR_WIDTH 32u
+#else
+#define AOS_PC99_MARKER_COUNT 5u
+#define PC99_BAR_WIDTH 64u
+#endif
 
 static bool pc99_mark(const seL4_BootInfo *bi)
 {
@@ -2878,7 +2886,7 @@ static bool pc99_mark(const seL4_BootInfo *bi)
         volatile uint32_t *pixels = (volatile uint32_t *)RT_VQ_SCRATCH_VA;
         for (uint32_t i = 0; i < 1024 && offset + 4 * i < 16 * fb.pitch; ++i) {
             uint32_t x = ((offset + 4 * i) % fb.pitch) / 4;
-            if (x < 512) pixels[i] = (x / 64) % 2 ? 0xffffff : 0x00ff00;
+            if (x < 512) pixels[i] = (x / PC99_BAR_WIDTH) % 2 ? 0xffffff : 0x00ff00;
         }
         if (seL4_ARCH_Page_Unmap(cap) != seL4_NoError) return false;
     }
@@ -2890,6 +2898,10 @@ void root_task_main(const seL4_BootInfo *bi)
 {
 #ifdef AGENTOS_PC99_MARKER
     unsigned started = 0;
+#ifdef AGENTOS_PC99_IPC
+    seL4_CPtr report = seL4_CapNull, reporter = seL4_CapNull;
+    seL4_CPtr client_cnode = seL4_CapNull;
+#endif
 #endif
     /*
      * seL4 sets bi->ipcBuffer = ui_v_reg_end (the raw end of the ELF's virtual
@@ -4333,7 +4345,17 @@ void root_task_main(const seL4_BootInfo *bi)
                        ep_spec->service_id == SVC_ID_SERIAL_VIRT) {
                 badge = SERIAL_VIRT_OPERATOR_BADGE;
             }
-            seL4_Error ep_mint_err = ep_mint_badge(service_ep, badge,
+            seL4_Error ep_mint_err;
+#ifdef AGENTOS_PC99_IPC
+            if (i == PC99_CLIENT_INDEX) {
+                if (ep_spec->service_id != SVC_ID_ENTROPY_PD) return;
+                ep_mint_err = seL4_CNode_Mint(pd_cnode, ep_spec->cnode_slot,
+                    pd->cnode_size_bits, seL4_CapInitThreadCNode, service_ep,
+                    64u, seL4_CapRights_new(1, 0, 0, 1), badge);
+                if (ep_mint_err != seL4_NoError) return;
+            } else
+#endif
+            ep_mint_err = ep_mint_badge(service_ep, badge,
                            pd_cnode, ep_spec->cnode_slot,
                            pd->cnode_size_bits);
             if (ep_mint_err == seL4_NoError) {
@@ -5418,6 +5440,18 @@ void root_task_main(const seL4_BootInfo *bi)
          * endpoint slot so PDs can register on first call.
          */
         seL4_Word self_ep_slot = 0u;
+#ifdef AGENTOS_PC99_IPC
+        if (i == PC99_CLIENT_INDEX) {
+            report = ep_alloc();
+            reporter = tr.tcb_cap;
+            client_cnode = pd_cnode;
+            if (!report || seL4_CNode_Mint(pd_cnode, PC99_REPORT_SLOT,
+                    pd->cnode_size_bits, seL4_CapInitThreadCNode, report, 64u,
+                    seL4_CapRights_new(0, 0, 0, 1), PC99_REPORT_BADGE) != seL4_NoError)
+                return;
+            cap_acct_record(seL4_CapNull, report, seL4_EndpointObject, i, pd->name);
+        }
+#endif
         seL4_CPtr self_ep = seL4_CapNull;
         if (pd->self_svc_id != 0u) {
             self_ep = ep_alloc_for_service((uint16_t)pd->self_svc_id);
@@ -5764,6 +5798,26 @@ void root_task_main(const seL4_BootInfo *bi)
     dbg_puts("TAP_DONE:0\n");
 #endif
 
+#ifdef AGENTOS_PC99_IPC
+    if (!pc99_signature_verified || !report || started != PC99_CLIENT_INDEX + 1u ||
+        started != sys->pd_count) return;
+    dbg_puts("[rt] awaiting PC99 service report\n");
+    seL4_Word sender = 0;
+    seL4_MessageInfo_t result = seL4_Wait(report, &sender);
+    seL4_Word rounds = seL4_GetMR(0);
+    unsigned depth = sys->pds[PC99_CLIENT_INDEX].cnode_size_bits;
+    if (seL4_TCB_Suspend(reporter) != seL4_NoError ||
+        seL4_CNode_Delete(client_cnode, PD_CNODE_SLOT_ENTROPY_PD_EP, depth) != seL4_NoError ||
+        seL4_CNode_Delete(client_cnode, PC99_REPORT_SLOT, depth) != seL4_NoError ||
+        sender != PC99_REPORT_BADGE ||
+        seL4_MessageInfo_get_label(result) != PC99_REPORT_LABEL ||
+        seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
+        rounds != PC99_ROUNDS) {
+        dbg_puts("[rt] PC99 service report rejected\n");
+        return;
+    }
+    dbg_puts("[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed\n");
+#endif
     dbg_puts("[rt] boot complete — yielding to PDs\n");
 
 #if defined(__x86_64__) && defined(AGENTOS_X86_VTX)
@@ -6030,7 +6084,7 @@ void root_task_main(const seL4_BootInfo *bi)
 
     if (g_fault_ep != seL4_CapNull) {
 #ifdef AGENTOS_PC99_MARKER
-        if (pc99_signature_verified && started == 5 && sys->pd_count == started && pc99_mark(bi))
+        if (pc99_signature_verified && started == AOS_PC99_MARKER_COUNT && sys->pd_count == started && pc99_mark(bi))
             dbg_puts("[rt] display marker written\n");
         else
             dbg_puts("[rt] display marker unavailable\n");

@@ -69,7 +69,11 @@ The [rebuild procedure](docs/qualification/runbook.md) fixes diagnostic image me
 the release record. Its UEFI media install only the generic PC99 diagnostic.
 Only that diagnostic build lets root paint a fixed startup pattern through
 the firmware framebuffer after manifest verification and five successful
-TCB starts. See the [display test and limits](docs/qualification/runbook.md#pc99-display-check).
+TCB starts. The [PC99 service diagnostic](docs/qualification/runbook.md#pc99-service-diagnostic)
+adds a sixth PD. Its distinct pattern requires a badged completion report
+after 128 entropy service calls, client suspension and deletion of both
+client endpoint slots. Root trusts the signed test client to count replies.
+See the [display test and limits](docs/qualification/runbook.md#pc99-display-check).
 Its three-member control store and whole-board QEMU handoff are host tools.
 The [offline boot installer](docs/qualification/runbook.md#install-the-two-boot-environments-offline)
 creates new target-sized regular files for the PC99 and Pi diagnostic

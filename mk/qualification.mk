@@ -121,3 +121,7 @@ qualification-fp-reuse:
 .PHONY: qualification-rehearse
 qualification-rehearse:
 	cargo xtask qualify rehearse
+
+.PHONY: qualification-pc99-ipc
+qualification-pc99-ipc:
+	cargo xtask qualify pc99-ipc

@@ -1,0 +1,34 @@
+// PC99 device-free service exercise. Only root can paint the display.
+#include "agentos.h"
+#include "sel4_ipc.h"
+#include "system_desc.h"
+#include "contracts/entropy_contract.h"
+#include "contracts/pc99_ipc.h"
+
+static bool query(uint32_t version, uint32_t size, uint32_t reserved, uint32_t status)
+{
+    sel4_msg_t req = { .opcode = MSG_ENTROPY_GET, .length = sizeof(aos_entropy_req_t) };
+    rep_u32(&req, 0, version);
+    rep_u32(&req, 4, size);
+    rep_u32(&req, 8, reserved);
+    _sel4_msg_to_mrs(&req);
+    seL4_MessageInfo_t reply = seL4_Call(PD_CNODE_SLOT_ENTROPY_PD_EP,
+        seL4_MessageInfo_new(MSG_ENTROPY_GET, 0, 0, _SEL4_MR_COUNT));
+    return seL4_MessageInfo_get_length(reply) == _SEL4_MR_COUNT &&
+           !seL4_MessageInfo_get_extraCaps(reply) && !seL4_MessageInfo_get_label(reply) &&
+           !seL4_GetMR(0) && seL4_GetMR(1) == 8 && seL4_GetMR(2) == status;
+}
+
+void pd_main(seL4_CPtr self, seL4_CPtr ns)
+{
+    unsigned n = 0;
+    for (; n < PC99_ROUNDS; ++n) {
+        if (!query(AOS_ENTROPY_VERSION, n + 1, 0, AOS_ENTROPY_ERR_UNAVAILABLE) ||
+            !query(0, n + 1, 0, AOS_ENTROPY_ERR_VERSION) ||
+            !query(AOS_ENTROPY_VERSION, 0, 0, AOS_ENTROPY_ERR_RANGE) ||
+            !query(AOS_ENTROPY_VERSION, 1, n + 1, AOS_ENTROPY_ERR_RANGE)) break;
+    }
+    seL4_SetMR(0, n);
+    seL4_Send(PC99_REPORT_SLOT, seL4_MessageInfo_new(PC99_REPORT_LABEL, 0, 0, 1));
+    for (;;) seL4_Yield();
+}

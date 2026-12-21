@@ -2073,6 +2073,20 @@ endif
 _BOARD_TOML := ../../boards/$(BOARD_NAME)/agentos.toml
 _BOARD_TOML_NONEMPTY := $(shell [ -s "$(_BOARD_TOML)" ] && printf '%s' "$(_BOARD_TOML)")
 SYSTEM_TOML := $(if $(_BOARD_TOML_NONEMPTY),$(_BOARD_TOML_NONEMPTY),$(SYSTEM_TOML_DEFAULT))
+ifeq ($(PC99_IPC),1)
+ifneq ($(AGENTOS_BOARD)/$(AGENTOS_PC99_MARKER),x86_64_generic/1)
+$(error PC99_IPC requires the generic PC99 marker build)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_IPC
+IMAGES += pc99_ipc.elf
+SYSTEM_TOML := $(abspath $(BUILD_DIR)/pc99-ipc.toml)
+$(SYSTEM_TOML): $(REPO_ROOT_MK)/boards/qemu-x86_64/agentos.toml $(GUEST_CONFIG_STAMP)
+	{ cat $<; printf '\n[[pd]]\nname = "pc99_ipc"\npriority = 150\n'; } > $@
+$(BUILD_DIR)/pc99_ipc.o: $(REPO_ROOT_MK)/tests/platform/pc99_ipc.c $(GUEST_CONFIG_STAMP)
+	$(CC) -c $(CFLAGS) $< -o $@
+$(BUILD_DIR)/pc99_ipc.elf: $(BUILD_DIR)/pc99_ipc.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
+	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
+endif
 ifeq ($(AGENTOS_BOARD),x86_64_generic_vtx)
 ifeq ($(X86_FIRMWARE_RESET),1)
 SYSTEM_TOML := $(REPO_ROOT_MK)/boards/qemu-x86_64-vtx/firmware.toml

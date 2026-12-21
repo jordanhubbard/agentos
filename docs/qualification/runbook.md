@@ -34,6 +34,84 @@ The last firmware message precedes kernel entry. It cannot confirm root
 startup. The root task writes port 0x3f8 and has no USB host or USB serial
 driver. A USB adapter plugged into the HP is not a substitute for COM1.
 
+### PC99 service diagnostic
+
+Use `make qualification-pc99-ipc` for the service ISO and raw disk.
+For both boards use the following with the [ARM dependencies](arm-checkpoint.md)
+and offline installer dependencies. Each successful run prints a private
+evidence directory. Use that exact directory for the next step. Keep the
+provision receipt independently of transported archives.
+
+```sh
+AOS_PC99_IPC=1 make qualification-pair
+# Replace PAIR_ID with the printed suffix
+export PAIR_INPUT="$PWD/_build/evidence/pair-PAIR_ID"
+AOS_PC99_IPC=1 PC99_BYTES=8000000000 PI5B_BYTES=16000000000 make qualification-provision
+# Replace PROVISION_ID with the printed suffix
+out="$PWD/_build/evidence/provision-PROVISION_ID"
+AOS_PC99_IPC=1 BOOT_RECEIPT="$out/result.json" BOOT_DISKS="$out/boot-disks" make qualification-rehearse
+```
+
+To rerun the [transported example](results.md#pc99-service-media) in
+this workspace without rebuilding, use
+
+```sh
+archive="$PWD/_build/evidence/provision-ZkqGSY/compressed"
+pins="$PWD/docs/qualification/dec20/provision-ZkqGSY-compressed.sha256"
+(cd "$archive" && sha256sum -c "$pins") &&
+TMPDIR=/var/tmp AOS_PC99_IPC=1 \
+PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" \
+BOOT_DISKS="$archive" \
+BOOT_RECEIPT="$PWD/docs/qualification/dec20/provision-ZkqGSY.json" \
+timeout -k 20 600 make qualification-rehearse
+```
+
+The PC99 service pattern has **sixteen** alternating green and white
+bars, each 32 pixels wide and 16 high. Eight bars indicate the older
+five-domain test. Only the sixteen-bar pattern counts for service IPC.
+Verify the trusted image digest before interpreting either display.
+The physical precautions and recovery procedure below apply to both.
+Use AOS_PC99_IPC=1 with qualification-hardware only if an independent
+serial capture exists. A missing UART makes that check unavailable.
+
+In QEMU inspect ipc-optical.serial for UART evidence, ipc-port.serial
+for the debug port witness and ipc-usb.ppm for the display-only trial.
+The client sends 32 groups of four requests. Valid lengths 1 through
+32 must return unavailable. A zero version must return version error.
+A zero length or nonzero reserved field must return range error.
+Every response must have the expected message length, status and
+zero returned byte count. Successful IPC does not supply random bytes.
+
+To exercise a bad report in a disposable checkout, change
+`seL4_SetMR(0, n)` to `seL4_SetMR(0, n + 1)` in
+[the client](../../tests/platform/pc99_ipc.c) and rerun
+`make qualification-pc99-ipc`. Require failure, a rejected report,
+no boot completion and no display signal. Keep that run segregated.
+For a separate trial, leave the client unchanged and replace the
+absent-device status with AOS_ENTROPY_ERR_RANGE inside entropy_h_get
+in services/entropy-service/entropy_svc.c. Require the same refusal.
+Restore the original source before rebuilding the positive image.
+The ordinary service suite also checks refusal of a damaged signed
+bundle. Never use a negative image as installation media.
+
+To test the difference between GrantReply and Grant on this endpoint,
+apply one of the following patches with `git apply` in each of three
+separate disposable checkouts. Run `make qualification-pc99-ipc` once
+in each. These are instrumented tests. Do not install the outputs.
+
+|Patch|Required observation|
+|---|---|
+|[narrow](dec20/pc99-narrow.txt)|The client attaches its entropy endpoint. The server sees its normal nonzero caller badge and an empty extra badge word. All 128 requests pass.|
+|[broad](dec20/pc99-broad.txt)|Adding Grant triggers the extra badge check. The service rejects the request and the suite must fail with a rejected report and absent marker.|
+|[unwrap](dec20/pc99-unwrap.txt)|With Grant enabled, require equality of the extra and caller badges on every request. Expect a pass.|
+
+For the same endpoint, seL4 can unwrap the badge without inserting a
+capability in a destination slot. See `doNormalTransfer` and
+`transferCaps` in vendor/sel4/src/kernel/thread.c. The test reads and
+clears the server IPC buffer's first extra badge word on each call.
+It establishes this specific behavior only. It does not test arbitrary
+capability transfer or prove confinement of every PD.
+
 ### PC99 display check
 
 Use `make qualification-media` for x86 alone. The diagnostic menu loads
@@ -418,8 +496,11 @@ each time. Pi retains its MBR ID and both FAT serials are fixed. Never
 use them as node identities. The remaining disk space is unallocated.
 A padded copy of the original PC99 disk has an invalid backup GPT.
 
-The two raw input pins come from the reviewed
-[pair](dec20/pair-109xgP.sha256). The virt firmware pin and expected
+The original two raw input pins come from the reviewed
+[pair](dec20/pair-109xgP.sha256). The updated foundation and six-domain
+profiles have separate raw and FAT pins in provision.rs. Service media
+requires AOS_PC99_IPC=1 at installation. Set the same flag at readback
+and rehearsal to reject a foundation image. The virt firmware pin and expected
 Pi payload digest are in provision.rs. On a mismatch keep the failed
 run and verify the full input build before considering a pin change.
 A checksum supplied by the input directory cannot authorize new code.
