@@ -988,3 +988,69 @@ and verified the Pi digest. NDU3qR truncated the reader firmware to
 The W5VHU6 archive was also unpacked to fresh sparse files. Both raw
 hashes, sgdisk verification and sfdisk verification passed. Physical
 readback is tracked under task_6e38d5259f7b41aea1ea594974671225.
+
+## Voter transport regression
+
+The [transport ledger](dec20/voter-transport.jsonl) records the actual
+listener public-key fingerprints, role and IP refusals and scenario
+results. See [authority and rotation](roles.md#voter-transport-separation)
+for details. The [source overlay](dec20/voter-transport.sha256) applies
+to f8291612f6. The first lab checkout used f5d63303c6 plus the identical
+[installer sources](dec20/provision.sha256). Independent checkout trials
+started at f8291612f6. Tool versions were etcd and etcdctl 3.5.16,
+OpenSSL 3.5.5, QEMU 10.2.1 and Rust 1.98.0 on Linux. The code changes
+affect host experiments. There are no new target image or proof claims.
+
+Use the [lab dependencies](runbook.md) and run these sequentially.
+The commands spawn temporary stores on loopback and require no existing
+etcd deployment. Allow time for a fresh Buildroot download.
+
+```sh
+export TMPDIR=/var/tmp
+cargo test -p xtask
+make test-host policy-check
+make qualification-cluster-roles
+make qualification-cluster-notifications
+make qualification-notification-failover
+make qualification-cluster-restart
+make qualification-cluster
+make qualification-checkpoint-controller-restart
+make qualification-custody-notifications
+```
+
+* Roles uALpAA observed twelve distinct public keys across a full
+  stop and replacement of six listener credentials. All three retired
+  peer probes were denied. The broker decision and both workload
+  boundaries survived. Fresh revoked reads failed, while the existing
+  watch retained visibility on its retired prefix.
+* Notification l5mqLT and broker replacement LrY5cs passed. The former
+  closed the old stream and detected overflow. A queued message was
+  still readable after cut. The latter refused promotion before fencing
+  and rejected the prior principal and stale session.
+* Store restart qqbvyv observed six distinct public keys at twelve
+  connections across both generations. The same endpoints retained
+  their keys and store identities. The 216796032-byte QEMU stream
+  took 1888 ms from stop to running. The restoration probe took
+  8253 ms. This is whole-board QEMU transfer and a surviving controller.
+* The first cluster pilot gFaK3p exceeded a 120 s outer limit after
+  a cold fetch, build and guest startup. No result was returned.
+  The test processes were gone. Private keys and sockets left behind
+  by termination were removed from the two identified temporary
+  directories. Use a larger outer deadline. Automatic cleanup after
+  abrupt termination is still incomplete.
+* Host policy, make test-host, 217 xtask unit and two integration
+  cases passed. The optional remoteos-sdl binary was unavailable.
+  Local receipts are under `_build/evidence/voter-transport/`.
+* The 420 s bounded repeat E37DK7 completed in 51.198 s with cached
+  assets. The 216730512-byte QEMU transfer took 1917 ms from stop to
+  running. Follow task_aba71317c41f4ba0a0491f5df8bc6e7a for cleanup
+  after an external timeout.
+* Independent checkpoint eQdZWr denied the wrong cut and duplicate
+  claim. The replacement obtained a permit at revision 8. Guest records
+  increased from four to 15, dispatch took 3228 ms and the shell
+  responded at 7395 ms. No callback measurement was taken here.
+* Custodian loss egTrb1 retained 17 records after 16 acknowledgements.
+  The recovery principal restored fresh service at epoch 3 in 38245 ms.
+  The old notification stream closed, both expected events were
+  observed and the final writer count was zero. One additional write
+  reached disk before acknowledgement. All seven runs used one host.

@@ -6,8 +6,8 @@ certificate model](https://etcd.io/docs/v3.5/op-guide/authentication/rbac/)
 and [separate client and peer TLS settings](https://etcd.io/docs/v3.5/op-guide/security/).
 Each run generates disposable one-day certificates with OpenSSL. The test
 trusts explicit client certificates, authenticates their common names and
-uses passwordless accounts. The three members share a separate lab peer
-identity. The native client API is on loopback and the gRPC gateway is
+uses passwordless accounts. Each voter has a peer identity and a separate
+server identity. The native client API is on loopback and the gRPC gateway is
 disabled. The lab clears inherited etcdctl and proxy settings.
 
 ## Reproduce
@@ -37,7 +37,8 @@ tests provision their own data directories. Never use production keys.
 | prior-writer | Write only the old inventory until the publisher role is withdrawn |
 | next-writer | Write only the new inventory |
 | next-reader | Read only the new inventory |
-| member | Peer traffic, rejected by the client listener |
+| peer-0 through peer-2 | Peer mutual TLS. The client listener rejects peer-0 in the admission probe. |
+| api-0 through api-2 | Server authentication for the client API. No client grant. |
 
 Only the controller in this test submits a successful decision. Its
 transaction checks the owner, proposed epoch and absent takeover key.
@@ -93,3 +94,47 @@ behavior for the presented identities. The QEMU owner and spare keys
 are global within their dedicated store. Do not colocate multiple
 tenants there or extrapolate the two-workload prefix experiment to
 that deployment. No authority here is a transferable seL4 capability.
+
+## Voter transport separation
+
+The [transport implementation](../../xtask/src/qualification/quorum/transport.rs)
+replaces the common member private key. It uses OpenSSL and the
+[etcd 3.5 TLS options](https://etcd.io/docs/v3.5/op-guide/security/).
+The two public bundles pin independent, disposable, non-CA leaves.
+The file member.crt still has the name used by delegated clients.
+It contains three API certificates. No member private key is copied
+to the supervisor worker. The peer bundle peers.pem contains three
+other leaves, with both client and server usage for Raft. The API
+server leaves have only server usage. The configured client trust
+set is separate from both bundles.
+
+|Listener|Linux addresses|Check at startup|
+|---|---|---|
+|API|127.0.0.1, 127.0.0.2, 127.0.0.3|Compare the presented leaf with that voter's pin. Require the next voter's IP to fail with an address mismatch. Peer-0 must fail a write at API 0 with an issuer rejection.|
+|Peer|127.0.0.1 and separate ephemeral ports|Compare each leaf and read the HTTP status from /members with a peer credential. Present the controller credential, require no HTTP response and match the server's issuer rejection to that connection's source address and port.|
+
+All six observed public keys must differ. Only the three API addresses
+are admitted in delegated endpoint validation on Linux. The peer IP
+remains localhost because etcd also checks the source address. Peer
+credentials still confer membership trust across the peer set. This
+probe checks exact leaves at observation time. It does not impose a
+per-port certificate constraint inside Raft. On other platforms the
+original localhost binding remains. Listener probes and the offline
+rotation test are Linux-only.
+
+In the roles experiment the harness waits for all three processes to
+exit, retains the previous material in the private temporary directory,
+generates six replacements and restarts the same data directories.
+No new key may match any retired key. Each replacement peer must reject
+its own retired credential. The same workload permissions and ownership
+decision must remain in force. In the independent restart experiment
+the same on-disk pins remain in force. Public key fingerprints and
+denials appear in events.jsonl. Do not archive private keys.
+
+All credentials and the controller still share one host account.
+A compromised host can replace them all. There is no independent CA,
+production enrollment, rolling rotation, physical fence or partitioned
+key custody. The lab does not revoke an established TLS session by
+replacing a file. All members are stopped first. Read the
+[acceptance conditions](role-acceptance.md) and the
+[transport results](results.md#voter-transport-regression) together.

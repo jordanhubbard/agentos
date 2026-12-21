@@ -9,6 +9,7 @@ mod decision;
 pub(super) mod notifications;
 pub(super) mod roles;
 pub(super) mod supervisor;
+mod transport;
 pub use decision::controller;
 pub(super) use decision::Trial;
 
@@ -17,6 +18,8 @@ pub(super) struct Cluster {
     commands: Vec<Command>,
     initial_status: Value,
     endpoints: Vec<String>,
+    #[cfg(target_os = "linux")]
+    peer_endpoints: Vec<String>,
     index: usize,
     seq: u32,
     pub(super) instance: String,
@@ -61,7 +64,13 @@ fn credentials(run: &Run, p: &Path, role: &str) -> Result<()> {
                 "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj",
             ])
             .arg(format!("/CN={role}"))
-            .args(["-addext", "subjectAltName=IP:127.0.0.1", "-keyout"])
+            .args([
+                "-addext",
+                "basicConstraints=critical,CA:FALSE",
+                "-addext",
+                "subjectAltName=IP:127.0.0.1",
+                "-keyout",
+            ])
             .arg(key)
             .arg("-out")
             .arg(cert),
@@ -79,16 +88,14 @@ impl Cluster {
         let private = private_dir().tempdir()?;
         let p = private.path();
         run.event(json!({"etcd":output(command("etcd").arg("--version"))?}))?;
-        // Two isolated trust bundles. Members share a lab-only peer identity.
-        for role in ["member", "controller"] {
-            credentials(run, p, role)?;
-        }
+        credentials(run, p, "controller")?;
+        transport::issue(run, p)?;
         let mut client_ca = p.join("controller.crt");
         if !principals.is_empty() {
             client_ca = roles::trust_bundle(run, p, principals)?;
         }
         let listeners = (0..6)
-            .map(|_| TcpListener::bind(("127.0.0.1", 0)))
+            .map(|i| TcpListener::bind((transport::address(i), 0)))
             .collect::<std::io::Result<Vec<_>>>()?;
         let urls = listeners
             .iter()
@@ -130,16 +137,16 @@ impl Cluster {
                 "--data-dir",
             ])
             .arg(p.join(&name));
-            for prefix in ["", "peer-"] {
+            for (prefix, role) in [("", "api"), ("peer-", "peer")] {
                 cmd.arg(format!("--{prefix}cert-file"))
-                    .arg(p.join("member.crt"))
+                    .arg(p.join(format!("{role}-{i}.crt")))
                     .arg(format!("--{prefix}key-file"))
-                    .arg(p.join("member.key"));
+                    .arg(p.join(format!("{role}-{i}.key")));
             }
             cmd.arg("--trusted-ca-file")
                 .arg(&client_ca)
                 .arg("--peer-trusted-ca-file")
-                .arg(p.join("member.crt"));
+                .arg(p.join("peers.pem"));
             members.push(run.launch(&mut cmd, &name)?);
             commands.push(cmd);
         }
@@ -148,6 +155,8 @@ impl Cluster {
             commands,
             initial_status: Value::Null,
             endpoints: clients.to_vec(),
+            #[cfg(target_os = "linux")]
+            peer_endpoints: peers.to_vec(),
             index: 0,
             seq: 0,
             instance: id.to_owned(),
@@ -156,10 +165,12 @@ impl Cluster {
             private,
         };
         this.initial_status = this.status(run, "startup")?;
+        #[cfg(target_os = "linux")]
+        transport::observe(run, &this, transport::Phase::Startup)?;
         // A peer certificate alone cannot administer the client API.
         let server = run.dir.join("n0.log");
         let offset = fs::metadata(&server)?.len() as usize;
-        let mut unauthorized = this.ctl("member");
+        let mut unauthorized = this.ctl("peer-0");
         let mut rejected = run.launch(
             unauthorized.args(["put", "owner", "invalid"]),
             "unauthorized",
@@ -649,6 +660,8 @@ impl Cluster {
             self.members[i] = run.launch(cmd, &format!("restart-n{i}"))?;
         }
         let restored = self.status(run, "restart")?;
+        #[cfg(target_os = "linux")]
+        transport::observe(run, self, transport::Phase::Restart)?;
         let (_, _, term) = leader_index(&restored, &self.endpoints)?;
         let previous: Value = serde_json::from_slice(&fs::read(run.dir.join("pre-crash.log"))?)?;
         ensure!(

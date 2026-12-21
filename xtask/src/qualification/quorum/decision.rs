@@ -29,7 +29,7 @@ impl Request {
             .context("expected HTTPS")?
             .parse()?;
         ensure!(
-            address.ip() == std::net::Ipv4Addr::LOCALHOST && address.port() != 0,
+            transport::is_api(address.ip()) && address.port() != 0,
             "expected local lab endpoint"
         );
         for (token, size) in [(&self.instance, 16), (&self.digest, 64)] {

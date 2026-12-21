@@ -304,7 +304,7 @@ pub fn broker() -> Result<()> {
         .context("TLS required")?
         .parse()?;
     ensure!(
-        endpoint.ip() == std::net::Ipv4Addr::LOCALHOST && endpoint.port() != 0,
+        transport::is_api(endpoint.ip()) && endpoint.port() != 0,
         "private cluster required"
     );
     let mut acceptor = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls_server())?;

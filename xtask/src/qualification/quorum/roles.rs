@@ -266,6 +266,8 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
         member.0.kill()?;
         member.0.wait()?;
     }
+    #[cfg(target_os = "linux")]
+    transport::rotate(run, store.private.path())?;
     for i in 0..3 {
         store.members[i] = run.launch(&mut store.commands[i], &format!("restart-{i}"))?;
     }
@@ -277,6 +279,8 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
         );
         sleep(Duration::from_millis(200));
     }
+    #[cfg(target_os = "linux")]
+    transport::observe(run, &store, transport::Phase::Rotated)?;
     for i in 0..3 {
         store.index = i;
         check_rotation(run, &store)?;

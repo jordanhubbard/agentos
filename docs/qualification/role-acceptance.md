@@ -26,3 +26,22 @@ Deny recovery writes to the inventory and target fence, access to a
 foreign audit path and user administration. Run the actual conditional
 takeover, cold validation and release under the restricted certificate.
 Remove this role on completion and verify fresh access fails.
+
+## Member transport identity
+
+Issue six independent one-day non-CA credentials for three client-facing
+listeners and three peer listeners. Keep the controller and any other
+principals outside both trust sets. On Linux require distinct client
+loopback addresses and reject a valid server at the wrong address.
+Observe each live server's leaf, check its public key against all others,
+reject controller access to the peer endpoint and peer access to the
+client API, and preserve leader loss, minority refusal, restart,
+workload authorization, notifications and QEMU transfer. Do not treat
+different keys held under one Unix account as independent machine custody.
+
+During the existing roles test's complete outage, rotate all six server
+and peer keys after reaping all members. Require a new public key per
+listener, refusal of the old peer credentials, valid replacement
+connections, persistent RBAC and preserved decisions on all three.
+Separately exercise restart without rotation to prove identity retention.
+This is an offline lab operation with no rolling availability claim.

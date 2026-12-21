@@ -12,6 +12,10 @@ trust boundary. A QMP controller can read or replace an entire emulated
 machine, including every PD and guest. Its gateway, quorum members, keys,
 temp directories and host require isolation from tenants. These tools add
 no hardware-owning PD or runtime grant to the default descriptor.
+The [voter transport experiment](qualification/roles.md#voter-transport-separation)
+separates peer, API and client credentials. The Linux harness retains
+access to all keys, including retired material during negative tests.
+The combined host trust boundary remains unchanged.
 The [export lab](qualification/arm-checkpoint.md) trusts root, the primary
 VMM, developer CC operator, debug UART reader, QMP controller and private
 scratch storage with all workload data. Only the test build gives the VMM

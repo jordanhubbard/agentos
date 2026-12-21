@@ -113,7 +113,7 @@ impl Request {
             .context("HTTPS required")?
             .parse()?;
         ensure!(
-            endpoint.ip() == std::net::Ipv4Addr::LOCALHOST
+            transport::is_api(endpoint.ip())
                 && endpoint.port() != 0
                 && self.instance.len() == 16
                 && self.instance.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -157,6 +157,8 @@ pub fn worker() -> Result<()> {
         commands: vec![],
         initial_status: Value::Null,
         endpoints: vec![request.endpoint.clone()],
+        #[cfg(target_os = "linux")]
+        peer_endpoints: vec![],
         index: 0,
         seq: 0,
         instance: request.instance.clone(),
