@@ -1,0 +1,10 @@
+--- a/platform/guest-vmm/guest_vmm.c
++++ b/platform/guest-vmm/guest_vmm.c
+@@ -1173,4 +1173,7 @@
+     }
+     printf("[fp] saved\n");
++#ifndef AGENTOS_GUEST_IMPORT_TEST
++    out->sys[seL4_VCPUReg_CNTV_CTL] = 5;
++#endif
+ #endif
+     __atomic_store_n(&out->valid, 1, __ATOMIC_RELEASE);

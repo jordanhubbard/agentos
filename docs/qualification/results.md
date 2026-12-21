@@ -1997,3 +1997,139 @@ The application callback arrived at 6368 ms. The host observed a
 1392 complete native IPC rounds. All 47 distinct receipts across the
 six trial groups report zero remaining children and scratch removal,
 including the failed commands.
+
+### Refusing an asserted v7 source timer
+
+[Inputs](dec20/due-source.sha256), [events and cleanup](dec20/due-runs.jsonl)
+and [injection procedure](receiver.md#asserted-virtual-timer-on-a-v7-source)
+cover the same private ARM lab with period seven and native IPC.
+Across the earlier 47 receipts, suspended source serial logs showed
+six saves at timer control 5 and one unforced completion failure
+at 5. The new rule excludes this observed condition. It neither
+identifies the cause of kkY3kT nor rules out a later timer race.
+
+|Run|Source and result|
+|---|---|
+|ajV1Hw|Unmodified short-wait cancellation. Attempt 4 had aligned EL0, zero occupied LRs and an asserted timer. The VMM returned 11 and resumed. Attempt 8 also had an occupied LR. Twelve attempts, eight saves, 16 verified source records and release.|
+|khO1KG|[One injected assertion](dec20/due-once.txt) on the first eligible save at attempt 3. Attempt 4 transferred, dispatch 4817 ms, callback 6667 ms and at least 1488 native IPC rounds.|
+|4BrVa3|[Persistent injection](dec20/due-always.txt) on eleven eligible cuts plus one real kernel cut. Twelve resumes, no FP save, 19 source records and release.|
+|WoI8KI|[Bad publication](dec20/due-bypass.txt) rejected by the controller before the source fence. Expected failed command.|
+|YtyuPk|Ordinary spare dispatch 4175 ms and callback 6425 ms.|
+|KpZhxM|Two damaged readbacks rejected, zero running writers.|
+
+### Offline FP register and disk readback
+
+See the [commands](receiver.md#retain-and-inspect-a-complete-v7-guest-cut),
+[trial records](dec20/offline7-runs.jsonl) and
+[mode, length and checksum checks](dec20/offline7-files.txt).
+The [export code](dec20/offline7-source.sha256) includes a new
+manifest unit test added after nKegRl was started. The later
+[loader build](dec20/offline7-faults.sha256) adds the opt-in
+fault sweep. Each load ran in another build tree with no source VM.
+The controller, scratch storage and local build keys share one host.
+The durations below include receiver builds and lab setup.
+
+|Export|Stopped load|Result|
+|---|---|---|
+|v5 c7OgDA|8KGVUH, 30.117 s|Earlier six-file format passed.|
+|v7 nKegRl|d3K3aW, 29.169 s and I7xgW4, 30.341 s|Original cut matched after a successful move with dispatch at 3274 ms and callback at 5102 ms.|
+|v7 qx4eNN|KCeFaD, 28.989 s|Both bad receivers had exited. The fresh stopped receiver read back the original staged cut.|
+
+I7xgW4 and KCeFaD each rejected ten malformed cases before receiver
+build, staged a repaired copy and independently verified the original.
+Register transfer ran on the guest TCB. There was no workload activation,
+TCP reconnection or time-continuity claim on offline load. Stopped
+readback confers no ownership. The saved package intentionally omits
+controller authority and has no automatic freshness or rollback check.
+
+The concurrent verification build also retained seKBuf after double
+rejection. Fresh receiver lRJ211 accepted the matching cut after its
+ten negative checks. These experiments retain plaintext checkpoints
+only in the private build trees. The ledger contains hashes and
+selected events. Never put checkpoint files in the repository.
+
+### Diagnostic boot disks checked again
+
+Both compressed archives from [Y1kXvC](dec20/provision-Y1kXvC.json)
+matched the [reviewed pins](dec20/provision-Y1kXvC-compressed.sha256).
+Streaming decompression also reproduced both raw digests. Separate
+[PC99](dec20/readback-D9DteS.json) and [Pi 5B](dec20/readback-ZCFtwB.json)
+readback runs verified 8,000,000,000 and 16,000,000,000 bytes
+respectively, including layout and FAT content. Use the
+[readback commands](runbook.md#check-transported-media-and-returned-captures).
+These files still contain diagnostic compositions. Neither physical
+device was written, booted or enrolled in a cluster.
+
+### Parallel verification and process continuity
+
+[Trial records](dec20/due-verify.jsonl) cover the
+[original comparison](dec20/due-verify.sha256),
+[updated process identity check](dec20/due-identity.sha256) and
+[default change](dec20/due-final.sha256). The pairs ran in separate
+build trees with overlapping activity, including the regression gate.
+All used service period seven and native IPC. The two intervals in
+the following comparison cover hashing after reaping a rejected board
+and after rebasing the accepted one. They exclude descriptor checks
+and commit. Dispatch and callback start at the first suspend request.
+
+|Pair in run order|Serial / parallel run|Combined verification ms|Dispatch ms|Callback ms|
+|---|---|---:|---:|---:|
+|1 serial first|shVv3I / JndjAa|159.0 / 69.1|4638 / 4558|6655 / 6775|
+|2 parallel first|kSCdmX / ssJhqK|154.4 / 62.3|4212 / 3954|6307 / 6233|
+|3 serial first, repeated|cExLSk / VSxByY|253.1 / 65.3|4399 / 3984|5913 / 5671|
+|4 parallel first|csSNuB / hkmReY|171.9 / 66.7|4517 / 4540|5997 / 6380|
+
+In the first attempt at pair 3, 8G8otj reported exit-gone after
+dispatch at 4502 ms and callback at 5815 ms. The failed proc read
+printed PID 187 and state R, so process death is unconfirmed. The
+original command failed, and both members of this pair were run
+again with the start-tick check. [Console excerpts](dec20/due-wake.txt)
+show recovery on the second read in S1Ufck. QPEABA exhausted three
+reads, r9YfMi saw a different start tick and QifvFA confirmed SIGKILL
+with wait status 137. Those three negative commands failed as intended.
+
+QB813c never reached disk injection because every attempt had an
+occupied LR. It exited with a checked source cancellation. In 0a0XY1
+the [changed frozen volume](dec20/due-disk.txt) was rejected after
+the primary exited. In 59cuoI the stale fence failed transaction 10
+while the owner remained staged. Neither proceeded to spare selection.
+
+Across the four successful pairs the median total time for these
+file checks fell from 165.4 to 66.0 ms. The parallel time was lower
+in every pair. Median dispatch went from 4458 to 4262 ms. Median
+callback went from 6152 to 6306.5 ms. hkmReY took three attempts,
+the other seven took two. The four pairs do not establish a general
+latency improvement or bound. Keep parallel verification as the
+default in the two spare trials only. The final default double
+rejection 807dyg checked both sets in 32.1 and 31.9 ms, left the
+owner staged and reported zero running writers.
+
+Fresh checkouts with the final changed files applied to ebb7516d69
+passed the following scenarios. Both ran verified Linux guest writes,
+a network exchange across handoff and native IPC on the receiver.
+Times in milliseconds are separate host observations.
+
+|Scenario|Dispatch|Callback|Write visibility gap|Minimum complete IPC rounds|
+|---|---:|---:|---:|---:|
+|zCDBYr direct, retained|3032|4231|4988–4999|1680|
+|lZUrI2 rejected primary then spare|4507|6323|5547–5557|1568|
+
+The spare trial bounded the final control interruption at 3703–3914 ms.
+These are local same-ISA experiments. Application callback and write
+visibility include guest scheduling and service latency. Neither is an
+instruction-level pause measurement. The timing target remains open.
+
+The full make gate on due-source passed 25 AArch64, 10 x86-64 and 10
+RISC-V QEMU checks. The subsequent edits affected host qualification
+and documentation. The final checkout passed 243 plus 2 xtask tests
+and make test-host policy-check. The optional remoteos-sdl test was
+skipped. [Local log hashes](dec20/due-logs.sha256) are relative to
+_build/evidence. Development signing keys remain in use.
+
+Final stopped load BiLtCA verified zCDBYr's same cut after ten
+negative checks in 29.865 s including build. It recorded no source
+boot or workload activation. All 35 distinct checkpoint trials in
+the three ledgers above reported zero children remaining and scratch
+removal. Eight commands failed, including six intended refusals, the
+unresolved original proc read and the disk trial that could not
+reach injection. No failed command is counted as a successful move.

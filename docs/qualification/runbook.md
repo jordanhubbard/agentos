@@ -450,12 +450,12 @@ Use `make qualification-readback` on a local regular file. Supply a
 trusted raw digest and capacity from the original provisioning run
 independently of the returned file. A checksum computed from the returned
 file itself would miss changes outside the boot volume. The following
-example uses the reviewed [receipt](dec20/provision-u7p3if.json) for
+example uses the reviewed [receipt](dec20/provision-Y1kXvC.json) for
 the two example archives. Each invocation checks one board.
 
 ```sh
-bundle="$PWD/_build/evidence/provision-u7p3if/boot-disks"
-receipt=docs/qualification/dec20/provision-u7p3if.json
+bundle="$PWD/_build/evidence/provision-Y1kXvC/compressed"
+receipt=docs/qualification/dec20/provision-Y1kXvC.json
 for board in pc99 pi5b; do
   READBACK_BOARD="$board" \
   READBACK_FILE="$bundle/agentos-$board.raw.zst" \

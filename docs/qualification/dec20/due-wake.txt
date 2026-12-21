@@ -1,0 +1,24 @@
+serial3 checkpoint-fp-spare-8G8otj
+armed-187
+187 (fp) R 187
+exit-gone probe-stopped
+repeat3 checkpoint-fp-spare-cExLSk
+armed-187-6558
+stat-1 1 6558
+exit-0 probe-stopped
+retry checkpoint-fp-move-S1Ufck
+armed-191-6190
+stat-2 1 6190
+exit-0 probe-stopped
+identity checkpoint-fp-move-r9YfMi
+armed-187-6224
+stat-1 1 6225
+exit-identity probe-stopped
+unreadable checkpoint-fp-move-QPEABA
+armed-188-5771
+stat-3 0
+exit-unreadable probe-stopped
+reaped checkpoint-fp-move-QifvFA
+armed-191-5961
+reaped-137
+exit-checked

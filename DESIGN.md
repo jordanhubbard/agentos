@@ -24,7 +24,12 @@ loss of Q0 through Q31, FPCR and FPSR during independent v5 handoff.
 The v6 positive control restricts capture to a fixed probe loop.
 The [v7 experiment](docs/qualification/receiver.md#address-independent-el0-handoff)
 accepts aligned AArch64 EL0 cuts without a workload signature and checks
-register state on the guest TCB before activation. Kernel-mode cuts,
+register state on the guest TCB before activation. An asserted unmasked
+virtual timer at source capture requires another suspension attempt.
+The [offline loader](docs/qualification/receiver.md#retain-and-inspect-a-complete-v7-guest-cut)
+can also check the original v7 guest cut on a fresh board. It runs a
+bounded register-transfer routine without activating the workload.
+The snapshot carries no authority to write or run. Kernel-mode cuts,
 untrusted workloads and physical migration remain unqualified.
 The [staged v7 recovery trial](docs/qualification/receiver.md#staged-v7-register-recovery)
 allows one pre-admitted spare after a damaged register readback.

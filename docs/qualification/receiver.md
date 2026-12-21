@@ -1085,3 +1085,121 @@ and run the cancellation command with legacy timing. Expect failure
 on the first eligible save. Check the corresponding serial diagnostic,
 the quarantine line, no fence or promotion and complete process
 cleanup. Remove the disposable tree before any positive trials.
+
+### Asserted virtual timer on a v7 source
+
+The earlier source quarantine in kkY3kT had a virtual timer reporting
+expiry. Six other saves with the same control bits succeeded. This
+observation supports a conservative admission rule, without establishing
+which fault, if any, blocked that TCB. See Arm's [Generic Timer guide,
+page 9](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Generic%20Timer.pdf?revision=c710e7a7-9f52-4901-8c9d-91b19f44f9c7#page=9)
+and [libvmm VPPI handling](../../libvmm/src/arch/aarch64/fault.c).
+
+If ENABLE and ISTATUS are set and IMASK is clear, the v7 source
+publishes retry (11) before replacing RAM, writing registers or
+rebinding the scheduling context for the save routine. The controller
+independently reads the low three bits of word 319. With asserted
+status it requires 11 even at a clean EL0 PC. The fp-cut event's
+timer_asserted field reports this observation. EL0 eligibility alone
+still does not authorize a transfer. A timer can become due after
+sampling. Keep quarantine on uncertain completion. Receiver readback
+precedes the counter offset translation and uses its own clock origin.
+
+Use a separate disposable tree per patch. Apply with git apply and run
+the v7 spare command with period seven and native IPC. These patches
+alter the diagnostic snapshot, never the physical timer.
+
+|Patch in dec20|AOS_FP_CUT|Required outcome|
+|---|---|---|
+|due-once.txt|unset|Refuse the first otherwise eligible cut. Require a later verified transfer.|
+|due-always.txt|cancel|All attempts return retry. Require no FP save, continued source writes and release.|
+|due-bypass.txt|unset|Invalid publication after a save. Require host rejection before fencing.|
+
+### Retain and inspect a complete v7 guest cut
+
+Use either command below on a trusted private Linux test host.
+Omit AOS_KEEP_CHECKPOINT to keep the default scratch-only behavior.
+The move case retains the **original** source disk even after later
+writes on the target. The exhaust case retains the good cut after
+two corrupted receiver readbacks have been rejected and reaped.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-move AOS_KEEP_CHECKPOINT=1
+make qualification-checkpoint-fp-exhaust AOS_KEEP_CHECKPOINT=1
+```
+
+Set export_run to one printed evidence directory. Use another
+checkout for the loader. The pin must come from a trusted event log.
+The package is plaintext and includes all tenant memory. Protect the
+directory and remove the copy after the experiment. Never commit it.
+
+```sh
+unset AOS_KEEP_CHECKPOINT AOS_RECEIVER_PERIOD AOS_RECEIVER_IPC
+export AOS_CHECKPOINT_DIR="$export_run/sensitive-checkpoint"
+export AOS_MANIFEST_SHA256=$(jq -er 'select(.event.sensitive)|.event.manifest_sha256' "$export_run/events.jsonl")
+make qualification-checkpoint-load AOS_CHECKPOINT_FAULTS=1
+unset AOS_CHECKPOINT_DIR AOS_MANIFEST_SHA256
+```
+
+The optional fault sweep uses private copies of the authenticated
+stage. Allow an additional 1.3 GiB. It checks pin failure, mixed
+version, stale cut, linked FP file and one changed byte per component.
+The repaired copy must stage successfully before QEMU starts. Actual
+import uses the original verified stage. Omit AOS_CHECKPOINT_FAULTS
+for normal loading, including v5.
+
+The seven files include a 528-byte fp.bin with the complete vector
+bank, FPCR and FPSR. The manifest records the original execute image
+digest and ownership cut. The fresh offline image has execution
+disabled. It runs the VMM's register-transfer stub on the guest TCB
+and independently exports state again. The original workload stays
+stopped. The loader recomputes the cut from readback. A matching cut
+does not establish freshness, lease ownership or permission to resume.
+
+### Checking frozen disks concurrently
+
+For v7 spare and exhaust trials only, parallel verification is the default. Compare these commands
+in both orders on separate build trees with the same IPC workload.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-spare AOS_FP_VERIFY=serial
+make qualification-checkpoint-fp-spare AOS_FP_VERIFY=parallel
+make qualification-checkpoint-fp-exhaust AOS_FP_VERIFY=parallel
+```
+
+The fp-readback-rejected event measures verification of three files
+after reaping the rejected board. The verified-before-activation event
+measures two after successful counter translation. Both report verify_us
+in host microseconds and parallel_verify. Each path requires the original
+digest. The controller checks the first file and joins up to two scoped
+workers before advancing. The controller retains all QMP and ownership
+operations. Attached-volume identity checks and commit checks remain
+serial. The worker threads share the trusted controller address space.
+
+In disposable trees, apply [the disk mutation](dec20/due-disk.txt) or
+[the stale fence](dec20/fp-retry-mutant.txt) separately. Repeat the
+parallel spare trial. Require rejection of the changed frozen copy
+or a failed transaction before spare selection. A source that never
+reaches an eligible cut cannot demonstrate either refusal.
+
+### FP wake and process identity
+
+The guest helper has the exact command name (fp). The controller
+records PID and start ticks from [Linux proc stat field 22](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
+after the helper signals readiness. At wake the test allows three
+reads, clearing the fields before each. Only a successful read with
+matching PID, command name, runnable state, shell child ID and start
+ticks permits the single control write. The wait status and independent
+register digest remain mandatory. This is a workload oracle for a
+controlled lab shell. It is unsuitable as a security identifier or a
+general parser for processes with spaces in their command names.
+
+Apply one patch per disposable tree and run the FP move command with
+period seven and IPC pressure. [First read EOF](dec20/due-retry.txt)
+requires a subsequent successful read and completion.
+[All reads EOF](dec20/due-unreadable.txt) requires exit-unreadable.
+[Wrong start tick](dec20/due-identity.txt) requires exit-identity.
+Use AOS_FP_OBSERVE=exit without a patch to require a confirmed
+SIGKILL. Inspect fp-stop.console and fp-exit.console as applicable.

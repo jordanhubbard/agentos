@@ -10,6 +10,7 @@ pub(super) struct Live<'a> {
     // One already admitted receiver. The flag injects damage on it too.
     pub fp_spare: Option<(warm::Standby, bool)>,
     pub fp_stage: Option<bool>,
+    pub parallel_verify: bool,
     pub damage_seed: bool,
     pub disk_after_commit: bool,
     pub application_receipt: bool,
@@ -405,6 +406,36 @@ fn stage_pair(
     })
 }
 
+// Only frozen files. The attached descriptor is still independently
+// verified around commit. No worker receives QMP or quorum access.
+fn verify_frozen(paths: &[&Path], expected: &str, parallel: bool) -> Result<()> {
+    ensure!((2..=3).contains(&paths.len()), "unexpected disk set");
+    let check = |path: &Path| -> Result<()> {
+        ensure!(
+            sha256_file(path)? == expected,
+            "frozen disk digest mismatch"
+        );
+        Ok(())
+    };
+    if !parallel {
+        return paths.iter().try_for_each(|p| check(p));
+    }
+    std::thread::scope(|scope| {
+        let mut workers = Vec::new();
+        for &path in &paths[1..] {
+            workers.push(std::thread::Builder::new().spawn_scoped(scope, move || check(path))?);
+        }
+        let mut result = check(paths[0]);
+        for worker in workers {
+            let joined = worker
+                .join()
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("disk reader panicked")));
+            result = result.and(joined);
+        }
+        result
+    })
+}
+
 // An isolated, trusted emulator controller stages only the guest bytes.
 // The VMM page and every destination frame come from this new boot.
 pub(super) fn import_stopped(
@@ -419,13 +450,24 @@ pub(super) fn import_stopped(
     const BLOCK: u64 = 2 << 20;
     let begin = Instant::now();
     let mode = live.as_ref().and_then(|l| l.fp_stage);
+    let parallel_verify = live.as_ref().is_some_and(|l| l.parallel_verify);
+    let wanted = live.as_ref().map_or_else(
+        || {
+            if export["format"] == "arm64-le-v7-el0" {
+                7
+            } else {
+                5
+            }
+        },
+        |l| l.version,
+    );
     if let Some(trial) = &live {
         ensure!(
             sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
             "prepared receiver changed"
         );
     } else {
-        build_receiver(run, false, 5)?;
+        build_receiver(run, false, wanted)?;
     }
     let seed = live
         .as_mut()
@@ -499,8 +541,7 @@ pub(super) fn import_stopped(
         };
     let stop_at = |dst: &mut Node, expected: u64| wait_state(dst, &mem, page, expected);
     let (dist, offsets) = receiver_frames(&mem, page)?;
-    let vectors = live.as_ref().is_some_and(|l| l.vectors);
-    let wanted = live.as_ref().map_or(5, |l| l.version);
+    let vectors = live.as_ref().map_or(wanted == 7, |l| l.vectors);
     let mut version = [0; 8];
     mem.read_exact_at(&mut version, page + 8)?;
     ensure!(
@@ -781,9 +822,14 @@ pub(super) fn import_stopped(
         )?;
         dst.crash()?;
         ensure!(dst.vm.0.try_wait()?.is_some(), "FP receiver still alive");
-        for path in [&disk, &dir.join("source.raw"), &dir.join("target.raw")] {
-            ensure!(sha256_file(path)? == hash, "FP rejection changed disk");
-        }
+        let verification = Instant::now();
+        verify_frozen(
+            &[&disk, &dir.join("source.raw"), &dir.join("target.raw")],
+            hash,
+            parallel_verify,
+        )
+        .context("FP rejection changed disk")?;
+        let verify_us = verification.elapsed().as_micros();
         let mut trial = live.take().context("missing FP trial")?;
         let cut = cut_id(id, &trial.image, &export, hash);
         trial
@@ -793,6 +839,7 @@ pub(super) fn import_stopped(
             .check_fp_fence(run, &cut)?;
         run.event(
             json!({"phase":"fp-readback-rejected","running_writers":0,"owner":"staged-1",
+            "verify_us":verify_us,"parallel_verify":parallel_verify,
             "reaped_pid":rejected,"cut":cut,"disk_sha256":hash}),
         )?;
         if let Some((mut spare, damage)) = trial.fp_spare.take() {
@@ -858,10 +905,10 @@ pub(super) fn import_stopped(
         read(0).wrapping_sub(read(1)) == ticks && read(2) == cval,
         "timer translation mismatch"
     );
-    ensure!(
-        sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
-        "disk changed during import"
-    );
+    let verification = Instant::now();
+    verify_frozen(&[&disk, &dir.join("source.raw")], hash, parallel_verify)
+        .context("disk changed during import")?;
+    let verify_us = verification.elapsed().as_micros();
     let mut receipt = json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
         "wrong_volume_rejected":true,"boot_block_instance_verified":true,"ring_cuts":cuts,
         "wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true,
@@ -873,7 +920,8 @@ pub(super) fn import_stopped(
         receipt["switch_connected"] = json!(false);
     }
     if let Some(mut live) = live {
-        run.event(json!({"phase":"verified-before-activation","elapsed_ms":live.start.elapsed().as_millis()}))?;
+        run.event(json!({"phase":"verified-before-activation","elapsed_ms":live.start.elapsed().as_millis(),
+            "parallel_verify":parallel_verify,"verify_us":verify_us}))?;
         if let Some(store) = &mut live.cluster {
             ensure!(
                 dst.status()? == "paused" && dst.capacity()? == 2048,
@@ -1285,6 +1333,42 @@ fn input_file(root: &File, name: &str, max: u64) -> Result<File> {
     Ok(file)
 }
 
+// An offline package never grants a lease. Bind the v7 components to
+// the original execution image even though this boot cannot activate.
+pub(super) fn offline_version(m: &Value) -> Result<u64> {
+    let g = &m["guest"];
+    match g["format"].as_str() {
+        Some("arm64-le-v5")
+            if g.get("fp_sha256").is_none()
+                && m.get("cut").is_none()
+                && m.get("execution_image").is_none() =>
+        {
+            Ok(5)
+        }
+        Some("arm64-le-v7-el0") => {
+            let image = m["execution_image"]
+                .as_str()
+                .context("missing execution image")?;
+            let fp = g["fp_sha256"].as_str().context("missing FP digest")?;
+            ensure!(
+                [image, fp].iter().all(|s| s.len() == 64
+                    && s.bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
+                "invalid v7 digest"
+            );
+            let cut = cut_id(
+                m["instance"].as_str().context("missing instance")?,
+                image,
+                g,
+                m["disk_sha256"].as_str().context("missing disk digest")?,
+            );
+            ensure!(m["cut"] == cut, "inconsistent retained cut");
+            Ok(7)
+        }
+        _ => bail!("incompatible stopped guest"),
+    }
+}
+
 fn stage_checkpoint(input: &Path, pin: &str, dir: &Path) -> Result<Value> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let root = File::options()
@@ -1308,12 +1392,12 @@ fn stage_checkpoint(input: &Path, pin: &str, dir: &Path) -> Result<Value> {
     let m: Value = serde_json::from_slice(&data)?;
     let id = m["instance"].as_str().context("missing instance")?;
     let g = &m["guest"];
+    let version = offline_version(&m)?;
     ensure!(
         id.len() == 16
             && id
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-            && g["format"] == "arm64-le-v5"
             && g["restorable"] == false
             && g["gpa"] == 0x40000000
             && g["ram_bytes"] == 512 << 20
@@ -1324,13 +1408,17 @@ fn stage_checkpoint(input: &Path, pin: &str, dir: &Path) -> Result<Value> {
             && g["occupied_lrs"] == 0,
         "incompatible stopped guest"
     );
-    for (file, len, digest) in [
+    let mut components = vec![
         ("cpu.bin", 480, &g["cpu_sha256"]),
         ("devices.bin", 560, &g["devices_sha256"]),
         ("interrupts.bin", 4656, &g["interrupts_sha256"]),
         ("disk.raw", 64 << 20, &m["disk_sha256"]),
         ("ram.bin", 512 << 20, &g["ram_sha256"]),
-    ] {
+    ];
+    if version == 7 {
+        components.insert(1, ("fp.bin", 528, &g["fp_sha256"]));
+    }
+    for (file, len, digest) in components {
         let mut source = input_file(&root, file, len)?.take(len + 1);
         let dest = dir.join(if file == "disk.raw" {
             "source.raw"
@@ -1342,6 +1430,11 @@ fn stage_checkpoint(input: &Path, pin: &str, dir: &Path) -> Result<Value> {
             std::io::copy(&mut source, &mut out)? == len && sha256_file(&dest)? == *digest,
             "bad checkpoint component {file}"
         );
+        if version == 7 && file == "cpu.bin" {
+            let cpu = fs::read(&dest)?;
+            ensure!(fp::eligible(&cpu)?, "invalid retained EL0 cut");
+            fp::timer_asserted(u64::from_le_bytes(cpu[56 * 8..57 * 8].try_into()?), 1)?;
+        }
         if file == "disk.raw" {
             let mut token = [0; 17];
             out.sync_all()?;
@@ -1362,6 +1455,86 @@ fn stage_checkpoint(input: &Path, pin: &str, dir: &Path) -> Result<Value> {
     Ok(m)
 }
 
+// Exercise the real offline verifier on private copies only, before QEMU
+// starts. The original pinned stage remains untouched for the final boot.
+fn offline_faults(run: &Run, staged: &Path, m: &Value) -> Result<()> {
+    use std::os::unix::fs::symlink;
+    ensure!(
+        offline_version(m)? == 7,
+        "fault sweep requires a v7 checkpoint"
+    );
+    let temp = private_dir().tempdir()?;
+    let root = temp.path();
+    let manifest = root.join("manifest.json");
+    let write_manifest = |value: &Value| -> Result<String> {
+        fs::write(&manifest, serde_json::to_vec(value)?)?;
+        sha256_file(&manifest)
+    };
+    let reject = |pin: &str, reason: &str| -> Result<()> {
+        let scratch = private_dir().tempdir()?;
+        let err = stage_checkpoint(root, pin, scratch.path())
+            .err()
+            .context("invalid offline package accepted")?;
+        ensure!(
+            err.to_string() == reason,
+            "unexpected checkpoint refusal: {err:#}"
+        );
+        run.event(json!({"phase":"offline-rejected","reason":reason}))
+    };
+    let mut altered = m.clone();
+    altered["guest"]["format"] = json!("arm64-le-v5");
+    reject(&write_manifest(&altered)?, "incompatible stopped guest")?;
+    altered = m.clone();
+    altered["cut"] = json!("stale");
+    reject(&write_manifest(&altered)?, "inconsistent retained cut")?;
+    let pin = write_manifest(m)?;
+    reject("wrong", "checkpoint manifest digest mismatch")?;
+    for name in [
+        "cpu.bin",
+        "fp.bin",
+        "devices.bin",
+        "interrupts.bin",
+        "disk.raw",
+        "ram.bin",
+    ] {
+        let file = root.join(name);
+        let source = staged.join(if name == "disk.raw" {
+            "source.raw"
+        } else {
+            name
+        });
+        if name == "fp.bin" {
+            symlink(&source, &file)?;
+            let scratch = private_dir().tempdir()?;
+            let err = stage_checkpoint(root, &pin, scratch.path())
+                .err()
+                .context("linked FP file accepted")?;
+            ensure!(
+                err.downcast_ref::<std::io::Error>()
+                    .and_then(|e| e.raw_os_error())
+                    == Some(libc::ELOOP),
+                "unexpected FP link refusal: {err:#}"
+            );
+            fs::remove_file(&file)?;
+            run.event(json!({"phase":"offline-rejected","reason":"FP symlink"}))?;
+        }
+        let len = fs::copy(&source, &file)?;
+        let copy = File::options().read(true).write(true).open(&file)?;
+        let offset = len.checked_sub(1).context("empty staged file")?;
+        let mut byte = [0];
+        copy.read_exact_at(&mut byte, offset)?;
+        copy.write_all_at(&[byte[0] ^ 1], offset)?;
+        reject(&pin, &format!("bad checkpoint component {name}"))?;
+        copy.write_all_at(&byte, offset)?;
+    }
+    let scratch = private_dir().tempdir()?;
+    ensure!(
+        stage_checkpoint(root, &pin, scratch.path())? == *m,
+        "repaired checkpoint differs"
+    );
+    run.event(json!({"phase":"offline-repaired"}))
+}
+
 pub(in super::super) fn load(run: &Run) -> Result<Value> {
     let input =
         PathBuf::from(std::env::var_os("AOS_CHECKPOINT_DIR").context("set AOS_CHECKPOINT_DIR")?);
@@ -1370,11 +1543,31 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
     let m = stage_checkpoint(&input, &pin, dir)?;
+    match std::env::var_os("AOS_CHECKPOINT_FAULTS").as_deref() {
+        None => (),
+        Some(v) if v == "1" => offline_faults(run, dir, &m)?,
+        _ => bail!("AOS_CHECKPOINT_FAULTS expects 1 or unset"),
+    }
     let id = m["instance"].as_str().context("missing instance")?;
     let hash = m["disk_sha256"].as_str().context("missing disk hash")?;
     run.event(json!({"manifest_sha256":pin,"instance":id,"source_boot":false}))?;
     let (_switch, _peer) = network(run, dir)?;
     let mut result = import_stopped(run, dir, id, m["guest"].clone(), hash, None)?;
+    if offline_version(&m)? == 7 {
+        let cut = cut_id(
+            id,
+            m["execution_image"]
+                .as_str()
+                .context("missing execution image")?,
+            &result["readback"],
+            hash,
+        );
+        ensure!(
+            m["cut"] == cut && result["activated"] == false,
+            "offline readback cut mismatch"
+        );
+        result["cut"] = json!(cut);
+    }
     result["manifest_sha256"] = json!(pin);
     result["source_boot"] = json!(false);
     Ok(result)
@@ -1505,6 +1698,60 @@ mod tests {
         assert_ne!(digest, cut_id("instance", "image", &guest, "other"));
         guest["extents"] = json!(256);
         assert_eq!(digest, cut_id("instance", "image", &guest, "disk"));
+    }
+
+    #[test]
+    fn frozen_verification_requires_every_disk() -> Result<()> {
+        let temp = private_dir().tempdir()?;
+        let paths = ["a", "b", "c"].map(|name| temp.path().join(name));
+        let files = paths.each_ref().map(|p| p.as_path());
+        let pin = format!("{:x}", Sha256::digest(b"good"));
+        for file in files {
+            fs::write(file, b"good")?;
+        }
+        for parallel in [true, false] {
+            assert!(verify_frozen(&[], &pin, parallel).is_err());
+            for n in 2..=3 {
+                verify_frozen(&files[..n], &pin, parallel)?;
+                for file in &files[..n] {
+                    fs::write(file, b"evil")?;
+                    assert!(verify_frozen(&files[..n], &pin, parallel).is_err());
+                    fs::remove_file(file)?;
+                    assert!(verify_frozen(&files[..n], &pin, parallel).is_err());
+                    fs::write(file, b"good")?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_fp_requires_original_cut_and_version() -> Result<()> {
+        let image = "1".repeat(64);
+        let disk = "2".repeat(64);
+        let id = "0123456789abcdef";
+        let guest = json!({"format":"arm64-le-v7-el0","fp_sha256":"3".repeat(64)});
+        let cut = cut_id(id, &image, &guest, &disk);
+        let package = json!({"instance":id,"disk_sha256":disk,"guest":guest,
+                             "execution_image":image,"cut":cut});
+        assert_eq!(offline_version(&package)?, 7);
+        for key in ["instance", "disk_sha256", "execution_image", "cut"] {
+            let mut altered = package.clone();
+            altered[key] = json!("4".repeat(64));
+            assert!(offline_version(&altered).is_err());
+        }
+        let mut altered = package;
+        altered["guest"]["fp_sha256"] = json!("5".repeat(64));
+        assert!(offline_version(&altered).is_err());
+        altered["guest"]["fp_sha256"] = Value::Null;
+        assert!(offline_version(&altered).is_err());
+        altered["guest"]["format"] = json!("arm64-le-v5");
+        assert!(offline_version(&altered).is_err());
+        assert_eq!(
+            offline_version(&json!({"guest":{"format":"arm64-le-v5"}}))?,
+            5
+        );
+        Ok(())
     }
 
     #[test]

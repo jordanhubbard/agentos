@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 9153,
+  "error": null,
+  "evidence": {
+    "board": "pc99",
+    "bytes": 8000000000,
+    "capture_origin_verified": false,
+    "disk_id": "5D3E1C7F-E84F-483A-AA28-46D64D143EAE",
+    "fat_sha256": "705a26bc21575efdb93fcb3c454849aebec3b2a4b1d5deaa07d74fe3b93d4cb9",
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "sha256": "f33986b6c4b371cb0aa0322a61e424c22d1a65f8da1593f578cb9f27771d1696",
+    "zstd": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "readback"
+}

@@ -1157,6 +1157,16 @@ static bool export_suspended_guest(void)
         __atomic_store_n(&out->valid, EXPORT_RETRY, __ATOMIC_RELEASE);
         return false;
     }
+#if defined(AGENTOS_GUEST_EL0_TEST) && !defined(AGENTOS_GUEST_IMPORT_TEST)
+    /* An asserted timer can have a VPPI pending before libvmm sees it.
+     * Refuse before touching guest RAM or rebinding the source. The
+     * receiver re-exports against a different physical counter origin. */
+    const uint64_t ctl = out->sys[seL4_VCPUReg_CNTV_CTL];
+    if ((ctl & 7u) == 5u) { /* ISTATUS, !IMASK, ENABLE */
+        __atomic_store_n(&out->valid, EXPORT_RETRY, __ATOMIC_RELEASE);
+        return false;
+    }
+#endif
     if (!guest_fp_transfer(out, false)) {
         printf("[fp] save failed, quarantined\n");
         for (;;) seL4_Yield();

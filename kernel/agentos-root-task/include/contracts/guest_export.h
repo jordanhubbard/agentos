@@ -9,7 +9,8 @@
 #else
 #define EXPORT_VERSION 6u
 #endif
-/* Suspend acknowledged but PC or IRQ state prevents capture. */
+/* Suspend acknowledged but PC, IRQ state or an asserted v7 source
+ * virtual timer prevents capture. Resume before another attempt. */
 #define EXPORT_RETRY 11u
 #else
 #define EXPORT_VERSION 5u
@@ -49,6 +50,10 @@ typedef struct {
 #endif
 } guest_export_t;
 _Static_assert(sizeof(guest_export_t) <= 4096, "export page overflow");
+#ifdef AGENTOS_GUEST_EL0_TEST
+_Static_assert(__builtin_offsetof(guest_export_t, sys[seL4_VCPUReg_CNTV_CTL]) == 319 * 8,
+               "update v7 source timer preflight");
+#endif
 _Static_assert(sizeof(seL4_UserContext) == 36 * 8 && seL4_VCPUReg_Num == 24,
                "update the capture ABI for this kernel");
 

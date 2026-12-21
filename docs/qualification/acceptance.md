@@ -1039,3 +1039,57 @@ marker, quarantine, controller failure and no ownership handoff.
 In another, require a deliberately incorrect stop position and
 expect the position diagnostic with the same containment. Check
 unmodified transfers and cancellation with the diagnostic present.
+
+### Expired virtual timer at a v7 source cut
+
+On the source only, refuse an enabled, unmasked timer reporting expiry
+before borrowing guest RAM or changing registers. Require a retry
+response and normal source resumption. Independently verify the
+control word in host preflight. Exercise all eight low-bit combinations
+and reject malformed publication. In private builds inject the status
+on one otherwise eligible cut and then on all eligible cuts. Require
+eventual migration and register continuity in the first case, twelve
+resumes, continued writes, no fence and released slot in the second.
+Deliberately bypass the VMM check and require controller failure before
+fencing. Run natural unmodified cancellation, handoff and damaged
+receiver controls. Keep the original unexplained quarantine open.
+
+### Durable v7 cut and offline import
+
+Explicit retention on the v7 FP move and double-rejection trials must
+publish the original frozen guest disk, RAM, CPU, FP, interrupt and
+device state with a pinned manifest after source exit. Bind the same
+instance, execution image digest and staged cut. Publish nothing on
+ordinary failed transfers. Keep retention off by default. Use an
+owner-only directory and sync contents and parent. Test loading on
+another build tree with no source process and no activation pathway.
+Require an independent stopped register, device, interrupt, clock,
+RAM and disk readback. Reject bad pins, mixed versions, damaged
+components including FP and disk, stale cut identity and symlinks
+before starting the receiver. Retest the v5 round trip. This test
+does not authorize recovery or execution from the saved snapshot.
+
+### Concurrent disk verification during spare handoff
+
+Compare serial and concurrent SHA-256 verification of the exact same
+immutable paths after the rejected receiver exits and after the accepted
+receiver reports the rebased counter. Keep the checks on the attached
+descriptor, reservation, cut and guest readback unchanged. Bound to
+three files and join before any ownership operation. Require failures
+on a missing or changed file in every position. Run matched ordinary
+handoffs in both orders with native IPC, record both intervals and
+dispatch and callback times. Repeat double rejection, damaged frozen
+disk and stale fence. Require no spare activation on failure. Keep the
+serial default unless repeated measurements support changing it.
+
+### FP process identity at wake
+
+8G8otj reported exit-gone while printing a runnable PID. A failed
+read of proc stat alone cannot establish death. Bind PID and start
+ticks before suspension. Retry only the read-only identity check up
+to three attempts with fresh fields on each read. Require exact PID,
+name, runnable state, start ticks and shell variable before a single
+control write and wait. Exercise a failed first read, persistent read
+failure, wrong generation and actual SIGKILL. Require a complete digest
+on positive trials and no wake on identity failures. Repeat the failed
+disk verification pair and retain the original error.

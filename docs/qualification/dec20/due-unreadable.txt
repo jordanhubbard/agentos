@@ -1,0 +1,9 @@
+--- a/xtask/src/qualification/handoff/checkpoint/fp.rs
++++ b/xtask/src/qualification/handoff/checkpoint/fp.rs
+@@ -382,5 +382,5 @@
+         &format!(
+             "ok=0; for n in 1 2 3; do p= comm= state= born=; \
+-             if read {stat} </proc/{pid}/stat; then ok=1; break; fi; done; \
++             if read {stat} </dev/null; then ok=1; break; fi; done; \
+              printf '\\nstat-%s %s %s\\n' \"$n\" \"$ok\" \"$born\"; \
+              if test \"$ok\" != 1; then rc=unreadable; \

@@ -1,0 +1,8 @@
+--- a/xtask/src/qualification/handoff/checkpoint/import.rs
++++ b/xtask/src/qualification/handoff/checkpoint/import.rs
+@@ -823,4 +823,5 @@
+         dst.crash()?;
+         ensure!(dst.vm.0.try_wait()?.is_some(), "FP receiver still alive");
++        File::options().write(true).open(dir.join("target.raw"))?.write_all_at(b"!", 1 << 20)?;
+         let verification = Instant::now();
+         verify_frozen(

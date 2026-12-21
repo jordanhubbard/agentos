@@ -157,6 +157,12 @@ pub(super) fn test(
     );
     let fp_retry = matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust);
     let plan = fp::CutPlan::read(fp_retry)?;
+    let parallel_verify = match std::env::var_os("AOS_FP_VERIFY").as_deref() {
+        None => fp_retry,
+        Some(mode) if fp_retry && mode == "serial" => false,
+        Some(mode) if fp_retry && mode == "parallel" => true,
+        _ => bail!("AOS_FP_VERIFY expects serial or parallel for FP spare scenarios"),
+    };
     let concurrent = match std::env::var_os("AOS_FP_STAGE").as_deref() {
         None => fp_retry,
         Some(mode) if fp_retry && mode == "serial" => false,
@@ -506,6 +512,7 @@ pub(super) fn test(
                          "elapsed_ms":start.elapsed().as_millis()}),
         )?;
         let in_loop = if vectors {
+            let timer_asserted = el0 && fp::timer_asserted(w(319), w(6))?;
             let live = if el0 {
                 fp::eligible(&raw[263 * 8..])?
             } else {
@@ -519,7 +526,7 @@ pub(super) fn test(
                 witnessed |= fp::live_at(&raw[263 * 8..], id, 0x420100)?;
             }
             let relocated_pc = el0 && fp::live_at(&raw[263 * 8..], id, 0x420100)?;
-            run.event(json!({"phase":"fp-cut","pc":w(263),"mode":w(265)&31,"state":w(6),"eligible":live,"relocated_probe":relocated_pc,"attempt":attempt,"occupied":occupied}))?;
+            run.event(json!({"phase":"fp-cut","pc":w(263),"mode":w(265)&31,"state":w(6),"eligible":live,"timer_asserted":timer_asserted,"relocated_probe":relocated_pc,"attempt":attempt,"occupied":occupied}))?;
             live
         } else {
             true
@@ -856,6 +863,7 @@ pub(super) fn test(
                 || matches!(suite, Suite::CheckpointFpReject | Suite::CheckpointFpFault),
             fp_spare: spare.map(|node| (node, matches!(suite, Suite::CheckpointFpExhaust))),
             fp_stage: fp_retry.then_some(concurrent),
+            parallel_verify,
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {
@@ -887,7 +895,28 @@ pub(super) fn test(
             uptime: t,
             start,
         });
+        // Only publish a retained cut after all transfer assertions pass.
+        // The live destination may already have written a newer generation.
+        let retain_fp =
+            retain && matches!(suite, Suite::CheckpointFpMove | Suite::CheckpointFpExhaust);
+        let retained = if retain_fp {
+            let image = &live.as_ref().context("missing FP receiver")?.image;
+            let cut = import::cut_id(id, image, &export, &hash);
+            let fence: Value = serde_json::from_reader(File::open(run.dir.join("fence.json"))?)?;
+            ensure!(
+                fence["instance"] == id && fence["cut"] == cut && fence["source_reaped"] == true,
+                "retention fence mismatch"
+            );
+            Some(json!({"instance":id,"disk_sha256":hash,"guest":export,
+                        "execution_image":image,"cut":cut}))
+        } else {
+            None
+        };
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
+        if let Some(manifest) = retained {
+            ensure!(result["cut"] == manifest["cut"], "transfer cut changed");
+            result["manifest_sha256"] = json!(publish_checkpoint(run, dir, &source, &manifest)?);
+        }
         if disk_fault {
             result["primary_disk_rejected"] = json!(true);
         }
@@ -1073,46 +1102,64 @@ pub(super) fn test(
         run.event(json!({"phase":"before-release","running_writers":0}))?;
         store.release(run)?;
     }
-    // Explicit opt-in only. Exclude the root's physical map, QMP control
-    // page and sockets. Never retain partial dumps after an ordinary error.
     if retain {
-        use std::os::unix::fs::PermissionsExt;
-        let private = private_dir().prefix(".partial-").tempdir_in(&run.dir)?;
-        for (file, field) in [
-            ("cpu.bin", "cpu_sha256"),
-            ("devices.bin", "devices_sha256"),
-            ("interrupts.bin", "interrupts_sha256"),
-            ("ram.bin", "ram_sha256"),
-        ] {
-            let dst = private.path().join(file);
-            fs::copy(dir.join(file), &dst)?;
-            ensure!(
-                sha256_file(&dst)? == export[field],
-                "retained dump mismatch"
-            );
-        }
-        let disk = private.path().join("disk.raw");
-        fs::copy(frozen, &disk)?;
-        ensure!(sha256_file(&disk)? == hash, "retained disk mismatch");
-        fs::write(
-            private.path().join("manifest.json"),
-            serde_json::to_vec_pretty(&json!({"instance":id,"disk_sha256":hash,"guest":export}))?,
+        publish_checkpoint(
+            run,
+            dir,
+            frozen,
+            &json!({"instance":id,"disk_sha256":hash,"guest":export}),
         )?;
-        let manifest_sha256 = sha256_file(&private.path().join("manifest.json"))?;
-        for entry in fs::read_dir(private.path())? {
-            let file = File::open(entry?.path())?;
-            file.set_permissions(fs::Permissions::from_mode(0o600))?;
-            file.sync_all()?;
-        }
-        File::open(private.path())?.sync_all()?;
-        let published = run.dir.join("sensitive-checkpoint");
-        fs::rename(private.path(), &published)?;
-        File::open(&run.dir)?.sync_all()?;
-        run.event(json!({"sensitive":published,"manifest_sha256":manifest_sha256}))?;
     }
     Ok(
         json!({"scope":"QEMU board with private raw disk","instance":id,"export":export,"transfer":timing,"suspend_to_resume_ack_ms":resume_ms,"challenge_ms":observed,"uptime":[t,t2],"owner":owner,"source":sha256_file(&source)?,"target":sha256_file(&dest)?}),
     )
+}
+
+// Explicit opt-in only. Exclude the root's physical map, QMP control
+// page and sockets. Never retain partial dumps after an ordinary error.
+fn publish_checkpoint(run: &Run, dir: &Path, frozen: &Path, manifest: &Value) -> Result<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let export = &manifest["guest"];
+    let private = private_dir().prefix(".partial-").tempdir_in(&run.dir)?;
+    let mut components = vec![
+        ("cpu.bin", "cpu_sha256"),
+        ("devices.bin", "devices_sha256"),
+        ("interrupts.bin", "interrupts_sha256"),
+        ("ram.bin", "ram_sha256"),
+    ];
+    if import::offline_version(manifest)? == 7 {
+        components.push(("fp.bin", "fp_sha256"));
+    }
+    for (file, field) in components {
+        let dst = private.path().join(file);
+        fs::copy(dir.join(file), &dst)?;
+        ensure!(
+            sha256_file(&dst)? == export[field],
+            "retained dump mismatch"
+        );
+    }
+    let disk = private.path().join("disk.raw");
+    fs::copy(frozen, &disk)?;
+    ensure!(
+        sha256_file(&disk)? == manifest["disk_sha256"],
+        "retained disk mismatch"
+    );
+    fs::write(
+        private.path().join("manifest.json"),
+        serde_json::to_vec_pretty(manifest)?,
+    )?;
+    let manifest_sha256 = sha256_file(&private.path().join("manifest.json"))?;
+    for entry in fs::read_dir(private.path())? {
+        let file = File::open(entry?.path())?;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        file.sync_all()?;
+    }
+    File::open(private.path())?.sync_all()?;
+    let published = run.dir.join("sensitive-checkpoint");
+    fs::rename(private.path(), &published)?;
+    File::open(&run.dir)?.sync_all()?;
+    run.event(json!({"sensitive":published,"manifest_sha256":manifest_sha256}))?;
+    Ok(manifest_sha256)
 }
 
 // Building the importer replaces both boot files in the build directory.

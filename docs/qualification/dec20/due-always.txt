@@ -1,0 +1,8 @@
+--- a/platform/guest-vmm/guest_vmm.c
++++ b/platform/guest-vmm/guest_vmm.c
+@@ -1162,4 +1162,5 @@
+      * Refuse before touching guest RAM or rebinding the source. The
+      * receiver re-exports against a different physical counter origin. */
++    out->sys[seL4_VCPUReg_CNTV_CTL] = 5;
+     const uint64_t ctl = out->sys[seL4_VCPUReg_CNTV_CTL];
+     if ((ctl & 7u) == 5u) { /* ISTATUS, !IMASK, ENABLE */

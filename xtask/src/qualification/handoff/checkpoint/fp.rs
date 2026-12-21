@@ -148,22 +148,58 @@ pub(super) fn start(
         packet.len()
     )?;
     stream.write_all(&packet)?;
-    let setup=node.challenge(cc,profile,&format!(
-        "if test \"$(sha256sum /tmp/fppkg | cut -c1-64)\" = {pin} && \
+    let stat = stat_fields();
+    let setup = node.challenge(
+        cc,
+        profile,
+        &format!(
+            "if test \"$(sha256sum /tmp/fppkg | cut -c1-64)\" = {pin} && \
          dd if=/tmp/fppkg of=/tmp/fp bs=4096 count=2 && chmod +x /tmp/fp && \
          dd if=/tmp/fppkg of=/tmp/ctrl bs=4096 skip=2 count=1; then \
          /tmp/fp 3<>/tmp/ctrl >/tmp/out & fpid=$!; sleep 1; \
-         if kill -0 $fpid && test \"$(dd if=/tmp/ctrl bs=1 count=1 2>/dev/null)\" = R; then echo armed-$fpid; fi; fi; printf 'probe-%s\\n' ready"),"probe-ready")?;
+         if kill -0 $fpid && test \"$(dd if=/tmp/ctrl bs=1 count=1 2>/dev/null)\" = R && \
+         read {stat} </proc/$fpid/stat && test \"$p:$comm:$state\" = \"$fpid:(fp):R\"; \
+         then echo armed-$fpid-$born; fi; fi; printf 'probe-%s\\n' ready"
+        ),
+        "probe-ready",
+    )?;
     fs::write(run.dir.join("fp-start.console"), &setup)?;
-    let pid = armed_pid(&setup)?;
-    run.event(json!({"phase":"fp-armed","pid":pid,"package_sha256":pin,"elf":sha256_file(&elf)?}))
+    let (pid, born) = armed_identity(&setup)?;
+    run.event(json!({"phase":"fp-armed","pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))
 }
 
-fn armed_pid(setup: &str) -> Result<u32> {
-    setup
+// The controlled comm is exactly "(fp)" without spaces. Field 22 of
+// /proc/PID/stat is the process start time in clock ticks.
+fn stat_fields() -> String {
+    format!("p comm state {}born rest", "x ".repeat(18))
+}
+
+fn armed_identity(setup: &str) -> Result<(u32, u64)> {
+    let mut records = setup
         .lines()
-        .find_map(|l| l.trim().strip_prefix("armed-")?.parse::<u32>().ok())
-        .context("FP probe did not start")
+        .filter_map(|l| l.trim().strip_prefix("armed-"));
+    let (pid, born) = records
+        .next()
+        .and_then(|s| s.split_once('-'))
+        .context("FP probe did not start")?;
+    let pid = pid.parse()?;
+    ensure!(pid > 1 && records.next().is_none(), "ambiguous FP process");
+    Ok((pid, born.parse()?))
+}
+
+#[test]
+fn require_unique_armed_process() -> Result<()> {
+    assert_eq!(armed_identity("ready\r\narmed-42-123\r\n")?, (42, 123));
+    for bad in [
+        "armed-42",
+        "armed-1-10",
+        "armed-42-",
+        "armed-42-1\narmed-42-2",
+    ] {
+        assert!(armed_identity(bad).is_err());
+    }
+    assert_eq!(stat_fields().split_whitespace().nth(21), Some("born"));
+    Ok(())
 }
 
 pub(super) fn live(cpu: &[u8], id: &str) -> Result<bool> {
@@ -330,7 +366,7 @@ pub(super) fn finish(
     damage: bool,
 ) -> Result<()> {
     let signal = if damage { "X" } else { "G" };
-    let pid = armed_pid(&fs::read_to_string(run.dir.join("fp-start.console"))?)?;
+    let (pid, born) = armed_identity(&fs::read_to_string(run.dir.join("fp-start.console"))?)?;
     let mode = observation()?;
     let misses = if let Some(mode) = &mode {
         observe(run, node, cc, profile, pid, mode)?
@@ -339,12 +375,16 @@ pub(super) fn finish(
     };
     // Separate the one-shot wakeup from reading its result. Keep the
     // digest away from background HTTP job notifications and dd output.
+    let stat = stat_fields();
     let wake = node.challenge(
         cc,
         profile,
         &format!(
-            "if ! read p comm state rest </proc/{pid}/stat; then rc=gone; \
-             elif test \"$p:$comm:$state:$fpid\" != '{pid}:(fp):R:{pid}'; then rc=identity; \
+            "ok=0; for n in 1 2 3; do p= comm= state= born=; \
+             if read {stat} </proc/{pid}/stat; then ok=1; break; fi; done; \
+             printf '\\nstat-%s %s %s\\n' \"$n\" \"$ok\" \"$born\"; \
+             if test \"$ok\" != 1; then rc=unreadable; \
+             elif test \"$p:$comm:$state:$fpid:$born\" != '{pid}:(fp):R:{pid}:{born}'; then rc=identity; \
              elif ! printf {signal} | dd of=/tmp/ctrl bs=1 conv=notrunc; then rc=signal; \
              else wait {pid}; rc=$?; fi; printf '\\n%s %s %s %s\\nexit-%s probe-%s\\n' \"$p\" \"$comm\" \"$state\" \"$fpid\" \"$rc\" stopped"
         ),
@@ -503,6 +543,26 @@ pub(in super::super) fn el0(s: Suite) -> bool {
             | Suite::CheckpointFpExhaust
             | Suite::CheckpointFpFault
     )
+}
+
+// Source only. A pending timer can coexist with a clean EL0 PC and empty LRs.
+pub(super) fn timer_asserted(ctl: u64, publication: u64) -> Result<bool> {
+    let asserted = ctl & 7 == 5;
+    ensure!(
+        !asserted || publication == 11,
+        "asserted source timer accepted"
+    );
+    Ok(asserted)
+}
+
+#[test]
+fn source_timer_requires_retry_only_when_asserted() -> Result<()> {
+    for ctl in 0..8 {
+        assert_eq!(timer_asserted(ctl, 11)?, ctl == 5);
+        assert_eq!(timer_asserted(ctl, 1).is_err(), ctl == 5);
+    }
+    assert!(timer_asserted(0x105, 0).is_err());
+    Ok(())
 }
 
 pub(super) fn eligible(cpu: &[u8]) -> Result<bool> {
