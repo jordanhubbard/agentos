@@ -2,6 +2,7 @@
 //! It never connects to the store or decides that a workload may restart.
 use super::*;
 use clap::ValueEnum;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::process::ExitStatus;
 mod exercise;
@@ -32,10 +33,35 @@ fn child(run: &Run, suite: Suite, mode: &str) -> Result<Command> {
 }
 
 pub(super) fn launch(run: &Run, suite: Suite) -> Result<()> {
+    // This command has no other children. Retain an independent kernel
+    // reference to the directory until the guardian has exited.
+    subreaper()?;
+    let tmp = private_dir().prefix("aos-").tempdir()?;
+    let handle = File::open(tmp.path())?;
     // Don't join the caller's timeout or terminal process group.
-    let status = child(run, suite, "qualification-guard")?
+    let mut guard = child(run, suite, "qualification-guard")?
+        .env("AOS_SCRATCH_FD", handle.as_raw_fd().to_string())
+        .env("AOS_SCRATCH_PATH", tmp.path().canonicalize()?)
         .process_group(0)
-        .status()?;
+        .spawn()?;
+    let scratch = tmp.keep();
+    let status = guard.wait()?;
+    if status.code().is_none() {
+        let reaped = drain()?;
+        if handle.metadata()?.nlink() != 0 {
+            remove_owned(&scratch, &handle)?;
+        }
+        let cleanup = json!({"owner_lost":false,"guardian_lost":true,
+            "guardian_status":status.to_string(),"reaped":reaped,
+            "children_remaining":0,"scratch_removed":true});
+        publish(run, "cleanup.json", &cleanup)?;
+        publish(
+            run,
+            "result.json",
+            &json!({"schema":1,"suite":suite_name(suite),
+            "passed":false,"error":"guardian terminated by signal","cleanup":cleanup}),
+        )?;
+    }
     ensure!(status.success(), "qualification guardian exited {status}");
     Ok(())
 }
@@ -76,7 +102,9 @@ pub fn inner(args: Args) -> Result<()> {
 }
 
 fn publish(run: &Run, name: &str, value: &Value) -> Result<()> {
-    let tmp = run.dir.join(format!(".{name}.pending"));
+    let tmp = run
+        .dir
+        .join(format!(".{name}.{}.pending", std::process::id()));
     let mut file = File::create_new(&tmp)?;
     serde_json::to_writer_pretty(&mut file, value)?;
     file.sync_all()?;
@@ -84,8 +112,8 @@ fn publish(run: &Run, name: &str, value: &Value) -> Result<()> {
     Ok(())
 }
 
-// Called only by the single-threaded guardian after it has waited for
-// the scenario. No other thread waits on its children. A child that exits
+// Called by a single-threaded subreaper after waiting for its direct
+// child. No other thread waits on its children. A child that exits
 // between the WNOHANG check and kill remains an unreaped zombie, so its
 // PID cannot be recycled in that interval. Never signal a process group.
 fn drain() -> Result<Vec<i32>> {
@@ -126,13 +154,18 @@ fn drain() -> Result<Vec<i32>> {
     }
 }
 
-fn remove_owned(path: &Path, handle: &File) -> Result<()> {
+fn check_owned(path: &Path, handle: &File) -> Result<()> {
     let expected = handle.metadata()?;
     let found = path.symlink_metadata()?;
     ensure!(
         found.is_dir() && found.dev() == expected.dev() && found.ino() == expected.ino(),
         "scratch identity changed"
     );
+    Ok(())
+}
+
+fn remove_owned(path: &Path, handle: &File) -> Result<()> {
+    check_owned(path, handle)?;
     fs::remove_dir_all(path)?;
     Ok(())
 }
@@ -150,16 +183,37 @@ fn watch(owner: i32, worker: &mut Child) -> Result<(ExitStatus, bool)> {
     }
 }
 
-pub fn guard(args: Args) -> Result<()> {
-    let (run, owner) = inherited(args.suite)?;
+fn subreaper() -> Result<()> {
     ensure!(
         unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
         "subreaper unavailable"
     );
-    let tmp = private_dir().prefix("aos-").tempdir()?;
-    let handle = File::open(tmp.path())?;
+    Ok(())
+}
+
+pub fn guard(args: Args) -> Result<()> {
+    let (run, owner) = inherited(args.suite)?;
+    subreaper()?;
+    let fd: u32 = std::env::var("AOS_SCRATCH_FD")?.parse()?;
+    let handle = File::open(format!("/proc/{owner}/fd/{fd}"))?;
+    let scratch =
+        PathBuf::from(std::env::var_os("AOS_SCRATCH_PATH").context("missing launcher path")?);
+    check_owned(&scratch, &handle)?;
+    ensure!(
+        unsafe { libc::getppid() } == owner
+            && scratch.parent() == Some(std::env::temp_dir().canonicalize()?.as_path())
+            && scratch
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("aos-"))
+            && handle.metadata()?.mode() & 0o777 == 0o700
+            && fs::read_dir(&scratch)?.next().is_none(),
+        "invalid launcher scratch"
+    );
     let mut cmd = child(&run, args.suite, "qualification-inner")?;
-    cmd.env("TMPDIR", tmp.path());
+    cmd.env_remove("AOS_SCRATCH_FD")
+        .env_remove("AOS_SCRATCH_PATH")
+        .env("TMPDIR", &scratch);
     let guardian = std::process::id();
     unsafe {
         cmd.pre_exec(move || {
@@ -172,8 +226,6 @@ pub fn guard(args: Args) -> Result<()> {
         });
     }
     let mut worker = cmd.spawn()?;
-    // Once the worker can hold live resources, never delete on unwinding.
-    let scratch = tmp.keep();
     let ready = publish(
         &run,
         "guardian.json",

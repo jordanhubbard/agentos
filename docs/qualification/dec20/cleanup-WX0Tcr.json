@@ -1,0 +1,96 @@
+{
+  "elapsed_ms": 94373,
+  "error": null,
+  "evidence": {
+    "sentinel_survived": true,
+    "trials": [
+      {
+        "case": "early",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": true,
+          "reaped": [
+            394130
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 60,
+        "pinned": [],
+        "run": "cluster-roles-ySMYNI"
+      },
+      {
+        "case": "worker",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": false,
+          "reaped": [
+            396023,
+            396030,
+            396032
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 60,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "etcd"
+        ],
+        "run": "cluster-roles-2ZgwXe"
+      },
+      {
+        "case": "booted",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": true,
+          "reaped": [
+            445444,
+            445462,
+            476693,
+            477224
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 40,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "qemu-system-x86",
+          "qemu-system-aar"
+        ],
+        "run": "cluster-NxdYsY"
+      },
+      {
+        "case": "guardian",
+        "cleanup": {
+          "children_remaining": 0,
+          "guardian_lost": true,
+          "guardian_status": "signal: 9 (SIGKILL)",
+          "owner_lost": false,
+          "reaped": [
+            515839,
+            521529,
+            521541,
+            549425,
+            549689
+          ],
+          "scratch_removed": true
+        },
+        "elapsed_ms": 40,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "qemu-system-x86",
+          "qemu-system-aar"
+        ],
+        "run": "cluster-ceagB7"
+      }
+    ]
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cleanup"
+}

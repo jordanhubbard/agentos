@@ -507,7 +507,13 @@ worker exit it reaps adopted children, killing only confirmed children.
 It requires ECHILD and matching filesystem and inode numbers before
 removing scratch. Unexpected orphans fail an otherwise successful run.
 The fault exercise requires Linux pidfds and procfs. Its 25 s cleanup
-limit measures time to observation, including polling.
+limit measures time to observation, including polling. The launcher
+is also a subreaper. It creates scratch and holds the directory open.
+The guardian must be able to open its parent's descriptor via procfs.
+If a signal kills the guardian, the surviving launcher waits for it,
+drains adopted children and verifies the directory before removal.
+The [guardian loss test](guardian-loss.md) requires a failed inner
+run with guardian_lost set, even if the scenario returned success.
 
 Use the printed evidence directory. Treat scenario.json as provisional.
 Check result.json and cleanup.json for the protected run, including each
@@ -516,7 +522,7 @@ children and scratch_removed. Preserve events, logs, serial and checkpoint
 evidence privately. Data written explicitly under evidence survives.
 Removal does not guarantee secure erasure.
 
-If the guardian or whole host dies, or the cleanup receipt is absent,
+If both supervisors die, the host restarts or a cleanup receipt is absent,
 quarantine the run and treat credentials as exposed. Use guardian.json
 only as an investigative hint. Confirm process identity, descendants,
 open files and directory ownership independently before retiring keys

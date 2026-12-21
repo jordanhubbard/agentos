@@ -43,7 +43,7 @@ fn events(dir: &Path) -> Result<Vec<Value>> {
 }
 
 fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
-    let live = case == "booted";
+    let live = matches!(case, "booted" | "guardian");
     let suite = if live { "cluster" } else { "cluster-roles" };
     let mut owner = run.launch(
         Command::new(std::env::current_exe()?)
@@ -78,6 +78,7 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
         "unexpected owner"
     );
     let worker_fd = pin(worker)?;
+    let guardian_fd = pin(guardian)?;
     ensure!(
         children(owner.0.id() as i32)?.contains(&guardian) && children(guardian)?.contains(&worker),
         "foreign worker"
@@ -149,18 +150,23 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
         sleep(Duration::from_millis(if live { 25 } else { 5 }));
     };
     let injected = Instant::now();
-    if case == "worker" {
+    if matches!(case, "worker" | "guardian") {
+        let victim = if case == "worker" {
+            &worker_fd
+        } else {
+            &guardian_fd
+        };
         ensure!(
             unsafe {
                 libc::syscall(
                     libc::SYS_pidfd_send_signal,
-                    worker_fd.as_raw_fd(),
+                    victim.as_raw_fd(),
                     libc::SIGKILL,
                     std::ptr::null::<libc::siginfo_t>(),
                     0,
                 )
             } == 0,
-            "worker kill failed"
+            "pidfd kill failed"
         );
     } else if live {
         let group = owner.0.id() as i32;
@@ -192,7 +198,8 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
     ensure!(
         !owner.0.wait()?.success()
             && report["passed"] == false
-            && proof["owner_lost"] == (case != "worker")
+            && proof["owner_lost"] == matches!(case, "early" | "booted")
+            && (case != "guardian" || (proof["guardian_lost"] == true && dead(&guardian_fd)?))
             && proof["children_remaining"] == 0
             && proof["scratch_removed"] == true
             && dead(&worker_fd)?,
@@ -232,7 +239,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     fs::write(&sibling, b"still here")?;
     let mut sentinel = run.launch(Command::new("sleep").arg("600"), "sentinel")?;
     let mut trials = Vec::new();
-    for case in ["early", "worker", "booted"] {
+    for case in ["early", "worker", "booted", "guardian"] {
         let result = phase(run, &base, case)?;
         ensure!(
             sentinel.0.try_wait()?.is_none() && fs::read(&sibling)? == b"still here",
