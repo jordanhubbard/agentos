@@ -424,3 +424,32 @@ credentials, kernel process accounting and provider. Controlled loss
 of one controller leaves those dependencies intact. It cannot prove
 safety under host loss, external storage partitions, privileged host
 tampering or a malicious controller.
+
+### Quorum decisions after an unannounced controller exit
+
+A surviving Linux subreaper can observe a private, sealed cut and
+register pidfds before ownership commit. The worker does not stop
+itself in the race scenarios. The supervisor pins the stable process
+set, checks the provider's open disk and verifies staged ownership
+and the slot in one read-only quorum transaction. It refuses recovery
+if the registration window is missed. Short-lived auxiliary processes
+can arrive after registration. Reap them without signalling numeric
+PIDs, then check that the only survivors are the two original live
+voters. No local PID or pidfd grants remote authority.
+
+A successful writer decision can precede local publication. The
+absence of a writer file cannot disprove that decision. Conversely,
+a dispatch decision can outlive every trace of the receiver. Read
+both keys through linearizable queries after fencing and validate
+their values against the registered receiver and cut. The reads
+classify the attempt. The retirement CAS compares the decisions
+again with the original fences, slot and ownership. A late writer
+transaction and a late activation each require absence of retirement.
+Failure of the retirement CAS prevents replacement.
+
+A missing worker acknowledgment can mean the client never saw the
+response, or that the worker died before recording it. The reply
+experiments establish which records survived. They cannot establish
+what had already reached a CPU register. This protocol trusts the
+custodian, quorum clients, host kernel and private scratch. Loss of
+that custodian or of the host still requires another recovery design.

@@ -565,8 +565,27 @@ mod tests {
         let path = root.path();
         let lock = Store::lock(path)?;
         ensure!(Store::lock(path).is_err(), "second lock acquired");
+        let inherited = lock.0.try_clone()?;
         drop(lock);
-        Store::lock(path)?;
+        ensure!(Store::lock(path).is_err(), "duplicate lost exclusion");
+        drop(inherited);
+        // Parallel tests can fork with the open file description before
+        // exec closes it. Only the post-drop test waits for those copies.
+        let start = Instant::now();
+        loop {
+            match Store::lock(path) {
+                Ok(_) => break,
+                Err(err)
+                    if err
+                        .downcast_ref::<std::io::Error>()
+                        .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+                        && start.elapsed() < Duration::from_secs(1) =>
+                {
+                    sleep(Duration::from_millis(1));
+                }
+                Err(err) => return Err(err),
+            }
+        }
         symlink(path, path.join("alias"))?;
         ensure!(
             Store::lock(&path.join("alias")).is_err(),

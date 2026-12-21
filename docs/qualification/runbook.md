@@ -1,4 +1,5 @@
 # Qualification runbook
+See [unannounced ARM controller failure](volume.md#unannounced-controller-failure) for randomized kills and missing quorum acknowledgments.
 See [fenced ARM controller recovery](volume.md#fenced-arm-controller-recovery) for loss before or after a storage grant and refusal after dispatch intent.
 See [active ARM writer revocation](volume.md#revoke-an-active-guest-storage-grant) for the quorum, NBD and guest failure matrix.
 See [storage-side revocation](volume.md#exercise-storage-side-revocation) for the ARM guest and stale NBD writer gate.

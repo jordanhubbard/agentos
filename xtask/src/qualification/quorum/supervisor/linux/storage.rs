@@ -1,6 +1,7 @@
 // Linux-only controller loss with independent QEMU and NBD process custody.
 // The parent owns the voters, and is the only recovery authority.
 use super::*;
+mod race;
 
 fn one<'a>(events: &'a [Value], phase: &str) -> Result<&'a Value> {
     let mut rows = events.iter().filter(|v| v["phase"] == phase);
@@ -17,6 +18,7 @@ fn validate(
     pid: i32,
     provider: i32,
     granted: bool,
+    interrupted: bool,
 ) -> Result<()> {
     let seal = one(events, "fp-sealed")?;
     let commit = one(events, "commit")?;
@@ -36,7 +38,17 @@ fn validate(
         .iter()
         .filter(|v| v["phase"] == "destination-readback")
         .collect();
-    let expected = &["early", "committed", "granted"][..if granted { 3 } else { 1 }];
+    let expected = &["early", "committed", "granted"][..if interrupted {
+        ensure!(
+            reads.len() == 2 || (granted && reads.len() == 3),
+            "missing provider receipt"
+        );
+        reads.len()
+    } else if granted {
+        3
+    } else {
+        1
+    }];
     ensure!(
         reads.len() == expected.len()
             && reads
@@ -48,7 +60,11 @@ fn validate(
                     && row["probe_write_denied"] == true),
         "missing provider receipt"
     );
-    if granted {
+    if granted
+        && (!interrupted
+            || reads.len() == 3
+            || events.iter().any(|v| v["phase"] == "destination-writer"))
+    {
         let grant = one(events, "destination-writer")?;
         ensure!(
             grant["pid"] == pid && grant["cut"] == cut,
@@ -65,27 +81,33 @@ fn validate(
 
 pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> Result<Value> {
     let mode = std::env::var("AOS_FP_RECOVER")?;
+    let racing = race::enabled(&mode);
     ensure!(
         req.spare
-            && matches!(
-                mode.as_str(),
-                "committed" | "granted" | "intent" | "dispatched" | "damage" | "missing"
-            )
+            && (racing
+                || matches!(
+                    mode.as_str(),
+                    "committed" | "granted" | "intent" | "dispatched" | "damage" | "missing"
+                ))
             && std::env::var("AOS_FP_STORAGE")? == "transfer",
         "invalid recovery profile"
     );
-    let granted = mode != "committed";
-    let ambiguous = matches!(mode.as_str(), "intent" | "dispatched");
+    let granted = !racing && mode != "committed";
     let id = &req.instance;
     let worker = run.dir.join("worker");
     let mut controller = req.spawn(run, "supervisor", tmp)?;
-    wait_stop(&mut controller)?;
-    let (phase, dir): (Phase, PathBuf) =
-        serde_json::from_reader(File::open(worker.join("paused.json"))?)?;
-    ensure!(
-        phase == Phase::Storage && dir.canonicalize()?.parent() == Some(tmp),
-        "wrong storage barrier"
-    );
+    let dir = if racing {
+        race::sealed(&mut controller, tmp)?
+    } else {
+        wait_stop(&mut controller)?;
+        let (phase, dir): (Phase, PathBuf) =
+            serde_json::from_reader(File::open(worker.join("paused.json"))?)?;
+        ensure!(
+            phase == Phase::Storage && dir.canonicalize()?.parent() == Some(tmp),
+            "wrong storage barrier"
+        );
+        dir
+    };
     let destination = dir.join("destination");
     let sealed = dir.join("sealed");
     let manifest = sealed.join("manifest.json");
@@ -142,10 +164,26 @@ pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> 
     } else {
         ensure!(!writer.try_exists()?, "unexpected writer");
     }
-    let epoch = revision(&store, "owner")?;
     let slot = revision(&store, "slots/3")?;
-    let start = Instant::now();
-    controller.0.kill()?;
+    let pins = if racing {
+        Some(race::Pins::register(
+            run,
+            &controller,
+            &roles,
+            &mut store,
+            cut,
+            slot,
+        )?)
+    } else {
+        None
+    };
+    let start = if let Some(pins) = &pins {
+        pins.inject(run, &mut controller, &worker, &dir, &mode, id)?
+    } else {
+        let start = Instant::now();
+        controller.0.kill()?;
+        start
+    };
     ensure!(
         controller.0.wait()?.signal() == Some(libc::SIGKILL),
         "controller survived"
@@ -167,12 +205,28 @@ pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> 
             "unexpected {role} exit {status}"
         );
     }
+    if let Some(pins) = pins {
+        pins.check(run)?;
+    }
     ensure!(
         exclusive(&volume)?
             && children
                 .iter()
-                .all(|p| !Path::new(&format!("/proc/{p}")).exists()),
+                .all(|p| matches!(Path::new(&format!("/proc/{p}")).try_exists(), Ok(false))),
         "receiver still live"
+    );
+    let epoch = revision(&store, "owner")?;
+    let published = writer.try_exists()?;
+    if published {
+        ensure!(
+            fs::read(&writer)? == i64::from(pid).to_ne_bytes(),
+            "foreign writer"
+        );
+    }
+    let stat = fs::symlink_metadata(destination.join("work.raw"))?;
+    ensure!(
+        (stat.dev(), stat.ino()) == (meta.dev(), meta.ino()),
+        "replaced volume"
     );
     let retired = handoff::volume::epoch::retire(run, &destination, id)?;
     ensure!(
@@ -181,32 +235,98 @@ pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> 
         "storage changed"
     );
     run.event(json!({"phase":"storage-custody","reaped":children,"owner_revision":epoch,"slot_revision":slot,"elapsed_ms":start.elapsed().as_millis()}))?;
-    let mut events = Vec::new();
-    for line in fs::read_to_string(worker.join("events.jsonl"))?.lines() {
-        let row: Value = serde_json::from_str(line)?;
-        events.push(row["event"].clone());
-    }
+    let mut events = race::complete(&fs::read(worker.join("events.jsonl"))?)?;
     if mode == "missing" {
         events.retain(|v| v["phase"] != "destination-readback");
     }
-    validate(&events, cut, &pin, hash, pid, provider, granted)?;
-    let point = match mode.as_str() {
-        "missing" | "damage" => "granted",
-        other => other,
-    };
+    let writer_decided = race::recorded(&store, &format!("fence/{id}/destination-2"), pid, cut)?;
+    let ambiguous = race::recorded(&store, &format!("activation/{id}/target-2"), pid, cut)?;
     ensure!(
+        (!published || writer_decided) && (!ambiguous || published),
+        "inconsistent writer decision"
+    );
+    validate(
+        &events,
+        cut,
+        &pin,
+        hash,
+        pid,
+        provider,
+        published,
+        racing && !ambiguous,
+    )?;
+    let logged = |name: &str| {
         events
             .iter()
-            .filter_map(|row| row["storage_loss"].as_str())
-            .eq([point])
-            && events
-                .iter()
-                .filter(|row| row["phase"] == "dispatched")
-                .count()
-                == usize::from(point == "dispatched"),
-        "wrong controller loss point"
+            .any(|v| v["to"] == name && v["result"] == "SUCCESS")
+    };
+    let dispatched = events.iter().any(|v| v["phase"] == "dispatched");
+    if mode == "race-retire" {
+        let stop = one(&events, "writer-stopped")?;
+        let before = handoff::frozen_records(&dir.join("source.raw"), id)?;
+        let after = handoff::frozen_records(&destination.join("work.raw"), id)?;
+        ensure!(
+            dispatched
+                && ambiguous
+                && stop["total"] == after
+                && after >= before + 2
+                && retired != hash,
+            "no verified active journal at retirement"
+        );
+        run.event(
+            json!({"phase":"retirement-journal","before":before,"after":after,"disk":retired}),
+        )?;
+    }
+    run.event(json!({"phase":"quorum-readback","writer_decided":writer_decided,"published":published,"activation":ambiguous,
+        "writer_reply":logged("destination-writer"),"activation_reply":logged("dispatch"),"dispatched":dispatched}))?;
+    ensure!(
+        (!logged("destination-writer") || writer_decided)
+            && (!(dispatched || logged("dispatch")) || ambiguous),
+        "log contradicts quorum"
     );
-    let writer_guard = if granted {
+    if mode == "writer-reply" {
+        ensure!(
+            writer_decided && !logged("destination-writer") && !published,
+            "missed writer reply window"
+        );
+    }
+    if mode == "dispatch-reply" {
+        ensure!(
+            ambiguous && !logged("dispatch") && !dispatched,
+            "missed dispatch reply window"
+        );
+    }
+    if racing {
+        ensure!(
+            events
+                .iter()
+                .all(|v| v.get("supervisor_stop").is_none() && v.get("storage_loss").is_none()),
+            "cooperative stop"
+        );
+    } else {
+        ensure!(
+            writer_decided == granted
+                && ambiguous == matches!(mode.as_str(), "intent" | "dispatched"),
+            "unexpected authority"
+        );
+        let point = match mode.as_str() {
+            "missing" | "damage" => "granted",
+            other => other,
+        };
+        ensure!(
+            events
+                .iter()
+                .filter_map(|row| row["storage_loss"].as_str())
+                .eq([point])
+                && events
+                    .iter()
+                    .filter(|row| row["phase"] == "dispatched")
+                    .count()
+                    == usize::from(point == "dispatched"),
+            "wrong controller loss point"
+        );
+    }
+    let writer_guard = if writer_decided {
         format!("value(\"fence/{id}/destination-2\") = \"{pid}-{cut}\"")
     } else {
         format!("version(\"fence/{id}/destination-2\") = \"0\"")
@@ -289,7 +409,7 @@ fn receipts_bind_board_provider_disk_and_unique_cut() -> Result<()> {
         json!({"phase":"destination-readback","point":"early","disk":"disk","provider":8,"probe_write_denied":true}),
         json!({"phase":"commit","epoch":2,"cut":"cut"}),
     ];
-    let check = |v: &[Value], granted| validate(v, "cut", "pin", "disk", 7, 8, granted);
+    let check = |v: &[Value], granted| validate(v, "cut", "pin", "disk", 7, 8, granted, false);
     check(&events, false)?;
     assert!(check(&events, true).is_err());
     let mut committed = events[4].clone();

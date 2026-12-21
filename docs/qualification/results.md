@@ -2809,7 +2809,7 @@ No new full OS gate, hardware or cross-host result is claimed.
 [Receipts](dec21/recovery.jsonl) · [Hashes](dec21/recovery.sha256) ·
 [Toolchain and host tests](dec21/recovery.txt).
 
-On one Linux host, three surviving etcd voters and a supervisor
+On one Linux host, two surviving voters of the three-member etcd cluster and a supervisor
 surrounded two successive AArch64 virt-10.2 QEMU TCG receivers.
 The guest was the single-vCPU Buildroot v7 workload. No whole-board
 stream was used. The failure injection pauses the controller before
@@ -2852,3 +2852,70 @@ passed with remoteos-sdl skipped. Cargo passed 266 unit and two
 integration tests. No new target OS gate or physical trial was run.
 Raw logs are local under _build/evidence. The checked-in extracts
 distinguish worker and custodian clocks. Each starts separately.
+
+### Unannounced controller loss, December 21
+
+[Commands and clocks](volume.md#unannounced-controller-failure) ·
+[Receipts](dec21/unannounced.jsonl) · [Checksums](dec21/unannounced.sha256) ·
+[Host checks](dec21/unannounced.txt).
+
+One Linux host ran AArch64 virt-10.2 TCG boards with the single-vCPU
+Buildroot v7 workload and private NBD providers. The initial seven
+unsuffixed trials failed before injection with unknown supervisor
+children. The check incorrectly required all three voters to remain
+alive. Cluster admission deliberately kills the elected leader and
+checks the new term. The revised check compares the two surviving
+member processes with the actual supervisor children outside the
+registered controller tree. The preceding report now states the
+surviving count correctly.
+
+For the race trials the custodian checked staged ownership, pinned
+four process identities and killed the controller without SIGSTOP.
+Control used the earlier cooperative granted barrier. Suffix 2
+identifies the first rerun of each scenario. Suffix 3 repeats
+the initial randomized cases after tightening receipt validation.
+The delay column measures microseconds from detecting the trigger
+to requesting SIGKILL. Writer and intent refer to quorum decisions.
+Published refers to the local writer file. Dispatch means the worker
+logged execution. No dispatch log is insufficient evidence to retry.
+HTTP is a fresh request verified in milliseconds from kill. Records
+are the final verified journal length, including the retired disk
+for the retirement trial.
+
+|Trial|Delay µs|Writer|Published|Intent|Dispatch|HTTP ms|Records|
+|---|---:|---|---|---|---|---:|---:|
+|activate2|144077|Y|Y|Y|Y|refused|—|
+|activate3|33995|Y|Y|Y|N|refused|—|
+|control|—|Y|Y|N|N|30258|22|
+|dispatch2|87616|Y|Y|Y|N|refused|—|
+|dispatch3|26684|Y|Y|Y|N|refused|—|
+|lostdispatch2|6|Y|Y|Y|N|refused|—|
+|lostwrite2|5|Y|N|N|N|32558|22|
+|publish2|33758|Y|Y|N|N|31268|24|
+|publish3|37003|Y|Y|N|N|30535|23|
+|retire2|3612|Y|Y|Y|Y|refused|22|
+|writer2|1329|N|N|N|N|29229|20|
+|writer3|40177|Y|N|N|N|28544|21|
+
+Five of 11 unannounced kills admitted exactly one replacement.
+Each passed RAM and device readback, a new HTTP connection, journal
+progress, revocation and slot release. Six denied replay. Lostwrite2
+and lostdispatch2 saw successful etcdctl output without a recorded
+controller acknowledgment. Lostwrite2 recovered without a published
+writer. Lostdispatch2 retained the committed owner. Dispatch3 also
+lacked the dispatch acknowledgment. Retire2 verified the original
+writer's final 22 records against seven at the cut. All 19 guardians
+reported scratch removal and zero remaining children, including
+the seven failed registration attempts. These results depend on the
+surviving custodian and quorum on one machine. They do not measure
+planned migration downtime or demonstrate physical host fencing.
+
+During development root_must_be_private_and_lock_exclusive failed
+with EAGAIN on a parallel run. A duplicated descriptor can keep a
+directory locked after its original is closed. The actual holder
+during that failure was not identified. The test now explicitly
+checks exclusion with a duplicate and waits up to one second for
+post-close contention only. Production locking is unchanged. Five
+consecutive runs of cargo test --offline -p xtask passed 268 unit
+and two integration tests each. Make test-host policy-check passed
+with optional remoteos-sdl skipped. No new target OS gate was run.

@@ -1622,3 +1622,45 @@ subsequent workload checks, orderly shutdown and release. None of
 these intervals includes controller failure detection or time already
 spent moving the original workload. Do not compare them directly with
 the five-second planned move target.
+
+### Unannounced controller failure
+
+The [supervised setup](#fenced-arm-controller-recovery) also supports
+external fault injection. Use a Linux host with pidfd support. Run
+one scenario per private build tree at a time.
+
+```sh
+make qualification-fp-recovery AOS_FP_RECOVER=race-writer
+make qualification-fp-recovery AOS_FP_RECOVER=race-publish
+make qualification-fp-recovery AOS_FP_RECOVER=race-dispatch
+make qualification-fp-recovery AOS_FP_RECOVER=race-activate
+make qualification-fp-recovery AOS_FP_RECOVER=race-retire
+make qualification-fp-recovery AOS_FP_RECOVER=writer-reply
+make qualification-fp-recovery AOS_FP_RECOVER=dispatch-reply
+```
+
+The custodian watches for the sealed manifest and registers the
+two boards, provider and controller while the owner is staged.
+A linearizable transaction checks the source and storage fences
+and spare slot. Cluster admission has already killed one of the
+three original voters. Require exactly the other two voter PIDs
+outside the controller subtree, before injection and after reaping.
+
+The first five modes apply random delays after observing a writer
+request, published writer file, dispatch request, logged dispatch
+intent or final disk readback launch. The last two target successful
+etcdctl output before the worker logs the decision. A missed reply
+window is a failed experiment. The timing files select when to kill.
+They do not prove what committed. Inspect unannounced-loss and
+quorum-readback in events.jsonl for actual timing and decisions.
+Only the last unterminated line of the dead worker's log can be
+discarded. Every completed line must parse.
+
+Require the old provider and QEMU processes to be gone, the
+original disk inode to remain locked by the custodian and all
+adopted helper processes to be reaped. A fresh provider must deny
+the retired credential and deny a write by the readback client.
+If activation is recorded, retain ownership without a volatile
+restart. On the recoverable path the retirement transaction must
+still compare all decisions, the sealed cut and both revisions.
+If any condition changes during reconciliation, fail closed.

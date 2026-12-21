@@ -1515,3 +1515,16 @@ register and RAM readback, continued guest process and journal, fresh
 HTTP connection and final release. Deny a missing receipt and a damaged
 seal. Never infer lack of execution from missing log lines. The complete
 outcome must include guardian cleanup.
+
+### Unannounced ARM controller loss
+
+Before the ownership commit require the surviving supervisor to pin
+the controller, boards and provider with pidfds, the open disk inode,
+the manifest digest and the staged owner and capacity slot. Inject
+SIGKILL without a controller stop or handshake, including while a
+writer or dispatch transaction is in flight. Record randomized delay
+and actual observed stage. Require all registered processes dead,
+all helpers reaped, fresh quorum decisions, stale grant denial and
+the original component, network and journal checks. Allow no volatile
+retry if activation intent exists, even with no worker receipt.
+Reject conflicting identities and malformed completed records.
