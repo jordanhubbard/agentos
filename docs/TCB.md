@@ -2483,3 +2483,11 @@ shared page for the [target TAP checks](../tests/TARGET_TESTS.md).
 A second mux slot has the same caller badge. A closed-slot denial
 does not establish cross-badge denial or shared-page confidentiality.
 No direct UART or interrupt capability was added.
+
+For the [QEMU v7 source trial](qualification/receiver.md#source-storage-scheduling)
+the existing root task configures three block service scheduling contexts
+at 1000/100000 µs each in place of 10000/1000000. The larger contexts
+consume 2688 extra object bytes in total before allocator overhead.
+Priorities and device authority stay fixed. A smaller burst allowance
+can delay a long request. Diagnostic lines come from the root through
+the existing serial service. Host logs provide no attestation.

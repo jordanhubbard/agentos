@@ -2153,3 +2153,18 @@ a validated block-busy refusal can shorten the wait. Retain the
 refuse unrelated combinations before board launch and preserve timing
 misses. Report callback against 5000000 µs separately from the last
 stop bounds, retry holds, disk visibility gap and challenge time.
+
+### Source block refill trial
+
+For direct file-backed busy v7 moves require exactly three source block
+bindings at 1000/100000 µs, unchanged receiver seven and normal retry
+delays. Compare three fresh controls and three trials with native IPC,
+parallel verification and identical ownership checks. Reject mixed
+series and invalid options. A held write through all attempts must
+cancel without granting the destination. Keep the five second callback
+gate and report final stop and visibility separately.
+
+Replay must recompute the final suspension to activation bounds for
+both busy series and reject reordered or altered samples. Report the
+separate conservative time through QMP dispatch, allowing for truncated
+milliseconds. Old non-busy receipts may lack these timestamps.

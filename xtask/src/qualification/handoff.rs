@@ -609,6 +609,11 @@ pub(super) fn supervise(
     let mut build = vec!["build", "TARGET_ARCH=aarch64", "GUEST_OS=buildroot"];
     if checkpoint {
         build.push("GUEST_EXPORT_TEST=1");
+        build.push(if plan.source_block {
+            "GUEST_SOURCE_BLOCK_TEST=1"
+        } else {
+            "GUEST_SOURCE_BLOCK_TEST=0"
+        });
         match checkpoint::fp::version(suite) {
             6 => build.push("GUEST_FP_TEST=1"),
             7 => build.push("GUEST_FP_TEST=7"),

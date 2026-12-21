@@ -246,3 +246,17 @@ source progress when every cut is refused. The [offline verifier](../../xtask/sr
 checks trusted local observations. It cannot establish remote storage
 fencing, prove a producer recorded every attempt or authenticate a log.
 The opt-in diagnostic changes no guest ABI or kernel authority.
+
+### M6 source storage latency
+
+A long refill interval can leave an accepted request outstanding while
+the host retries export. This risks exhausting the retry budget or
+missing the callback deadline. High impact, P1, high confidence in
+measured delays and moderate confidence in scheduling as the cause.
+The boundary is between the three storage services and guest VMM.
+Compare [source periods](receiver.md#source-storage-scheduling) with
+fixed CPU shares and check cancellation when the provider never
+releases during retries. This requires the private ARM64 MCS image.
+Shorter bursts may hurt throughput. Keep the current default until
+mixed workload and deadline evidence supports a change. Retain the
+option to cancel safely even if availability suffers.

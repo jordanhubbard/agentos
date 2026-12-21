@@ -912,3 +912,17 @@ failed stops or move the timing origin. The existing VMM
 decides whether the disk can be exported. Backend completion alone
 cannot certify that the VMM has consumed all outstanding replies.
 See the [test procedure](receiver.md#retry-after-an-in-flight-block-write).
+
+### Give the source storage path more frequent refills in the lab
+
+Keep normal scheduling unchanged. Reuse the receiver's block service
+selection on the v7 source under a separate opt-in build flag. Each
+of the three services keeps one percent nominal utilization with one
+tenth the burst and period. This lets the VMM consume replies sooner
+if a service was out of budget. Other causes of delay remain possible.
+Increasing utilization would change admission limits. Faster retries
+alone increased the observed median in the preceding experiment.
+Retain the normal retry schedule and every export and ownership check.
+The [paired runs](receiver.md#source-storage-scheduling) measure
+refusals and application timing. They cannot identify the exact kernel
+refill that let a particular request complete.

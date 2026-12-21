@@ -3707,7 +3707,12 @@ void root_task_main(const seL4_BootInfo *bi)
             serial_log_t *log = root_diagnostic_log();
             if (!log) return;
             for (unsigned j = 0; j < bound; j++) {
-                for (const char *s = "[rt] receiver 1000/100000 "; *s; s++)
+#ifdef AGENTOS_SOURCE_BLOCK_TEST
+                const char *prefix = "[rt] source 1000/100000 ";
+#else
+                const char *prefix = "[rt] receiver 1000/100000 ";
+#endif
+                for (const char *s = prefix; *s; s++)
                     serial_log_putc(log, *s);
                 for (const char *s = bindings[j]; *s; s++)
                     serial_log_putc(log, *s);
@@ -3961,7 +3966,7 @@ void root_task_main(const seL4_BootInfo *bi)
                 pd->self_svc_id == SVC_ID_SERIAL || pd->self_svc_id == SVC_ID_LOG_DRAIN;
 #endif
 #ifdef AGENTOS_RECEIVER_GROUPS
-            /* Only the QEMU execute-import image may opt into this cadence. */
+            /* Private QEMU receiver and v7 source block trials only. */
             _Static_assert(PD_DEFAULT_SC_BUDGET_US == 10000u &&
                            PD_DEFAULT_SC_PERIOD_US == 1000000u &&
                            seL4_MinSchedContextBits == 7u, "receiver baseline changed");

@@ -401,6 +401,7 @@ unchanged SDK baseline ships with its original v0.7.0 provenance archive.
 | Scope | Evidence and limit |
 | --- | --- |
 | AArch64 OS and virtual I/O | Release gate: boot, host tests, guest net/block/console, authorization, observations, image verification, capability and fault-ring checks |
+| ARM64 v7 source block service periods | [Private QEMU trials](docs/qualification/receiver.md#source-storage-scheduling) vary refill cadence during fenced guest pre-copy. The normal boot profile is unchanged. |
 | VNET routing/control | Release gate: real CC/seL4 CRUD and two Linux fixtures; TTL 63, independent route edits, isolation, carrier, reboot/replay and reconstruction with fresh queues |
 | Debian/FreeBSD multi-user | Release `make demo-test`: concurrent authenticated SSH and every declared functional assertion; ephemeral FreeBSD root |
 | Generic x86 | Dedicated root-task/PD boot and signed-image checks; distinct from VMX guest execution |

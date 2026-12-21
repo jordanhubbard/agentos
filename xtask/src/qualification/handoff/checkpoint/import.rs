@@ -93,7 +93,7 @@ pub(super) fn cut_id(id: &str, image: &str, guest: &Value, disk: &str) -> String
     format!("{:x}", Sha256::digest(fields.to_string().as_bytes()))
 }
 
-fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
+pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
     let mut services = Vec::new();
     let combined = matches!(profile, "seven" | "seven-vcpu" | "eight");
     if combined || profile == "net" {

@@ -4808,3 +4808,68 @@ deadline. The host suite passed 300 unit and two integration tests,
 with the separate desktop write case excluded, and test-host and
 policy-check passed with optional remoteos-sdl absent. These host
 changes did not rerun the full board gate.
+
+### December 21 · source block scheduling
+
+[Commands](receiver.md#source-storage-scheduling) and [compact
+receipts](dec21/source-block/). On madmax, Linux, rustc 1.98.0,
+QEMU 10.2.1 virt-10.2 TCG, two independent ARM64 seL4 boards per move,
+Buildroot Linux, v7, 512 MiB guest, three local voters. Paired runs
+overlapped each other, builds and an older soak. Success requires the
+storage fence, destination RAM and FP checks, continued TCP workload
+and writer release. The callback clock includes the injected write
+hold and failed cuts. Times below are µs except the disk gap in ms
+rounded up. Dispatch bound starts at the last suspend request.
+
+|Pair|Source|Run|Retries|Callback|Stop min|Stop max|Through dispatch max|Disk gap max ms|Challenge ms|
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+|1|Default|MWiGVA|4|7025297|3882558|4095859|4096762|7245|28481|
+|1|Block|QPFG2r|1|7398337|3878646|4090676|4091625|7511|28096|
+|2|Default|pJudvZ|6|8541780|3609095|3798427|3799295|7804|28936|
+|2|Block|OeIZxU|1|6019763|3467916|3654400|3654982|5871|27214|
+|3|Default|79jjU2|6|9250081|3784488|3997273|3997779|8572|29869|
+|3|Block|ZmtQiH|2|7089622|3549124|3836905|3837970|6063|27864|
+
+The six transfers passed functional checks, with 21–23 acknowledged
+records, no observed HTTP retry and at least 1568 complete IPC pressure
+rounds per run. Both series failed the application gate. Median callback
+fell from 8541780 to 7089622 µs. The first pair regressed despite fewer
+refusals. Keep this lab-only. No physical, cross-ISA or uninterrupted
+execution claim follows.
+
+With [permanent busy](dec21/source-block/cancel.json), Xf3wyB exhausted
+12 attempts and observed 17 source records with the destination
+disconnected. A non-busy profile was rejected before launch. The first
+two source trials ddc1cK and 8iGkF7 failed when the diagnostic prefix
+flushed before the service name and unrelated lines intervened. Flush
+on the complete line fixed this. Their default pilot aBR4vq was excluded.
+The checker rejected a missing service, repeated binding set, mixed
+periods, inconsistent IPC counter and altered stop duration. Prior
+directv7 and both busy-v7 series still failed their timing gates.
+
+The [trial overlay](dec21/source-block/trial-source.sha256) on
+286709131b includes every changed code path through d464b7d918 and
+this experiment. Only the offline receiver_series.rs checker changed
+for [final replay](dec21/source-block/source.sha256). Check with
+`sha256sum --quiet -c docs/qualification/dec21/source-block/source.sha256`
+at this revision. The host suite passed 301 unit and two integration
+tests. The ignored SATA write case passed separately. make test-host
+policy-check passed with optional remoteos-sdl absent.
+
+[Additional checks](dec21/source-block/regression.jsonl) on the final
+overlay used make qualification-checkpoint-fp-precopy with the
+[direct RAM flags](receiver.md). In wVanYq, AOS_FP_SOURCE_RAM=compare,
+the frozen third pass, QMP, export and destination readback matched.
+The 5516383 µs callback missed the target. LUKMhM with damage failed
+the RAM digest after revocation and before staging. hScXaT with file
+and AOS_FP_STORAGE=mismatch failed with staged-1 ownership before
+commit or dispatch. Both failures were expected. The guardians reported
+zero remaining children and removed scratch. Cleanup cannot establish
+safe source restart after revocation.
+
+On the trial overlay, `make gate QEMU_TEST_TIMEOUT=420` exited zero
+with [45 board checks](dec21/source-block/gate.txt), including
+two-guest routing and durable reconciliation. This gate used the
+same target code as final replay. The dedicated migration runs above
+exercise the opt-in source image. The MAC task hub login tunnel was
+unavailable. Keep M6 open under the existing qualification parent.

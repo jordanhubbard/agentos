@@ -1639,3 +1639,44 @@ command emits a functional result and exits nonzero on a timing miss.
 FP_RUNS="$(echo docs/qualification/dec21/busy-v7/legacy/checkpoint-*)" make qualification-check-fp-series
 FP_RUNS="$(echo docs/qualification/dec21/busy-v7/io/checkpoint-*)" make qualification-check-fp-series
 ```
+
+### Source storage scheduling
+
+Run the direct ARM64 v7 busy-write trial with a shorter period on
+the source. Omit AOS_FP_SOURCE_PERIOD for the matched control.
+Use separate worktrees or run sequentially. Keep all other flags.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=busy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_SOURCE_PERIOD=block
+```
+
+Substitute AOS_FP_STORAGE=busy-cancel for a permanent hold. An
+ordinary busy trial must refuse export, release the pending write,
+resume the source and obtain a new valid cut. The cancellation test
+keeps the write blocked for all 12 attempts and checks source progress.
+The source profile refuses a non-busy transfer, alternate retry policy
+or missing native IPC pressure before starting the experiment.
+
+The root task logs each binding on the source serial stream. The
+controller compares the sorted set with blk_virt, block_pd and
+virtio_blk. The receiver still requires seven shortened services.
+Each service has a separate scheduling context. Kernel time is in
+microseconds. Host measurements also include TCG and host scheduling.
+
+Replay the compact receipts with the commands below. Each series needs
+at least three distinct successful cuts. A timing miss returns a
+failure status even when the emitted JSON reports functional success.
+Earlier receipts without source scheduling information form a separate
+group. The checker assumes trusted local evidence.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/source-block/default/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo docs/qualification/dec21/source-block/block/checkpoint-*)" make qualification-check-fp-series
+```
+
+The checker recomputes both final stop bounds from the suspension
+and activation observations. State 10 precedes the final QMP cont.
+The additional through_dispatch_max_us covers the interval from the
+final suspension request through that command, using the last possible
+microsecond of the reported dispatch millisecond. It cannot establish
+when the destination next executed a guest instruction.

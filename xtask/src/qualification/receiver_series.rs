@@ -76,24 +76,29 @@ fn trial(run: &Run, binary: &Path, index: usize, spare: bool) -> Result<Value> {
             profile = true;
         }
     }
+    ensure!(profile, "missing receiver bindings");
     let ipc = &e["native_ipc"];
-    let rounds = ipc["complete_rounds_min"]
-        .as_u64()
-        .context("no pressure evidence")?;
-    ensure!(
-        profile
-            && rounds >= 16
-            && rounds <= u32::MAX as u64
-            && ipc["malformed_denials_min"] == 4 * rounds
-            && ipc["network_refusals_min"] == rounds,
-        "invalid pressure evidence {id}"
-    );
+    check_pressure(ipc)?;
     let mut row = timings(e)?;
     row["run"] = json!(id);
     row["spare"] = json!(spare);
     row["instance"] = e["instance"].clone();
     row["ipc"] = ipc.clone();
     Ok(row)
+}
+
+fn check_pressure(ipc: &Value) -> Result<()> {
+    let rounds = ipc["complete_rounds_min"]
+        .as_u64()
+        .context("no pressure evidence")?;
+    ensure!(
+        rounds >= 16
+            && rounds <= u32::MAX as u64
+            && ipc["malformed_denials_min"] == 4 * rounds
+            && ipc["network_refusals_min"] == rounds,
+        "invalid pressure evidence"
+    );
+    Ok(())
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {
@@ -281,6 +286,48 @@ impl BusyTrace {
     }
 }
 
+fn check_stop(stop: &Value, dispatch_ms: u64) -> Result<Value> {
+    let time = |key: &str| stop[key].as_u64().with_context(|| format!("missing {key}"));
+    let request = time("request_us")?;
+    let suspended = time("suspended_us")?;
+    let activation = time("activation_us")?;
+    let activated = time("activated_us")?;
+    // The final QMP cont follows state 10. Dispatch is truncated to ms.
+    let latest = dispatch_ms
+        .checked_mul(1000)
+        .and_then(|t| t.checked_add(999))
+        .context("dispatch overflow")?;
+    ensure!(
+        request <= suspended
+            && suspended <= activation
+            && activation <= activated
+            && activated <= latest
+            && time("min_us")? == activation - suspended
+            && time("max_us")? == activated - request,
+        "invalid final stop bounds"
+    );
+    Ok(
+        json!({"min_us":activation-suspended,"max_us":activated-request,
+        "through_dispatch_max_us":latest-request}),
+    )
+}
+
+#[test]
+fn stop_bounds_include_dispatch_rounding() {
+    let mut stop = json!({"request_us":50,"suspended_us":110,"activation_us":500,
+        "activated_us":1999,"min_us":390,"max_us":1949});
+    assert_eq!(
+        check_stop(&stop, 1).unwrap()["through_dispatch_max_us"],
+        1949
+    );
+    assert!(check_stop(&stop, 0).is_err());
+    assert!(check_stop(&stop, u64::MAX).is_err());
+    stop["max_us"] = json!(1950);
+    assert!(check_stop(&stop, 1).is_err());
+    stop["suspended_us"] = json!(501);
+    assert!(check_stop(&stop, 1).is_err());
+}
+
 // Re-evaluate trusted local receipts without starting another board. The
 // transcript is evidence from the controller, not an authenticated log.
 fn fp_trial(dir: &Path) -> Result<Value> {
@@ -332,9 +379,25 @@ fn fp_trial(dir: &Path) -> Result<Value> {
     let mut denials = ["source-revoked", "target-early", "target-revoked"].into_iter();
     let mut rounds = 0;
     let mut busy = BusyTrace::default();
+    let mut source = None;
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let entry: Value = serde_json::from_str(&line?)?;
         let v = &entry["event"];
+        if v.get("source_period").is_some() || v.get("source_services").is_some() {
+            let period = v["source_period"]
+                .as_str()
+                .context("missing source period")?;
+            let expected = match period {
+                "default" => json!([]),
+                "block" => json!(["blk_virt", "block_pd", "virtio_blk"]),
+                _ => bail!("unknown source period"),
+            };
+            ensure!(
+                source.is_none() && v["source_services"] == expected,
+                "invalid source bindings"
+            );
+            source = Some(period.to_owned());
+        }
         if let Some(period) = v.get("receiver_period") {
             ensure!(!profile && period == "seven", "wrong period profile");
             profile = true;
@@ -394,6 +457,24 @@ fn fp_trial(dir: &Path) -> Result<Value> {
         "incomplete transfer events"
     );
     busy.finish(&mut row, e)?;
+    if source.is_some() || !e["final_stop"].is_null() {
+        row["final_stop"] = check_stop(
+            &e["final_stop"],
+            row["dispatch_ms"].as_u64().context("missing dispatch")?,
+        )?;
+    }
+    let pressure = !e["native_ipc"].is_null();
+    if pressure {
+        check_pressure(&e["native_ipc"])?;
+    }
+    row["pressure"] = json!(pressure);
+    if source.as_deref() == Some("block") {
+        ensure!(
+            pressure && row["busy_retry"]["io"] == false,
+            "missing IPC pressure or normal busy retries"
+        );
+    }
+    row["source_period"] = json!(source.as_deref().unwrap_or("unrecorded"));
     row["instance"] = e["instance"].clone();
     row["cut"] = json!(cut);
     Ok(row)
@@ -414,6 +495,11 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             "duplicate workload or cut"
         );
         if let Some(first) = rows.first() {
+            ensure!(
+                first["source_period"] == row["source_period"],
+                "mixed source periods"
+            );
+            ensure!(first["pressure"] == row["pressure"], "mixed IPC pressure");
             ensure!(
                 first["busy_retry"]["io"] == row["busy_retry"]["io"],
                 "mixed retry policy"

@@ -111,6 +111,7 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 }
 
 pub(super) struct CopyPlan {
+    pub source_block: bool,
     cut: fp::CutPlan,
     online_v7: bool,
     pub(super) retain_online: bool,
@@ -175,7 +176,18 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             "pre-copy requires an independent fenced v7 move or attached storage supervisor"
         );
     }
+    let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
+        None => false,
+        Some(x) if x == "block" && online_v7 && !custody
+            && matches!(storage.as_deref(), Some("busy" | "busy-cancel"))
+            && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
+            && std::env::var_os("AOS_FP_BACKOFF").is_none()
+            && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven")
+            && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => true,
+        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on direct file busy pre-copy with seven, IPC and default backoff"),
+    };
     Ok(CopyPlan {
+        source_block,
         cut: fp::CutPlan::read(
             matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust),
             online_v7 && !custody && matches!(storage.as_deref(), Some("busy" | "busy-cancel")),
@@ -261,6 +273,7 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let CopyPlan {
+        source_block,
         cut: plan,
         online_v7,
         retain_online,
@@ -295,6 +308,20 @@ pub(super) fn test(
             Suite::CheckpointExecuteQuorum | Suite::CheckpointExecuteLoss
         );
     let prepared = if coordinated || matches!(suite, Suite::CheckpointExecute) {
+        if online_v7 {
+            let serial = fs::read_to_string(run.dir.join("source.serial"))?;
+            let mut bound: Vec<_> = serial
+                .lines()
+                .filter_map(|s| s.strip_prefix("[rt] source 1000/100000 "))
+                .collect();
+            bound.sort_unstable();
+            let period = if source_block { "block" } else { "default" };
+            ensure!(
+                bound == import::receiver_services(period)?,
+                "unexpected source bindings {bound:?}"
+            );
+            run.event(json!({"source_period":period,"source_services":bound}))?;
+        }
         ensure!(
             fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),
             "execution requires active hvc0"
