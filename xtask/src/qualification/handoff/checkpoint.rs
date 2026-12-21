@@ -104,6 +104,8 @@ pub(super) fn test(
         Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointDiskAfterCommit
+            | Suite::CheckpointDiskPrecopy
+            | Suite::CheckpointDiskBudget
             | Suite::CheckpointDiskRecovery
             | Suite::CheckpointDiskUncertain
             | Suite::CheckpointWarmAbort
@@ -220,6 +222,20 @@ pub(super) fn test(
     )?;
     fs::write(run.dir.join("before.console"), &before)?;
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
+    let limited = matches!(suite, Suite::CheckpointDiskBudget);
+    let online = if limited || matches!(suite, Suite::CheckpointDiskPrecopy) {
+        let input = File::open(&source)?;
+        let receiver = standby.as_mut().context("missing standby")?;
+        ensure!(
+            src.status()? == "running"
+                && receiver.online(run, &input, 64 << 20)?
+                && writes::records(&receiver.volume, id)? == 0,
+            "invalid online seed"
+        );
+        Some(input)
+    } else {
+        None
+    };
     let watch = run_writer
         .then(|| writes::Observer::start(&source, id, 0))
         .transpose()?;
@@ -228,7 +244,30 @@ pub(super) fn test(
     } else {
         None
     };
-    if matches!(suite, Suite::CheckpointWarmAbort) {
+    if let Some(input) = online {
+        let receiver = standby.as_mut().context("missing standby")?;
+        let complete = receiver.online(run, &input, if limited { 512 } else { 1 << 20 })?;
+        let copied = writes::records(&receiver.volume, id)?;
+        ensure!(
+            complete != limited && (if limited { copied == 1 } else { copied >= 3 }),
+            "unexpected online record count"
+        );
+        let before = writes::records(&input, id)?;
+        let start = Instant::now();
+        while writes::records(&input, id)? <= before {
+            ensure!(
+                start.elapsed() < Duration::from_secs(12),
+                "source stopped writing"
+            );
+            sleep(Duration::from_millis(25));
+        }
+        ensure!(
+            src.status()? == "running",
+            "source stopped during online pass"
+        );
+        run.event(json!({"phase":"disk-online-progress","copied_records":copied,"source_before":before,"source_after":writes::records(&input,id)?}))?;
+    }
+    if limited || matches!(suite, Suite::CheckpointWarmAbort) {
         let mut receiver = standby.context("no standby")?;
         receiver.node.crash()?;
         let store = cluster.as_mut().context("no quorum")?;
@@ -255,7 +294,7 @@ pub(super) fn test(
         };
         store.release_cancelled(run)?;
         return Ok(
-            json!({"scope":"standby failed before source suspend","source_survived":true,
+            json!({"scope":"standby failed before source suspend","source_survived":true,"disk_budget_exhausted":limited,
              "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
              "writer":writer,"source_records":rows}),
         );

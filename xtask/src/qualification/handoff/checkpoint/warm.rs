@@ -1,5 +1,5 @@
 // Linux QEMU lab only. The standby has no connection to the lab switch
-// until commit. Neither the source volume nor its socket is ever opened here.
+// until commit. Online disk passes receive only a read-only file descriptor.
 use super::*;
 use std::os::unix::{fs::MetadataExt, net::UnixListener};
 
@@ -45,6 +45,60 @@ pub(super) fn require_idle(mut port: &UnixStream) -> Result<()> {
 }
 
 const DISK_BYTES: u64 = 64 << 20;
+
+// Scan both private disks. Only changed sectors cross into the standby.
+// An online pass can see a torn source snapshot. Its digest authenticates
+// the bytes read in this pass only. Always reconcile again after fencing.
+enum Pass {
+    Complete { bytes: u64, digest: String },
+    Exhausted,
+}
+
+fn reconcile(input: &File, output: &File, budget: u64) -> Result<Pass> {
+    for f in [input, output] {
+        let m = f.metadata()?;
+        ensure!(
+            m.is_file() && m.nlink() == 1 && m.len() == DISK_BYTES,
+            "invalid delta volume"
+        );
+    }
+    let a = input.metadata()?;
+    let b = output.metadata()?;
+    ensure!(
+        (a.dev(), a.ino()) != (b.dev(), b.ino()),
+        "aliased delta volumes"
+    );
+    let mut digest = Sha256::new();
+    let mut bytes = 0;
+    let mut source = vec![0; 65536];
+    let mut dest = vec![0; source.len()];
+    for offset in (0..DISK_BYTES).step_by(source.len()) {
+        input.read_exact_at(&mut source, offset)?;
+        output.read_exact_at(&mut dest, offset)?;
+        digest.update(&source);
+        if source == dest {
+            continue;
+        }
+        for (i, (new, old)) in source
+            .chunks_exact(512)
+            .zip(dest.chunks_exact(512))
+            .enumerate()
+        {
+            if new != old {
+                if bytes + 512 > budget {
+                    return Ok(Pass::Exhausted);
+                }
+                output.write_all_at(new, offset + i as u64 * 512)?;
+                bytes += 512;
+            }
+        }
+    }
+    output.sync_all()?;
+    Ok(Pass::Complete {
+        bytes,
+        digest: format!("{:x}", digest.finalize()),
+    })
+}
 
 #[derive(Debug)]
 pub(super) struct DiskMismatch;
@@ -139,14 +193,39 @@ pub(super) struct Standby {
     pub path: PathBuf,
     pub elapsed_ms: u128,
     pub(super) volume: File,
-    blank: String,
+    expected: String,
+    seeded: bool,
 }
 
 impl Standby {
     pub fn check_ready(&mut self) -> Result<()> {
         ensure!(self.node.status()? == "paused", "standby running");
         require_idle(&self.port)?;
-        verify_disk(&mut self.node, &self.volume, &self.path, &self.blank)
+        verify_disk(&mut self.node, &self.volume, &self.path, &self.expected)
+    }
+
+    pub(super) fn online(&mut self, run: &Run, input: &File, budget: u64) -> Result<bool> {
+        let start = Instant::now();
+        self.check_ready()?;
+        let phase = if self.seeded {
+            "disk-refresh"
+        } else {
+            "disk-seed"
+        };
+        let Pass::Complete { bytes, digest } = reconcile(input, &self.volume, budget)? else {
+            require_idle(&self.port)?;
+            ensure!(
+                self.node.status()? == "paused",
+                "budget exceeded while running"
+            );
+            run.event(json!({"phase":"disk-budget-exhausted","budget":budget}))?;
+            return Ok(false);
+        };
+        self.expected = digest;
+        self.check_ready()?;
+        run.event(json!({"phase":phase,"delta_bytes":bytes,"elapsed_ms":start.elapsed().as_millis(),"sha256":self.expected}))?;
+        self.seeded = true;
+        Ok(true)
     }
 
     pub fn prepare(run: &Run, dir: &Path) -> Result<Self> {
@@ -181,7 +260,8 @@ impl Standby {
             path,
             elapsed_ms,
             volume,
-            blank,
+            expected: blank,
+            seeded: false,
         })
     }
 
@@ -200,10 +280,23 @@ impl Standby {
             meta.is_file() && meta.nlink() == 1 && meta.len() == DISK_BYTES,
             "bad staged disk"
         );
-        ensure!(
-            std::io::copy(&mut input.take(DISK_BYTES), &mut self.volume)? == DISK_BYTES,
-            "short standby transfer"
-        );
+        if self.seeded {
+            let start = Instant::now();
+            let Pass::Complete {
+                bytes,
+                digest: observed,
+            } = reconcile(&input, &self.volume, 1 << 20)?
+            else {
+                bail!("frozen delta exceeds budget");
+            };
+            ensure!(observed == digest && bytes >= 512, "invalid frozen delta");
+            run.event(json!({"phase":"disk-final","delta_bytes":bytes,"elapsed_ms":start.elapsed().as_millis()}))?;
+        } else {
+            ensure!(
+                std::io::copy(&mut input.take(DISK_BYTES), &mut self.volume)? == DISK_BYTES,
+                "short standby transfer"
+            );
+        }
         self.volume.sync_all()?;
         verify_disk(&mut self.node, &self.volume, &self.path, digest)?;
         run.event(json!({"phase":"standby-populated","disk_sha256":digest}))
@@ -362,6 +455,39 @@ mod tests {
         require_open(pid, key)?;
         drop(volume);
         assert!(require_open(pid, key).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn sector_budget_bounds_partial_writes_and_rejects_aliases() -> Result<()> {
+        let dir = private_dir().tempdir()?;
+        let path = dir.path().join("original");
+        let input = File::create_new(&path)?;
+        let output = File::create_new(dir.path().join("private"))?;
+        input.set_len(DISK_BYTES)?;
+        output.set_len(DISK_BYTES)?;
+        assert!(reconcile(&input, &input, DISK_BYTES).is_err());
+        for offset in [0, 65535, 65536, DISK_BYTES - 1] {
+            input.write_all_at(b"x", offset)?;
+        }
+        assert!(matches!(reconcile(&input, &output, 1023)?, Pass::Exhausted));
+        let mut byte = [0];
+        output.read_exact_at(&mut byte, 0)?;
+        assert_eq!(byte, *b"x");
+        output.read_exact_at(&mut byte, 65535)?;
+        assert_eq!(byte, [0]);
+        let Pass::Complete { bytes, digest } = reconcile(&input, &output, 1536)? else {
+            bail!("exact budget refused")
+        };
+        assert_eq!(bytes, 1536);
+        assert_eq!(digest, sha256_file(&path)?);
+        check_volume(&output, &dir.path().join("private"), &digest)?;
+        assert!(matches!(
+            reconcile(&input, &output, 0)?,
+            Pass::Complete { bytes: 0, .. }
+        ));
+        output.set_len(DISK_BYTES - 1)?;
+        assert!(reconcile(&input, &output, DISK_BYTES).is_err());
         Ok(())
     }
 

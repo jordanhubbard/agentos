@@ -364,6 +364,7 @@ fn measure_application(suite: Suite, writes: bool) -> bool {
         && matches!(
             suite,
             Suite::CheckpointWarm
+                | Suite::CheckpointDiskPrecopy
                 | Suite::CheckpointWarmRetry
                 | Suite::CheckpointWarmWritesSpare
                 | Suite::CheckpointSpareCorrupt
@@ -388,6 +389,8 @@ pub(super) fn supervise(
         Suite::CheckpointWarmWritesRecovery
         | Suite::CheckpointDiskRecovery
         | Suite::CheckpointDiskUncertain
+        | Suite::CheckpointDiskPrecopy
+        | Suite::CheckpointDiskBudget
         | Suite::CheckpointDiskAfterCommit
         | Suite::CheckpointWarmWritesSpare
         | Suite::CheckpointSpareCorrupt
@@ -415,6 +418,8 @@ pub(super) fn supervise(
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointDiskRecovery
             | Suite::CheckpointDiskUncertain
+            | Suite::CheckpointDiskPrecopy
+            | Suite::CheckpointDiskBudget
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart
@@ -461,6 +466,8 @@ pub(super) fn supervise(
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointDiskRecovery
             | Suite::CheckpointDiskUncertain
+            | Suite::CheckpointDiskPrecopy
+            | Suite::CheckpointDiskBudget
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart

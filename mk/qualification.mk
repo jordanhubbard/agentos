@@ -41,6 +41,7 @@ qualification-arm:
 
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
     qualification-checkpoint-spare-disk qualification-checkpoint-disk-after-commit \
+    qualification-checkpoint-disk-precopy qualification-checkpoint-disk-budget \
     qualification-checkpoint-disk-recovery qualification-checkpoint-disk-uncertain \
     qualification-checkpoint-warm-writes-recovery qualification-checkpoint-warm-writes-spare qualification-checkpoint-spare-corrupt qualification-checkpoint-ram-loss \
     qualification-checkpoint-supervisor qualification-checkpoint-controller-restart qualification-checkpoint-controller-loss \

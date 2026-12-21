@@ -192,7 +192,7 @@ fn check_peer(peer: &mut UnixStream) -> Result<()> {
     Ok(())
 }
 
-fn records(file: &File, id: &str) -> Result<usize> {
+pub(super) fn records(file: &File, id: &str) -> Result<usize> {
     let mut count = 0;
     for n in 0..LIMIT {
         let mut block = [0; 512];

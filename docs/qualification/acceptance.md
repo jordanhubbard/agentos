@@ -812,3 +812,15 @@ replay and lost permit. With admission, cold boot epoch 3 within 120 s,
 verify the entire writer prefix inside the guest, absence of post-cut
 state, fresh connectivity and exactly one expected new disk change.
 Release after exit. Retain the active-writer recovery regression.
+
+### Bounded pre-copy of the private raw guest disk
+
+Seed the paused disconnected standby before the background writer starts.
+Require an online refresh covering at least three actual guest records,
+then observe another write before suspending. Reconcile only changed
+sectors from the verified frozen copy. Require full attached volume
+checks, the original switch and TCP transaction, application digest,
+write continuity, IPC progress and release. Track bytes and phase times.
+Exceed a one-sector refresh limit in a separate run. Refuse before
+suspend, reap the unused board, confirm the same source guest, continued
+writes and orderly cancellation. Keep the original full-copy control.

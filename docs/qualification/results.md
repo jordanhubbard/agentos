@@ -1376,3 +1376,39 @@ All five guardians reported zero children remaining. The host gate
 `cargo test -p xtask` passed 226 unit and two integration tests. These
 changes affect host qualification. The board gate was not repeated.
 No physical ownership, network continuity or remote restart claim follows.
+
+### Bounded private disk pre-copy
+
+[Commands and scope](receiver.md#bounded-disk-pre-copy) and
+[selected receipts](dec20/delta.jsonl) on Linux 7.0.0-48-generic,
+Rust 1.98.0, QEMU 10.2.1, etcd 3.5.16, four-board SDK release,
+ARM virt Buildroot. Base 2e0c155fa5 plus [input hashes](dec20/delta.sha256).
+OKtce4, 7moQhO and Pv58Xa preceded the additional sector unit test.
+Selected serial and console logs are in `_build/evidence/delta-1220`.
+
+|Run|Standby bytes written at seed / refresh / final|Dispatch s|Digest callback s|Write gap upper bound s|Console awake s|Records at cut / final|
+|---|---|---:|---:|---:|---:|---|
+|OKtce4|512 / 1536 / 1024|2.825|3.958697|4.097|6.646|5 / 15|
+|uUr30N with CPU observer|512 / 2048 / 512|2.848|5.121845|4.618|8.061|5 / 16|
+|Pv58Xa full copy|0 / 0 / 67108864|2.609|3.641646|3.858|6.352|4 / 14|
+
+All three retained the TCP exchange and acknowledged write sequence,
+observed at least 1104 complete native IPC rounds and released ownership.
+OKtce4 took 106 and 113 ms for the two online passes and 46 ms for final
+comparison, patch and sync. The extra checks and full scans cost time.
+These overlapping trials show no latency win. The CPU-observed callback
+missed 5 s and all three console times exceeded 5 s. Functional success
+does not satisfy the full timing target.
+
+7moQhO exhausted the one-sector refresh budget. The source progressed
+from four to five records before cancellation and finished with ten.
+uuMgvk is an intentional nonzero result. After disk-refresh, change the
+last byte of the private regular 64 MiB standby.raw from zero to one.
+Require a standby disk digest mismatch at staged ownership, no commit
+and no dispatch. The original source had already exited. All five
+guardians reported zero remaining children.
+
+The host gate passed with the optional remoteos-sdl binary absent.
+Rust passed 227 unit and two integration tests. Board code was unchanged
+and the board gate was not repeated. Replicated storage and throughput
+limits remain open under task_964ae04a6bae4997853da756b31d0781.

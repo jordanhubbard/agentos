@@ -482,3 +482,50 @@ release. The uncertain trial kills a decision process after its durable
 claim. That claim must exclude recovery even without a permit response.
 After possible activation use the later durable volume and the separate
 active-writer protocol. This local experiment cannot fence remote writers.
+
+### Bounded disk pre-copy
+
+On Linux use the independent Buildroot receiver with a 64 MiB private
+raw volume. Run each trial in its own build tree or in sequence.
+
+```
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-disk-precopy
+make qualification-checkpoint-disk-budget
+AOS_RECEIVER_CPU=1 make qualification-checkpoint-disk-precopy
+make qualification-checkpoint-warm-writes
+```
+
+The source QEMU retains the only executing guest during both online
+passes. The controller reads the source through a read-only descriptor.
+It compares 64 KiB ranges, writes differing 512-byte sectors to the
+paused standby and syncs the result. It checks the paused state, idle
+NIC, private file identity, receiver attachment and full digest at the
+start and end of each successful pass. The seed includes the instance
+marker. Refresh follows at least three acknowledged guest writes.
+Require a later source write before the first suspend attempt.
+
+The online digest describes the bytes sampled during that pass. The
+guest may change previously scanned sectors. An online image cannot
+authorize takeover. After suspend, the lab still produces a complete
+independent frozen transfer file and RAM export. After source exit,
+it compares the verified file to the standby and applies only remaining
+differences. Require the final digest and the usual paused-volume
+checks on both sides of the ownership transaction. A failed final
+reconciliation leaves the workload stopped. Do not activate either
+machine on a guess about ownership.
+
+The regular refresh and final pass each allow 1 MiB of changed sectors.
+The budget probe allows one sector on refresh, rejects the next change,
+checks continued source progress, reaps the standby and cancels its
+reservation before challenging the original shell. It stops the writer,
+verifies the disk and releases ownership after exit. This probes bounded
+refusal under an artificially low limit. It does not measure sustainable
+dirtying rates.
+
+For each complete pass the comparison alone reads 128 MiB. Digest and
+attachment checks add I/O. Event delta_bytes measures positional writes
+to the standby, excluding the independent transfer file. Seed and refresh
+timings include pre- and post-checks. Final timing includes the scan,
+patch and sync, excluding surrounding verification. No network transport,
+kernel dirty log or RAM pre-copy is involved. RAM remains stop-and-copy.
