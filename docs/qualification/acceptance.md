@@ -1946,3 +1946,16 @@ completion, advancing journal, clean release and teardown. Compare
 kill-to-dispatch with 5000 ms and report the full prefix hold and
 recovery times. Keep a cold control and inject spare disk corruption
 and gateway loss without booting a fallback.
+
+### Direct sealed RAM recovery on the paused spare
+
+Require the retained gateway and registered third slot. After controller
+death verify the original private manifest, instance, cut, slot revision,
+image and v7 ABI before transferring sealed RAM to the spare's unique
+guest frame map. No extra recovery ram.bin. In dual trials do this only
+after reaping both controllers. Keep the spare paused and isolated.
+Read all receiver frames back against the pinned digest before import
+submission. Change one receiver byte after loading and require denial
+before dispatch, even with an intact package. Check the original TCP
+download, writer, journal, release and cleanup across the four preboot
+windows. Compare an ordinary preboot control and retain all failures.

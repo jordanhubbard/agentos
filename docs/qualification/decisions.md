@@ -697,3 +697,15 @@ extra mutable replica and keeps admission dependent on the sealed cut.
 Reusing the failed controller's receiver would undermine the process
 death checks. Reserve capacity before starting the spare. Reject any
 profile that could populate the third slot twice.
+
+### Restore sealed guest RAM once into an isolated spare
+
+In the file-based dual path both custodian teardown and subsequent
+restore staged 512 MiB RAM copies after the first loss. The direct
+option uses the verified manifest and paused board from the first
+of those operations. This removes the extra recovery files while
+keeping the worker seal and independent pre-commit verification.
+Earlier population adds a risk of a stale or corrupted spare. Bind
+its frame map and manifest pin, recheck the CPU and storage contracts,
+and independently hash receiver memory before submission. A failure
+discards the private board. A frame digest grants no writer authority.

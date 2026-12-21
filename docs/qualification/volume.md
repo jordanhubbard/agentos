@@ -1985,3 +1985,38 @@ With an unmodified tree use AOS_FP_GATEWAY=loss and committed to
 kill the gateway before restore. Require original gateway lost.
 In all three cases check for no spare dispatch or fresh boot fallback
 and zero remaining children after guardian cleanup.
+
+### Direct restore into the prebooted spare
+
+Use the same three-slot Linux lab and the retained gateway. Choose
+direct to read sealed v7 RAM into the disconnected spare. The last
+command is a control using file staging on the same dual loss path.
+
+```sh
+timeout 420 make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_RECOVER=dual-before AOS_FP_GATEWAY=hold AOS_FP_PREBOOT=direct
+timeout 420 make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_RECOVER=dual-reply AOS_FP_GATEWAY=hold AOS_FP_PREBOOT=ram-damage
+timeout 420 make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_RECOVER=dual-before AOS_FP_GATEWAY=hold AOS_FP_PREBOOT=1
+```
+
+Repeat the first command with dual-reply, committed and granted.
+No new storage or admission modes are implied. In single-loss cases
+the observer loads frames after retirement. In dual cases the observer
+loads them after the second controller dies and its credentials are
+revoked, during private package verification. A later ownership check
+can still forbid recovery. No spare writer or activation is requested
+by loading the frames.
+
+Match sealed-frames-loaded to recovery-preboot by both process IDs and
+to supervised-precopy by cut and RAM digest. Require 256 frames and
+536870912 bytes. The original worker seal remains in private storage.
+The observer verifies its pin and hashes the exact buffers copied from
+its open RAM component. No second ram.bin is created in the spare
+directory. All other components use the ordinary verified staging path.
+
+At fp-stage require recovery_readback true and the original spare
+QEMU PID. The observer revalidates the whole map and hashes all RAM
+from the paused board in guest order while populating its disk.
+Require the retained TCP and journal checks described above. In the
+ram-damage case require recovery-frame-damaged at frame 255, a readback
+digest failure before import submission and no fallback or dispatch.
+The stale revision patch also applies with direct and granted.

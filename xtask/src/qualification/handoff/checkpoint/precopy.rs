@@ -113,7 +113,7 @@ fn patch(mem: &File, offset: u64, old: &[u8], new: &[u8], remaining: usize) -> R
     Ok(count)
 }
 
-fn readback(mem: &File, frames: &[u64], expected: &str) -> Result<()> {
+pub(super) fn readback(mem: &File, frames: &[u64], expected: &str) -> Result<()> {
     let mut buf = vec![0; FRAME];
     let mut hash = Sha256::new();
     for &offset in frames {

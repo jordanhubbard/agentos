@@ -192,6 +192,7 @@ pub(super) fn damage(volume: &File, path: &Path) -> Result<()> {
 
 pub(super) struct Standby {
     pub seed: Option<precopy::Seed>,
+    pub recovered_map: Option<(u64, Vec<u64>)>,
     pub node: Node,
     pub mem: File,
     pub page: u64,
@@ -267,6 +268,7 @@ impl Standby {
                          "driver_wake_before_link":true,"switch_connected":false,"elapsed_ms":elapsed_ms}))?;
         Ok(Self {
             seed: None,
+            recovered_map: None,
             node,
             mem,
             page,

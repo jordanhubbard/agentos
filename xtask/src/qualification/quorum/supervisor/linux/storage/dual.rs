@@ -176,6 +176,7 @@ pub(super) fn trial(
     job: Job,
     mode: &str,
     observers: race::Observers,
+    direct: Option<&mut handoff::RecoverySpare>,
 ) -> Result<Option<Value>> {
     let id = req.instance.clone();
     let cut = &job.cut;
@@ -266,7 +267,15 @@ pub(super) fn trial(
         "cooperative second loss"
     );
     let scratch_verify = private_dir().tempdir()?;
-    let manifest = handoff::stage_checkpoint(&job.sealed, &job.pin, scratch_verify.path())?;
+    let manifest = if let Some(spare) = direct {
+        ensure!(
+            receiver.is_none() && matches!(mode, "dual-before" | "dual-reply"),
+            "direct recovery requires unused slot"
+        );
+        spare.load_frames(run, &job.sealed, &job.pin, &id, cut, job.slot)?
+    } else {
+        handoff::stage_checkpoint(&job.sealed, &job.pin, scratch_verify.path())?
+    };
     let hash = manifest["disk_sha256"].as_str().context("missing disk")?;
     let original = job.sealed.parent().context("missing original")?;
     ensure!(

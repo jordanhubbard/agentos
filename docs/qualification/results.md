@@ -4163,3 +4163,49 @@ Host tests and policy passed with remoteos-sdl absent. The base was
 e31fd1c68d. No target code changed. The full OS gate was not rerun.
 Physical hosts, failure of the observer and gateway relocation remain
 outside these results.
+
+### Sealed RAM direct to spare, 21 December
+
+[Commands and acceptance](volume.md#direct-restore-into-the-prebooted-spare) ·
+[Trial records](dec21/directspare.jsonl) ·
+[Inputs](dec21/directspare.sha256) ·
+[Host tests and profile refusals](dec21/directspare.txt)
+
+The observer used the same three-slot ARM virt-10.2 Buildroot setup
+as the [preboot tests](#observer-preboot-for-retained-gateway-recovery-21-december).
+It loaded the verified 512 MiB RAM component into the paused spare
+without an intermediate recovery RAM file. The original worker seal
+and pre-commit verification remain. In dual cases the observer used
+the same board and staged components after the recovery decision.
+Only the control used file staging after both controller kills.
+
+All times are milliseconds. Load includes package validation and the
+frame writes. RAM measures receiver readback in direct runs and the
+ordinary frame write in the control. Dispatch, digest callback and
+completion start at the first loss. Completion includes verification
+and release. These trials ran concurrently.
+
+|Loss point|Load|RAM|Dispatch|Callback|Completion|Journal before / after|
+|---|---:|---:|---:|---:|---:|---:|
+|granted|545.955|288.313|3706|5362.463|28061|9 / 23|
+|committed|526.676|289.572|3558|5277.544|30077|9 / 24|
+|dual-before|496.213|243.853|4017|6479.541|31246|9 / 23|
+|dual-reply|516.068|259.699|4636|6173.585|28870|8 / 22|
+|dual-before (control)|—|300.677|4938|6474.659|30043|10 / 25|
+
+The four direct runs met the 5000 ms dispatch target individually.
+All digest callbacks exceeded 5000 ms. The dual-before control also
+met the dispatch target. This small concurrent sample cannot establish
+a speedup or an upper bound. All five completed the original TCP
+download, acknowledged storage progress and released the slot.
+
+Changing the final byte of guest frame 255 after loading stopped the
+dual-reply trial at independent readback. The [stale revision
+injection](dec21/preboot-stale.patch) stopped the grant trial before
+import. Neither submitted state or dispatched. All seven trials
+removed scratch and left zero children. Four unsupported profiles
+failed before voter launch. Offline xtask passed 285 unit and two
+integration tests. Host tests and policy passed with remoteos-sdl
+absent. The base was 2a70bb031d. Only host code changed. The full
+OS gate was not rerun. Independent hosts and observer failure remain
+outside these results.

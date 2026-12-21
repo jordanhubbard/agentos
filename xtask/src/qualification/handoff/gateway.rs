@@ -15,7 +15,10 @@ pub(in super::super) fn check(storage: bool) -> Result<()> {
     if let Some(mode) = std::env::var_os("AOS_FP_PREBOOT") {
         ensure!(
             storage
-                && matches!(mode.to_str(), Some("1" | "damage"))
+                && matches!(
+                    mode.to_str(),
+                    Some("1" | "damage" | "direct" | "ram-damage")
+                )
                 && std::env::var_os("AOS_FP_GATEWAY").is_some()
                 && matches!(
                     std::env::var("AOS_FP_RECOVER").as_deref(),

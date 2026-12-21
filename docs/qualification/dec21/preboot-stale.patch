@@ -1,9 +1,9 @@
 --- a/xtask/src/qualification/handoff/checkpoint/import.rs
 +++ b/xtask/src/qualification/handoff/checkpoint/import.rs
-@@ -1857,5 +1857,5 @@
+@@ -1969,5 +1969,5 @@
          (
              spare.dir,
 -            Some((spare.board, spare.image, spare.slot, spare.children)),
 +            Some((spare.board, spare.image, spare.slot - 1, spare.children)),
+             spare.loaded,
          )
-     } else {

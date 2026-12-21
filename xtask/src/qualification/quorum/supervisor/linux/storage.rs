@@ -228,7 +228,7 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
     if let Some(server) = &placement {
         server.reserve(run, &mut store, &mut controller)?;
     }
-    let spare = if std::env::var_os("AOS_FP_PREBOOT").is_some() {
+    let mut spare = if std::env::var_os("AOS_FP_PREBOOT").is_some() {
         let image_log = if dual { &run.dir } else { &worker };
         let image = race::wait_for(
             &mut controller,
@@ -646,6 +646,15 @@ version("fence/{id}/retired-2") = "0"
         hash == retired && sha256_file(&sealed.join("disk.raw"))? == hash,
         "unexecuted volume changed"
     );
+    let direct = matches!(
+        std::env::var("AOS_FP_PREBOOT").as_deref(),
+        Ok("direct" | "ram-damage")
+    );
+    let direct_spare = if direct {
+        Some(spare.as_mut().context("no direct recovery spare")?)
+    } else {
+        None
+    };
     if dual {
         let job = dual::Job {
             sealed: sealed.clone(),
@@ -655,7 +664,16 @@ version("fence/{id}/retired-2") = "0"
             slot,
             pid,
         };
-        if let Some(result) = dual::trial(run, &mut store, req, tmp, job, &mode, observers)? {
+        if let Some(result) = dual::trial(
+            run,
+            &mut store,
+            req,
+            tmp,
+            job,
+            &mode,
+            observers,
+            direct_spare,
+        )? {
             return Ok(result);
         }
     } else {
@@ -668,6 +686,9 @@ version("fence/{id}/retired-2") = "0"
                 &guard,
                 &op,
             )?;
+        }
+        if let Some(board) = direct_spare {
+            board.load_frames(run, &sealed, &pin, id, cut, slot)?;
         }
     }
     if mode == "damage" {

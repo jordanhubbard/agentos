@@ -2377,3 +2377,11 @@ is logical admission in the private lab. It provides no host memory
 hard limit. The image, process handles and backing files rely on the
 trusted host. Only the original fenced admission path permits guest
 activation.
+
+With direct spare restore the trusted observer receives guest pages
+before the last recovery decision in dual-loss trials. They remain
+in a paused board with no link and no storage writer. The original
+seal, board memory and private staging directory require host-level
+confidentiality until cleanup. Digest checks establish consistency
+under the trusted observer assumption. They provide no isolation from
+a compromised host.

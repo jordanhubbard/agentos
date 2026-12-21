@@ -563,61 +563,86 @@ pub(super) fn import_stopped(
         "cannot reconstruct occupied hardware list registers"
     );
     let mut staged = None;
-    let (mut dst, mem, page, disk, port, prep, volume) =
-        if let Some(mut standby) = live.as_mut().and_then(|l| l.standby.take()) {
+    let (mut dst, mem, page, disk, port, prep, volume) = if let Some(mut standby) =
+        live.as_mut().and_then(|l| l.standby.take())
+    {
+        ensure!(
+            live.as_ref().is_some_and(|l| l.cluster.is_some()),
+            "standby requires ownership store"
+        );
+        if let Some(parallel) = mode {
             ensure!(
-                live.as_ref().is_some_and(|l| l.cluster.is_some()),
-                "standby requires ownership store"
+                seed.is_none()
+                    && live.as_ref().is_some_and(|l| l.version == 7 && l.vectors)
+                    && export["fp_sha256"].is_string(),
+                "invalid FP staging mode"
             );
-            if let Some(parallel) = mode {
+            standby.check_ready()?;
+            let mem = standby.mem.try_clone()?;
+            let map = receiver_frames(&mem, standby.page)?;
+            let mut version = [0; 8];
+            mem.read_exact_at(&mut version, standby.page + 8)?;
+            ensure!(u64::from_le_bytes(version) == 7, "wrong FP standby ABI");
+            let direct = standby.recovered_map.take();
+            let ram = if let Some(prior) = direct {
                 ensure!(
-                    seed.is_none()
-                        && live.as_ref().is_some_and(|l| l.version == 7 && l.vectors)
-                        && export["fp_sha256"].is_string(),
-                    "invalid FP staging mode"
+                    prior == map
+                        && live.as_ref().is_some_and(|l| l.admission.is_some())
+                        && !dir.join("ram.bin").try_exists()?,
+                    "changed recovery frame map"
                 );
-                standby.check_ready()?;
-                let mem = standby.mem.try_clone()?;
-                let map = receiver_frames(&mem, standby.page)?;
-                let mut version = [0; 8];
-                mem.read_exact_at(&mut version, standby.page + 8)?;
-                ensure!(u64::from_le_bytes(version) == 7, "wrong FP standby ABI");
-                let ram = component(&dir.join("ram.bin"), BLOCK * map.1.len() as u64)?;
-                let ready_us = begin.elapsed().as_micros();
-                let start = Instant::now();
-                let (disk_us, ram_us) = stage_pair(
-                    parallel,
-                    || standby.stage_ready(run, &dir.join("target.raw"), hash),
-                    || stage_ram(ram, &mem, &map.1, BLOCK as usize, &export["ram_sha256"]),
-                )?;
-                let total_us = start.elapsed().as_micros();
-                ensure!(
-                    standby.node.status()? == "paused",
-                    "receiver resumed during staging"
-                );
-                warm::require_idle(&standby.port)?;
-                run.event(
-                    json!({"phase":"fp-stage","parallel":parallel,"pid":standby.node.vm.0.id(),
+                None
+            } else {
+                Some(component(&dir.join("ram.bin"), BLOCK * map.1.len() as u64)?)
+            };
+            let readback = ram.is_none();
+            let ready_us = begin.elapsed().as_micros();
+            let start = Instant::now();
+            let (disk_us, ram_us) = stage_pair(
+                parallel,
+                || standby.stage_ready(run, &dir.join("target.raw"), hash),
+                || match ram {
+                    Some(file) => {
+                        stage_ram(file, &mem, &map.1, BLOCK as usize, &export["ram_sha256"])
+                    }
+                    None => precopy::readback(
+                        &mem,
+                        &map.1,
+                        export["ram_sha256"]
+                            .as_str()
+                            .context("missing recovery digest")?,
+                    )
+                    .context("recovery readback failed"),
+                },
+            )?;
+            let total_us = start.elapsed().as_micros();
+            ensure!(
+                standby.node.status()? == "paused",
+                "receiver resumed during staging"
+            );
+            warm::require_idle(&standby.port)?;
+            run.event(
+                    json!({"phase":"fp-stage","recovery_readback":readback,"parallel":parallel,"pid":standby.node.vm.0.id(),
                     "ready_us":ready_us,"disk_us":disk_us,"ram_us":ram_us,"total_us":total_us}),
                 )?;
-                staged = Some(map);
-            } else {
-                standby.stage(run, &dir.join("target.raw"), hash)?;
-            }
-            (
-                standby.node,
-                standby.mem,
-                standby.page,
-                standby.path,
-                Some(standby.port),
-                Some(standby.elapsed_ms),
-                Some(standby.volume),
-            )
+            staged = Some(map);
         } else {
-            let disk = dir.join("target.raw");
-            let (node, mem, page) = receiver(run, dir, Boot::StoppedImport, &disk)?;
-            (node, mem, page, disk, None, None, None)
-        };
+            standby.stage(run, &dir.join("target.raw"), hash)?;
+        }
+        (
+            standby.node,
+            standby.mem,
+            standby.page,
+            standby.path,
+            Some(standby.port),
+            Some(standby.elapsed_ms),
+            Some(standby.volume),
+        )
+    } else {
+        let disk = dir.join("target.raw");
+        let (node, mem, page) = receiver(run, dir, Boot::StoppedImport, &disk)?;
+        (node, mem, page, disk, None, None, None)
+    };
     let stop_at = |dst: &mut Node, expected: u64| wait_state(dst, &mem, page, expected);
     let (dist, offsets) = receiver_frames(&mem, page)?;
     let vectors = live.as_ref().map_or(wanted == 7, |l| l.vectors);
@@ -1615,6 +1640,15 @@ pub(in super::super::super) fn stage_checkpoint(
     pin: &str,
     dir: &Path,
 ) -> Result<Value> {
+    stage_parts(input, pin, dir, None)
+}
+
+fn stage_parts(
+    input: &Path,
+    pin: &str,
+    dir: &Path,
+    mut direct: Option<&mut dyn FnMut(&Value, File) -> Result<()>>,
+) -> Result<Value> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let root = File::options()
         .read(true)
@@ -1664,7 +1698,14 @@ pub(in super::super::super) fn stage_checkpoint(
         components.insert(1, ("fp.bin", 528, &g["fp_sha256"]));
     }
     for (file, len, digest) in components {
-        let mut source = input_file(&root, file, len)?.take(len + 1);
+        let source = input_file(&root, file, len)?;
+        if file == "ram.bin" {
+            if let Some(load) = direct.take() {
+                load(&m, source)?;
+                continue;
+            }
+        }
+        let mut source = source.take(len + 1);
         let dest = dir.join(if file == "disk.raw" {
             "source.raw"
         } else {
@@ -1798,6 +1839,7 @@ pub(in super::super::super) struct RecoveryLink {
 // Its backing directory must outlive its monitor, process and provider.
 #[cfg(target_os = "linux")]
 pub(in super::super::super) struct RecoverySpare {
+    loaded: Option<(String, Value)>,
     board: warm::Standby,
     dir: tempfile::TempDir,
     image: String,
@@ -1807,6 +1849,75 @@ pub(in super::super::super) struct RecoverySpare {
 
 #[cfg(target_os = "linux")]
 impl RecoverySpare {
+    // Stage only into a blank, isolated receiver. Possession of the
+    // package or its verified frames does not grant execution authority.
+    pub fn load_frames(
+        &mut self,
+        run: &Run,
+        input: &Path,
+        pin: &str,
+        id: &str,
+        cut: &str,
+        slot: u64,
+    ) -> Result<Value> {
+        let started = Instant::now();
+        ensure!(
+            self.slot == slot
+                && self.loaded.is_none()
+                && self.board.recovered_map.is_none()
+                && self.board.seed.is_none()
+                && !self.dir.path().join("destination/writer").try_exists()?,
+            "invalid direct spare"
+        );
+        self.board.check_ready()?;
+        let map = receiver_frames(&self.board.mem, self.board.page)?;
+        let mut abi = [0; 8];
+        self.board
+            .mem
+            .read_exact_at(&mut abi, self.board.page + 8)?;
+        ensure!(
+            u64::from_le_bytes(abi) == 7 && map.1.len() == 256,
+            "invalid recovery map"
+        );
+        let mut load = |m: &Value, ram: File| -> Result<()> {
+            ensure!(
+                offline_version(m)? == 7
+                    && m["instance"] == id
+                    && m["cut"] == cut
+                    && m["execution_image"] == self.image,
+                "wrong direct recovery package"
+            );
+            stage_ram(
+                ram,
+                &self.board.mem,
+                &map.1,
+                2 << 20,
+                &m["guest"]["ram_sha256"],
+            )
+        };
+        let manifest = stage_parts(input, pin, self.dir.path(), Some(&mut load))?;
+        self.board.check_ready()?;
+        ensure!(
+            !self.dir.path().join("ram.bin").try_exists()?,
+            "unexpected recovery RAM copy"
+        );
+        run.event(
+            json!({"phase":"sealed-frames-loaded","cut":cut,"pin":pin,"children":self.children,
+            "ram_sha256":manifest["guest"]["ram_sha256"],"frames":map.1.len(),
+            "bytes":512<<20,"elapsed_us":started.elapsed().as_micros()}),
+        )?;
+        if std::env::var("AOS_FP_PREBOOT").as_deref() == Ok("ram-damage") {
+            let offset = map.1[255] + (2 << 20) - 1;
+            let mut byte = [0];
+            self.board.mem.read_exact_at(&mut byte, offset)?;
+            byte[0] ^= 1;
+            self.board.mem.write_all_at(&byte, offset)?;
+            run.event(json!({"phase":"recovery-frame-damaged","frame":255}))?;
+        }
+        self.board.recovered_map = Some(map);
+        self.loaded = Some((pin.to_owned(), manifest.clone()));
+        Ok(manifest)
+    }
     pub fn prepare(run: &Run, image: String, slot: u64) -> Result<Self> {
         let path = run.root.join("_build/qemu_virt_aarch64/agentos.img");
         ensure!(sha256_file(&path)? == image, "wrong preboot image");
@@ -1829,6 +1940,7 @@ impl RecoverySpare {
         )?;
         Ok(Self {
             board,
+            loaded: None,
             dir,
             image,
             slot,
@@ -1853,16 +1965,25 @@ pub(in super::super::super) fn restore_sealed(
         Some(link) => (Some(link.gateway), link.spare),
         None => (None, None),
     };
-    let (tmp, prepared) = if let Some(spare) = spare {
+    let (tmp, prepared, loaded) = if let Some(spare) = spare {
         (
             spare.dir,
             Some((spare.board, spare.image, spare.slot, spare.children)),
+            spare.loaded,
         )
     } else {
-        (private_dir().tempdir()?, None)
+        (private_dir().tempdir()?, None, None)
     };
     let dir = tmp.path();
-    let m = stage_checkpoint(input, pin, dir)?;
+    let m = if let Some((prior, m)) = loaded {
+        ensure!(
+            prior == pin && !dir.join("ram.bin").try_exists()?,
+            "changed direct recovery pin"
+        );
+        m
+    } else {
+        stage_checkpoint(input, pin, dir)?
+    };
     let id = store.instance.clone();
     ensure!(
         offline_version(&m)? == 7 && m["instance"] == id && m["cut"] == cut,
