@@ -553,3 +553,23 @@ The observer shares the lab controller's trust in Linux and private RAM.
 For physical hosts a bounded authenticated control channel with equivalent
 freshness and cancellation tests would be required. Keep this host
 optimization opt-in until application timing and eligibility are reliable.
+
+### M6 final RAM verification and staged failure
+
+High impact, high confidence in the local measurements. The final QMP
+dump consumed 387–403 ms in three ordinary clock trials. The optional
+[receiver scan](receiver.md#final-receiver-backing-scan) removes the
+temporary frame dumps. It retains a full post-import read and checks
+the current frame map against the validated boot layout. A stale file
+descriptor, changed mapping or malicious emulator could undermine
+readback. Keep QMP as default and run both paths together to check
+the shared-backing assumption on each emulator revision. A host with
+access to both paths remains trusted. Replacing readback with a seed
+digest would miss post-import damage.
+
+A mismatch after source teardown must keep the staged owner fenced
+and prevent execution. The diagnostic checks a denied write and
+receiver death before failing. P1 availability risk remains until a
+durable recovery image and independent admission survive this point.
+The test-only byte flip requires the isolated controller's full RAM
+access. Never expose it as a tenant operation.

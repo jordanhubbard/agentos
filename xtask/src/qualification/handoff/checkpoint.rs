@@ -173,6 +173,14 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         }
         _ => bail!("AOS_FP_WORKLOAD requires stream or clock (transfer or controlled busy trial) on an independent direct file pre-copy"),
     };
+    if let Some(scan) = std::env::var_os("AOS_FP_TARGET_SCAN") {
+        ensure!(
+            job::direct_clock()
+                && storage.as_deref() == Some("transfer")
+                && matches!(scan.to_str(), Some("file" | "compare" | "damage")),
+            "AOS_FP_TARGET_SCAN expects file, compare or damage on a direct clock transfer"
+        );
+    }
     if let Some(dirty) = std::env::var_os("AOS_FP_DIRTY") {
         ensure!(
             dirty == "16m"
@@ -2194,7 +2202,7 @@ enum Snapshot<'a> {
     Delta(&'a mut warm::Standby, bool),
     Source,
     Interrupt,
-    Receiver,
+    Receiver(Option<backing::Target<'a>>),
 }
 
 #[derive(Default)]
@@ -2416,7 +2424,7 @@ fn export_guest(
 ) -> Result<Value> {
     let name = match snapshot {
         Snapshot::Source | Snapshot::Interrupt | Snapshot::Delta(_, _) => "source",
-        Snapshot::Receiver => "target",
+        Snapshot::Receiver(_) => "target",
     };
     let page = control_address(run, name)?;
     let dump = |src: &mut Node, val: u64, size: u64, path: &Path| -> Result<()> {
@@ -2499,7 +2507,8 @@ fn export_guest(
     let ram = dir.join("ram.bin");
     let started = Instant::now();
     let tmp = dir.join("extent");
-    let output = (!matches!(snapshot, Snapshot::Receiver)).then_some(ram.as_path());
+    let output = (!matches!(snapshot, Snapshot::Receiver(_))).then_some(ram.as_path());
+    let mut scan = None;
     let mut first = true;
     let mut max_span = SPAN;
     let mut witnessed = false;
@@ -2561,6 +2570,43 @@ fn export_guest(
             }
         }
         result
+    } else if let Snapshot::Receiver(Some(target)) = snapshot {
+        ensure!(
+            el0 && src.status()? == "paused",
+            "receiver scan requires paused v7"
+        );
+        max_span = 2 << 20;
+        let digest = target.scan(page, &raw, id.as_bytes())?;
+        let elapsed = started.elapsed().as_micros();
+        let reference = if target.mode == "compare" {
+            let begin = Instant::now();
+            let (hash, _) = read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
+                dump(src, val, size, &tmp)?;
+                let extent = File::open(&tmp)?;
+                fs::remove_file(&tmp)?;
+                Ok(extent)
+            })?;
+            ensure!(hash == digest, "receiver backing differs from QMP");
+            Some(begin.elapsed().as_micros())
+        } else {
+            None
+        };
+        ensure!(
+            src.status()? == "paused",
+            "receiver resumed during final scan"
+        );
+        let record = json!({"phase":"receiver-scan","mode":target.mode,"frames":256,
+            "sha256":digest,"expected":target.expected,"scan_us":elapsed,"qmp_us":reference});
+        run.event(record.clone())?;
+        if digest != target.expected {
+            return Err(anyhow::Error::msg(import::RamMismatch));
+        }
+        ensure!(
+            target.mode != "damage",
+            "damaged receiver unexpectedly matched"
+        );
+        scan = Some(record);
+        (digest, 256)
     } else if let Some((file, mode)) = src.source_ram.take() {
         ensure!(
             el0 && matches!(snapshot, Snapshot::Source) && src.status()? == "paused",
@@ -2627,6 +2673,9 @@ fn export_guest(
         "counter_hz":w(392),"virtual_ticks":w(393),
         "user_words":user,"vcpu_words":sys,"cpu_sha256":sha256_file(&dir.join("cpu.bin"))?,
         "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":ram_sha256,"restorable":false});
+    if let Some(record) = scan {
+        manifest["receiver_scan"] = record;
+    }
     if witnessed {
         manifest["source_witness"] = json!(true);
     }

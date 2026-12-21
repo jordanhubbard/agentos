@@ -319,3 +319,80 @@ fn seal_excludes_shared_mappings_and_old_writers() -> Result<()> {
     assert!(freeze(&tempfile::tempfile()?).is_err());
     Ok(())
 }
+
+// The original map was validated before import. Bind every position to
+// the independently dumped post-import QMP control page before file I/O.
+pub(super) struct Target<'a> {
+    pub mem: &'a File,
+    pub page: u64,
+    pub dist: u64,
+    pub offsets: &'a [u64],
+    pub mode: &'a str,
+    pub expected: &'a str,
+}
+
+impl Target<'_> {
+    pub fn scan(&self, page: u64, raw: &[u8], id: &[u8]) -> Result<String> {
+        const BASE: u64 = 0x40000000;
+        const FRAME: usize = 2 << 20;
+        ensure!(
+            raw.len() == 4096
+                && self.offsets.len() == 256
+                && self.mem.metadata()?.len() == 2 << 30
+                && (1..=64).contains(&id.len()),
+            "bad receiver backing or token"
+        );
+        let word = |i: usize| u64::from_le_bytes(raw[i * 8..i * 8 + 8].try_into().unwrap());
+        ensure!(
+            page.checked_sub(BASE) == Some(self.page)
+                && word(399) == self.dist
+                && self.offsets.iter().enumerate().all(|(i, &offset)| {
+                    offset < 2 << 30 && offset % FRAME as u64 == 0 && word(i + 7) == BASE + offset
+                }),
+            "changed receiver frame map"
+        );
+        if self.mode == "damage" {
+            let last = self.offsets[255] + FRAME as u64 - 1;
+            let mut byte = [0];
+            self.mem.read_exact_at(&mut byte, last)?;
+            self.mem.write_all_at(&[byte[0] ^ 1], last)?;
+        }
+        let mut digest = RamDigest::default();
+        let mut buf = vec![0; FRAME];
+        for &offset in self.offsets {
+            self.mem.read_exact_at(&mut buf, offset)?;
+            digest.update(&buf, id);
+        }
+        digest.finish(512 << 20)
+    }
+}
+
+#[test]
+fn changed_receiver_mapping_refuses_even_fault_injection() -> Result<()> {
+    let mem = tempfile::tempfile()?;
+    mem.set_len(2 << 30)?;
+    let offsets: Vec<_> = (0..256u64).map(|i| i << 21).collect();
+    let target = Target {
+        mem: &mem,
+        page: 1 << 30,
+        dist: 0x80001000,
+        offsets: &offsets,
+        mode: "damage",
+        expected: "",
+    };
+    let mut raw = [0; 4096];
+    raw[399 * 8..400 * 8].copy_from_slice(&target.dist.to_le_bytes());
+    for (i, offset) in offsets.iter().enumerate() {
+        raw[(i + 7) * 8..(i + 8) * 8].copy_from_slice(&(0x40000000 + offset).to_le_bytes());
+    }
+    assert!(target.scan(0x80001000, &raw, b"test").is_err());
+    raw[262 * 8 + 2] ^= 0x20;
+    let err = target.scan(0x80000000, &raw, b"test").unwrap_err();
+    assert!(err.to_string().contains("changed receiver frame map"));
+    let mut byte = [0xff];
+    mem.read_exact_at(&mut byte, (512 << 20) - 1)?;
+    assert_eq!(byte, [0]);
+    mem.set_len(4096)?;
+    assert!(target.scan(0x80000000, &raw, b"test").is_err());
+    Ok(())
+}

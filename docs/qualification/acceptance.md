@@ -2570,3 +2570,14 @@ On invalid observations also exercise the full cancellation path. Require
 an explicit failure after cancelling the replica, checking source progress
 and releasing the reservation. Inject a missing generation under both
 recoverable and permanent holds. A guardian cleanup alone is insufficient.
+
+### Final paused receiver RAM readback
+
+On a direct v7 stop-read clock transfer compare a complete independent
+receiver backing scan with the existing QMP dump and frozen source.
+Require a paused target, identical validated frame map, exact byte count,
+instance token and ordered digest. Corrupt a receiver byte after import
+and require rejection before writer grant or dispatch. Run at least three
+ordinary attempts each with QMP and backing readback. Preserve failures,
+verify ownership and the five-second deadline separately, and reject
+mixed or altered histories. Keep QMP as the default.

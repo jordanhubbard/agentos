@@ -586,6 +586,28 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "mixed clock profile"
     );
     row["clock_sampled"] = json!(clock);
+    let scan = e["readback"].get("receiver_scan");
+    if let Some(v) = scan {
+        ensure!(
+            clock
+                && stop_read
+                && context_mode
+                && fence
+                && v["phase"] == "receiver-scan"
+                && v["frames"] == 256
+                && v["sha256"] == hash
+                && v["expected"] == hash
+                && e["readback"]["ram_sha256"] == hash
+                && v["scan_us"].as_u64().is_some_and(|n| n > 0)
+                && match v["mode"].as_str() {
+                    Some("file") => v.get("qmp_us") == Some(&Value::Null),
+                    Some("compare") => v["qmp_us"].as_u64().is_some_and(|n| n > 0),
+                    _ => false,
+                },
+            "invalid receiver scan receipt"
+        );
+        row["receiver_scan"] = v.clone();
+    }
     ensure!(
         (e["context_split"] != true && e["context_drain"] != true) || (clock && stop_read),
         "split retries outside direct clock transfer"
@@ -640,6 +662,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "standby-populated",
         "seed-stage",
         "direct-ram-verified",
+        "receiver-scan",
         "verified-before-activation",
         "qemu-write-denied",
         "commit",
@@ -656,6 +679,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if phase == "receiver-scan" {
+            return scan.is_some();
+        }
         if phase == "guest-job" {
             return counters;
         }
@@ -742,6 +768,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        ensure!(
+            phase != "receiver-scan" || scan == Some(v),
+            "unmatched receiver scan"
+        );
         ensure!(
             used || !matches!(
                 phase,
@@ -934,6 +964,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             }
             "committed-disk-verified" => v["disk_sha256"] == e["disk_sha256"],
             "qemu-write-denied" => v["stage"].as_str() == denials.next(),
+            "receiver-scan" => true,
             "verified-before-activation" => v["parallel_verify"] == true,
             "storage-ack" | "staged" | "commit" | "destination-writer" => v["cut"] == cut,
             "dispatched" => v["elapsed_ms"] == row["dispatch_ms"],
@@ -1044,6 +1075,10 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             ensure!(
                 first["fp_nice"] == row["fp_nice"],
                 "mixed FP job priorities"
+            );
+            ensure!(
+                first["receiver_scan"]["mode"] == row["receiver_scan"]["mode"],
+                "mixed receiver scan modes"
             );
             ensure!(
                 first["job_profile"] == row["job_profile"],

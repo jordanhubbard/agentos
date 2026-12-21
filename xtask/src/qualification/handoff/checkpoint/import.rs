@@ -1119,7 +1119,64 @@ pub(super) fn import_stopped(
         );
     }
     let readback = private_dir().tempdir_in(dir)?;
-    let received = export_guest(run, readback.path(), &mut dst, id, Snapshot::Receiver)?;
+    let scan_mode = std::env::var("AOS_FP_TARGET_SCAN").ok();
+    let target = if let Some(mode) = scan_mode.as_deref() {
+        ensure!(
+            wanted == 7
+                && job::direct_clock()
+                && matches!(seed_stage, Some(SeedStage::Verified(_)))
+                && matches!(mode, "compare" | "file" | "damage"),
+            "invalid final receiver scan"
+        );
+        Some(backing::Target {
+            mem: &mem,
+            page,
+            dist,
+            offsets: &offsets,
+            mode,
+            expected: export["ram_sha256"]
+                .as_str()
+                .context("missing final RAM pin")?,
+        })
+    } else {
+        None
+    };
+    let received = export_guest(
+        run,
+        readback.path(),
+        &mut dst,
+        id,
+        Snapshot::Receiver(target),
+    );
+    if received
+        .as_ref()
+        .is_err_and(|error| error.is::<RamMismatch>())
+    {
+        ensure!(dst.status()? == "paused", "mismatched receiver ran");
+        warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+        let store = live
+            .as_mut()
+            .and_then(|trial| trial.cluster.as_mut())
+            .context("missing staged owner")?;
+        store.require_staged(run)?;
+        #[cfg(target_os = "linux")]
+        {
+            dst.destination
+                .as_mut()
+                .context("missing fenced volume")?
+                .readback(run, id, "early", hash)?;
+            volume::epoch::denied_write(run, &mut dst, &disk, "target-early")?;
+        }
+        dst.crash()?;
+        ensure!(
+            dst.vm.0.try_wait()?.is_some(),
+            "damaged receiver still alive"
+        );
+        store.require_staged(run)?;
+        run.event(json!({"phase":"receiver-scan-rejected","owner":"staged-1","reaped":true}))?;
+        bail!("final receiver RAM mismatch, staged owner retained");
+    }
+    let received = received?;
     for field in [
         "fp_sha256",
         "format",

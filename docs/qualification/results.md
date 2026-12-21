@@ -6015,3 +6015,34 @@ VNET markers. The specialized v7 tests above exercised the new code
 path separately. All 24 archive, boot-kit and offline checks for the
 existing HwWYu0 diagnostic media passed. These checks establish neither
 physical boot nor installation of a cluster.
+
+### Final paused receiver readback, 21 December 2026
+
+[Evidence](dec21/receiver-backing/README.md) and
+[commands](receiver.md#final-receiver-backing-scan). Partial M6 in
+the trusted AArch64 QEMU v7 lab. On three paired comparisons, the full
+file scan matched QMP and the source in every case. Reading 512 MiB
+directly took 301–308 ms versus 399–403 ms via QMP on the same paused
+receiver, a measured difference of 91–102 ms. Scans always ran in that
+order. Two comparison callbacks missed the five-second limit including
+one with ten attempts. The ordinary QMP control passed two of three
+deadlines. The first file-only group passed three of three with
+4.886–4.963 second callbacks and final stop bounds spanning 3.101 to
+3.365 seconds.
+
+The first damaged receiver failed before commitment. A second run
+confirmed that the staged owner survived receiver death and both the
+provider and QEMU denied writes. No restart was attempted. The series
+checker rejected seven altered or mixed histories. Final host tests
+passed with 329 xtask unit tests, four integration tests and one disk
+test separately, plus test-host and policy-check. This controller-only
+change did not rerun the generic OS gate. MAC task lookup still failed
+at the login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+
+The final file-only repeat also passed three of three, with 4.046–4.646
+second callbacks and final stop bounds spanning 2.762 to 3.160 seconds.
+Across all twelve intact transfers, replay verified functional results,
+ownership and retry coverage. Both file-only series passed the deadline
+check. QMP and paired comparison series returned failure as expected from
+their measured misses. The six file-only trials do not establish an SLO
+under sustained write pressure or on physical machines.

@@ -2373,3 +2373,39 @@ for drain series coverage even when polling took longer than a fixed
 sleep. The five-second application deadline is unchanged and a missed
 deadline returns a failing exit status even after successful ownership
 and state checks. See the [records](dec21/drain-clock/README.md).
+
+### Final receiver backing scan
+
+The controller still reads the post-import VMM page and distributor
+through QMP. After validating the layout it checks the page, distributor
+and each frame address against the receiver's original boot map. It reads
+all 256 frames in guest order through the retained receiver descriptor
+while QEMU is paused. The hash and instance-token check cover all 512 MiB.
+A scan contributes no new field to the ownership cut. CPU, interrupt,
+device, clock, volume and quorum checks remain in place.
+
+Use a disposable local Linux tree with the direct clock prerequisites.
+Run each positive command at least three times and keep groups separate.
+The default uses QMP pmemsave. The compare mode reads both ways during
+one pause. The file mode uses the receiver backing for frame contents.
+Damage flips the final byte in the paused guest and must exit nonzero.
+
+```sh
+export TMPDIR=/var/tmp AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD=seven
+export AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer
+export AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock
+export AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context
+unset AOS_FP_TARGET_SCAN
+timeout -k 15 530 make qualification-checkpoint-fp-precopy
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=compare
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=file
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=damage
+```
+
+For damage inspect receiver-scan for different digests and require
+receiver-scan-rejected with a reaped receiver and staged owner, denied
+early writes and no commitment or dispatch. The source is already gone.
+Treat a post-fence failure as an availability loss. Do not infer that a
+rollback or restart is safe from a staged owner alone. The private lab
+guardian tears down its ephemeral volume and quorum. See the
+[receipts](dec21/receiver-backing/README.md).

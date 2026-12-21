@@ -23,6 +23,10 @@ scratch storage with all workload data. Only the test build gives the VMM
 two writable diagnostic pages for the boot frame map, registers and
 software interrupt state. The [receiver](qualification/receiver.md) also
 trusts the host controller with write access to its full emulated RAM.
+The optional final receiver scan relies on the paused QEMU machine and
+Linux shared backing referring to the same memory throughout import.
+A hostile host can falsify both observations. The private damage test
+writes only to an isolated disposable receiver before activation.
 In the v7 export test the VMM publishes a local block queue generation
 on the source diagnostic page. Only the existing trusted controller
 reads it through file-backed RAM. It discloses queue timing and must
