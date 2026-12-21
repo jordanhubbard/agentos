@@ -944,3 +944,16 @@ exact outputs. Only after activation identify which live register bank
 crossed by checking the saved CPU and digest. The other process relies
 on Linux context switching and transferred RAM. Fail an inconclusive
 cut. Never use either expected digest or probe address for v7 admission.
+
+### FP liveness and console diagnosis
+
+On both board and independent EL0 transfers, observe the first shell
+signal-zero result alongside the armed PID and runnable /proc identity.
+Exercise ordinary overlap, a completed fetch and a fetch job held
+after receipt. Compare twelve numbered guest samples against a separately
+requested guest file hash. Require ordered complete delivery, successful
+wait and the original bank digest. Report every disagreement without
+retry. Deliberately terminate the child and separately suppress one
+console record while leaving the guest file intact. Require both runs
+to fail with distinct evidence. Treat host decoding counters as local
+observations only. Keep raw guest output private.

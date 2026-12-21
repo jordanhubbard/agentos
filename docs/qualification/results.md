@@ -1729,3 +1729,44 @@ iterations changed the host scenarios. The final host ran
 `make test-host policy-check` (passed, optional remoteos-sdl
 binary absent). Checksums describe the selected build inputs,
 not all tools or dependencies.
+
+### Differential FP console observations
+
+See the [run commands and fault definitions](receiver.md#diagnosing-ambiguous-probe-exits).
+The [initial controls](dec20/observe-controls.jsonl) used
+[these inputs](dec20/observe-first.sha256). The intact board and
+three independent transfers delivered all twelve records each.
+All hashes matched and signal-zero reported success throughout.
+The negative board runs returned the expected errors for a reaped
+child (5SB5cL) and an omitted record (oamk4f).
+
+The [second series](dec20/observe-trials.jsonl) used
+[these inputs](dec20/observe-source.sha256) with a separate guest
+record count. The independent receiver rejected eleven delivered
+samples against twelve produced (sikTdy). The other negative
+trial (wM22lm) confirmed a missing PID and wait status 137.
+These are deliberately failing qualification results. The integrity
+checks caught the injected faults after activation. This exercise
+cannot establish how the original two ambiguous failures arose.
+
+Each of the six final diagnostic transfers (board and independent
+guest with race, held and done) passed. [Delivered records](dec20/observe-rows.txt)
+include both series. Across the six positive final runs, 72 of 72
+observations matched Linux identity and state, with no signal-zero
+misses. All unsynchronized race observations already had the fetched
+file. The held trials kept the job open throughout sampling. No
+observation captured the instant of exit. These correlated samples
+do not bound a failure probability. The original failure remains
+open. The 24-hour soak uses an earlier checkout.
+
+The host-only diagnostic changed no guest image, platform code or
+kernel. `cargo test -p xtask` passed 237 plus 2 tests and
+`make test-host policy-check` passed with the optional remoteos-sdl
+check skipped. The focused QEMU scenarios exercised the harness.
+The general board gate reported above predates this diagnostic.
+
+With observation disabled, YY2mpt and P0sAtd both passed. The latter
+dispatched in 3439 ms and saw the application callback in 6375 ms.
+Across both series all sixteen results reported scratch cleanup and
+zero remaining children. Private artifacts in _build/evidence/observe-1220
+have [these hashes](dec20/observe-logs.sha256).

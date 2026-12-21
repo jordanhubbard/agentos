@@ -128,6 +128,150 @@ pub(super) fn live_at(cpu: &[u8], id: &str, pc: u64) -> Result<bool> {
         && &cpu[48..64] == id.as_bytes())
 }
 
+pub(in super::super) fn observation() -> Result<Option<String>> {
+    let Some(mode) = std::env::var_os("AOS_FP_OBSERVE") else {
+        return Ok(None);
+    };
+    let mode = mode
+        .into_string()
+        .map_err(|_| anyhow::anyhow!("invalid observation"))?;
+    ensure!(
+        matches!(mode.as_str(), "race" | "held" | "done" | "exit" | "gap"),
+        "unknown AOS_FP_OBSERVE mode"
+    );
+    Ok(Some(mode))
+}
+
+fn samples(text: &str, pin: &str, pid: u32, mode: &str) -> Result<usize> {
+    let mut bytes = String::new();
+    let mut misses = 0;
+    let mut count = 0;
+    for line in text.lines().filter(|l| l.starts_with("obs-")) {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        ensure!(
+            fields.len() == 7 && fields[0] == format!("obs-{count}"),
+            "FP sample sequence gap"
+        );
+        ensure!(
+            fields[1].parse::<u32>()? == pid
+                && fields[2] == "(fp)"
+                && fields[3] == "R"
+                && fields[4].parse::<u32>()? == pid,
+            "FP sample identity mismatch"
+        );
+        misses += usize::from(fields[5].parse::<u8>()? != 0);
+        ensure!(
+            matches!(fields[6], "pending" | "done")
+                && (mode != "held" || fields[6] == "pending")
+                && (mode != "done" || fields[6] == "done"),
+            "wrong HTTP job phase"
+        );
+        bytes.push_str(line);
+        bytes.push('\n');
+        count += 1;
+    }
+    ensure!(count == 12, "incomplete FP samples");
+    ensure!(
+        format!("{:x}", Sha256::digest(bytes.as_bytes())) == pin,
+        "FP sample checksum mismatch"
+    );
+    Ok(misses)
+}
+
+#[test]
+fn distinguish_console_loss_from_signal_disagreement() -> Result<()> {
+    let records: String = (0..12)
+        .map(|n| format!("obs-{n} 99 (fp) R 99 0 done\n"))
+        .collect();
+    let hash = |s: &str| format!("{:x}", Sha256::digest(s.as_bytes()));
+    let pin = hash(&records);
+    assert_eq!(
+        samples(&records.replace('\n', "\r\n"), &pin, 99, "done")?,
+        0
+    );
+    let mismatch = records.replacen("99 0 done", "99 1 done", 1);
+    assert_eq!(samples(&mismatch, &hash(&mismatch), 99, "race")?, 1);
+    assert!(samples(&mismatch, &pin, 99, "race").is_err());
+    assert!(samples(&records, &pin, 99, "held").is_err());
+    assert!(samples(&records, &pin, 100, "done").is_err());
+    for broken in [
+        records.replace("obs-1 ", "obs-0 "),
+        records.lines().skip(1).collect::<Vec<_>>().join("\n"),
+        records.replace(" R ", " Z "),
+    ] {
+        assert!(samples(&broken, &hash(&broken), 99, "done").is_err());
+    }
+    Ok(())
+}
+
+fn observe(
+    run: &Run,
+    node: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+    pid: u32,
+    mode: &str,
+) -> Result<usize> {
+    if mode == "exit" {
+        let text = node.challenge(cc, profile, &format!(
+            "kill -9 {pid}; wait {pid}; rc=$?; if test ! -e /proc/{pid}; then printf '\\nreaped-%s\\n' $rc; fi; printf 'exit-%s\\n' checked"
+        ), "exit-checked")?;
+        fs::write(run.dir.join("fp-exit.console"), &text)?;
+        ensure!(
+            text.lines().any(|s| s == "reaped-137"),
+            "unconfirmed process death"
+        );
+        run.event(json!({"phase":"fp-exit","pid":pid,"wait":137}))?;
+        bail!("FP process reaped before wake");
+    }
+    let prepare = match mode {
+        "held" => "while ! test -e /tmp/served; do sleep 1; done; ",
+        "done" => "while ! test -e /tmp/fetched; do sleep 1; done; ",
+        _ => "",
+    };
+    let send = if mode == "gap" { "sed 4d" } else { "cat" };
+    let cmd = format!(
+        "{prepare}kill -0 $fpid; rc=$?; i=0; while test $i -lt 12; do \
+         if test $i -gt 0; then kill -0 $fpid; rc=$?; fi; \
+         read p c s rest </proc/{pid}/stat || break; h=pending; test -e /tmp/fetched && h=done; \
+         printf 'obs-%s %s %s %s %s %s %s\\n' $i $p $c $s $fpid $rc $h; i=$((i+1)); \
+         done >/tmp/obs; echo; {send} /tmp/obs; printf 'samples-%s\\n' delivered"
+    );
+    let text = node.challenge(cc, profile, &cmd, "samples-delivered")?;
+    fs::write(run.dir.join("fp-samples.console"), &text)?;
+    let check = node.challenge(
+        cc,
+        profile,
+        "wc -l /tmp/obs; sha256sum /tmp/obs; printf 'samples-%s\\n' hashed",
+        "samples-hashed",
+    )?;
+    fs::write(run.dir.join("fp-check.console"), &check)?;
+    let produced = check
+        .lines()
+        .find_map(|l| {
+            let mut fields = l.split_whitespace();
+            let n = fields.next()?.parse::<usize>().ok()?;
+            fields.eq(["/tmp/obs"]).then_some(n)
+        })
+        .context("missing guest sample count")?;
+    let pin = check
+        .lines()
+        .find_map(|l| l.strip_suffix("  /tmp/obs"))
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .context("missing sample checksum")?;
+    let result = if produced == 12 {
+        samples(&text, pin, pid, mode)
+    } else {
+        Err(anyhow::anyhow!("guest produced {produced} FP samples"))
+    };
+    run.event(
+        json!({"phase":"fp-delivery","pid":pid,"sent_bytes":cmd.len()+1,
+        "decoded_bytes":text.len(),"produced":produced,"records":text.lines().filter(|l| l.starts_with("obs-")).count(),
+        "sha256":pin,"verified":result.is_ok(),"signal_misses":result.as_ref().ok()}),
+    )?;
+    result
+}
+
 pub(super) fn finish(
     run: &Run,
     node: &mut Node,
@@ -138,6 +282,12 @@ pub(super) fn finish(
 ) -> Result<()> {
     let signal = if damage { "X" } else { "G" };
     let pid = armed_pid(&fs::read_to_string(run.dir.join("fp-start.console"))?)?;
+    let mode = observation()?;
+    let misses = if let Some(mode) = &mode {
+        observe(run, node, cc, profile, pid, mode)?
+    } else {
+        0
+    };
     // Separate the one-shot wakeup from reading its result. Keep the
     // digest away from background HTTP job notifications and dd output.
     let wake = node.challenge(
@@ -187,6 +337,15 @@ pub(super) fn finish(
     } else {
         ensure!(observed == good, "FP/SIMD continuity failed");
     }
+    if mode.as_deref() == Some("held") {
+        node.challenge(
+            cc,
+            profile,
+            "touch /tmp/release && printf 'job-%s\\n' released",
+            "job-released",
+        )?;
+    }
+    ensure!(misses == 0, "signal-zero disagreed with live FP process");
     Ok(())
 }
 

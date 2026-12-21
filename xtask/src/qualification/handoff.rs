@@ -400,6 +400,14 @@ pub(super) fn supervise(
     suite: Suite,
     attached: Option<quorum::Cluster>,
 ) -> Result<Value> {
+    let observe = checkpoint::fp::observation()?;
+    if let Some(mode) = &observe {
+        ensure!(
+            matches!(suite, Suite::CheckpointFpBoard | Suite::CheckpointFpMove),
+            "AOS_FP_OBSERVE requires checkpoint-fp-board or checkpoint-fp-move"
+        );
+        run.event(json!({"phase":"fp-observation","mode":mode}))?;
+    }
     if matches!(suite, Suite::CheckpointLoad) {
         return checkpoint::load(run);
     }
@@ -608,11 +616,18 @@ pub(super) fn supervise(
     } else {
         ""
     };
+    let hold = if observe.as_deref() == Some("held") {
+        " && touch /tmp/served && (while ! test -e /tmp/release; do sleep 1; done)"
+    } else {
+        ""
+    };
     super::super::cc_send_console_line(
         &mut cc,
         0,
-        format!("(wget -q -O /tmp/data http://10.0.2.100/{id}{report} && touch /tmp/fetched) &")
-            .as_bytes(),
+        format!(
+            "(wget -q -O /tmp/data http://10.0.2.100/{id}{report}{hold} && touch /tmp/fetched) &"
+        )
+        .as_bytes(),
     )?;
     let mut request = Vec::new();
     let start = Instant::now();

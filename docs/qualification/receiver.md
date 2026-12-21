@@ -838,3 +838,58 @@ host requires two console proofs, retired handle rejection and ordered
 zero, dirty and revocation evidence across reconstruction in the same
 running VMM. On failure discard the private board. The reuse test
 does not establish that debug state, caches or device state are clean.
+
+### Diagnosing ambiguous probe exits
+
+MAC task_ab4e91d949c34445b135d5dd002dd189 follows the ZkQrac and
+Cor1aL failures. The opt-in setting below is for the disposable
+single-probe board and v7 move scenarios only. The normal path still
+requires the PID, runnable identity, wait status and exact register
+digest. These observations add shell work after resume. Avoid using
+their elapsed times as baseline performance.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-board AOS_FP_OBSERVE=race
+make qualification-checkpoint-fp-board AOS_FP_OBSERVE=held
+make qualification-checkpoint-fp-board AOS_FP_OBSERVE=done
+make qualification-checkpoint-fp-move AOS_FP_OBSERVE=race
+make qualification-checkpoint-fp-move AOS_FP_OBSERVE=held
+make qualification-checkpoint-fp-move AOS_FP_OBSERVE=done
+```
+
+The race mode samples immediately on the guest console. A faster
+background job may already have finished. Held mode waits for the
+HTTP subprocess to create the served file after the transfer and
+any callback. It blocks completion of that job until after the
+register digest. Done mode requires the job's fetched file first.
+The observations cover job phase, not the lifetime of a TCP socket.
+
+A single guest command writes twelve ordered PID, comm, state, shell
+PID variable, signal-zero status and fetch phase samples to /tmp/obs
+and sends the rows over the console. The next command independently
+counts and hashes that file. The host compares the numbered records
+after CRLF normalization, then checks the wait and register result.
+Any disagreement fails the run. A signal-zero disagreement with
+valid samples is retained through the register check. The fp-delivery
+event counts command bytes including CR and decoded reply bytes
+including echo and job notifications. These counters cannot measure
+lower-level frame loss. The two commands share the trusted CC path.
+They offer no independent attestation against a hostile guest or VMM.
+
+Run these negative controls separately. Both commands must fail.
+Inspect the result and events files to distinguish an injected fault
+from a build error, transport timeout or unrelated failure.
+
+```sh
+make qualification-checkpoint-fp-move AOS_FP_OBSERVE=exit
+make qualification-checkpoint-fp-move AOS_FP_OBSERVE=gap
+```
+
+Exit sends SIGKILL to the armed process inside the disposable Linux
+guest. Require wait status 137 and a missing proc entry. Gap suppresses
+record 3 during guest output, leaving the file intact. Require twelve
+generated records, eleven received and a sequence error. It exercises
+detection of omitted output without claiming a CC transport fault.
+Both injections happen after activation. Discard the boards. They do
+not test rollback or recovery of a committed guest.
