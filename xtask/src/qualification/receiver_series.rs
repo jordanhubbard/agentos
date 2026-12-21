@@ -140,6 +140,147 @@ fn deadline_is_strict_and_uses_guest_callback() {
     assert!(timings(&e).is_err());
 }
 
+// Track direct busy trials only. Older ordinary v7 records do not
+// contain the injected hold. A complete busy transfer must resume
+// each refused cut before it may revoke storage.
+#[derive(Default)]
+struct BusyTrace {
+    injected: bool,
+    accepted: bool,
+    held: bool,
+    released: bool,
+    refused: bool,
+    resumed: bool,
+    revoked: bool,
+    attempts: u64,
+    writes: u64,
+    policy: Option<bool>,
+    earliest_us: u64,
+    waits_ms: u64,
+    holds_us: u64,
+}
+
+impl BusyTrace {
+    fn observe(&mut self, phase: &str, v: &Value) -> Result<()> {
+        let next = self.attempts + 1;
+        match phase {
+            "source-storage" if v["mode"] == "busy" => {
+                ensure!(
+                    !self.injected && !self.revoked,
+                    "duplicate or late busy profile"
+                );
+                self.injected = true;
+            }
+            "fp-cut" if self.held => {
+                ensure!(
+                    !self.refused && !self.accepted && !self.revoked && v["attempt"] == next,
+                    "unexpected cut attempt"
+                );
+                self.accepted = v["state"] == 1 && v["eligible"] == true && v["occupied"] == 0;
+            }
+            "source-write-held" => {
+                ensure!(
+                    self.injected && !self.held && !self.revoked,
+                    "duplicate or late hold"
+                );
+                self.held = true;
+            }
+            "export-refusal" if self.held && v["reason"] == "block-busy" => {
+                ensure!(
+                    !self.revoked && !self.accepted && !self.refused && v["attempt"] == next,
+                    "unexpected busy refusal"
+                );
+                self.refused = true;
+            }
+            "source-write-released" => {
+                ensure!(
+                    self.refused && next == 1 && !self.released,
+                    "unmatched release"
+                );
+                self.released = true;
+            }
+            "busy-source-resumed" if self.held => {
+                ensure!(
+                    self.refused && self.released && !self.resumed && v["attempt"] == next,
+                    "unmatched busy resume"
+                );
+                self.resumed = true;
+            }
+            "fp-retry" if self.held => {
+                let legacy = v.get("busy_only").is_none() && v.get("busy").is_none();
+                let io = if legacy {
+                    false
+                } else {
+                    v["busy_only"].as_bool().context("missing busy policy")?
+                };
+                ensure!(
+                    !self.revoked
+                        && next < 12
+                        && v["attempt"] == next
+                        && !self.accepted
+                        && (legacy || v["busy"] == self.refused)
+                        && self.resumed == self.refused
+                        && self.released
+                        && v["eligible"] == false
+                        && v["short"] == false
+                        && self.policy.is_none_or(|p| p == io),
+                    "inconsistent busy retry"
+                );
+                let delay = if io && self.refused {
+                    (69 * next).min(411)
+                } else {
+                    137 * next.min(3)
+                };
+                let time = |k: &str| v[k].as_u64().context("missing retry clock");
+                let request = time("request_us")?;
+                let suspended = time("suspended_us")?;
+                let resume = time("resume_us")?;
+                let running = time("running_us")?;
+                ensure!(
+                    request >= self.earliest_us
+                        && request <= suspended
+                        && suspended <= resume
+                        && resume <= running
+                        && v["delay_ms"] == delay,
+                    "invalid retry timing"
+                );
+                self.earliest_us = running
+                    .checked_add(1000 * delay)
+                    .context("retry overflow")?;
+                self.holds_us += running - request;
+                self.waits_ms += delay;
+                self.policy = Some(io);
+                self.attempts = next;
+                self.writes += u64::from(self.refused);
+                self.refused = false;
+                self.resumed = false;
+            }
+            "storage-revoked" => self.revoked = true,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn finish(self, row: &mut Value, e: &Value) -> Result<()> {
+        ensure!(
+            self.injected == self.held && self.accepted == self.held,
+            "missing hold or successful cut"
+        );
+        if self.held {
+            let request = e["final_stop"]["request_us"]
+                .as_u64()
+                .context("missing final stop")?;
+            ensure!(
+                self.revoked && self.writes > 0 && !self.refused && request >= self.earliest_us,
+                "incomplete busy cut"
+            );
+            row["busy_retry"] = json!({"io":self.policy,"attempts":self.attempts,"busy":self.writes,
+                "scheduled_wait_ms":self.waits_ms,"retry_window_us":self.holds_us});
+        }
+        Ok(())
+    }
+}
+
 // Re-evaluate trusted local receipts without starting another board. The
 // transcript is evidence from the controller, not an authenticated log.
 fn fp_trial(dir: &Path) -> Result<Value> {
@@ -190,6 +331,7 @@ fn fp_trial(dir: &Path) -> Result<Value> {
     let mut profile = false;
     let mut denials = ["source-revoked", "target-early", "target-revoked"].into_iter();
     let mut rounds = 0;
+    let mut busy = BusyTrace::default();
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let entry: Value = serde_json::from_str(&line?)?;
         let v = &entry["event"];
@@ -200,6 +342,7 @@ fn fp_trial(dir: &Path) -> Result<Value> {
         let Some(phase) = v["phase"].as_str() else {
             continue;
         };
+        busy.observe(phase, v)?;
         if !expected.contains(&phase) {
             ensure!(
                 phase != "ram-delta-reference",
@@ -250,6 +393,7 @@ fn fp_trial(dir: &Path) -> Result<Value> {
         profile && sequence.next().is_none(),
         "incomplete transfer events"
     );
+    busy.finish(&mut row, e)?;
     row["instance"] = e["instance"].clone();
     row["cut"] = json!(cut);
     Ok(row)
@@ -259,7 +403,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
     ensure!(runs.len() >= 3, "need three or more runs");
     let mut ids = BTreeSet::new();
     let mut cuts = BTreeSet::new();
-    let mut rows = Vec::new();
+    let mut rows: Vec<Value> = Vec::new();
     for dir in runs {
         let row = fp_trial(dir).with_context(|| dir.display().to_string())?;
         let id = row["instance"].as_str().context("missing instance")?;
@@ -269,6 +413,12 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                 && cuts.insert(row["cut"].as_str().context("missing cut")?.to_owned()),
             "duplicate workload or cut"
         );
+        if let Some(first) = rows.first() {
+            ensure!(
+                first["busy_retry"]["io"] == row["busy_retry"]["io"],
+                "mixed retry policy"
+            );
+        }
         rows.push(row);
     }
     let met = rows.iter().all(|row| row["under_limit"] == true);
@@ -278,5 +428,33 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         "all_callbacks_under_limit":met,"trials":rows})
     );
     ensure!(met, "application deadline missed");
+    Ok(())
+}
+
+#[test]
+fn held_write_requires_resume_and_full_delay() -> Result<()> {
+    let mut b = BusyTrace::default();
+    let first = json!({"attempt":1,"reason":"block-busy"});
+    b.observe("source-storage", &json!({"mode":"busy"}))?;
+    b.observe("source-write-held", &Value::Null)?;
+    b.observe("export-refusal", &first)?;
+    b.observe("source-write-released", &Value::Null)?;
+    let mut retry = json!({"attempt":1,"busy_only":true,"busy":true,"eligible":false,"short":false,
+        "request_us":10,"suspended_us":11,"resume_us":14,"running_us":15,"delay_ms":69});
+    assert!(b.observe("fp-retry", &retry).is_err());
+    b.observe("busy-source-resumed", &first)?;
+    retry["delay_ms"] = json!(68);
+    assert!(b.observe("fp-retry", &retry).is_err());
+    retry["delay_ms"] = json!(69);
+    b.observe("fp-retry", &retry)?;
+    b.observe(
+        "fp-cut",
+        &json!({"attempt":2,"state":1,"eligible":true,"occupied":0}),
+    )?;
+    b.observe("storage-revoked", &Value::Null)?;
+    let mut row = json!({});
+    assert!(b
+        .finish(&mut row, &json!({"final_stop":{"request_us":69014}}))
+        .is_err());
     Ok(())
 }

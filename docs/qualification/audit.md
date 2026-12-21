@@ -234,3 +234,15 @@ contract and require the complete transcript. The exact record names
 create a maintenance dependency. Review both sides together. This
 reduces false passes on trusted serial capture. It confers no authority
 to trust arbitrary serial producers.
+
+### M6 retry pressure
+
+High confidence in the observed misses, high priority for the
+five-second callback target. A controller that suspends a guest too
+frequently can exhaust the cut budget before a pending write drains.
+The primary risk is availability at the storage handoff boundary.
+Keep all write and interrupt guards. Require rollback and subsequent
+source progress when every cut is refused. The [offline verifier](../../xtask/src/qualification/receiver_series.rs)
+checks trusted local observations. It cannot establish remote storage
+fencing, prove a producer recorded every attempt or authenticate a log.
+The opt-in diagnostic changes no guest ABI or kernel authority.

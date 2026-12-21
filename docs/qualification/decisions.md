@@ -899,3 +899,16 @@ successful writes. A hash alone misses an identical rewrite. Use
 [QEMU block device statistics](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html)
 at the guest-facing device, with a separate SeaBIOS exercise of the
 same SATA geometry. Counters cover the observed device path and interval.
+
+### Separate disk-busy waits from other cut refusals
+
+Keep the original default. A shorter initial wait can spend more time
+in suspend and resume IPC and reduce the time the source has to drain
+its queue. Expose the bounded io schedule only for direct v7 pre-copy
+with an injected busy write. Keep the spare profile and non-storage
+delays independent. The clock starts before the hold. Do not subtract
+failed stops or move the timing origin. The existing VMM
+[quiescence probe](../../platform/blk-virt/vmm_virtio_blk.c) still
+decides whether the disk can be exported. Backend completion alone
+cannot certify that the VMM has consumed all outstanding replies.
+See the [test procedure](receiver.md#retry-after-an-in-flight-block-write).

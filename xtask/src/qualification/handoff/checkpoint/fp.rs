@@ -54,10 +54,11 @@ fn only_busy_block_is_retryable_on_an_invalid_page() {
 pub(super) struct CutPlan {
     pub earliest: u64,
     pub short: bool,
+    pub busy_only: bool,
 }
 
 impl CutPlan {
-    pub fn read(spare: bool) -> Result<Self> {
+    pub fn read(spare: bool, busy_trial: bool) -> Result<Self> {
         let earliest = match std::env::var_os("AOS_FP_CUT").as_deref() {
             None => 2,
             Some(x) if spare && x == "third" => 3,
@@ -66,16 +67,27 @@ impl CutPlan {
             Some(x) if spare && x == "cancel" => 13,
             _ => bail!("AOS_FP_CUT expects third, fourth, fifth or cancel on a v7 spare trial"),
         };
-        let short = match std::env::var_os("AOS_FP_BACKOFF").as_deref() {
-            None => false,
-            Some(x) if spare && x == "short" => true,
-            Some(x) if spare && x == "legacy" => false,
-            _ => bail!("AOS_FP_BACKOFF expects short or legacy on a v7 spare trial"),
+        let (short, busy_only) = match std::env::var_os("AOS_FP_BACKOFF").as_deref() {
+            None => (false, false),
+            Some(x) if spare && x == "short" => (true, false),
+            Some(x) if spare && x == "legacy" => (false, false),
+            Some(x) if busy_trial && x == "io" => (false, true),
+            _ => bail!(
+                "AOS_FP_BACKOFF requires short or legacy on a spare, or io on direct busy pre-copy"
+            ),
         };
-        Ok(Self { earliest, short })
+        Ok(Self {
+            earliest,
+            short,
+            busy_only,
+        })
     }
 
-    pub fn delay_ms(&self, attempt: u64) -> u64 {
+    pub fn delay_ms(&self, attempt: u64, busy: bool) -> u64 {
+        if busy && self.busy_only {
+            // Keep enough time for a slow backend to drain within 12 attempts.
+            return (69 * attempt.min(6)).min(411);
+        }
         let step = if self.short { 23 } else { 137 };
         step * attempt.min(3)
     }
@@ -84,8 +96,14 @@ impl CutPlan {
 #[test]
 fn spare_backoff_is_capped_after_three_retries() {
     for short in [true, false] {
-        let policy = CutPlan { earliest: 3, short };
-        let times = (1..=12).map(|i| policy.delay_ms(i)).collect::<Vec<_>>();
+        let policy = CutPlan {
+            earliest: 3,
+            short,
+            busy_only: false,
+        };
+        let times = (1..=12)
+            .map(|i| policy.delay_ms(i, false))
+            .collect::<Vec<_>>();
         assert_eq!(
             &times[..3],
             if short {
@@ -865,4 +883,17 @@ fn competing_processes_need_independent_progress() -> Result<()> {
         .zip(expected(&b)?)
         .all(|(x, y)| *x != y));
     Ok(())
+}
+
+#[test]
+fn io_delay_preserves_non_storage_backoff() {
+    let plan = CutPlan {
+        earliest: 2,
+        short: false,
+        busy_only: true,
+    };
+    for attempt in 1..=12 {
+        assert_eq!(plan.delay_ms(attempt, true), (69 * attempt).min(411));
+        assert_eq!(plan.delay_ms(attempt, false), 137 * attempt.min(3));
+    }
 }

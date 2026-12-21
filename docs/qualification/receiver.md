@@ -1592,3 +1592,50 @@ writes a different storage acknowledgement while keeping the transfer
 profile. Both must exit nonzero with the source fenced and no published
 directory, commit, dispatch or leaked children. Ordinary error cleanup
 must leave no partial package. These faults do not test power loss.
+
+### Retry after an in-flight block write
+
+Use the Linux file-backed v7 setup above. Give each run its own build
+and evidence directory. To compare the two policies, run each command
+at least three times with fresh workload IDs. Start with AOS_FP_BACKOFF
+unset. Log concurrent builds and other host load.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=busy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=busy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_BACKOFF=io
+```
+
+The source deliberately holds one write until the first refusal. Only
+the known block-busy status and diagnostic pair can take the shorter
+delay. The ordinary schedule waits 137, 274 and then 411 ms. The io
+schedule waits 69, 138, 207, 276, 345 and then 411 ms on that refusal.
+Both use the overall attempt number and stop after 12 attempts. There
+is no delay after the last refusal. The guest must resume after each
+refusal. No rejected page can authorize import. Other retryable
+conditions retain the ordinary delay. The spare trial's separate short
+schedule stays unchanged.
+
+Use AOS_FP_STORAGE=busy-cancel in the second command to hold the write
+through all 12 attempts. Require cancellation before transfer, guest
+progress and release after storage revocation. With AOS_FP_STORAGE=transfer
+the io option must fail before boot. A normal busy run that exhausts
+attempts fails even if rollback is safe. Keep the failed run in the
+report. Exclude it from callback distributions because it has no
+destination callback.
+
+Pass directories for a single policy to qualification-check-fp-series.
+The checker matches refusals to resumes, checks the declared delays and
+requires the next suspension request to respect the minimum wait. It
+also checks that a successful cut follows the retries before revocation.
+The retry window sums time from each suspend request until the source
+acknowledges running. It includes control traffic. Scheduled waits occur
+with the source running. Neither number measures the final stop.
+Five seconds applies to the entire application callback interval.
+
+Replay the retained field extracts from the repository root. Each
+command emits a functional result and exits nonzero on a timing miss.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/busy-v7/legacy/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo docs/qualification/dec21/busy-v7/io/checkpoint-*)" make qualification-check-fp-series
+```

@@ -4763,3 +4763,48 @@ kit rehearsal and managed supervisor loss with the 1080p selector.
 Both removed scratch with zero remaining children. The 87179 ms
 restore run was a cold replacement. No additional full gate ran on
 the launcher overlay.
+
+### December 21 direct ARM storage retry series
+
+[Controls and failures](dec21/busy-v7/control.jsonl) ·
+[Default series](dec21/busy-v7/legacy.json) ·
+[Experimental series](dec21/busy-v7/io.json) ·
+[Host tests](dec21/busy-v7/tests.txt) ·
+[Inputs](dec21/busy-v7/source.sha256) ·
+[Procedure](receiver.md#retry-after-an-in-flight-block-write)
+
+Three pairs used separate Linux build trees on one 32-logical-CPU host,
+QEMU AArch64 virt, direct file-backed guest RAM, native IPC, seven short
+service periods, parallel verification and an intentionally held write.
+Paired runs overlapped each other, builds and a separate soak. This is
+a loaded sample and does not isolate causality. The runs used the
+incremental 286709131b tree with the recorded source overlay on base
+5275d21c16. Times below are callback microseconds from the existing
+harness origin, including the initial hold and any refused attempts.
+
+|Pair|Default run|Retries|Callback µs|io run|Retries|Callback µs|
+|---|---|---:|---:|---|---:|---:|
+|1|intGc1|4|7782723|uI0Ubs|7|8582281|
+|2|BsivN3|4|7503678|SjJhlC|7|8715246|
+|3|9WbvJM|3|7714437|QoHl0D|5|7069023|
+
+All six passed functional transfer checks with 21 to 24 acknowledged
+records, no observed HTTP retry, matching destination RAM and FP checks
+and release after writer revocation. Both timing gates failed. Median
+callback increased from 7714437 to 8582281 µs. The final stop upper
+bounds ranged from 3720880 to 4206172 µs. Keep the default. Avoid
+extrapolating to production devices or transparent physical migration.
+
+An earlier pilot with delays capped at 69 ms exhausted the 12 attempts.
+O4kaWe failed migration despite safe cancellation. Its paired ordinary
+run aLSx7a succeeded functionally at 7110968 µs. Neither pilot is in
+the six-run series. The revised io schedule starts at 69 ms and grows
+to 411 ms. With the write held permanently it cancelled after 12
+refusals and observed 19 source records. The spare short-backoff
+regression passed functionally. A disallowed transfer profile failed
+before launch. The checker refused a removed resume, an altered delay
+and mixed policies. The previous ordinary series still missed the
+deadline. The host suite passed 300 unit and two integration tests,
+with the separate desktop write case excluded, and test-host and
+policy-check passed with optional remoteos-sdl absent. These host
+changes did not rerun the full board gate.

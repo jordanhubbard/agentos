@@ -2142,3 +2142,14 @@ Retest qualification scenarios that use the common launch policy.
 The AArch64 test image must resolve the compiler-emitted memset in
 serial_log_flush using the existing freestanding runtime, start the
 contract runner and report real TAP assertions and a successful sentinel.
+
+### Retry after a busy disk on direct ARM pre-copy
+
+Compare at least three ordinary and three opt-in busy storage runs,
+keeping the file-backed source, parallel verification, seven service
+period, native IPC workload and all fencing and target checks. Only
+a validated block-busy refusal can shorten the wait. Retain the
+12-attempt bound. Require safe cancellation on persistent busy,
+refuse unrelated combinations before board launch and preserve timing
+misses. Report callback against 5000000 µs separately from the last
+stop bounds, retry holds, disk visibility gap and challenge time.

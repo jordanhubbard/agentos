@@ -111,6 +111,7 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 }
 
 pub(super) struct CopyPlan {
+    cut: fp::CutPlan,
     online_v7: bool,
     pub(super) retain_online: bool,
     reject_seed: bool,
@@ -175,6 +176,10 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         );
     }
     Ok(CopyPlan {
+        cut: fp::CutPlan::read(
+            matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust),
+            online_v7 && !custody && matches!(storage.as_deref(), Some("busy" | "busy-cancel")),
+        )?,
         online_v7,
         retain_online,
         reject_seed: precopy_mode.as_deref() == Some(std::ffi::OsStr::new("reject")),
@@ -256,12 +261,12 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let CopyPlan {
+        cut: plan,
         online_v7,
         retain_online,
         reject_seed,
         refresh_limit,
     } = plan;
-    let plan = fp::CutPlan::read(fp_retry)?;
     let measure_move =
         matches!(suite, Suite::CheckpointFpMove) && std::env::var_os("AOS_FP_STORAGE").is_some();
     let stage_option = measure_move && std::env::var_os("AOS_FP_STAGE").is_some();
@@ -713,11 +718,15 @@ pub(super) fn test(
             run.event(json!({"phase":"busy-source-resumed","attempt":attempt}))?;
         }
         let last = attempt >= if vectors { 12 } else { 4 };
-        let delay = if last { 0 } else { plan.delay_ms(attempt) };
+        let delay = if last {
+            0
+        } else {
+            plan.delay_ms(attempt, busy)
+        };
         if fp_retry || measure_move {
             run.event(
                 json!({"phase":"fp-retry","attempt":attempt,"eligible":eligible,
-                "withheld":eligible && rehearsal,"earliest":plan.earliest,"short":plan.short,
+                "withheld":eligible && rehearsal,"earliest":plan.earliest,"short":plan.short,"busy":busy,"busy_only":plan.busy_only,
                 "request_us":request,"suspended_us":suspended,"resume_us":resume,
                 "running_us":running,"delay_ms":delay}),
             )?;
