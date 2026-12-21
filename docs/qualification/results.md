@@ -4067,3 +4067,55 @@ The final dual-retired repeat took 49.452 s and advanced from 9 to
 23 records. The final dual-write repeat denied retry. All 16 trials,
 including the two nonzero exits, removed scratch and left zero children.
 The full OS gate was not rerun for this host-only change.
+
+### Retained HTTP download through controller loss, 21 December
+
+[Runbook](volume.md#retaining-a-guest-download-across-controller-loss) ·
+[Trial records](dec21/gateway.jsonl) ·
+[Tools, tests and negative configuration checks](dec21/gateway.txt) ·
+[Final inputs](dec21/gateway.sha256)
+
+The same single-host Buildroot and v7 direct pre-copy setup used a
+restricted QEMU 10.2.1 user network under the surviving observer.
+One controller died after commit or after writer grant. Dual cases
+also killed the custodian before retirement, on lost retirement reply
+or after readback before admission. The harness checked for execution
+before admission and required storage fencing. The observer held half a
+16 KiB response across the loss. Times below are individual runs
+under concurrent load. Hold includes pre-failure execution. Other
+columns start at the first loss and measure dispatch, guest digest
+callback and validation through release. All times are milliseconds.
+
+|Final input case|Hold|Dispatch|Callback|Completion|Journal before / after|
+|---|---:|---:|---:|---:|---:|
+|committed|43017.936|9733|11281.124|36068|8 / 24|
+|dual-before|46156.144|12845|14592.51|43500|9 / 25|
+|dual-reply|45722.592|12006|13812.807|40944|9 / 24|
+|dual-retired|54591.75|22163|24261.327|51147|8 / 24|
+|granted|44321.046|9894|11799.936|36314|10 / 24|
+
+The five-second dispatch target was missed. The gateway stayed alive
+on the same host. Each successful hold run delivered the remaining
+8192 bytes with cumulative acknowledgement, client FIN and digest
+callback. The guest memory, FP state and storage checks passed. Both
+control runs instead completed a fresh request. A working client or
+gateway on another host, uninterrupted service and physical DMA
+containment remain untested.
+
+The initial dual-retired attempt delivered 8192 bytes and reached
+the callback but had two client FIN observations. The strict relay
+check rejected the transfer before normal release. That failure is
+retained as trial dual. A repeat uses the same inputs and thresholds.
+Failure of the evidence check after execution cannot authorize a retry
+of that instance. All trials use separate disposable instances.
+
+The two gateway kills stopped before observer replacement admission.
+A [changed first byte](dec21/gateway-prefix.patch) failed before
+gateway-held. Three unsupported configurations stopped before voter
+launch. All trials removed private scratch and left zero children.
+
+The pilot and plain control predated dual support and mandatory TCP
+tail validation. Pilot file hashes are recorded in the host results.
+The base was 6b44f3e585. Offline xtask passed 285 unit tests and
+two integration tests. Host tests and policy passed with remoteos-sdl
+absent. No target program changed. The full OS gate was not rerun.

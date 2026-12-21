@@ -9,6 +9,8 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
 #[cfg(target_os = "linux")]
+pub(super) mod gateway;
+#[cfg(target_os = "linux")]
 pub(super) use checkpoint::volume;
 pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
 #[cfg(target_os = "linux")]
@@ -681,8 +683,26 @@ pub(super) fn supervise(
         None
     };
     let receipt = measure_application(suite, writes);
-    let (mut switch, mut peer) =
-        private_network(run, sockets.path(), receipt, checkpoint::fp::enabled(suite))?;
+    #[cfg(target_os = "linux")]
+    let retained = std::env::var_os("AOS_FP_GATEWAY").is_some();
+    #[cfg(not(target_os = "linux"))]
+    let retained = false;
+    let (mut switch, mut peer) = if retained {
+        ensure!(
+            receipt && cluster.as_ref().is_some_and(quorum::Cluster::storage_trial),
+            "gateway requires attached storage controller"
+        );
+        #[cfg(target_os = "linux")]
+        {
+            (None, gateway::attach(sockets.path())?)
+        }
+        #[cfg(not(target_os = "linux"))]
+        bail!("gateway requires Linux")
+    } else {
+        let (switch, peer) =
+            private_network(run, sockets.path(), receipt, checkpoint::fp::enabled(suite))?;
+        (Some(switch), peer)
+    };
     let disk = sockets.path().join("source.raw");
     if checkpoint {
         File::create_new(&disk)?.set_len(64 << 20)?;
@@ -789,6 +809,7 @@ pub(super) fn supervise(
     let before = src.challenge(&mut cc, &profile, &prepare, "END-ready")?;
     fs::write(run.dir.join("before.console"), &before)?;
     if matches!(suite, Suite::Partition) {
+        let switch = switch.as_mut().context("missing partition switch")?;
         switch.0.kill()?;
         switch.0.wait()?;
         let denial = src.challenge(

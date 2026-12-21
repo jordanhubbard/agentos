@@ -217,8 +217,14 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
         None
     };
     let id = &req.instance;
+    let mut gateway = std::env::var_os("AOS_FP_GATEWAY")
+        .map(|_| handoff::gateway::Gateway::start(run, tmp))
+        .transpose()?;
     let placement = dual.then(|| placement::Server::bind(tmp)).transpose()?;
     let mut controller = req.spawn(run, "supervisor", tmp)?;
+    if let Some(net) = &mut gateway {
+        net.begin(run, &mut controller, id, admission::peer)?;
+    }
     let staged = if let Some(server) = &placement {
         match server.prepare(run, &mut store, &mut controller, &worker)? {
             Some(cut) => {
@@ -318,9 +324,9 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
         .context("missing receiver")?;
     let provider = *roles.get("nbdkit").context("missing provider")?;
     ensure!(
-        roles.contains_key("qemu-system-x86_64")
+        roles.contains_key("qemu-system-x86_64") == gateway.is_none()
             && roles.contains_key("epoch-probe") == granted
-            && roles.len() == 3 + usize::from(granted),
+            && roles.len() == 2 + usize::from(gateway.is_none()) + usize::from(granted),
         "unexpected child set"
     );
     let volume = disk(&destination.join("work.raw"))?;
@@ -342,6 +348,7 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
         ensure!(!writer.try_exists()?, "unexpected writer");
     }
     let slot = revision(&store, "slots/3")?;
+    let gateway_pid = gateway.as_ref().map(handoff::gateway::Gateway::pid);
     let pins = if racing {
         Some(race::Pins::register(
             run,
@@ -350,6 +357,7 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
             &mut store,
             cut,
             slot,
+            gateway_pid,
         )?)
     } else {
         None
@@ -591,7 +599,7 @@ version("fence/{id}/retired-2") = "0"
             slot,
             pid,
         };
-        if let Some(result) = dual::trial(run, &mut store, req, tmp, job, &mode)? {
+        if let Some(result) = dual::trial(run, &mut store, req, tmp, job, &mode, gateway_pid)? {
             return Ok(result);
         }
     } else {
@@ -620,6 +628,7 @@ version("fence/{id}/retired-2") = "0"
         &mut store,
         cut,
         (epoch, slot),
+        gateway.as_mut().map(|net| net.recover(run)).transpose()?,
         start,
     )?;
     ensure!(

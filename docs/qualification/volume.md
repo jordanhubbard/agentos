@@ -1879,3 +1879,62 @@ changes only the digest reported after receiver verification.
 For dual-cancel require two running passes, twelve refusals with a
 held write, no frozen transfer, an unsealed replica, source progress
 and Reserve, Cancel, Release. No controller kill is expected here.
+
+### Retaining a guest download across controller loss
+
+Use the Linux v7 direct pre-copy setup above, with one private
+gateway per instance. Run the first command again with granted,
+dual-before, dual-reply and dual-retired in place of committed.
+Use the second as the gateway fault and the last as the original
+fresh-connection control. Leave other profile overrides unset.
+
+```sh
+timeout 420 make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_RECOVER=committed AOS_FP_GATEWAY=hold
+timeout 420 make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_RECOVER=dual-before AOS_FP_GATEWAY=loss
+timeout 420 make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_RECOVER=granted
+```
+
+The observer runs the restricted QEMU user network and the HTTP
+endpoint for the whole trial. The initial controller connects to a
+private local relay. The observer authenticates the controller PID
+and UID, bounds the request to 4096 bytes, checks the instance GET
+and forwards only the exact header and first 8192 response bytes.
+The controller must observe a nonempty guest file before export.
+The remaining bytes stay withheld while the source exits and the
+receiver and storage provider are fenced. No TCP state is exported
+from the gateway. The guest TCP state travels with the guest.
+
+In events.jsonl match gateway-held to gateway-retained by PID. In a
+dual trial also check registered and custodian-children, both worker
+revocations, custody-decision and the storage receipts. The second
+worker never gets to run the replacement guest in these cases. The
+observer checks the original HTTP endpoint for unexpected bytes
+before preparing the spare and again after dispatch. Only the admitted
+spare attaches to the original gateway target port. It must acknowledge
+the 8192-byte suffix and close the download before opening the separate
+digest callback connection. Inspect relay.intervals_us.download_tail,
+application_us, records.http_retry_seen and connection_preserved in
+result.json under evidence. The harness rejects missing or ambiguous
+TCP evidence including retransmitted data. A legitimate retransmission
+can therefore leave this restricted scenario unqualified.
+
+prefix_hold_us runs from sending the first half until just before
+submitting the suffix. It includes source execution before failure.
+application_us starts at the first controller kill and ends at receipt
+of the digest request. recovery_ms also includes subsequent challenges,
+disk verification and release. None measures a production outage bound.
+
+The loss injection kills the gateway after retirement. Require a
+nonzero exit, gateway-killed, no replacement admission or fallback
+request and clean teardown. Outside this lab a lost gateway needs an
+explicit recovery decision. Never clear fencing keys to force retry.
+This scenario excludes migration of gateway state between machines,
+a remote client, arbitrary live sockets and post-dispatch rollback.
+
+To inject a bad prefix, in a disposable checkout run
+`git apply docs/qualification/dec21/gateway-prefix.patch` and repeat
+the first command with granted. The patch flips one bit of the first
+body byte from the controller. Require wrong first HTTP half before
+gateway-held, no promotion and clean teardown. For an invalid option
+test use dispatched or dual-admitted with hold, or granted with
+AOS_FP_GATEWAY=unknown. Expect rejection before launching voters.

@@ -673,3 +673,15 @@ and require a second check of the private package and worker transcript
 at Commit. The transaction establishes a point-in-time observation.
 It grants no lease. Promotion still depends on the guarded ownership
 transition. Busy cancellation may release the reservation before staging.
+
+### Keep the network endpoint outside the failing controller
+
+Offer separate network failure domains in the Linux recovery experiment.
+The default controller owns its switch and the replacement makes a fresh
+request. In the retained profile the observer owns a per-instance switch
+and checks a bounded first exchange with the worker. Retaining that
+process and its open socket lets us exercise restored guest TCP state.
+Replaying an HTTP request would hide a broken connection. Transferring
+the whole QEMU board would also transfer unrelated tenants. Only permit
+the profile at pre-admission recovery points and fail a lost gateway.
+The observer now has to survive for the full duration of the flow.

@@ -53,14 +53,14 @@ pub(super) struct Live<'a> {
     pub damage_seed: bool,
     pub disk_after_commit: bool,
     pub application_receipt: bool,
+    pub held_since: Option<Instant>,
     pub controller: Option<quorum::Trial>,
     pub recovery: Option<RecoveryBoot>,
     pub last_write: Option<writes::Window>,
     pub writer: Option<u32>,
     pub image: String,
     pub cluster: Option<&'a mut quorum::Cluster>,
-    // Supervisor replacement has neither the original TCP flow nor a
-    // host clock sample of the final pre-crash write.
+    // The replacement lacks a host timestamp for the last pre-crash write.
     pub admission: Option<(u64, u64)>,
     pub loss: bool,
     pub standby: Option<warm::Standby>,
@@ -1253,7 +1253,7 @@ pub(super) fn import_stopped(
             store.storage_stop(run, dir, "dispatched")?;
         }
         restore_loss(run, live.admission.is_some(), "dispatch")?;
-        let reconnect = live.admission.is_some();
+        let reconnect = live.admission.is_some() && live.held_since.is_none();
         let body = if reconnect {
             format!("restore-{id}").repeat(1024)
         } else {
@@ -1264,6 +1264,10 @@ pub(super) fn import_stopped(
         }
         let submit = live.start.elapsed().as_micros();
         if !reconnect {
+            if let Some(held) = live.held_since {
+                warm::require_idle(&live.peer)?;
+                receipt["prefix_hold_us"] = json!(held.elapsed().as_micros());
+            }
             live.peer.write_all(&body.as_bytes()[body.len() / 2..])?;
         }
         let submitted = live.start.elapsed().as_micros();
@@ -1449,6 +1453,12 @@ pub(super) fn import_stopped(
         }
         if live.application_receipt {
             receipt["relay"] = collect(link.context("missing private relay")?)?;
+            if live.held_since.is_some() {
+                ensure!(
+                    receipt["relay"]["intervals_us"]["download_tail"].is_object(),
+                    "missing TCP suffix continuity evidence"
+                );
+            }
             #[cfg(target_os = "linux")]
             if let Some(trace) = cpu_trace {
                 receipt["receiver_cpu"] = trace.report(
@@ -1486,7 +1496,7 @@ pub(super) fn import_stopped(
                 .context("missing source count")?;
             if reconnect {
                 receipt["records"]["http_retry_seen"] = Value::Null;
-            } else {
+            } else if live.admission.is_none() {
                 receipt["records"]["visibility_gap"] = writes::visibility(
                     live.last_write.context("missing source observation")?,
                     watch.context("missing target observer")?.finish()?,
@@ -1787,6 +1797,7 @@ pub(in super::super::super) fn restore_sealed(
     store: &mut quorum::Cluster,
     cut: &str,
     admission: (u64, u64),
+    gateway: Option<(PathBuf, UnixStream, Instant)>,
     start: Instant,
 ) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
@@ -1823,7 +1834,16 @@ pub(in super::super::super) fn restore_sealed(
         run.dir.join("fp-start.console"),
     )?;
     let profile = buildroot_profile(run)?;
-    let (_switch, peer) = network(run, dir)?;
+    let (_switch, peer, held_since) = if let Some((base, peer, held)) = gateway {
+        warm::require_idle(&peer)?;
+        for name in ["target", "receipt"] {
+            std::os::unix::fs::symlink(base.join(name), dir.join(name))?;
+        }
+        (None, peer, Some(held))
+    } else {
+        let (switch, peer) = network(run, dir)?;
+        (Some(switch), peer, None)
+    };
     let standby = warm::Standby::prepare(run, dir)?;
     run.event(
         json!({"phase":"replacement-ready","cut":cut,"manifest_sha256":pin,
@@ -1842,7 +1862,8 @@ pub(in super::super::super) fn restore_sealed(
         parallel_verify: true,
         damage_seed: false,
         disk_after_commit: false,
-        application_receipt: false,
+        application_receipt: held_since.is_some(),
+        held_since,
         controller: None,
         recovery: None,
         last_write: None,
@@ -1863,11 +1884,21 @@ pub(in super::super::super) fn restore_sealed(
         result["cut"] == cut
             && result["activated"] == true
             && result["released"] == true
-            && result["fresh_http_verified_ms"].is_number(),
+            && if held_since.is_some() {
+                result["application_us"].is_number()
+                    && result["records"]["http_retry_seen"] == false
+                    && result["prefix_hold_us"].is_number()
+            } else {
+                result["fresh_http_verified_ms"].is_number()
+            },
         "incomplete service recovery"
     );
-    result["scope"] = json!("supervisor loss with new network connection");
-    result["connection_preserved"] = json!(false);
+    result["scope"] = if held_since.is_some() {
+        json!("supervisor loss with surviving gateway")
+    } else {
+        json!("supervisor loss with new network connection")
+    };
+    result["connection_preserved"] = json!(held_since.is_some());
     result["manifest_sha256"] = json!(pin);
     Ok(result)
 }

@@ -30,6 +30,7 @@ pub(in super::super) fn worker(dir: &Path, job: Job, mut store: Cluster) -> Resu
         &mut store,
         &job.cut,
         job.admission,
+        None,
         run.start,
     )?;
     bail!("replacement missed loss barrier")

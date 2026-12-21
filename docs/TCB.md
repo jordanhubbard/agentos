@@ -2359,3 +2359,13 @@ Neither restricted worker gains a quorum write grant. The observer
 also validates the sealed package before promotion. This lab trusts
 the observer, host, worker reports, local scratch and quorum. It does
 not tolerate a malicious host or loss of observer state.
+
+The optional retained gateway profile places one restricted QEMU
+switch and a plaintext HTTP endpoint under the surviving observer.
+It trusts that observer, the host, QEMU user networking, the initial
+controller and private scratch with traffic and endpoint availability.
+Socket credentials identify the initial controller locally. Processes
+with the same host authority can still interfere with these paths.
+The observer checks the expected first response before forwarding it
+and retains the suffix until fenced dispatch. These sockets carry no
+quorum credentials. This adds no guest permission or production device.

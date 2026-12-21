@@ -1910,3 +1910,24 @@ recovery and confirm zero remaining children and private scratch.
 For intentional busy cancellation, require two direct running passes,
 an unsealed cancelled replica, twelve refusals, verified source
 progress, no staging or promotion and release through the observer.
+
+### Surviving gateway during direct v7 recovery
+
+For losses after commit and after writer grant, retain one restricted
+gateway and its HTTP endpoint outside the killed controller. Require a
+single GET, exact first half before the loss, no second request, the
+remaining half only after fenced spare activation, guest digest callback,
+matching payload, unchanged memory and journal integrity. Check process
+custody, old writer denial, cleanup and release. Inject gateway loss
+before replacement admission and require refusal without a fresh HTTP
+fallback. Reject incompatible options before voter startup. Compare to
+the original fresh-connection control. Measure recovery and callback
+latency separately from the total response hold.
+
+Repeat with a second loss before retirement, at lost retirement reply
+and after early readback. At both process registrations compare the
+observer's exact child set to the two surviving voters and the original
+gateway. The second worker must never reach admission. Require both
+credential revocations before the observer can deliver the HTTP suffix.
+Require receiver relay evidence of the complete suffix, cumulative ACK,
+client FIN and digest callback with no new download handshake.

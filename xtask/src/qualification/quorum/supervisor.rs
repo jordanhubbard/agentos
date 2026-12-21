@@ -438,6 +438,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
             );
             linux::storage::check_precopy()?;
         }
+        handoff::gateway::check(phase == Phase::Storage)?;
         linux::trial(run, phase, slots == "3")
     }
 }

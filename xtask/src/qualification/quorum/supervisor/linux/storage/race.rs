@@ -92,28 +92,14 @@ impl Pins {
         store: &mut Cluster,
         cut: &str,
         slot: u64,
+        gateway: Option<i32>,
     ) -> Result<Self> {
         let registered = roles
             .values()
             .map(|pid| jail::Handle::open(*pid as u32))
             .collect::<Result<Vec<_>>>()?;
         let handle = jail::Handle::open(controller.0.id())?;
-        let mut existing = children(std::process::id())?;
-        existing.retain(|p| *p != controller.0.id() as i32);
-        existing.sort_unstable();
-        // Admission deliberately reaps the elected leader. Only the two
-        // surviving voters should remain outside the controller tree.
-        let mut voters = Vec::new();
-        for voter in &mut store.members {
-            if voter.0.try_wait()?.is_none() {
-                voters.push(voter.0.id() as i32);
-            }
-        }
-        voters.sort_unstable();
-        ensure!(
-            existing == voters && store.members.len() == 3 && existing.len() == 2,
-            "unknown supervisor children"
-        );
+        let (existing, voters) = observer_children(store, Some(controller.0.id() as i32), gateway)?;
         let id = &store.instance;
         let guard = format!(
             r#"value("owner") = "{id}-staged-1"
@@ -134,7 +120,7 @@ version("audit/{id}/target-2") = "0""#
         for pin in &registered {
             pin.signal(0)?;
         }
-        run.event(json!({"phase":"registered","cut":cut,"slot_revision":slot,"pinned":registered.len()+1,"voters":voters}))?;
+        run.event(json!({"phase":"registered","cut":cut,"slot_revision":slot,"pinned":registered.len()+1,"voters":voters,"gateway":gateway}))?;
         Ok(Self {
             controller: handle,
             registered,
@@ -261,4 +247,31 @@ fn reaped_pidfd_cannot_signal_a_new_process() -> Result<()> {
     handle.exited()?;
     assert!(handle.signal(0).is_err());
     Ok(())
+}
+
+// Admission reaps one leader. Compare exact PIDs before each loss,
+// including the observer gateway only when this run owns one.
+pub(super) fn observer_children(
+    store: &mut Cluster,
+    controller: Option<i32>,
+    gateway: Option<i32>,
+) -> Result<(Vec<i32>, Vec<i32>)> {
+    let mut existing = children(std::process::id())?;
+    existing.retain(|p| Some(*p) != controller);
+    existing.sort_unstable();
+    let mut voters = Vec::new();
+    for voter in &mut store.members {
+        if voter.0.try_wait()?.is_none() {
+            voters.push(voter.0.id() as i32);
+        }
+    }
+    voters.sort_unstable();
+    let mut expected = voters.clone();
+    expected.extend(gateway);
+    expected.sort_unstable();
+    ensure!(
+        existing == expected && store.members.len() == 3 && voters.len() == 2,
+        "unknown supervisor children"
+    );
+    Ok((existing, voters))
 }

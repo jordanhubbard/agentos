@@ -1072,6 +1072,7 @@ pub(super) fn test(
             fp_stage: (fp_retry || stage_option).then_some(concurrent),
             parallel_verify,
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
+            held_since: None,
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {
                 Suite::CheckpointControllerRestart => Some(quorum::Trial::Restart),

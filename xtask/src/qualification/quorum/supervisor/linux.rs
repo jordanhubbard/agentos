@@ -616,6 +616,7 @@ fn exercise(
                 &mut store,
                 cut,
                 (epoch, proof.slot_revision),
+                None,
                 start,
             )?
         }

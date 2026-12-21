@@ -1,0 +1,11 @@
+--- a/xtask/src/qualification/handoff.rs
++++ b/xtask/src/qualification/handoff.rs
+@@ -791,5 +791,7 @@
+         body.len()
+     )?;
+-    peer.write_all(&body.as_bytes()[..body.len() / 2])?;
++    let mut first = body.as_bytes()[..body.len()/2].to_vec();
++    first[0] ^= 1;
++    peer.write_all(&first)?;
+     if checkpoint {
+         return checkpoint::test(
