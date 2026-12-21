@@ -3128,3 +3128,12 @@ duplicate and competing decision. Require a zero-work observation before
 activation, progress above 4096, and a stopped pair before releasing
 the slot. With two voters killed require a terminal decision timeout,
 no second launch, unchanged counters and QMP exit.
+
+### Arm authority cleanup
+
+[Issue 446](https://github.com/jordanhubbard/agentos/issues/446)
+requires a Linux guardian. Pin three voters and one live Arm QEMU,
+observe worker publications, kill the inner supervisor before eviction
+and require a failed inner result. The guardian must reap the pinned
+children and remove keys and sockets within 25 seconds. Preserve the
+serial evidence, unrelated process and sibling file.

@@ -43,8 +43,15 @@ fn events(dir: &Path) -> Result<Vec<Value>> {
 }
 
 fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
-    let live = matches!(case, "booted" | "guardian");
-    let suite = if live { "cluster" } else { "cluster-roles" };
+    let arm = case == "arm";
+    let live = arm || matches!(case, "booted" | "guardian");
+    let suite = if arm {
+        "arm-authority"
+    } else if live {
+        "cluster"
+    } else {
+        "cluster-roles"
+    };
     let mut owner = run.launch(
         Command::new(std::env::current_exe()?)
             .args(["qualify", suite])
@@ -83,7 +90,13 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
         children(owner.0.id() as i32)?.contains(&guardian) && children(guardian)?.contains(&worker),
         "foreign worker"
     );
+    let serial = if arm {
+        "healthy/port-quorum-control.serial"
+    } else {
+        "source.serial"
+    };
     let mut pins = vec![];
+    let mut arm_children = Vec::new();
     let mut names = vec![];
     let (key, socket) = loop {
         ensure!(
@@ -92,6 +105,15 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
         );
         let e = events(&dir)?;
         let ready = match case {
+            "arm" => {
+                let evidence = dir.join("healthy");
+                evidence.join("events.jsonl").exists()
+                    && events(&evidence)?.iter().any(|v| {
+                        v["operator"] == "port-quorum-control"
+                            && v["header"][3] == 1
+                            && v["counters"][0].as_u64().unwrap_or(0) > 0
+                    })
+            }
             "early" => e.iter().any(|v| v["passed"] == "controller"),
             "worker" => e.iter().any(|v| v["transport"] == "peer"),
             _ => {
@@ -109,13 +131,16 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
                 .map(|p| p.join("controller.key"))
                 .find(|f| f.is_file())
                 .context("no key at injection")?;
-            let socket = paths.iter().map(|p| p.join("source.qmp")).find(|f| {
-                f.symlink_metadata()
-                    .is_ok_and(|m| m.file_type().is_socket())
-            });
+            let socket = paths
+                .iter()
+                .map(|p| p.join(if arm { "uart" } else { "source.qmp" }))
+                .find(|f| {
+                    f.symlink_metadata()
+                        .is_ok_and(|m| m.file_type().is_socket())
+                });
             if live {
                 ensure!(
-                    socket.is_some() && dir.join("source.serial").metadata()?.len() > 0,
+                    socket.is_some() && dir.join(serial).metadata()?.len() > 0,
                     "no live guest evidence"
                 );
             }
@@ -127,6 +152,9 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
                 if matches!(comm.trim(), "etcd" | "qemu-system-aar" | "qemu-system-x86")
                     && !dead(&fd)?
                 {
+                    if arm {
+                        arm_children.push(pid);
+                    }
                     names.push(comm.trim().to_owned());
                     pins.push(fd);
                 }
@@ -136,7 +164,7 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
                 voters
                     == match case {
                         "early" => 0,
-                        "worker" => 3,
+                        "worker" | "arm" => 3,
                         _ => 2,
                     },
                 "wrong voter count: {names:?}"
@@ -150,8 +178,8 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
         sleep(Duration::from_millis(if live { 25 } else { 5 }));
     };
     let injected = Instant::now();
-    if matches!(case, "worker" | "guardian") {
-        let victim = if case == "worker" {
+    if matches!(case, "arm" | "worker" | "guardian") {
+        let victim = if arm || case == "worker" {
             &worker_fd
         } else {
             &guardian_fd
@@ -205,6 +233,20 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
             && dead(&worker_fd)?,
         "bad cleanup proof"
     );
+    if arm {
+        let mut reaped: Vec<i32> = serde_json::from_value(proof["reaped"].clone())?;
+        reaped.sort_unstable();
+        arm_children.sort_unstable();
+        let log = fs::read_to_string(dir.join(serial))?;
+        ensure!(
+            arm_children.len() == 4
+                && reaped == arm_children
+                && log.contains("AOS node resumed=1")
+                && !log.contains("eviction complete")
+                && !log.contains("resumed=2"),
+            "missed active Arm cut"
+        );
+    }
     for fd in &pins {
         ensure!(dead(fd)?, "live child after cleanup");
     }
@@ -223,23 +265,25 @@ fn phase(run: &Run, base: &Path, case: &str) -> Result<Value> {
         ensure!(!e.iter().any(|v| v["launch"] == "n0"), "early cut missed");
     }
     if live {
-        ensure!(
-            dir.join("source.serial").metadata()?.len() > 0,
-            "lost serial"
-        );
+        ensure!(dir.join(serial).metadata()?.len() > 0, "lost serial");
     }
     Ok(
         json!({"case":case,"run":dir.file_name().and_then(|s| s.to_str()).context("invalid evidence id")?,"pinned":names,"cleanup":proof,"elapsed_ms":injected.elapsed().as_millis()}),
     )
 }
 
-pub(in super::super) fn test(run: &Run) -> Result<Value> {
+pub(in super::super) fn test(run: &Run, arm: bool) -> Result<Value> {
     let base = private_dir().tempdir()?.keep();
     let sibling = base.join("unrelated");
     fs::write(&sibling, b"still here")?;
     let mut sentinel = run.launch(Command::new("sleep").arg("600"), "sentinel")?;
     let mut trials = Vec::new();
-    for case in ["early", "worker", "booted", "guardian"] {
+    let cases: &[&str] = if arm {
+        &["arm"]
+    } else {
+        &["early", "worker", "booted", "guardian"]
+    };
+    for &case in cases {
         let result = phase(run, &base, case)?;
         ensure!(
             sentinel.0.try_wait()?.is_none() && fs::read(&sibling)? == b"still here",

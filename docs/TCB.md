@@ -2757,3 +2757,9 @@ has a management PPC. No worker or private service maps the queues.
 The local operator, socket directory, host, QEMU and firmware are
 trusted. This interface has no authenticated network transport or
 physical deployment approval. Do not bridge it to a shared endpoint.
+
+In the optional Arm authority lab, the host supervisor holds all mTLS
+identities and controls the private port. The Linux launcher and
+guardian have process-control and scratch cleanup authority over the
+local experiment. Their cleanup receipt grants no remote authority.
+See [supervisor loss](qualification/dec21/arm-cleanup/README.md).

@@ -14,7 +14,8 @@ pub(super) fn protected(suite: Suite) -> bool {
         || name.starts_with("cluster")
         || matches!(
             suite,
-            Suite::Handoff
+            Suite::ArmAuthority
+                | Suite::Handoff
                 | Suite::Rehearse
                 | Suite::Provision
                 | Suite::BootKit

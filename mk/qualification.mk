@@ -122,6 +122,10 @@ qualification-provision:
 qualification-readback:
 	cargo xtask qualify readback
 
+.PHONY: qualification-arm-cleanup
+qualification-arm-cleanup:
+	cargo xtask qualify arm-cleanup
+
 .PHONY: qualification-cleanup
 qualification-cleanup:
 	cargo xtask qualify cleanup

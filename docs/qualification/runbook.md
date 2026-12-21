@@ -2122,3 +2122,23 @@ A timeout leaves the decision unknown. Never replay it. The lab tears
 down the board and all voters. Verify process exit before starting a
 fresh lab. There is no durable replacement or disaster recovery path
 for an external workload here.
+
+### Linux Arm authority cleanup
+
+Use the same ARM_PORT_IMAGE and prerequisites as
+[Arm authorization](#arm-worker-authorization-with-local-quorum).
+Use a short absolute TMPDIR and a local checkout.
+
+```sh
+export TMPDIR=/var/tmp
+timeout -k 15 180 make qualification-arm-cleanup
+timeout -k 15 180 make qualification-arm-authority
+timeout -k 20 540 make qualification-cleanup
+```
+
+The last command also needs the existing cluster guest inputs.
+For the injected scenario require a passing outer result and a
+failed inner result with four reaped PIDs, no remaining children
+and scratch_removed true. Keep the inner run's serial and event logs.
+For ordinary authorization require both the scenario and cleanup to
+pass. See [the Linux cleanup results](dec21/arm-cleanup/README.md).
