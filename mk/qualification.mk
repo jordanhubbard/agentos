@@ -125,3 +125,7 @@ qualification-rehearse:
 .PHONY: qualification-pc99-ipc
 qualification-pc99-ipc:
 	cargo xtask qualify pc99-ipc
+
+.PHONY: qualification-witness-series
+qualification-witness-series:
+	cargo xtask qualify witness-series

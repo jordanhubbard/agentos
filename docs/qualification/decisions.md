@@ -271,3 +271,27 @@ so that its reader, publisher and broker do not need placement credentials.
 The observer can lag the placement decision. It cannot be used as a fence.
 Overlapping brokers require additional leadership and fencing controls
 under task_d04bb67bd55a429eae8c1331726388cd.
+
+### Separate process cleanup from authority to reuse a volume
+
+A stopped local quorum preserves intent across controller restart.
+A controller can die after claiming a pending volume and before
+publishing a guest launch. Retrying every consumed claim would allow
+a second writer after a lost dispatch reply. Permanent quarantine
+avoids that risk at the cost of refusing even a known pre-dispatch cut.
+
+For the [Linux guardian experiment](volume.md#recover-a-witnessed-controller-loss),
+allow one conditional recovery only at a controlled pre-dispatch
+stop. Keep the original operator pins independent of the guardian
+receipt. The guardian can establish process ancestry and cleanup.
+The fresh controller verifies the quorum history, journal and disk
+before advancing the transaction. No individual lease or receipt
+authorizes execution. Missing or inconsistent observations retain
+quarantine. The cost is one more election, a full disk and voter
+inventory check and a cold guest start.
+
+A real cluster needs an independent failure domain for witness
+records and a fence enforced at both compute and storage. A stale
+owner with an outstanding device or network write can outlive its
+process. An HP and a Pi on a shared network cannot establish those
+properties by agreeing on a term alone.

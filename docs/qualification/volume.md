@@ -1127,3 +1127,66 @@ Clean clone cargo test --offline -p xtask passed 258 unit and two
 integration tests. make test-host policy-check passed with optional
 remoteos-sdl absent. Host harness only, no OS gate or physical claims.
 Task task_4822d4cea14b4586a2f286c3dda70cfb tracks a single-command gate.
+
+## Run the guardian recovery series
+
+On Linux use the [generation one procedure](#produce-generation-one)
+through the first successful qualification-checkpoint-volume restart.
+Stop at generation two. Set F to that restart's evidence directory and
+keep AOS_VOLUME_ROOT pointed at the same private local store. Use a
+fresh shell without other move, voter, witness or fault settings.
+Allow at least 4 GiB free in local temporary storage for a lab run.
+No physical devices are involved.
+
+```sh
+set -e
+pin=$(jq -er 'select(.passed and .cleanup.scratch_removed and
+  .cleanup.children_remaining==0 and .evidence.volume.generation==2)
+  | .evidence.volume.manifest_sha256' "$F/result.json")
+make qualification-witness-series AOS_VOLUME_PIN="$pin"
+```
+
+The [series](../../xtask/src/qualification/handoff/checkpoint/volume/move_lab/series.rs)
+takes a nonblocking exclusive lock and verifies the input chain. It
+transfers both generations into a new private store through the same
+local TLS transport used for cold handoff. A separate launcher and
+guardian run each step with a 360-second launcher deadline. The parent
+checks exits, result contents, adopted children, receipt hashes and
+volume lineage. A nonzero child exit is expected only for a specific
+denial or the witnessed controller death.
+
+Require a successful series result and eleven validated steps in
+events.jsonl. Each child field names the corresponding sibling evidence
+directory. The final event confirms a second input check and removal
+of the private lab. If the series fails after allocation, retain the
+directory identified by private_series for investigation. It contains
+sensitive guest data and credentials. Do not publish it, treat a
+partial run as authority or reuse it as input. On a timeout inspect
+the named child guardian result for cleanup before touching scratch.
+The series does not install an image, continue live execution, or
+establish distributed fencing.
+
+### Recovery series evidence · December 20, 2026 Pacific
+
+[Outer and child receipts](dec20/witness-series.jsonl) ·
+[Sources and local evidence checksums](dec20/witness-series.sha256).
+The first run finished ten steps in 170.913 s. The final source adds
+the missing voter database case and requires exact agreement with
+the guardian's recorded controller PID and three distinct voter PIDs.
+The untrusted, empty and busy controls failed before any child launch
+in 34, 36 and 36 ms respectively. Busy ran against the same locked
+input while the final series was executing.
+
+The clean build passed 259 Rust unit tests and two integration tests
+with cargo test --offline -p xtask. make test-host policy-check passed
+with optional remoteos-sdl absent. The host-only series did not rerun
+the OS gate. Storage-side revocation of an already connected writer
+remains open under task_b89bcb2a649f4a09a1d2615c493c68d8.
+
+Confirm completed all eleven steps in 177.373 s. The cold recovery
+command took 35.648 s, the read-only release audit 8.562 s and the
+standalone reboot 31.528 s. The guest reached generation six. Both
+successful series removed their private labs. All 21 child receipt
+hashes matched the parent events. Independent SHA-256 readback of
+all eight original files in the final input copy matched the pre-run
+values. These are full scenario durations, not migration downtime.

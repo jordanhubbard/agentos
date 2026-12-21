@@ -1396,3 +1396,14 @@ first replacement launch. Require guest integrity, release audit and
 standalone reboot. Refuse replay, bad pins, changed data, unaccounted
 children, missing guardian, and a prior dispatch. Preserve the ordinary
 open and crash semantics. Never translate this into remote authority.
+
+### Single-command guardian recovery series
+
+Given only a private generation-two store and independent pin, copy
+the verified chain under lock into disposable storage. Reject wrong
+input before launching a voter. Exercise separate guarded processes
+for park, controlled stop, missing and stale witness, damaged disk,
+recovery, replay, audit, retired source and independent reboot.
+Assert receipt identity, exact denials, cleanup and generation lineage.
+Recheck the original at the end. Remove disposable files on success,
+keep failed evidence private and bound all child waits.

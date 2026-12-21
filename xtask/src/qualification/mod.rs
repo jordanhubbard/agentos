@@ -51,6 +51,8 @@ enum Suite {
     Cleanup,
     #[cfg(target_os = "linux")]
     ReceiverSeries,
+    #[cfg(target_os = "linux")]
+    WitnessSeries,
     Pair,
     Provision,
     Readback,
@@ -371,6 +373,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Cleanup => "cleanup",
         #[cfg(target_os = "linux")]
         Suite::ReceiverSeries => "receiver-series",
+        #[cfg(target_os = "linux")]
+        Suite::WitnessSeries => "witness-series",
         Suite::Pair => "pair",
         Suite::Provision => "provision",
         Suite::Readback => "readback",
@@ -495,6 +499,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Cleanup => cleanup::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ReceiverSeries => receiver_series::test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::WitnessSeries => handoff::volume::move_lab::series::test(&run),
             Suite::Pair => pair(&run),
             Suite::Provision => provision::test(&run),
             Suite::Readback => provision::readback(&run),

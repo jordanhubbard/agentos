@@ -1,4 +1,5 @@
 # Qualification runbook
+See [the single-command guardian recovery series](volume.md#run-the-guardian-recovery-series) for a disposable end-to-end ARM recovery test.
 See [witnessed controller loss](volume.md#recover-a-witnessed-controller-loss) for the single-use restart after the controller stops before dispatch.
 See [stopped voter recovery](volume.md#reopen-a-stopped-voter-set) for the ARM volume park, restart and release audit.
 See [revocable notifications](notifications.md) for the broker, direct role regression and QEMU collector failure matrix.

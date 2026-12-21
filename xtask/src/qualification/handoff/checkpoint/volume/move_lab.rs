@@ -7,6 +7,7 @@ use quorum::notifications::{cert, identity, Timed};
 use std::net::{TcpListener, TcpStream};
 
 pub(in super::super::super::super) mod recovery;
+pub(in super::super::super::super) mod series;
 const MAX_GENERATIONS: u64 = 8;
 const SLOTS: [(&str, u64); 4] = [
     ("manifest.json", 4096),
