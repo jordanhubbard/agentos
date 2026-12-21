@@ -1530,3 +1530,96 @@ Whole-board m0e2LC matched, DwP6S0 detected deliberate damage.
 Both independent v5 transfers pIuG02 and YIgyNo failed. Despite a
 working shell and application receipts, the digest in each case was
 SHA-256 of 528 zero bytes. Cleanup passed in all four runs.
+
+### ARM FP save and restore experiment
+
+The [negative control](#arm-live-fp-negative-baseline) is reproducible
+at dcfe9dbfeb. On [727b5f065a inputs](dec20/fp-source.sha256), use the
+[receiver procedure](receiver.md#live-fp-state). This uses one Linux
+host, QEMU 10.2.1 TCG virt-10.2, one Cortex-A57 vCPU, 512 MiB Buildroot
+RAM and a private 64 MiB raw disk. A separate QEMU process provides
+the private network. The three quorum members share this host. The VMM
+and controller are experimental and privileged. No change to seL4,
+the guest kernel, initrd, release image or physical media.
+
+[Development records](dec20/fp-development.jsonl) retain the failures.
+The initial Rust caller failed visibility checks before launch. A
+file-reader fault test replaced that call. djjy4Z and oZzBGU failed
+before suspension acknowledgement. The temporary board diagnostics
+8UsVd4 and OSwu4W found the PC at the routine entry without a completion
+marker even with explicit resume. xZ0t0D passed with the virtual timer
+disabled for the routine. In 3VKfAZ the new target bank matched and HTTP
+replied, then the shell reported wake-failed-read. Its cause remains
+unresolved. The next run 9HGTXo passed. rYLSge and VdQJzm collected the
+process result before checking the same shell, waiting for the probe
+to exit. Both passed, with write gaps of 5.761–5.772 and 4.440–4.452 s.
+
+[Qualification events](dec20/fp-trials.jsonl) preserve image digests,
+witness PCs, file corruption rejection, refusal of the instruction
+beyond the loop, register hashes, commit ordering and cleanup.
+Run the two default trials by setting AOS_RECEIVER_PERIOD=default and
+AOS_RECEIVER_IPC=0. Other rows use seven and 1. Dispatch and HTTP time
+start with the suspension sequence including rehearsal. The
+[write interval](writer.md#host-observation-of-write-progress) includes
+normal writer sleep. None is a direct measurement of guest CPU downtime.
+
+|Run|Receiver|Dispatch ms|HTTP ms|Write gap s, rounded out|Records before / after|
+|---|---|---:|---:|---:|---:|
+|ZXI0CB|seven with native IPC|3205|5410|5.352–5.363|7 / 18|
+|RvDm7i|seven with native IPC|3279|4760|5.066–5.077|7 / 18|
+|sAYRVq|default|3108|5009|4.873–4.885|7 / 22|
+|WEgBgW|default|2996|5261|5.599–5.610|7 / 20|
+
+All four passed independent register and guest integrity checks.
+Three missed the five-second write goal. FSxBRT detected a staged Q31
+change after the receiver loaded the altered bytes and freshly exported
+its registers. No writer survived and ownership stayed staged. ffVaid
+and cKgKt7 passed the whole-board positive and deliberate corruption
+tests. f5tJL8 passed the original v5 block replication control. The
+failure on arbitrary FP state in v5 remains a release blocker.
+
+In the same source series, restrict the whole lab to four available
+CPU IDs with `taskset -c 6,8,10,12 make qualification-checkpoint-fp-guest`.
+Run once with AOS_RECEIVER_CPU=1 and once unset. Retain the seven-service
+and IPC exports. In [K5gmsp and UiCw1B](dec20/fp-trials.jsonl) both
+workloads passed. K5gmsp recorded 361 host thread samples, 8.103 ms
+maximum sample separation and 7.81 ms of sampler CPU. The interval
+covering submission to callback had 308.6 ms of vCPU thread CPU and
+5.47 ms of run-queue delay over roughly 1.75 s. Callback and write gap
+were 5083 ms and 5.411–5.422 s with sampling, 4379 ms and 4.864–4.875 s
+without. These shared-host observations cannot isolate sampler overhead.
+
+### FP retry exhaustion
+
+The [host revision](dec20/fp-abort.sha256) fixes the stopped source
+left by retry exhaustion in the harness. The target code is unchanged.
+[Runs](dec20/fp-abort.jsonl) 3aBE0s and 5N6uF5 each observed 12 denied
+cuts of the relocated probe, resumed the source, denied stale ownership
+and verified the original register digest and 18 records on the original
+private disk. Both checked at least two more synchronized writes after
+cancellation. doJaSj passed positive independent transfer with native
+IPC, 3405 ms dispatch, 4873 ms HTTP response and 5.264–5.276 s write
+gap. See [reproduction and limits](receiver.md#no-eligible-cut).
+
+M4poC2 refused damaged readback with zero active writers. nxLv9t
+passed the block replica regression. mc97qN passed the existing
+warm-writes-abort path. These and the three retry trials used the
+updated host harness. `cargo test -p xtask` passed 232 unit and two
+integration tests. `make test-host policy-check` passed.
+
+Across the ten records in fp-trials.jsonl and six in fp-abort.jsonl,
+all 16 reported successful scenario checks, no remaining children
+and scratch removal. Seven were positive independent FP transfers.
+For each of those seven the three fp-bank hashes, process output,
+export and readback matched, and the bad PC was refused. Five of
+seven write intervals had a lower bound above five seconds. The trials
+overlapped unrelated local tests. This sample sets no service bound.
+
+Local logs under `_build/evidence/fp-1220/` include original serial,
+console and cleanup logs by run name. These contain sensitive diagnostic
+state. The checked-in JSONL selects events and result fields from those
+runs. Run one scenario at a time per build tree. The lab used separate
+local build caches with byte comparisons against the source manifests.
+An independent recheck of both compressed and decoded boot disks under
+`_build/evidence/provision-u7p3if/boot-disks/` passed. Those disks still
+contain only the prior diagnostics. No disk was written to a device.

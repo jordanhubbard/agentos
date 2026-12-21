@@ -124,6 +124,7 @@ pub(super) fn test(
             | Suite::CheckpointRamPrecopy
             | Suite::CheckpointFpGuest
             | Suite::CheckpointFpReject
+            | Suite::CheckpointFpAbort
             | Suite::CheckpointRamReject
             | Suite::CheckpointRamLate
             | Suite::CheckpointReplicaSlow
@@ -181,7 +182,10 @@ pub(super) fn test(
         let image = import::build_receiver(
             run,
             true,
-            matches!(suite, Suite::CheckpointFpGuest | Suite::CheckpointFpReject),
+            matches!(
+                suite,
+                Suite::CheckpointFpGuest | Suite::CheckpointFpReject | Suite::CheckpointFpAbort
+            ),
         )?;
         if preboot {
             let first = dir.join("first");
@@ -374,45 +378,18 @@ pub(super) fn test(
             "partial transfer visible"
         );
     }
-    if limited || slow || disconnected || reject || matches!(suite, Suite::CheckpointWarmAbort) {
-        let mut receiver = standby.context("no standby")?;
-        receiver.node.crash()?;
-        let store = cluster.as_mut().context("no quorum")?;
-        store.cancel_standby(run)?;
-        let response = src.challenge(&mut cc,profile,
-            "test \"$(cat /tmp/w)\" = \"$token\" && echo 3 >/proc/sys/vm/drop_caches && test \"$(dd if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)\" = \"$token\" && printf 'still-%s %s %s END-%s\\n' $token $$ $(cut -d' ' -f1 /proc/uptime) online",
-            "END-online")?;
-        fs::write(run.dir.join("still.console"), &response)?;
-        let (same, later) = witness(&response, &format!("still-{id}"))?;
-        ensure!(
-            pid == same && later >= t && src.status()? == "running",
-            "source lost after standby failure"
-        );
-        if let Some(pid) = writer {
-            writes::stop(run, &mut src, &mut cc, profile, pid, &mut peer)?;
-        }
-        src.quit()?;
-        let rows = if writer.is_some() {
-            let count = writes::verify_source(dir, id)?;
-            writes::times(run, count)?;
-            Some(count)
-        } else {
-            None
-        };
-        store.release_cancelled(run)?;
-        return Ok(
-            json!({"scope":"standby cancelled before final suspension","source_survived":true,"disk_budget_exhausted":limited,
-             "nonconvergent":slow,"interrupted_frame":disconnected,"ram_rejected":reject,
-             "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
-             "writer":writer,"source_records":rows}),
-        );
-    }
+    let cancel =
+        limited || slow || disconnected || reject || matches!(suite, Suite::CheckpointWarmAbort);
+    let relocated = matches!(suite, Suite::CheckpointFpAbort);
+    let mut witnessed = false;
     let vectors = fp::enabled(suite);
     if vectors {
-        fp::start(run, dir, &mut src, &mut cc, profile, id)?;
+        fp::start(run, dir, &mut src, &mut cc, profile, id, relocated)?;
     }
-    if let Some(store) = &cluster {
-        store.barrier(run, quorum::supervisor::Phase::Running, dir)?;
+    if !cancel {
+        if let Some(store) = &cluster {
+            store.barrier(run, quorum::supervisor::Phase::Running, dir)?;
+        }
     }
     let start = Instant::now();
     let retain =
@@ -420,11 +397,14 @@ pub(super) fn test(
     let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
     let state = loop {
+        if cancel {
+            break None;
+        }
         attempt += 1;
         let state = suspend_guest_via_cc(&mut cc, 0)?;
         ensure!(state == 5, "guest did not acknowledge SUSPENDED");
         if !independent && !retain && !vectors {
-            break state;
+            break Some(state);
         }
         // The guest SC is detached. The source still owns the only disk.
         // Probe the published page before CC disconnect or any transfer.
@@ -451,6 +431,13 @@ pub(super) fn test(
         )?;
         let in_loop = if vectors {
             let live = fp::live(&raw[263 * 8..], id)?;
+            if relocated {
+                ensure!(
+                    w(6) == 11 && !live,
+                    "unexpected acceptance of relocated program"
+                );
+                witnessed |= fp::live_at(&raw[263 * 8..], id, 0x420100)?;
+            }
             run.event(json!({"phase":"fp-cut","pc":w(263),"mode":w(265)&31,"state":w(6),"in_loop":live,"attempt":attempt,"occupied":occupied}))?;
             live
         } else {
@@ -460,14 +447,71 @@ pub(super) fn test(
             if independent && vectors {
                 fp::validate(run, &raw, id, "source-cut")?;
             }
-            break state;
+            break Some(state);
         }
-        ensure!(attempt < if vectors { 12 } else { 4 }, "no clean guest cut");
+
         ensure!(
             resume_guest_via_cc(&mut cc, 0)? == 4,
             "source resume failed"
         );
-        sleep(Duration::from_millis(137 * attempt));
+        if attempt >= if vectors { 12 } else { 4 } {
+            ensure!(vectors && independent, "no clean guest cut, source resumed");
+            break None;
+        }
+        sleep(Duration::from_millis(137 * attempt.min(3)));
+    };
+    let Some(state) = state else {
+        if vectors {
+            ensure!(
+                !dest.try_exists()?
+                    && !dir.join("manifest.json").try_exists()?
+                    && !run.dir.join("fence.json").try_exists()?
+                    && src.status()? == "running",
+                "ineligible cut escaped"
+            );
+            run.event(json!({"phase":"fp-source-resumed","attempts":attempt,"relocated_witness":witnessed}))?;
+        }
+        let mut receiver = standby.context("no standby")?;
+        if vectors {
+            receiver.check_ready()?;
+        }
+        receiver.node.crash()?;
+        let store = cluster.as_mut().context("no quorum")?;
+        store.cancel_standby(run)?;
+        if vectors {
+            fp::finish(run, &mut src, &mut cc, profile, id, false)?;
+        }
+        let response = src.challenge(&mut cc,profile,
+            "test \"$(cat /tmp/w)\" = \"$token\" && echo 3 >/proc/sys/vm/drop_caches && test \"$(dd if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)\" = \"$token\" && printf 'still-%s %s %s END-%s\\n' $token $$ $(cut -d' ' -f1 /proc/uptime) online",
+            "END-online")?;
+        fs::write(run.dir.join("still.console"), &response)?;
+        let (same, later) = witness(&response, &format!("still-{id}"))?;
+        ensure!(
+            pid == same && later >= t && src.status()? == "running",
+            "source lost after standby failure"
+        );
+        if let Some(pid) = writer {
+            writes::stop(run, &mut src, &mut cc, profile, pid, &mut peer)?;
+        }
+        src.quit()?;
+        let rows = if writer.is_some() {
+            let count = writes::verify_source(dir, id)?;
+            writes::times(run, count)?;
+            Some(count)
+        } else {
+            None
+        };
+        store.release_cancelled(run)?;
+        ensure!(
+            !vectors || (relocated && witnessed && attempt == 12 && later > t),
+            "no eligible FP cut, source checked and reservation cancelled"
+        );
+        return Ok(
+            json!({"scope":"standby cancelled before final suspension","source_survived":true,"fp_cancelled":vectors,"attempts":attempt,"disk_budget_exhausted":limited,
+             "nonconvergent":slow,"interrupted_frame":disconnected,"ram_rejected":reject,
+             "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
+             "writer":writer,"source_records":rows}),
+        );
     };
     let serial = run.dir.join("source.serial");
     let resets = || -> Result<usize> {

@@ -893,3 +893,13 @@ under four allowed host CPU IDs. Compare with sampling off on the same
 mask. Require the same register, writer and application checks, a
 monotonic bounded sample stream and intact observer cleanup. One pair
 can reveal gross stalls but cannot establish a causal overhead bound.
+
+#### No eligible FP cut
+
+Place the same live workload at a second ELF base. Require at least one
+tagged PC in that loop and twelve refused cuts. Resume after every
+attempt, including the last. Before any handoff, cancel the reservation,
+deny stale promotion, reap the isolated standby, and require the original
+registers, shell, clock, disk identity and two later synchronized writes.
+No checkpoint, fence, target execution or target disk may be published.
+Repeat the ordinary positive and damaged import controls.

@@ -743,3 +743,20 @@ The controller is trusted and can read the entire machine through QMP.
 Follow-up task_20facfc220a44a51a214528ec166f45f covers arbitrary
 instruction boundaries and guest-independent validation. Never use
 this positive control as an admission rule for general workloads.
+
+#### No eligible cut
+
+Run `make qualification-checkpoint-fp-abort` with the same seven-service
+IPC settings. This links the unchanged probe at 0x420000. The host
+checks a tagged PC in the relocated loop but the VMM still only accepts
+the original loop. On retry exhaustion the harness resumes the source,
+checks that the original disk has no published successor and verifies
+the blank standby is paused and disconnected. It reaps that standby,
+cancels the quorum reservation, denies a stale promotion and then
+checks the live registers, original shell, clock, volume and later
+writes before ending the trial. An unexpected lack of eligible cuts
+in the positive trial still fails that trial after cleanup.
+
+This exercises a cooperative cancellation while the controller, source,
+quorum, switch and storage all survive. An interrupted register routine,
+an unsafe guest fault or an ambiguous fence requires separate recovery.

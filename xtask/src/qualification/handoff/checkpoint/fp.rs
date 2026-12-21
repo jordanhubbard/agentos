@@ -9,6 +9,7 @@ pub(in super::super) fn enabled(s: Suite) -> bool {
             | Suite::CheckpointFpDamage
             | Suite::CheckpointFpGuest
             | Suite::CheckpointFpReject
+            | Suite::CheckpointFpAbort
     )
 }
 
@@ -33,7 +34,10 @@ pub(super) fn start(
     cc: &mut CcClient,
     profile: &HostProfilePlan,
     id: &str,
+    relocated: bool,
 ) -> Result<()> {
+    let base = if relocated { 0x420000u64 } else { 0x410000 };
+    let link = format!("-Wl,-Ttext={base:#x},--build-id=none,-z,max-page-size=4096");
     let elf = run.dir.join("arm-fp");
     run.step(
         "fp-build",
@@ -43,7 +47,7 @@ pub(super) fn start(
                 "-nostdlib",
                 "-static",
                 "-fuse-ld=lld",
-                "-Wl,-Ttext=0x410000,--build-id=none,-z,max-page-size=4096",
+                &link,
                 "-o",
             ])
             .arg(&elf)
@@ -52,7 +56,7 @@ pub(super) fn start(
     )?;
     let mut packet = fs::read(&elf)?;
     ensure!(
-        packet.len() <= 8192 && packet.get(24..32) == Some(0x410000u64.to_le_bytes().as_slice()),
+        packet.len() <= 8192 && packet.get(24..32) == Some(base.to_le_bytes().as_slice()),
         "wrong probe layout"
     );
     packet.resize(12288, 0);
@@ -104,9 +108,12 @@ pub(super) fn start(
 }
 
 pub(super) fn live(cpu: &[u8], id: &str) -> Result<bool> {
+    live_at(cpu, id, 0x410100)
+}
+pub(super) fn live_at(cpu: &[u8], id: &str, pc: u64) -> Result<bool> {
     ensure!(cpu.len() >= 8 * 8 && id.len() == 16, "short FP witness");
     let word = |n: usize| u64::from_le_bytes(cpu[n * 8..n * 8 + 8].try_into().unwrap());
-    Ok(matches!(word(0), 0x410100 | 0x410104 | 0x410108)
+    Ok(matches!(word(0).wrapping_sub(pc), 0 | 4 | 8)
         && word(2) & 31 == 0
         && &cpu[48..64] == id.as_bytes())
 }

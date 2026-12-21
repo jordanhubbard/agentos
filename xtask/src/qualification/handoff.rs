@@ -382,6 +382,7 @@ fn measure_application(suite: Suite, writes: bool) -> bool {
                 | Suite::CheckpointRamPrecopy
                 | Suite::CheckpointFpGuest
                 | Suite::CheckpointFpReject
+                | Suite::CheckpointFpAbort
                 | Suite::CheckpointWarmRetry
                 | Suite::CheckpointWarmWritesSpare
                 | Suite::CheckpointSpareCorrupt
@@ -412,6 +413,7 @@ pub(super) fn supervise(
         | Suite::CheckpointRamPrecopy
         | Suite::CheckpointFpGuest
         | Suite::CheckpointFpReject
+        | Suite::CheckpointFpAbort
         | Suite::CheckpointDiskBudget
         | Suite::CheckpointReplicaCut
         | Suite::CheckpointRamReject
@@ -452,6 +454,7 @@ pub(super) fn supervise(
             | Suite::CheckpointRamPrecopy
             | Suite::CheckpointFpGuest
             | Suite::CheckpointFpReject
+            | Suite::CheckpointFpAbort
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointRamReject
@@ -475,7 +478,10 @@ pub(super) fn supervise(
     let mut build = vec!["build", "TARGET_ARCH=aarch64", "GUEST_OS=buildroot"];
     if checkpoint {
         build.push("GUEST_EXPORT_TEST=1");
-        if matches!(suite, Suite::CheckpointFpGuest | Suite::CheckpointFpReject) {
+        if matches!(
+            suite,
+            Suite::CheckpointFpGuest | Suite::CheckpointFpReject | Suite::CheckpointFpAbort
+        ) {
             build.push("GUEST_FP_TEST=1");
         }
     }
@@ -512,6 +518,7 @@ pub(super) fn supervise(
             | Suite::CheckpointRamPrecopy
             | Suite::CheckpointFpGuest
             | Suite::CheckpointFpReject
+            | Suite::CheckpointFpAbort
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointRamReject
