@@ -22,6 +22,7 @@ pub(super) struct Cluster {
     peer_endpoints: Vec<String>,
     index: usize,
     seq: u32,
+    discard_volume_commit: bool,
     pub(super) instance: String,
     spare: bool,
     barrier: Option<supervisor::Phase>,
@@ -54,7 +55,7 @@ fn client(endpoint: &str, credentials: &Path, role: &str) -> Command {
     cmd
 }
 
-fn credentials(run: &Run, p: &Path, role: &str) -> Result<()> {
+pub(super) fn credentials(run: &Run, p: &Path, role: &str) -> Result<()> {
     let key = p.join(format!("{role}.key"));
     let cert = p.join(format!("{role}.crt"));
     run.step(
@@ -159,6 +160,7 @@ impl Cluster {
             peer_endpoints: peers.to_vec(),
             index: 0,
             seq: 0,
+            discard_volume_commit: false,
             instance: id.to_owned(),
             spare,
             barrier: None,
@@ -528,6 +530,17 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             true,
         )?;
         child.finish(9)?;
+        if self.discard_volume_commit
+            && expected
+            && old == Some("staged-1")
+            && new == Some("target-2")
+        {
+            // The transport process exited. Discard its transaction reply
+            // unread. The caller must confirm decision and audit by quorum.
+            self.discard_volume_commit = false;
+            fs::remove_file(run.dir.join(format!("{name}.log")))?;
+            return run.event(json!({"discarded_commit_reply":name,"instance":id}));
+        }
         let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
         let result = response
             .lines()
@@ -694,6 +707,28 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         // Even an otherwise valid commit from the old receiver must fail.
         self.cas_volume(run, Some("staged-1"), Some("target-2"), false, Some(digest))?;
         self.confirm(run, "reloading-1")
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn commit_volume(&mut self, run: &Run, pin: &str) -> Result<()> {
+        self.minority_read(run, "volume-minority", "staged-1")?;
+        self.discard_volume_commit = true;
+        self.commit_cut(run, pin, false, None)?;
+        ensure!(!self.discard_volume_commit, "commit reply fault missed");
+        let id = &self.instance;
+        let compare = format!(
+            r#"value("owner") = "{id}-target-2"
+value("audit/{id}/target-2") = "staged-1"
+value("fence/{id}/source-1") = "{pin}""#
+        );
+        self.transition(
+            run,
+            Some("target-2"),
+            Some("target-2"),
+            true,
+            &compare,
+            "get owner",
+        )
     }
 
     pub(super) fn commit_cut(

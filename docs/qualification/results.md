@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [cold volume handoff](volume.md#trial-ledger--december-20-2026-pacific) for the authenticated storage transfer and admission failures.
 See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.
 See [warm handoff with a running disk writer](writer.md) for additional storage and failure scenarios.
 See the [Intel PCI ledger](pci.md#trial-ledger) for later Rocky and NixOS device results.

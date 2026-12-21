@@ -1,6 +1,7 @@
 //! Local generation store for the disposable ARM recovery lab. The caller
 //! supplies a trusted root and an independently retained latest receipt.
 use super::*;
+pub(in super::super::super) mod move_lab;
 use serde::{Deserialize, Serialize};
 use std::os::{
     fd::AsRawFd,
@@ -41,6 +42,11 @@ impl Store {
         if unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err(std::io::Error::last_os_error()).context("volume lock unavailable");
         }
+        ensure!(
+            fs::symlink_metadata(format!("/proc/self/fd/{}/.incoming", root.as_raw_fd()))
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound),
+            "volume pending admission"
+        );
         Ok(Self(root))
     }
     fn open() -> Result<Self> {
@@ -60,6 +66,10 @@ impl Store {
                 .file_name()
                 .into_string()
                 .map_err(|_| anyhow::anyhow!("invalid volume entry"))?;
+            ensure!(name != "retired.json", "volume source is retired");
+            if name == ".incoming" {
+                continue;
+            }
             if name.starts_with(".stage-") && file.file_type()?.is_dir() {
                 continue;
             }
@@ -167,7 +177,9 @@ pub(super) fn initial(
 
 impl Store {
     fn stage(&self, pin: &str, tmp: &Path) -> Result<Manifest> {
-        let n = self.latest()?;
+        self.stage_generation(pin, tmp, self.latest()?)
+    }
+    fn stage_generation(&self, pin: &str, tmp: &Path, n: u64) -> Result<Manifest> {
         ensure!(n > 0, "uninitialized volume");
         let dir = directory(&self.path().join(format!("gen-{n}")))?;
         let mut data = Vec::new();
@@ -233,6 +245,10 @@ pub(in super::super::super) fn restart(run: &Run) -> Result<Value> {
     let pin = std::env::var("AOS_VOLUME_PIN")
         .context("set AOS_VOLUME_PIN from successful producer receipt")?;
     let store = Store::open()?;
+    boot_volume(run, &store, pin, interrupt)
+}
+
+fn boot_volume(run: &Run, store: &Store, pin: String, interrupt: bool) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
     let mut m = store.stage(&pin, dir)?;

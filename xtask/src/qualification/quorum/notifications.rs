@@ -68,12 +68,13 @@ enum Request {
 
 // Recompute the remaining time on every TLS transport operation. A slow
 // peer cannot extend its budget by sending one byte per socket timeout.
-struct Timed {
+#[derive(Debug)]
+pub(in super::super) struct Timed {
     socket: TcpStream,
     deadline: Instant,
 }
 impl Timed {
-    fn new(socket: TcpStream, secs: u64) -> Self {
+    pub(in super::super) fn new(socket: TcpStream, secs: u64) -> Self {
         Self {
             socket,
             deadline: Instant::now() + Duration::from_secs(secs),
@@ -124,10 +125,14 @@ fn receive<T: serde::de::DeserializeOwned>(input: &mut impl Read) -> Result<T> {
     Ok(serde_json::from_slice(&bytes[..n])?)
 }
 
-fn cert(dir: &Path, name: &str) -> Result<X509> {
+pub(in super::super) fn cert(dir: &Path, name: &str) -> Result<X509> {
     Ok(X509::from_pem(&fs::read(dir.join(format!("{name}.crt")))?)?)
 }
-fn identity(ctx: &mut openssl::ssl::SslContextBuilder, dir: &Path, name: &str) -> Result<()> {
+pub(in super::super) fn identity(
+    ctx: &mut openssl::ssl::SslContextBuilder,
+    dir: &Path,
+    name: &str,
+) -> Result<()> {
     ctx.set_certificate_file(dir.join(format!("{name}.crt")), SslFiletype::PEM)?;
     ctx.set_private_key_file(dir.join(format!("{name}.key")), SslFiletype::PEM)?;
     ctx.check_private_key()?;

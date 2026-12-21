@@ -182,6 +182,7 @@ pub fn worker() -> Result<()> {
         peer_endpoints: vec![],
         index: 0,
         seq: 0,
+        discard_volume_commit: false,
         instance: request.instance.clone(),
         spare: request.spare,
         barrier: Some(request.phase),

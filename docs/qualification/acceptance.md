@@ -1230,3 +1230,16 @@ Refuse concurrent writers, stale pins, unsafe links, changed or
 incomplete input. Interrupt publication before rename and require
 the prior generation to remain usable. Never expose a committed
 generation to guest writes or treat a pin as cross-host fencing.
+
+### Cold volume movement across separate roots
+
+Use private disposable copies. Verify the latest trusted pin and boot
+the source guest. Require a new generation after a synchronized write
+and source exit. Transfer the generation chain over bounded mutually
+authenticated TLS into independent storage. Reject missing client
+identity, stale generation and interrupted transfer before publication.
+Require a durable local source fence and quorum ownership before
+destination activation. Discard the commit response, deny replay and
+verify the decision independently. Check source refusal after unlocking,
+guest readback, HTTP, exact disk deltas, release and a later independent
+restart. Keep ambiguous ownership fail-closed. This is a cold handoff.

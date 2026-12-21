@@ -1,0 +1,101 @@
+{"trial":"move","run":"checkpoint-volume-move-cSUkIp","passed":false,"error":"partial volume accepted","elapsed_ms":42410,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":6988737,"trial":"move"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":7021949,"trial":"move"}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":8485387,"trial":"move"}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":13562441,"trial":"move"}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":13652862,"trial":"move"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":13679670,"trial":"move"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":13710592,"trial":"move"}
+{"event":{"anonymous_refused":true},"us":13838908,"trial":"move"}
+{"event":{"reaped_board":"origin","volume":{"disk_sha256":"abfe597ea6f9830e6d6e5ec67bbf9018bffc83c37a864dbea2a2aeff4e215b25","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":42380926,"trial":"move"}
+{"trial":"second","run":"checkpoint-volume-move-BC2HLe","passed":true,"error":null,"elapsed_ms":75750,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"evidence":{"bytes":446190199,"cold":true,"destination":{"admission":"local directory lock","cold_boot":true,"http_sha256":"87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77","read_generation":3,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"491c218b1308a4963b80fdb2c7e9c6df9051a0dff982ef55e3ce39d170152637","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"5ba0735d6f6abcd50f901009628274c927ade383a686af7bce0edb5e2225d7f5","parent":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","records":7}},"released":true,"running_writers":0,"source":{"admission":"local directory lock","cold_boot":true,"http_sha256":"c79394eddfd0acb028814d0578a2edd0730946cdffe026366c952289e18be615","read_generation":2,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"abfe597ea6f9830e6d6e5ec67bbf9018bffc83c37a864dbea2a2aeff4e215b25","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"source_retired":true,"transfer_ms":1078}}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8428787,"trial":"second"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":8477700,"trial":"second"}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":9798231,"trial":"second"}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":14875441,"trial":"second"}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15974761,"trial":"second"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":16170934,"trial":"second"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":16242128,"trial":"second"}
+{"event":{"anonymous_refused":true},"us":16619184,"trial":"second"}
+{"event":{"reaped_board":"origin","volume":{"disk_sha256":"abfe597ea6f9830e6d6e5ec67bbf9018bffc83c37a864dbea2a2aeff4e215b25","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":43387368,"trial":"second"}
+{"event":{"interrupted_bytes":1048576,"stale_refused":true},"us":43434885,"trial":"second"}
+{"event":{"bytes":446190199,"transfer_ms":1078,"volume_transferred":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7"},"us":44518327,"trial":"second"}
+{"event":{"source_retired":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7"},"us":44631881,"trial":"second"}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-7"},"us":44657914,"trial":"second"}
+{"event":{"minority_read_refused":"volume-minority","owner":"staged-1"},"us":49754905,"trial":"second"}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":49833880,"trial":"second"}
+{"event":{"discarded_commit_reply":"txn-9","instance":"18f32f46b6fd287b"},"us":49890851,"trial":"second"}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-10"},"us":49947364,"trial":"second"}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reverse-3","transaction":"txn-11"},"us":49974723,"trial":"second"}
+{"event":{"commit_revision":7,"cooldown_remaining_s":329,"reverse_cas":false},"us":50056451,"trial":"second"}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"target-2","transaction":"txn-12"},"us":50082146,"trial":"second"}
+{"event":{"reaped_board":"destination","volume":{"disk_sha256":"491c218b1308a4963b80fdb2c7e9c6df9051a0dff982ef55e3ce39d170152637","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"5ba0735d6f6abcd50f901009628274c927ade383a686af7bce0edb5e2225d7f5","parent":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","records":7}},"us":75705297,"trial":"second"}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":null,"transaction":"txn-13"},"us":75730813,"trial":"second"}
+{"trial":"second-source","run":"checkpoint-volume-ooEyjw","passed":false,"error":"volume source is retired","elapsed_ms":32,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"trial":"reboot","run":"checkpoint-volume-3nwR6a","passed":true,"error":null,"elapsed_ms":25161,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"evidence":{"admission":"local directory lock","cold_boot":true,"http_sha256":"91edeef9f2c7edb15c62605daa30e43f0bfc2dc6a821fba1c0c72c5070e28454","read_generation":4,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"0ffcbef3d64365c098d5afe49990f7b15d282cffefc29639e04828b80b688c03","generation":5,"instance":"18f32f46b6fd287b","manifest_sha256":"9279ac64791ecb18294081bf6eb55637f8e12de8c58fa7bd8e440bddbcfff20e","parent":"5ba0735d6f6abcd50f901009628274c927ade383a686af7bce0edb5e2225d7f5","records":7}}}
+{"trial":"staged","run":"checkpoint-volume-move-p9NJxn","passed":false,"error":"scenario terminated without receipt","elapsed_ms":null,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[2192047,2192055],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"evidence":null}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8593823,"trial":"staged"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":8631865,"trial":"staged"}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":9958175,"trial":"staged"}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":15037411,"trial":"staged"}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15092055,"trial":"staged"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":15122966,"trial":"staged"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":15154897,"trial":"staged"}
+{"event":{"anonymous_refused":true},"us":15235668,"trial":"staged"}
+{"event":{"reaped_board":"origin","volume":{"disk_sha256":"abfe597ea6f9830e6d6e5ec67bbf9018bffc83c37a864dbea2a2aeff4e215b25","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":39923807,"trial":"staged"}
+{"event":{"interrupted_bytes":1048576,"stale_refused":true},"us":39957735,"trial":"staged"}
+{"event":{"bytes":446190199,"transfer_ms":723,"volume_transferred":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7"},"us":40686133,"trial":"staged"}
+{"event":{"source_retired":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7"},"us":40794420,"trial":"staged"}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-7"},"us":40830500,"trial":"staged"}
+{"event":{"volume_move_loss":"staged"},"us":40857279,"trial":"staged"}
+{"trial":"staged-source","run":"checkpoint-volume-j42tdh","passed":false,"error":"volume source is retired","elapsed_ms":33,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"trial":"staged-dest","run":"checkpoint-volume-oGHfI1","passed":false,"error":"volume pending admission","elapsed_ms":36,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"trial":"commit","run":"checkpoint-volume-move-eic3Tz","passed":false,"error":"scenario terminated without receipt","elapsed_ms":null,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[2192985,2193021],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"evidence":null}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8825178,"trial":"commit"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":8905911,"trial":"commit"}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":10604829,"trial":"commit"}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":15681660,"trial":"commit"}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":17500664,"trial":"commit"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":17532145,"trial":"commit"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":17563358,"trial":"commit"}
+{"event":{"anonymous_refused":true},"us":17778833,"trial":"commit"}
+{"event":{"reaped_board":"origin","volume":{"disk_sha256":"abfe597ea6f9830e6d6e5ec67bbf9018bffc83c37a864dbea2a2aeff4e215b25","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":42877587,"trial":"commit"}
+{"event":{"interrupted_bytes":1048576,"stale_refused":true},"us":42914032,"trial":"commit"}
+{"event":{"bytes":446190199,"transfer_ms":723,"volume_transferred":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7"},"us":43643359,"trial":"commit"}
+{"event":{"source_retired":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7"},"us":43759919,"trial":"commit"}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-7"},"us":43795180,"trial":"commit"}
+{"event":{"minority_read_refused":"volume-minority","owner":"staged-1"},"us":48892590,"trial":"commit"}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":48970121,"trial":"commit"}
+{"event":{"discarded_commit_reply":"txn-9","instance":"18f32f46b6fd287b"},"us":49032510,"trial":"commit"}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-10"},"us":49083659,"trial":"commit"}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reverse-3","transaction":"txn-11"},"us":49116693,"trial":"commit"}
+{"event":{"commit_revision":7,"cooldown_remaining_s":329,"reverse_cas":false},"us":49192636,"trial":"commit"}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"target-2","transaction":"txn-12"},"us":49229471,"trial":"commit"}
+{"event":{"volume_move_loss":"commit"},"us":49234187,"trial":"commit"}
+{"trial":"commit-source","run":"checkpoint-volume-PFI5a3","passed":false,"error":"volume source is retired","elapsed_ms":29,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"trial":"commit-dest","run":"checkpoint-volume-vDOxOz","passed":false,"error":"volume pending admission","elapsed_ms":33,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"trial":"published","run":"checkpoint-volume-move-uXSlw7","passed":false,"error":"scenario terminated without receipt","elapsed_ms":null,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[2296837,2296869],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"evidence":null}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":6149192,"trial":"published"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":6193998,"trial":"published"}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":7549011,"trial":"published"}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":12629101,"trial":"published"}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":14527629,"trial":"published"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":14558403,"trial":"published"}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":14598247,"trial":"published"}
+{"event":{"anonymous_refused":true},"us":14686679,"trial":"published"}
+{"event":{"reaped_board":"origin","volume":{"disk_sha256":"abfe597ea6f9830e6d6e5ec67bbf9018bffc83c37a864dbea2a2aeff4e215b25","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":41606853,"trial":"published"}
+{"event":{"interrupted_bytes":1048576,"stale_refused":true},"us":41638702,"trial":"published"}
+{"event":{"bytes":446190199,"transfer_ms":711,"volume_transferred":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7"},"us":42354882,"trial":"published"}
+{"event":{"source_retired":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7"},"us":42470819,"trial":"published"}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-7"},"us":42496824,"trial":"published"}
+{"event":{"minority_read_refused":"volume-minority","owner":"staged-1"},"us":47602748,"trial":"published"}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":47736158,"trial":"published"}
+{"event":{"discarded_commit_reply":"txn-9","instance":"18f32f46b6fd287b"},"us":47814687,"trial":"published"}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-10"},"us":47897012,"trial":"published"}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reverse-3","transaction":"txn-11"},"us":47923561,"trial":"published"}
+{"event":{"commit_revision":7,"cooldown_remaining_s":329,"reverse_cas":false},"us":48073536,"trial":"published"}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"target-2","transaction":"txn-12"},"us":48099982,"trial":"published"}
+{"event":{"reaped_board":"destination","volume":{"disk_sha256":"491c218b1308a4963b80fdb2c7e9c6df9051a0dff982ef55e3ce39d170152637","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"5ba0735d6f6abcd50f901009628274c927ade383a686af7bce0edb5e2225d7f5","parent":"b5c85e0862ebcd6862db76e29bed22e3e0aa00ee221b81aa46b996a99c3aced7","records":7}},"us":76110785,"trial":"published"}
+{"event":{"volume_move_loss":"published"},"us":76115297,"trial":"published"}
+{"trial":"published-source","run":"checkpoint-volume-j4Qfly","passed":false,"error":"volume source is retired","elapsed_ms":34,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"trial":"published-dest","run":"checkpoint-volume-2nJhKh","passed":false,"error":"volume pending admission","elapsed_ms":36,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}

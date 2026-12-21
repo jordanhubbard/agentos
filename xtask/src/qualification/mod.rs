@@ -103,6 +103,8 @@ enum Suite {
     CheckpointSupervisor,
     #[cfg(target_os = "linux")]
     CheckpointVolume,
+    #[cfg(target_os = "linux")]
+    CheckpointVolumeMove,
     CheckpointWarmLoss,
     CheckpointWarmAbort,
     CheckpointWarmRetry,
@@ -421,6 +423,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::CheckpointSupervisor => "checkpoint-supervisor",
         #[cfg(target_os = "linux")]
         Suite::CheckpointVolume => "checkpoint-volume",
+        #[cfg(target_os = "linux")]
+        Suite::CheckpointVolumeMove => "checkpoint-volume-move",
         Suite::CheckpointWarmLoss => "checkpoint-warm-loss",
         Suite::CheckpointWarmRetry => "checkpoint-warm-retry",
         Suite::CheckpointWarmAbort => "checkpoint-warm-abort",
@@ -498,6 +502,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
             #[cfg(target_os = "linux")]
             Suite::CheckpointVolume => handoff::volume::restart(&run),
+            #[cfg(target_os = "linux")]
+            Suite::CheckpointVolumeMove => handoff::volume::move_lab::test(&run),
             Suite::ClusterRoles => quorum::roles::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterNotifications => quorum::notifications::test(&run),
