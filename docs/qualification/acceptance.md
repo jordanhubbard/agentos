@@ -837,3 +837,21 @@ a partial volume. Require three consecutive rounds of measured guest
 write growth exceeding constrained delivery to cancel before suspension.
 Verify surviving source, ordinary activation, preserved TCP, memory,
 native IPC, durable sequence and active-writer recovery controls.
+
+### Online ARM memory pre-copy
+
+Use the existing suspended rehearsal to pin the guest frame map. Resume
+the source before seeding the disconnected, paused standby and require
+writer progress. Compare another running pass and the final stopped
+snapshot in 4 KiB pages. Reject map drift or a damaged seed before use.
+Require nonzero changed pages and reduced final writes, a complete hash
+of receiver bytes before import, no ram.bin fallback, independent QMP
+readback, continued shell, TCP, memory, disk, IPC and ownership checks.
+Inject standby RAM corruption before final suspend and prove cancellation
+and source progress. Compare to the ordinary replicated-disk control.
+Report the initial pause, online work and final service gap separately.
+
+After the final RAM pass and source exit, independently damage one
+receiver page. Require rejection during the importer's pinned readback,
+a reaped receiver, no switch attachment or dispatch and confirmed staged
+ownership with stale rollback denied.

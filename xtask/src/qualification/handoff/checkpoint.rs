@@ -5,6 +5,7 @@ use super::*;
 use replica::{Replica, Update};
 use std::os::unix::fs::FileExt;
 mod import;
+mod precopy;
 mod relay;
 mod rx;
 #[cfg(target_os = "linux")]
@@ -119,6 +120,9 @@ pub(super) fn test(
             | Suite::CheckpointDiskPrecopy
             | Suite::CheckpointReplica
             | Suite::CheckpointReplicaLost
+            | Suite::CheckpointRamPrecopy
+            | Suite::CheckpointRamReject
+            | Suite::CheckpointRamLate
             | Suite::CheckpointReplicaSlow
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointDiskBudget
@@ -241,7 +245,14 @@ pub(super) fn test(
     let limited = matches!(suite, Suite::CheckpointDiskBudget);
     let slow = matches!(suite, Suite::CheckpointReplicaSlow);
     let disconnected = matches!(suite, Suite::CheckpointReplicaCut);
-    let replicated = slow
+    let reject = matches!(suite, Suite::CheckpointRamReject);
+    let online_ram = reject
+        || matches!(
+            suite,
+            Suite::CheckpointRamPrecopy | Suite::CheckpointRamLate
+        );
+    let replicated = online_ram
+        || slow
         || disconnected
         || matches!(
             suite,
@@ -335,7 +346,18 @@ pub(super) fn test(
             }
         }
     }
-    if slow || disconnected {
+    if online_ram {
+        precopy::online(
+            run,
+            dir,
+            &mut src,
+            &mut cc,
+            standby.as_mut().context("no memory standby")?,
+            id,
+            reject,
+        )?;
+    }
+    if slow || disconnected || reject {
         service
             .take()
             .context("no replica")?
@@ -345,7 +367,7 @@ pub(super) fn test(
             "partial transfer visible"
         );
     }
-    if limited || slow || disconnected || matches!(suite, Suite::CheckpointWarmAbort) {
+    if limited || slow || disconnected || reject || matches!(suite, Suite::CheckpointWarmAbort) {
         let mut receiver = standby.context("no standby")?;
         receiver.node.crash()?;
         let store = cluster.as_mut().context("no quorum")?;
@@ -372,8 +394,8 @@ pub(super) fn test(
         };
         store.release_cancelled(run)?;
         return Ok(
-            json!({"scope":"standby failed before source suspend","source_survived":true,"disk_budget_exhausted":limited,
-             "nonconvergent":slow,"interrupted_frame":disconnected,
+            json!({"scope":"standby cancelled before final suspension","source_survived":true,"disk_budget_exhausted":limited,
+             "nonconvergent":slow,"interrupted_frame":disconnected,"ram_rejected":reject,
              "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
              "writer":writer,"source_records":rows}),
         );
@@ -408,7 +430,7 @@ pub(super) fn test(
             "invalid source cut"
         );
         let occupied = (401..405).filter(|i| w(*i) != 0).count();
-        let rehearsal = independent && attempt == 1;
+        let rehearsal = independent && !online_ram && attempt == 1;
         run.event(
             json!({"cut_attempt":attempt,"occupied_lrs":occupied,"rehearsal":rehearsal,
                          "elapsed_ms":start.elapsed().as_millis()}),
@@ -452,7 +474,9 @@ pub(super) fn test(
     let cut = Instant::now();
     let interrupt = matches!(suite, Suite::CheckpointRamLoss);
     let cut_result = frozen_copy(dir, id, service.map(|s| (run, s)), || {
-        let mode = if interrupt {
+        let mode = if online_ram {
+            Snapshot::Delta(standby.as_mut().context("lost memory standby")?)
+        } else if interrupt {
             Snapshot::Interrupt
         } else {
             Snapshot::Source
@@ -620,6 +644,7 @@ pub(super) fn test(
             });
         }
         let live = prepared.map(|(image, recovery)| import::Live {
+            damage_seed: matches!(suite, Suite::CheckpointRamLate),
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {
                 Suite::CheckpointControllerRestart => Some(quorum::Trial::Restart),
@@ -1177,7 +1202,8 @@ fn control_address(run: &Run, name: &str) -> Result<u64> {
     Ok(page)
 }
 
-enum Snapshot {
+enum Snapshot<'a> {
+    Delta(&'a mut warm::Standby),
     Source,
     Interrupt,
     Receiver,
@@ -1359,11 +1385,10 @@ fn export_guest(
     dir: &Path,
     src: &mut Node,
     id: &str,
-    snapshot: Snapshot,
+    snapshot: Snapshot<'_>,
 ) -> Result<Value> {
-    const BLOCK: u64 = 2 << 20;
     let name = match snapshot {
-        Snapshot::Source | Snapshot::Interrupt => "source",
+        Snapshot::Source | Snapshot::Interrupt | Snapshot::Delta(_) => "source",
         Snapshot::Receiver => "target",
     };
     let page = control_address(run, name)?;
@@ -1441,47 +1466,32 @@ fn export_guest(
     let mut devices = raw[8 * dev_start..8 * (dev_start + 69)].to_vec();
     devices.extend_from_slice(link);
     fs::write(dir.join("devices.bin"), devices)?;
-    let mut seen = std::collections::HashSet::new();
-    let mut extents: Vec<(u64, u64)> = vec![];
-    for i in 7..263 {
-        let p = w(i);
-        ensure!(
-            (0x40000000..0xc0000000).contains(&p)
-                && p % BLOCK == 0
-                && page / BLOCK != p / BLOCK
-                && dist / BLOCK != p / BLOCK
-                && seen.insert(p),
-            "invalid guest frame"
-        );
-        if let Some((base, len)) = extents.last_mut() {
-            if *base + *len == p {
-                *len += BLOCK;
-                continue;
-            }
-        }
-        extents.push((p, BLOCK));
-    }
+    let extents = precopy::layout(&raw, page)?;
     let ram = dir.join("ram.bin");
     let started = Instant::now();
     let tmp = dir.join("extent");
     let output = (!matches!(snapshot, Snapshot::Receiver)).then_some(ram.as_path());
     let mut first = true;
-    let (ram_sha256, spans) = read_ram(&extents, output, id.as_bytes(), 512 << 20, |val, size| {
-        if !first && matches!(snapshot, Snapshot::Interrupt) {
-            src.crash()?;
-            ensure!(
-                dump(src, val, size, &tmp).is_err(),
-                "dead source returned RAM"
-            );
-            run.event(json!({"phase":"source-reaped-mid-export","next_read_failed":true}))?;
-            bail!("source reaped during RAM dump");
-        }
-        dump(src, val, size, &tmp)?;
-        first = false;
-        let extent = File::open(&tmp)?;
-        fs::remove_file(&tmp)?;
-        Ok(extent)
-    })?;
+    let (ram_sha256, spans) = if let Snapshot::Delta(receiver) = snapshot {
+        precopy::sweep(run, dir, src, receiver, id, &extents, true)?
+    } else {
+        read_ram(&extents, output, id.as_bytes(), 512 << 20, |val, size| {
+            if !first && matches!(snapshot, Snapshot::Interrupt) {
+                src.crash()?;
+                ensure!(
+                    dump(src, val, size, &tmp).is_err(),
+                    "dead source returned RAM"
+                );
+                run.event(json!({"phase":"source-reaped-mid-export","next_read_failed":true}))?;
+                bail!("source reaped during RAM dump");
+            }
+            dump(src, val, size, &tmp)?;
+            first = false;
+            let extent = File::open(&tmp)?;
+            fs::remove_file(&tmp)?;
+            Ok(extent)
+        })?
+    };
     run.event(
         json!({"ram_readback":name,"extents":extents.len(),"ram_sha256":ram_sha256,"spans":spans,"max_span":SPAN,
                      "elapsed_ms":started.elapsed().as_millis()}),

@@ -1459,3 +1459,65 @@ invalid frames, replay, foreign identity and altered seal or volume.
 The board gate was not repeated for these host-only changes. Physical
 fencing, host loss and replication across separate storage systems
 remain outside this result.
+
+### Direct guest RAM pre-copy
+
+Linux 7.0.0-48-generic x86-64, QEMU 10.2.1, etcd 3.5.16, Rust
+1.98.0 and the four-board SDK release, ARM virt Buildroot. Base
+1af1c7ab11 and [final inputs](dec20/ram-final.sha256).
+[Procedure](receiver.md#direct-ram-pre-copy-on-arm-virt) and
+[selected receipts](dec20/ram-direct.jsonl). Additional local serial,
+console and event files are in `_build/evidence/ram-direct-1220`.
+
+Development results remain in the ledger. The first three runs
+(5h3Lwn, tT8rOe and b0E4nk) preceded the additional tests and allowed
+the writer to catch up for up to 12 seconds after the online passes.
+[The second version](dec20/ram-online.sha256) checked progression
+immediately after the passes in eyugLd and yDHcOd.
+[The late fault version](dec20/ram-direct.sha256) added gruVK0.
+The final version waits up to 12 seconds for a new sector between
+seeding and refresh, reporting the intervening time separately.
+The early rejection receipts tT8rOe and yDHcOd describe cancellation
+as preceding suspension. Both had a brief layout suspension and
+cancelled before the final suspension. The current label reflects this.
+
+5h3Lwn spent 24.078 ms obtaining the map, refreshed 177 pages and
+patched 233 pages when frozen. Its first final suspend and check took
+1386 ms and encountered an occupied interrupt list register. After
+retry, dispatch took 4.413 s from the start of that sequence. The
+digest callback took 5.446199 s and write visibility gap reached
+6.189 s (upper bound). Both missed 5 s despite a correct transfer.
+The CPU-observed run eyugLd used 22.451 ms for the map, refreshed
+137 pages and patched 202 while frozen. Its first final cut was clean,
+dispatch took 3.021 s, callback 4.067728 s and the write gap upper
+bound was 4.510 s. Full-copy b0E4nk had a 3.426269 s callback.
+The overlapping runs cannot establish a speedup or a CPU observer effect.
+
+On final inputs, 4knYXz spent 22.817 ms in the layout suspension.
+The first running copy wrote 512 MiB in 747.600 ms. It waited another
+402.311 ms for a new sector, refreshed 249 pages and reconciled 246
+pages (1,007,616 bytes) at the frozen cut in 1.102681 s. All three
+passes scanned the entire guest. The final cut had no occupied list
+registers. Dispatch took 2.899 s, the digest callback 4.127225 s and
+console response 6.840 s. The measured write gap was 5.0899 to
+5.1002 s. Thus even this successful handoff **missed the 5 s write
+target**. The shell, memory digest and existing TCP transfer survived,
+six source records grew to sixteen acknowledged records without an
+observed HTTP retry and native IPC advanced by at least 1264 rounds.
+
+PQcNng detected the corrupted seed, cancelled before final suspension
+and finished with 12 source records. PK945A detected the post-fence
+fault before import and kept staged-1 ownership with zero writers.
+Neither activated the receiver. These results apply to private
+same-host emulation only. Full hardware FP/SIMD state remains open
+under task_e6a6eb78a4d94dc6bcfcf9c9b5b675a1.
+
+The final full-copy control kqCTK9 reported a 3.591524 s callback,
+write gap below 3.844 s and 14 records. FfFRrk killed the source
+after the first 32 MiB dump and rejected publication. All eleven runs
+reported zero remaining children and scratch removal. The source,
+direct receiver memory and independently exported receiver RAM hashes
+matched in 4knYXz. Rust passed 231 unit and two integration tests.
+`make test-host policy-check` passed with optional remoteos-sdl absent.
+Only the host qualification harness changed. The board gate was not
+repeated.

@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub damage_seed: bool,
     pub disk_after_commit: bool,
     pub application_receipt: bool,
     pub controller: Option<quorum::Trial>,
@@ -227,7 +228,7 @@ pub(super) fn receiver(
     Ok((dst, mem, page))
 }
 
-fn receiver_frames(mem: &File, page: u64) -> Result<(u64, Vec<u64>)> {
+pub(super) fn receiver_frames(mem: &File, page: u64) -> Result<(u64, Vec<u64>)> {
     const BASE: u64 = 0x40000000;
     const BLOCK: u64 = 2 << 20;
     let mut control = [0; 4096];
@@ -327,10 +328,10 @@ fn fixed_state<const N: usize>(path: &Path, pin: &Value) -> Result<[u8; N]> {
 }
 
 #[derive(Debug)]
-struct RamMismatch;
+pub(super) struct RamMismatch;
 impl std::fmt::Display for RamMismatch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("modified ram.bin")
+        f.write_str("guest RAM digest mismatch")
     }
 }
 
@@ -377,6 +378,10 @@ pub(super) fn import_stopped(
     } else {
         build_receiver(run, false)?;
     }
+    let seed = live
+        .as_mut()
+        .and_then(|l| l.standby.as_mut())
+        .and_then(|s| s.seed.take());
     let (mut dst, mem, page, disk, port, prep, volume) =
         if let Some(mut standby) = live.as_mut().and_then(|l| l.standby.take()) {
             ensure!(
@@ -414,8 +419,45 @@ pub(super) fn import_stopped(
         dst.status()? == "paused",
         "receiver running before RAM import"
     );
-    let ram = component(&dir.join("ram.bin"), BLOCK * offsets.len() as u64)?;
-    stage_ram(ram, &mem, &offsets, BLOCK as usize, &export["ram_sha256"])?;
+    let damage = live.as_ref().is_some_and(|l| l.damage_seed);
+    ensure!(!damage || seed.is_some(), "missing direct RAM seed");
+    if let Some(seed) = seed {
+        ensure!(
+            !dir.join("ram.bin").try_exists()?,
+            "unexpected RAM fallback"
+        );
+        if damage {
+            let mut byte = [0];
+            mem.read_exact_at(&mut byte, offsets[0])?;
+            byte[0] ^= 1;
+            mem.write_all_at(&byte, offsets[0])?;
+        }
+        let check = seed.verify(&mem, dist, &offsets, &export["ram_sha256"]);
+        if damage {
+            ensure!(
+                check.is_err_and(|e| e.is::<RamMismatch>()) && dst.status()? == "paused",
+                "late RAM fault escaped"
+            );
+            warm::require_idle(port.as_ref().context("missing isolated NIC")?)?;
+            dst.crash()?;
+            live.as_mut()
+                .and_then(|l| l.cluster.as_mut())
+                .context("no ownership store")?
+                .require_staged(run)?;
+            run.event(json!({"phase":"late-ram-rejected","running_writers":0,"owner":"staged-1"}))?;
+            return Ok(
+                json!({"instance":id,"scope":"post-fence RAM corruption","activated":false,
+                "switch_connected":false,"late_ram_rejected":true,"running_writers":0,"owner":"staged-1"}),
+            );
+        }
+        check?;
+        run.event(
+            json!({"phase":"direct-ram-verified","sha256":export["ram_sha256"],"ram_file":false}),
+        )?;
+    } else {
+        let ram = component(&dir.join("ram.bin"), BLOCK * offsets.len() as u64)?;
+        stage_ram(ram, &mem, &offsets, BLOCK as usize, &export["ram_sha256"])?;
+    }
     mem.write_all_at(&interrupts[..4096], dist - BASE)?;
     mem.write_all_at(&interrupts[4096..], page + 400 * 8)?;
     ensure!(dst.status()? == "paused", "receiver ran during RAM import");

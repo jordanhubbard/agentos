@@ -595,3 +595,66 @@ continued source identity and disk verification before normal shutdown.
 The slow case measures a deliberately constrained local path. These
 trials still scan a full file, keep a 64 MiB shadow, copy the final
 image into the paused standby and stop the guest for RAM transfer.
+
+### Direct RAM pre-copy on ARM virt
+
+Use the Linux prerequisites for the private block receiver above.
+The source and standby are independent seL4 boots. Run one scenario
+at a time per build directory. The fault trials deliberately damage
+only a private paused board's guest RAM.
+
+```
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-ram-precopy
+AOS_RECEIVER_CPU=1 make qualification-checkpoint-ram-precopy
+make qualification-checkpoint-ram-reject
+make qualification-checkpoint-ram-late
+make qualification-checkpoint-replica
+```
+
+The [host controller](../../xtask/src/qualification/handoff/checkpoint/precopy.rs)
+has QMP access to both boards and direct write access to the paused
+receiver memory. This trusted diagnostic path can bypass guest isolation.
+Do not expose the sockets, backing files or logs to workloads. The
+trusted VMM and root task must describe the correct private frames.
+Range, alignment, uniqueness and exclusion of the control and interrupt
+pages cannot independently establish ownership of physical memory.
+
+1. Reserve the receiver and start the disk replica and guest writer.
+   Take a short suspension to read the v5 export page. Pin the ordered
+   guest map of 256 independent 2 MiB frames. Resume the guest before
+   collecting any RAM. The new board stays paused with no switch link.
+2. Read the running source in guest order via QMP spans up to 32 MiB.
+   Copy all 512 MiB into the receiver's own validated frame map.
+   Hash the source stream independently and compare an ordered readback
+   of the receiver. This running image may be inconsistent.
+3. Check the previous digest before refreshing. Compare each 4 KiB
+   page and write only differences. Check the complete result again.
+   Require writer progress and a running source. There is no kernel
+   dirty bitmap. A page that changes twice between passes can compare
+   equal. Byte counts describe writes to receiver memory only.
+4. Suspend again. Retain the interrupt checks and bounded retries.
+   Freeze the source board, check that both frame maps are unchanged
+   and reconcile one last time during the final disk barrier. Require
+   independent readback before source exit. Only the final digest enters
+   the ownership cut. The two running images have no activation authority.
+5. Require a fresh check of the map and every byte before handing the
+   import to the VMM. There must be no assembled ram.bin. Preserve the
+   original device, timer, queue, negative import and post-import QMP
+   checks before committing ownership. The normal control command
+   continues to use the assembled stop-and-copy path.
+
+The early fault flips the final guest byte after seeding. Require a
+specific digest rejection before refreshing, no sealed disk, cancellation,
+continued source shell identity and later verified writes. The late fault
+flips the first byte after source exit and staged ownership. Require the
+receiver to remain paused and disconnected until reaped, stale rollback
+refusal and staged-1 ownership. Treat this outcome as unavailable.
+
+The layout pause measures the CC suspend request through the resume
+reply. Each RAM pass includes checks and digest costs. Dispatch and
+callback timings start at the final suspension sequence for pre-copy.
+The full-copy control includes its earlier rehearsal in that interval.
+Use the independent write-visibility bounds to assess service effects.
+QMP dumps can stall emulated execution. Reduced writes alone cannot
+establish reduced downtime or a portable live migration mechanism.

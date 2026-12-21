@@ -186,6 +186,7 @@ pub(super) fn damage(volume: &File, path: &Path) -> Result<()> {
 }
 
 pub(super) struct Standby {
+    pub seed: Option<precopy::Seed>,
     pub node: Node,
     pub mem: File,
     pub page: u64,
@@ -253,6 +254,7 @@ impl Standby {
         run.event(json!({"phase":"standby-paused","blank_sha256":blank,
                          "driver_wake_before_link":true,"switch_connected":false,"elapsed_ms":elapsed_ms}))?;
         Ok(Self {
+            seed: None,
             node,
             mem,
             page,

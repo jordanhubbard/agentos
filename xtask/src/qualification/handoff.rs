@@ -367,6 +367,7 @@ fn measure_application(suite: Suite, writes: bool) -> bool {
                 | Suite::CheckpointDiskPrecopy
                 | Suite::CheckpointReplica
                 | Suite::CheckpointReplicaLost
+                | Suite::CheckpointRamPrecopy
                 | Suite::CheckpointWarmRetry
                 | Suite::CheckpointWarmWritesSpare
                 | Suite::CheckpointSpareCorrupt
@@ -394,8 +395,11 @@ pub(super) fn supervise(
         | Suite::CheckpointDiskPrecopy
         | Suite::CheckpointReplica
         | Suite::CheckpointReplicaLost
+        | Suite::CheckpointRamPrecopy
         | Suite::CheckpointDiskBudget
         | Suite::CheckpointReplicaCut
+        | Suite::CheckpointRamReject
+        | Suite::CheckpointRamLate
         | Suite::CheckpointReplicaSlow
         | Suite::CheckpointDiskAfterCommit
         | Suite::CheckpointWarmWritesSpare
@@ -427,8 +431,11 @@ pub(super) fn supervise(
             | Suite::CheckpointDiskPrecopy
             | Suite::CheckpointReplica
             | Suite::CheckpointReplicaLost
+            | Suite::CheckpointRamPrecopy
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
+            | Suite::CheckpointRamReject
+            | Suite::CheckpointRamLate
             | Suite::CheckpointReplicaSlow
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
@@ -479,8 +486,11 @@ pub(super) fn supervise(
             | Suite::CheckpointDiskPrecopy
             | Suite::CheckpointReplica
             | Suite::CheckpointReplicaLost
+            | Suite::CheckpointRamPrecopy
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
+            | Suite::CheckpointRamReject
+            | Suite::CheckpointRamLate
             | Suite::CheckpointReplicaSlow
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery

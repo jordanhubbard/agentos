@@ -43,6 +43,7 @@ CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
     qualification-checkpoint-spare-disk qualification-checkpoint-disk-after-commit \
     qualification-checkpoint-disk-precopy qualification-checkpoint-disk-budget \
     qualification-checkpoint-replica qualification-checkpoint-replica-lost qualification-checkpoint-replica-cut qualification-checkpoint-replica-slow \
+    qualification-checkpoint-ram-precopy qualification-checkpoint-ram-reject qualification-checkpoint-ram-late \
     qualification-checkpoint-disk-recovery qualification-checkpoint-disk-uncertain \
     qualification-checkpoint-warm-writes-recovery qualification-checkpoint-warm-writes-spare qualification-checkpoint-spare-corrupt qualification-checkpoint-ram-loss \
     qualification-checkpoint-supervisor qualification-checkpoint-controller-restart qualification-checkpoint-controller-loss \
