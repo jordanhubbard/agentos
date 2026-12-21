@@ -89,7 +89,7 @@ fn bootstrap(run: &Run, extra: &[&str]) -> Result<Cluster> {
 enum ArmBoot {
     Pinned(bool),
     #[cfg(target_os = "linux")]
-    Managed([String; 2]),
+    Managed([String; 2], bool),
 }
 struct Board {
     live: RunningBoard,
@@ -130,9 +130,9 @@ impl Board {
                 board
             }
             ARM => {
-                let control = match boot {
+                let (control, io) = match boot {
                     #[cfg(target_os = "linux")]
-                    ArmBoot::Managed(pins) => {
+                    ArmBoot::Managed(pins, io) => {
                         for (file, pin) in ["loader.elf", "agentos.img"].into_iter().zip(pins) {
                             let src = input.join(file);
                             provision::snapshot(
@@ -142,7 +142,7 @@ impl Board {
                                 &pin,
                             )?;
                         }
-                        true
+                        (true, io)
                     }
                     ArmBoot::Pinned(control) => {
                         for (file, len, pin) in [
@@ -164,10 +164,10 @@ impl Board {
                                 pin,
                             )?;
                         }
-                        control
+                        (control, false)
                     }
                 };
-                let board = arm::launch(&child, "native", None, control)?;
+                let board = arm::launch(&child, "native", None, control, io)?;
                 for file in ["loader.elf", "agentos.img"] {
                     fs::remove_file(child.dir.join(file))?;
                 }

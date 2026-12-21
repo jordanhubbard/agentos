@@ -258,3 +258,16 @@ must still have an empty registry. A successful second launch
 requires guest suspend and resume through CC, console integrity
 checks and acknowledged destroy. This is a different workload and
 a cold start. See the [reproduction procedure](runbook.md#place-a-managed-arm-guest).
+
+### Managed guest I/O
+
+The separate aarch64-buildroot-512-http-disk-v1 permit binds the boot
+token and job to the I/O profile. QEMU has a private, writable 64 MiB
+file and restricted user networking with a single forwarded HTTP peer
+on a Unix socket. The controller unlinks the socket after connecting.
+It serves one request, checks EOF and validates every disk byte after
+reaping QEMU. It commits the digest and slot release together. An
+unexpected byte leaves the slot held until the disposable quorum is
+removed. The controller and local UID remain trusted. A diagnostic
+console can act as guest root. The HTTP path tests continuity through
+suspension on one board, without external routing or client retries.

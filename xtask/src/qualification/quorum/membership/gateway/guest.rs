@@ -1,6 +1,7 @@
 //! One statically provisioned 512 MiB Buildroot slot. Membership alone
 //! does not authorize its execution. Reserve first, then issue once.
 use super::*;
+mod io;
 use crate::cmd_test::{
     cc_log_stream_reply, cc_send_console_line, cmd_guest_profile, destroy_guest_via_cc, rd32,
     resume_guest_via_cc, suspend_guest_via_cc, try_create_guest_via_cc, HostProfilePlan,
@@ -10,7 +11,13 @@ use crate::cmd_test::{
 use sha2::{Digest, Sha256};
 
 const SLOT: &str = "nodes/armvirt/slot";
-const MODEL: &str = "aarch64-buildroot-512";
+fn model(io: bool) -> &'static str {
+    if io {
+        "aarch64-buildroot-512-http-disk-v1"
+    } else {
+        "aarch64-buildroot-512"
+    }
+}
 const PERMIT: &str = "nodes/armvirt/gateway/permit";
 
 pub(super) fn profile() -> Result<HostProfilePlan> {
@@ -25,9 +32,9 @@ pub(super) fn profile() -> Result<HostProfilePlan> {
     Ok(p)
 }
 
-pub(super) fn authorized<'a>(permit: &'a str, token: &str) -> Option<&'a str> {
+pub(super) fn authorized<'a>(permit: &'a str, token: &str, io: bool) -> Option<&'a str> {
     permit
-        .strip_prefix(&format!("create-{token}-"))
+        .strip_prefix(&format!("create-{}-{token}-", model(io)))
         .filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
@@ -129,6 +136,7 @@ pub(super) fn execute(
     link: &mut UnixStream,
     id: &str,
     lose: bool,
+    io: bool,
 ) -> Result<()> {
     ensure!(
         cc.call(MSG_CC_GUEST_STATUS, 0, 0, 0, &[])?.mr[0] == CC_ERR_BAD_HANDLE,
@@ -142,6 +150,9 @@ pub(super) fn execute(
     ensure!(login.contains("Welcome to Buildroot"), "wrong guest");
     cc_send_console_line(cc, h, b"root")?;
     expect(cc, p, h, "# ")?;
+    if io {
+        io::transfer(cc, p, h, id, false)?;
+    }
     let first = witness(cc, p, h, id, true)?;
     println!(
         "{}",
@@ -162,6 +173,9 @@ pub(super) fn execute(
     ensure!(resume_guest_via_cc(cc, h)? == 4, "resume refused");
     state(cc, h, 4)?;
     sleep(Duration::from_millis(300));
+    if io {
+        io::transfer(cc, p, h, id, true)?;
+    }
     let second = witness(cc, p, h, id, false)?;
     ensure!(
         first.pid == second.pid && second.uptime > first.uptime && first.kib == second.kib,
@@ -190,8 +204,9 @@ pub(super) fn execute(
     Ok(())
 }
 
-fn reservation(node: &Managed) -> String {
-    format!("value(\"nodes/{}/state\") = \"{}\"\nvalue(\"nodes/{}/model\") = \"{MODEL}\"\nversion(\"{SLOT}\") = \"0\"",node.node,node.token,node.node)
+fn reservation(node: &Managed, io: bool) -> String {
+    let required = model(io);
+    format!("value(\"nodes/{}/state\") = \"{}\"\nvalue(\"nodes/{}/model\") = \"{required}\"\nversion(\"{SLOT}\") = \"0\"",node.node,node.token,node.node)
 }
 
 fn nonce() -> Result<String> {
@@ -213,7 +228,7 @@ fn race(run: &Run, store: &Cluster, node: &Managed) -> Result<String> {
             &path,
             format!(
                 "{}\n\nput {SLOT} {}-{id}\n\nget {SLOT}\n\n",
-                reservation(node),
+                reservation(node, node.io),
                 node.token
             ),
         )?;
@@ -264,7 +279,8 @@ fn place(
     lose: bool,
 ) -> Result<Value> {
     let token = node.token.clone();
-    let guard = reservation(node);
+    let guard = reservation(node, node.io);
+    let required = model(node.io);
     let model = format!("nodes/{}/model", node.node);
     store.transition(
         run,
@@ -272,14 +288,14 @@ fn place(
         Some("inventory"),
         true,
         &format!("value(\"nodes/armvirt/state\") = \"{token}\""),
-        &format!("put {model} {MODEL}"),
+        &format!("put {model} {required}"),
     )?;
     store.transition(
         run,
         None,
         Some("wrong-arch"),
         false,
-        &reservation(peer),
+        &reservation(peer, node.io),
         &format!("put {SLOT} wrong"),
     )?;
     let withdrawn = nonce()?;
@@ -295,11 +311,11 @@ fn place(
     cancel(run, store, &token, &withdrawn, true)?;
     let id = race(run, store, node)?;
     let value = format!("{token}-{id}");
-    let permit = format!("create-{value}");
+    let permit = format!("create-{required}-{value}");
     node.check(b'P', b'P')?;
     let issue = format!(
         r#"value("nodes/armvirt/state") = "{token}"
-value("nodes/armvirt/model") = "{MODEL}"
+value("nodes/armvirt/model") = "{required}"
 value("{SLOT}") = "{value}"
 value("nodes/armvirt/gateway/request") = "{token}"
 version("{PERMIT}") = "0"
@@ -313,8 +329,16 @@ version("nodes/issued/{id}") = "0""#
         store.transition(run, Some(&id), Some("create"), expected, &issue, &op)?;
     }
     run.event(json!({"issued":id,"board":token,"mib":512,"candidates":2,"wrong_arch_denied":true,"cancelled":withdrawn}))?;
+    let mut stream = if node.io {
+        Some(io::connect(node)?)
+    } else {
+        None
+    };
+    node.link.write_all(if lose { b"F" } else { b"B" })?;
+    if let Some(s) = stream.as_mut() {
+        io::send_prefix(run, s, &id)?;
+    }
     if lose {
-        node.link.write_all(b"F")?;
         ensure!(
             node.link.read(&mut [0])? == 0
                 && node.gateway.0.wait()?.signal() == Some(libc::SIGKILL)
@@ -322,7 +346,8 @@ version("nodes/issued/{id}") = "0""#
             "missing uncertain dispatch"
         );
     } else {
-        node.check(b'B', b'H')?;
+        ensure!(byte(&mut node.link)? == b'H', "suspend receipt missing");
+        run.event(json!({"guest_suspended":id}))?;
     }
     peer.check(b'?', b'R')?;
     cancel(run, store, &token, &id, false)?;
@@ -335,7 +360,11 @@ version("nodes/issued/{id}") = "0""#
         &format!("put {SLOT} overlap"),
     )?;
     if !lose {
+        if let Some(s) = stream.as_mut() {
+            io::send_tail(run, s, &id)?;
+        }
         node.check(b'C', b'D')?;
+        run.event(json!({"guest_destroyed":id}))?;
         node.check(b'B', b'N')?;
     }
     let log = fs::read_to_string(run.dir.join(format!("gw-{}.log", node.user)))?;
@@ -354,22 +383,40 @@ version("nodes/issued/{id}") = "0""#
         r#"value("nodes/armvirt/state") = "retired-{token}"
 value("{SLOT}") = "{value}"
 value("nodes/issued/{id}") = "{token}"
+version("nodes/released/{id}") = "0"
+version("nodes/disk/{id}") = "0"
 version("{PERMIT}") = "0""#
     );
-    store.transition(
-        run,
-        Some(&id),
-        Some("released"),
-        true,
-        &release,
-        &format!("del {SLOT}\nput nodes/released/{id} {token}"),
-    )?;
+    let mut commit = format!("del {SLOT}\nput nodes/released/{id} {token}");
+    if let Some(s) = stream.as_mut() {
+        match io::verify(run, s, node, &id, lose) {
+            Ok(digest) => commit.push_str(&format!("\nput nodes/disk/{id} {digest}")),
+            Err(err) => {
+                store.transition(
+                    run,
+                    Some(&id),
+                    Some("retained"),
+                    true,
+                    &release,
+                    &format!("get {SLOT}"),
+                )?;
+                return Err(err);
+            }
+        }
+    }
+    store.transition(run, Some(&id), Some("released"), true, &release, &commit)?;
     Ok(
         json!({"workload":id,"guest":rows,"lost_create_reply":lose,"slot_released":true,"busy_denied":true}),
     )
 }
 
-pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
+pub(in super::super::super::super) fn test(run: &Run, io: bool) -> Result<Value> {
+    if let Some(mode) = std::env::var_os("AOS_CLUSTER_GUEST_DAMAGE") {
+        ensure!(
+            io && mode == "disk",
+            "damage requires the I/O suite and disk mode"
+        );
+    }
     let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
     let capacity = output(Command::new(std::env::current_exe()?).args([
         "guest-profile",
@@ -405,14 +452,21 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
         "version(\"nodes/pc99/model\") = \"0\"",
         "put nodes/pc99/model x86_64-ipc",
     )?;
-    let mut arm = Managed::start(run, &mut store, &dir, ARM, "arm-1", None, Some(&pins))?;
+    let mut arm = Managed::start(run, &mut store, &dir, ARM, "arm-1", None, Some((&pins, io)))?;
     let interrupted = place(run, &mut store, &mut arm, &mut pc, true)?;
-    let mut replacement =
-        Managed::start(run, &mut store, &dir, ARM, "arm-2", Some(&arm), Some(&pins))?;
+    let mut replacement = Managed::start(
+        run,
+        &mut store,
+        &dir,
+        ARM,
+        "arm-2",
+        Some(&arm),
+        Some((&pins, io)),
+    )?;
     let old = interrupted["workload"]
         .as_str()
         .context("missing old job")?;
-    let stale = format!("create-{}-{old}", arm.token);
+    let stale = format!("create-{}-{}-{old}", model(io), arm.token);
     store.transition(
         run,
         None,
@@ -443,17 +497,18 @@ mod tests {
     #[test]
     fn create_requires_exact_generation_and_one_hex_id() {
         let id = "00112233445566778899aabbccddeeff";
-        let pin = format!("create-arm-1-{id}");
-        assert_eq!(authorized(&pin, "arm-1"), Some(id));
+        let pin = format!("create-aarch64-buildroot-512-arm-1-{id}");
+        assert_eq!(authorized(&pin, "arm-1", false), Some(id));
         for proposal in [
-            format!("create-arm-11-{id}"),
-            format!("create-arm-1-{id}0"),
-            format!("create-arm-1-{};", &id[..31]),
-            format!("create-arm-1-{id}\n"),
+            format!("create-aarch64-buildroot-512-arm-11-{id}"),
+            format!("create-aarch64-buildroot-512-arm-1-{id}0"),
+            format!("create-aarch64-buildroot-512-arm-1-{};", &id[..31]),
+            format!("create-aarch64-buildroot-512-arm-1-{id}\n"),
             format!("pause-arm-1-{id}"),
         ] {
-            assert_eq!(authorized(&proposal, "arm-1"), None);
+            assert_eq!(authorized(&proposal, "arm-1", false), None);
         }
-        assert_eq!(authorized(&pin, "arm-2"), None);
+        assert_eq!(authorized(&pin, "arm-2", false), None);
+        assert_eq!(authorized(&pin, "arm-1", true), None);
     }
 }

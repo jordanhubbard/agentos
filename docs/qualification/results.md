@@ -3241,3 +3241,28 @@ regressions passed. All five receipts recorded cleanup with zero
 remaining children. Offline xtask passed 275 unit and two integration
 tests. Make test-host policy-check passed with the optional
 remoteos-sdl executable absent. A separate full gate was started.
+
+### Managed ARM guest I/O on 21 December
+
+[Events](dec21/jobio.jsonl) · [Versions and tests](dec21/jobio.txt) ·
+[Source and local receipt hashes](dec21/jobio.sha256)
+
+Three Linux TCG trials passed in 64.895, 61.038 and 62.121 seconds
+including builds and setup. Each lost the first gateway during a
+32 KiB HTTP response. The replacement guest on a new disk completed
+its own download, with the last 16 KiB sent 66–69 ms after suspension
+acknowledgement. These are controller event intervals. No migration
+pause was measured. The original guest connection did not survive
+board loss. Host sha256sum independently reconstructed the six full
+disk hashes from job IDs, recorded response digests and zero padding.
+A seventh disk matched in the fault run. Corrupting byte 67108863 of
+the eighth after board exit caused the expected failure in chunk 1023.
+The final quorum transaction confirmed retained ownership, no permit,
+no release and no published digest for the damaged job.
+
+Plain guest placement, gateways and membership passed again. All
+seven runs removed scratch and left zero children. Offline xtask
+passed 275 unit and two integration tests. Make test-host and policy-check
+passed with remoteos-sdl skipped. This host harness exercises an
+instrumented Buildroot workload on ARM virt with a PC99 IPC peer.
+It supplies no physical DMA or multi-host storage evidence.

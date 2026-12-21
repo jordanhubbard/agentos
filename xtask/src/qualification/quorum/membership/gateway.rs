@@ -20,6 +20,7 @@ struct Init {
     monitor: i32,
     console: Option<i32>,
     managed: bool,
+    io: bool,
 }
 
 fn inherited(fd: i32) -> Result<UnixStream> {
@@ -161,7 +162,7 @@ pub fn serve() -> Result<()> {
         let response = match byte(&mut link)? {
             op @ (b'B' | b'F') if !used && workload.is_some() => {
                 let permit = permit()?;
-                if let Some(id) = guest::authorized(&permit, &init.token) {
+                if let Some(id) = guest::authorized(&permit, &init.token, init.io) {
                     used = true;
                     guest::execute(
                         cc.as_mut().context("missing CC")?,
@@ -169,6 +170,7 @@ pub fn serve() -> Result<()> {
                         &mut link,
                         id,
                         op == b'F',
+                        init.io,
                     )?;
                     b'D'
                 } else {
@@ -235,6 +237,7 @@ struct Managed {
     token: String,
     _keys: tempfile::TempDir,
     _sockets: tempfile::TempDir,
+    io: bool,
 }
 
 impl Managed {
@@ -245,7 +248,7 @@ impl Managed {
         node: &'static str,
         user: &'static str,
         old: Option<&Self>,
-        pins: Option<&[String; 2]>,
+        pins: Option<(&[String; 2], bool)>,
     ) -> Result<Self> {
         let label = format!("gw-{user}");
         let board = Board::start(
@@ -255,7 +258,9 @@ impl Managed {
             node,
             &label,
             if old.is_some() { 2 } else { 1 },
-            pins.map_or(ArmBoot::Pinned(true), |p| ArmBoot::Managed(p.clone())),
+            pins.map_or(ArmBoot::Pinned(true), |(p, io)| {
+                ArmBoot::Managed(p.clone(), io)
+            }),
         )?;
         let state = board.state();
         let base = format!("nodes/{node}/gateway");
@@ -312,6 +317,7 @@ impl Managed {
             monitor: q.0.get_ref().as_raw_fd(),
             console: cc.as_ref().map(AsRawFd::as_raw_fd),
             managed: pins.is_some(),
+            io: pins.is_some_and(|(_, io)| io),
         };
         let (mut link, rx) = UnixStream::pair()?;
         link.set_read_timeout(Some(Duration::from_secs(210)))?;
@@ -349,6 +355,7 @@ impl Managed {
             token,
             _keys: keys,
             _sockets: sockets,
+            io: init.io,
         })
     }
 

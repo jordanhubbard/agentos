@@ -1671,3 +1671,25 @@ admitting new work. Require a per-job SHA-256 check over a unique
 after suspend, plus advancing uptime and a stable shell PID. Deny
 withdrawal after issue even when no creation reply arrived. Confirm
 the configured mapping and record guest-reported usable memory.
+
+## Supervised guest I/O
+
+Use only a newly created, zero-filled 64 MiB private file per board.
+Require ARM virtio block driver activity and a 16 KiB prefix of an
+HTTP download through an isolated guest-forwarded socket before
+suspension. The guest must independently verify the expected prefix
+and write a record to the virtual disk. Lose the first gateway with
+the connection incomplete. Fence the board and compare the entire
+disk to an independently derived image. For the second job withhold
+the distinct HTTP tail until confirmed suspension. Require the
+original download to finish after resume with no second request.
+Require a second disk record, verify both records and every unchanged
+byte after board exit, and check all earlier placement gates.
+This test does not move a guest, disk or connection to another host.
+
+For a negative run, change one previously untouched byte of the
+private file after the second emulator exits. Require a failing
+result, no second slot release, a successful linearizable transaction
+proving the slot remains held, and full guardian cleanup. On normal
+runs commit the verified disk digest in the same transaction as slot
+release. A diagnostic digest in a client log alone is insufficient.

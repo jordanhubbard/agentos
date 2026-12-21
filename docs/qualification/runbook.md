@@ -755,3 +755,22 @@ permit was refused and late cancellation and busy reservations failed.
 A missing response cannot authorize a retry. This disposable test
 requires local process exit before slot release. It supplies no
 authority to restart a production workload.
+
+### Exercise managed storage and networking
+
+Use the same isolated checkout and pair as above. Allow two additional
+64 MiB private disk files in scratch. Do not attach physical disks.
+
+```sh
+export PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" TMPDIR=/var/tmp
+timeout -k 15 600 make qualification-cluster-guest-io
+timeout -k 15 600 make qualification-cluster-guest-io AOS_CLUSTER_GUEST_DAMAGE=disk
+```
+
+Expect the second command to fail with unexpected disk change in
+chunk 1023. Require a successful retained transaction, one release
+only and zero children remaining. In the ordinary run match each
+verified_disk SHA-256 to a nodes/disk put in the same successful
+transaction as slot deletion. Inspect the HTTP request files, gateway
+logs, events and serial receipts. The first connection ends with its
+board. The second must finish one response across suspension.

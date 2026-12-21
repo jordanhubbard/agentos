@@ -1,0 +1,56 @@
+c85d5903556c2eb575f3abbd0699d3bca06fc382
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+etcd Version: 3.5.16
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730  /usr/share/OVMF/OVMF_CODE_4M.fd
+5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e  /usr/share/OVMF/OVMF_VARS_4M.fd
+ea17b2d2ec821c1dfaa564be9fcdca2b272fcb10765a4b2cd71fd44aeaf3df39  diagnostics/agentos-pc99.raw
+clean
+014ed61d3fc5dfe8ebeb708b6e3c6d989df23f84ad9050675aeb674ca2c0f382  85000f3f42a882e4476e57003d53f2bbec8262b0-linux
+41cd53e6fb36d0f07607e20321d7af4a496a2adace0ac87b970b13e459e3f74e  6dcd1debf64e6d69b178cd0f46b8c4ae7cebe2a5-rootfs.cpio.gz
+cf95f86766d41cc355b7544a91572b8a418f6db1b84facf1e29547ad50c6408d  vm.dtb
+8350aee1dcf1df1c8042d208d3bf88c0cf9103ceb428257d9d0142452715e614  agentos.img
+98739d56a8dd2550141405a4bda5c65296096f6ba4a0bfd41cf8435ff9d881d1  loader.elf
+loss
+014ed61d3fc5dfe8ebeb708b6e3c6d989df23f84ad9050675aeb674ca2c0f382  85000f3f42a882e4476e57003d53f2bbec8262b0-linux
+41cd53e6fb36d0f07607e20321d7af4a496a2adace0ac87b970b13e459e3f74e  6dcd1debf64e6d69b178cd0f46b8c4ae7cebe2a5-rootfs.cpio.gz
+cf95f86766d41cc355b7544a91572b8a418f6db1b84facf1e29547ad50c6408d  vm.dtb
+b8bb77ecdbf4791894dda290d8fee85ddd66a7b4f56e26c224b5a7749ef37f5b  agentos.img
+a4ed14b8bdc615fe4035c7469df9c5735144417114c078c4dd223691a90f6264  loader.elf
+v6
+014ed61d3fc5dfe8ebeb708b6e3c6d989df23f84ad9050675aeb674ca2c0f382  85000f3f42a882e4476e57003d53f2bbec8262b0-linux
+41cd53e6fb36d0f07607e20321d7af4a496a2adace0ac87b970b13e459e3f74e  6dcd1debf64e6d69b178cd0f46b8c4ae7cebe2a5-rootfs.cpio.gz
+cf95f86766d41cc355b7544a91572b8a418f6db1b84facf1e29547ad50c6408d  vm.dtb
+b847dcc4c2d939c9c6bd6c09b138c38e126110a1194ff2664ea56c74792590b4  agentos.img
+ca873165caea0f6eaa3b1bced87acbabe9bc67e2e08fa1ad2146a17adf3cfca4  loader.elf
+final
+014ed61d3fc5dfe8ebeb708b6e3c6d989df23f84ad9050675aeb674ca2c0f382  85000f3f42a882e4476e57003d53f2bbec8262b0-linux
+41cd53e6fb36d0f07607e20321d7af4a496a2adace0ac87b970b13e459e3f74e  6dcd1debf64e6d69b178cd0f46b8c4ae7cebe2a5-rootfs.cpio.gz
+cf95f86766d41cc355b7544a91572b8a418f6db1b84facf1e29547ad50c6408d  vm.dtb
+86e1d3611317b020b5453c975ee194f57e9be9b1a4db2f377bd643e645caacdc  agentos.img
+8dcbba1a29648175e032223cec5d4b9a716c63f913e305209f501c78fcdebd11  loader.elf
+cancel
+014ed61d3fc5dfe8ebeb708b6e3c6d989df23f84ad9050675aeb674ca2c0f382  85000f3f42a882e4476e57003d53f2bbec8262b0-linux
+41cd53e6fb36d0f07607e20321d7af4a496a2adace0ac87b970b13e459e3f74e  6dcd1debf64e6d69b178cd0f46b8c4ae7cebe2a5-rootfs.cpio.gz
+cf95f86766d41cc355b7544a91572b8a418f6db1b84facf1e29547ad50c6408d  vm.dtb
+7e7ea6aa28829c2c02bf980a97b553524b5444e697da41025e5d086c9c77b9b1  agentos.img
+7a1f6df3dedb6b15f74cd4906ed605b32ac99e0d96b9cf25ba02c21fee18d42c  loader.elf
+cargo test --offline -p xtask
+test cmd_test::qualification::quorum::membership::gateway::guest::tests::create_requires_exact_generation_and_one_hex_id ... ok
+test result: ok. 275 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.92s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+make test-host policy-check
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 275 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+  SKIP  no remoteos-sdl binary; set REMOTEOS_SDL_BIN
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities

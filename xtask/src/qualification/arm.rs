@@ -3,7 +3,7 @@ use super::*;
 
 fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let start = Instant::now();
-    let (mut child, mut q, _sockets) = launch(run, name, overgrant, false)?;
+    let (mut child, mut q, _sockets) = launch(run, name, overgrant, false, false)?;
     q.quit(&mut child)?;
     run.event(json!({"boot":name,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
 }
@@ -13,6 +13,7 @@ pub(super) fn launch(
     name: &str,
     overgrant: Option<&str>,
     control: bool,
+    io: bool,
 ) -> Result<RunningBoard> {
     let serial = run.dir.join(format!("{name}.serial"));
     let sockets = private_dir().tempdir()?;
@@ -89,6 +90,31 @@ pub(super) fn launch(
             markers = vec!["U-Boot 2024.07", expected_read.as_str(), rejection, "\n=> "];
         }
     } else if name == "native" {
+        let mut net = String::from("user,id=net0,restrict=on");
+        if io {
+            ensure!(control, "managed I/O requires CC");
+            let disk = sockets.path().join("guest.raw");
+            ensure!(
+                !disk.as_os_str().as_encoded_bytes().contains(&b','),
+                "invalid disk path"
+            );
+            File::create_new(&disk)?.set_len(64 << 20)?;
+            cmd.args([
+                "-drive",
+                &format!(
+                    "if=none,id=hd0,format=raw,cache=writethrough,file={}",
+                    disk.display()
+                ),
+                "-device",
+                "virtio-blk-device,drive=hd0,write-cache=off,bus=virtio-mmio-bus.8",
+                "-chardev",
+                &format!(
+                    "socket,id=peer,path={},server=on,wait=off",
+                    sockets.path().join("http").display()
+                ),
+            ]);
+            net.push_str(",guestfwd=tcp:10.0.2.100:80-chardev:peer");
+        }
         cmd.args(["-global", "virtio-mmio.force-legacy=off", "-chardev"])
             .arg(if control {
                 format!(
@@ -104,7 +130,7 @@ pub(super) fn launch(
                 "-device",
                 "virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1",
                 "-netdev",
-                "user,id=net0,restrict=on",
+                &net,
                 "-device",
                 "virtio-net-device,netdev=net0,bus=virtio-mmio-bus.16,ctrl_vq=off,mq=off",
                 "-device",
