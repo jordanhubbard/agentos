@@ -57,6 +57,23 @@ pub(super) fn persisted(clients: &[String], peers: &[String]) -> Result<Vec<std:
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    use std::os::fd::AsRawFd;
+
+    // A concurrent process can own the port after we drop a reservation.
+    // Check our own descriptor table for the original socket instead.
+    fn socket_id(listener: &TcpListener) -> std::path::PathBuf {
+        std::fs::read_link(format!("/proc/self/fd/{}", listener.as_raw_fd())).unwrap()
+    }
+
+    fn assert_released(id: std::path::PathBuf) {
+        for entry in std::fs::read_dir("/proc/self/fd").unwrap() {
+            match std::fs::read_link(entry.unwrap().path()) {
+                Ok(target) => assert_ne!(target, id),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => panic!("{e}"),
+            }
+        }
+    }
 
     #[test]
     fn restore_refuses_ambiguous_voter_ports() {
@@ -79,23 +96,26 @@ mod tests {
 
     #[test]
     fn numeric_collision_between_loopback_addresses_is_retried() {
-        let mut port = 0;
-        let mut forced = false;
-        let listeners = allocate(|index| {
-            let candidate = if index == 1 && !forced {
-                forced = true;
-                port
-            } else {
-                0
-            };
-            let socket = TcpListener::bind((transport::address(index), candidate))?;
-            if index == 0 {
-                port = socket.local_addr()?.port();
-            }
-            Ok(socket)
+        let (first, duplicate) = (0..32)
+            .find_map(|_| {
+                let first = TcpListener::bind((transport::address(0), 0)).unwrap();
+                let port = first.local_addr().unwrap().port();
+                match TcpListener::bind((transport::address(1), port)) {
+                    Ok(second) => Some((first, second)),
+                    Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => None,
+                    Err(e) => panic!("{e}"),
+                }
+            })
+            .expect("could not reserve the same port on both addresses");
+        let port = first.local_addr().unwrap().port();
+        let rejected = socket_id(&duplicate);
+        let mut initial = [first, duplicate].into_iter();
+        let listeners = allocate(|index| match initial.next() {
+            Some(socket) => Ok(socket),
+            None => TcpListener::bind((transport::address(index), 0)),
         })
         .unwrap();
-        assert!(forced);
+        assert_eq!(initial.len(), 0);
         assert_eq!(listeners.len(), 6);
         let mut ports = std::collections::BTreeSet::new();
         for (index, listener) in listeners.iter().enumerate() {
@@ -104,13 +124,13 @@ mod tests {
             assert!(ports.insert(addr.port()));
         }
         assert_eq!(listeners[0].local_addr().unwrap().port(), port);
-        TcpListener::bind((transport::address(1), port)).unwrap();
+        assert_released(rejected);
     }
 
     #[test]
     fn exhaustion_drops_all_reservations() {
         let first = TcpListener::bind((transport::address(0), 0)).unwrap();
-        let addr = first.local_addr().unwrap();
+        let id = socket_id(&first);
         let mut attempts = 0;
         let result = allocate(|_| {
             attempts += 1;
@@ -122,6 +142,6 @@ mod tests {
             "voter port collision limit"
         );
         assert_eq!(attempts, 33);
-        TcpListener::bind(addr).unwrap();
+        assert_released(id);
     }
 }

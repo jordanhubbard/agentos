@@ -8194,18 +8194,31 @@ fn wait_for_guest_console_login_on_cc(
 
     println!("[xtask:test] CC console matched prompt marker {:?}", prompt);
 
-    let proof = verify_guest_console_input(
-        cc_sock,
-        cc,
-        guest_handle,
-        profile,
-        timeout
-            .saturating_sub(start.elapsed())
-            .min(Duration::from_secs(
-                console.map_or(20, |plan| plan.probe_timeout_secs),
-            )),
-        qemu,
-    )?;
+    let prompt_elapsed = start.elapsed();
+    let remaining = timeout.saturating_sub(prompt_elapsed);
+    let window = remaining.min(Duration::from_secs(
+        console.map_or(20, |plan| plan.probe_timeout_secs),
+    ));
+    println!(
+        "[xtask:test] console prompt_ms={} remaining_ms={} probe_window_ms={}",
+        prompt_elapsed.as_millis(),
+        remaining.as_millis(),
+        window.as_millis()
+    );
+    anyhow::ensure!(!window.is_zero(), "console deadline expired before input");
+    let probe_start = Instant::now();
+    let proof = verify_guest_console_input(cc_sock, cc, guest_handle, profile, window, qemu)
+        .with_context(|| {
+            format!(
+                "console probe failed after {} ms",
+                probe_start.elapsed().as_millis()
+            )
+        })?;
+    println!(
+        "[xtask:test] console proof_ms={} total_ms={}",
+        probe_start.elapsed().as_millis(),
+        start.elapsed().as_millis()
+    );
     if profile.is_some_and(|plan| plan.devices.iter().any(|device| device == "gpu")) {
         if let Some(plan) =
             profile.filter(|plan| plan.test.iter().any(|s| s.action == "assert-frame-pixels"))

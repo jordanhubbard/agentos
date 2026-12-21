@@ -1,0 +1,14 @@
+thread 'cmd_test::qualification::quorum::voter_ports::tests::numeric_collision_between_loopback_addresses_is_retried' (2111310) panicked at xtask/src/qualification/quorum/voter_ports.rs:107:58:
+called `Result::unwrap()` on an `Err` value: Os { code: 98, kind: AddrInUse, message: "Address already in use" }
+test result: FAILED. 342 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.44s
+test cmd_test::qualification::quorum::voter_ports::tests::restore_refuses_ambiguous_voter_ports ... ok
+test cmd_test::qualification::quorum::voter_ports::tests::numeric_collision_between_loopback_addresses_is_retried ... ok
+test cmd_test::qualification::quorum::voter_ports::tests::exhaustion_drops_all_reservations ... ok
+test result: ok. 343 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.55s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+make test-host policy-check qualification-desktop-write exit 0
+separate successful three-test logs: 200

@@ -2907,3 +2907,12 @@ successful run.
 Require the identical six-port invariant before reopening persisted
 members. Reject the observed duplicate across distinct IPs before
 starting any member. Keep original endpoints on valid recovery.
+
+### Soak console timing
+
+Retain the first 900-second-budget failure and all complete cycle pairs.
+For a new independent run report prompt time, remaining console budget,
+probe window and completion time. Keep the profile's 180 second cap
+for the Ubuntu probe, the original 1800 second process limit, all
+network, console and transfer markers, and the full 24-hour duration.
+Do not retry a failed command or join elapsed time across runs.

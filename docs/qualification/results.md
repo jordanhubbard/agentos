@@ -6335,3 +6335,11 @@ The latest host tests and [runbook](runbook.md#disk-lab-without-a-checkout)
 cover one local QEMU lab. The preceding board gate applied to the ARM
 collector change. This host-only increment did not repeat make gate.
 The MAC task creation attempt failed at SSH tunnel establishment.
+
+### December 21 · M8 soak failure after 86 complete pairs
+
+[Failure, timing change and restart](dec21/soak-restart/README.md).
+The 24-hour gate failed after 23 h 38 min. Cycle 86 reached the Ubuntu
+prompt but did not return the console marker. The follow-up instance
+soak-BbufAN has a fresh clock and additional phase timings.
+M8 remains open. A separate Buildroot network probe passed.

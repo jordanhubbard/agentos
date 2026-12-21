@@ -346,7 +346,7 @@ The mixed native/Casper probe is slow under TCG. Use an unused loopback
 port and allow for provisioning and SSH probes after boot.
 
 ```sh
-make test-native-with-guest QEMU_TEST_TIMEOUT=900 QEMU_TEST_SSH_PORT=12744
+make test-native-with-guest QEMU_TEST_TIMEOUT=1200 QEMU_TEST_SSH_PORT=12744
 ```
 
 It requires real SSH operations and three interleaved network responses.

@@ -804,11 +804,12 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Soak => {
                 let mut cycles = 0;
                 while run.start.elapsed() < Duration::from_secs(86400) {
-                    // Casper exceeded 420 s before the first prompt under
-                    // TCG. Keep the outer 1800 s process deadline as well.
+                    // Cycle 86 of soak-kdItZg reached a prompt but lost
+                    // the proof near the 900 s deadline. Allow extra TCG
+                    // startup time inside the unchanged 1800 s process cap.
                     run.make(
                         &format!("mixed-{cycles}"),
-                        &["test-native-with-guest", "QEMU_TEST_TIMEOUT=900"],
+                        &["test-native-with-guest", "QEMU_TEST_TIMEOUT=1200"],
                     )?;
                     run.make(&format!("move-{cycles}"), &["qualification-handoff"])?;
                     cycles += 1;
