@@ -303,8 +303,15 @@ pub(in super::super::super) fn fenced_records(
 }
 
 pub(super) fn verify_source(dir: &Path, id: &str) -> Result<usize> {
-    let source = dir.join("source.raw");
-    let before = records(&File::open(&source)?, id)?;
+    verify_journal(dir, &dir.join("source.raw"), id)
+}
+
+pub(in super::super::super) fn verify_journal(
+    dir: &Path,
+    source: &Path,
+    id: &str,
+) -> Result<usize> {
+    let before = records(&File::open(source)?, id)?;
     ensure!((3..LIMIT).contains(&before), "invalid source record count");
     let path = dir.join("writer-expected.raw");
     let pristine = File::create_new(&path)?;
@@ -314,7 +321,7 @@ pub(super) fn verify_source(dir: &Path, id: &str) -> Result<usize> {
         pristine.write_all_at(format!("{id}-{n}\n").as_bytes(), OFFSET + 512 * n as u64)?;
     }
     ensure!(
-        sha256_file(&path)? == sha256_file(&source)?,
+        sha256_file(&path)? == sha256_file(source)?,
         "unexpected source writes"
     );
     Ok(before)
@@ -403,4 +410,24 @@ fn reject_torn_and_noncontiguous_records() {
     assert_eq!(records(&f, "id").unwrap(), 2);
     f.write_all_at(b"x", OFFSET + 511).unwrap();
     assert!(records(&f, "id").is_err());
+}
+
+#[test]
+fn recovered_journal_checks_unrelated_sectors() -> Result<()> {
+    let scratch = private_dir().tempdir()?;
+    let path = scratch.path().join("disk");
+    let disk = File::create_new(&path)?;
+    disk.set_len(64 << 20)?;
+    disk.write_all_at(b"id\n", 1 << 20)?;
+    for n in 0..4 {
+        disk.write_all_at(format!("id-{n}\n").as_bytes(), OFFSET + 512 * n)?;
+    }
+    let verify = || verify_journal(private_dir().tempdir()?.path(), &path, "id");
+    assert_eq!(verify()?, 4);
+    disk.write_all_at(b"x", (64 << 20) - 1)?;
+    assert!(verify()
+        .unwrap_err()
+        .to_string()
+        .contains("unexpected source writes"));
+    Ok(())
 }

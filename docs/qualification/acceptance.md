@@ -1528,3 +1528,17 @@ all helpers reaped, fresh quorum decisions, stale grant denial and
 the original component, network and journal checks. Allow no volatile
 retry if activation intent exists, even with no worker receipt.
 Reject conflicting identities and malformed completed records.
+
+### Sequential controller and storage custodian loss
+
+On the ARM v7 transfer profile, kill the original controller on writer
+publication. Give a separate process retirement and restore duties.
+Kill it without a pause before retirement, after retirement, after
+spare admission, on writer publication, on activation and on first
+observed durable write. Keep quorum and process custody in a surviving
+observer. Require complete child closure, pinned seal revalidation,
+old export rejection, disk and journal checks and a guarded read of
+owner, slot, retirement, grant and activation. Retry only from a
+still-unadmitted spare and verify fresh HTTP and release. Otherwise
+preserve ownership, fence further dispatch and reject stale admission.
+No inference about power loss or remote fencing follows.

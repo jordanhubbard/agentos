@@ -154,6 +154,8 @@ struct Request {
     job: Option<linux::takeover::Job>,
     #[cfg(target_os = "linux")]
     replacement: Option<linux::replacement::Job>,
+    #[cfg(target_os = "linux")]
+    custody: Option<linux::storage::dual::Job>,
     instance: String,
     endpoint: String,
     credentials: PathBuf,
@@ -211,6 +213,7 @@ pub(in super::super) fn volume_process(
             volume: Some(job),
             job: None,
             replacement: None,
+            custody: None,
             instance: store.instance.clone(),
             endpoint: store.endpoints[store.index].clone(),
             credentials: "/client".into(),
@@ -344,6 +347,14 @@ pub fn worker() -> Result<()> {
         barrier: Some(request.phase),
         private,
     };
+    #[cfg(target_os = "linux")]
+    if let Some(job) = request.custody {
+        ensure!(
+            request.phase == Phase::Storage && request.spare,
+            "invalid custodian"
+        );
+        return linux::storage::dual::worker(run, job, store);
+    }
     #[cfg(target_os = "linux")]
     if let Some(job) = request.volume {
         return handoff::volume::move_lab::recovery::worker(run, job, store);

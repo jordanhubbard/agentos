@@ -1,0 +1,415 @@
+// A second process performs real retirement and recovery. Only the
+// subreaper retains the original evidence, voters and authority to retry.
+use super::*;
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub(in super::super::super) struct Job {
+    pub(super) sealed: PathBuf,
+    pub(super) pin: String,
+    pub(super) cut: String,
+    pub(super) epoch: u64,
+    pub(super) slot: u64,
+    pub(super) pid: i32,
+}
+
+pub(super) fn enabled(mode: &str) -> bool {
+    matches!(
+        mode,
+        "dual-before"
+            | "dual-reply"
+            | "dual-retired"
+            | "dual-admitted"
+            | "dual-writer"
+            | "dual-intent"
+            | "dual-write"
+    )
+}
+
+impl Job {
+    fn common(&self, id: &str) -> String {
+        let Self { cut, slot, pid, .. } = self;
+        format!(
+            r#"value("slots/3") = "{id}"
+mod("slots/3") = "{slot}"
+value("audit/{id}/target-2") = "staged-1"
+value("fence/{id}/source-1") = "nbd-v1-{cut}"
+value("fence/{id}/storage-1") = "{cut}"
+value("fence/{id}/destination-2") = "{pid}-{cut}"
+version("activation/{id}/target-2") = "0"
+version("fence/{id}/retired-3") = "0""#
+        )
+    }
+    fn pending(&self, id: &str) -> String {
+        format!(
+            r#"{}
+value("owner") = "{id}-target-2"
+mod("owner") = "{}"
+version("audit/{id}/recovered-3") = "0"
+version("fence/{id}/destination-3") = "0"
+version("activation/{id}/recovered-3") = "0""#,
+            self.common(id),
+            self.epoch
+        )
+    }
+    fn retire(&self, run: &Run, store: &mut Cluster, expected: bool) -> Result<()> {
+        let id = &store.instance;
+        store.transition(
+            run,
+            Some("target-2"),
+            Some("retired-2"),
+            expected,
+            &format!(
+                "{}\nversion(\"fence/{id}/retired-2\") = \"0\"",
+                self.pending(id)
+            ),
+            &format!("put fence/{id}/retired-2 {}", self.cut),
+        )
+    }
+}
+
+pub(in super::super::super) fn worker(mut run: Run, job: Job, mut store: Cluster) -> Result<()> {
+    let worker = run.dir.clone();
+    run.dir.set_file_name("custodian");
+    fs::create_dir(&run.dir)?;
+    store.barrier = None;
+    ensure!(
+        job.pid > 1
+            && job.cut.len() == 64
+            && job.cut.bytes().all(|b| b.is_ascii_hexdigit())
+            && sha256_file(&job.sealed.join("manifest.json"))? == job.pin,
+        "bad custody"
+    );
+    let start = Instant::now();
+    store.transition(
+        &run,
+        Some("target-2"),
+        None,
+        true,
+        &job.pending(&store.instance),
+        "get owner",
+    )?;
+    job.retire(&run, &mut store, true)?;
+    handoff::restore_sealed(
+        &run,
+        &worker,
+        &job.sealed,
+        &job.pin,
+        &mut store,
+        &job.cut,
+        (job.epoch, job.slot),
+        start,
+    )?;
+    bail!("missed custodian fault")
+}
+
+struct Receiver {
+    dir: PathBuf,
+    volume: File,
+    pid: i32,
+    provider: i32,
+}
+
+fn register(
+    run: &Run,
+    child: &mut Process,
+    tmp: &Path,
+    log: &Path,
+    pins: &mut race::Pins,
+) -> Result<Receiver> {
+    race::wait_for(
+        child,
+        || {
+            Ok((log.is_file()
+                && fs::read_to_string(log)?.contains("\"phase\":\"replacement-ready\""))
+            .then_some(()))
+        },
+        180,
+    )?;
+    let mut dirs = fs::read_dir(tmp)?
+        .collect::<std::io::Result<Vec<_>>>()?
+        .into_iter()
+        .map(|e| e.path().join("destination"))
+        .filter(|p| p.join("work.raw").is_file());
+    let dir = dirs.next().context("missing replacement")?;
+    ensure!(
+        dirs.next().is_none() && dir.canonicalize()? == dir,
+        "ambiguous replacement"
+    );
+    let volume = disk(&dir.join("work.raw"))?;
+    let meta = volume.metadata()?;
+    let mut roles = std::collections::BTreeMap::new();
+    for pid in children(child.0.id())? {
+        let exe = fs::read_link(format!("/proc/{pid}/exe"))?;
+        let role = exe
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("unknown child")?
+            .to_owned();
+        ensure!(roles.insert(role, pid).is_none(), "duplicate role");
+        pins.registered.push(jail::Handle::open(pid as u32)?);
+    }
+    let pid = *roles
+        .get("qemu-system-aarch64")
+        .context("missing replacement board")?;
+    let provider = *roles.get("nbdkit").context("missing replacement export")?;
+    ensure!(
+        roles.len() == 3
+            && roles.contains_key("qemu-system-x86_64")
+            && fs::read_dir(format!("/proc/{provider}/fd"))?
+                .flatten()
+                .any(|e| fs::metadata(e.path())
+                    .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())),
+        "invalid custody"
+    );
+    run.event(json!({"phase":"replacement-pinned","roles":roles,"custodian":child.0.id()}))?;
+    Ok(Receiver {
+        dir,
+        volume,
+        pid,
+        provider,
+    })
+}
+
+pub(super) fn trial(
+    run: &Run,
+    store: &mut Cluster,
+    mut req: Request,
+    tmp: &Path,
+    job: Job,
+    mode: &str,
+) -> Result<Option<Value>> {
+    let id = req.instance.clone();
+    let cut = &job.cut;
+    let scratch = private_dir().tempdir_in(tmp)?;
+    let path = run.dir.join("custodian");
+    let log = path.join("events.jsonl");
+    let mut existing = children(std::process::id())?;
+    existing.sort_unstable();
+    ensure!(existing.len() == 2, "unexpected observer children");
+    req.custody = Some(job.clone());
+    let mut child = req.spawn(run, "custodian", scratch.path())?;
+    let mut pins = race::Pins {
+        controller: jail::Handle::open(child.0.id())?,
+        registered: vec![],
+        existing,
+    };
+    let receiver = if matches!(mode, "dual-before" | "dual-reply") {
+        race::wait_for(
+            &mut child,
+            || {
+                let hit = if mode == "dual-before" {
+                    path.join("txn-1.in").is_file()
+                } else {
+                    path.is_dir()
+                        && race::transaction(&path, &format!("put fence/{id}/retired-2 "), true)?
+                };
+                Ok(hit.then_some(()))
+            },
+            60,
+        )?;
+        None
+    } else {
+        let r = register(run, &mut child, scratch.path(), &log, &mut pins)?;
+        race::wait_for(
+            &mut child,
+            || {
+                let hit = match mode {
+                    "dual-retired" => {
+                        fs::read_to_string(&log)?.contains("\"phase\":\"destination-readback\"")
+                    }
+                    "dual-admitted" => fs::read_to_string(&log)?.contains("\"phase\":\"commit\""),
+                    "dual-writer" => r.dir.join("writer").try_exists()?,
+                    "dual-intent" => {
+                        fs::read_to_string(&log)?.contains("\"phase\":\"dispatch-intent\"")
+                    }
+                    "dual-write" => fs::read_to_string(path.join("provider-destination.log"))?
+                        .contains(&format!("synced peer={} ", r.pid)),
+                    _ => bail!("unknown second loss"),
+                };
+                Ok(hit.then_some(()))
+            },
+            90,
+        )?;
+        Some(r)
+    };
+    pins.controller.signal(libc::SIGKILL)?;
+    ensure!(
+        child.0.wait()?.signal() == Some(libc::SIGKILL),
+        "custodian survived"
+    );
+    pins.check(run)?;
+    ensure!(
+        !path.join("paused.json").try_exists()?,
+        "cooperative second loss"
+    );
+    let scratch_verify = private_dir().tempdir()?;
+    let manifest = handoff::stage_checkpoint(&job.sealed, &job.pin, scratch_verify.path())?;
+    let hash = manifest["disk_sha256"].as_str().context("missing disk")?;
+    let original = job.sealed.parent().context("missing original")?;
+    ensure!(
+        manifest["instance"] == id
+            && manifest["cut"] == *cut
+            && sha256_file(&original.join("source.raw"))? == hash
+            && sha256_file(&original.join("destination/work.raw"))? == hash,
+        "changed cut"
+    );
+    run.event(json!({"phase":"custodian-reaped","mode":mode,"pid":child.0.id(),"seal":job.pin,"disk":hash}))?;
+    let prior = output(store.ctl("controller").args([
+        "get",
+        &format!("fence/{id}/retired-2"),
+        "--consistency=l",
+        "--print-value-only",
+    ]))?;
+    ensure!(prior.is_empty() || prior == *cut, "foreign retirement");
+    ensure!(
+        prior.is_empty() == (mode == "dual-before"),
+        "missed retirement window"
+    );
+    if mode == "dual-reply" {
+        ensure!(
+            !log.exists()
+                || !race::complete(&fs::read(&log)?)?
+                    .iter()
+                    .any(|r| r["to"] == "retired-2"),
+            "missed reply loss"
+        );
+    }
+    if prior.is_empty() {
+        job.retire(run, store, true)?;
+    }
+    job.retire(run, store, false)?;
+    let mut pid = 0;
+    if let Some(r) = receiver {
+        pid = r.pid;
+        let rows = race::complete(&fs::read(&log)?)?;
+        let read = one_early(&rows)?;
+        ensure!(
+            read["disk"] == hash
+                && read["provider"] == r.provider
+                && read["probe_write_denied"] == true,
+            "bad replacement disk receipt"
+        );
+        let stat = r.volume.metadata()?;
+        let disk = r.dir.join("work.raw");
+        let now = fs::symlink_metadata(&disk)?;
+        ensure!(
+            exclusive(&r.volume)? && (stat.dev(), stat.ino()) == (now.dev(), now.ino()),
+            "volume custody lost"
+        );
+        let published = matches!(mode, "dual-writer" | "dual-intent" | "dual-write");
+        let writer = r.dir.join("writer");
+        ensure!(
+            writer.try_exists()? == published
+                && (!published || fs::read(writer)? == i64::from(pid).to_ne_bytes()),
+            "unexpected replacement writer"
+        );
+        let audit = Run {
+            root: run.root.clone(),
+            dir: run.dir.join("second-fence"),
+            start: run.start,
+        };
+        fs::create_dir(&audit.dir)?;
+        let retired = handoff::volume::epoch::retire(&audit, &r.dir, &id)?;
+        let before = handoff::frozen_records(&original.join("source.raw"), &id)?;
+        let after = handoff::verify_journal(scratch_verify.path(), &disk, &id)?;
+        ensure!(
+            if mode == "dual-write" {
+                retired != hash && after > before
+            } else {
+                retired == hash && after == before
+            },
+            "unexpected writeback"
+        );
+        run.event(json!({"phase":"second-fence","before":before,"after":after,"disk":retired,"writer":published}))?;
+    }
+    let retired = format!("value(\"fence/{id}/retired-2\") = \"{cut}\"");
+    let owner = output(store.ctl("controller").args([
+        "get",
+        "owner",
+        "--consistency=l",
+        "--print-value-only",
+    ]))?;
+    let pending = owner == format!("{id}-target-2");
+    ensure!(
+        pending || owner == format!("{id}-recovered-3"),
+        "foreign owner"
+    );
+    ensure!(
+        pending == matches!(mode, "dual-before" | "dual-retired" | "dual-reply"),
+        "missed admission window"
+    );
+    run.event(json!({"phase":"custody-decision","owner":owner,"retirement_seen":!prior.is_empty(),"retry":pending}))?;
+    if pending {
+        store.transition(
+            run,
+            Some("target-2"),
+            None,
+            true,
+            &format!("{}\n{retired}", job.pending(&id)),
+            "get owner",
+        )?;
+        return Ok(None);
+    }
+    ensure!(pid > 1, "missing admitted receiver");
+    let writer = race::recorded(store, &format!("fence/{id}/destination-3"), pid, cut)?;
+    let active = race::recorded(store, &format!("activation/{id}/recovered-3"), pid, cut)?;
+    ensure!(
+        writer == (mode != "dual-admitted")
+            && active == matches!(mode, "dual-intent" | "dual-write"),
+        "missed grant or activation window"
+    );
+    let compare = |key: String, set: bool| {
+        if set {
+            format!("value(\"{key}\") = \"{pid}-{cut}\"")
+        } else {
+            format!("version(\"{key}\") = \"0\"")
+        }
+    };
+    let guard = format!(
+        r#"{}
+{retired}
+value("owner") = "{id}-recovered-3"
+value("audit/{id}/recovered-3") = "target-2"
+{}
+{}"#,
+        job.common(&id),
+        compare(format!("fence/{id}/destination-3"), writer),
+        compare(format!("activation/{id}/recovered-3"), active)
+    );
+    for expected in [true, false] {
+        store.transition(
+            run,
+            Some("recovered-3"),
+            Some("retired-3"),
+            expected,
+            &guard,
+            &format!("put fence/{id}/retired-3 {cut}"),
+        )?;
+    }
+    for key in [
+        format!("activation/{id}/recovered-3"),
+        format!("fence/{id}/destination-3"),
+    ] {
+        store.transition(
+            run,
+            Some("recovered-3"),
+            None,
+            false,
+            &format!("version(\"fence/{id}/retired-3\") = \"0\"\nversion(\"{key}\") = \"0\""),
+            &format!("put {key} {pid}-{cut}"),
+        )?;
+    }
+    Ok(Some(
+        json!({"instance":id,"mode":mode,"cut":cut,"writer":writer,"intent":active,"owner_retained":"recovered-3","retry_denied":true}),
+    ))
+}
+
+fn one_early(rows: &[Value]) -> Result<&Value> {
+    let mut reads = rows
+        .iter()
+        .filter(|v| v["phase"] == "destination-readback" && v["point"] == "early");
+    let read = reads.next().context("missing replacement read")?;
+    ensure!(reads.next().is_none(), "duplicate early read");
+    Ok(read)
+}

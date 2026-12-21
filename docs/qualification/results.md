@@ -2919,3 +2919,52 @@ post-close contention only. Production locking is unchanged. Five
 consecutive runs of cargo test --offline -p xtask passed 268 unit
 and two integration tests each. Make test-host policy-check passed
 with optional remoteos-sdl skipped. No new target OS gate was run.
+
+### ARM v7 sequential controller and custodian loss, December 21
+
+[Commands and acceptance](volume.md#sequential-arm-process-failures),
+[events and results](dec21/dual.jsonl), [versions and host tests](dec21/dual.txt),
+[hashes including private local evidence](dec21/dual.sha256).
+The version refers to the checkpoint format. The guest is AArch64
+Buildroot Linux, 512 MiB RAM, with a 64 MiB private volume. The Linux
+observer, both controllers, QEMU boards, switch, NBD providers and
+three-member etcd lab ran on one machine. Two voters remained after
+the leader fault. The worker and custodian died in sequence by SIGKILL.
+
+|Trial|Observed decision|First fresh HTTP ms|Through release and checks ms|Journal|
+|---|---|---:|---:|---|
+|before2|Observer committed retirement and recovered|29731|35881|7 to 21|
+|reply2|Recovered after missing custodian receipt|33129|38667|7 to 22|
+|retired2|Fenced the spare before admission and recovered|37274|43116|7 to 21|
+|admitted2|Retired epoch 3 before grant|—|—|7 unchanged|
+|writer2|Retired published writer|—|—|7 unchanged|
+|intent2|Activation recorded, replay refused|—|—|7 unchanged|
+|write2|First observed durable write, replay refused|—|—|7 to 8|
+
+Timers start at the original controller kill. Each successful recovery
+used a new connection. The four refusals leave the slot occupied until
+lab teardown. They demonstrate no service recovery. All seven receipts
+show cleanup with zero remaining children. The single-controller
+granted regression also passed. These are individual samples during
+parallel execution in separate development trees. The final tree
+image hashes differ. Each restore checks its own image and seal. No
+byte-reproducibility or migration downtime claim follows.
+
+The first reply attempt failed because the custodian had already
+recorded the response. The failed receipt is retained as reply.
+The same trigger passed on rerun. Six earlier development runs passed
+before the final journal reconstruction and quorum classification
+checks. They are excluded from the table. A scratch build initially
+omitted the handoff module update and policy-check later found a
+formatting difference. Both were corrected. Five offline xtask runs
+passed 269 unit and two integration tests each. Make test-host and
+policy-check passed with the optional remoteos-sdl binary unavailable.
+No new make gate, target code change or formal assurance is claimed.
+
+The [offline disk rehearsal](dec21/rehearse-0QUgaG.json) reran the
+[transported example](runbook.md#pc99-service-diagnostic). Both
+compressed files matched their published checksums. Full disk,
+partition and FAT checks passed on the 8,000,000,000 byte PC99 and
+16,000,000,000 byte Pi files. PC99 IPC and the display marker ran
+under EPYC-Rome-v2 TCG. The ARM virt reader checked the Pi payload
+without executing it. No cluster installation or physical write occurred.

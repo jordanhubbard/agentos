@@ -1664,3 +1664,43 @@ If activation is recorded, retain ownership without a volatile
 restart. On the recoverable path the retirement transaction must
 still compare all decisions, the sealed cut and both revisions.
 If any condition changes during reconciliation, fail closed.
+
+## Sequential ARM process failures
+
+Use the same Linux host, ARM image, storage tools and private network
+as the unannounced controller test. Each command creates a new instance.
+
+```sh
+make qualification-fp-recovery AOS_FP_RECOVER=dual-before
+make qualification-fp-recovery AOS_FP_RECOVER=dual-reply
+make qualification-fp-recovery AOS_FP_RECOVER=dual-retired
+make qualification-fp-recovery AOS_FP_RECOVER=dual-admitted
+make qualification-fp-recovery AOS_FP_RECOVER=dual-writer
+make qualification-fp-recovery AOS_FP_RECOVER=dual-intent
+make qualification-fp-recovery AOS_FP_RECOVER=dual-write
+```
+
+The observer kills the controller after publication of the epoch 2
+writer and requires no activation. It fences the export before starting
+the custodian. Inspect worker/events.jsonl, custodian/events.jsonl and
+the top-level events.jsonl separately. Transaction numbers are local
+to each process. Match the instance and cut across all three.
+
+|Second kill trigger|Acceptance|
+|---|---|
+|Custodian preflight|Observer must win retirement exactly once|
+|Retirement success in etcdctl output|No matching custodian receipt. Duplicate retirement fails|
+|Early NBD readback|Replacement dies before admission. Revoke and retry on a fresh board|
+|Epoch 3 commit|No writer or activation. Retain owner and capacity|
+|Writer publication|Correct PID and no activation. Revoke and deny retry|
+|Activation intent|Preserve decision even without confirmed execution|
+|First observed provider sync|Require a longer contiguous journal and full disk reconstruction|
+
+For every replacement provider inspect second-fence/events.jsonl and
+retired.log. Require denial of the previous export credential and
+identical local and NBD hashes. Only the first three cases may dispatch a
+new receiver and release the slot. A missing decision, changed cut,
+unexpected trigger window or failed child cleanup invalidates the run.
+Keep failures for analysis. Never manually delete admission or activation
+keys to force recovery. The guardian removes the private lab after each
+trial, including the retained owner of a refused recovery.

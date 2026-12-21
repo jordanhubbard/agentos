@@ -12,7 +12,10 @@ mod checkpoint;
 pub(super) use checkpoint::volume;
 pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
 #[cfg(target_os = "linux")]
-pub(super) use checkpoint::{frozen_records, load_sealed, restore_sealed, verify_replacement};
+pub(super) use checkpoint::{
+    frozen_records, load_sealed, restore_sealed, stage_checkpoint, verify_journal,
+    verify_replacement,
+};
 
 // Keep TCP termination outside both boards. Only private Unix sockets are
 // opened. The one-request HTTP peer supplies the second half after fencing.

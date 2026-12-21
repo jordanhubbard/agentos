@@ -16,7 +16,7 @@ pub(super) fn enabled(mode: &str) -> bool {
     )
 }
 
-fn wait_for<T>(
+pub(super) fn wait_for<T>(
     controller: &mut Process,
     mut check: impl FnMut() -> Result<Option<T>>,
     limit: u64,
@@ -55,7 +55,7 @@ pub(super) fn sealed(controller: &mut Process, tmp: &Path) -> Result<PathBuf> {
     )
 }
 
-fn transaction(worker: &Path, key: &str, reply: bool) -> Result<bool> {
+pub(super) fn transaction(worker: &Path, key: &str, reply: bool) -> Result<bool> {
     for file in fs::read_dir(worker)? {
         let path = file?.path();
         if path.extension().is_some_and(|e| e == "in")
@@ -79,9 +79,9 @@ fn transaction(worker: &Path, key: &str, reply: bool) -> Result<bool> {
 }
 
 pub(super) struct Pins {
-    controller: jail::Handle,
-    registered: Vec<jail::Handle>,
-    existing: Vec<i32>,
+    pub(super) controller: jail::Handle,
+    pub(super) registered: Vec<jail::Handle>,
+    pub(super) existing: Vec<i32>,
 }
 
 impl Pins {

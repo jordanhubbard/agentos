@@ -453,3 +453,25 @@ experiments establish which records survived. They cannot establish
 what had already reached a CPU register. This protocol trusts the
 custodian, quorum clients, host kernel and private scratch. Loss of
 that custodian or of the host still requires another recovery design.
+
+### Surviving a second process failure in the ARM storage lab
+
+Keep the Linux subreaper and two remaining mTLS voters outside both
+killed processes. The observer retains the digest and an open volume
+descriptor, pins each receiver tree and rotates local NBD authority.
+A short-lived custodian takes over the actual retirement transaction,
+staging, admission and execution. This separates recovery decisions
+from the controller's lifetime without giving a guest access to etcd.
+
+Rechecking a receipt alone would miss a committed transaction whose
+response was lost. Use linearizable reads for classification and a
+transaction comparing the full decision before authorizing recovery
+or sealing the failed generation. The third slot is single use. Once
+admitted, keep it reserved and retire its writer, even if execution
+is still unconfirmed. A fourth generation would need separate capacity,
+fresh admission and a replay policy for external effects.
+
+The observer, custodian and controller still share trusted host privileges
+and controller credentials. This test models sequential fail-stop loss.
+It does not contain a malicious replacement, survive observer failure
+or demonstrate remote fencing.

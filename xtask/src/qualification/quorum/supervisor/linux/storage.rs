@@ -1,6 +1,7 @@
 // Linux-only controller loss with independent QEMU and NBD process custody.
 // The parent owns the voters, and is the only recovery authority.
 use super::*;
+pub(in super::super) mod dual;
 mod race;
 
 fn one<'a>(events: &'a [Value], phase: &str) -> Result<&'a Value> {
@@ -81,7 +82,8 @@ fn validate(
 
 pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> Result<Value> {
     let mode = std::env::var("AOS_FP_RECOVER")?;
-    let racing = race::enabled(&mode);
+    let dual = dual::enabled(&mode);
+    let racing = dual || race::enabled(&mode);
     ensure!(
         req.spare
             && (racing
@@ -178,7 +180,14 @@ pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> 
         None
     };
     let start = if let Some(pins) = &pins {
-        pins.inject(run, &mut controller, &worker, &dir, &mode, id)?
+        pins.inject(
+            run,
+            &mut controller,
+            &worker,
+            &dir,
+            if dual { "race-publish" } else { &mode },
+            id,
+        )?
     } else {
         let start = Instant::now();
         controller.0.kill()?;
@@ -344,6 +353,10 @@ version("fence/{id}/retired-2") = "0"
     );
     let guard = format!("{base}\nversion(\"activation/{id}/target-2\") = \"0\"");
     let op = format!("put fence/{id}/retired-2 {cut}");
+    ensure!(
+        !dual || (published && !ambiguous),
+        "missed dual controller window"
+    );
     if ambiguous {
         store.transition(run, Some("target-2"), Some("retired-2"), false, &guard, &op)?;
         store.transition(
@@ -362,15 +375,29 @@ version("fence/{id}/retired-2") = "0"
         hash == retired && sha256_file(&sealed.join("disk.raw"))? == hash,
         "unexecuted volume changed"
     );
-    for expected in [true, false] {
-        store.transition(
-            run,
-            Some("target-2"),
-            Some("retired-2"),
-            expected,
-            &guard,
-            &op,
-        )?;
+    if dual {
+        let job = dual::Job {
+            sealed: sealed.clone(),
+            pin: pin.clone(),
+            cut: cut.into(),
+            epoch,
+            slot,
+            pid,
+        };
+        if let Some(result) = dual::trial(run, &mut store, req, tmp, job, &mode)? {
+            return Ok(result);
+        }
+    } else {
+        for expected in [true, false] {
+            store.transition(
+                run,
+                Some("target-2"),
+                Some("retired-2"),
+                expected,
+                &guard,
+                &op,
+            )?;
+        }
     }
     if mode == "damage" {
         File::options()

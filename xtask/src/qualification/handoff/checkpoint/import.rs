@@ -1587,7 +1587,11 @@ pub(super) fn offline_version(m: &Value) -> Result<u64> {
     }
 }
 
-fn stage_checkpoint(input: &Path, pin: &str, dir: &Path) -> Result<Value> {
+pub(in super::super::super) fn stage_checkpoint(
+    input: &Path,
+    pin: &str,
+    dir: &Path,
+) -> Result<Value> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let root = File::options()
         .read(true)

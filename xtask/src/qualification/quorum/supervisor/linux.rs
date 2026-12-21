@@ -3,7 +3,7 @@ pub(super) mod grant;
 pub(super) mod jail;
 pub(super) mod link;
 pub(super) mod replacement;
-mod storage;
+pub(super) mod storage;
 pub(super) mod takeover;
 pub(super) mod volume;
 use std::os::fd::AsRawFd;
@@ -414,6 +414,7 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         volume: None,
         job: None,
         replacement: None,
+        custody: None,
         instance: id.clone(),
         endpoint: store.endpoints[store.index].clone(),
         credentials: store.private.path().to_owned(),
