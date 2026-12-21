@@ -95,7 +95,7 @@ pub(super) fn cut_id(id: &str, image: &str, guest: &Value, disk: &str) -> String
 
 fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
     let mut services = Vec::new();
-    let combined = matches!(profile, "seven" | "eight");
+    let combined = matches!(profile, "seven" | "seven-vcpu" | "eight");
     if combined || profile == "net" {
         services.extend(["net_pd", "net_virt"]);
     }
@@ -117,6 +117,14 @@ fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
 }
 
 fn check_period(serial: &str, profile: &str) -> Result<Value> {
+    let mut cadence = serial
+        .lines()
+        .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
+    let short = profile == "seven-vcpu";
+    ensure!(
+        cadence.next() == short.then_some("2500/10000") && cadence.next().is_none(),
+        "unexpected receiver VMM or guest scheduling period"
+    );
     let mut bound: Vec<_> = serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver 1000/100000 "))
@@ -127,7 +135,7 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
         "receiver period mismatch for {profile}: {bound:?}"
     );
     Ok(
-        json!({"receiver_period":profile,"short_services":bound,"extra_sc_bytes":bound.len() * (1024 - 128)}),
+        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"extra_sc_bytes":bound.len() * (1024 - 128)}),
     )
 }
 
@@ -2005,6 +2013,21 @@ mod tests {
         assert!(check_period(&net.repeat(2), "net").is_err());
         assert!(check_period("", "unknown").is_err());
         assert_eq!(receiver_services("seven").unwrap().len(), 7);
+        let services = receiver_services("seven")
+            .unwrap()
+            .into_iter()
+            .map(|name| format!("[rt] receiver 1000/100000 {name}\n"))
+            .collect::<String>();
+        let marker = "[rt] receiver primary VMM and guest 2500/10000\n";
+        let short = format!("{services}{marker}");
+        assert_eq!(
+            check_period(&short, "seven-vcpu").unwrap()["short_vcpu"],
+            true
+        );
+        assert!(check_period(&services, "seven-vcpu").is_err());
+        assert!(check_period(&short, "seven").is_err());
+        assert!(check_period(&format!("{short}{marker}"), "seven-vcpu").is_err());
+        assert!(check_period(&short.replace("2500/", "2501/"), "seven-vcpu").is_err());
         assert_eq!(receiver_services("eight").unwrap().len(), 8);
     }
 

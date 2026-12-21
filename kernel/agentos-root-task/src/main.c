@@ -403,8 +403,17 @@ _Static_assert(CC_SC_BUDGET_US * 10u == CC_SC_PERIOD_US,
  * E2E path when both configured guests run together. Keep the pair small enough
  * that two guests can make forward progress concurrently.
  */
+#ifdef AGENTOS_RECEIVER_SHORT_VCPU
+#if !defined(CONFIG_KERNEL_MCS) || !defined(__aarch64__) || AGENTOS_RECEIVER_GROUPS != 7
+#error Short vCPU periods require the seven-service ARM MCS receiver
+#endif
+#define VMM_SC_BUDGET_US          2500u
+#define VMM_SC_PERIOD_US          10000u
+#else
 #define VMM_SC_BUDGET_US          25000u
 #define VMM_SC_PERIOD_US          100000u
+#endif
+_Static_assert(VMM_SC_BUDGET_US * 4u == VMM_SC_PERIOD_US, "VMM CPU share changed");
 #define X86_NET_SC_BUDGET_US      100u
 #define X86_NET_SC_PERIOD_US      1000u
 _Static_assert(X86_NET_SC_BUDGET_US * 10u == X86_NET_SC_PERIOD_US,
@@ -5481,6 +5490,13 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 return;
             }
+#ifdef AGENTOS_RECEIVER_SHORT_VCPU
+            if (!pd_is_secondary_guest_vmm(pd)) {
+                serial_log_t *log = root_diagnostic_log();
+                if (!log) return;
+                serial_log_puts(log, "[rt] receiver primary VMM and guest 2500/10000\n");
+            }
+#endif
             /* Guest IPC mapping is the final root paging operation. Moving
              * these sole management caps now preserves the private allocator
              * until all page tables have been created. */

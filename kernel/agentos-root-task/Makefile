@@ -180,6 +180,11 @@ receiver_groups_serial := 2
 receiver_groups_block := 4
 receiver_groups_log := 8
 receiver_groups_seven := 7
+receiver_groups_seven-vcpu := 7
+ifeq ($(AOS_RECEIVER_PERIOD),seven-vcpu)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_SHORT_VCPU=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_SHORT_VCPU=1
+endif
 receiver_groups_eight := 15
 ifeq ($(receiver_groups_$(AOS_RECEIVER_PERIOD)),)
 $(error unknown AOS_RECEIVER_PERIOD)

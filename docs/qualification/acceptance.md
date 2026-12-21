@@ -1706,3 +1706,18 @@ of /tmp/owner before any writes, then preserve that sector through
 suspend, HTTP completion and two new records. Recheck all bytes and
 the unchanged source. Preserve plain placement and fresh disk tests.
 This is a new execution attempt with lost RAM and connection state.
+
+### Fenced v7 receiver scheduling experiment
+
+Compare seven with seven-vcpu on the same ARM virt configuration.
+Only the execute-import test image may select the shorter VMM and
+guest scheduling contexts. Preserve each 25 percent budget, priorities
+and refill counts, all seven service settings, the guest binary and
+the ordinary source. Check the actual bindings in the serial output.
+Reject absent, duplicate or unexpected markers. Require identical
+export and receiver state, journal continuation, HTTP completion
+without retry, both provider fences, exclusive commit and cleanup.
+Run with and without native IPC, include a busy source and require a
+damaged destination to fail before grant. Keep the original five
+second application and dispatch limits, report all misses and verify
+that switching back removes the experimental scheduling profile.

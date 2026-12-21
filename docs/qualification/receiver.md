@@ -1391,3 +1391,31 @@ This mapping is specific to the single 2 GiB virt-10.2 RAM region
 starting at 0x40000000. Only validated 2 MiB guest frames are copied,
 in guest physical order. The source is stopped and its writer revoked
 first. The experiment does not grant a guest or PD a host memory handle.
+
+### Receiver VMM and guest period comparison
+
+Use the fenced v7 setup above without extra RAM or staging flags.
+The opt-in seven-vcpu profile is selected only for the AArch64 QEMU
+execute-import image. It uses the seven short service contexts and
+2500 µs of each 10000 µs for each of the VMM and guest. The ordinary
+seven profile keeps 25000 µs of each 100000 µs for those two contexts.
+The nominal share stays at one quarter each. Refill storage and
+priorities are unchanged. The root and guest scheduling manager use
+the same contract. This is a change to scheduling policy in a lab
+image. It confers no additional capabilities or temporal proof.
+
+```sh
+make qualification-checkpoint-fp-fenced AOS_RECEIVER_PERIOD=seven-vcpu
+make qualification-checkpoint-fp-fenced AOS_RECEIVER_PERIOD=seven
+make qualification-checkpoint-fp-fenced AOS_RECEIVER_PERIOD=seven-vcpu AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-fenced AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-fenced AOS_RECEIVER_PERIOD=seven-vcpu AOS_RECEIVER_IPC=1 AOS_FP_STORAGE=busy
+make qualification-checkpoint-fp-fenced AOS_RECEIVER_PERIOD=seven-vcpu AOS_RECEIVER_IPC=1 AOS_FP_STORAGE=damaged
+```
+
+Expect the last command to fail at the attached disk check after
+commit and before writer publication. Require seven service lines
+in target.serial and exactly one primary scheduling marker only in
+the shorter profile. Repeat seven in a tree previously used for
+seven-vcpu. The guest configuration stamp must invalidate both root
+and VM manager objects. Check the source build lacks the short flag.

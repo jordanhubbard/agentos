@@ -3341,3 +3341,28 @@ cut succeeded. The mismatched storage receipt failed at txn-13 with
 staged-1 still owning the instance and no commit or dispatch. All
 four guardian receipts report scratch removed and zero children.
 This experiment provides no cross-host or cross-ISA guarantee.
+
+### Receiver period comparison on 21 December
+
+[Reproduction](receiver.md#receiver-vmm-and-guest-period-comparison) ·
+[Evidence](dec21/cadence.jsonl) · [Host tests](dec21/cadence.txt) ·
+[Hashes](dec21/cadence.sha256)
+
+|Trial|Profile|Dispatch ms|HTTP µs|IPC rounds minimum|Journal records|
+|---|---|---:|---:|---:|---:|
+|pilot|seven-vcpu|3440|5609426|—|20|
+|control|seven|3856|5326235|—|19|
+|ipc|seven-vcpu|3683|6030815|2240|20|
+|baseipc|seven|3926|5515440|1760|21|
+|busy|seven-vcpu|5224|7693672|2192|21|
+|back|seven|3839|6193163|—|19|
+
+Every application receipt missed five seconds. Keep the default.
+Shorter periods coincided with earlier dispatch but later callbacks
+in the two pairs. Concurrent work and low sample counts prevent causal
+attribution. All six matched the full receiver state, finished the
+HTTP request without retry and released after revocation. The separate
+damaged disk failed after commit without granting a writer. The back
+trial reused the pilot build tree. Both root and manager recompiled
+without the flag. The seven-service marker set remained intact.
+All seven guardians removed scratch and left zero children.

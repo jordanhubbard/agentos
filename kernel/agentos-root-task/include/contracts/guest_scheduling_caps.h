@@ -25,7 +25,13 @@
 #define AOS_GUEST_SCHED_SCRATCH_BASE 606u
 #define AOS_GUEST_SCHED_MANAGER_BITS 10u
 #define AOS_GUEST_SCHED_PRIORITY 150u
+#ifdef AGENTOS_RECEIVER_SHORT_VCPU
+/* QEMU execute-import experiment. Keep a quarter of each period. */
+#define AOS_GUEST_SCHED_BUDGET_US 2500u
+#define AOS_GUEST_SCHED_PERIOD_US 10000u
+#else
 #define AOS_GUEST_SCHED_BUDGET_US 25000u
 #define AOS_GUEST_SCHED_PERIOD_US 100000u
+#endif
 
 #endif
