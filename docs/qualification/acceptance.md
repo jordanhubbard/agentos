@@ -2492,3 +2492,35 @@ fault controls and starvation. Build a new Pi image, require the new
 ordered serial evidence for hardware intake, and keep physical boot
 open. This is static PD replacement with broker revocation. It cannot
 establish dynamic CSpace reclamation or native cluster membership.
+
+### Direct clock migration without shell counter collection
+
+Exercise the identical direct v7 clock transfer and retained HTTP callback
+with the FP witness at nice +10 but without shell CPU sampling. Require
+the original process identity and priority before and after migration.
+Require three independent cuts, unchanged disk, RAM, clock, FP and TCP
+checks, at least one shortened retry and the original exclusive five
+second callback limit. Compare against sampled +10 trials. Reject mixed
+series even when priority matches, missing profile observations, injected
+counters, wrong priority and incompatible backoff. Report missed timing
+separately from successful restores. Leave the default unchanged.
+
+### Concurrent qualification events
+
+Use eight synchronized producers on one private Linux local event log.
+Require every writer and sequence exactly once in parseable JSON lines,
+including embedded quotes and newlines, with each producer's order intact.
+Keep sync_data per event. A short write or storage error must fail the
+caller. Global timestamps are observations and need not sort by append.
+
+### Direct v7 ownership replay
+
+Before scoring a direct clock transfer, compare exported CPU, FP, device,
+interrupt, timer and memory state with receiver readback. Recompute the
+ownership identifier from the original receiver image, instance, disk and
+guest state. Require one epoch-2 dispatch intent for the same destination
+writer between commit and dispatch. Reject one-sided state changes,
+coordinated changes on both sides without a new cut, bad counter offsets,
+missing image observations on labelled runs, reused or changed dispatch
+identity and out-of-order intent. Identify older incomplete evidence
+explicitly. Do not award ownership reconstruction from partial receipts.

@@ -1,0 +1,14 @@
+{"case":"mixed","error":"Error: mixed FP shell sampling"}
+{"case":"forged","error":"receiver state differs at cpu_sha256"}
+{"case":"both","error":"guest state does not match ownership cut"}
+{"case":"offset","error":"inconsistent translated clock"}
+{"case":"counters","error":"inconsistent FP priority and shell sampling"}
+{"case":"image","error":"missing receiver image"}
+{"case":"missing","error":"missing dispatch intent"}
+{"case":"duplicate","error":"invalid dispatch intent"}
+{"case":"late","error":"invalid dispatch intent"}
+{"case":"pid","error":"destination identity changed"}
+{"case":"writer","error":"write denial has wrong process or disk"}
+{"case":"priority","error":"inconsistent FP priority and shell sampling"}
+{"case":"label","error":"invalid transfer event fp-armed"}
+{"case":"paced","error":"job measurement requires direct spare and retained flow or direct clock move"}

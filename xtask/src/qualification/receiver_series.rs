@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 mod context;
 mod job;
+mod ownership;
 mod transactions;
 const LIMIT_US: u64 = 5_000_000;
 
@@ -559,16 +560,15 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     );
     row["clock_sampled"] = json!(clock);
     let counters = e.get("guest_job").is_some();
+    let mode = job::mode(e)?;
     ensure!(
-        counters == e.get("fp_nice").is_some()
-            && (!counters
-                || (clock
-                    && context_mode
-                    && stop_read
-                    && e["context_paced"] == false
-                    && matches!(e["fp_nice"].as_u64(), Some(0 | 10)))),
+        mode.is_none() || (clock && context_mode && stop_read && e["context_paced"] == false),
         "invalid direct job profile"
     );
+    row["job_profile"] = json!(mode);
+    if mode == Some("background-plain") {
+        row["guest_job"] = job::timing(e)?;
+    }
     row["fp_nice"] = e["fp_nice"].clone();
     row["stock_stream"] = json!(stream);
     let mut cpu = None;
@@ -671,9 +671,13 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let mut txns = transactions::Window::default();
     let mut busy = BusyTrace::default();
     let mut source = None;
+    let mut ownership = ownership::Ownership::default();
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let entry: Value = serde_json::from_str(&line?)?;
         let v = &entry["event"];
+        if clock {
+            ownership.observe(v, e)?;
+        }
         if context_mode {
             txns.observe(&entry, &e["instance"])?;
         }
@@ -912,9 +916,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 row["clock_finish"] = v["stats"].clone();
                 true
             }
-            "fp-armed" => v["nice"] == e["fp_nice"],
+            "fp-armed" => v["nice"] == e["fp_nice"] && job::matches_mode(v, mode),
             "fp-result" => {
                 v["nice"] == e["fp_nice"]
+                    && job::matches_mode(v, mode)
                     && v["matched"] == true
                     && v["expected"].is_string()
                     && v["expected"] == v["observed"]
@@ -934,6 +939,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         profile && sequence.next().is_none(),
         "incomplete transfer events"
     );
+    if clock {
+        row["ownership_replayed"] = json!(ownership.finish(e)?);
+    }
     busy.finish(&mut row, e)?;
     if context_mode {
         row["context_retry"] = retry.finish(e)?;
@@ -1000,6 +1008,14 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             ensure!(
                 first["fp_nice"] == row["fp_nice"],
                 "mixed FP job priorities"
+            );
+            ensure!(
+                first["job_profile"] == row["job_profile"],
+                "mixed FP shell sampling"
+            );
+            ensure!(
+                first["ownership_replayed"] == row["ownership_replayed"],
+                "mixed ownership evidence"
             );
             ensure!(
                 first["parallel_seed"] == row["parallel_seed"],

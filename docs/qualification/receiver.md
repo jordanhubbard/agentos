@@ -2236,8 +2236,8 @@ sha256sum and after the HTTP callback. Only the competing floating-point
 witness changes priority, from nice 0 to nice +10. The command still
 checks its process identity and priority after restore. The guest
 kernel and migration protocol are unchanged. The shell can run without
-instrumentation by omitting AOS_FP_JOB. The direct profile rejects
-background-plain or paced retries. Keep gateway recovery separate.
+instrumentation by omitting AOS_FP_JOB. The direct profile also supports
+background-plain with context retries only. Keep gateway recovery separate.
 
 Read guest_job.digest and guest_job.callback in the series JSON.
 Entries one through four are shell user and system ticks followed by
@@ -2248,3 +2248,47 @@ spans the observed download close to the HTTP callback SYN. Null
 means no observable interval. Never subtract guest clock readings
 from host timestamps. These measurements include instrumentation
 cost. Treat guest counters as diagnostic data only.
+
+### Direct clock replay with and without shell sampling
+
+Use the Linux [direct sweep setup](#direct-sweep-timing). Run each
+profile three times in independent evidence directories. Concurrent
+pairs require separate build trees and private storage. Shared build
+trees would replace each other's source and receiver images. Use the
+same machine model, storage transfer, v7 guest, scheduling period, IPC
+pressure and context retries. Only the sampled case reads the shell
+CPU counters. Both cases require the same nice +10 FP process to remain
+runnable, with its PID and start ticks intact. Both check the clock,
+retained download, callback, write history and migrated FP bank.
+
+```sh
+export TMPDIR=/var/tmp
+export AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven
+export AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock
+export AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_JOB=background-plain
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_JOB=background
+```
+
+Replay from the repository root. Each command returns nonzero on any
+callback at or above five seconds. The JSON report precedes the error.
+Use fresh receipt paths in FP_RUNS to score a new series.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/plain-clock/plain/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo docs/qualification/dec21/plain-clock/traced/checkpoint-*)" make qualification-check-fp-series
+cargo test --offline -p xtask --lib event_
+cargo test --offline -p xtask --lib dispatch_belongs_to_the_committed_writer
+```
+
+For direct clock transfers, ownership_replayed records whether the
+checker reproduced the independent-v1 ownership identifier. It uses the
+execution image, instance, disk, format, component digests and virtual
+counter state. It checks timer translation modulo 2^64, cross-checks
+writer PIDs against denial events and requires a unique dispatch intent
+before dispatch. The caller must retain receiver_image when reducing
+new receipts. Historical unlabelled clock receipts missing that image
+can still be timed with ownership_replayed=false. Keep them in a separate
+series. The verifier trusts the local record producer. An operator able
+to replace the complete history could fabricate internally consistent
+records. This test grants no tenant inspection authority.

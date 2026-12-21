@@ -1518,6 +1518,10 @@ pub(super) fn import_stopped(
             receipt["http_response_sha256"] = json!(expected_reply);
             let times = relay::guest_clock(&times, id, live.uptime)?;
             receipt["http_guest_uptime_s"] = json!(times);
+            if job::direct_clock() && job::profile()?.as_deref() == Some("background-plain") {
+                receipt["fp_nice"] = json!(10);
+                receipt["fp_plain"] = json!(true);
+            }
             if job::traced()? {
                 let counters = job::collect(&mut dst, &mut cc, live.profile, id)?;
                 if job::direct_clock() {

@@ -18,11 +18,11 @@ pub(in super::super) fn profile() -> Result<Option<String>> {
         .into_string()
         .map_err(|_| anyhow::anyhow!("bad job profile"))?;
     ensure!(
-        (matches!(mode.as_str(), "trace" | "background") && direct_clock())
+        (matches!(mode.as_str(), "trace" | "background" | "background-plain") && direct_clock())
             || (matches!(mode.as_str(), "trace" | "background" | "background-plain")
                 && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
                 && std::env::var("AOS_FP_PREBOOT").as_deref() == Ok("direct")),
-        "job measurement requires direct spare and retained flow or traced direct clock move"
+        "job measurement requires direct spare and retained flow or direct clock move"
     );
     Ok(Some(mode))
 }

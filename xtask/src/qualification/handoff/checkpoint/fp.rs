@@ -281,7 +281,7 @@ pub(super) fn start(
     )?;
     fs::write(run.dir.join("fp-start.console"), &setup)?;
     let (pid, born) = armed_identity(&setup)?;
-    run.event(json!({"phase":"fp-armed","nice":nice,"pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))?;
+    run.event(json!({"phase":"fp-armed","nice":nice,"job_profile":job::profile()?,"pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))?;
     if guest_clock::enabled() {
         sample_clock(run, node, cc, profile, "clock-start")?;
     }
@@ -551,7 +551,7 @@ pub(super) fn finish(
     let good = format!("{:x}", Sha256::digest(&data));
     data[496..512].fill(0);
     let bad = format!("{:x}", Sha256::digest(&data));
-    run.event(json!({"phase":"fp-result","nice":nice,"expected":good,"observed":observed,"damage":damage,"matched":good==observed}))?;
+    run.event(json!({"phase":"fp-result","nice":nice,"job_profile":job::profile()?,"expected":good,"observed":observed,"damage":damage,"matched":good==observed}))?;
     if damage {
         ensure!(
             observed == bad && bad != good,

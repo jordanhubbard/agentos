@@ -5909,3 +5909,39 @@ code matches the final diagnostic. The standalone ARM test exercises
 the new diagnostic separately from the native OS gate. MAC task creation
 and ready lookup failed at the client login tunnel. Reconcile the
 turnover evidence with task_a718430d799a40059215d54000fcb8c6 when available.
+
+### Direct clock comparison and independent ownership replay · 21 December
+
+[Run records](dec21/plain-clock/README.md) and [times in microseconds](dec21/plain-clock/timing.jsonl).
+Eight QEMU v7 transfers completed the guest and storage checks. The
+baseline used the original witness with no shell sampling. The paired
+trials kept nice +10 for the FP process. The final run included the
+single-append logger. Dispatch and callback elapsed times include
+refused context attempts and resumed work. They do not measure
+continuous suspension. See final_stop for the last suspension bounds.
+
+|Run|Attempts|Dispatch ms|HTTP callback ms|Upper bound on disk visibility gap ms|
+|---|---:|---:|---:|---:|
+|Baseline|1|3361|5178.084|5323|
+|Plain 1|2|3601|4440.594|4963|
+|Plain 2|7|4549|6422.270|5588|
+|Plain 3|2|3137|4667.192|4985|
+|Sampled 1|3|3715|5113.266|5791|
+|Sampled 2|11|8638|10970.625|6629|
+|Sampled 3|6|3911|6050.404|4695|
+|Final plain|5|3490|4550.742|5078|
+
+Both three-run series passed functional replay and retry coverage.
+Each failed the strict callback gate, including one missed dispatch
+in the sampled case. Adding the final run to plain preserved its
+failure. All seven labelled records reconstructed the ownership cut.
+The baseline passed single-record checks before duplicate rejection.
+The old clock-job and hash-pipeline comparisons retained their timing
+failures. No default change is justified by these samples.
+
+The final host checks passed make test-host policy-check, 324 xtask
+unit tests and two integration tests. The ignored SATA case passed
+via make qualification-desktop-write. These were host tooling changes
+and no OS gate rerun was performed for this increment. The MAC tunnel
+failed during staged task creation and ready lookup. Reconcile with
+task_a718430d799a40059215d54000fcb8c6 when the hub is accessible.

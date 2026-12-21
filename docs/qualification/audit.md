@@ -504,3 +504,23 @@ revocation, pending sends, untyped reclamation, identifier reuse and
 complete frame inspection on repeated native destroy/create cycles.
 Require no old access, no residue and bounded progress for an independent
 client. Treat static partitioning as the fallback until those pass.
+
+### Concurrent event corruption and direct ownership replay
+
+High confidence, P1 for qualification evidence. Concurrent formatters
+sharing a local log could splice JSON fragments. Eight concurrent writers
+reproduced a parser failure. The host now serializes one complete line
+before one append and retains per-event data sync. A short write or
+storage error aborts the caller. Quarantine truncated logs. Use local
+private storage, since the test covers neither remote filesystems nor
+power loss. A single trusted collector would add queue and failure
+handling obligations. This fix changes the host harness only.
+
+The migration runtime compares restored components before activation,
+but the offline timing checker accepted a changed receiver CPU digest.
+The [ownership checks](../../xtask/src/qualification/receiver_series/ownership.rs)
+now independently reconstruct the commitment on direct clock evidence.
+A replay failure invalidates the measurement. It cannot stop a previously
+activated guest. The quorum, storage fence, controller and raw evidence
+remain in the trust boundary. Require a separately authenticated audit
+store before relying on this history across administrative domains.

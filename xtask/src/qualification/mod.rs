@@ -194,13 +194,14 @@ impl Run {
             .create(true)
             .append(true)
             .open(self.dir.join("events.jsonl"))?;
-        writeln!(
-            out,
-            "{}",
-            json!({"us":self.start.elapsed().as_micros(),"event":data})
-        )?;
-        out.sync_data()?;
-        Ok(())
+        // Concurrent workers open the same private local log with O_APPEND.
+        // A formatter can emit thousands of independent writes. Append the
+        // entire line at once and never splice a short write around a peer.
+        let mut line =
+            serde_json::to_vec(&json!({"us":self.start.elapsed().as_micros(),"event":data}))?;
+        line.push(b'\n');
+        append_record(&mut out, &line)?;
+        out.sync_data().context("sync qualification event")
     }
 
     fn launch(&self, cmd: &mut Command, name: &str) -> Result<Process> {
@@ -854,4 +855,73 @@ fn large_initrd(run: &Run) -> Result<Value> {
         ensure!(log.contains(&marker), "missing {marker}");
     }
     Ok(json!({"scope":"Intel VMX padded initramfs","bytes":SIZE,"sha256":SHA,"guest_ram_mib":1024}))
+}
+
+fn append_record(out: &mut impl Write, line: &[u8]) -> Result<()> {
+    let count = out.write(line).context("append qualification event")?;
+    ensure!(
+        count == line.len(),
+        "short qualification event append: {count}/{}",
+        line.len()
+    );
+    Ok(())
+}
+
+#[test]
+fn short_event_append_is_terminal() {
+    let mut bytes = [0u8; 2];
+    assert!(append_record(&mut &mut bytes[..], b"{}\n").is_err());
+    assert_eq!(&bytes, b"{}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn event_storage_error_propagates() -> Result<()> {
+    let mut full = File::options().write(true).open("/dev/full")?;
+    let error = append_record(&mut full, b"{}\n").unwrap_err();
+    assert_eq!(
+        error
+            .downcast_ref::<std::io::Error>()
+            .unwrap()
+            .raw_os_error(),
+        Some(libc::ENOSPC)
+    );
+    Ok(())
+}
+
+#[test]
+fn concurrent_event_records_stay_whole() -> Result<()> {
+    let temp = private_dir().tempdir()?;
+    let run = Run {
+        root: temp.path().to_owned(),
+        dir: temp.path().to_owned(),
+        start: Instant::now(),
+    };
+    let gate = std::sync::Barrier::new(8);
+    let message = "quote \" and newline\n".repeat(512);
+    std::thread::scope(|scope| {
+        for writer in 0..8 {
+            let (run, gate, message) = (&run, &gate, &message);
+            scope.spawn(move || {
+                gate.wait();
+                for index in 0..8 {
+                    run.event(json!({"writer":writer,"seq":index,"message":message}))
+                        .unwrap();
+                }
+            });
+        }
+    });
+    let mut next = [0; 8];
+    let log = fs::read_to_string(run.dir.join("events.jsonl"))?;
+    assert!(log.ends_with('\n'));
+    for line in log.lines() {
+        let row: Value = serde_json::from_str(line)?;
+        let writer = row["event"]["writer"].as_u64().context("missing writer")? as usize;
+        assert!(row["us"].is_u64());
+        assert_eq!(row["event"]["message"], message);
+        assert_eq!(row["event"]["seq"], next[writer]);
+        next[writer] += 1;
+    }
+    assert_eq!(next, [8; 8]);
+    Ok(())
 }

@@ -2,6 +2,42 @@
 //! The relay clock is host time. Never subtract guest uptime from it.
 use super::*;
 
+// Only the original sampled runs can predate the per-event mode label.
+pub(super) fn mode(e: &Value) -> Result<Option<&'static str>> {
+    match (e.get("fp_plain"), e.get("guest_job"), e.get("fp_nice")) {
+        (None, None, None) => Ok(None),
+        (None, Some(_), Some(n)) if n == 0 => Ok(Some("trace")),
+        (None, Some(_), Some(n)) if n == 10 => Ok(Some("background")),
+        (Some(Value::Bool(true)), None, Some(n)) if n == 10 => Ok(Some("background-plain")),
+        _ => bail!("inconsistent FP priority and shell sampling"),
+    }
+}
+
+pub(super) fn matches_mode(event: &Value, mode: Option<&str>) -> bool {
+    match event.get("job_profile") {
+        Some(value) => *value == json!(mode),
+        None => mode != Some("background-plain"),
+    }
+}
+
+#[test]
+fn plain_priority_is_not_a_missing_trace() -> Result<()> {
+    let mut e = json!({"fp_plain":true,"fp_nice":10});
+    let plain = mode(&e)?;
+    assert_eq!(plain, Some("background-plain"));
+    assert!(matches_mode(
+        &json!({"job_profile":"background-plain"}),
+        plain
+    ));
+    assert!(!matches_mode(&json!({}), plain));
+    assert!(!matches_mode(&json!({"job_profile":"background"}), plain));
+    assert!(mode(&json!({"fp_nice":10})).is_err());
+    assert!(mode(&json!({"fp_plain":true,"fp_nice":0})).is_err());
+    e["guest_job"] = json!({});
+    assert!(mode(&e).is_err());
+    Ok(())
+}
+
 pub(super) fn verify(e: &Value, counters: &Value) -> Result<Value> {
     ensure!(
         counters == &e["guest_job"]
@@ -42,6 +78,14 @@ pub(super) fn verify(e: &Value, counters: &Value) -> Result<Value> {
         }
         ensure!(counters[label] == json!(delta), "wrong guest {label} delta");
     }
+    let mut report = timing(e)?;
+    for field in ["digest", "callback", "schedstat"] {
+        report[field] = counters[field].clone();
+    }
+    Ok(report)
+}
+
+pub(super) fn timing(e: &Value) -> Result<Value> {
     let times: &[Value] = e["http_guest_uptime_s"]
         .as_array()
         .context("missing guest HTTP clock")?;
@@ -58,10 +102,7 @@ pub(super) fn verify(e: &Value, counters: &Value) -> Result<Value> {
         .unwrap_or(&e["relay"]["intervals_us"]);
     let gap = &intervals["download_tail"]["fin_to_syn"];
     ensure!(gap.is_null() || gap.is_u64(), "bad relay gap");
-    Ok(
-        json!({"digest":counters["digest"],"callback":counters["callback"],
-        "schedstat":counters["schedstat"],"fin_to_syn_us":gap,"uptime_s":times}),
-    )
+    Ok(json!({"fin_to_syn_us":gap,"uptime_s":times}))
 }
 
 #[test]
