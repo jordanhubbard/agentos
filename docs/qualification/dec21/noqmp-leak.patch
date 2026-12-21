@@ -1,0 +1,10 @@
+--- a/xtask/src/qualification/quorum/membership/gateway.rs
++++ b/xtask/src/qualification/quorum/membership/gateway.rs
+@@ -353,6 +353,7 @@
+         // changes descriptor flags. Parent owns both until spawn returns.
+         unsafe {
+             cmd.pre_exec(move || {
++                if libc::fcntl(monitor, libc::F_SETFD, 0) != 0 {return Err(std::io::Error::last_os_error());}
+                 if let Some(fd) = console {
+                     if libc::fcntl(fd, libc::F_SETFD, 0) != 0 {
+                         return Err(std::io::Error::last_os_error());

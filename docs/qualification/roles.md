@@ -185,22 +185,25 @@ remote fencing. QMP running status establishes emulator state only.
 [The gateway trial](../../xtask/src/qualification/quorum/membership/gateway.rs)
 adds a Linux process per active board to the emulator membership lab.
 The supervisor owns boot, stable identities, membership and retirement.
-It hands off its connected QMP descriptor and, on ARM, an authenticated
-CC serial connection. It unlinks the listeners and closes its copies.
-QEMU and the supervisor remain trusted. A gateway can control the whole
-assigned board. Its one-byte protocol only restricts callers of that
-gateway. QMP itself provides no sandbox between PDs.
+The supervisor keeps the connected QMP descriptor and unlinks its
+listener. Only ARM gateways inherit an authenticated CC stream. The
+supervisor closes its copy of that stream and removes the listener.
+The child checks its exact socket inventory before readiness. After
+readiness the supervisor compares the live monitor socket identity
+against every child descriptor. Both QEMU and the supervisor remain
+trusted. A compromised ARM gateway retains development operator powers
+over its own board through CC.
 
 |Principal|Authority and lifetime|
 |---|---|
 |pc99, armvirt|Membership proposals only as in the original lab, retained by the trusted supervisor|
 |pc-1, pc-2, arm-1, arm-2|Generation-specific mTLS identity, write own gateway request, read own permit, no direct decision writes|
-|Controller|Compare active state, request and unused issue record. Atomically publish permit, consume request and record issue|
+|Controller|Compare active state, request and unused issue record. Atomically publish permit, consume request and record issue. Claim the pause once before issuing QMP stop|
 |Bootstrap root|Issue credentials, grant and revoke each generation. Holds copies for denial probes|
 |ARM gateway|One CC connection using the image's development operator handshake. Trusted with that operator authority|
 
-The worker verifies its complete inherited socket set and marks board
-streams close-on-exec before starting etcdctl. Its
+The worker verifies its complete inherited socket set and marks any
+CC stream close-on-exec before starting etcdctl. Its
 [Landlock policy](../../xtask/src/qualification/quorum/supervisor/linux/storage/isolate.rs)
 permits reads of its own credential directory, runtime libraries and
 task directory, execution of etcdctl, and access to /dev/null. It
@@ -215,13 +218,17 @@ for child startup. This is a targeted filter, with no general egress,
 resource quota or hostile-host guarantee.
 
 A private socket pair carries a bounded bootstrap record followed by
-single-byte commands. P submits the fixed incarnation. S asks the
-gateway to read the permit, consume its one local use and pause. C
-acknowledges the pause and requests continuation. A question mark
-checks QMP status and on ARM also requests the CC guest list. Q
-shuts down the board. X injects death after observing the paused
-state but before sending a receipt. The supervisor must see EOF,
-SIGKILL and a still-live emulator. The local log corroborates the
+single-byte commands. P submits the fixed incarnation. S or X asks
+the gateway to check the permit and acknowledge it with A. The
+supervisor compares active membership, permit and issued operation
+and creates nodes/consumed/TOKEN only if absent. Only after that
+transaction succeeds does it stop the board, check paused status and
+send T. For S the gateway replies S. The supervisor resumes the board,
+checks running status and sends C. A question mark asks for gateway
+progress including the ARM CC guest list. The supervisor checks QMP
+independently. Q exits the gateway before supervisor shutdown of QEMU.
+X injects death on T before sending a receipt. The supervisor must
+see EOF, SIGKILL and a still-paused emulator. The local log corroborates the
 fault location. It cannot authorize a retry. Terminate the original
 board, reap it, revoke the role and retire the exact active token
 before admitting a fresh board. A committed permit may remain unused.

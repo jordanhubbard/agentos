@@ -2430,3 +2430,18 @@ decoding, whole-disk and partition pins and a private output directory
 limit accidental substitution. A writer controlling both the build and
 the trusted digest could replace the input. The host account, staging
 filesystem, QEMU, UEFI firmware and verification utilities remain trusted.
+
+### Linux board gateway monitor ownership
+
+The [membership gateway](../xtask/src/qualification/quorum/membership/gateway.rs)
+has a per-incarnation client identity and a private control link. Only
+the ARM gateway also inherits a CC stream with development operator
+authority. The local supervisor holds both QEMU monitors, verifies
+socket separation and controls board start, pause, continuation,
+fencing and shutdown. A gateway response cannot convey arbitrary
+monitor commands or choose a board. The supervisor and QEMU remain
+trusted for the entire emulated machine. Kernel descriptor handling,
+procfs visibility and the process filters are host assumptions. Gateway
+failure can stall the operation or cause retirement of its own board.
+A malicious ARM gateway can still misuse its CC authority. No physical
+management or cross-host isolation follows from this test.

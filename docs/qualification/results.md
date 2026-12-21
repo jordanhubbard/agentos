@@ -4421,3 +4421,38 @@ Offline xtask passed 291 unit and two integration tests. Host tests
 and policy passed with optional remoteos-sdl unavailable. No full
 OS gate, physical write, physical boot or cluster installation was
 performed for this host-only change.
+
+### Supervisor-only QMP in the Linux gateway lab
+
+[Reproduction and fault patches](runbook.md#test-supervisor-monitor-custody)
+· [seven timed receipts](dec21/noqmp.jsonl)
+· [host checks](dec21/noqmp.txt)
+· [source inputs](dec21/noqmp.sha256)
+
+The four-generation gateway trial completed in 30084 ms. All four
+children passed the socket checks. Only the two ARM gateways inherited
+CC. Each incarnation recorded a refused early consume, a successful
+consume and a refused replay. The supervisor observed four paused
+boards. Both first-generation gateway losses left a paused board,
+and the opposite board answered its progress check. Both replacements
+resumed. The supervisor retired and revoked all four incarnations.
+
+The separate membership trial passed five boots. Managed Buildroot
+placement, guest network and block I/O, and cold disk recovery passed
+in 74021, 86972 and 90158 ms respectively. These times include setup
+and teardown. Nine additional gateway starts across those three runs
+passed the monitor checks. Cold recovery started a new guest.
+
+Two intentional nonzero exits tested the boundary. The monitor leak
+caused foreign inherited socket in the PC child and an EOF while the
+supervisor awaited readiness. Withdrawing the permit after gateway
+acknowledgement failed the second consume attempt in txn-6. Neither
+trial reached a supervised pause. All seven guardians removed scratch
+and reported zero surviving children.
+
+Offline xtask passed 291 unit and two integration tests. Host tests
+and policy passed with optional remoteos-sdl absent. The change was
+confined to the host harness and the full OS gate was not rerun.
+The tests used PC99 and ARM virt QEMU on one Linux machine. They
+establish no Pi boot, physical fence or isolation from a compromised
+supervisor. The ARM CC operator grant remains privileged.

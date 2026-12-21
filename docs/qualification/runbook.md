@@ -1148,3 +1148,41 @@ Do not resize a signed-off image or copy it onto an arbitrary larger
 device. This step creates files only. No physical boot, automated
 installation, AMD guest virtualization or Pi payload execution is
 established by this procedure.
+
+### Test supervisor monitor custody
+
+Run with the [Linux gateway prerequisites](#two-supervised-emulator-nodes)
+and the retained native ARM and PC99 inputs from the local diagnostic
+kit build. The two raw disks alone lack the ARM virt loader.
+
+```sh
+export PAIR_INPUT="$PWD/_build/evidence/boot-kit-27pHca/pair"
+export AOS_PC99_IPC=survive
+timeout 660 make qualification-cluster-gateways
+timeout 660 make qualification-cluster-nodes
+timeout 660 make qualification-cluster-guest
+timeout 660 make qualification-cluster-guest-io
+timeout 660 make qualification-cluster-guest-recover
+```
+
+In the gateway trial require four monitor-retained events with
+gateway_qmp false. Only ARM receives CC. For each token require
+consume outcomes FAILURE, SUCCESS, FAILURE in that order and one
+supervised-pause with paused status. Verify two missing confirmations,
+two peer checks, two normal resumptions and four revocations. A missing
+transaction reply is ambiguous. Keep the affected board fenced and
+never reissue that pause.
+
+Run each fault separately in a fresh disposable copy of this revision
+with the same trusted test inputs. Apply one patch using git apply,
+then repeat the gateway command. Never ship the resulting binary.
+
+* [Leaked monitor](dec21/noqmp-leak.patch) deliberately clears the
+  close-on-exec flag in the child. Require foreign inherited socket
+  in gw-pc-1.stderr and no gateway readiness event. The supervisor
+  reports end of stream during startup.
+* [Withdrawn permit](dec21/noqmp-revoke.patch) deletes the PC permit
+  after A. Require failed consumption following a successful issue and
+  no supervised-pause. Check txn inputs and results by operation name.
+
+Both must exit nonzero with zero remaining children and scratch removed.

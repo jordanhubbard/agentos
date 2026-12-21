@@ -1637,8 +1637,8 @@ may have committed. Require fresh reads from both nodes afterward.
 
 ## Local gateway separation
 
-Run two independent Linux gateways with one already connected QMP
-stream each. Deny access to bootstrap and peer keys and peer command
+Run two independent Linux gateways with supervisor-held QMP
+streams. Deny access to bootstrap and peer keys and peer command
 slots. The ARM board must answer fresh CC guest-list calls before
 and after a supervised pause. Require PC99 service IPC evidence from
 each new boot. Try dispatch before authorization and twice after a
@@ -2046,3 +2046,17 @@ raw files together under a new run directory only after both disk
 hashes, partition checks and QEMU observations pass. Independently
 verify the resulting files with sha256sum and the existing readback
 suite. No block devices, firmware writes or physical claims.
+
+### Supervisor-only QMP in the Linux gateway lab
+
+This supersedes direct monitor delegation in the earlier gateway trial.
+Keep QMP solely in the supervisor. Require a close-on-exec monitor,
+an exact child socket inventory and an independent supervisor check
+against the live monitor socket. The ARM child may still receive CC.
+Leak a real monitor in a disposable fault build and require rejection
+before readiness. Require fresh quorum consumption of the exact permit
+before each supervisor pause and reject premature and repeated
+consumption. Confirm actual paused and running states directly,
+including gateway loss after pause. Repeat managed guest placement,
+network, disk and cold recovery cases. Preserve failures and verify
+guardian cleanup.

@@ -1,4 +1,4 @@
-//! Local Linux monitor delegation. No guest owns a quorum credential.
+//! Linux gateways receive no monitor. Only the supervisor controls QEMU.
 use super::*;
 pub(in super::super::super) mod guest;
 mod network;
@@ -17,7 +17,6 @@ struct Init {
     other_endpoint: String,
     secret: PathBuf,
     keys: PathBuf,
-    monitor: i32,
     console: Option<i32>,
     managed: bool,
     io: bool,
@@ -45,11 +44,15 @@ fn byte(link: &mut UnixStream) -> Result<u8> {
     Ok(buf[0])
 }
 
-fn progress(q: &mut Monitor, cc: &mut Option<CcClient>) -> Result<()> {
+fn running(q: &mut Monitor) -> Result<()> {
     ensure!(
         q.call("query-status", json!({}))?["running"] == true,
         "QEMU stopped"
     );
+    Ok(())
+}
+
+fn progress(cc: &mut Option<CcClient>) -> Result<()> {
     if let Some(cc) = cc {
         let reply = cc.call(MSG_CC_LIST_GUESTS, 64, 0, 0, &[])?;
         ensure!(reply.mr[0] == 0, "expected empty ARM guest registry");
@@ -69,11 +72,7 @@ pub fn serve() -> Result<()> {
     let mut buf = vec![0; u16::from_be_bytes(size) as usize];
     link.read_exact(&mut buf)?;
     let init: Init = serde_json::from_slice(&buf)?;
-    ensure!(
-        init.console != Some(init.monitor) && init.monitor != fd && init.console != Some(fd),
-        "aliased descriptor"
-    );
-    let mut monitor = Monitor(BufReader::new(inherited(init.monitor)?));
+    ensure!(init.console != Some(fd), "aliased descriptor");
     let mut cc = init
         .console
         .map(|n| inherited(n).map(|s| CcClient { stream: Some(s) }))
@@ -106,7 +105,7 @@ pub fn serve() -> Result<()> {
         }
     }
     sockets.sort_unstable();
-    let mut expected = vec![0, fd, init.monitor];
+    let mut expected = vec![0, fd];
     expected.extend(init.console);
     expected.sort_unstable();
     ensure!(sockets == expected, "foreign inherited socket");
@@ -157,7 +156,7 @@ pub fn serve() -> Result<()> {
         Ok(value)
     };
     let mut used = false;
-    progress(&mut monitor, &mut cc)?;
+    progress(&mut cc)?;
     link.write_all(b"R")?;
     loop {
         let response = match byte(&mut link)? {
@@ -184,7 +183,7 @@ pub fn serve() -> Result<()> {
                 }
             }
             b'?' => {
-                progress(&mut monitor, &mut cc)?;
+                progress(&mut cc)?;
                 b'R'
             }
             b'P' if !used => {
@@ -200,12 +199,8 @@ pub fn serve() -> Result<()> {
                     b'N'
                 } else {
                     used = true;
-                    monitor.call("stop", json!({}))?;
-                    let state = monitor.call("query-status", json!({}))?;
-                    ensure!(
-                        state["status"] == "paused" && state["running"] == false,
-                        "no pause"
-                    );
+                    link.write_all(b"A")?;
+                    ensure!(byte(&mut link)? == b'T', "missing supervisor stop");
                     if op == b'X' {
                         // Evidence goes to the local log only. The controller
                         // must receive EOF, never a successful pause reply.
@@ -219,15 +214,11 @@ pub fn serve() -> Result<()> {
                     }
                     link.write_all(b"S")?;
                     ensure!(byte(&mut link)? == b'C', "resume confirmation absent");
-                    monitor.call("cont", json!({}))?;
-                    progress(&mut monitor, &mut cc)?;
+                    progress(&mut cc)?;
                     b'R'
                 }
             }
-            b'Q' => {
-                monitor.call("quit", json!({}))?;
-                return Ok(());
-            }
+            b'Q' => return Ok(()),
             _ => b'N',
         };
         link.write_all(&[response])?;
@@ -243,6 +234,7 @@ struct Recovery {
 struct Managed {
     recovery: Option<Recovery>,
     qemu: Process,
+    monitor: Monitor,
     gateway: Process,
     link: UnixStream,
     node: &'static str,
@@ -315,7 +307,7 @@ impl Managed {
             )?;
         }
         board.propose(run, store, old.map(|p| p.token.as_str()), true)?;
-        let (qemu, q, sockets) = board.live;
+        let (qemu, mut q, sockets) = board.live;
         let cc = if node == ARM {
             let path = sockets.path().join("cc");
             let stream = CcClient::connect_stream(&path, Instant::now() + Duration::from_secs(15))?;
@@ -332,7 +324,6 @@ impl Managed {
             other_endpoint: store.endpoints[(store.index + 1) % 3].clone(),
             secret: store.private.path().to_owned(),
             keys: keys.path().to_owned(),
-            monitor: q.0.get_ref().as_raw_fd(),
             console: cc.as_ref().map(AsRawFd::as_raw_fd),
             managed: pins.is_some(),
             io: pins.as_ref().is_some_and(|(_, io, _)| *io),
@@ -345,13 +336,24 @@ impl Managed {
         link.set_write_timeout(Some(Duration::from_secs(10)))?;
         let mut cmd = command(std::env::current_exe()?.to_str().context("xtask path")?);
         cmd.arg("qualification-gateway");
-        let monitor = init.monitor;
+        let monitor = q.0.get_ref().as_raw_fd();
+        // SAFETY: F_GETFD only reads the flags of our live descriptor.
+        let flags = unsafe { libc::fcntl(monitor, libc::F_GETFD) };
+        ensure!(
+            flags >= 0 && flags & libc::FD_CLOEXEC != 0,
+            "monitor can survive exec"
+        );
+        let socket = fs::read_link(format!("/proc/self/fd/{monitor}"))?;
+        ensure!(
+            socket.to_string_lossy().starts_with("socket:"),
+            "invalid supervisor monitor"
+        );
         let console = init.console;
         // SAFETY: fcntl is async-signal-safe. Only the forked process
         // changes descriptor flags. Parent owns both until spawn returns.
         unsafe {
             cmd.pre_exec(move || {
-                for fd in [Some(monitor), console].into_iter().flatten() {
+                if let Some(fd) = console {
                     if libc::fcntl(fd, libc::F_SETFD, 0) != 0 {
                         return Err(std::io::Error::last_os_error());
                     }
@@ -360,15 +362,24 @@ impl Managed {
             });
         }
         let gateway = run.launch_input(&mut cmd, &label, Stdio::from(OwnedFd::from(rx)), true)?;
-        drop((cmd, q, cc));
+        drop((cmd, cc));
         let data = serde_json::to_vec(&init)?;
         link.write_all(&u16::try_from(data.len())?.to_be_bytes())?;
         link.write_all(&data)?;
         ensure!(byte(&mut link)? == b'R', "gateway not ready");
+        for entry in fs::read_dir(format!("/proc/{}/fd", gateway.0.id()))? {
+            ensure!(
+                fs::read_link(entry?.path())? != socket,
+                "gateway retained QMP"
+            );
+        }
+        running(&mut q)?;
+        run.event(json!({"phase":"monitor-retained","user":user,"gateway_pid":gateway.0.id(),"gateway_qmp":false,"gateway_cc":init.console.is_some()}))?;
         let token = board.incarnation;
         run.event(json!({"gateway":user,"pid":gateway.0.id(),"qemu":qemu.0.id(),"state":state,"token":token,"key_denials":6,"new_unix_udp_and_other_voter_denied":true,"store_denials":2,"arm_list":node==ARM}))?;
         Ok(Self {
             qemu,
+            monitor: q,
             gateway,
             link,
             node,
@@ -384,16 +395,29 @@ impl Managed {
     fn check(&mut self, op: u8, expected: u8) -> Result<()> {
         self.link.write_all(&[op])?;
         ensure!(byte(&mut self.link)? == expected, "wrong gateway response");
+        if op == b'?' {
+            running(&mut self.monitor)?;
+        }
         Ok(())
     }
 
     fn pause(&mut self, run: &Run, store: &mut Cluster, crash: bool) -> Result<()> {
         self.check(b'!', b'N')?;
+        self.check(b'T', b'N')?;
+        self.check(b'C', b'N')?;
         self.check(b'S', b'N')?;
         self.check(b'P', b'P')?;
         let state = format!("nodes/{}/state", self.node);
         let base = format!("nodes/{}/gateway", self.node);
         let token = &self.token;
+        let consume = format!(
+            r#"value("{state}") = "{token}"
+value("{base}/permit") = "{token}"
+value("nodes/issued/{token}") = "pause"
+version("nodes/consumed/{token}") = "0""#
+        );
+        let claim = format!("put nodes/consumed/{token} pause");
+        store.transition(run, Some(token), Some("consume"), false, &consume, &claim)?;
         let guard=format!("value(\"{state}\") = \"{token}\"\nvalue(\"{base}/request\") = \"{token}\"\nversion(\"nodes/issued/{token}\") = \"0\"");
         let op = format!(
             "put {base}/permit {token}\nput nodes/issued/{token} pause\ndel {base}/request"
@@ -401,12 +425,38 @@ impl Managed {
         for permitted in [true, false] {
             store.transition(run, Some(token), Some("pause"), permitted, &guard, &op)?;
         }
+        // No worker response can select an operation or a target. Only
+        // this supervisor path, after a fresh store decision, can stop it.
+        self.link.write_all(if crash { b"X" } else { b"S" })?;
+        ensure!(
+            byte(&mut self.link)? == b'A',
+            "gateway did not acknowledge permit"
+        );
+        for permitted in [true, false] {
+            store.transition(
+                run,
+                Some(token),
+                Some("consume"),
+                permitted,
+                &consume,
+                &claim,
+            )?;
+        }
+        running(&mut self.monitor)?;
+        self.monitor.call("stop", json!({}))?;
+        let paused = self.monitor.call("query-status", json!({}))?;
+        ensure!(
+            paused["status"] == "paused" && paused["running"] == false,
+            "supervisor failed to stop board"
+        );
+        run.event(json!({"phase":"supervised-pause","user":self.user,"token":token,"status":paused,"replay_denied":true}))?;
+        self.link.write_all(b"T")?;
         if crash {
-            self.link.write_all(b"X")?;
             ensure!(self.link.read(&mut [0])? == 0, "unexpected pause receipt");
             ensure!(
                 self.gateway.0.wait()?.signal() == Some(libc::SIGKILL)
                     && self.qemu.0.try_wait()?.is_none()
+                    && self.monitor.call("query-status", json!({}))?["status"] == "paused"
                     && fs::read_to_string(run.dir.join(format!("gw-{}.log", self.user)))?
                         == format!("paused {}\n", self.token),
                 "gateway loss not isolated"
@@ -415,7 +465,9 @@ impl Managed {
                 json!({"lost_gateway":self.user,"board_still_live":true,"pause_receipt":false}),
             )?;
         } else {
-            self.check(b'S', b'S')?;
+            ensure!(byte(&mut self.link)? == b'S', "pause confirmation absent");
+            self.monitor.call("cont", json!({}))?;
+            running(&mut self.monitor)?;
             self.check(b'C', b'R')?;
             self.check(b'S', b'N')?;
             run.event(json!({"resumed":self.user,"replay_denied":true,"arm_list":self.node==ARM}))?;
@@ -430,7 +482,7 @@ impl Managed {
         if self.gateway.0.try_wait()?.is_none() {
             self.link.write_all(b"Q")?;
             self.gateway.finish(10)?;
-            self.qemu.finish(10)?;
+            self.monitor.quit(&mut self.qemu)?;
         } else {
             self.qemu.0.kill()?;
             ensure!(

@@ -803,3 +803,17 @@ stage both sparse files in the evidence filesystem and publish by a
 single directory rename. Require a separately retained manifest digest
 for export. Rehearsal alone remains available without it. Leave
 physical write authorization and target identity outside the exporter.
+
+### Keep QMP in the supervisor
+
+Passing an already-connected monitor through exec gave every gateway
+full control of its QEMU instance despite the one-byte command filter.
+Filtering QMP strings in a proxy would require parsing a second
+general-purpose protocol. Instead keep all monitor operations in
+the existing supervisor and use the gateway only for the scoped permit
+check and the existing CC operations. Compare the active incarnation,
+issued operation and permit together before creating a durable consume
+record. A revoked grant cannot pass that comparison. Once consumed,
+a lost pause confirmation requires retirement, even if the action
+might never have executed. Removal after consumption is too late to
+cancel that decision. There is no exactly-once execution guarantee.

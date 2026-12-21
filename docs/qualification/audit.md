@@ -190,3 +190,9 @@ remains critical with high confidence and P0 priority. Move checks
 to independently managed hosts and repeat denial and partition tests
 with independent fencing before relying on remote admission. Losing
 the observer or its host can still prevent recovery.
+
+### Follow-up on gateway authority
+
+|Finding|Boundary and impact|Risk and confidence|Remediation and verification|
+|---|---|---|---|
+|Connected monitor inherited by the gateway before exec in 9fd1149652|A compromised gateway could control the entire assigned emulator outside its permit protocol. Host socket restrictions did not remove the existing descriptor.|High severity, high confidence, P0 in the supervised emulator lab|Keep monitor custody in the supervisor. A proxy would add parsing and policy surface. Require Linux procfs, per-incarnation quorum consumption and [leak and withdrawal checks](runbook.md#test-supervisor-monitor-custody). The new handshake requires matched supervisor and worker builds. ARM operator CC remains privileged.|
