@@ -134,7 +134,8 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
         media::boot(run, &disk, "installed", None)?;
         media::boot(run, &disk, "amd-usb", None)?;
     } else {
-        pi_readback(run, input, &disk)?;
+        let bios = reader_firmware(run, input)?;
+        pi_readback(run, &bios, &disk)?;
     }
     let hash = disk_hash(run, &disk, name)?;
     let archive = format!("{filename}.zst");
@@ -350,6 +351,39 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rehearsal_requires_a_successful_board_specific_receipt() -> Result<()> {
+        let receipt: Value = serde_json::from_str(include_str!(
+            "../../../docs/qualification/dec20/provision-Y1kXvC.json"
+        ))?;
+        for (board, bytes) in [("pc99", 8_000_000_000), ("pi5b", 16_000_000_000)] {
+            let (size, pin) = provision_record(&receipt, board)?;
+            assert_eq!(size, bytes);
+            assert_eq!(receipt["evidence"][board]["sha256"], pin);
+            for (field, value) in [
+                ("file", json!("../other.raw")),
+                ("disk_id", Value::Null),
+                ("bytes", json!(bytes - 1)),
+                ("fat_sha256", json!(fat_pin(board != "pc99"))),
+                ("sha256", json!("")),
+            ] {
+                let mut bad = receipt.clone();
+                bad["evidence"][board][field] = value;
+                assert!(provision_record(&bad, board).is_err(), "{field}");
+            }
+        }
+        for (field, value) in [
+            ("suite", json!("readback")),
+            ("passed", json!(false)),
+            ("error", json!("failed")),
+            ("schema", json!(2)),
+        ] {
+            let mut bad = receipt.clone();
+            bad[field] = value;
+            assert!(provision_record(&bad, "pc99").is_err(), "{field}");
+        }
+        Ok(())
+    }
     use super::*;
 
     #[test]
@@ -462,8 +496,7 @@ mod tests {
 // The virt firmware expects a different, shorter image at power-on.
 // After its automatic refusal, ask it to read the real Pi payload without
 // jumping to it. No expected digest is sent to the firmware.
-fn pi_readback(run: &Run, input: &Path, disk: &Path) -> Result<()> {
-    use std::os::fd::OwnedFd;
+fn reader_firmware(run: &Run, input: &Path) -> Result<PathBuf> {
     let bios = run.dir.join("virtboot.bin");
     snapshot(
         &input.join("arm/virtboot.bin"),
@@ -471,6 +504,11 @@ fn pi_readback(run: &Run, input: &Path, disk: &Path) -> Result<()> {
         1058456,
         "65cbea82b55b22f150cd284e14040efe23ba0ae8f9ce0dbfe7f78070ef46e580",
     )?;
+    Ok(bios)
+}
+
+fn pi_readback(run: &Run, bios: &Path, disk: &Path) -> Result<()> {
+    use std::os::fd::OwnedFd;
     let sockets = private_dir().tempdir()?;
     let qmp = sockets.path().join("qmp");
     let mut cmd = Command::new("qemu-system-aarch64");
@@ -496,7 +534,7 @@ fn pi_readback(run: &Run, input: &Path, disk: &Path) -> Result<()> {
     ])
     .arg(format!("unix:{},server=on,wait=off", qmp.display()))
     .arg("-bios")
-    .arg(&bios)
+    .arg(bios)
     .arg("-drive")
     .arg(format!(
         "if=none,id=media,format=raw,readonly=on,file={}",
@@ -557,4 +595,89 @@ fn verify_read(output: &str) -> Result<()> {
         "wrong Pi payload digest"
     );
     Ok(())
+}
+
+// Never take paths, executables or firmware pins from the transported bundle.
+fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
+    ensure!(
+        receipt["schema"] == 1
+            && receipt["suite"] == "provision"
+            && receipt["passed"] == true
+            && receipt["error"].is_null(),
+        "expected a successful provision receipt"
+    );
+    let record = &receipt["evidence"][board];
+    let min = match board {
+        "pc99" => 66 * MIB,
+        "pi5b" => 96 * MIB,
+        _ => bail!("unknown disk"),
+    };
+    let bytes = capacity(
+        &record["bytes"]
+            .as_u64()
+            .context("missing size")?
+            .to_string(),
+        min,
+    )?;
+    let pin = record["sha256"].as_str().context("missing disk hash")?;
+    ensure!(
+        pin.len() == 64
+            && pin.bytes().all(|b| b.is_ascii_hexdigit())
+            && record["file"] == format!("agentos-{board}.raw")
+            && record["fat_sha256"] == fat_pin(board == "pc99")
+            && record["disk_id"].is_string(),
+        "unexpected {board} receipt"
+    );
+    Ok((bytes, pin.to_owned()))
+}
+
+pub(super) fn rehearse(run: &Run) -> Result<Value> {
+    let path = |key| {
+        std::env::var_os(key)
+            .map(PathBuf::from)
+            .with_context(|| format!("set {key}"))
+    };
+    let bundle = path("BOOT_DISKS")?;
+    let receipt = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path("BOOT_RECEIPT")?)?;
+    ensure!(receipt.metadata()?.is_file(), "expected regular receipt");
+    let mut data = Vec::new();
+    receipt.take(MIB + 1).read_to_end(&mut data)?;
+    ensure!(data.len() <= MIB as usize, "oversized receipt");
+    let receipt: Value = serde_json::from_slice(&data)?;
+    let tmp = private_dir().tempdir()?;
+    let verify = |board: &str| -> Result<(PathBuf, Value)> {
+        let (bytes, pin) = provision_record(&receipt, board)?;
+        let disk = tmp.path().join(format!("{board}.raw"));
+        capture(
+            &bundle.join(format!("agentos-{board}.raw.zst")),
+            &disk,
+            bytes,
+            true,
+        )?;
+        let hash = disk_hash(run, &disk, board)?;
+        ensure!(hash == pin, "{board} whole disk mismatch");
+        let (id, digest) = inspect_disk(run, &disk, board == "pc99", bytes)?;
+        ensure!(
+            receipt["evidence"][board]["disk_id"] == id,
+            "{board} disk ID mismatch"
+        );
+        let proof = json!({"verified_disk":board,"bytes":bytes,"sha256":hash,"disk_id":id,"fat_sha256":digest});
+        run.event(proof.clone())?;
+        Ok((disk, proof))
+    };
+    let (pc, pc99) = verify("pc99")?;
+    let (pi, pi5b) = verify("pi5b")?;
+    let bios = reader_firmware(run, &path("PAIR_INPUT")?)?;
+    run.event(json!({"pair_verified":true,"reader_sha256":sha256_file(&bios)?}))?;
+    media::boot(run, &pc, "amd-usb", None)?;
+    media::boot(run, &pc, "installed", None)?;
+    pi_readback(run, &bios, &pi)?;
+    Ok(
+        json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":true,
+    "pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"physical_boot_tested":false,
+    "physical_write":false,"cluster_installer":false}),
+    )
 }

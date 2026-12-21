@@ -15,6 +15,7 @@ pub(super) fn protected(suite: Suite) -> bool {
         || matches!(
             suite,
             Suite::Handoff
+                | Suite::Rehearse
                 | Suite::Interrupted
                 | Suite::Recovery
                 | Suite::Partition

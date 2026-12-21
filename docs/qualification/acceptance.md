@@ -1126,3 +1126,16 @@ Also remove the second live voter between fresh register verification
 and commit. Require actual quorum unavailability, no delivery of the
 execute request and no retry after ambiguous outcome. Keep this
 destructive fault limited to a disposable private etcd member.
+
+### Transported pair rehearsal
+
+On a Linux lab host supply an independently trusted successful provision
+receipt, both transported disk archives and the matching pinned ARM virt
+firmware. Require both full decoded hashes, capacities, partition identities,
+FAT hashes, layout checks and firmware pin before either QEMU launch.
+Require an AMD USB display marker without serial or debug port, serial
+startup on the independent PC99 path, and ARM virt refusal followed by a
+complete Pi payload read and digest without a jump. Require clean QMP exit.
+Change the second disk or firmware and require a failed result before
+either launch. Retest single-board static readback. No physical boot,
+device writes or cluster installation are covered.

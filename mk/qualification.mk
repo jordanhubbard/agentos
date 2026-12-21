@@ -117,3 +117,7 @@ qualification-receiver-series:
 .PHONY: qualification-fp-reuse
 qualification-fp-reuse:
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs 240 --assert-emulated-console --assert-managed-guest --ssh-port 0
+
+.PHONY: qualification-rehearse
+qualification-rehearse:
+	cargo xtask qualify rehearse

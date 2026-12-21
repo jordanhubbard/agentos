@@ -2187,3 +2187,34 @@ are excluded from the repository. `cargo test -p xtask` passed 243 unit
 and two integration tests. `make test-host policy-check` succeeded with
 the optional remoteos-sdl check skipped. This controller change did
 not rerun the full OS gate or the 24-hour soak.
+
+### Transported pair rehearsal
+
+The [rehearsal](runbook.md#rehearse-a-transported-pair) ran on Linux
+x86_64 with QEMU 10.2.1 TCG. See the [selected events and results](dec20/rehearsal.jsonl),
+[source hashes](dec20/rehearsal-source.sha256) and [local log hashes](dec20/rehearsal-logs.sha256)
+relative to `_build/evidence/rehearsal-1220/`. The 695a3e1acf checkout
+included the recorded changes. The receipt unit test was added after
+the initial launch. The small pair used the final source.
+
+|Run|Pair or fault|Outcome|
+|---|---|---|
+|63tsFR|8 GB PC99 and 16 GB Pi from Y1kXvC|31.789 s total, first AMD display marker 1826 ms after launch|
+|WbohYD|134218240 and 268435456 bytes from fresh provision 1PoLIC|9.309 s total, marker 1578 ms|
+|AHayc1|Set passed to false on a copy of Y1kXvC|Refused receipt|
+|2GJ52d|Remove final byte of copied Pi Zstandard archive|Incomplete frame|
+|llsIr3|Replace byte at offset 4 of copied virtboot.bin with ASCII X|Firmware digest mismatch|
+|TCPhg7|Write ASCII X to offset 200000000 in a copy of the smaller Pi disk and recompress|Whole disk mismatch|
+
+All faults ran on disposable copies and recorded zero QEMU launches.
+All six guardian reports showed no surviving children and successful
+scratch removal. Both successes observed the display-only marker,
+separate serial startup to fault wait and ARM virt U-Boot refusal
+followed by a matching 2813332-byte read. Both single-board static
+checks passed on Y1kXvC (iALaGq and kuI89G). These are diagnostic
+media. Physical boot, Pi firmware execution and cluster installation
+remain open. No block device was written.
+
+`cargo test -p xtask` passed 244 unit tests and two integration tests.
+`make test-host policy-check` passed with the optional remoteos-sdl
+binary absent. The OS gate was not rerun for these host-only changes.

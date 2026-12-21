@@ -479,6 +479,38 @@ the whole-disk check. Protect the run directory. The test relies on a
 trusted host and a stable local file. It cannot attest the capture
 device or establish successful firmware handoff.
 
+## Rehearse a transported pair
+
+On Linux with the provisioning dependencies, QEMU for x86 and ARM,
+OVMF and a short private scratch path, use an independent copy of the
+successful provisioning receipt. For the [tested pair](results.md#transported-pair-rehearsal)
+in this workspace run
+
+```sh
+TMPDIR=/var/tmp \
+PAIR_INPUT="$PWD/_build/evidence/pair-109xgP" \
+BOOT_DISKS="$PWD/_build/evidence/provision-Y1kXvC/compressed" \
+BOOT_RECEIPT="$PWD/docs/qualification/dec20/provision-Y1kXvC.json" \
+timeout -k 15 360 make qualification-rehearse
+```
+
+For a fresh build substitute the pair directory, the new provision
+run's `boot-disks` and its separately retained `result.json`. Both
+snapshots coexist. Allow space for the sum of the raw sizes plus
+extracted FAT partitions. Increase the outer timeout for larger media.
+Only the decoded contents are compared to the trusted receipt. Use
+the archive checksums above for byte-identical compressed transport.
+
+Check for two verified disks and the reader firmware digest before
+the first emulator launch in events.jsonl. Inspect amd-usb.ppm,
+installed.serial and pi-reader.log. A pass requires all three QMP
+exits, no remaining children and scratch removal. The serial path uses
+an emulated UART absent from the HP test profile. ARM virt must refuse
+the Pi image and then read it on command. No Pi code should run.
+If the receipt, either disk or the reader fails verification, retain
+the failed run and reacquire the affected input from its trusted source.
+Never replace the receipt with one computed from the suspect copy.
+
 ## Linux lab cleanup
 
 Use a short, private local temporary path with sufficient space. Long
