@@ -28,6 +28,15 @@ struct Operator<'a> {
 }
 impl Operator<'_> {
     fn exchange(&mut self, data: [u8; 8], expected: u8, state: [u8; 3]) -> Result<[u64; 4]> {
+        let (observed, counters) = self.frame(data, expected)?;
+        ensure!(
+            observed == state,
+            "unexpected state {observed:?} for {data:?}"
+        );
+        Ok(counters)
+    }
+
+    fn frame(&mut self, data: [u8; 8], expected: u8) -> Result<([u8; 3], [u64; 4])> {
         ensure!(
             self.start.elapsed() < Duration::from_secs(60),
             "operator deadline"
@@ -54,13 +63,33 @@ impl Operator<'_> {
         }
         self.run.event(json!({"operator":self.name,"request":data,"header":&reply[..6],"counters":counters,"elapsed_us":sent.elapsed().as_micros()}))?;
         ensure!(
-            xor(&reply) == 0 && reply[..3] == [1, data[1], expected] && reply[3..6] == state,
+            xor(&reply) == 0 && reply[..3] == [1, data[1], expected],
             "invalid reply to {data:?}: {reply:?}"
         );
         if expected >= INVALID {
             ensure!(counters == [0; 4], "disclosed status");
         }
-        Ok(counters)
+        Ok((reply[3..6].try_into()?, counters))
+    }
+
+    // START resumes a TCB. Its fault may arrive after the first snapshot.
+    // Poll status only. Never repeat START to resolve that race.
+    fn successor(&mut self, seq: u8, id: u8, frozen: [u64; 4]) -> Result<u8> {
+        ensure!(id == 2 && seq <= 247, "invalid successor");
+        let mut previous = frozen;
+        for n in seq..=seq + 8 {
+            let data = if n == seq {
+                request(n, START, id, id)
+            } else {
+                request(n, STATUS, 0, 0)
+            };
+            let (state, c) = self.frame(data, OK)?;
+            if successor_done(previous, state, c)? {
+                return Ok(n);
+            }
+            previous = c;
+        }
+        bail!("successor never retired")
     }
 
     fn exercise(&mut self) -> Result<()> {
@@ -124,10 +153,7 @@ impl Operator<'_> {
         let mut retired = frozen;
         retired[1] = 1;
         retired[3] = 3;
-        ensure!(
-            self.exchange(request(seq, START, 2, 2), OK, done)? == retired,
-            "bad turnover"
-        );
+        seq = self.successor(seq, 2, frozen)?;
         // Cross both queue boundaries and exhaust this boot's sequence space.
         for n in seq + 1..=255 {
             ensure!(
@@ -237,7 +263,9 @@ fn launch(
     .iter()
     .skip(usize::from(!fat))
     {
-        if matches!(name, "port-close" | "port-quorum") && marker.ends_with("=2") {
+        if matches!(name, "port-close" | "port-quorum" | "port-quorum-claimed")
+            && marker.ends_with("=2")
+        {
             ensure!(!log.contains(marker), "unexpected second worker");
             continue;
         }
@@ -329,7 +357,17 @@ pub(super) fn test(run: &Run, dir: &Path) -> Result<()> {
     boot_port(run, "port-fat")
 }
 
-pub(in super::super) fn authority(run: &Run) -> Result<Value> {
+#[derive(Clone, Copy, PartialEq)]
+enum Case {
+    Healthy,
+    Minority,
+    Discard,
+    Timeout,
+    Pending,
+    Claimed,
+}
+
+pub(in super::super) fn authority(run: &Run, recover: bool) -> Result<Value> {
     let source = std::env::var_os("ARM_PORT_IMAGE")
         .context("set ARM_PORT_IMAGE to the qualified port.img")?;
     let target = run.dir.join("port.img");
@@ -343,20 +381,44 @@ pub(in super::super) fn authority(run: &Run) -> Result<Value> {
         digest == "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
         "unqualified UART payload"
     );
-    for lost in [false, true] {
-        let child = run.child(if lost { "minority" } else { "healthy" })?;
+    use Case::*;
+    let cases: &[(&str, Case)] = if recover {
+        &[
+            ("discard", Discard),
+            ("timeout", Timeout),
+            ("pending", Pending),
+            ("claimed", Claimed),
+        ]
+    } else {
+        &[("healthy", Healthy), ("minority", Minority)]
+    };
+    for &(dir, case) in cases {
+        let child = run.child(dir)?;
         fs::hard_link(&target, child.dir.join("port.img"))?;
-        scenario(&child, digest.clone(), lost)?;
+        scenario(&child, digest.clone(), case)?;
+    }
+    if recover {
+        return Ok(
+            json!({"digest":digest,"restored_stores":4,"withheld_after_claim":1,"successors":3,"physical_hosts":0}),
+        );
     }
     Ok(
         json!({"digest":digest,"healthy_starts":2,"minority_case_starts_before_loss":1,"starts_after_loss":0,"physical_hosts":0}),
     )
 }
 
-fn scenario(run: &Run, digest: String, lost: bool) -> Result<()> {
+fn scenario(run: &Run, digest: String, case: Case) -> Result<()> {
     use super::super::quorum::membership::worker::{Decision, Slot};
     let mut slot = Slot::new(run, digest)?;
-    let name = if lost {
+    let recover = matches!(
+        case,
+        Case::Discard | Case::Timeout | Case::Pending | Case::Claimed
+    );
+    let name = if case == Case::Claimed {
+        "port-quorum-claimed"
+    } else if recover {
+        "port-quorum-restart"
+    } else if case == Case::Minority {
         "port-quorum"
     } else {
         "port-quorum-control"
@@ -410,18 +472,42 @@ fn scenario(run: &Run, digest: String, lost: bool) -> Result<()> {
             "old proposal survived retirement"
         );
         slot.propose(2)?;
-        if !lost {
-            let Decision::Granted(next) = slot.decide(run, 2)? else {
-                bail!("no successor grant")
+        if case != Case::Minority {
+            let next = if recover {
+                if case == Case::Claimed {
+                    slot.discard_claim(run)?;
+                } else if case == Case::Pending {
+                    slot.restart_pending(run)?;
+                } else {
+                    slot.interrupt(run, case == Case::Discard)?;
+                }
+                ensure!(
+                    op.exchange(request(n + 1, STATUS, 0, 0), OK, [0, 2, 1])? == frozen,
+                    "unexpected work during restart"
+                );
+                let (permit, canceled) = slot.reconcile(run)?;
+                ensure!(
+                    case == Case::Timeout || (case == Case::Pending) == canceled,
+                    "unexpected durable outcome"
+                );
+                n += 2;
+                ensure!(
+                    op.exchange(request(n, STATUS, 0, 0), OK, [0, 2, 1])? == frozen,
+                    "work before dispatch"
+                );
+                if case == Case::Claimed {
+                    ensure!(permit.is_none(), "replayed dispatch");
+                    return Ok(());
+                }
+                permit.context("missing dispatch permission")?
+            } else {
+                let Decision::Granted(next) = slot.decide(run, 2)? else {
+                    bail!("no successor grant")
+                };
+                next
             };
             let second = next.consume();
-            let mut done = frozen;
-            done[1] = 1;
-            done[3] = 3;
-            ensure!(
-                op.exchange(request(n + 1, START, second, second), OK, [0, 3, 3])? == done,
-                "bad successor"
-            );
+            op.successor(n + 1, second, frozen)?;
             return slot.retire(run, second);
         }
         slot.lose_majority(run)?;
@@ -435,4 +521,31 @@ fn scenario(run: &Run, digest: String, lost: bool) -> Result<()> {
         );
         Ok(())
     })
+}
+
+fn successor_done(previous: [u64; 4], state: [u8; 3], c: [u64; 4]) -> Result<bool> {
+    ensure!(
+        previous[0] == c[0]
+            && previous[2] == c[2]
+            && (previous[1]..=1).contains(&c[1])
+            && (previous[3]..=3).contains(&c[3]),
+        "invalid successor counters"
+    );
+    match state {
+        [2, 2, 1] => Ok(false),
+        [0, 3, 3] if c[1] == 1 && c[3] == 3 => Ok(true),
+        _ => bail!("unexpected successor state {state:?}"),
+    }
+}
+
+#[test]
+fn successor_requires_fault_after_resume() {
+    let frozen = [4494, 0, 4498, 0];
+    let published = [4494, 1, 4498, 3];
+    assert!(!successor_done(frozen, [2, 2, 1], published).unwrap());
+    assert!(successor_done(published, [0, 3, 3], published).unwrap());
+    assert!(successor_done(frozen, [0, 3, 3], frozen).is_err());
+    assert!(successor_done(published, [2, 2, 1], frozen).is_err());
+    assert!(successor_done(frozen, [2, 2, 1], [4495, 1, 4498, 3]).is_err());
+    assert!(successor_done(frozen, [1, 2, 1], published).is_err());
 }

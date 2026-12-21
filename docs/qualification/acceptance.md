@@ -3137,3 +3137,27 @@ observe worker publications, kill the inner supervisor before eviction
 and require a failed inner result. The guardian must reap the pinned
 children and remove keys and sockets within 25 seconds. Preserve the
 serial evidence, unrelated process and sibling file.
+
+### Arm grant reconciliation
+
+[Issue 447](https://github.com/jordanhubbard/agentos/issues/447)
+requires two independent trials with worker one retired and the
+successor still stopped. Discard a real transaction reply unread after
+client success in one and require a minority timeout in the other.
+Kill and reap all remaining voters. Restart the original three stores,
+compare cluster and member IDs and require a higher term. Reconcile
+by store state with no dependency on fault type. Never reissue an
+already claimed dispatch. Require a fresh proposal after cancellation,
+reject the original transaction and a duplicate claim, verify the
+unchanged counters before START and observe exactly one successor.
+Do not recover an uncertain UART write.
+
+A third trial must discard the dispatch claim reply before any UART
+write, restart all voters, confirm the durable claim, refuse another
+dispatch and end the boot with worker two still stopped.
+
+The timeout may resolve either way. Independently interrupt after
+proposal and before submission, then restore the old proposal after
+cancellation and submit the delayed transaction. Require rejection
+before accepting a fresh proposal. After every restart verify the Arm
+principal cannot forge or delete issuance, cancellation or claims.

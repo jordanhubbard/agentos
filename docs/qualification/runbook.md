@@ -2113,7 +2113,7 @@ timeout -k 15 150 make qualification-arm-authority
 ```
 
 Verify the printed result.json and inspect healthy and minority
-subdirectories. Compare issue-7.in files byte for byte. Expect one
+subdirectories. Compare issue-8.in files byte for byte. Expect one
 SUCCESS and one timeout with empty stdout. Inspect both serial logs
 and the final STATUS in minority/events.jsonl. Only the healthy control
 may resume worker two. See [recorded results](dec21/arm-authority/README.md).
@@ -2142,3 +2142,37 @@ failed inner result with four reaped PIDs, no remaining children
 and scratch_removed true. Keep the inner run's serial and event logs.
 For ordinary authorization require both the scenario and cleanup to
 pass. See [the Linux cleanup results](dec21/arm-cleanup/README.md).
+
+### Recovering Arm grants before dispatch
+
+Use the [local Arm authorization prerequisites](#arm-worker-authorization-with-local-quorum).
+The new suite creates a private three-voter lab and a new QEMU instance
+per case. It kills only its own voters. Allow space for three local
+etcd data directories, and use the pinned direct payload.
+
+```sh
+set -eu
+export TMPDIR=/var/tmp
+export ARM_PORT_IMAGE="$PWD/_build/evidence/arm-port-wqiJHU/port.img"
+timeout -k 15 230 make qualification-arm-reconcile
+```
+
+Require result.json passed and, on Linux, cleanup.json with zero children
+and removed scratch. From the new evidence directory inspect all four
+runs with the following commands.
+
+```sh
+for case in discard timeout pending claimed
+do
+  jq -c '.event | select(.decision or .voters_restored or .new_permit != null or .boot)' "$case/events.jsonl"
+done
+cmp pending/delayed.in pending/issue-9.in
+```
+
+In timeout a terminal request timeout is ambiguous. Either the pending
+or committed branch may be required. Follow the recorded decisions.
+Never delete an issuance or dispatch key to get past an uncertain write.
+If the dispatch claim is present leave the slot occupied and stop the
+local board. A response lost after START could mean the worker is live.
+Do not start a replacement from these receipts. See the
+[reconciliation evidence](dec21/arm-reconcile/README.md).

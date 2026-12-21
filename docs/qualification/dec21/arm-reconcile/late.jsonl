@@ -1,0 +1,14 @@
+{"event":{"decision":"issue-1","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":18639902}
+{"event":{"decision":"issue-2","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":18691663}
+{"event":{"decision":"dispatch-3","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":18754758}
+{"event":{"decision":"issue-4","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":18817339}
+{"event":{"decision":"issue-5","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":18912084}
+{"event":{"decision":"issue-7","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":19508780}
+{"event":{"decision":"issue-8","outcome":"unknown","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":26624889}
+{"event":{"voters_running":0},"us":26634780}
+{"event":{"initial_term":2,"term":3,"voters_restored":3},"us":27221542}
+{"event":{"decision":"cancel-9","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":27308049}
+{"event":{"decision":"dispatch-10","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":27355608}
+{"event":{"decision":"issue-11","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":27391470}
+{"event":{"decision":"dispatch-12","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":27449064}
+{"event":{"canceled_pending":false,"new_permit":true},"us":27454580}

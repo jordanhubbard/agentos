@@ -1,0 +1,6 @@
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+AOS node resumed=2
+AOS node cross-write fault retired=2
