@@ -224,3 +224,13 @@ requires operator review. The lab destroys its temporary voters at
 teardown, so these results establish no durable physical fence.
 
 See [commands and results](dec21/witness-cold/README.md).
+
+### Lost cold publication receipt
+
+With the [independent local ledger](volume.md#reconcile-after-controller-death),
+a second observer can complete publication after the original controller
+dies following verified stop and revocation. The ledger becomes trusted
+for this action. Reconciliation is read-only with respect to the guest
+image. It opens the local admission gate and returns the original pin
+without executing a guest. A separate boot consumes that generation.
+Failure before the decision is recorded still requires operator review.

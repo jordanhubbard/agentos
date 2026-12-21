@@ -432,6 +432,13 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         );
     }
     let loss = std::env::var_os("AOS_CUSTODY_LOSS");
+    if std::env::var_os("AOS_COLD_LEDGER").is_some() {
+        ensure!(
+            std::env::var_os("AOS_CUSTODY_COLD").is_some()
+                && std::env::var_os("AOS_VOLUME_ROOT").is_some(),
+            "cold ledger requires witnessed volume"
+        );
+    }
     if let Some(mode) = std::env::var_os("AOS_CUSTODY_COLD") {
         ensure!(
             phase.consumed()

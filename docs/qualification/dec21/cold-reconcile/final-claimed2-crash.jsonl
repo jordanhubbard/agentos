@@ -1,0 +1,16 @@
+{"event":{"denied":["get","owner"],"principal":"cold"},"us":88516539}
+{"event":{"denied":["del","activation/18f36200335a7e36/target-2"],"principal":"cold"},"us":88730889}
+{"event":{"denied":["put","slots/3","replay"],"principal":"cold"},"us":88755559}
+{"event":{"actor":"cold","from":null,"instance":"18f36200335a7e36","launch_to_reap_us":29655,"result":"FAILURE","to":"recovered-3","transaction":"txn-5","wait":"pidfd"},"us":88794829}
+{"event":{"actor":"cold","from":null,"instance":"18f36200335a7e36","launch_to_reap_us":18421,"result":"SUCCESS","to":"recovered-3","transaction":"txn-6","wait":"pidfd"},"us":88817919}
+{"event":{"actor":"cold","from":null,"instance":"18f36200335a7e36","launch_to_reap_us":19853,"result":"FAILURE","to":"recovered-3","transaction":"txn-7","wait":"pidfd"},"us":88843299}
+{"event":{"boot":"018d7aa72d085317f046375530c48a038f333eb69c5b5ff6ebcf5c7ca66c5416","cold_admitted":11,"disk":"d1c1a84577bf1ab16b77d23aba2496d96dc9b11aef2d60ef313fcf62dfac8cb5","previous_release":10,"records":3},"us":88893842}
+{"event":{"last_index":2,"payload_sha256":"f655c5badd1af371cbfbb9ef592760318f5215136e04f3d0c6b337b7d90f01e1","phase":"cold-readback","range":"bs=512 skip=16384 count=3"},"us":111082050}
+{"event":{"digest":"f90878bab40be49fa46f9679c37dde5f09b4a3fec6f8d68ca04962403fd0ff5e","elapsed_ms":35292,"phase":"cold-http"},"us":117004986}
+{"event":{"volume_published":{"disk_sha256":"f0ed30de7f3c5532b8d23bf97b1585a90a382979f2f04a32fb3abdb0bc54b0f6","generation":1,"instance":"18f36200335a7e36","manifest_sha256":"396ced6dd96216116a96357f706e9550c7b0f6a7f1eeeae9a7822df6be809095","parent":null,"records":3}},"us":117355353}
+{"event":{"actor":"cold","from":"recovered-3","instance":"18f36200335a7e36","launch_to_reap_us":21978,"result":"FAILURE","to":null,"transaction":"txn-8","wait":"pidfd"},"us":117391075}
+{"event":{"actor":"cold","from":"recovered-3","instance":"18f36200335a7e36","launch_to_reap_us":25589,"result":"SUCCESS","to":null,"transaction":"txn-9","wait":"pidfd"},"us":117423493}
+{"event":{"actor":"cold","from":"recovered-3","instance":"18f36200335a7e36","launch_to_reap_us":34512,"result":"FAILURE","to":null,"transaction":"txn-10","wait":"pidfd"},"us":117470206}
+{"event":{"actor":"cold","from":null,"instance":"18f36200335a7e36","launch_to_reap_us":36230,"result":"FAILURE","to":"recovered-3","transaction":"txn-11","wait":"pidfd"},"us":117513644}
+{"event":{"denied":["put","owner","replay"],"principal":"cold"},"us":117653251}
+{"event":{"cold_stop_committed":12,"pending_pin":"396ced6dd96216116a96357f706e9550c7b0f6a7f1eeeae9a7822df6be809095","temporary_grant_revoked":true},"us":117679245}

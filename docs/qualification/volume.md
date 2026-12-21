@@ -2062,9 +2062,76 @@ the stop transaction. After revocation and a negative authorization
 probe, it reimports the generation under the same lock and only then
 removes the marker and synchronizes the directory. Treat any unsuccessful
 producer or missing receipt as quarantined, including loss between marker
-removal and delivery of the receipt. Do not remove markers manually.
+removal and delivery of the receipt. Do not remove markers manually. If configured before launch, use the
+[separate decision ledger](#reconcile-after-controller-death) below.
 
 This is a local protocol between cooperating processes. The same UID
 or root can bypass it. The temporary voter cluster goes away with the
 test. Receipts require independent trusted retention. Reopening the disk
 does not restore RAM, CPU state, sockets or unfinished I/O.
+
+## Reconcile after controller death
+
+The optional local decision record covers the interval **after** the
+observer has verified the stop transaction, checked that the owner is
+empty, revoked the temporary permission, observed denial, and durably
+recorded those results. A death before that record leaves the disk
+quarantined. The voters used by this test are ephemeral.
+
+Use the [witnessed volume setup](#retain-a-witnessed-cold-disk) with a
+new private root and a separate, independently protected empty ledger.
+The ledger directory and its ancestors must remain under trusted
+operator control. Protect the ledger against replacement and rollback.
+Keep its original path with the volume assignment. Never point the
+reconciler at a directory supplied by the workload or at a copy from
+the volume. Both directories must be absolute, local, owned by the
+caller and inaccessible to other users.
+
+```sh
+set -eu
+export TMPDIR=/var/tmp
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
+unset AOS_RESTORE_LOSS AOS_RESTORE_TAKEOVER AOS_VOLUME_PIN AOS_VOLUME_FAULT AOS_COLD_LEDGER
+export AOS_VOLUME_ROOT="$(mktemp -d /var/tmp/witness.XXXXXXXX)"
+ledger=$(mktemp -d /var/tmp/decision.XXXXXXXX)
+timeout -k 15 405 make qualification-checkpoint-supervisor AOS_CUSTODY_LOSS=witnessed AOS_CUSTODY_COLD=1 AOS_SUPERVISOR_PHASE=claimed AOS_SUPERVISOR_SLOTS=2 AOS_COLD_LEDGER="$ledger"
+```
+
+To exercise controller death use AOS_CUSTODY_COLD=crash on a separate
+new pair. Expect a failing producer and a guardian receipt showing
+SIGKILL. For either case run the next command in a new process with the
+same two directories. This step never boots a guest.
+
+```sh
+timeout -k 12 80 make qualification-checkpoint-volume AOS_COLD_LEDGER="$ledger"
+```
+
+Set F to this successful reconciliation's evidence directory. Repeating
+the command while generation one remains current returns the same pin.
+Only an explicit reader invocation with that pin starts the guest.
+
+```sh
+set -eu
+pin=$(jq -er 'select(.passed and .cleanup.scratch_removed and .cleanup.children_remaining == 0 and
+  .evidence.cold_reconciled and (.evidence.guest_launched | not)) |
+  .evidence.volume.manifest_sha256 | select(test("^[0-9a-f]{64}$"))' "$F/result.json")
+timeout -k 12 180 make qualification-checkpoint-volume AOS_VOLUME_PIN="$pin"
+```
+
+The [reconciler](../../xtask/src/qualification/handoff/checkpoint/volume/cold.rs)
+takes exclusive locks in volume then ledger order. The producer writes
+a synced temporary decision and publishes stop.json without replacement,
+then syncs the directory before opening the disk. The decision binds the
+start and stop revisions, workload, first manifest, and device and inode
+numbers of the root and pending directory. The reader checks the root,
+the marker if present, and the complete disk and boot pair against the
+trusted manifest pin. It syncs the root after admission, including on
+a repeated read. A new generation, retired source or malformed record
+prevents reuse. An interrupted temporary file has no authority.
+
+This is local crash recovery for cooperating processes on stable storage.
+There is no signature or remote validation of stop.json. A principal
+able to rewrite the trusted ledger, bypass flock, restore snapshots of
+both roots or run an independent copy can break the assumptions. Do not
+use this as host fencing. If the decision is absent or validation fails,
+keep the store offline for review. Do not recreate stop.json from logs.

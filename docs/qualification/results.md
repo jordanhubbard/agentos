@@ -6367,3 +6367,12 @@ transfer retired a disposable source and preserved the record hash
 through another destination restart. No external storage fence,
 portable live state, physical fault tolerance or recovery of a pending
 publication is established by these tests.
+
+### Local cold publication reconciliation
+
+[Two controller kills and a lost reconciliation reply](dec21/cold-reconcile/README.md)
+were followed by fresh Buildroot readbacks. Both generation chains and
+record hashes matched. Stale decisions, missing authority and substituted
+media failed closed. The decision directory is a new trusted input.
+A crash between quorum stop and durable local decision, rollback of
+both directories, and loss of the physical host remain unqualified.

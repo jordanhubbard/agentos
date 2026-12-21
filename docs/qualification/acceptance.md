@@ -2948,3 +2948,15 @@ lock release. On success restart in a separate process, read the recovered
 sector and record stream inside Buildroot, verify fresh HTTP and a single
 generation-sector change, then refuse the old pin. Reject modified media
 before launch. Retain the existing disposable recovery profile.
+
+### Reconcile a witnessed cold publication
+
+Kill the controller after verified stop and revocation but before opening
+the root. Require a new process to authenticate the original root against
+a separately protected durable decision and recheck the complete first
+generation before returning a usable pin. A normal reader must fail
+while pending. Refuse missing decisions, substituted roots, malformed
+records and changed disk bytes without clearing the gate. Require no
+guest dispatch during reconciliation. A lost reconciliation reply must
+be retryable at generation one. Require guest readback in another process
+and reject reconciliation once the disk advances.

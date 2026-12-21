@@ -233,6 +233,16 @@ version("{end}") = "0""#
         let pin = result["recovery"]["volume"]["manifest_sha256"]
             .as_str()
             .context("missing volume pin")?;
+        volume.record_stop(
+            id,
+            result["cold_revision"]
+                .as_u64()
+                .context("missing start revision")?,
+            result["stop_revision"]
+                .as_u64()
+                .context("missing stop revision")?,
+            pin,
+        )?;
         if mode == "crash" {
             run.event(json!({"cold_stop_committed":result["stop_revision"],"temporary_grant_revoked":true,"pending_pin":pin}))?;
             unsafe {
