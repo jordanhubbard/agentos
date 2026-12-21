@@ -1623,3 +1623,13 @@ local build caches with byte comparisons against the source manifests.
 An independent recheck of both compressed and decoded boot disks under
 `_build/evidence/provision-u7p3if/boot-disks/` passed. Those disks still
 contain only the prior diagnostics. No disk was written to a device.
+
+Two `make gate` runs passed, each with 25 AArch64, 10 generic x86-64
+and 10 RISC-V QEMU passes including the two-guest VNET scenario.
+The first used intermediate development inputs. The second matched
+fp-source.sha256 from 727b5f065a. The later host-only retry change
+68696cef53 was tested with the focused scenarios above, host tests
+and policy checks. The optional remoteos-sdl check skipped because
+the binary was absent. [Local log digests](dec20/fp-logs.sha256)
+cover both board gates and both host checks. The general board gate
+does not exercise v6. Only the dedicated trials establish its results.
