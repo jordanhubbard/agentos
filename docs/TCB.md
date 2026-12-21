@@ -2568,3 +2568,14 @@ flush behavior, the signed-off build host, compiler, EFI headers and
 packaged bytes. A hostile device or modified executable can defeat
 these checks. No Secure Boot signature, IOMMU protection or seL4 proof
 is assumed here. Control distribution of the writer separately.
+
+### Third receiver slot in local migration tests
+
+The [reserved trial](qualification/receiver.md#reserved-receiver-after-import)
+adds one QEMU and one private volume service to the concurrent processes
+trusted by the lab controller. The controller checks distinct file
+identities and process handles. Etcd admission accounts for an additional
+2048 MiB board. This accounting cannot constrain host RSS, scheduler
+interference or a privileged host operator. The controller retains
+plaintext RAM, disk and control over both paused boards. This changes
+no target PD grants or formal assurance boundary.

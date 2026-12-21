@@ -4,6 +4,7 @@ use super::*;
 
 #[derive(Default)]
 pub(super) struct Window {
+    reserved: bool,
     active: bool,
     measured: bool,
     wait: Option<String>,
@@ -32,6 +33,12 @@ const EXPECTED: [(&str, &str, bool); 12] = [
 ];
 
 impl Window {
+    pub fn new(reserved: bool) -> Self {
+        Self {
+            reserved,
+            ..Self::default()
+        }
+    }
     pub fn begin_fence(&mut self) -> Result<()> {
         ensure!(
             self.active
@@ -89,7 +96,8 @@ impl Window {
         };
         ensure!(
             v["instance"] == *instance
-                && v["transaction"] == format!("txn-{}", self.count + 7)
+                && v["transaction"]
+                    == format!("txn-{}", self.count + 7 + usize::from(self.reserved))
                 && v["from"] == from
                 && v["to"] == to
                 && v["result"] == if ok { "SUCCESS" } else { "FAILURE" },
@@ -162,5 +170,122 @@ fn rejects_changed_authority_and_timing_evidence() -> Result<()> {
         .unwrap_err()
         .to_string()
         .contains("inconsistent transaction wait"));
+    Ok(())
+}
+
+// Tie the extra admission to the two actual boards, through final release.
+#[derive(Default)]
+pub(super) struct Reservation(usize);
+
+impl Reservation {
+    pub fn finished(&self) -> bool {
+        self.0 == 14
+    }
+    pub fn observe(&mut self, v: &Value, e: &Value) -> Result<()> {
+        let r = &e["replacement"];
+        let instance = v["instance"] == e["instance"];
+        let third = v["slot"] == 3;
+        let (index, valid) = if v["from"] == "admitted-1" || v["to"] == "reserved-1" {
+            let (i, t, outcome) = match self.0 {
+                0 => (0, "txn-5", "FAILURE"),
+                2 => (2, "txn-6", "SUCCESS"),
+                _ => (3, "txn-7", "FAILURE"),
+            };
+            (
+                i,
+                instance
+                    && v["actor"] == "controller"
+                    && v["transaction"] == t
+                    && v["result"] == outcome
+                    && v["from"] == "admitted-1"
+                    && v["to"] == "reserved-1",
+            )
+        } else if v.get("busy_admission_denied").is_some() {
+            (
+                1,
+                third && v["busy_admission_denied"] == true && v["owner"] == "admitted-1",
+            )
+        } else if v.get("competing_claim_denied").is_some() {
+            (
+                4,
+                third
+                    && instance
+                    && v["competing_claim_denied"] == true
+                    && v["stale_release_denied"] == true,
+            )
+        } else if v["phase"] == "standby-paused" {
+            (
+                5,
+                v["switch_connected"] == false && v["driver_wake_before_link"] == true,
+            )
+        } else if v["phase"] == "reserved-pair" {
+            (
+                6,
+                third
+                    && instance
+                    && v["primary"] == r["old_pid"]
+                    && v["spare"] == r["pid"]
+                    && v["providers"] == json!([r["old_provider"], r["provider"]]),
+            )
+        } else if v["phase"] == "both-paused" {
+            (
+                7,
+                v["primary_pid"] == r["old_pid"]
+                    && v["spare_pid"] == r["pid"]
+                    && v["source_running"] == true
+                    && v["switch_connected"] == false
+                    && ["primary_ms", "spare_ms"]
+                        .iter()
+                        .all(|k| v[*k].as_u64().is_some_and(|n| n > 0)),
+            )
+        } else if v["phase"] == "fp-abi" {
+            (
+                if self.0 == 8 { 8 } else { 9 },
+                v["compatible"] == true && v["source"] == 7 && v["receiver"] == 7,
+            )
+        } else if v["phase"] == "storage-revoked" {
+            (10, true)
+        } else if v.get("storage_provider_reaped") == Some(&r["provider"]) {
+            (11, true)
+        } else if v["transaction"] == "txn-24" {
+            (
+                12,
+                instance
+                    && v["actor"] == "controller"
+                    && v["from"] == "target-2"
+                    && v.get("to") == Some(&Value::Null)
+                    && v["result"] == "SUCCESS",
+            )
+        } else if v.get("slot").is_some() {
+            (
+                13,
+                third && v["released"] == true && v["revision"].as_u64().is_some_and(|n| n > 0),
+            )
+        } else {
+            return Ok(());
+        };
+        ensure!(
+            self.0 == index && valid,
+            "invalid spare reservation step {index} at {}",
+            self.0
+        );
+        self.0 += 1;
+        Ok(())
+    }
+}
+
+#[test]
+fn contended_slot_requires_refusal_before_admission() -> Result<()> {
+    let mut slot = Reservation::default();
+    let id = json!({"instance":"a"});
+    let busy = json!({"slot":3,"busy_admission_denied":true,"owner":"admitted-1"});
+    let mut claim = json!({"actor":"controller","from":"admitted-1","to":"reserved-1","transaction":"txn-5","result":"SUCCESS","instance":"a"});
+    assert!(slot.observe(&busy, &id).is_err());
+    assert!(slot.observe(&claim, &id).is_err());
+    claim["result"] = json!("FAILURE");
+    slot.observe(&claim, &id)?;
+    slot.observe(&busy, &id)?;
+    assert!(slot.observe(&busy, &id).is_err());
+    assert!(!slot.finished());
     Ok(())
 }

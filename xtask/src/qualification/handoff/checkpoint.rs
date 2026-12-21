@@ -111,6 +111,7 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 }
 
 pub(super) struct CopyPlan {
+    pub reserved_receiver: bool,
     pub stream: bool,
     stop_read: bool,
     allow_rebuild: bool,
@@ -287,6 +288,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         _ => bail!("AOS_FP_SOURCE_PERIOD requires block on direct file busy pre-copy with seven, IPC and default backoff"),
     };
     Ok(CopyPlan {
+        reserved_receiver: std::env::var("AOS_FP_TARGET_SCAN").is_ok_and(|v| backing::reserved(&v)),
         stream,
         stop_read,
         allow_rebuild,
@@ -381,6 +383,7 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let CopyPlan {
+        reserved_receiver,
         stream,
         stop_read,
         allow_rebuild,
@@ -472,11 +475,16 @@ pub(super) fn test(
             import::build_receiver(run, true, abi)?
         };
         if preboot {
-            let first = dir.join("first");
-            if retry || fp_retry {
+            // The fenced source provider owns a file called first.
+            let first = dir.join(if reserved_receiver {
+                "primary-vm"
+            } else {
+                "first"
+            });
+            if retry || fp_retry || reserved_receiver {
                 fs::create_dir(&first)?;
             }
-            if extra_slot || fp_retry {
+            if extra_slot || fp_retry || reserved_receiver {
                 cluster
                     .as_ref()
                     .context("missing quorum")?
@@ -494,6 +502,22 @@ pub(super) fn test(
                 a.check_ready()?;
                 b.check_ready()?;
                 ensure!(src.status()? == "running", "source stopped during preboot");
+                #[cfg(target_os = "linux")]
+                if reserved_receiver {
+                    let providers = [&a, &b]
+                        .map(|board| board.node.destination.as_ref().map(|d| d.provider_pid()));
+                    ensure!(
+                        providers[0].is_some()
+                            && providers[1].is_some()
+                            && providers[0] != providers[1]
+                            && import::file_id(&a.mem)? != import::file_id(&b.mem)?
+                            && import::file_id(&a.volume)? != import::file_id(&b.volume)?
+                            && a.node.vm.0.id() != b.node.vm.0.id(),
+                        "shared spare resources"
+                    );
+                    run.event(json!({"phase":"reserved-pair","instance":id,"slot":3,
+                        "primary":a.node.vm.0.id(),"spare":b.node.vm.0.id(),"providers":providers}))?;
+                }
                 run.event(json!({"phase":"both-paused","primary_pid":a.node.vm.0.id(),
                     "spare_pid":b.node.vm.0.id(),"primary_ms":a.elapsed_ms,
                     "spare_ms":b.elapsed_ms,"source_running":true,"switch_connected":false}))?;
@@ -646,7 +670,7 @@ pub(super) fn test(
             }
         }
     }
-    if fp_retry {
+    if fp_retry || reserved_receiver {
         ensure!(
             fp::compatible(
                 run,
@@ -955,10 +979,14 @@ pub(super) fn test(
         if let Some(target) = receiver.node.destination.take() {
             target.stop(run)?;
         }
-        if fp_retry {
+        if fp_retry || reserved_receiver {
             let mut second = spare.take().context("missing spare at cancellation")?;
             second.check_ready()?;
             second.node.crash()?;
+            #[cfg(target_os = "linux")]
+            if let Some(target) = second.node.destination.take() {
+                target.stop(run)?;
+            }
             ensure!(
                 receiver.node.vm.0.try_wait()?.is_some() && second.node.vm.0.try_wait()?.is_some(),
                 "receiver survived cancellation"

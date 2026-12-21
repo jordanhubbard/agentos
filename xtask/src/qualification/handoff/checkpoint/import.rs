@@ -1162,7 +1162,8 @@ pub(super) fn import_stopped(
             store.check_fp_fence(run, &cut)?;
             let rescue = dir.join("rescue.bin");
             let frozen = dir.join("target.raw");
-            if profile != "replace" {
+            let reserved = backing::reserved(profile);
+            if matches!(profile, "replace-bad-ram" | "replace-bad-disk") {
                 let path = if profile == "replace-bad-ram" {
                     &rescue
                 } else {
@@ -1191,16 +1192,49 @@ pub(super) fn import_stopped(
                 bail!("damaged replacement input, staged owner retained");
             }
             ensure!(
-                profile == "replace" && !dir.join("ram.bin").try_exists()?,
+                (profile == "replace" || reserved) && !dir.join("ram.bin").try_exists()?,
                 "invalid replacement input"
             );
             fs::rename(rescue, dir.join("ram.bin"))?;
             File::open(dir)?.sync_all()?;
-            for name in ["target.log", "target.serial", "provider-destination.log"] {
-                fs::rename(run.dir.join(name), run.dir.join(format!("lost-{name}")))?;
-            }
-            let next = private_dir().tempdir_in(dir)?;
-            let fresh = warm::Standby::prepare(run, next.path())?;
+            let next;
+            let fresh = if reserved {
+                store.require_spare()?;
+                let (mut ready, damage) =
+                    trial.fp_spare.take().context("missing reserved receiver")?;
+                ensure!(!damage, "invalid replacement profile");
+                ready.check_ready()?;
+                if profile == "replace-ready-lost" {
+                    let pid = ready.node.vm.0.id();
+                    ready.node.crash()?;
+                    ensure!(
+                        ready
+                            .node
+                            .vm
+                            .0
+                            .try_wait()?
+                            .is_some_and(|s| s.signal() == Some(libc::SIGKILL)),
+                        "spare death not confirmed"
+                    );
+                    let service = ready
+                        .node
+                        .destination
+                        .take()
+                        .context("missing spare provider")?;
+                    let provider = service.provider_pid();
+                    service.stop(run)?;
+                    store.check_fp_fence(run, &cut)?;
+                    run.event(json!({"phase":"reserved-receiver-lost","pid":pid,"provider":provider,"reaped":true,"cut":cut,"owner":"staged-1","slot":3}))?;
+                    bail!("both receivers reaped, staged owner retained");
+                }
+                ready
+            } else {
+                for name in ["target.log", "target.serial", "provider-destination.log"] {
+                    fs::rename(run.dir.join(name), run.dir.join(format!("lost-{name}")))?;
+                }
+                next = private_dir().tempdir_in(dir)?;
+                warm::Standby::prepare(run, next.path())?
+            };
             let pid = fresh.node.vm.0.id();
             let provider = fresh
                 .node
@@ -1213,8 +1247,13 @@ pub(super) fn import_stopped(
                 "receiver resources reused"
             );
             drop(mem);
-            let record = json!({"phase":"receiver-replaced","cut":cut,"pid":pid,"provider":provider,
+            let mut record = json!({"phase":"receiver-replaced","cut":cut,"pid":pid,"provider":provider,
                 "old_pid":old,"old_provider":old_provider,"boot_us":start.elapsed().as_micros()});
+            if reserved {
+                record["reserved"] = json!(true);
+                let elapsed = record.as_object_mut().unwrap().remove("boot_us").unwrap();
+                record["handoff_us"] = elapsed;
+            }
             run.event(record.clone())?;
             trial.replacement = Some(record);
             trial.standby = Some(fresh);

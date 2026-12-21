@@ -2481,3 +2481,26 @@ ownership and no replacement, commitment or activation. Preserve failures
 even if an application callback succeeded. A successful run also needs
 disk journal verification, writer revocation, receiver exit and final
 capacity release. See [replay and records](dec21/receiver-loss/README.md).
+
+## Reserved receiver after import
+
+Use the [final backing scan](#final-receiver-backing-scan) environment
+exports above on Linux. Run the first command three times with separate
+evidence directories. Allow three simultaneous 2048 MiB QEMU boards,
+a 512 MiB rescue copy and private staging space. The second command
+must fail after both receiver exits.
+
+```sh
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-ready
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-ready-lost
+```
+
+The counterfactual cold control uses `replace`. The spare boots with a
+private blank disk before the source stops. Check both ABI probes and
+the slot owner, then use only the original frozen inputs after primary
+loss. The handoff timer starts just before killing the primary and
+ends when the controller selects the checked spare. The later guest
+import, clock adjustment, storage grant and dispatch all count toward
+application interruption. Failing the spare leaves the cut staged for
+the remainder of the disposable cluster's life. There is no automatic
+restart. See [records](dec21/reserved-receiver/README.md).

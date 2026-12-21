@@ -705,14 +705,15 @@ pub(super) fn supervise(
         Some(quorum::Cluster::start(
             run,
             &id,
-            matches!(
-                suite,
-                Suite::CheckpointWarmWritesSpare
-                    | Suite::CheckpointSpareCorrupt
-                    | Suite::CheckpointSpareDisk
-                    | Suite::CheckpointFpSpare
-                    | Suite::CheckpointFpExhaust
-            ),
+            plan.reserved_receiver
+                || matches!(
+                    suite,
+                    Suite::CheckpointWarmWritesSpare
+                        | Suite::CheckpointSpareCorrupt
+                        | Suite::CheckpointSpareDisk
+                        | Suite::CheckpointFpSpare
+                        | Suite::CheckpointFpExhaust
+                ),
         )?)
     } else {
         None

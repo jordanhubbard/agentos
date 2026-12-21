@@ -1,0 +1,28 @@
+test result: ok. 332 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.54s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.
+check-mut-busy.log
+    invalid spare reservation step 3 at 1
+check-mut-contention.log
+    invalid spare reservation step 0 at 0
+check-mut-disconnected.log
+    invalid spare reservation step 7 at 7
+check-mut-duplicate.log
+    invalid spare reservation step 6 at 7
+check-mut-first.log
+    unexpected transfer transaction
+check-mut-identity.log
+    invalid spare reservation step 6 at 6
+check-mut-mixed.log
+Error: mixed receiver scan modes
+check-mut-release.log
+    missing spare release
+check-mut-second.log
+    invalid transfer event fp-fence-verified
+check-mut-stale.log
+    invalid spare reservation step 4 at 4

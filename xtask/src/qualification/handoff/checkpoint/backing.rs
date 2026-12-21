@@ -409,5 +409,10 @@ pub(super) fn inject(mode: &str) -> bool {
 }
 
 pub(super) fn replace(mode: &str) -> bool {
-    cfg!(target_os = "linux") && matches!(mode, "replace" | "replace-bad-ram" | "replace-bad-disk")
+    cfg!(target_os = "linux")
+        && (reserved(mode) || matches!(mode, "replace" | "replace-bad-ram" | "replace-bad-disk"))
+}
+
+pub(super) fn reserved(mode: &str) -> bool {
+    matches!(mode, "replace-ready" | "replace-ready-lost")
 }

@@ -6105,3 +6105,21 @@ file-only series still passed and both protected groups retained their
 deadline failures. The host-only changes did not rerun the generic
 OS gate. MAC ready lookup failed at the SSH tunnel. Reconcile follow-up
 with task_a718430d799a40059215d54000fcb8c6.
+
+### Reserved destination after imported receiver loss, 21 December 2026
+
+Partial M6 and M7. [Evidence, versions and replay](dec21/reserved-receiver/README.md).
+Four failed attempts exposed a grant file collision. After correction,
+three direct v7 Buildroot transfers preserved the connection with no
+HTTP retry, verified guest and volume state and released the extra slot.
+The application gaps of 7.411 to 7.821 seconds missed the five-second
+goal. The cold control took 14.230 seconds. Killing both destinations
+ended with verified staged ownership and neither destination active.
+
+The checker rejected ten altered or mixed histories. Final host
+validation passed 332 unit and four integration tests, the separately
+enabled SATA test and Make host and policy checks. No new generic OS
+gate or physical trial ran. MAC ready and follow-up creation failed at
+the login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+Next profile the second RAM import and clock restore against the same
+three-run deadline with both fences and the double-loss control.

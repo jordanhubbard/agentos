@@ -590,6 +590,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let repair = e["readback"].get("repair");
     let replacement = e.get("replacement");
     let replacing = replacement.is_some();
+    let reserved = replacement.is_some_and(|r| r["reserved"] == true);
+    let mode_name = if reserved { "replace-ready" } else { "replace" };
     let protected = replacing || repair.is_some() || scan.is_some_and(|s| s["mode"] == "protected");
     if let Some(r) = replacement {
         let mut ids = std::collections::HashSet::new();
@@ -597,7 +599,13 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             repair.is_none()
                 && scan.is_some_and(|s| s["mode"] == "compare")
                 && r["cut"] == cut
-                && r["boot_us"].as_u64().is_some_and(|n| n > 0)
+                && (if reserved {
+                    r.get("boot_us").is_none() && r["handoff_us"].as_u64().is_some_and(|n| n > 0)
+                } else {
+                    r.get("reserved").is_none()
+                        && r.get("handoff_us").is_none()
+                        && r["boot_us"].as_u64().is_some_and(|n| n > 0)
+                })
                 && ["old_pid", "old_provider", "pid", "provider"]
                     .iter()
                     .all(|k| r[*k]
@@ -736,6 +744,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         );
     }
     let selected = |phase: &str| {
+        if phase == "standby-paused" && reserved {
+            return false;
+        }
         if replacing && phase == "fp-fence-verified" {
             return true;
         }
@@ -804,7 +815,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let mut old_reaped = false;
     let mut providers = ownership::Providers::default();
     let mut rounds = 0;
-    let mut txns = transactions::Window::default();
+    let mut txns = transactions::Window::new(reserved);
+    let mut slot = transactions::Reservation::default();
     let mut busy = BusyTrace {
         contextual: context_mode,
         ..Default::default()
@@ -814,6 +826,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let entry: Value = serde_json::from_str(&line?)?;
         let v = &entry["event"];
+        if reserved {
+            slot.observe(v, e)?;
+        }
         if clock {
             ownership.observe(v, e)?;
         }
@@ -951,11 +966,11 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 old_reaped
                     && v["pid"] == r["old_pid"]
                     && v["provider"] == r["old_provider"]
-                    && v["mode"] == "replace"
+                    && v["mode"] == mode_name
                     && v["cut"] == cut
                     && v["reaped"] == true
             }
-            "receiver-replaced" => repeated && replacement == Some(v),
+            "receiver-replaced" => (repeated != reserved) && replacement == Some(v),
             "standby-paused" => {
                 v["switch_connected"] == false && v["driver_wake_before_link"] == true
             }
@@ -963,7 +978,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "rescue-ready" => {
                 row["rescue_us"] = v["capture_us"].clone();
                 (if replacing {
-                    v["mode"] == "replace"
+                    v["mode"] == mode_name
                 } else {
                     v["mode"] == repair.or(scan).unwrap()["mode"]
                 }) && v["sha256"] == hash
@@ -982,7 +997,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             }
             "fp-fence-verified" => {
                 txns.end_fence()?;
-                v["cut"] == cut && v["spare_reserved"] == false
+                v["cut"] == cut && v["spare_reserved"] == reserved
             }
             "receiver-repaired" => repair == Some(v),
             "stock-network" => v["probe_forward"] == false,
@@ -1163,6 +1178,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         };
         ensure!(ok, "invalid transfer event {phase}");
     }
+    ensure!(!reserved || slot.finished(), "missing spare release");
     ensure!(
         profile.is_some() && sequence.next().is_none() && (!replacing || providers.finished()),
         "incomplete transfer events"
@@ -1242,6 +1258,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             ensure!(
                 first["receiver_scan"]["mode"] == row["receiver_scan"]["mode"]
                     && first.get("replacement").is_some() == row.get("replacement").is_some()
+                    && first["replacement"]["reserved"] == row["replacement"]["reserved"]
                     && first["repair"]["mode"] == row["repair"]["mode"],
                 "mixed receiver scan modes"
             );

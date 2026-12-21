@@ -2609,3 +2609,16 @@ the fence before activation. Exercise three transfers and invalid RAM
 and disk copies. Require rejection without commitment on damaged inputs,
 independent ownership replay and separate scoring of the unchanged
 callback deadline. This is a local receiver failure only.
+
+### Reserved replacement on the direct v7 path
+
+Before starting an additional receiver reserve a third 2048 MiB slot.
+Exercise real contention, stale release and slot readback after release.
+Prove both paused boards and providers are distinct and the source is
+running before suspension. After losing the imported primary require
+its exit and its provider's exit, both fences including slot ownership,
+revalidation of the same admitted spare, original RAM and volume pins,
+fresh import, exclusive writer grant and guest continuity. Run three
+replacements with the original deadline. Kill the spare as well in a
+separate trial and require staged ownership, no activation and no third
+attempt. Regress cold replacement and reject altered admission histories.

@@ -26,9 +26,16 @@ pub(in super::super) fn denied_write(
     );
     let pid = node.vm.0.id();
     let line = format!("{reason} peer={pid} offset=1048576 count=4096");
+    let logs = if stage == "target-lost"
+        && std::env::var("AOS_FP_TARGET_SCAN").is_ok_and(|m| super::super::backing::reserved(&m))
+    {
+        run.dir.join("primary")
+    } else {
+        run.dir.clone()
+    };
     let count = || -> Result<usize> {
         Ok(
-            fs::read_to_string(run.dir.join(format!("provider-{provider}.log")))?
+            fs::read_to_string(logs.join(format!("provider-{provider}.log")))?
                 .lines()
                 .filter(|l| *l == line)
                 .count(),

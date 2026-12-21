@@ -614,3 +614,17 @@ profile. General failure detection, partition-safe host fencing and
 cross-host failover remain P1. Never treat a disconnected QMP socket as
 proof of process death. A failure after the dispatch decision requires a
 different protocol because the guest may already have written data.
+
+### Additional receiver before suspension
+
+P1, high confidence on the Linux v7 trial. A warm spare could exhaust
+capacity, reuse storage or activate on a stale admission. The
+[reserved experiment](receiver.md#reserved-receiver-after-import)
+checks contention before boot, distinct processes and backing files,
+then slot ownership in both fence reads. The first four runs found
+a name collision between the source grant file and the private VM
+directory. The corrected layout leaves the grant intact. Killing both
+destinations retained staged ownership until lab cleanup. Accept only
+a matched admission, both ABI checks, the full writer sequence and
+confirmed release. Use cold replacement if the extra capacity cannot
+be dedicated in advance. Neither profile retries a committed writer.

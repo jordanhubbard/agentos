@@ -1,0 +1,12 @@
+{"event":{"actor":"controller","from":null,"instance":"18f3594df3dc0dab","launch_to_reap_us":52933,"result":"SUCCESS","to":"source-1","transaction":"txn-1","wait":"pidfd"},"us":29513824}
+{"event":{"actor":"controller","from":null,"instance":"18f3594df3dc0dab","launch_to_reap_us":28321,"result":"FAILURE","to":"duplicate","transaction":"txn-2","wait":"pidfd"},"us":29549676}
+{"event":{"actor":"controller","from":"source-1","instance":"18f3594df3dc0dab","launch_to_reap_us":32532,"result":"SUCCESS","to":"running-1","transaction":"txn-3","wait":"pidfd"},"us":32041919}
+{"event":{"actor":"controller","from":"running-1","instance":"18f3594df3dc0dab","launch_to_reap_us":26331,"result":"SUCCESS","to":"admitted-1","transaction":"txn-4","wait":"pidfd"},"us":37190465}
+{"event":{"mode":"transfer","phase":"source-storage"},"us":37316302}
+{"event":{"actor":"controller","from":"admitted-1","instance":"18f3594df3dc0dab","launch_to_reap_us":22564,"result":"FAILURE","to":"reserved-1","transaction":"txn-5","wait":"pidfd"},"us":60510119}
+{"event":{"busy_admission_denied":true,"owner":"admitted-1","slot":3},"us":60576227}
+{"event":{"actor":"controller","from":"admitted-1","instance":"18f3594df3dc0dab","launch_to_reap_us":25737,"result":"SUCCESS","to":"reserved-1","transaction":"txn-6","wait":"pidfd"},"us":60607458}
+{"event":{"actor":"controller","from":"admitted-1","instance":"18f3594df3dc0dab","launch_to_reap_us":29943,"result":"FAILURE","to":"reserved-1","transaction":"txn-7","wait":"pidfd"},"us":60646514}
+{"event":{"competing_claim_denied":true,"instance":"18f3594df3dc0dab","slot":3,"stale_release_denied":true},"us":60705753}
+{"event":{"source_period":"default","source_services":[]},"us":60716725}
+{"event":{"execute":true,"receiver_image":"c49da6eb84baaf42b8ef41068547cd2122e1ed282787b5fdb9a2e138aca14e93"},"us":86110373}
