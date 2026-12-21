@@ -1257,3 +1257,25 @@ Verify every generation, records, HTTP, sector update, release, source
 denial and later independent restart. Keep an unacknowledged write or
 missing quorum quarantined. Exercise the original whole-controller
 failure path independently.
+
+### Move worker loss with a running destination
+
+Use a fresh copy of a pinned ARM volume and the same quorum throughout.
+Have a Buildroot process repeatedly write and sync a private scratch
+sector. Stop its controller. Observe advancing values from the host,
+identify the switch and board as its only children and prove the
+board holds the working disk open and locked. Reject replacement before
+fencing. Kill the controller, wait for SIGKILL on it and both adopted
+children, and require exclusive access to the same disk inode. Verify
+the complete scratch delta against the pinned generation. Require a
+single-use quorum record of the fence, reject stale digest and replay,
+and use a new replacement dispatch. Require guest evidence that scratch
+writes are absent, HTTP, record integrity, a synchronized next generation,
+release, retired-source denial and a separate reboot. Distinguish guest
+sync from acknowledgement by the replicated service. Repeat with a
+fresh root and regress both acknowledged and unacknowledged loss.
+
+As a negative control have the guest also sync a second sector in
+scratch. Require the same kill and reap proof, then refuse to record
+the fence or launch a replacement. Both stores must deny ordinary
+restart and the acknowledged input files must remain intact.

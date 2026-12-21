@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [active writer recovery](volume.md#recover-from-loss-during-guest-writes) for the scratch write loss boundary.
 See [worker recovery against surviving quorum](volume.md#continue-under-the-original-quorum) for the subsequent ARM volume trials.
 See [cold volume handoff](volume.md#trial-ledger--december-20-2026-pacific) for the authenticated storage transfer and admission failures.
 See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.

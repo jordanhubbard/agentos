@@ -260,3 +260,5 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+pub(in super::super) use linux::volume::fence_writer;

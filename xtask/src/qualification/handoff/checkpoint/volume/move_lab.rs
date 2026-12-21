@@ -172,14 +172,14 @@ fn transfer(
     })
 }
 
-fn board(run: &Run, label: &str, store: &Store, pin: String) -> Result<Value> {
+fn board(run: &Run, label: &str, store: &Store, pin: String, mode: WriteMode) -> Result<Value> {
     let child = Run {
         dir: run.dir.join(label),
         root: run.root.clone(),
         start: run.start,
     };
     fs::create_dir(&child.dir)?;
-    let receipt = boot_volume(&child, store, pin, false)?;
+    let receipt = boot_volume(&child, store, pin, mode)?;
     ensure!(receipt["running_writers"] == 0, "writer survived");
     run.event(json!({"reaped_board":label,"volume":receipt["volume"]}))?;
     Ok(receipt)
@@ -235,7 +235,7 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
         "unexpected anonymous handshake: {refusal}"
     );
     run.event(json!({"anonymous_refused":true}))?;
-    let before = board(run, "origin", &source, initial.clone())?;
+    let before = board(run, "origin", &source, initial.clone(), WriteMode::Publish)?;
     let pin = before["volume"]["manifest_sha256"]
         .as_str()
         .context("missing source pin")?;
@@ -322,7 +322,13 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
         return Err(std::io::Error::last_os_error()).context("destination publication");
     }
     parent.0.sync_all()?;
-    let after = board(run, "destination", &destination, pin.to_owned())?;
+    let after = board(
+        run,
+        "destination",
+        &destination,
+        pin.to_owned(),
+        WriteMode::Publish,
+    )?;
     ensure!(
         after["volume"]["parent"] == pin && before["records_sha256"] == after["records_sha256"],
         "lost volume records"

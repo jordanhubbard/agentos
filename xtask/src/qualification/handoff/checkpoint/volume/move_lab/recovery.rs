@@ -1,4 +1,4 @@
-//! Move workers may die only at explicit no-writer barriers in this drill.
+//! Inject worker failure before dispatch, while writing or after guest exit.
 //! The custodian retains the parent directory lock and the original quorum.
 use super::*;
 use std::os::unix::process::ExitStatusExt;
@@ -10,10 +10,18 @@ pub(super) enum Point {
     Commit,
     Published,
     Unconfirmed,
+    Writing,
 }
 
 impl Point {
     pub(super) fn requested() -> Result<Option<Self>> {
+        if let Some(fault) = std::env::var_os("AOS_MOVE_SCRATCH_FAULT") {
+            ensure!(
+                fault == "extra-sector"
+                    && std::env::var("AOS_MOVE_RESUME").as_deref() == Ok("writing"),
+                "extra-sector requires writing recovery"
+            );
+        }
         let Some(value) = std::env::var_os("AOS_MOVE_RESUME") else {
             return Ok(None);
         };
@@ -26,7 +34,7 @@ impl Point {
             .context("invalid point")?))?))
     }
     fn named(self) -> bool {
-        matches!(self, Self::Published | Self::Unconfirmed)
+        matches!(self, Self::Published | Self::Unconfirmed | Self::Writing)
     }
 }
 
@@ -82,11 +90,17 @@ impl Job {
 
 // A replacement must never dispatch from an unacknowledged generation.
 // Only an atomic comparison against the surviving quorum authorizes it.
-fn dispatch(run: &Run, cluster: &mut quorum::Cluster, job: &Job, head: &str) -> Result<()> {
-    let id = &cluster.instance;
+fn admission(id: &str, job: &Job, head: &str) -> Result<(String, String, &'static str)> {
     let origin = pin(&job.source)?;
     let key = format!("move/{id}");
-    let prior = if job.replacement && job.point.named() {
+    let prior = if job.replacement && job.point == Point::Writing {
+        ensure!(head == origin, "unconfirmed generation");
+        format!(
+            r#"value("{key}/initial") = "{origin}"
+version("{key}/ack") = "0"
+value("{key}/reaped") = "{origin}""#
+        )
+    } else if job.replacement && job.point.named() {
         format!("value(\"{key}/initial\") = \"{origin}\"\nvalue(\"{key}/ack\") = \"{head}\"")
     } else {
         ensure!(origin == head, "unconfirmed volume change");
@@ -106,9 +120,15 @@ version("{key}/replacement") = "0"
 {prior}"#
     );
     let op = format!("put {key}/{slot} {head}");
+    Ok((compare, op, slot))
+}
+fn dispatch(run: &Run, cluster: &mut quorum::Cluster, job: &Job, head: &str) -> Result<()> {
+    let origin = pin(&job.source)?;
+    let (compare, op, slot) = admission(&cluster.instance, job, head)?;
+    let key = format!("move/{}", cluster.instance);
     let mut wrong = origin.to_owned();
     wrong.replace_range(..1, if origin.starts_with('0') { "1" } else { "0" });
-    if job.replacement && job.point.named() {
+    if job.replacement && job.point.named() && job.point != Point::Writing {
         ensure!(head != origin, "destination did not advance");
         let rollback = compare.replace(head, origin);
         cluster.transition(
@@ -170,7 +190,8 @@ pub(in super::super::super::super::super) fn worker(
     );
     let store = pending(job.path())?;
     let current = store.latest()?;
-    let advanced = job.replacement && job.point.named();
+    let named = job.replacement && job.point.named();
+    let advanced = named && job.point != Point::Writing;
     ensure!(
         current == n + u64::from(advanced),
         "unexpected recovery generation"
@@ -203,7 +224,7 @@ pub(in super::super::super::super::super) fn worker(
     }
     cluster.require_fenced(&run)?;
     dispatch(&run, &mut cluster, &job, &head)?;
-    if !advanced {
+    if !named {
         let parent = directory(job.target.parent().context("missing destination parent")?)?;
         ensure!(
             job.stage.parent() == Some(fs::canonicalize(job.target.parent().unwrap())?.as_path()),
@@ -229,7 +250,12 @@ pub(in super::super::super::super::super) fn worker(
         }
         parent.sync_all()?;
     }
-    let after = board(&run, "destination", &store, head.clone())?;
+    let mode = match (job.point, job.replacement) {
+        (Point::Writing, false) => WriteMode::Writing,
+        (Point::Writing, true) => WriteMode::Retry,
+        _ => WriteMode::Publish,
+    };
+    let after = board(&run, "destination", &store, head.clone(), mode)?;
     ensure!(
         after["volume"]["parent"] == head
             && after["records_sha256"] == job.source["records_sha256"],
@@ -262,21 +288,41 @@ version("move/{id}/{ack}") = "0""#
 
 pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
+    if job.point == Point::Writing {
+        ensure!(
+            unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
+            "missing writer subreaper"
+        );
+    }
     let mut first =
         quorum::supervisor::volume_process(run, cluster, tmp.path(), job.clone(), "move-first")?;
     let pid = first.0.id();
-    ensure!(
-        first.finish(130).is_err()
-            && first.0.try_wait()?.and_then(|s| s.signal()) == Some(libc::SIGKILL),
-        "missing move worker SIGKILL"
-    );
-    let log = fs::read_to_string(run.dir.join("first-volume/events.jsonl"))?;
-    let last: Value = serde_json::from_str(log.lines().last().context("missing barrier")?)?;
-    ensure!(
-        last["event"]["worker_loss"] == json!(job.point),
-        "wrong crash point"
-    );
-    job.replacement = true;
+    if job.point == Point::Writing {
+        job.replacement = true;
+        let origin = pin(&job.source)?;
+        let (compare, op, _) = admission(&cluster.instance, &job, origin)?;
+        quorum::supervisor::fence_writer(
+            run,
+            cluster,
+            &mut first,
+            tmp.path(),
+            &job.source,
+            (&compare, &op),
+        )?;
+    } else {
+        ensure!(
+            first.finish(130).is_err()
+                && first.0.try_wait()?.and_then(|s| s.signal()) == Some(libc::SIGKILL),
+            "missing move worker SIGKILL"
+        );
+        let log = fs::read_to_string(run.dir.join("first-volume/events.jsonl"))?;
+        let last: Value = serde_json::from_str(log.lines().last().context("missing barrier")?)?;
+        ensure!(
+            last["event"]["worker_loss"] == json!(job.point),
+            "wrong crash point"
+        );
+        job.replacement = true;
+    }
     ensure!(
         Store::lock(job.path()).is_err_and(|e| e.to_string() == "volume pending admission"),
         "restart enabled before admission"

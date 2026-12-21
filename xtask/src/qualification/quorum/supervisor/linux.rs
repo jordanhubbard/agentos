@@ -1,6 +1,7 @@
 use super::*;
 pub(super) mod replacement;
 pub(super) mod takeover;
+pub(super) mod volume;
 use std::os::fd::AsRawFd;
 use std::os::unix::{
     fs::{FileExt, MetadataExt, OpenOptionsExt},

@@ -250,10 +250,27 @@ pub(in super::super::super) fn restart(run: &Run) -> Result<Value> {
     let pin = std::env::var("AOS_VOLUME_PIN")
         .context("set AOS_VOLUME_PIN from successful producer receipt")?;
     let store = Store::open()?;
-    boot_volume(run, &store, pin, interrupt)
+    boot_volume(
+        run,
+        &store,
+        pin,
+        if interrupt {
+            WriteMode::Interrupt
+        } else {
+            WriteMode::Publish
+        },
+    )
 }
 
-fn boot_volume(run: &Run, store: &Store, pin: String, interrupt: bool) -> Result<Value> {
+#[derive(PartialEq)]
+enum WriteMode {
+    Publish,
+    Interrupt,
+    Writing,
+    Retry,
+}
+
+fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
     let mut m = store.stage(&pin, dir)?;
@@ -320,6 +337,45 @@ fn boot_volume(run: &Run, store: &Store, pin: String, interrupt: bool) -> Result
     let http = format!("{:x}", Sha256::digest(body.as_bytes()));
     ensure!(response.contains(&http), "volume restart HTTP mismatch");
     fs::write(run.dir.join("payload.console"), response)?;
+    if matches!(mode, WriteMode::Writing | WriteMode::Retry) {
+        let mut pristine = [0; 512];
+        File::open(&disk)?.read_exact_at(&mut pristine, 6 << 20)?;
+        ensure!(pristine == [0; 512], "scratch sector already in use");
+        let scratch=node.challenge(&mut cc,&profile,
+            "dd if=/dev/vda bs=512 skip=12288 count=1 2>/dev/null | sha256sum && printf 'scratch-%s\\n' checked","scratch-checked")?;
+        let digest = format!("{:x}", Sha256::digest(pristine));
+        ensure!(
+            scratch
+                .lines()
+                .any(|l| l.split_whitespace().next() == Some(&digest)),
+            "guest saw unconfirmed data"
+        );
+        fs::write(run.dir.join("scratch.console"), scratch)?;
+        run.event(
+            json!({"guest_scratch_sha256":digest,"generation":n,"retry":mode==WriteMode::Retry}),
+        )?;
+    }
+    if mode == WriteMode::Writing {
+        if std::env::var_os("AOS_MOVE_SCRATCH_FAULT").is_some() {
+            let extra=node.challenge(&mut cc,&profile,&format!(
+                "echo {id}-extra | dd of=/dev/vda bs=512 seek=12289 conv=sync && sync && printf 'fault-%s\\n' injected"),"fault-injected")?;
+            fs::write(run.dir.join("fault.console"), extra)?;
+            run.event(json!({"extra_sector":12289}))?;
+        }
+        let reply=node.challenge(&mut cc,&profile,&format!(
+            ": >/tmp/seq; (n=1; while test $n -le 256; do \
+             echo {id}-$n | dd of=/dev/vda bs=512 seek=12288 conv=sync 2>/dev/null && sync || exit 1; \
+             echo $n >>/tmp/seq; n=$((n+1)); sleep 0.2; done) & \
+             w=$!; while test $(wc -l </tmp/seq) -lt 2; do sleep 1; done; \
+             kill -0 $w && printf 'scratch-%s\\n' active"),"scratch-active")?;
+        fs::write(run.dir.join("writing.console"), reply)?;
+        serde_json::to_writer(File::create_new(run.dir.join("writer.json"))?, dir)?;
+        run.event(json!({"worker_loss":"writing","generation":n,"guest_synced_min":2}))?;
+        unsafe {
+            libc::raise(libc::SIGSTOP);
+        }
+        bail!("writing supervisor resumed unexpectedly");
+    }
     let write=node.challenge(&mut cc,&profile,&format!(
         "echo {id}-{next} | dd of=/dev/vda bs=512 seek=10240 conv=sync && sync && printf 'volume-%s\\n' written"),"volume-written")?;
     fs::write(run.dir.join("write.console"), write)?;
@@ -336,7 +392,13 @@ fn boot_volume(run: &Run, store: &Store, pin: String, interrupt: bool) -> Result
     m.parent = Some(pin);
     m.generation = next;
     m.disk_sha256 = hash;
-    let receipt = store.publish(run, &m, &disk, &dir.join(RecoveryBoot::BOARD), interrupt)?;
+    let receipt = store.publish(
+        run,
+        &m,
+        &disk,
+        &dir.join(RecoveryBoot::BOARD),
+        mode == WriteMode::Interrupt,
+    )?;
     Ok(
         json!({"volume":receipt,"read_generation":n,"records_sha256":prefix_hash,"http_sha256":http,
         "running_writers":0,"admission":"local directory lock","cold_boot":true}),

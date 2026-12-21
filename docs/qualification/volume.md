@@ -209,7 +209,7 @@ origin and a destination still pending admission. Keep both offline.
 The [custodian and worker protocol](../../xtask/src/qualification/handoff/checkpoint/volume/move_lab/recovery.rs)
 keeps the parent directory locked across worker changes. After transfer
 and origin retirement, a separate process stages ownership in the
-original etcd cluster. It dies at a recorded barrier when no guest
+original etcd cluster. For these four cases it dies at a recorded barrier when no guest
 writer remains. The custodian checks the wait status and barrier,
 tests that a minority cannot serve the owner read, restores majority
 and starts a fresh worker. It never rebuilds the cluster from disk
@@ -284,3 +284,98 @@ reported scratch removal and zero children. The ten negative receipts
 include the preliminary unconfirmed failure, injected losses and
 deliberately denied restarts. The published hashes cover the final
 source, including the explicit rollback and quarantine assertions.
+
+## Recover from loss during guest writes
+
+Use the fresh disposable copy setup from [the cold move procedure](#move-a-cold-volume-in-the-linux-lab).
+Run each scenario on its own copy of the same pinned input. The positive
+case needs an unused, zeroed 512-byte sector at 6 MiB. The guest and
+host both check this requirement. Use only the qualification disk.
+
+```sh
+unset AOS_MOVE_LOSS AOS_MOVE_SCRATCH_FAULT
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=writing
+```
+
+Follow the independent restart instructions above on success. For the
+negative control use a new copy and the same command with
+`AOS_MOVE_SCRATCH_FAULT=extra-sector`. Require the specific failure
+“unexplained scratch delta”, no replacement board and both ordinary
+restart attempts refused. Keep this copy private and offline.
+
+The [guest exercise](../../xtask/src/qualification/handoff/checkpoint/volume.rs)
+checks the generation, record prefix and HTTP response. A bounded
+Buildroot loop writes the instance ID and an increasing counter at
+sector 12288, calling sync on each iteration. It runs in the guest while
+its Linux controller is stopped. The extra-sector control also writes
+sector 12289. The [Linux custodian](../../xtask/src/qualification/quorum/supervisor/linux/volume.rs)
+must see the board hold the working disk inode and exclude its own
+open-file-description lock. It requests the replacement transaction
+while the writer lives and requires refusal. It reads the counter again
+and requires progress before killing the controller. The board and
+switch receive parent-death signals. The custodian waits for SIGKILL
+status on all three processes and obtains the lock on the original
+descriptor.
+
+The custodian hashes the entire working disk with only the scratch
+sector replaced in memory by zeros. Any other change blocks dispatch.
+The trusted comparison digest comes from the source generation.
+A successful fence consumes a single-use quorum key under the existing
+target owner. A replacement dispatch requires that key, the exact
+initial digest, no acknowledged successor and an unused replacement
+slot. The replacement guest independently hashes the scratch sector
+and must see zeros before writing the next generation.
+
+**Durability limit.** The scratch writes are deliberately discarded.
+Guest sync flushes a private working copy. A volume generation becomes
+recoverable in this protocol only after publication and an independent
+quorum acknowledgement. This drill exposes loss of guest-synced data
+before that point. It cannot establish write-through guest durability,
+a zero recovery point objective, live migration or physical fencing.
+The controller dies at a controlled barrier with the writer running.
+The counter proves progress across the refused dispatch. It does not
+prove an outstanding device request at the instant of SIGKILL.
+
+### Active writer evidence · December 20, 2026 Pacific
+
+The [filtered traces and receipts](dec20/volume-writer.jsonl) and
+[checksums](dec20/volume-writer.sha256) use fresh copies of generation
+two from the preceding series. Linux hosted three local etcd 3.5.16
+members and QEMU 10.2.1 ARM virt-10.2 TCG with the pinned seL4
+Buildroot images. The outer host backend uses cache=writethrough
+and write-cache=off in [Node::start](../../xtask/src/qualification/handoff.rs).
+Those settings cannot make the private copy survive teardown.
+
+| Trial | Counter across denial | Kill to reap of both children | Working disk outside sector 12288 |
+|---|---|---:|---|
+| writing | 5 to 6 | 20.780 ms | Matched source |
+| repeat | 4 to 5 | 10.564 ms | Matched source |
+| extra | 5 to 6 | 20.640 ms | Mismatch, refused |
+
+These timings cover local process fencing only. The extra trial
+changed sector 12289 and failed before recording a quorum fence or
+launching a replacement. The retained source and destination generation
+three files compared byte for byte after failure. Ordinary restart at
+either root was refused. The published control resumed its acknowledged
+generation and the unconfirmed control refused the pending successor.
+The initial writing and both controls preceded the extra-sector switch.
+Repeat, extra and the final host suite used the source in the checksum
+file. The clean host run passed cargo test --offline -p xtask (252 unit
+and two integration tests) and make test-host policy-check. The optional
+remoteos-sdl test lacked its external binary and was skipped. Only the
+Linux qualification harness changed. Follow-up
+task_b633ef3f3aca4f97bf960cca3bd9eba6 tracks preservation of guest writes.
+
+Both writing trials read generation three on the replacement,
+confirmed a zero scratch sector from the guest and advanced to four.
+From the live denial event to release took 31.518 and 36.166 seconds,
+including the minority test and a full cold guest restart. Whole trials
+took 105.497 and 106.091 seconds. These samples do not measure live
+migration downtime.
+
+Independent cold boots read generation four and wrote five in both
+writing trials. The published control independently advanced to six.
+All six positive receipts recorded the same seven-record digest, HTTP
+checks and zero running writers. All 15 guardians recorded scratch
+removal and zero surviving children, including the nine expected
+negative results.
