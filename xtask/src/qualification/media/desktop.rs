@@ -98,7 +98,7 @@ pub(super) fn verify(run: &Run, qmp: &mut Monitor, child: &mut Process, dir: &Pa
     run.event(json!({"desktop_usb":true,"cpus":8,"memory":memory,"checked_bytes_per_drive":SIZE,"unchanged":["sata","nvme"]}))
 }
 
-fn read_only_stats(name: &str, stats: &Value) -> Result<()> {
+pub(in super::super) fn read_only_stats(name: &str, stats: &Value) -> Result<()> {
     ensure!(
         stats["rd_bytes"].as_u64().is_some_and(|n| n > 0),
         "unobserved {name} disk"

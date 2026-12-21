@@ -1,7 +1,7 @@
 use super::super::{sel4_sdk_path, tamper_bundle_pd_byte, wait_for_x86_reduced_smoke};
 use super::*;
 
-mod desktop;
+pub(super) mod desktop;
 
 const FIRMWARE: &str = "agentOS UEFI: loading seL4 and root module";
 const BOARD: &str = "x86_64_generic";

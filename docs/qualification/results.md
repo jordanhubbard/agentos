@@ -5699,3 +5699,63 @@ and ten RISC-V passes, including [71 two-guest network checks](dec21/portable/ne
 The MAC login tunnel failed to open for queue inspection and follow-up
 creation. Track the default deadline misses and repeated costs under
 task_a718430d799a40059215d54000fcb8c6 when the hub is available.
+
+### December 21 · UEFI installation
+
+The [three Make scenarios](runbook.md#usb-firmware-inventory-and-diagnostic-installation)
+ran under QEMU 10.2.1 TCG on one Linux host. Each used a new set of
+private regular files, xHCI boot media, no NIC and private variable
+snapshots. OVMF used q35 and an EPYC-Milan-v2 CPU proxy. AAVMF used
+virt and Cortex-A57. CPU feature warnings remain. No hardware or
+firmware was modified. The [image hashes](dec21/installer/media.sha256)
+cover the local raw and compressed copies. The two initial inventory
+builds and the final one compared byte-identical. Both final fixed
+writer builds compared byte-identical. These are local repetitions,
+not a guarantee across toolchains.
+
+|Trial|Total time|Observation|
+|---|---:|---|
+|[Inventory](dec21/installer/screen.json)|70.513 s|Both architectures reported the 101187072-byte USB disk. The 1920×1080 x86 display with serial disabled matched the reviewed screen including SATA, NVMe and both USB capacities. [Console](dec21/installer/screen.txt) and [drive counters](dec21/installer/screen.jsonl)|
+|[Fixed writer](dec21/installer/final.json)|128.273 s|x86 firmware provisioned an 8000000000-byte USB PC disk in 12.433 s and a 16000000000-byte USB Pi disk in 18.355 s. ARM firmware reproduced the Pi disk on virtio in 17.184 s. Times include firmware launch and shutdown. [Commands](dec21/installer/final.commands)|
+|[Second fixed build](dec21/installer/again.json)|127.594 s|Same installer and output disk hashes in another checkout|
+|[Measured-size path](dec21/installer/custom.json)|71.605 s|101187072-byte PC and 108004864-byte Pi test files ended in 3584 and 1536-byte partial pages. The new PC GPT and both filesystems passed inspection. [Events](dec21/installer/custom.jsonl)|
+
+The [fixed events](dec21/installer/final.jsonl) record separate PC boots
+with and without debugcon and UART. The Pi firmware reader obtained
+2813332 bytes from FAT. It did not execute the Pi payload. The [writer
+transcript](dec21/installer/final.txt) shows refusal of absent, stale,
+wrong-size, read-only, ambiguous and occupied targets. QMP observed zero
+write or discard operations to those targets and the boot and internal
+disks. For both injected I/O errors the first page remained intact.
+A failed read during revalidation and a failed header write each produced
+one matching error counter. Each subsequent boot refused the incomplete
+target without further writes. The guardian removed scratch with zero
+remaining children. These checks cannot model torn physical writes.
+
+The [earlier failures](dec21/installer/early.jsonl) include OVMF omitting
+the second drive until explicit boot indexes were added. Adding a second
+enrollment read caught a fault injector that armed on body writes but
+failed the next sector-zero read. The corrected cases explicitly select
+read or write. One scratch inventory build also failed to compile with
+a stale qualification module. Restoring the source overlay fixed it.
+[Input refusals](dec21/installer/refusals.jsonl) cover missing and wrong
+pins, unexpected kit input, changed or wrong-length GNU-EFI source and
+invalid capacities. Those preflight runs preceded the final fault split.
+
+[Tool versions](dec21/installer/versions.txt) start with the working-tree
+base and the local incremental checkout base. The [overlay](dec21/installer/inputs.sha256)
+identifies the final inputs. The first fixed run omitted two unused
+portable lab documents, LAB.md and lab.sha256. The repeat used the
+complete overlay. The [full gate](dec21/installer/gate.txt) on the
+[initial USB implementation](dec21/installer/gate-inputs.sha256)
+passed 45 board checks and [71 network checks](dec21/installer/network.txt)
+with make gate QEMU_TEST_TIMEOUT=300. Later changes to the offline
+programs and host harness used their own end-to-end tests above.
+Final make test-host policy-check passed with optional remoteos-sdl
+absent. Cargo test --offline -p xtask passed 312 unit tests and two
+integration tests. Make qualification-desktop-write passed the ignored
+test separately. The MAC login tunnel failed during follow-up creation.
+
+The writer installs diagnostic media only. Physical boot, onboard
+network and storage drivers, production authority and cluster enrollment
+are open. No guest migration or availability result follows.

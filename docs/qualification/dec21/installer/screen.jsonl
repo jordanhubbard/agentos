@@ -1,0 +1,23 @@
+{"event":{"loader":"BOOTX64.EFI","sha256":"17d4074096bf4f11ff9265c8632a260ef0acff00bcf20572f82c6dbc203f687c"},"us":194740}
+{"event":{"loader":"BOOTAA64.EFI","sha256":"36c84851aa40ecc03a5b6f879985c12a46bea10fc22ca5ecd2b837d795070b5d"},"us":282441}
+{"event":{"display":"inventory-pc","ppm_sha256":"c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf","uart":true},"us":1997928}
+{"event":{"case":"inventory-pc","drive":"boot","stats":{"rd_bytes":99840,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":21794224}
+{"event":{"case":"inventory-pc","drive":"sata","stats":{"rd_bytes":4608,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":21800368}
+{"event":{"case":"inventory-pc","drive":"nvme","stats":{"rd_bytes":4096,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":21805973}
+{"event":{"case":"inventory-pc","drive":"t0","stats":{"rd_bytes":4608,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":21810674}
+{"event":{"case":"inventory-pc","elapsed_ms":21513,"shutdown":true},"us":21816230}
+{"event":{"bytes":67108864,"case":"inventory-pc","unchanged":"sata"},"us":21946764}
+{"event":{"bytes":67108864,"case":"inventory-pc","unchanged":"nvme"},"us":22094889}
+{"event":{"case":"inventory-pc","firmware":"OVMF","observed":"AOS inventory complete"},"us":22099532}
+{"event":{"display":"inventory-screen","ppm_sha256":"c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf","uart":false},"us":24286625}
+{"event":{"case":"inventory-screen","drive":"boot","stats":{"rd_bytes":99840,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":43971579}
+{"event":{"case":"inventory-screen","drive":"sata","stats":{"rd_bytes":4608,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":43976135}
+{"event":{"case":"inventory-screen","drive":"nvme","stats":{"rd_bytes":4096,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":43981528}
+{"event":{"case":"inventory-screen","drive":"t0","stats":{"rd_bytes":4608,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":43986044}
+{"event":{"case":"inventory-screen","elapsed_ms":21835,"shutdown":true},"us":43991563}
+{"event":{"bytes":67108864,"case":"inventory-screen","unchanged":"sata"},"us":44155815}
+{"event":{"bytes":67108864,"case":"inventory-screen","unchanged":"nvme"},"us":44323240}
+{"event":{"case":"inventory-arm","drive":"boot","stats":{"rd_bytes":99840,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":70382214}
+{"event":{"case":"inventory-arm","drive":"t0","stats":{"rd_bytes":4608,"wr_bytes":0,"wr_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"invalid_wr_operations":0,"unmap_operations":0,"unmap_bytes":0,"failed_unmap_operations":0,"invalid_unmap_operations":0}},"us":70388155}
+{"event":{"case":"inventory-arm","elapsed_ms":26034,"shutdown":true},"us":70393661}
+{"event":{"case":"inventory-arm","firmware":"AAVMF","observed":"AOS inventory complete"},"us":70398397}

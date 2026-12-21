@@ -439,3 +439,20 @@ after a changed boot file. The alternative is independent external
 attestation and fencing, still required for hostile hosts. Fixed
 profiles constrain upgrades. Same-account writers could race the file
 checks. No decision survives loss of the whole lab host by construction.
+
+### Installer authority and media selection
+
+Critical impact, high confidence, priority before physical use.
+Selecting a disk by enumeration order could overwrite the HP system
+drive. The [writer](../../boards/installer/install.c) requires one
+matching whole-device marker, geometry, usable firmware methods, a
+zero scan outside that marker and stable enrollment. It cannot prove
+that firmware exposes all disks, detect lying storage, prevent a
+concurrent writer or authenticate the operator. A prepared marker is
+public and copyable. Physical identification and authorization remain
+separate gates. Prefer disconnected internal storage on a dedicated
+provisioning host. Require the [fault suite](runbook.md#usb-firmware-inventory-and-diagnostic-installation)
+and full readback again for changed firmware, sector sizes or new
+layouts. Identical bytes after shutdown alone do not establish absence
+of writes. The [QMP checks](../../xtask/src/qualification/provision/efi/monitor.rs)
+cover guest operations at the emulated block interface only.

@@ -1146,3 +1146,35 @@ other release requires updating pins and repeating the tests on each
 upgrade. The benefit is that changing a manifest beside a disk cannot
 silently add a new ARM image to the runner. For rollback use a complete
 prior kit in a fresh directory with separate voter data.
+
+### Provision removable devices before seL4 boot
+
+Use the [UEFI 2.11 fallback filenames](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html),
+[device paths](https://uefi.org/specs/UEFI/2.11/10_Protocols_Device_Path_Protocol.html)
+and [Block I/O protocol](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html)
+on a separate provisioning host. Firmware supplies the storage drivers.
+This avoids granting an installer PD raw disk authority on the running
+cluster. Keep Linux file export for independent recovery and verification.
+A live Linux installer would add a kernel, initramfs and drivers to the
+boot media. A native agentOS installer first needs board storage stacks
+and DMA containment. Firmware installation depends on the firmware
+actually exposing every intended drive.
+
+The [builder](../../xtask/src/qualification/provision/efi.rs) embeds only
+nonzero pages from the diagnostic boot region and backup GPT area. It
+uses exact-length disks, freshly generated GPT metadata for a resize,
+and a distinct first-page enrollment string tied to the disk digest.
+An omitted nonzero byte anywhere fails the external whole-disk comparison.
+The writer flushes the body, checks enrollment again and writes the first
+page last. A torn header or auto-recovery from backup GPT remains possible.
+There is no atomic install guarantee. Switch releases by replacing the
+complete image and verifying new outputs. Old enrollment is invalid
+when the target content digest changes.
+
+Use GNU-EFI 4.0.0 headers only. Preserve the upstream inc notices,
+licenses/LICENSE.efilib, licenses/LICENSE.edk2 and architecture-specific
+terms including the Linaro notice with any redistribution. The project
+keeps the full upstream source archive in the private build cache.
+OVMF and AAVMF remain test-host dependencies. The installer embeds
+third-party boot software with its own licensing and source obligations.
+The local artifacts have no external distribution clearance.

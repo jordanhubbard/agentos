@@ -2,6 +2,7 @@
 use super::*;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::OpenOptionsExt;
+mod efi;
 pub(super) mod installed;
 pub(super) mod kit;
 
@@ -524,7 +525,11 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let input = PathBuf::from(
         std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT to the pair evidence directory")?,
     );
-    provision_pair(run, &input)
+    match std::env::var_os("AOS_EFI_PROVISION") {
+        None => provision_pair(run, &input),
+        Some(mode) if mode == "1" => efi::sized(run, &input),
+        _ => bail!("invalid EFI provision mode"),
+    }
 }
 
 fn provision_pair(run: &Run, input: &Path) -> Result<Value> {
@@ -920,6 +925,13 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
     };
     let pin = optional("BOOT_KIT_SHA256")?;
     let export = optional("BOOT_KIT_EXPORT")?;
+    if export.as_deref() == Some("inventory") {
+        ensure!(
+            pin.is_none() && std::env::var_os("BOOT_KIT").is_none(),
+            "inventory takes no kit"
+        );
+        return efi::inventory(run);
+    }
     if let Some(kit) = std::env::var_os("BOOT_KIT") {
         return kit::rehearse(run, &PathBuf::from(kit), pin.as_deref(), export.as_deref());
     }

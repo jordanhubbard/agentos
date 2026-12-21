@@ -84,12 +84,12 @@ pub(super) fn rehearse(
     export: Option<&str>,
 ) -> Result<Value> {
     ensure!(
-        export.is_none() || export == Some("raw"),
-        "expected BOOT_KIT_EXPORT=raw"
+        matches!(export, None | Some("raw" | "efi")),
+        "expected BOOT_KIT_EXPORT=raw or efi"
     );
     ensure!(
         export.is_none() || pin.is_some(),
-        "raw export requires BOOT_KIT_SHA256"
+        "disk export requires BOOT_KIT_SHA256"
     );
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
@@ -98,6 +98,9 @@ pub(super) fn rehearse(
         json!({"archive_checksums_verified":true,"manifest_sha256":digest,"pinned":pin.is_some(),"receipt_sha256":sha256_file(&dir.join("provision.json"))?}),
     )?;
     let bios = dir.join("virtboot.bin");
+    if export == Some("efi") {
+        return efi::test(run, dir, &receipt, &digest);
+    }
     if export.is_none() {
         return rehearse_pair(run, dir, &receipt, &bios);
     }
@@ -181,9 +184,9 @@ mod tests {
         };
         fs::write(dir.join("SHA256SUMS"), b"replacement")?;
         for (pin, mode, message) in [
-            (None, "raw", "raw export requires BOOT_KIT_SHA256"),
+            (None, "raw", "disk export requires BOOT_KIT_SHA256"),
             (Some(""), "raw", "kit manifest pin mismatch"),
-            (None, "/dev/test", "expected BOOT_KIT_EXPORT=raw"),
+            (None, "/dev/test", "expected BOOT_KIT_EXPORT=raw or efi"),
         ] {
             assert_eq!(
                 rehearse(&run, dir, pin, Some(mode))

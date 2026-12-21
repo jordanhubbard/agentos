@@ -2362,3 +2362,46 @@ Package into a new private output directory. Refuse changed input,
 verify both the outer hash and the extracted member manifest, expand
 the compressed PC disk to a regular file and exercise recovery from
 the extracted runner with only runtime programs on PATH.
+
+### Removable UEFI diagnostic installer
+
+Build one removable image with x64 and AA64 fallback loaders. Run the
+writer under both OVMF and AAVMF against new, disposable files only.
+Require exactly one enrolled, empty, whole 512-byte-sector target,
+matching the requested profile and capacity. Reject absent, ambiguous,
+wrong-size, nonempty and interrupted targets without additional writes.
+Read back every changed extent before committing the header. After
+shutdown require full image digest, partition checks and a separate
+PC boot and Pi FAT reader trial on the outputs. Retain the image and
+logs. No physical disk, system firmware or shared network is in scope.
+
+For the USB path, boot the same fallback image via emulated xHCI.
+Require x86 firmware to provision both the PC and Pi targets over USB.
+Include a writable SATA and NVMe stand-in on successful x86 runs and
+compare their contents after shutdown. Retain AArch64 qualification
+as an independent writer host.
+
+For measured-capacity builds, require an enrollment page specific to
+the exact board and whole-disk digest. Refuse a stale enrollment of
+the same size. Include a trial with a final partial 4 KiB page on both
+disks and require the backup GPT to pass independent inspection.
+
+### Firmware inventory before media selection
+
+Build a separate inventory-only image with neither writer nor payload.
+Report visible whole-disk byte capacities and logical block sizes over
+the firmware console without disk writes. In QEMU check x86 and ARM
+USB enumeration, x86 SATA and NVMe distractors and unchanged data.
+Check x86 display-only output against the serial-backed reference
+after clearing the console. The probes must shut down autonomously.
+
+Compare QMP block statistics after guest-requested poweroff and before
+quitting each emulator. Require positive reads and zero writes, write
+errors and discards for the boot image, internal distractors and
+untouched targets. Verify positive target write counts for successful
+installs and a failed write for the injected header error. Preserve
+whole-disk comparisons as an independent check.
+
+Refuse an otherwise eligible read-only enrollment with zero attempted
+writes, and require the firmware write and flush methods before any
+body change. Revalidate enrollment between body flush and header commit.

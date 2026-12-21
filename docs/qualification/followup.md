@@ -38,7 +38,7 @@ feature warnings. Firmware text alone cannot pass this test. The
 [upstream hardware matrix](https://docs.sel4.systems/Hardware/) gives
 no assurance for this particular AMD board. The Pi filesystem receipt
 and AArch64 virt boots have the [previous limits](arm-checkpoint.md).
-There is no physical installer, membership service on these images or
+A separate [UEFI writer](runbook.md#usb-firmware-inventory-and-diagnostic-installation) now provisions diagnostic targets under QEMU. There is no physical qualification, membership service on these images or
 cross-ISA migration. A future controller should schedule by ISA and
 machine model, with same-model peers needed for migration.
 

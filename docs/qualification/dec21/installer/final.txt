@@ -1,0 +1,26 @@
+absent.log AOS no enrollment
+ambiguous.log AOS ambiguous target
+cut-read.log AOS scanning enrolled disk
+cut-read.log AOS writing body
+cut-read.log AOS enrollment changed
+cut.log AOS scanning enrolled disk
+cut.log AOS writing body
+cut.log AOS header failed
+occupied.log AOS scanning enrolled disk
+occupied.log AOS nonempty target
+readonly.log AOS read-only target
+retry-cut-read.log AOS scanning enrolled disk
+retry-cut-read.log AOS nonempty target
+retry-cut.log AOS scanning enrolled disk
+retry-cut.log AOS nonempty target
+size.log AOS geometry refused
+stale.log AOS no enrollment
+write-pc99.log AOS scanning enrolled disk
+write-pc99.log AOS writing body
+write-pc99.log AOS pc99 committed
+write-pi5b-usb.log AOS scanning enrolled disk
+write-pi5b-usb.log AOS writing body
+write-pi5b-usb.log AOS pi5b committed
+write-pi5b.log AOS scanning enrolled disk
+write-pi5b.log AOS writing body
+write-pi5b.log AOS pi5b committed

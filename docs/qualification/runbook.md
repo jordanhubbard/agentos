@@ -1549,3 +1549,80 @@ armvirt-zpq2Mm and armvirt-managed-NBWfvm under LAB_MEDIA_ROOT
 (default _build/evidence). It prints a new output directory. Compiler,
 linker and checkout paths may change the runner digest. Requalify a new
 binary before use.
+
+### USB firmware inventory and diagnostic installation
+
+The [installer acceptance criteria](acceptance.md#removable-uefi-diagnostic-installer)
+and [ledger](results.md#december-21--uefi-installation) cover disposable
+QEMU drives. The new media are separate from the portable cluster lab.
+The two 64 MiB FAT images each contain BOOTX64.EFI and BOOTAA64.EFI.
+
+* **inventory.img** reports capacities and block sizes on the firmware
+  console. The displayed sizes include the USB boot device. Photograph
+  the entire screen within 20 seconds. A shutdown request follows.
+  No writer or disk records are linked into this program.
+* **install.img** is an automatic writer for the two pinned diagnostics.
+  It has no confirmation prompt. Keep it off physical machines. It
+  scans for an enrolled disk, writes, checks and requests shutdown.
+  A normal blank disk is deliberately ineligible. Booting the writer
+  on AAVMF exercises an ARM UEFI workstation. The resulting Pi SD
+  layout uses the separate Pi boot chain. A Pi 5 does not need to run
+  the writer.
+
+The private handoff directory is _build/evidence/uefi-RNAYPa. Verify
+files against trusted receipts. Use Linux x86-64 with the full HD
+desktop prerequisites above, QEMU system x86 and AArch64, qemu-img,
+OVMF in /usr/share/OVMF, clang with Windows GNU cross targets, lld-link,
+mtools, GNU tar, dpkg-deb and zstd. No root, loop devices, mounts,
+hardware arguments or disk writer utilities are required. The local
+dependency cache holds GNU-EFI 4.0.0 upstream source and Ubuntu
+qemu-efi-aarch64 2025.11-3ubuntu7.4. These came from Ubuntu resolute
+source and package indices using apt-get source --download-only gnu-efi
+and apt-get download qemu-efi-aarch64. Require the exact hashes before
+extraction. From the repository root run the following in Bash.
+
+```sh
+set -eu
+proof="$PWD/docs/qualification/dec21/installer"
+lab="$PWD/_build/evidence/uefi-RNAYPa"
+(cd "$lab" && sha256sum --strict -c "$proof/media.sha256")
+(cd "$lab/deps" && sha256sum --strict -c "$proof/dependencies.sha256")
+export TMPDIR=/var/tmp
+work=$(mktemp -d /var/tmp/efi.XXXXXX)
+dpkg-deb -x "$lab/deps/qemu-efi-aarch64_2025.11-3ubuntu7.4_all.deb" "$work/dep"
+(cd "$work" && sha256sum --strict -c "$proof/firmware.sha256")
+export AAVMF_DIR="$work/dep/usr/share/AAVMF"
+export GNU_EFI_SOURCE="$lab/deps/gnu-efi_4.0.0.orig.tar.gz"
+unset BOOT_KIT BOOT_KIT_SHA256
+timeout -k 20 300 make qualification-efi-inventory
+export BOOT_KIT="$PWD/_build/evidence/desktop-kit-XD1SPa/boot-kit"
+export BOOT_KIT_SHA256=ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b22419c
+timeout -k 20 1600 make qualification-efi-install
+unset BOOT_KIT BOOT_KIT_SHA256
+export PAIR_INPUT="$PWD/_build/evidence/desktop-kit-XD1SPa/pair"
+PC99_BYTES=101187072 PI5B_BYTES=108004864 timeout -k 20 1600 make qualification-efi-sized
+```
+
+Each command prints an evidence directory. Require passed, scratch
+removed and no remaining children in result.json. The inventory test
+compares the 1080p firmware screen with a reviewed pixel digest. A
+different font or firmware can fail this check. The fixed writer uses
+8000000000 and 16000000000 bytes. For the sized writer supply exact
+512-byte multiples measured independently on the intended blank media.
+It builds and verifies new raw files in source/boot-disks including a
+new GPT identity, so each rebuild changes the expected hashes. The
+small geometry example exercises partial final pages. The existing
+provisioning limits are input bounds. Larger disks may exceed emulator
+timeouts. These commands only create new files.
+
+On a refusal leave the target untouched and preserve the evidence.
+On interruption consider the whole target suspect, including any
+backup GPT. Do not boot, mount, resume or re-enroll it. For lab
+recovery discard only the private scratch drives via the guardian
+and repeat with fresh files. For physical work first obtain an
+independent device and capacity inventory, name and positively
+identify each disposable target, protect the internal drives and
+retain the original cards and recovery media. Prepare exact write
+and recovery operations and obtain separate authorization. A capacity,
+ordinal, USB label or enrollment string alone cannot identify a device.
+No hardware write instructions are authorized by this rehearsal.

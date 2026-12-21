@@ -2531,3 +2531,16 @@ account, extraction directory, runtime search path, libraries and
 firmware. No new seL4 device authority is granted. The executable
 still contains other xtask commands. Restricting portable qualification
 to four suites is a harness check, not a sandbox for invoking the binary.
+
+### Offline UEFI tools
+
+The [inventory](../boards/installer/inventory.c) and [writer](../boards/installer/install.c)
+are independent pre-OS programs. Firmware executes one with boot services
+available before seL4 starts. Neither adds a runtime PD, IRQ grant or
+device mapping. The inventory uses protocol metadata and firmware text
+output. The writer can read entire exposed disks and modify an enrolled
+disk. It trusts firmware, device paths, media ID consistency, readback,
+flush behavior, the signed-off build host, compiler, EFI headers and
+packaged bytes. A hostile device or modified executable can defeat
+these checks. No Secure Boot signature, IOMMU protection or seL4 proof
+is assumed here. Control distribution of the writer separately.

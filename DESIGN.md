@@ -20,6 +20,8 @@ The [resident board trial](docs/qualification/runbook.md#balancing-with-a-fixed-
 The [pair release test](docs/qualification/runbook.md#reclaiming-a-retained-pair-reservation) uses a fresh process to reclaim RAM after certified local exit and voter restart. The release process cannot infer exit from ownership or elapsed time.
 The [expiry scenarios](docs/qualification/runbook.md#pair-recovery-after-cooldown-expiry) bind release to a verified exit and the observed cooldown state. Ownership persists when the cooldown expires.
 The [pinned raw export](docs/qualification/runbook.md#export-the-two-verified-diagnostic-disks) stages the PC99 and Pi 5B diagnostics together in regular files for offline preparation. Neither image installs cluster services.
+The [offline UEFI inventory and writer](docs/qualification/runbook.md#usb-firmware-inventory-and-diagnostic-installation) run on a separate provisioning machine before the target boots. They use firmware services to inspect or populate removable diagnostics. The HP and Pi media still lack a native cluster service.
+
 The [disk membership lab](docs/qualification/runbook.md#rehearse-disk-membership-gateway-rotation-and-cold-recovery) boots the expanded PC99 disk and a separate ARM virt FAT disk. U-Boot checks the ARM loader and image before entry. In managed mode it probes PCI only, leaving the MMIO block device to the agentOS driver. The Linux supervisor retains admission, credential and process custody. Cold recovery starts a fresh Buildroot guest with a verified copy of the previous volume.
 
 During [supervisor loss](docs/qualification/runbook.md#disk-lab-without-a-checkout)
