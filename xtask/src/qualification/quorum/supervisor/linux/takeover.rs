@@ -27,6 +27,11 @@ impl Loss {
 
 #[derive(Serialize, Deserialize)]
 pub(in super::super) enum Job {
+    ColdStop {
+        admission: u64,
+        pin: String,
+        send: bool,
+    },
     Original(Loss),
     Witnessed,
     WitnessedStaleOwner,
@@ -356,6 +361,15 @@ pub(in super::super) fn worker(mut req: Request, mut store: Cluster) -> Result<(
     };
     let job = req.job.take().context("missing custody request")?;
     store.seq = 100;
+    if let Job::ColdStop {
+        admission,
+        pin,
+        send,
+    } = job
+    {
+        ensure!(req.phase.consumed(), "invalid stop phase");
+        return consumed::stop::worker(&store, admission, &pin, send);
+    }
     if let Job::Original(loss) = job {
         ensure!(
             req.phase.consumed() == matches!(loss, Loss::Consumed | Loss::Witnessed),

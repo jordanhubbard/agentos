@@ -1,0 +1,7 @@
+{"event":{"denied":["get","owner"],"principal":"cold"},"us":91496245}
+{"event":{"denied":["del","activation/18f362589f7d15f9/target-2"],"principal":"cold"},"us":91718669}
+{"event":{"denied":["put","slots/3","replay"],"principal":"cold"},"us":91744463}
+{"event":{"boot":"fb1791fb3e9652a6f4638cc077276202487d7c662afcebca9a2f3d1f448162c6","cold_admitted":13,"disk":"ca789bcd7514c39aae9177e21df29732746f81f5e4dc1fe752a1674f026a6cff","previous_release":12,"records":4},"us":91900551}
+{"event":{"denied":["put","audit/18f362589f7d15f9/cold-start","replace"],"principal":"cold"},"us":119648922}
+{"event":{"cold_stop_worker":1855519,"killed":true,"mode":"stop-loss","reply_discarded":true,"sent":true},"us":119718355}
+{"event":{"denied":["put","owner","replay"],"principal":"cold"},"us":119753941}

@@ -2960,3 +2960,16 @@ records and changed disk bytes without clearing the gate. Require no
 guest dispatch during reconciliation. A lost reconciliation reply must
 be retryable at generation one. Require guest readback in another process
 and reject reconciliation once the disk advances.
+
+### Stop worker loss before durable local decision
+
+Require the observer to retain exclusive custody across a separate
+stop worker's death. Withhold the transaction result, kill and reap
+that worker and revoke its credential. Publish no local decision
+unless one linearizable quorum transaction confirms the original
+start and the exact stop pin at their expected revisions with no
+owner or spare reservation. Exercise death before sending and a
+committed incorrect pin. Neither may produce a usable decision.
+Kill the observer after the verified decision, reopen through
+reconciliation and verify the records inside a new guest. The
+cleanup guardian must retain its existing privilege boundary.

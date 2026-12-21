@@ -1,0 +1,16 @@
+{"event":{"denied":["get","owner"],"principal":"cold"},"us":91399609}
+{"event":{"denied":["del","activation/18f36258fd059dbc/target-2"],"principal":"cold"},"us":91596968}
+{"event":{"denied":["put","slots/3","replay"],"principal":"cold"},"us":91618183}
+{"event":{"actor":"cold","from":null,"instance":"18f36258fd059dbc","launch_to_reap_us":22023,"result":"FAILURE","to":"recovered-3","transaction":"txn-5","wait":"pidfd"},"us":91644987}
+{"event":{"actor":"cold","from":null,"instance":"18f36258fd059dbc","launch_to_reap_us":34068,"result":"SUCCESS","to":"recovered-3","transaction":"txn-6","wait":"pidfd"},"us":91684703}
+{"event":{"actor":"cold","from":null,"instance":"18f36258fd059dbc","launch_to_reap_us":23692,"result":"FAILURE","to":"recovered-3","transaction":"txn-7","wait":"pidfd"},"us":91718182}
+{"event":{"boot":"a0e88b02d3e9d22805ae3443040feb6dc2096b3eee64a57bc4fd5b9d9bc594aa","cold_admitted":11,"disk":"a8c9e1112217ce91fa5f2956fa35208a0515758a0127977cd9f9841fc3f9b798","previous_release":10,"records":4},"us":91779679}
+{"event":{"last_index":3,"payload_sha256":"7b2f5d4c3c4e40591f3cb51d713050cdb808b15cb8c8386a2fcfd0789646c58a","phase":"cold-readback","range":"bs=512 skip=16384 count=4"},"us":112959582}
+{"event":{"digest":"952359ed315527bb611f6862602f507c84e1ffbdda63892f75279a81f606430a","elapsed_ms":35642,"phase":"cold-http"},"us":120099985}
+{"event":{"volume_published":{"disk_sha256":"388040d27de9ceef2d0e3f1abecf3e9b43b7484ca882ef02cd8df37721ad382b","generation":1,"instance":"18f36258fd059dbc","manifest_sha256":"e26310f188d67cadc14350baa7c8ad51b36fc0c9be30e9da5deb8b6928969e24","parent":null,"records":4}},"us":120444565}
+{"event":{"actor":"cold","from":"recovered-3","instance":"18f36258fd059dbc","launch_to_reap_us":21670,"result":"FAILURE","to":null,"transaction":"txn-8","wait":"pidfd"},"us":120476579}
+{"event":{"denied":["put","audit/18f36258fd059dbc/cold-start","replace"],"principal":"cold"},"us":120524561}
+{"event":{"cold_stop_worker":1861203,"killed":true,"mode":"stop-conflict","reply_discarded":true,"sent":true},"us":120585864}
+{"event":{"denied":["put","owner","replay"],"principal":"cold"},"us":120626536}
+{"event":{"admission":11,"cold_stop_snapshot":12,"confirmed":false},"us":120646932}
+{"event":{"cold_stop_denied":"stop-conflict","conflicting_receipt":true,"owner_retained":false},"us":120675580}

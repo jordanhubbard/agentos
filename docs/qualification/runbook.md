@@ -1795,3 +1795,13 @@ opt-in cold mode requires independent witness custody. Unset
 AOS_CUSTODY_COLD for ordinary terminal cleanup. Do not automatically
 retry a failed admission or clear an owner without proving exclusion.
 See [the recovery boundaries](custody.md#cold-service-after-a-witnessed-release).
+
+For retained service writes start with the
+[decision directory procedure](volume.md#reconcile-after-controller-death).
+Use a new pair for each [stop failure scenario](dec21/cold-stop/README.md).
+Keep the ledger out of the guest and volume directories. Leave
+AOS_COLD_LEDGER unset for ordinary readers and disposable recovery.
+On worker loss require a complete quorum read after revocation.
+On observer loss the only supported local recovery input is the
+previously protected decision. A missing decision or disagreement
+about the stopped volume requires keeping the root offline.

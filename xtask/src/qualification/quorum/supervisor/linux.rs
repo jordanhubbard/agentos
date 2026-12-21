@@ -446,6 +446,8 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
                 && match mode.to_str() {
                     Some("1") => true,
                     Some("pending" | "crash") => std::env::var_os("AOS_VOLUME_ROOT").is_some(),
+                    Some("stop-loss" | "stop-before" | "stop-conflict") =>
+                        std::env::var_os("AOS_COLD_LEDGER").is_some(),
                     Some("damage" | "boot" | "late") =>
                         std::env::var_os("AOS_VOLUME_ROOT").is_none(),
                     _ => false,

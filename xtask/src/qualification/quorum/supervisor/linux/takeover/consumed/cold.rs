@@ -32,7 +32,7 @@ fn grant(store: &Cluster) -> Result<()> {
 pub(super) fn recover(
     run: &Run,
     store: &mut Cluster,
-    req: &Request,
+    req: &mut Request,
     inv: &Journal,
     digest: &str,
     boot: &str,
@@ -111,7 +111,7 @@ value("fence/{id}/source-1") = "{cut}""#
     let admit = format!("put owner {id}-recovered-3\nput {begin} {start_record}");
     roles::deny(run, store, "cold", &["get", "owner"])?;
     grant(store)?;
-    let outcome = (|| -> Result<Value> {
+    let outcome = (|| -> Result<(u64, String, Value)> {
         roles::deny(
             run,
             store,
@@ -148,14 +148,6 @@ value("fence/{id}/source-1") = "{cut}""#
                 && result["network"] == "fresh",
             "cold service incomplete"
         );
-        let check = |r: u64| {
-            format!(
-                r#"value("owner") = "{id}-recovered-3"
-mod("owner") = "{r}"
-mod("{begin}") = "{r}"
-version("{end}") = "0""#
-            )
-        };
         let mut receipt = admission.to_string();
         if volume.is_some() {
             let pin = result["volume"]["manifest_sha256"]
@@ -168,15 +160,22 @@ version("{end}") = "0""#
             receipt.push_str(&format!("-{pin}"));
             ensure!(mode != "pending", "interrupted before cold stop");
         }
-        let release = format!("del owner\nput {end} {receipt}");
         for (r, expected) in [(epoch, false), (admission, true), (admission, false)] {
+            if expected && mode.starts_with("stop-") {
+                let pin = result["volume"]["manifest_sha256"]
+                    .as_str()
+                    .context("missing worker pin")?;
+                stop::lose(run, store, req, admission, pin, &mode)?;
+                return Ok((admission, receipt, result));
+            }
+            let (check, release) = stop::transaction(id, r, &receipt);
             store.transition_as(
                 run,
                 ("cold", store.ctl("cold")),
                 Some("recovered-3"),
                 None,
                 expected,
-                (&check(r), &release),
+                (&check, &release),
             )?;
         }
         store.transition_as(
@@ -187,17 +186,7 @@ version("{end}") = "0""#
             false,
             (&compare(epoch), &admit),
         )?;
-        let stopped = revision(store, &end)?;
-        ensure!(
-            stopped > admission
-                && read(store, "owner")?.is_empty()
-                && read(store, &end)? == receipt,
-            "cold release missing"
-        );
-        activation::verify(store, inv.phase, &inv.proof, run, epoch)?;
-        Ok(
-            json!({"instance":id,"phase":inv.phase,"spare":inv.spare,"witnessed":true,"release_revision":epoch,"cold_revision":admission,"stop_revision":stopped,"records":count,"running_writers":0,"restarted":true,"connection_preserved":false,"volatile_state_preserved":false,"recovery":result}),
-        )
+        Ok((admission, receipt, result))
     })();
     output(
         store
@@ -217,33 +206,58 @@ version("{end}") = "0""#
         );
         run.event(json!({"owner_held_after_boot_change":true,"temporary_grant_revoked":true}))?;
     }
-    if let Some(volume) = volume {
-        if mode == "pending" {
+    if mode == "pending" {
+        ensure!(
+            outcome
+                .as_ref()
+                .is_err_and(|e| e.to_string() == "interrupted before cold stop")
+                && read(store, "owner")? == format!("{id}-recovered-3")
+                && read(store, &end)?.is_empty(),
+            "cold owner lost"
+        );
+        run.event(json!({"cold_stop_pending":true,"temporary_grant_revoked":true}))?;
+    }
+    let (admission, receipt, recovery) = outcome?;
+    if mode == "stop-loss" && inv.spare {
+        stop::outage(run, store, admission, &start_record, &receipt)?;
+    }
+    let proof = stop::confirm(run, store, admission, &start_record, &receipt);
+    if matches!(mode.as_str(), "stop-before" | "stop-conflict") {
+        ensure!(
+            proof
+                .as_ref()
+                .is_err_and(|e| e.to_string() == "cold stop unconfirmed"),
+            "unexpected stop observation"
+        );
+        let owner = read(store, "owner")?;
+        let record = read(store, &end)?;
+        if mode == "stop-before" {
             ensure!(
-                outcome
-                    .as_ref()
-                    .is_err_and(|e| e.to_string() == "interrupted before cold stop")
-                    && read(store, "owner")? == format!("{id}-recovered-3")
-                    && read(store, &end)?.is_empty(),
-                "cold owner lost"
+                owner == format!("{id}-recovered-3")
+                    && record.is_empty()
+                    && revision(store, "owner")? == admission,
+                "missing original reservation"
             );
-            run.event(json!({"cold_stop_pending":true,"temporary_grant_revoked":true}))?;
+        } else {
+            ensure!(
+                owner.is_empty()
+                    && record.starts_with(&format!("{admission}-"))
+                    && record.len() == receipt.len()
+                    && record != receipt,
+                "missing conflicting stop"
+            );
         }
-        let result = outcome?;
+        run.event(json!({"cold_stop_denied":mode,"owner_retained":!owner.is_empty(),"conflicting_receipt":!record.is_empty()}))?;
+    }
+    let stopped = proof?;
+    activation::verify(store, inv.phase, &inv.proof, run, epoch)?;
+    let result = json!({"instance":id,"phase":inv.phase,"spare":inv.spare,"witnessed":true,"release_revision":epoch,"cold_revision":admission,"stop_revision":stopped,"records":count,"running_writers":0,"restarted":true,"connection_preserved":false,"volatile_state_preserved":false,"recovery":recovery});
+    if let Some(volume) = volume {
         let pin = result["recovery"]["volume"]["manifest_sha256"]
             .as_str()
             .context("missing volume pin")?;
-        volume.record_stop(
-            id,
-            result["cold_revision"]
-                .as_u64()
-                .context("missing start revision")?,
-            result["stop_revision"]
-                .as_u64()
-                .context("missing stop revision")?,
-            pin,
-        )?;
-        if mode == "crash" {
+        volume.record_stop(id, admission, stopped, pin)?;
+        if mode == "crash" || mode == "stop-loss" {
             run.event(json!({"cold_stop_committed":result["stop_revision"],"temporary_grant_revoked":true,"pending_pin":pin}))?;
             unsafe {
                 libc::raise(libc::SIGKILL);
@@ -252,7 +266,6 @@ version("{end}") = "0""#
         }
         volume.admit(pin)?;
         run.event(json!({"cold_volume_admitted":pin,"stop_revision":result["stop_revision"]}))?;
-        return Ok(result);
     }
-    outcome
+    Ok(result)
 }

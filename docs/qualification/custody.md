@@ -234,3 +234,32 @@ for this action. Reconciliation is read-only with respect to the guest
 image. It opens the local admission gate and returns the original pin
 without executing a guest. A separate boot consumes that generation.
 Failure before the decision is recorded still requires operator review.
+
+### Lost cold stop transaction reply
+
+The Linux lab can delegate the conditional stop after guest exit to a
+[one-shot worker](../../xtask/src/qualification/quorum/supervisor/linux/takeover/consumed/stop.rs).
+The observer retains the disk locks, verified manifest pin, admission
+revision, exact start record and voter processes. The worker receives
+a copy of the temporary cold client identity. Before delegation, the
+observer replaces write access to the start record with read access
+and probes the denial. The worker can still write the owner and stop
+keys. It is trusted to use the conditional operation. Local processes
+share a UID and the file layout is no sandbox against a hostile worker.
+
+The worker sends the stop transaction with the reply directed to
+/dev/null, then stops. The observer checks for descendants, kills and
+reaps the worker, revokes the role, probes denial and reads a single
+linearizable transaction using its monitor identity. It requires
+absent owner and spare keys, the original start value at its original
+revision, and a single permanent stop record binding the start revision
+and expected first generation pin. The returned stop revision must lie
+after admission and within the read snapshot. This check also runs for
+ordinary cold releases. The observer rechecks the original activation
+before persisting a decision.
+
+The cleanup guardian has no store access. The observer and voters
+must survive until the [separate local decision](volume.md#reconcile-after-controller-death)
+is durable. A pre-send death leaves ownership reserved. A stop with
+a different pin can leave ownership empty but cannot authorize this
+disk. Never infer permission to boot from an empty owner alone.

@@ -6376,3 +6376,13 @@ record hashes matched. Stale decisions, missing authority and substituted
 media failed closed. The decision directory is a new trusted input.
 A crash between quorum stop and durable local decision, rollback of
 both directories, and loss of the physical host remain unqualified.
+
+### Lost stop reply and temporary quorum outage
+
+[Two interrupted stop experiments](dec21/cold-stop/README.md) recovered
+a cold guest after stop worker loss, a seven-second minority read
+timeout and subsequent observer death after decision sync. Four
+records per guest and the generation chain matched. The earlier
+timeout assertion failure is retained. Pre-send loss and a committed
+wrong pin both blocked local admission. The stop worker is a trusted
+same-UID lab process. Observer loss before decision sync remains open.

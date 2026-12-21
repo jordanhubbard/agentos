@@ -1267,3 +1267,17 @@ guardian. Its release-specific desktop pin adds rebuild work for each
 new GPT identity. The ARM inputs retain the existing managed and empty
 profile pins. This decision does not change native service or kernel
 authority. See the [trial record](dec21/disk-runner/README.md).
+
+### Confirm an interrupted stop while the observer retains custody
+
+A lost stop reply can describe either a still-reserved guest or a
+committed release. Retrying a delete against a reused owner risks
+retiring another incarnation. Reading the owner alone misses a wrong
+volume pin. Keep the verified guest disk locked outside the client
+process. After client death and revocation, compare start, stop and
+absence of ownership and spare allocation in a single read-only
+transaction. Only write a local admission decision for a matching
+permanent receipt. Leave mismatches quarantined. This keeps store
+credentials outside the cleanup guardian and requires a surviving
+observer and quorum until decision publication.
+See [the protocol](custody.md#lost-cold-stop-transaction-reply).

@@ -2,6 +2,7 @@
 // The fixture retains the voters. No activation credential is issued.
 use super::*;
 mod cold;
+pub(super) mod stop;
 mod witness;
 
 #[derive(Serialize, Deserialize)]
@@ -201,7 +202,7 @@ pub(super) fn replace(req: &Request, store: &Cluster, job: Job) -> Result<()> {
         Job::StaleOwner | Job::WitnessedStaleOwner => inv.proof.revision += 1,
         Job::StaleSlot | Job::WitnessedStaleSlot => inv.proof.slot_revision += 1,
         Job::Replace | Job::Witnessed => (),
-        Job::Original(_) => bail!("wrong custody job"),
+        Job::Original(_) | Job::ColdStop { .. } => bail!("wrong custody job"),
     }
     let pin = Pin {
         witnessed,
@@ -437,7 +438,7 @@ pub(in super::super) fn trial(
     roles::revoke(run, &store)?;
     if let Some(pin) = boot_pin {
         ensure!(witnessed, "missing independent witness");
-        return cold::recover(run, &mut store, &req, &inv, &hash, &pin, epoch, start);
+        return cold::recover(run, &mut store, &mut req, &inv, &hash, &pin, epoch, start);
     }
     Ok(
         json!({"instance":id,"phase":req.phase,"spare":req.spare,"publisher":pid,"replacement":next,

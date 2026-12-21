@@ -1,0 +1,5 @@
+{"event":{"last_index":3,"payload_sha256":"fe9f56fee3e60f51729088df6e9de1e51d9a4dbec6b74b312c34d9522d13e0a5","phase":"cold-readback","range":"bs=512 skip=16384 count=4"},"us":113648547}
+{"event":{"volume_published":{"disk_sha256":"47844c9c7e0539d56634ac3aa1ae1d169913cd1d653d98a22b5038ece9c715ad","generation":1,"instance":"18f3624d5b3d1a4c","manifest_sha256":"cdcebf13d7ce3d47921d23d0c50acc9b1a8972d56c3a8b12f44f576a40a677b9","parent":null,"records":4}},"us":121116835}
+{"event":{"cold_stop_worker":1738951,"killed":true,"mode":"stop-loss","reply_discarded":true,"sent":true},"us":121235998}
+{"event":{"admission":11,"cold_stop_snapshot":12,"confirmed":true},"us":121299746}
+{"event":{"cold_stop_committed":12,"pending_pin":"cdcebf13d7ce3d47921d23d0c50acc9b1a8972d56c3a8b12f44f576a40a677b9","temporary_grant_revoked":true},"us":121370230}
