@@ -1,0 +1,22 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"0e0636b2a23797bf32951e804b7ff84d693c3d47f8299569595ac45adf659f6c"},"us":16559}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"0e0636b2a23797bf32951e804b7ff84d693c3d47f8299569595ac45adf659f6c"},"us":12184}
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"d10f34ee0d3bc07233ae191eb573d425"},"us":27741476}
+{"event":{"reaped_and_revoked":"arm-1"},"us":52638944}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"ba3c49b46bbb0359a0ca24ba30a4fde1f88c66787fe20301a2dcb1d847c88a25","verified_disk":"d10f34ee0d3bc07233ae191eb573d425"},"us":52873752}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[1234462,1234494,1234541,1252832,1278551],"supervisor":1232274},"us":63389900}
+{"event":{"before":[[3784813454982656193,8233164727879355591],[3784813454982656193,7241346079413865168],[3784813454982656193,11645779646743659737]],"children":[1234462,1234494,1234541,1252832,1278551],"cut":"after-release","fenced":1232274,"job":"d10f34ee0d3bc07233ae191eb573d425"},"us":63396576}
+{"event":{"prior_term":2,"reopened":[[3784813454982656193,8233164727879355591],[3784813454982656193,7241346079413865168],[3784813454982656193,11645779646743659737]],"term":3},"us":65067120}
+{"event":{"claimed":13,"issued":12,"publication_candidate":"d10f34ee0d3bc07233ae191eb573d425","release_revision":15},"us":65523130}
+{"event":{"job":"d10f34ee0d3bc07233ae191eb573d425","keys":[["owner","read"],["nodes/pc99/state","readwrite"],["nodes/armvirt/state","readwrite"],["nodes/armvirt/gateway/permit","readwrite"],["nodes/armvirt/model","read"],["nodes/armvirt/slot","read"],["nodes/issued/d10f34ee0d3bc07233ae191eb573d425","read"],["nodes/consumed/d10f34ee0d3bc07233ae191eb573d425","read"],["nodes/cancelled/d10f34ee0d3bc07233ae191eb573d425","read"],["nodes/quarantine/d10f34ee0d3bc07233ae191eb573d425","readwrite"],["nodes/released/d10f34ee0d3bc07233ae191eb573d425","read"],["nodes/disk/d10f34ee0d3bc07233ae191eb573d425","read"]],"recovery_grant":"job-retire"},"us":65822981}
+{"event":{"actor":"job-retire","from":"d10f34ee0d3bc07233ae191eb573d425","instance":"node-test","launch_to_reap_us":20513,"result":"SUCCESS","to":"quarantine","transaction":"txn-16","wait":"pidfd"},"us":65928195}
+{"event":{"actor":"job-retire","from":"d10f34ee0d3bc07233ae191eb573d425","instance":"node-test","launch_to_reap_us":31440,"result":"FAILURE","to":"repeat-retirement","transaction":"txn-17","wait":"pidfd"},"us":65971261}
+{"event":{"job":"d10f34ee0d3bc07233ae191eb573d425","recovery_revoked":"job-retire"},"us":66048963}
+{"event":{"actor":"controller","from":"d10f34ee0d3bc07233ae191eb573d425","instance":"node-test","launch_to_reap_us":19943,"result":"SUCCESS","to":"confirm-retirement","transaction":"txn-18","wait":"pidfd"},"us":66075947}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"ba3c49b46bbb0359a0ca24ba30a4fde1f88c66787fe20301a2dcb1d847c88a25","verified_disk":"d10f34ee0d3bc07233ae191eb573d425"},"us":70149484}
+{"event":{"actor":"controller","from":"d10f34ee0d3bc07233ae191eb573d425","instance":"node-test","launch_to_reap_us":21357,"result":"SUCCESS","to":"confirm-publication","transaction":"txn-19","wait":"pidfd"},"us":70190370}
+{"event":{"actor":"controller","from":"d10f34ee0d3bc07233ae191eb573d425","instance":"node-test","launch_to_reap_us":19197,"result":"FAILURE","to":"deny-republication","transaction":"txn-20","wait":"pidfd"},"us":70214412}
+{"event":{"already_committed":true,"digest":"ba3c49b46bbb0359a0ca24ba30a4fde1f88c66787fe20301a2dcb1d847c88a25","publication_reconciled":"d10f34ee0d3bc07233ae191eb573d425","revision":15},"us":70219830}
+{"event":{"claim_revision":27,"issued_revision":26,"replay_denied":true,"supervised_create":"7202348eb439973b3a3e298dc8791a74"},"us":82634940}
+{"event":{"reaped_and_revoked":"arm-2"},"us":107824472}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"3975cadfaa774a3db806b73c1071240389a5ae0fccbac8da20bc5f1412f00eaa","verified_disk":"7202348eb439973b3a3e298dc8791a74"},"us":107971454}
+{"event":{"reaped_and_revoked":"pc-2"},"us":108334808}

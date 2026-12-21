@@ -61,3 +61,23 @@ parent_damage, retained and published=false in events.jsonl. Reject
 timeouts, unrelated failures and incomplete cleanup. The latter test
 deletes the attachment and puts back the identical value at version
 one. The controller detects its changed etcd revision.
+
+## Supervisor death during release
+
+With the managed profile, run these separately after checking both manifests.
+
+```sh
+AOS_CLUSTER_GUEST_LOSS=before-release timeout -k 20 660 ./agentos-lab qualify cluster-guest-io
+AOS_CLUSTER_GUEST_LOSS=after-release timeout -k 20 660 ./agentos-lab qualify cluster-guest-io
+```
+
+The ARM emulator and gateway have already exited at this point. Require
+five adopted processes reaped and a new election with the same voters.
+In events.jsonl, publication_reconciled must show already_committed false
+and true respectively. Check the recovered disk against the original
+guest digest and look for one inherited record and two new records.
+
+Repeat with release-claim and release-pin as the loss settings. Require
+failure with "conflicting release evidence, replacement refused" and
+a successful conflict-held comparison. Reject any replacement guest,
+timeout or incomplete cleanup.

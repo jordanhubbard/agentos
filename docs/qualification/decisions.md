@@ -1279,3 +1279,24 @@ permanent receipt. Leave mismatches quarantined. This keeps store
 credentials outside the cleanup guardian and requires a surviving
 observer and quorum until decision publication.
 See [the protocol](custody.md#lost-cold-stop-transaction-reply).
+
+### Reconcile release before granting another publisher
+
+For [installed disk recovery](dec21/release-cut/README.md), persist
+the job identity, original issue and claim revisions, and verified
+disk digest before sending release. After the supervisor dies,
+authenticate the reopened voters and rotate credentials. A candidate
+read selects the transaction. Only the subsequent comparisons authorize
+the transition. A missing release with a matching reservation permits
+quarantine and conditional publication. A matching committed pair
+permits retirement of the surviving PC generation without rewriting
+the disk or delegating publication. Reject mixed records. Compare
+again before admitting a child.
+
+Blind retry would obscure whether a previous publication succeeded.
+Trusting the client exit code would treat an unsuccessful comparison
+as success. This protocol relies on the observer retaining a private
+local filesystem, adopting every remaining process and fencing both
+boards. It covers the two tested cuts. A power failure, independent
+observer death, remote device ownership and a competing storage writer
+require additional evidence.

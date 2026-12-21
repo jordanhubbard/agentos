@@ -2,11 +2,13 @@
 //! Only restore a verified copy after retiring both board generations.
 use super::*;
 mod authority;
+mod publication;
 use std::collections::BTreeSet;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Fault {
     stage: String,
+    intent: Option<publication::Intent>,
     supervisor: u32,
     children: Vec<i32>,
     private: String,
@@ -53,6 +55,7 @@ impl Fault {
             .map(|p| p.0.id() as i32)
             .collect();
         Ok(Some(Self {
+            intent: None,
             stage: stage
                 .into_string()
                 .map_err(|_| anyhow::anyhow!("invalid stage"))?,
@@ -80,9 +83,17 @@ impl Fault {
         if self.stage != stage {
             return Ok(());
         }
+        self.persist()?;
+        Self::kill()
+    }
+    fn persist(&self) -> Result<()> {
         let mut out = File::create_new(std::env::temp_dir().join("guest-cut.json"))?;
         serde_json::to_writer(&mut out, self)?;
         out.sync_all()?;
+        File::open(std::env::temp_dir())?.sync_all()?;
+        Ok(())
+    }
+    fn kill() -> Result<()> {
         // SAFETY: only the disposable nested supervisor dies.
         unsafe {
             libc::raise(libc::SIGKILL);
@@ -122,14 +133,21 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
                 | "firmware"
                 | "boot-disk"
                 | "desktop"
+                | "before-release"
+                | "after-release"
+                | "release-claim"
+                | "release-pin"
         ),
         "unknown loss stage"
     );
-    let cut = if stage == "claimed" {
-        "claimed"
-    } else {
-        "written"
+    let cut = match stage {
+        "claimed" => "claimed",
+        "before-release" | "release-claim" => "before-release",
+        "after-release" | "release-pin" => "after-release",
+        _ => "written",
     };
+    let publication = cut.ends_with("-release");
+    let child_count = if publication { 5 } else { 7 };
     let installed = std::env::var_os("PC99_INSTALLED").is_some();
     ensure!(
         installed || std::env::var_os("PC99_INSTALLED_SHA256").is_none(),
@@ -160,12 +178,13 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
     let f: Fault = serde_json::from_reader(File::open(tmp.join("guest-cut.json"))?)?;
     let expected: BTreeSet<_> = f.children.iter().copied().collect();
     ensure!(
-        f.stage == cut
+        f.stage == (if publication { "publication" } else { cut })
+            && f.intent.is_some() == publication
             && f.supervisor == pid
-            && expected.len() == 7
-            && f.children.len() == 7
+            && expected.len() == child_count
+            && f.children.len() == child_count
             && expected == reaped.iter().copied().collect()
-            && reaped.len() == 7,
+            && reaped.len() == child_count,
         "incomplete local fence"
     );
     ensure!(
@@ -177,7 +196,7 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
         "invalid crash identity"
     );
     let receipt = run.dir.join("job-arm-1.jsonl");
-    if cut == "written" {
+    if cut != "claimed" {
         let row: Value = serde_json::from_reader(File::open(receipt)?)?;
         ensure!(
             row["created"] == f.id && row["sha256"] == expected_hash(&f.id),
@@ -262,7 +281,9 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
     let model = model(true);
     let permit = format!("create-{model}-{value}");
     for (user, node) in [("arm-1", ARM), ("pc-1", PC)] {
-        output(store.ctl("root").args(["user", "revoke-role", user, user]))?;
+        if !publication || node == PC {
+            output(store.ctl("root").args(["user", "revoke-role", user, user]))?;
+        }
         roles::deny(
             run,
             &store,
@@ -280,29 +301,44 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
         |store: &mut Cluster, name: &str, compare: &str, op: &str, expected: bool| -> Result<()> {
             store.transition(run, Some(id), Some(name), expected, compare, op)
         };
-    let held = format!(
-        r#"value("{SLOT}") = "{value}"
+    let decision = publication::observe(run, &mut store, &f, stage)?;
+    let committed = decision.committed.is_some();
+    let held = if let Some(ref guard) = decision.committed {
+        guard.clone()
+    } else {
+        format!(
+            r#"value("{SLOT}") = "{value}"
 value("nodes/issued/{id}") = "{token}"
 version("nodes/released/{id}") = "0"
 version("nodes/disk/{id}") = "0"
-version("nodes/cancelled/{id}") = "0""#
-    );
+version("nodes/cancelled/{id}") = "0"{}"#,
+            decision.revisions
+        )
+    };
+    let board = if publication {
+        format!(
+            "value(\"nodes/armvirt/state\") = \"retired-{token}\"\nversion(\"{PERMIT}\") = \"0\""
+        )
+    } else {
+        format!("value(\"nodes/armvirt/state\") = \"{token}\"\nvalue(\"{PERMIT}\") = \"{permit}\"")
+    };
     let guard = format!(
         r#"{held}
 value("nodes/pc99/state") = "{}"
-value("nodes/armvirt/state") = "{token}"
+{board}
 value("nodes/armvirt/model") = "{model}"
-value("{PERMIT}") = "{permit}"
 version("nodes/quarantine/{id}") = "0""#,
         f.pc
     );
-    txn(
-        &mut store,
-        "overlap",
-        &format!(r#"version("{SLOT}") = "0""#),
-        &format!("put {SLOT} overlap"),
-        false,
-    )?;
+    if !committed {
+        txn(
+            &mut store,
+            "overlap",
+            &format!(r#"version("{SLOT}") = "0""#),
+            &format!("put {SLOT} overlap"),
+            false,
+        )?;
+    }
     txn(
         &mut store,
         "reconsume",
@@ -322,8 +358,54 @@ version("nodes/quarantine/{id}") = "0""#,
     }
     let consumed = format!("value(\"nodes/consumed/{id}\") = \"{value}\"");
     let compare = format!("{guard}\n{consumed}");
-    let retire=format!("put nodes/armvirt/state retired-{token}\nput nodes/pc99/state retired-{}\ndel {PERMIT}\nput nodes/quarantine/{id} {value}",f.pc);
-    authority::Step::Retire.apply(run, &mut store, id, &compare, &retire, stage != "changed")?;
+    let retire = if committed {
+        format!("put nodes/pc99/state retired-{}", f.pc)
+    } else {
+        format!("put nodes/armvirt/state retired-{token}\nput nodes/pc99/state retired-{}\ndel {PERMIT}\nput nodes/quarantine/{id} {value}",f.pc)
+    };
+    let conflict = matches!(stage, "release-claim" | "release-pin");
+    authority::Step::Retire.apply(
+        run,
+        &mut store,
+        id,
+        &compare,
+        &retire,
+        stage != "changed" && !conflict,
+    )?;
+    if conflict {
+        let state = if committed {
+            format!(
+                r#"value("nodes/released/{id}") = "{token}"
+value("nodes/disk/{id}") = "{}"
+version("{SLOT}") = "0""#,
+                "0".repeat(64)
+            )
+        } else {
+            format!(
+                r#"version("nodes/released/{id}") = "0"
+version("nodes/disk/{id}") = "0"
+value("{SLOT}") = "{value}"
+version("nodes/consumed/{id}") = "1""#
+            )
+        };
+        let unchanged = format!(
+            r#"{state}
+{consumed}
+{board}
+value("nodes/pc99/state") = "{}"
+version("nodes/attached/{id}") = "0"
+version("nodes/quarantine/{id}") = "0""#,
+            f.pc
+        );
+        txn(
+            &mut store,
+            "conflict-held",
+            &unchanged,
+            &format!("get {SLOT}"),
+            true,
+        )?;
+        bail!("conflicting release evidence, replacement refused");
+    }
     if stage == "changed" {
         txn(
             &mut store,
@@ -335,18 +417,27 @@ version("nodes/quarantine/{id}") = "0""#,
         bail!("changed claim rejected before retirement");
     }
 
+    let quarantine = if committed {
+        format!("version(\"nodes/quarantine/{id}\") = \"0\"")
+    } else {
+        format!("value(\"nodes/quarantine/{id}\") = \"{value}\"")
+    };
     let quarantined = format!(
         r#"{held}
 {consumed}
 value("nodes/armvirt/state") = "retired-{token}"
 value("nodes/pc99/state") = "retired-{}"
 version("{PERMIT}") = "0"
-value("nodes/quarantine/{id}") = "{value}""#,
+{quarantine}"#,
         f.pc
     );
     txn(
         &mut store,
-        "confirm-quarantine",
+        if committed {
+            "confirm-retirement"
+        } else {
+            "confirm-quarantine"
+        },
         &quarantined,
         &format!("get {SLOT}"),
         true,
@@ -385,7 +476,7 @@ value("nodes/quarantine/{id}") = "{value}""#,
             return Err(error);
         }
     }
-    if matches!(stage, "restore" | "damage") {
+    if publication || matches!(stage, "restore" | "damage") {
         ensure!(
             f.media.parent() == Some(tmp.as_path()) && f.media.canonicalize()? == f.media,
             "foreign disk path"
@@ -416,7 +507,19 @@ value("nodes/quarantine/{id}") = "{value}""#,
             }
         };
         let publish=format!("del {SLOT}\nput nodes/released/{id} {token}\nput nodes/disk/{id} {digest}\ndel nodes/quarantine/{id}");
-        authority::Step::Publish.apply(run, &mut store, id, &quarantined, &publish, true)?;
+        if let Some(intent) = &f.intent {
+            ensure!(
+                digest == intent.digest,
+                "reopened disk differs from release intent"
+            );
+        }
+        if !committed {
+            authority::Step::Publish.apply(run, &mut store, id, &quarantined, &publish, true)?;
+        }
+        let rev = lineage::revision(&store, &format!("nodes/released/{id}"))?;
+        if let Some(original) = decision.revision {
+            ensure!(original == rev, "publication changed during recovery");
+        }
         // A confined client's stdout cannot authorize a replacement boot.
         // Read the exact publication through a separate controller connection.
         let published = format!(
@@ -430,8 +533,10 @@ version("nodes/attached/{id}") = "0"
 version("nodes/cancelled/{id}") = "0"
 version("nodes/quarantine/{id}") = "0"
 version("{PERMIT}") = "0"
-version("{SLOT}") = "0""#,
-            f.pc
+version("{SLOT}") = "0"
+mod("nodes/disk/{id}") = "{rev}"
+mod("nodes/released/{id}") = "{rev}"{}"#,
+            f.pc, decision.revisions
         );
         txn(
             &mut store,
@@ -440,6 +545,20 @@ version("{SLOT}") = "0""#,
             &format!("get nodes/disk/{id}"),
             true,
         )?;
+        if publication {
+            txn(
+                &mut store,
+                "deny-republication",
+                &format!("version(\"nodes/released/{id}\") = \"0\""),
+                &format!("put nodes/released/{id} duplicate"),
+                false,
+            )?;
+            run.event(json!({"publication_reconciled":id,"already_committed":committed,"revision":rev,"digest":digest}))?;
+            ensure!(
+                committed == (cut == "after-release"),
+                "wrong publication outcome"
+            );
+        }
         let (input, dir) = if let Some(p) = path {
             (p.to_owned(), p.to_owned())
         } else {

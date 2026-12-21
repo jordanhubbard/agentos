@@ -1867,3 +1867,30 @@ transaction inputs alongside events.jsonl. An ambiguous publication
 requires holding the slot until an independent quorum read reconciles
 the exact claim and durable disk. Never force-delete a reservation to
 recover capacity. This lab tears down the store on exit.
+
+### Supervisor death during release
+
+Use the installed PC99 and managed ARM virt inputs described above.
+The [standalone lab](../../boards/qemu-aarch64/LAB.md) can also run
+these with the corresponding runner build. Run each command separately.
+
+```sh
+AOS_CLUSTER_GUEST_LOSS=before-release timeout -k 20 660 make qualification-installed-guest-io
+AOS_CLUSTER_GUEST_LOSS=after-release timeout -k 20 660 make qualification-installed-guest-io
+AOS_CLUSTER_GUEST_LOSS=release-claim timeout -k 20 660 make qualification-installed-guest-io
+AOS_CLUSTER_GUEST_LOSS=release-pin timeout -k 20 660 make qualification-installed-guest-io
+AOS_CLUSTER_GUEST_LOSS=restore timeout -k 20 660 make qualification-installed-guest-io
+```
+
+Before and after must pass. Both kill the nested supervisor after the
+ARM emulator and gateway exit. Require the matching five adopted PIDs,
+unchanged voters, new term and new credential set. Before requires one
+publish-recovered success and one replay denial. After requires an
+unchanged release revision without granting job-publish. Both require
+confirm-publication, deny-republication, one cold replacement and a
+verified three-record disk. In the two conflict cases require quarantine
+refusal, conflict-held success, no replacement and a failing result with
+the exact error in LAB.md. Restore must still reap seven and recover.
+Always check cleanup. The outer process supplies the cut for the test
+oracle and injects conflicts. Its append clock differs from the nested
+process. Match job IDs across the boundary.

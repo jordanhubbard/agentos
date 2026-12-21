@@ -6359,3 +6359,15 @@ checks denied publication after parent digest replacement and after
 attachment recreation with identical contents. Both negative runs
 retained the claim and recorded explicit failure. A Linux host still
 operates the controller, board processes and voters.
+
+### Recovery on either side of disk publication
+
+[Six guarded runs](dec21/release-cut/README.md) include a fresh
+portable extraction. Before submission, recovery conditionally
+published at revision 16. After submission with the reply discarded,
+both runners observed revision 15 and issued no new publication grant.
+Recreating the claim or changing the committed pin stopped retirement
+and replacement. The seven-child restore regression passed. All six
+guardians reported scratch removed and no remaining children.
+The observer and storage survived on one Linux host. The result
+covers cold restart at the selected boundaries only.

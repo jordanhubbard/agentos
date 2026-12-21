@@ -1,0 +1,8 @@
+5a3afb418a81ea37616fa447edec76eba534361a
+286709131b2d15fed5b596f61eff1c4a9a7b9257
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+etcdctl version: 3.5.16
+API version: 3.5
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)

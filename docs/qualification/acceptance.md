@@ -2995,3 +2995,17 @@ attachment. Compare those revisions and exact identities through release.
 After guest I/O and fencing, change a digest or delete and reinsert an
 identical attachment. Require failed publication, original slot and claim
 still held, no new disk or release, explicit failure and clean teardown.
+
+### Supervisor loss at installed disk publication
+
+[Issue 436](https://github.com/jordanhubbard/agentos/issues/436).
+Sync the same recovery intent before either cut. Kill the supervisor
+before sending the release or after its client exits without reading
+the reply. Require both ARM processes already reaped and revoked, five
+other children reaped, the same three voter identities at a higher
+term, old credential rejection, verified boot media and full guest disk
+readback. Infer publication from quorum state alone. Permit a conditional
+retry only for the original held claim. Require one co-written disk and
+release, a denied replay, and a cold replacement reading the old record.
+Recreating the claim with the same value or changing the committed disk
+pin must prevent replacement. Rerun the earlier seven-child restore case.

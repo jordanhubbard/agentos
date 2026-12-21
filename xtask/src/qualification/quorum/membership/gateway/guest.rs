@@ -410,7 +410,7 @@ version("nodes/consumed/{id}") = "0""#
     }
     let claimed = lineage::revision(store, &format!("nodes/consumed/{id}"))?;
     run.event(json!({"supervised_create":id,"replay_denied":true,"issued_revision":issued,"claim_revision":claimed}))?;
-    let fault = loss::Fault::prepare(node, peer, store, &id)?;
+    let mut fault = loss::Fault::prepare(node, peer, store, &id)?;
     if let Some(f) = &fault {
         f.cut("claimed")?;
     }
@@ -420,10 +420,9 @@ version("nodes/consumed/{id}") = "0""#
     let parent = node.recovery.as_ref().map(|r| r.id.as_str());
     let cc = node.cc.as_mut().context("missing supervisor CC")?;
     let (h, first) = create(cc, &p, run, stream.as_mut(), &id, parent, &mut log)?;
-    if let Some(f) = fault {
+    if let Some(f) = &fault {
         log.sync_all()?;
         f.cut("written")?;
-        bail!("missed crash point");
     }
     if !lose {
         ensure!(suspend_guest_via_cc(cc, h)? == 5, "suspend refused");
@@ -508,6 +507,16 @@ version("{PERMIT}") = "0""#
     let guarded = format!("{release}{lineage}");
     if let Some(parent) = &node.recovery {
         lineage::inject(run, store, parent, &value, &release, &guarded, &commit)?;
+    }
+    if let Some(f) = &mut fault {
+        f.publication_cut(
+            run,
+            store,
+            (issued, claimed),
+            disk.as_deref().context("missing verified disk")?,
+            (&guarded, &commit),
+        )?;
+        bail!("missed publication cut");
     }
     for expected in [true, false] {
         store.transition(
