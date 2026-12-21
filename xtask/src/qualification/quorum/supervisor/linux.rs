@@ -549,8 +549,18 @@ mod tests {
         let second = disk(&path)?;
         assert!(exclusive(&first)?);
         assert!(!exclusive(&second)?);
+        let duplicate = first.try_clone()?;
         drop(first);
-        assert!(exclusive(&second)?);
+        // The lock belongs to the open file description. A concurrent
+        // fork in another test can also hold it until close-on-exec.
+        assert!(!exclusive(&second)?);
+        drop(duplicate);
+        let start = Instant::now();
+        while !exclusive(&second)? {
+            ensure!(start.elapsed() < Duration::from_secs(1), "disk lock leaked");
+            sleep(Duration::from_millis(1));
+        }
+        assert!(!exclusive(&disk(&path)?)?);
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(&path, &link)?;
         assert!(disk(&link).is_err());

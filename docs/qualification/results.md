@@ -758,3 +758,18 @@ task_dbf7b60651cb65b9d9e29467d3bf419e.
 
 Host regression passed with the optional remoteos-sdl binary unavailable.
 The xtask suite passed 202 library and two integration tests.
+
+### Open file description lock regression · December 20
+
+One concurrent host run failed to acquire a separate lock immediately
+after closing its first descriptor. The transient holder was not traced.
+[Linux open file description locks](https://man7.org/linux/man-pages/man2/fcntl_locking.2.html)
+survive duplication and fork until the final reference closes. The
+[regression](../../xtask/src/qualification/quorum/supervisor/linux.rs)
+now deliberately keeps a duplicate alive, checks exclusion both before
+and after closing the original, allows at most one second for acquisition
+after dropping the duplicate, then checks exclusion with a third open.
+The operational fence still rejects a busy disk immediately. Five
+consecutive xtask runs passed (202 library and two integration tests per
+run). See local `_build/evidence/arm-cpu/spin-host{2,3}.log` for failure
+and reruns.
