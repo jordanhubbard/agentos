@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [unused destination dispatch](volume.md#recovery-after-a-refused-first-launch) for conditional replacement after a voter relay interruption.
 See [worker grant removal](volume.md#remove-voter-access-before-guest-launch) for the replacement startup protocol and relay fault tests.
 See [private network trials](volume.md#private-volume-worker-network) for isolated worker loopback and the scoped voter relay.
 See [Linux volume worker isolation](volume.md#linux-process-boundary-for-volume-recovery) for the host namespace tests and remaining shared authority.

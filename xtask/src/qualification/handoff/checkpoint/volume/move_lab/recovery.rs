@@ -1,6 +1,7 @@
 //! Inject worker failure before dispatch, while writing or after guest exit.
 //! The custodian retains the parent directory lock and the original quorum.
 use super::*;
+mod unused;
 use quorum::roles::volume::Access;
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -12,16 +13,34 @@ pub(super) enum Point {
     Unconfirmed,
     Writing,
     Durable,
+    Retry,
 }
 
 impl Point {
     pub(super) fn requested() -> Result<Option<Self>> {
+        let retry = std::env::var("AOS_MOVE_RESUME").as_deref() == Ok("retry");
+        ensure!(
+            !retry || std::env::var_os("AOS_RELAY_FAULT").is_some(),
+            "retry requires relay loss"
+        );
+        if let Some(fault) = std::env::var_os("AOS_UNUSED_FAULT") {
+            ensure!(
+                retry
+                    && matches!(
+                        fault.to_str(),
+                        Some("generation" | "dispatch" | "crash" | "ambiguous")
+                    ),
+                "invalid unused dispatch fault"
+            );
+        }
         if let Some(fault) = std::env::var_os("AOS_RELAY_FAULT") {
             ensure!(
                 matches!(
                     (fault.to_str(), std::env::var("AOS_MOVE_RESUME").as_deref()),
-                    (Some("before" | "during" | "saturated"), Ok("durable"))
-                        | (Some("next-during"), Ok("published"))
+                    (
+                        Some("before" | "during" | "saturated"),
+                        Ok("durable" | "retry")
+                    ) | (Some("next-during"), Ok("published"))
                 ) && std::env::var_os("AOS_JOURNAL_FAULT").is_none(),
                 "invalid relay fault"
             );
@@ -58,10 +77,13 @@ impl Point {
             Access::Checkpoint
         }
     }
+    fn advances(self) -> bool {
+        matches!(self, Self::Published | Self::Unconfirmed | Self::Durable)
+    }
     fn named(self) -> bool {
         matches!(
             self,
-            Self::Published | Self::Unconfirmed | Self::Writing | Self::Durable
+            Self::Published | Self::Unconfirmed | Self::Writing | Self::Durable | Self::Retry
         )
     }
 }
@@ -174,7 +196,10 @@ impl Job {
 fn admission(id: &str, job: &Job, head: &str) -> Result<(String, String, &'static str)> {
     let origin = pin(&job.source)?;
     let key = format!("move/{id}");
-    let prior = if job.replacement && job.point == Point::Writing {
+    let prior = if job.replacement && job.point == Point::Retry {
+        ensure!(head == origin, "unused dispatch head changed");
+        unused::guard(id, origin, true)
+    } else if job.replacement && job.point == Point::Writing {
         ensure!(head == origin, "unconfirmed generation");
         format!(
             r#"value("{key}/initial") = "{origin}"
@@ -215,7 +240,7 @@ fn dispatch(run: &Run, cluster: &mut quorum::Cluster, job: &Job, head: &str) -> 
     let key = format!("move/{}", cluster.instance);
     let mut wrong = origin.to_owned();
     wrong.replace_range(..1, if origin.starts_with('0') { "1" } else { "0" });
-    if job.replacement && job.point.named() && job.point != Point::Writing {
+    if job.replacement && job.point.advances() {
         ensure!(head != origin, "destination did not advance");
         let rollback = compare.replace(head, origin);
         cluster.transition(
@@ -277,8 +302,7 @@ pub(in super::super::super::super::super) fn worker(
     );
     let store = pending(job.path())?;
     let current = store.latest()?;
-    let named = job.replacement && job.point.named();
-    let advanced = named && job.point != Point::Writing;
+    let advanced = job.replacement && job.point.advances();
     ensure!(
         current == n + u64::from(advanced),
         "unexpected recovery generation"
@@ -306,6 +330,10 @@ pub(in super::super::super::super::super) fn worker(
         job.point.access()
     };
     quorum::supervisor::verify_grant(&run, &cluster, access, &head)?;
+    ensure!(
+        job.replacement || job.point != Point::Retry,
+        "unexpected retry permit"
+    );
     job.stop(&run, Point::Staged)?;
     job.stop(&run, Point::Commit)?;
     let mode = match (job.point, job.replacement) {
@@ -446,7 +474,7 @@ pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> 
         }
     }
     let access = job.point.access();
-    let mut first = quorum::supervisor::volume_process(
+    let launch = quorum::supervisor::volume_process(
         run,
         cluster,
         tmp.path(),
@@ -454,29 +482,39 @@ pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> 
         access,
         "move-first",
     )?;
-    let pid = first.0.id();
-    if live {
+    let pid;
+    if job.point == Point::Retry {
+        let quorum::supervisor::VolumeLaunch::Unused(id) = launch else {
+            bail!("missing unused dispatch evidence")
+        };
+        pid = id;
         job.replacement = true;
-        let origin = pin(&job.source)?;
-        let (compare, op, _) = admission(&cluster.instance, &job, origin)?;
-        let durable = (job.point == Point::Durable).then_some(job.target.as_path());
-        if let Some((disk, count, hash)) = quorum::supervisor::fence_writer(
-            run,
-            cluster,
-            &mut first,
-            tmp.path(),
-            &job.source,
-            (&compare, &op),
-            durable,
-        )? {
-            let store = pending(&job.target)?;
-            let receipt = journal::publish(run, &store, origin, &disk, count, &hash)?;
-            let digest = receipt["manifest_sha256"]
-                .as_str()
-                .context("missing journal receipt")?;
-            let id = &cluster.instance;
-            let guard = format!(
-                r#"value("owner") = "{id}-target-2"
+        unused::record(run, cluster, &job)?;
+    } else {
+        let mut first = launch.ready()?;
+        pid = first.0.id();
+        if live {
+            job.replacement = true;
+            let origin = pin(&job.source)?;
+            let (compare, op, _) = admission(&cluster.instance, &job, origin)?;
+            let durable = (job.point == Point::Durable).then_some(job.target.as_path());
+            if let Some((disk, count, hash)) = quorum::supervisor::fence_writer(
+                run,
+                cluster,
+                &mut first,
+                tmp.path(),
+                &job.source,
+                (&compare, &op),
+                durable,
+            )? {
+                let store = pending(&job.target)?;
+                let receipt = journal::publish(run, &store, origin, &disk, count, &hash)?;
+                let digest = receipt["manifest_sha256"]
+                    .as_str()
+                    .context("missing journal receipt")?;
+                let id = &cluster.instance;
+                let guard = format!(
+                    r#"value("owner") = "{id}-target-2"
 value("audit/{id}/target-2") = "staged-1"
 value("fence/{id}/source-1") = "{origin}"
 value("move/{id}/initial") = "{origin}"
@@ -484,51 +522,52 @@ value("move/{id}/prefix") = "{count}-{hash}"
 version("move/{id}/ack") = "0"
 version("move/{id}/reaped") = "0"
 version("move/{id}/replacement") = "0""#
-            );
-            let op = format!("put move/{id}/reaped {origin}\nput move/{id}/ack {digest}");
-            let (compare, dispatch, _) = admission(id, &job, digest)?;
-            cluster.transition(
-                run,
-                Some("target-2"),
-                Some("unconfirmed-dispatch"),
-                false,
-                &compare,
-                &dispatch,
-            )?;
-            ensure!(
-                std::env::var_os("AOS_JOURNAL_FAULT").is_none(),
-                "durable manifest not acknowledged"
-            );
-            for expected in [true, false] {
+                );
+                let op = format!("put move/{id}/reaped {origin}\nput move/{id}/ack {digest}");
+                let (compare, dispatch, _) = admission(id, &job, digest)?;
                 cluster.transition(
                     run,
                     Some("target-2"),
-                    Some("writer-reaped"),
-                    expected,
-                    &guard,
-                    &op,
+                    Some("unconfirmed-dispatch"),
+                    false,
+                    &compare,
+                    &dispatch,
                 )?;
+                ensure!(
+                    std::env::var_os("AOS_JOURNAL_FAULT").is_none(),
+                    "durable manifest not acknowledged"
+                );
+                for expected in [true, false] {
+                    cluster.transition(
+                        run,
+                        Some("target-2"),
+                        Some("writer-reaped"),
+                        expected,
+                        &guard,
+                        &op,
+                    )?;
+                }
             }
+        } else {
+            if job.point == Point::Published {
+                let stopped = quorum::supervisor::stopped(&mut first)?;
+                let receipt: Value = serde_json::from_reader(output_file(
+                    &run.dir.join("first-volume"),
+                    "receipt.json",
+                )?)?;
+                acknowledge(run, cluster, &job, &receipt)?;
+                stopped.kill()?;
+            }
+            quorum::supervisor::finish_volume(&mut first, 130, true)?;
+            let mut log = String::new();
+            output_file(&run.dir.join("first-volume"), "events.jsonl")?.read_to_string(&mut log)?;
+            let last: Value = serde_json::from_str(log.lines().last().context("missing barrier")?)?;
+            ensure!(
+                last["event"]["worker_loss"] == json!(job.point),
+                "wrong crash point"
+            );
+            job.replacement = true;
         }
-    } else {
-        if job.point == Point::Published {
-            let stopped = quorum::supervisor::stopped(&mut first)?;
-            let receipt: Value = serde_json::from_reader(output_file(
-                &run.dir.join("first-volume"),
-                "receipt.json",
-            )?)?;
-            acknowledge(run, cluster, &job, &receipt)?;
-            stopped.kill()?;
-        }
-        quorum::supervisor::finish_volume(&mut first, 130, true)?;
-        let mut log = String::new();
-        output_file(&run.dir.join("first-volume"), "events.jsonl")?.read_to_string(&mut log)?;
-        let last: Value = serde_json::from_str(log.lines().last().context("missing barrier")?)?;
-        ensure!(
-            last["event"]["worker_loss"] == json!(job.point),
-            "wrong crash point"
-        );
-        job.replacement = true;
     }
     ensure!(
         Store::lock(job.path()).is_err_and(|e| e.to_string() == "volume pending admission"),
@@ -563,6 +602,17 @@ version("move/{id}/replacement") = "0""#
         head
     };
     dispatch(run, cluster, &job, &head)?;
+    if std::env::var("AOS_UNUSED_FAULT").as_deref() == Ok("crash") {
+        run.event(json!({"custodian_loss_after_dispatch":head}))?;
+        unsafe {
+            libc::raise(libc::SIGKILL);
+        }
+        bail!("custodian survived");
+    }
+    ensure!(
+        std::env::var_os("AOS_UNUSED_FAULT").is_none(),
+        "interrupted unused replacement dispatch"
+    );
     let next_tmp = private_dir().tempdir()?;
     let mut next = quorum::supervisor::volume_process(
         run,
@@ -571,7 +621,8 @@ version("move/{id}/replacement") = "0""#
         job.clone(),
         Access::Replacement,
         "move-next",
-    )?;
+    )?
+    .ready()?;
     run.event(json!({"replacement_worker":next.0.id()}))?;
     quorum::supervisor::finish_volume(&mut next, 130, false)?;
     let after: Value = serde_json::from_reader(output_file(

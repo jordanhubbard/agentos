@@ -842,3 +842,83 @@ Across all variants, four recovery and reboot pairs passed. The
 damaged tail rejected record six. Twelve retired sources and eight
 pending destinations refused startup. All 36 guardians reported empty
 adoption lists, zero remaining children and removed scratch.
+
+## Recovery after a refused first launch
+
+The opt-in retry scenario exercises an initial transfer followed by a
+failed permission read. It requires the same live custodian throughout.
+The default [relay loss tests](#remove-voter-access-before-guest-launch)
+still quarantine the disk. There is no command to force promotion.
+
+Use a separate fresh source, destination and pin for every invocation
+with the same setup as the preceding section. AOS_MOVE_RESUME=retry
+requires AOS_RELAY_FAULT=before, during or saturated. On success use the
+destination receipt for the ordinary independent restart procedure.
+
+```sh
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=retry AOS_RELAY_FAULT=during
+# Example negative case on fresh inputs
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=retry AOS_RELAY_FAULT=before AOS_UNUSED_FAULT=ambiguous
+```
+
+The [supervisor](../../xtask/src/qualification/quorum/supervisor.rs)
+distinguishes a verified refusal from a general failure. Only the
+expected deadline report followed by successful revocation, credential
+cleanup, worker exit code one, process group collection and an absent
+board directory qualifies. The custodian has never sent the boot byte.
+Neither an unexplained exit nor a network timeout alone qualifies.
+
+The [custodian](../../xtask/src/qualification/handoff/checkpoint/volume/move_lab/recovery/unused.rs)
+holds the pending lock while checking the generation count, contents
+and entire pinned lineage. It verifies a fresh denial for the first
+identity. A replacement request without the unused record must fail.
+A conditional transaction records the exact digest once, requiring
+the same target owner, source fence and single original dispatch, with
+no competing writer prefix, reaping, acknowledgement, completion or
+replacement. The repeated write must fail. After minority refusal and
+ownership recheck a separate transaction compares the same evidence
+and consumes the replacement slot. Stale digests and duplicate
+dispatches must fail. The original worker never regains its role.
+The replacement checks the disk and its own grant. Only after grant
+removal can the first destination guest start.
+
+These checks assume cooperative lab programs and a trusted Linux host.
+They establish no remote death certificate or exactly-once guarantee.
+After loss of the custodian or residual uncertainty, preserve both
+roots and the evidence for offline reconciliation. Do not clear
+.incoming, retired.json or the consumed slot.
+
+### Unused dispatch results · December 20, 2026 Pacific
+
+[Receipts and selected events](dec20/volume-unused.jsonl) ·
+[Checksums](dec20/volume-unused.sha256). The first seven scenarios
+precede the two additional SIGKILL injections and the explicit
+ambiguous_admission diagnostic. Crash, ambiguous and confirm use
+the listed sources. The host suites in both clean clones passed
+cargo test --offline -p xtask (257 unit, two integration tests)
+and make test-host policy-check with the optional remoteos-sdl absent.
+
+|Trial|AOS_MOVE_RESUME|AOS_RELAY_FAULT|AOS_UNUSED_FAULT|Observed boundary|
+|---|---|---|---|---|
+|retry, confirm|retry|during|unset|One fresh replacement boot after the refused read|
+|saturated|retry|saturated|unset|Same recovery after 48 abandoned clients|
+|generation|retry|before|generation|An extra generation directory prevented certification|
+|dispatch|retry|saturated|dispatch|Controlled error after recording the replacement slot|
+|crash|retry|during|crash|Custodian killed after dispatch, two adopted processes collected|
+|ambiguous|retry|before|ambiguous|Worker killed before reporting timeout, grant revoked and no retry|
+|closed|durable|during|unset|Ordinary timeout policy still denied recovery|
+|durable, published|durable or published respectively|unset|unset|Original writer and publication recovery paths passed|
+
+Confirm took 82.186 s including the 901 ms local transfer. The voter
+saw 13 Range calls and 12 completions at interruption. Only the second
+worker received a boot permit and it published generation four.
+Every negative case retained byte-identical manifest, loader, image
+and disk files for generations one through three. Neither ordinary
+source nor pending target startup was permitted. Crash left no
+scenario receipt. The independent guardian recorded SIGKILL and
+collected both remaining voters. Persistent control state after full
+lab teardown is tracked as task_8b025da7245443b1aa0f5afae8648e92.
+
+All five independent reboots passed and advanced the generation.
+All ten retired sources and five pending destinations refused startup.
+All 30 guardians removed scratch and reported zero children remaining.

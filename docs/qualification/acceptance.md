@@ -1343,3 +1343,19 @@ For published loss use AOS_RELAY_FAULT=next-during. Require the first
 guest's acknowledged successor to survive byte-for-byte, no second
 destination board and denied ordinary startup. Each induced relay
 failure must include an etcdctl deadline failure.
+
+For opt-in retry only, recover an unused initial dispatch with the
+original live custodian after a verified read timeout. Require no boot
+permission issued, confirmed role removal and process collection, no
+destination board, an unchanged pending chain, retired source, minority
+read refusal and a one-use quorum decision. Reject stale and duplicate
+requests. Test a new generation and interruption after dispatch.
+Only the independently authorized replacement may boot, complete HTTP,
+write the next generation and pass a separate restart. Keep generic
+failures and missing attestations quarantined.
+
+Kill the initial recovery worker after its timeout and before it can
+report it. The surviving custodian must revoke its role and withhold
+retry. Separately kill the custodian after the replacement dispatch
+commits. Verify guardian collection, no second worker, no destination
+board, identical committed transfer files and refused ordinary startup.

@@ -115,6 +115,21 @@ struct Fence {
 }
 
 #[cfg(target_os = "linux")]
+pub(in super::super) enum VolumeLaunch {
+    Ready(Process),
+    Unused(u32),
+}
+#[cfg(target_os = "linux")]
+impl VolumeLaunch {
+    pub(in super::super) fn ready(self) -> Result<Process> {
+        match self {
+            Self::Ready(process) => Ok(process),
+            Self::Unused(_) => bail!("relay loss denied worker admission"),
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
 pub(in super::super) fn volume_process(
     run: &Run,
     store: &Cluster,
@@ -122,7 +137,7 @@ pub(in super::super) fn volume_process(
     job: handoff::volume::move_lab::recovery::Job,
     access: roles::volume::Access,
     name: &str,
-) -> Result<Process> {
+) -> Result<VolumeLaunch> {
     let mut job = job;
     let (volume, slot) = job.isolate()?;
     let files = access.grant(run, store)?;
@@ -151,28 +166,31 @@ pub(in super::super) fn volume_process(
         let permission = gate.verify(run, store, &mut process, relay);
         Ok((process, permission))
     })();
-    let revoked = access.revoke(run, store);
+    access.revoke(run, store)?;
     let (mut process, permission) = start?;
-    revoked?;
     files.close()?;
     match permission {
-        Ok(mut gate) => {
+        Ok(Some(mut gate)) => {
             run.event(json!({"worker_grant_closed":name}))?;
             std::io::Write::write_all(&mut gate, b"B")?;
-            Ok(process)
+            Ok(VolumeLaunch::Ready(process))
         }
-        Err(error) => {
-            let result = linux::jail::finish(&mut process, 12, false);
+        other => {
+            let status = linux::jail::collect(&mut process, 12)?;
+            if let Err(e) = other {
+                run.event(json!({"ambiguous_admission":name,"exit":status.code()}))?;
+                return Err(e.context("unconfirmed worker admission"));
+            }
             ensure!(
-                result.is_err() && process.0.try_wait()?.is_some_and(|s| s.code() == Some(1)),
-                "unexpected admission failure: {error:#}"
+                status.code() == Some(1),
+                "unexpected admission failure: {status}"
             );
             ensure!(
                 !run.dir.join(slot).join("destination").try_exists()?,
                 "board started before admission"
             );
             run.event(json!({"worker_refused":name,"board_absent":true}))?;
-            Err(error)
+            Ok(VolumeLaunch::Unused(process.0.id()))
         }
     }
 }

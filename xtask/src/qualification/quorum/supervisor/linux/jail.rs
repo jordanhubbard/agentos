@@ -223,7 +223,25 @@ pub(in super::super::super::super) fn finish(
     secs: u64,
     killed: bool,
 ) -> Result<()> {
-    let result = process.finish(secs);
+    let status = collect(process, secs)?;
+    if killed {
+        ensure!(
+            status.code() == Some(128 + libc::SIGKILL),
+            "missing sandbox SIGKILL: {status}"
+        );
+    } else {
+        ensure!(status.success(), "sandbox failed: {status}");
+    }
+    Ok(())
+}
+
+pub(in super::super) fn collect(
+    process: &mut Process,
+    secs: u64,
+) -> Result<std::process::ExitStatus> {
+    // finish treats nonzero statuses as errors. The caller must validate
+    // the actual exit status separately from process-group cleanup.
+    let _ = process.finish(secs);
     let status = process.0.try_wait()?.context("sandbox timeout")?;
     let group = -(process.0.id() as i32);
     let start = Instant::now();
@@ -248,15 +266,7 @@ pub(in super::super::super::super) fn finish(
             sleep(Duration::from_millis(10));
         }
     }
-    if killed {
-        ensure!(
-            status.code() == Some(128 + libc::SIGKILL),
-            "missing sandbox SIGKILL: {status}"
-        );
-        Ok(())
-    } else {
-        result
-    }
+    Ok(status)
 }
 
 // Bubblewrap waits outside the namespace. Its PID 1 reaps the worker.

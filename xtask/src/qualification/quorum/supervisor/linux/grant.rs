@@ -43,6 +43,13 @@ pub(in super::super::super::super) fn verify_grant(
             .lines()
             .any(|l| l == "Error: context deadline exceeded");
         run.event(json!({"grant_verification_failed":true,"deadline_exceeded":timeout}))?;
+        if timeout && std::env::var_os("AOS_DROP_REFUSAL").is_some() {
+            run.event(json!({"worker_lost_before_refusal":true}))?;
+            unsafe {
+                libc::raise(libc::SIGKILL);
+            }
+            bail!("worker survived");
+        }
         gate.write_all(if timeout { b"T" } else { b"F" })?;
         return Err(e);
     }
@@ -69,6 +76,11 @@ impl Gate {
         let fault = std::env::var("AOS_RELAY_FAULT")
             .ok()
             .filter(|fault| fault.starts_with("next-") == (access == Access::Replacement));
+        if access == Access::Initial
+            && std::env::var("AOS_UNUSED_FAULT").as_deref() == Ok("ambiguous")
+        {
+            cmd.args(["--setenv", "AOS_DROP_REFUSAL", "1"]);
+        }
         if fault.as_deref() == Some("saturated") {
             cmd.args(["--setenv", "AOS_RELAY_FILL", "1"]);
         }
@@ -80,7 +92,7 @@ impl Gate {
         store: &Cluster,
         process: &mut Process,
         relay: link::Relay,
-    ) -> Result<UnixStream> {
+    ) -> Result<Option<UnixStream>> {
         let start = Instant::now();
         let mut gate = loop {
             match self.0.accept() {
@@ -102,7 +114,7 @@ impl Gate {
                 gate.write_all(b"G")?;
                 expect(&mut gate, b'V')?;
                 drop(relay);
-                return Ok(gate);
+                return Ok(Some(gate));
             }
             Some("during" | "next-during") => interrupt(run, store, &mut gate, relay)?,
             Some("before" | "saturated") => {
@@ -117,7 +129,7 @@ impl Gate {
         }
         expect(&mut gate, b'T')?;
         run.event(json!({"relay_fault_verified":self.1}))?;
-        bail!("relay loss denied worker admission")
+        Ok(None)
     }
 }
 
