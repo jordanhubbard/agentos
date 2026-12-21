@@ -90,6 +90,7 @@ enum Suite {
     ClusterGuestRecover,
     Arm,
     ArmAdmission,
+    ArmAuthority,
     Pi5Capture,
     LargeInitrd,
     Checkpoint,
@@ -434,6 +435,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::ClusterGuestRecover => "cluster-guest-recover",
         Suite::Arm => "arm",
         Suite::ArmAdmission => "arm-admission",
+        Suite::ArmAuthority => "arm-authority",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
         Suite::Checkpoint => "checkpoint",
@@ -651,6 +653,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::NotificationFailover => quorum::notifications::failover_test(&run),
             Suite::Arm => arm::test(&run),
             Suite::ArmAdmission => arm::admission(&run),
+            Suite::ArmAuthority => arm::port::authority(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),
             Suite::Nixos

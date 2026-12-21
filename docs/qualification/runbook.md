@@ -2096,3 +2096,29 @@ TCP. A failed read, truncated stream or lost response leaves execution
 uncertain. Terminate that QEMU instance and confirm exit before any
 replacement. Never retry a START across boots or grant external writable
 state on this evidence. See the [protocol and results](dec21/arm-port/README.md).
+
+### Arm worker authorization with local quorum
+
+Use a private Linux x86-64 build host with the [Arm port prerequisites](#private-arm-management-uart),
+etcd and etcdctl 3.5.16, OpenSSL and free loopback ports. Set
+ARM_PORT_IMAGE to the exact port.img from the admission results, or
+use the verified madmax package below. The harness creates disposable
+local voters. No existing cluster credentials or endpoints are needed.
+
+```sh
+set -eu
+export TMPDIR=/var/tmp
+export ARM_PORT_IMAGE="$PWD/_build/evidence/arm-port-wqiJHU/port.img"
+timeout -k 15 150 make qualification-arm-authority
+```
+
+Verify the printed result.json and inspect healthy and minority
+subdirectories. Compare issue-7.in files byte for byte. Expect one
+SUCCESS and one timeout with empty stdout. Inspect both serial logs
+and the final STATUS in minority/events.jsonl. Only the healthy control
+may resume worker two. See [recorded results](dec21/arm-authority/README.md).
+
+A timeout leaves the decision unknown. Never replay it. The lab tears
+down the board and all voters. Verify process exit before starting a
+fresh lab. There is no durable replacement or disaster recovery path
+for an external workload here.

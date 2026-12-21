@@ -1,0 +1,14 @@
+owner 652983
+owner status 137
+ 654112 etcd
+ 654122 etcd
+ 654135 etcd
+ 670135 qemu-system-aar
+654112 gone
+654122 gone
+654135 gone
+670135 gone
+MON|INFO: PD 'b_service' is now passive!
+MON|INFO: PD 'a_service' is now passive!
+AOS node management UART ready
+AOS node resumed=1

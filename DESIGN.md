@@ -25,6 +25,8 @@ The [local Arm admission profile](docs/qualification/dec21/arm-flood/README.md) 
 
 The optional [QEMU Arm admission port](docs/qualification/dec21/arm-port/README.md) adds a PL011 driver and a serial forwarding PD. A local operator controls the same manager through a private socket, bounded sDDF queues and the controller's protected calls. Worker code receives no serial queue or MMIO mapping. This profile requires host supervision through QEMU exit.
 
+The [Arm quorum lab](docs/qualification/dec21/arm-authority/README.md) binds a one-use START to a host-side etcd decision over a pinned image, worker and epoch. The supervisor trusts the local serial reply for retirement. Losing quorum prevents new grants in the test. The supervisor holds every credential and socket, so the experiment does not establish independent machine identities.
+
 The [disk membership lab](docs/qualification/runbook.md#rehearse-disk-membership-gateway-rotation-and-cold-recovery) boots the expanded PC99 disk and a separate ARM virt FAT disk. U-Boot checks the ARM loader and image before entry. In managed mode it probes PCI only, leaving the MMIO block device to the agentOS driver. The Linux supervisor retains admission, credential and process custody. Cold recovery starts a fresh Buildroot guest with a verified copy of the previous volume.
 
 During [supervisor loss](docs/qualification/runbook.md#disk-lab-without-a-checkout)

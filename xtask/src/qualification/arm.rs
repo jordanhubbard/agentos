@@ -1,7 +1,7 @@
 //! ARM diagnostic media and the separate native agentOS QEMU boot pair.
 use super::*;
 mod cost;
-mod port;
+pub(super) mod port;
 pub(super) mod sd;
 const AUDIT: &str =
     "agentOS ARM audit first=135 last=150 overwritten=134 tenants=denied mutation=denied";

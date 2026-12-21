@@ -3117,3 +3117,14 @@ all 255 sequence values with no rollover. On a separate boot hold worker
 one active until 255, refuse another start and stale stop, then require a
 successful final stop and reject replay. Bound each I/O wait to three
 seconds and the command loop to 60 seconds per boot. Require QMP exit.
+
+### Arm execution under quorum
+
+[Issue 445](https://github.com/jordanhubbard/agentos/issues/445)
+requires digest rejection before QEMU launch, an isolated three-voter
+mTLS store, denied cross-role access, and a compare-and-swap decision
+bound to the image, slot and worker generation. Refuse a stale proposal,
+duplicate and competing decision. Require a zero-work observation before
+activation, progress above 4096, and a stopped pair before releasing
+the slot. With two voters killed require a terminal decision timeout,
+no second launch, unchanged counters and QMP exit.

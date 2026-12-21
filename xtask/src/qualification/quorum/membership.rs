@@ -574,3 +574,5 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
       "scope":"host-supervised PC99 IPC and ARM virt, local mTLS quorum","physical":false,"onboard_credentials":false}),
     )
 }
+
+pub(in super::super) mod worker;

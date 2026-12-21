@@ -142,6 +142,14 @@ impl Operator<'_> {
 }
 
 fn boot_port(run: &Run, name: &str) -> Result<()> {
+    launch(run, name, |operator| operator.exercise())
+}
+
+fn launch(
+    run: &Run,
+    name: &str,
+    exercise: impl FnOnce(&mut Operator<'_>) -> Result<()>,
+) -> Result<()> {
     let fat = name == "port-fat";
     let sockets = private_dir().tempdir()?;
     let qmp = sockets.path().join("qmp");
@@ -203,14 +211,13 @@ fn boot_port(run: &Run, name: &str) -> Result<()> {
         );
         sleep(Duration::from_millis(20));
     }
-    Operator {
+    exercise(&mut Operator {
         socket,
         run,
         name,
         serial: serial.clone(),
         start,
-    }
-    .exercise()?;
+    })?;
     monitor.quit(&mut child)?;
     let log = fs::read_to_string(&serial)?;
     ensure!(
@@ -230,12 +237,17 @@ fn boot_port(run: &Run, name: &str) -> Result<()> {
     .iter()
     .skip(usize::from(!fat))
     {
-        if name == "port-close" && marker.ends_with("=2") {
+        if matches!(name, "port-close" | "port-quorum") && marker.ends_with("=2") {
             ensure!(!log.contains(marker), "unexpected second worker");
             continue;
         }
         ensure!(log.matches(marker).count() == 1, "wrong count for {marker}");
         rest = rest.split_once(marker).context("unexpected UART order")?.1;
+    }
+    if name.starts_with("port-quorum") {
+        return run.event(
+            json!({"boot":name,"shutdown":"QMP quit","elapsed_ms":start.elapsed().as_millis()}),
+        );
     }
     run.event(json!({"boot":name,"shutdown":"QMP quit","elapsed_ms":start.elapsed().as_millis(),"exhausted":255}))
 }
@@ -315,4 +327,112 @@ pub(super) fn test(run: &Run, dir: &Path) -> Result<()> {
         30,
     )?;
     boot_port(run, "port-fat")
+}
+
+pub(in super::super) fn authority(run: &Run) -> Result<Value> {
+    let source = std::env::var_os("ARM_PORT_IMAGE")
+        .context("set ARM_PORT_IMAGE to the qualified port.img")?;
+    let target = run.dir.join("port.img");
+    let input = File::open(source)?;
+    ensure!(input.metadata()?.is_file(), "regular file required");
+    let mut copy = File::create_new(&target)?;
+    std::io::copy(&mut input.take(2831077), &mut copy)?;
+    drop(copy);
+    let digest = sha256_file(&target)?;
+    ensure!(
+        digest == "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+        "unqualified UART payload"
+    );
+    for lost in [false, true] {
+        let child = run.child(if lost { "minority" } else { "healthy" })?;
+        fs::hard_link(&target, child.dir.join("port.img"))?;
+        scenario(&child, digest.clone(), lost)?;
+    }
+    Ok(
+        json!({"digest":digest,"healthy_starts":2,"minority_case_starts_before_loss":1,"starts_after_loss":0,"physical_hosts":0}),
+    )
+}
+
+fn scenario(run: &Run, digest: String, lost: bool) -> Result<()> {
+    use super::super::quorum::membership::worker::{Decision, Slot};
+    let mut slot = Slot::new(run, digest)?;
+    let name = if lost {
+        "port-quorum"
+    } else {
+        "port-quorum-control"
+    };
+    launch(run, name, |op| {
+        slot.propose(2)?;
+        ensure!(
+            matches!(slot.decide(run, 1)?, Decision::Rejected),
+            "stale decision"
+        );
+        slot.propose(1)?;
+        let Decision::Granted(permit) = slot.decide(run, 1)? else {
+            bail!("no grant")
+        };
+        slot.propose(1)?;
+        ensure!(
+            matches!(slot.decide(run, 1)?, Decision::Rejected),
+            "duplicate grant"
+        );
+        slot.propose(2)?;
+        ensure!(
+            matches!(slot.decide(run, 2)?, Decision::Rejected),
+            "overlap"
+        );
+        ensure!(
+            op.exchange(request(1, STATUS, 0, 0), OK, [0, 1, 0])? == [0; 4],
+            "early start"
+        );
+        let id = permit.consume();
+        let before = op.exchange(request(2, START, id, id), OK, [1, 1, 0])?;
+        let mut n = 3;
+        loop {
+            let counters = op.exchange(request(n, STATUS, 0, 0), OK, [1, 1, 0])?;
+            n += 1;
+            ensure!(
+                n < 80 && counters[1] == 0 && counters[3] == 0,
+                "no exclusive progress"
+            );
+            if counters[0] >= 4096 && counters[0] > before[0] {
+                break;
+            }
+        }
+        let frozen = op.exchange(request(n, STOP, id, id), OK, [0, 2, 1])?;
+        ensure!(
+            frozen[0] >= 4096 && frozen[1] == 0 && frozen[3] == 0,
+            "bad retirement"
+        );
+        slot.retire(run, id)?;
+        ensure!(
+            matches!(slot.decide(run, 2)?, Decision::Rejected),
+            "old proposal survived retirement"
+        );
+        slot.propose(2)?;
+        if !lost {
+            let Decision::Granted(next) = slot.decide(run, 2)? else {
+                bail!("no successor grant")
+            };
+            let second = next.consume();
+            let mut done = frozen;
+            done[1] = 1;
+            done[3] = 3;
+            ensure!(
+                op.exchange(request(n + 1, START, second, second), OK, [0, 3, 3])? == done,
+                "bad successor"
+            );
+            return slot.retire(run, second);
+        }
+        slot.lose_majority(run)?;
+        ensure!(
+            matches!(slot.decide(run, 2)?, Decision::Unknown),
+            "expected minority timeout"
+        );
+        ensure!(
+            op.exchange(request(n + 1, STATUS, 0, 0), OK, [0, 2, 1])? == frozen,
+            "work after loss"
+        );
+        Ok(())
+    })
 }

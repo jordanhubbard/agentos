@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 35,
+  "error": "unqualified UART payload",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "arm-authority"
+}

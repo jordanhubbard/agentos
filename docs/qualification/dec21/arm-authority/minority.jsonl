@@ -1,0 +1,21 @@
+{"event":{"etcd":"etcd Version: 3.5.16\nGit SHA: Not provided (use ./build instead of go build)\nGo Version: go1.25.0\nGo OS/Arch: linux/amd64"},"us":10640780}
+{"event":{"decision":"issue-1","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":18424770}
+{"event":{"decision":"issue-2","outcome":"granted","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":18479755}
+{"event":{"decision":"issue-3","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":18536811}
+{"event":{"decision":"issue-4","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":18590987}
+{"event":{"counters":[0,0,0,0],"elapsed_us":41027,"header":[1,1,4,0,1,0],"operator":"port-quorum","request":[1,1,3,0,0,0,0,3]},"us":18639005}
+{"event":{"counters":[180,0,184,0],"elapsed_us":29377,"header":[1,2,4,1,1,0],"operator":"port-quorum","request":[1,2,1,1,1,0,0,2]},"us":18678293}
+{"event":{"counters":[636,0,640,0],"elapsed_us":35815,"header":[1,3,4,1,1,0],"operator":"port-quorum","request":[1,3,3,0,0,0,0,1]},"us":18718589}
+{"event":{"counters":[1493,0,1496,0],"elapsed_us":33266,"header":[1,4,4,1,1,0],"operator":"port-quorum","request":[1,4,3,0,0,0,0,6]},"us":18756416}
+{"event":{"counters":[2186,0,2189,0],"elapsed_us":35524,"header":[1,5,4,1,1,0],"operator":"port-quorum","request":[1,5,3,0,0,0,0,7]},"us":18796611}
+{"event":{"counters":[2550,0,2554,0],"elapsed_us":34989,"header":[1,6,4,1,1,0],"operator":"port-quorum","request":[1,6,3,0,0,0,0,4]},"us":18836149}
+{"event":{"counters":[3481,0,3485,0],"elapsed_us":35448,"header":[1,7,4,1,1,0],"operator":"port-quorum","request":[1,7,3,0,0,0,0,5]},"us":18876196}
+{"event":{"counters":[4187,0,4190,0],"elapsed_us":23464,"header":[1,8,4,1,1,0],"operator":"port-quorum","request":[1,8,3,0,0,0,0,10]},"us":18904187}
+{"event":{"counters":[4900,0,4903,0],"elapsed_us":23474,"header":[1,9,4,0,2,1],"operator":"port-quorum","request":[1,9,2,1,1,0,0,10]},"us":18933812}
+{"event":{"actor":"controller","from":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1","instance":"node-test","launch_to_reap_us":20556,"result":"SUCCESS","to":"retired","transaction":"txn-5","wait":"pidfd"},"us":18960357}
+{"event":{"decision":"issue-6","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":19002361}
+{"event":{"voter_reaped":1},"us":19027445}
+{"event":{"voter_reaped":2},"us":19035673}
+{"event":{"decision":"issue-7","outcome":"unknown","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":26116658}
+{"event":{"counters":[4900,0,4903,0],"elapsed_us":25962,"header":[1,10,4,0,2,1],"operator":"port-quorum","request":[1,10,3,0,0,0,0,8]},"us":26148098}
+{"event":{"boot":"port-quorum","elapsed_ms":7866,"shutdown":"QMP quit"},"us":26161969}
