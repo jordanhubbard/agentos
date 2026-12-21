@@ -18,6 +18,8 @@ mod cleanup;
 #[cfg(target_os = "linux")]
 pub use cleanup::{guard, inner};
 mod handoff;
+mod replica;
+pub use replica::receive;
 mod media;
 pub(super) mod media_load;
 mod placement;
@@ -71,6 +73,10 @@ enum Suite {
     CheckpointDiskRecovery,
     CheckpointDiskUncertain,
     CheckpointDiskPrecopy,
+    CheckpointReplica,
+    CheckpointReplicaLost,
+    CheckpointReplicaCut,
+    CheckpointReplicaSlow,
     CheckpointDiskBudget,
     CheckpointDiskAfterCommit,
     CheckpointRamLoss,
@@ -354,6 +360,10 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::CheckpointDiskRecovery => "checkpoint-disk-recovery",
         Suite::CheckpointDiskUncertain => "checkpoint-disk-uncertain",
         Suite::CheckpointDiskPrecopy => "checkpoint-disk-precopy",
+        Suite::CheckpointReplica => "checkpoint-replica",
+        Suite::CheckpointReplicaLost => "checkpoint-replica-lost",
+        Suite::CheckpointReplicaCut => "checkpoint-replica-cut",
+        Suite::CheckpointReplicaSlow => "checkpoint-replica-slow",
         Suite::CheckpointDiskBudget => "checkpoint-disk-budget",
         Suite::CheckpointDiskAfterCommit => "checkpoint-disk-after-commit",
         Suite::CheckpointRamLoss => "checkpoint-ram-loss",

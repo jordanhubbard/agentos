@@ -529,3 +529,69 @@ to the standby, excluding the independent transfer file. Seed and refresh
 timings include pre- and post-checks. Final timing includes the scan,
 patch and sync, excluding surrounding verification. No network transport,
 kernel dirty log or RAM pre-copy is involved. RAM remains stop-and-copy.
+
+### Private block receiver process
+
+On Linux, in an isolated checkout with the same prerequisites as the
+bounded disk pre-copy trial, run these commands sequentially.
+
+```
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-replica
+make qualification-checkpoint-replica-lost
+make qualification-checkpoint-replica-cut
+make qualification-checkpoint-replica-slow
+make qualification-checkpoint-warm-writes-recovery
+```
+
+The [block receiver](../../xtask/src/qualification/replica.rs) is a
+one-use xtask process. The controller launches it after reserving
+source epoch 1 and before starting the background writer. It gives the
+child one endpoint of an unnamed Unix stream, an empty private directory
+and a workload ID through the launch environment. The receiver checks
+Linux peer PID and UID against its parent and effective UID. The parent
+keeps the other endpoint. There is no listener. A connection is scoped to
+one workload and one epoch. A local identifier alone confers no access.
+
+The receiver creates its own replica file and alone writes it. The
+controller keeps an in-memory shadow and sends only changed sectors.
+The receiver never needs to open the source or any QMP path. Exclusivity
+relies on cooperative processes, private scratch and a trusted host.
+The launcher and receiver run under the same UID. This process split
+provides no security boundary against a hostile process with that UID.
+The receiver has no store credentials in its protocol and grants no
+dispatch rights. Physical storage fencing and authenticated remote
+transport remain open.
+
+#### AOB1 format and lifetime
+
+The fixed 32-byte binding contains four magic bytes, 16 ASCII hexadecimal
+workload bytes, an eight-byte source epoch and a four-byte sequence
+starting at 1. Integers are unsigned big endian. A one-byte final flag
+and a four-byte count precede ordered pairs of four-byte sector index
+and 512 bytes of payload. The source finishes each update with the
+32-byte SHA-256 digest of the intended 64 MiB image. Limit a connection
+to five updates. Check ranges, strict ordering, count, binding and the
+entire synced replica before echoing the binding and digest. A failed
+update can leave a partial file. No partial file is eligible for import.
+
+The final pass runs with the board frozen, concurrently with guest
+export. The receiver creates and syncs a separate seal containing the
+binding and digest and syncs its directory before replying. The lost
+reply case injects process exit 86 at this point. Require EOF, the
+expected child status, exact seal, full disk readback and agreement
+with the frozen source. Never resend a final update on ambiguity.
+Only publish target.raw after the export and block worker both succeed.
+The subsequent quorum transaction compares reserved ownership and
+binds the full cut including the disk hash after source exit. The local
+seal itself cannot authorize activation or restart.
+
+The cut trial closes the sending direction halfway through one sector.
+The slow trial paces one 512-byte sector per round with a three-second
+delay and requires more new guest bytes than acknowledged bytes in
+each of three consecutive rounds. Both require receiver exit without a
+seal, no published disk, standby cancellation, stale promotion refusal,
+continued source identity and disk verification before normal shutdown.
+The slow case measures a deliberately constrained local path. These
+trials still scan a full file, keep a 64 MiB shadow, copy the final
+image into the paused standby and stop the guest for RAM transfer.

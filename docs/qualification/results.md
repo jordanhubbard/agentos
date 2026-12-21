@@ -1412,3 +1412,50 @@ The host gate passed with the optional remoteos-sdl binary absent.
 Rust passed 227 unit and two integration tests. Board code was unchanged
 and the board gate was not repeated. Replicated storage and throughput
 limits remain open under task_964ae04a6bae4997853da756b31d0781.
+
+### Block receiver and durable seal
+
+[Procedure and protocol](receiver.md#private-block-receiver-process)
+on Linux x86-64 7.0.0-48-generic, Rust 1.98.0, QEMU 10.2.1, etcd
+3.5.16, four-board SDK release with the ARM virt Buildroot profile.
+Base 89dbdf99c1 plus [input hashes](dec20/replica.sha256). The first
+four runs preceded the two additional Rust unit tests. The production
+code in those local builds matched. [Selected events](dec20/replica.jsonl)
+are accompanied by private serial, console, receiver and event logs in
+`_build/evidence/replica-1220`.
+
+|Run|Final update through readback ms|Dispatch s|Digest callback s|Write gap upper bound s|Console awake s|Minimum IPC rounds|
+|---|---:|---:|---:|---:|---:|---:|
+|t71Gdb ordinary|176.472|2.859|3.713111|3.956|6.410|1280|
+|vJo5F4 missing final reply|206.245|2.819|4.036494|3.878|6.740|976|
+
+Both sent one sector at seed, four during the running refresh and
+one at the frozen barrier. Each continued the original TCP exchange
+and shell, verified guest memory and advanced from five to fifteen
+acknowledged records. Both exceeded 5 s to the console. These samples
+do not establish a timing guarantee. The update interval excludes
+subsequent origin comparison, guest export completion and activation.
+
+B2YU8G closed the socket halfway through a sector. The receiver
+reported incomplete sector and the source finished with nine records.
+2cuBOK produced 1536 new bytes against 512 delivered in each of three
+rounds lasting 3.130216, 3.127874 and 3.175360 s. It cancelled and
+finished with 17 records. Neither trial suspended the source or
+published a sealed volume. Both rejected promotion after cancellation.
+
+ScIxce is a deliberate failure. During the lost-reply trial, after
+the second replica-update event, flip the last byte from zero to one
+in the isolated run's private regular 64 MiB replica/disk. Require
+receiver stderr `replica digest mismatch`, child exit 1, failure of the
+outer scenario and no staged ownership, commit or dispatch. The test
+operator shares the service UID. The corruption was detected after
+source suspension. This is a refusal test with no automatic restart.
+
+The full-copy active-writer control o3w9cK recovered 13 records including
+all 12 acknowledged writes in 25.866 s. All six runs left zero children.
+`cargo test -p xtask` passed 229 unit and two integration tests, including
+invalid frames, replay, foreign identity and altered seal or volume.
+`make test-host policy-check` passed with optional remoteos-sdl absent.
+The board gate was not repeated for these host-only changes. Physical
+fencing, host loss and replication across separate storage systems
+remain outside this result.

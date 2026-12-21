@@ -824,3 +824,16 @@ write continuity, IPC progress and release. Track bytes and phase times.
 Exceed a one-sector refresh limit in a separate run. Refuse before
 suspend, reap the unused board, confirm the same source guest, continued
 writes and orderly cancellation. Keep the original full-copy control.
+
+### Separate block receiver
+
+On the disposable ARM lab, send actual guest writes to a separate process
+through a per-run private socket. Bind workload, epoch and sequence before
+each update. Reject a foreign workload, stale epoch, replay, malformed
+offsets, a bad final digest and an interrupted frame. Sync data and the
+seal before the last acknowledgement. On lost reply require process exit
+and independent matching seal and disk before publication. Never attach
+a partial volume. Require three consecutive rounds of measured guest
+write growth exceeding constrained delivery to cancel before suspension.
+Verify surviving source, ordinary activation, preserved TCP, memory,
+native IPC, durable sequence and active-writer recovery controls.

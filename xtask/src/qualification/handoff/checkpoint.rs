@@ -2,6 +2,7 @@
 // The older CheckpointRecovery scenario still transfers the entire board.
 use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
+use replica::{Replica, Update};
 use std::os::unix::fs::FileExt;
 mod import;
 mod relay;
@@ -19,14 +20,22 @@ pub(in super::super) use writes::fenced_records;
 fn frozen_copy<T>(
     dir: &Path,
     id: &str,
+    service: Option<(&Run, Replica)>,
     export: impl FnOnce() -> Result<T>,
 ) -> Result<(T, String, u128)> {
     let source = dir.join("source.raw");
-    let stage = dir.join("copy.partial");
+    let stage = dir.join(if service.is_some() {
+        "replica/disk"
+    } else {
+        "copy.partial"
+    });
     let dest = dir.join("target.raw");
     ensure!(!dest.try_exists()?, "target already exists");
     let (guest, hash, disk_ms) = std::thread::scope(|scope| -> Result<_> {
         let worker = std::thread::Builder::new().spawn_scoped(scope, || -> Result<_> {
+            if let Some((run, service)) = service {
+                return service.finish(run, dir);
+            }
             let start = Instant::now();
             let mut disk = File::open(&source)?;
             disk.sync_all()?;
@@ -54,6 +63,9 @@ fn frozen_copy<T>(
         Ok((guest?, hash, disk_ms))
     })?;
     fs::rename(stage, dest)?;
+    if dir.join("replica").is_dir() {
+        File::open(dir.join("replica"))?.sync_all()?;
+    }
     File::open(dir)?.sync_all()?;
     Ok((guest, hash, disk_ms))
 }
@@ -64,11 +76,11 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
     let dir = tmp.path();
     let file = File::create_new(dir.join("source.raw"))?;
     file.write_all_at(b"x", 1 << 20)?;
-    let short = frozen_copy(dir, "x", || Ok(())).unwrap_err();
+    let short = frozen_copy(dir, "x", None, || Ok(())).unwrap_err();
     assert!(short.to_string().contains("wrong disk size"));
     assert!(!dir.join("target.raw").exists());
     file.set_len(64 << 20)?;
-    let lost = frozen_copy::<()>(dir, "x", || anyhow::bail!("export lost")).unwrap_err();
+    let lost = frozen_copy::<()>(dir, "x", None, || anyhow::bail!("export lost")).unwrap_err();
     assert!(lost.to_string().contains("export lost"));
     assert!(!dir.join("target.raw").exists());
     assert_eq!(
@@ -105,6 +117,10 @@ pub(super) fn test(
             | Suite::CheckpointWarmLoss
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointDiskPrecopy
+            | Suite::CheckpointReplica
+            | Suite::CheckpointReplicaLost
+            | Suite::CheckpointReplicaSlow
+            | Suite::CheckpointReplicaCut
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointDiskRecovery
             | Suite::CheckpointDiskUncertain
@@ -223,6 +239,25 @@ pub(super) fn test(
     fs::write(run.dir.join("before.console"), &before)?;
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
     let limited = matches!(suite, Suite::CheckpointDiskBudget);
+    let slow = matches!(suite, Suite::CheckpointReplicaSlow);
+    let disconnected = matches!(suite, Suite::CheckpointReplicaCut);
+    let replicated = slow
+        || disconnected
+        || matches!(
+            suite,
+            Suite::CheckpointReplica | Suite::CheckpointReplicaLost
+        );
+    let mut service = if replicated {
+        let mut receiver =
+            Replica::start(run, id, dir, matches!(suite, Suite::CheckpointReplicaLost))?;
+        ensure!(
+            receiver.update(run, &File::open(&source)?, Update::Online)? == 1,
+            "missing disk marker"
+        );
+        Some(receiver)
+    } else {
+        None
+    };
     let online = if limited || matches!(suite, Suite::CheckpointDiskPrecopy) {
         let input = File::open(&source)?;
         let receiver = standby.as_mut().context("missing standby")?;
@@ -267,7 +302,50 @@ pub(super) fn test(
         );
         run.event(json!({"phase":"disk-online-progress","copied_records":copied,"source_before":before,"source_after":writes::records(&input,id)?}))?;
     }
-    if limited || matches!(suite, Suite::CheckpointWarmAbort) {
+    if let Some(receiver) = &mut service {
+        let input = File::open(&source)?;
+        if slow {
+            for round in 1..=3 {
+                let before = writes::records(&input, id)?;
+                let at = Instant::now();
+                let sent = receiver.update(run, &input, Update::Slow)?;
+                let after = writes::records(&input, id)?;
+                ensure!(
+                    after > before + sent && src.status()? == "running",
+                    "dirty rate did not exceed delivery"
+                );
+                run.event(json!({"phase":"replica-lag","round":round,"elapsed_us":at.elapsed().as_micros(),
+                    "new_bytes":(after-before)*512,"delivered_bytes":sent*512}))?;
+            }
+        } else if disconnected {
+            receiver.update(run, &input, Update::Cut)?;
+        } else {
+            ensure!(
+                receiver.update(run, &input, Update::Online)? >= 3,
+                "missing online writes"
+            );
+            let before = writes::records(&input, id)?;
+            let start = Instant::now();
+            while writes::records(&input, id)? <= before {
+                ensure!(
+                    start.elapsed() < Duration::from_secs(12),
+                    "no later source write"
+                );
+                sleep(Duration::from_millis(25));
+            }
+        }
+    }
+    if slow || disconnected {
+        service
+            .take()
+            .context("no replica")?
+            .cancel(run, disconnected)?;
+        ensure!(
+            !dest.try_exists()? && src.status()? == "running",
+            "partial transfer visible"
+        );
+    }
+    if limited || slow || disconnected || matches!(suite, Suite::CheckpointWarmAbort) {
         let mut receiver = standby.context("no standby")?;
         receiver.node.crash()?;
         let store = cluster.as_mut().context("no quorum")?;
@@ -295,6 +373,7 @@ pub(super) fn test(
         store.release_cancelled(run)?;
         return Ok(
             json!({"scope":"standby failed before source suspend","source_survived":true,"disk_budget_exhausted":limited,
+             "nonconvergent":slow,"interrupted_frame":disconnected,
              "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
              "writer":writer,"source_records":rows}),
         );
@@ -372,7 +451,7 @@ pub(super) fn test(
     check(&source, 1 << 20)?;
     let cut = Instant::now();
     let interrupt = matches!(suite, Suite::CheckpointRamLoss);
-    let cut_result = frozen_copy(dir, id, || {
+    let cut_result = frozen_copy(dir, id, service.map(|s| (run, s)), || {
         let mode = if interrupt {
             Snapshot::Interrupt
         } else {
@@ -426,9 +505,11 @@ pub(super) fn test(
         );
     }
     let (export, hash, disk_ms) = cut_result?;
-    run.event(json!({"disk_sha256":hash,"corrupt_copy_rejected":true,
+    run.event(
+        json!({"disk_sha256":hash,"corrupt_copy_rejected":!replicated,"replica":replicated,
                      "disk_stage_ms":disk_ms,"combined_ms":cut.elapsed().as_millis(),
-                     "copy_and_export_ms":start.elapsed().as_millis()}))?;
+                     "copy_and_export_ms":start.elapsed().as_millis()}),
+    )?;
     if independent {
         let primary = dir.join("ram.bin");
         let replica = dir.join("ram.replica");

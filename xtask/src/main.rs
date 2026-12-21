@@ -30,6 +30,8 @@ enum Cmd {
     #[command(hide = true)]
     QualificationController,
     #[command(hide = true)]
+    QualificationReplica,
+    #[command(hide = true)]
     QualificationSupervisor,
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
@@ -124,6 +126,7 @@ fn main() -> anyhow::Result<()> {
         #[cfg(target_os = "linux")]
         Cmd::QualificationInner(a) => cmd_test::qualification::inner(a),
         Cmd::QualificationController => cmd_test::qualification::controller(),
+        Cmd::QualificationReplica => cmd_test::qualification::receive(),
         Cmd::QualificationSupervisor => cmd_test::qualification::worker(),
         #[cfg(target_os = "linux")]
         Cmd::QualificationBroker => cmd_test::qualification::broker(),
