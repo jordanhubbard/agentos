@@ -588,7 +588,25 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     row["clock_sampled"] = json!(clock);
     let scan = e["readback"].get("receiver_scan");
     let repair = e["readback"].get("repair");
-    let protected = repair.is_some() || scan.is_some_and(|s| s["mode"] == "protected");
+    let replacement = e.get("replacement");
+    let replacing = replacement.is_some();
+    let protected = replacing || repair.is_some() || scan.is_some_and(|s| s["mode"] == "protected");
+    if let Some(r) = replacement {
+        let mut ids = std::collections::HashSet::new();
+        ensure!(
+            repair.is_none()
+                && scan.is_some_and(|s| s["mode"] == "compare")
+                && r["cut"] == cut
+                && r["boot_us"].as_u64().is_some_and(|n| n > 0)
+                && ["old_pid", "old_provider", "pid", "provider"]
+                    .iter()
+                    .all(|k| r[*k]
+                        .as_u64()
+                        .is_some_and(|n| (2..=i32::MAX as u64).contains(&n) && ids.insert(n))),
+            "invalid receiver replacement"
+        );
+        row["replacement"] = r.clone();
+    }
     if let Some(r) = repair {
         ensure!(
             scan.is_some_and(|s| s["mode"] == "compare")
@@ -652,7 +670,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "invalid stock FP readback"
         );
     }
-    let expected = [
+    let mut expected = vec![
         "stock-network",
         "fp-stock",
         "stream-open",
@@ -698,7 +716,29 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "destination-revoked",
         "qemu-write-denied",
     ];
+    if replacing {
+        let i = expected
+            .iter()
+            .position(|s| *s == "receiver-mismatch")
+            .unwrap();
+        expected.splice(
+            i..i + 2,
+            [
+                "fp-verified",
+                "qemu-write-denied",
+                "receiver-lost",
+                "fp-fence-verified",
+                "standby-paused",
+                "receiver-replaced",
+                "standby-populated",
+                "fp-verified",
+            ],
+        );
+    }
     let selected = |phase: &str| {
+        if replacing && phase == "fp-fence-verified" {
+            return true;
+        }
         if phase == "rescue-ready" {
             return protected;
         }
@@ -750,9 +790,19 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 "standby-populated" | "seed-stage" | "direct-ram-verified"
             )
     };
-    let mut sequence = expected.into_iter().filter(|p| selected(p));
-    let mut profile = false;
-    let mut denials = ["source-revoked", "target-early", "target-revoked"].into_iter();
+    let mut sequence = expected.iter().copied().filter(|p| selected(p));
+    let mut profile = None;
+    let mut repeated = false;
+    let mut denials = [
+        "source-revoked",
+        "target-lost",
+        "target-early",
+        "target-revoked",
+    ]
+    .into_iter()
+    .filter(|stage| replacing || *stage != "target-lost");
+    let mut old_reaped = false;
+    let mut providers = ownership::Providers::default();
     let mut rounds = 0;
     let mut txns = transactions::Window::default();
     let mut busy = BusyTrace {
@@ -790,8 +840,27 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             source = Some(period.to_owned());
         }
         if let Some(period) = v.get("receiver_period") {
-            ensure!(!profile && period == "seven", "wrong period profile");
-            profile = true;
+            ensure!(period == "seven", "wrong period profile");
+            if let Some(first) = &profile {
+                ensure!(
+                    replacing && old_reaped && !repeated && first == v,
+                    "changed replacement services"
+                );
+                repeated = true;
+            } else {
+                ensure!(!old_reaped, "missing original receiver profile");
+                profile = Some(v.clone());
+            }
+        }
+        if let Some(r) = replacement {
+            providers.observe(v, r, &e["disk_sha256"])?;
+            if v.get("storage_provider_reaped") == Some(&r["old_provider"]) {
+                ensure!(!old_reaped, "duplicate provider exit");
+                old_reaped = true;
+            }
+            if v["phase"] == "standby-paused" && !old_reaped {
+                continue;
+            }
         }
         let Some(phase) = v["phase"].as_str() else {
             continue;
@@ -800,6 +869,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         if matches!(
             phase,
             "rescue-ready"
+                | "receiver-lost"
+                | "receiver-replaced"
+                | "replacement-refused"
                 | "receiver-mismatch"
                 | "fp-fence-verified"
                 | "receiver-repaired"
@@ -873,10 +945,28 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "unexpected transfer event {phase}"
         );
         let ok = match phase {
+            "receiver-lost" => {
+                txns.begin_fence()?;
+                let r = replacement.context("missing replacement")?;
+                old_reaped
+                    && v["pid"] == r["old_pid"]
+                    && v["provider"] == r["old_provider"]
+                    && v["mode"] == "replace"
+                    && v["cut"] == cut
+                    && v["reaped"] == true
+            }
+            "receiver-replaced" => repeated && replacement == Some(v),
+            "standby-paused" => {
+                v["switch_connected"] == false && v["driver_wake_before_link"] == true
+            }
+            "fp-verified" => v["accepted"] == true,
             "rescue-ready" => {
                 row["rescue_us"] = v["capture_us"].clone();
-                v["mode"] == repair.or(scan).unwrap()["mode"]
-                    && v["sha256"] == hash
+                (if replacing {
+                    v["mode"] == "replace"
+                } else {
+                    v["mode"] == repair.or(scan).unwrap()["mode"]
+                }) && v["sha256"] == hash
                     && v["bytes"] == 512 << 20
                     && v["capture_us"].as_u64().is_some_and(|n| n > 0)
             }
@@ -1028,11 +1118,12 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 v["disk"].is_string() && v["disk"] == e["disk_sha256"]
             }
             "committed-disk-verified" => {
-                v["disk_sha256"] == e["disk_sha256"] && repair.is_none_or(|r| r["pid"] == v["pid"])
+                v["disk_sha256"] == e["disk_sha256"]
+                    && repair.or(replacement).is_none_or(|r| r["pid"] == v["pid"])
             }
             "qemu-write-denied" => v["stage"].as_str() == denials.next(),
             "receiver-scan" => {
-                if repair.is_some() {
+                if repair.is_some() || replacing {
                     txns.begin_fence()?;
                 }
                 true
@@ -1073,7 +1164,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         ensure!(ok, "invalid transfer event {phase}");
     }
     ensure!(
-        profile && sequence.next().is_none(),
+        profile.is_some() && sequence.next().is_none() && (!replacing || providers.finished()),
         "incomplete transfer events"
     );
     if clock {
@@ -1150,6 +1241,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             );
             ensure!(
                 first["receiver_scan"]["mode"] == row["receiver_scan"]["mode"]
+                    && first.get("replacement").is_some() == row.get("replacement").is_some()
                     && first["repair"]["mode"] == row["repair"]["mode"],
                 "mixed receiver scan modes"
             );

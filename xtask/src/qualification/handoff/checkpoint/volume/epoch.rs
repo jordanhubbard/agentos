@@ -16,7 +16,7 @@ pub(in super::super) fn denied_write(
 ) -> Result<()> {
     let (provider, reason) = match stage {
         "source-revoked" => ("fp", "fenced"),
-        "target-early" => ("destination", "withheld"),
+        "target-early" | "target-lost" => ("destination", "withheld"),
         "target-revoked" => ("destination", "fenced"),
         _ => bail!("unknown write cut"),
     };

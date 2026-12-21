@@ -1,0 +1,24 @@
+test result: ok. 331 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.53s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 331 filtered out; finished in 0.55s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.
+lost-exit
+    out of order replacement provider history
+new-exit
+    incomplete transfer events
+early
+    write denial has wrong process or disk
+substitution
+    wrong replacement provider
+relaunch
+    out of order replacement provider history
+missing-fence
+    incomplete repair fence
+wrong-cut
+    invalid transfer event receiver-lost
+writer
+    destination identity changed
+mixed
+Error: mixed receiver scan modes

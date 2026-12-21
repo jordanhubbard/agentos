@@ -6075,3 +6075,33 @@ separately selected disk test. Host and policy checks passed. Only the
 host controller changed. These QEMU runs did not rerun the generic OS
 gate. MAC ready lookup failed at the SSH tunnel. Reconcile the follow-up
 under task_a718430d799a40059215d54000fcb8c6 when available.
+
+### Receiver loss after import, 21 December 2026
+
+[Evidence and replay](dec21/receiver-loss/README.md) and
+[procedure](receiver.md#receiver-loss-after-import). Partial M6 and M7.
+The first three injected receiver losses resumed guest traffic, then
+failed at journal verification because the private replacement directory
+had no source.raw. After correcting the source path all three fresh
+replacements completed through revocation and capacity release. The
+ordinary regression completed in 4.940 seconds to application callback.
+Both corrupted input trials stopped before replacement with staged
+ownership. No physical host or controller failure was injected.
+
+Across the three corrected trials the interval from injecting SIGKILL
+through a ready replacement measured 6.821–7.371 seconds. Final guest
+stop bounds spanned 11.496–12.587 seconds and application callbacks took
+13.122–14.771 seconds. All three missed the five-second deadline. Disk
+visibility gap upper bounds were 13.642–14.869 seconds. Each trial
+verified the original connection without an HTTP retry and checked
+clock, memory, FP state, journal and full disk contents. Replay validated
+16 control transactions per migration and rejected nine altered or
+mixed histories. These measurements cover one injected precommit
+receiver failure on the local v7 lab path.
+
+Final checks passed 331 xtask unit tests, four integration tests, the
+separate ignored disk test and host and policy checks. Both prior
+file-only series still passed and both protected groups retained their
+deadline failures. The host-only changes did not rerun the generic
+OS gate. MAC ready lookup failed at the SSH tunnel. Reconcile follow-up
+with task_a718430d799a40059215d54000fcb8c6.

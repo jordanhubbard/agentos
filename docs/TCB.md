@@ -31,6 +31,10 @@ Protected trials also entrust the private scratch filesystem with a
 full copy of guest RAM. The original frozen digest and staged ownership
 remain authoritative. The lab guardian removes the copy on exit. There
 is no secure erasure guarantee or service for opening it from a tenant.
+The replacement test requires exclusive controller custody of both
+receivers and providers. Local process exit and a private NBD endpoint
+are meaningful only inside this lab. The original controller and quorum
+must stay alive and trusted throughout.
 In the v7 export test the VMM publishes a local block queue generation
 on the source diagnostic page. Only the existing trusted controller
 reads it through file-backed RAM. It discloses queue timing and must

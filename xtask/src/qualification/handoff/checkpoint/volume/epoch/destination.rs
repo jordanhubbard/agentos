@@ -150,12 +150,12 @@ impl Target {
         run: &Run,
         id: &str,
         path: &Path,
+        source: &Path,
         pid: u32,
     ) -> Result<()> {
         let hash = sha256_file(path)?;
         self.readback(run, id, "final", &hash)?;
         let log = fs::read_to_string(run.dir.join("provider-destination.log"))?;
-        let source = self.dir.parent().context("no source")?.join("source.raw");
         let before = writes::records(&File::open(source)?, id)?;
         let after = writes::records(&File::open(path)?, id)?;
         let synced = verify_writes(&log, pid, before, after)?;

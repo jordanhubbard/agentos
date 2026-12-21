@@ -593,3 +593,24 @@ inside the same failure domain. P1 recovery work still requires
 independently available storage and a verified restart protocol across
 loss of the receiver process or physical host. Restarting from a bare
 RAM image could duplicate a writer or lose device state.
+
+### M6 loss of the imported receiver
+
+High impact and high confidence in this QEMU failure path. Repairing a
+frame in place requires the receiver to survive. Replacing a dead process
+without retiring its provider or checking the original fences could leave
+an old writer or commit a stale image. The optional
+[replacement experiment](receiver.md#receiver-loss-after-import)
+injects SIGKILL before commitment. It waits for receiver and provider
+death, checks the original cut, verifies the private inputs, boots a
+separate receiver with a new volume and repeats verification. The first
+attempts exposed an incorrect assumption in volume revocation that the
+source lived next to the provider directory. Supply the frozen source
+path from the controller and keep the replacement directory private.
+
+This single retry requires a living controller, private copies, local
+quorum and custody of the peer. It is triggered by the explicit test
+profile. General failure detection, partition-safe host fencing and
+cross-host failover remain P1. Never treat a disconnected QMP socket as
+proof of process death. A failure after the dispatch decision requires a
+different protocol because the guest may already have written data.

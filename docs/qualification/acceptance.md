@@ -2596,3 +2596,16 @@ writer exclusivity and guest continuity. Reject an invalid rescue copy
 and repeated corruption without commit or activation. Replay events and
 ownership, record the original deadline and separate recovery from
 ordinary transfers. No host or controller survival claim.
+
+### Receiver process loss after import
+
+On Linux direct v7, kill the imported receiver after source exit and
+before commitment. Require a reaped QEMU and storage provider, an
+unconnected NIC, a denied old writer and staged ownership of the exact
+cut. Boot one fresh receiver and provider only after teardown. Verify
+the frozen disk and rescue RAM, restore into the new boot map and
+repeat CPU, device, time, FP and full QMP and backing checks. Recheck
+the fence before activation. Exercise three transfers and invalid RAM
+and disk copies. Require rejection without commitment on damaged inputs,
+independent ownership replay and separate scoring of the unchanged
+callback deadline. This is a local receiver failure only.

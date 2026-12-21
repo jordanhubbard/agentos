@@ -61,6 +61,7 @@ pub(super) struct Live<'a> {
     pub fp_spare: Option<(warm::Standby, bool)>,
     pub fp_stage: Option<bool>,
     pub seed_stage: Option<SeedStage>,
+    pub replacement: Option<Value>,
     pub parallel_verify: bool,
     pub damage_seed: bool,
     pub disk_after_commit: bool,
@@ -1118,13 +1119,116 @@ pub(super) fn import_stopped(
             json!({"instance":id,"scope":"post-fence FP damage","activated":false,"switch_connected":false,"running_writers":0,"owner":"staged-1","cut":cut}),
         );
     }
+    let replacing = live.as_ref().is_some_and(|t| t.replacement.is_some());
+    let mut scan_mode = std::env::var("AOS_FP_TARGET_SCAN").ok();
+    #[cfg(target_os = "linux")]
+    if let Some(profile) = scan_mode.as_deref().filter(|s| backing::replace(s)) {
+        if !replacing {
+            use std::os::unix::process::ExitStatusExt;
+            ensure!(
+                wanted == 7
+                    && job::direct_clock()
+                    && matches!(seed_stage, Some(SeedStage::Verified(_)))
+                    && dst.status()? == "paused",
+                "replacement needs paused imported v7"
+            );
+            let mut trial = live.take().context("missing replacement trial")?;
+            let cut = cut_id(id, &trial.image, &export, hash);
+            warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+            volume::epoch::denied_write(run, &mut dst, &disk, "target-lost")?;
+            let old = dst.vm.0.id();
+            let start = Instant::now();
+            dst.crash()?;
+            ensure!(
+                dst.vm
+                    .0
+                    .try_wait()?
+                    .is_some_and(|s| s.signal() == Some(libc::SIGKILL)),
+                "receiver death not confirmed"
+            );
+            let provider = dst.destination.take().context("no old provider")?;
+            let old_provider = provider.provider_pid();
+            provider.stop(run)?;
+            ensure!(sha256_file(&disk)? == hash, "lost receiver changed disk");
+            drop((dst, volume, port));
+            run.event(
+                json!({"phase":"receiver-lost","pid":old,"provider":old_provider,
+                "cut":cut,"reaped":true,"mode":profile}),
+            )?;
+            let store = trial
+                .cluster
+                .as_mut()
+                .context("missing replacement quorum")?;
+            store.check_fp_fence(run, &cut)?;
+            let rescue = dir.join("rescue.bin");
+            let frozen = dir.join("target.raw");
+            if profile != "replace" {
+                let path = if profile == "replace-bad-ram" {
+                    &rescue
+                } else {
+                    &frozen
+                };
+                let mut byte = [0];
+                let file = File::options().read(true).write(true).open(path)?;
+                let offset = file
+                    .metadata()?
+                    .len()
+                    .checked_sub(1)
+                    .context("empty replacement input")?;
+                file.read_exact_at(&mut byte, offset)?;
+                file.write_all_at(&[byte[0] ^ 1], offset)?;
+                file.sync_all()?;
+            }
+            if !rescue_matches(
+                &mut component(&rescue, 512 << 20)?,
+                export["ram_sha256"]
+                    .as_str()
+                    .context("missing rescue pin")?,
+            )? || sha256_file(&frozen)? != hash
+            {
+                store.require_staged(run)?;
+                run.event(json!({"phase":"replacement-refused","mode":profile,"cut":cut,"owner":"staged-1"}))?;
+                bail!("damaged replacement input, staged owner retained");
+            }
+            ensure!(
+                profile == "replace" && !dir.join("ram.bin").try_exists()?,
+                "invalid replacement input"
+            );
+            fs::rename(rescue, dir.join("ram.bin"))?;
+            File::open(dir)?.sync_all()?;
+            for name in ["target.log", "target.serial", "provider-destination.log"] {
+                fs::rename(run.dir.join(name), run.dir.join(format!("lost-{name}")))?;
+            }
+            let next = private_dir().tempdir_in(dir)?;
+            let fresh = warm::Standby::prepare(run, next.path())?;
+            let pid = fresh.node.vm.0.id();
+            let provider = fresh
+                .node
+                .destination
+                .as_ref()
+                .context("missing fresh provider")?
+                .provider_pid();
+            ensure!(
+                pid != old && provider != old_provider && file_id(&mem)? != file_id(&fresh.mem)?,
+                "receiver resources reused"
+            );
+            drop(mem);
+            let record = json!({"phase":"receiver-replaced","cut":cut,"pid":pid,"provider":provider,
+                "old_pid":old,"old_provider":old_provider,"boot_us":start.elapsed().as_micros()});
+            run.event(record.clone())?;
+            trial.replacement = Some(record);
+            trial.standby = Some(fresh);
+            trial.seed_stage = None;
+            return import_stopped(run, dir, id, export, hash, Some(trial));
+        }
+        scan_mode = Some("compare".to_owned());
+    }
     let readback = private_dir().tempdir_in(dir)?;
-    let scan_mode = std::env::var("AOS_FP_TARGET_SCAN").ok();
     let target = if let Some(mode) = scan_mode.as_deref() {
         ensure!(
             wanted == 7
                 && job::direct_clock()
-                && matches!(seed_stage, Some(SeedStage::Verified(_)))
+                && (replacing || matches!(seed_stage, Some(SeedStage::Verified(_))))
                 && (matches!(mode, "compare" | "file" | "damage") || backing::protected(mode)),
             "invalid final receiver scan"
         );
@@ -1288,7 +1392,25 @@ pub(super) fn import_stopped(
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,
         "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
         "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false});
-    if matches!(seed_stage, Some(SeedStage::Verified(_))) {
+    if replacing {
+        let trial = live.as_mut().context("no replacement")?;
+        let cut = cut_id(id, &trial.image, &received, hash);
+        let record = trial
+            .replacement
+            .take()
+            .context("no replacement identity")?;
+        ensure!(
+            record["cut"] == cut && record["pid"] == dst.vm.0.id() && dst.status()? == "paused",
+            "changed replacement"
+        );
+        trial
+            .cluster
+            .as_mut()
+            .context("missing replacement quorum")?
+            .check_fp_fence(run, &cut)?;
+        receipt["replacement"] = record;
+        receipt["fence_read"] = json!(true);
+    } else if matches!(seed_stage, Some(SeedStage::Verified(_))) {
         receipt["fence_read"] = json!(true);
     } else if let Some(stage) = seed_stage {
         receipt["parallel_seed"] = json!(matches!(stage, SeedStage::Parallel));
@@ -1691,7 +1813,7 @@ pub(super) fn import_stopped(
         if let Some(mut target) = dst.destination.take() {
             dst.monitor.call("stop", json!({}))?;
             ensure!(dst.status()? == "paused", "destination still running");
-            target.revoke(run, id, &disk, dst.vm.0.id())?;
+            target.revoke(run, id, &disk, &dir.join("source.raw"), dst.vm.0.id())?;
             volume::epoch::denied_write(run, &mut dst, &disk, "target-revoked")?;
             dst.destination = Some(target);
         }
@@ -2294,6 +2416,7 @@ pub(in super::super::super) fn restore_sealed(
         "admission":admission,"elapsed_ms":start.elapsed().as_millis()}),
     )?;
     let live = Live {
+        replacement: None,
         reload: Reload::Disabled,
         final_stop: None,
         vectors: true,

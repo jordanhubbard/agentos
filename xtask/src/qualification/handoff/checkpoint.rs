@@ -177,8 +177,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         ensure!(
             job::direct_clock()
                 && storage.as_deref() == Some("transfer")
-                && scan.to_str().is_some_and(|v| matches!(v, "file" | "compare" | "damage") || backing::protected(v)),
-            "AOS_FP_TARGET_SCAN expects file, compare, damage, protected, repair, repair-bad or repair-repeat on a direct clock transfer"
+                && scan.to_str().is_some_and(|v| matches!(v, "file" | "compare" | "damage") || backing::protected(v) || backing::replace(v)),
+            "AOS_FP_TARGET_SCAN expects file, compare, damage, protected, repair, repair-bad, repair-repeat or Linux replace variants on a direct clock transfer"
         );
     }
     if let Some(dirty) = std::env::var_os("AOS_FP_DIRTY") {
@@ -1319,6 +1319,7 @@ pub(super) fn test(
             });
         }
         let mut live = prepared.map(|(image, recovery)| import::Live {
+            replacement: None,
             reload: import::Reload::Disabled,
             final_stop,
             vectors,
@@ -2521,7 +2522,7 @@ fn export_guest(
         let result = precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?;
         if let Some((_retained, mode)) = src.source_ram.take() {
             if let Ok(profile) = std::env::var("AOS_FP_TARGET_SCAN") {
-                if backing::protected(&profile) {
+                if backing::protected(&profile) || backing::replace(&profile) {
                     ensure!(
                         el0 && mode == "file" && src.status()? == "paused",
                         "invalid rescue source"

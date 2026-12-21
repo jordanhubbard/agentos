@@ -407,3 +407,7 @@ pub(super) fn protected(mode: &str) -> bool {
 pub(super) fn inject(mode: &str) -> bool {
     mode == "damage" || (protected(mode) && mode != "protected")
 }
+
+pub(super) fn replace(mode: &str) -> bool {
+    cfg!(target_os = "linux") && matches!(mode, "replace" | "replace-bad-ram" | "replace-bad-disk")
+}

@@ -52,6 +52,11 @@ impl Ownership {
                     Some("source-revoked") => {
                         Some(actor) == self.source && v["disk"] == e["disk_sha256"]
                     }
+                    Some("target-lost") => {
+                        Some(actor) != self.source
+                            && v["pid"] == e["replacement"]["old_pid"]
+                            && v["disk"] == e["disk_sha256"]
+                    }
                     Some("target-early") => {
                         self.destination = Some(actor);
                         Some(actor) != self.source && v["disk"] == e["disk_sha256"]
@@ -205,5 +210,105 @@ fn dispatch_belongs_to_the_committed_writer() -> Result<()> {
     }
     proof.observe(&intent, &e)?;
     assert!(proof.observe(&intent, &e).is_err());
+    Ok(())
+}
+
+// Provider lifetime is independent of the guest VM process. Match each
+// peer probe and exit on both sides of the staged receiver handoff.
+#[derive(Default)]
+pub(super) struct Providers {
+    next: usize,
+    final_disk: Option<String>,
+}
+
+impl Providers {
+    pub(super) fn observe(&mut self, v: &Value, r: &Value, disk: &Value) -> Result<()> {
+        let step = if let Some(id) = v.get("storage_provider_reaped") {
+            if id == &r["old_provider"] {
+                1
+            } else if id == &r["provider"] {
+                13
+            } else {
+                return Ok(());
+            }
+        } else {
+            match v["phase"].as_str() {
+                Some("qemu-write-denied") => match v["stage"].as_str() {
+                    Some("target-lost") => 0,
+                    Some("target-early") => 5,
+                    Some("target-revoked") => 12,
+                    _ => return Ok(()),
+                },
+                Some("receiver-lost") => 2,
+                Some("receiver-replaced") => 3,
+                Some("commit") => 6,
+                Some("destination-writer") => 8,
+                Some("destination-revoked") => {
+                    ensure!(
+                        self.final_disk.as_deref() == Some(digest(&v["disk"])?),
+                        "wrong revoked volume"
+                    );
+                    11
+                }
+                Some("destination-readback") => {
+                    ensure!(
+                        v["provider"] == r["provider"] && v["probe_write_denied"] == true,
+                        "wrong replacement provider"
+                    );
+                    if v["point"] != "final" {
+                        ensure!(&v["disk"] == disk, "changed frozen replacement volume");
+                    }
+                    match v["point"].as_str() {
+                        Some("early") => 4,
+                        Some("committed") => 7,
+                        Some("granted") => 9,
+                        Some("final") => {
+                            self.final_disk = Some(digest(&v["disk"])?.to_owned());
+                            10
+                        }
+                        _ => bail!("unknown replacement volume probe"),
+                    }
+                }
+                _ => return Ok(()),
+            }
+        };
+        ensure!(
+            self.next == step,
+            "out of order replacement provider history"
+        );
+        self.next += 1;
+        Ok(())
+    }
+
+    pub(super) fn finished(&self) -> bool {
+        self.next == 14
+    }
+}
+
+#[test]
+fn replacement_rejects_provider_reordering_or_substitution() -> Result<()> {
+    let record = json!({"old_provider":14,"provider":16});
+    let disk = json!("a".repeat(64));
+    let exit = json!({"storage_provider_reaped":14});
+    let mut providers = Providers::default();
+    assert!(providers.observe(&exit, &record, &disk).is_err());
+    for event in [
+        json!({"phase":"qemu-write-denied","stage":"target-lost"}),
+        exit,
+        json!({"phase":"receiver-lost"}),
+        json!({"phase":"receiver-replaced"}),
+    ] {
+        providers.observe(&event, &record, &disk)?;
+    }
+    let mut probe = json!({"phase":"destination-readback","point":"early","provider":14,
+        "probe_write_denied":true,"disk":disk});
+    assert!(providers.observe(&probe, &record, &disk).is_err());
+    probe["provider"] = json!(16);
+    providers.observe(&probe, &record, &disk)?;
+    assert!(!providers.finished());
+    assert!(providers.observe(&probe, &record, &disk).is_err());
+    assert!(providers
+        .observe(&json!({"storage_provider_reaped":16}), &record, &disk)
+        .is_err());
     Ok(())
 }

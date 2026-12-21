@@ -2448,3 +2448,36 @@ source exit is an outage. Keep ownership fenced if any check fails.
 Never start a second receiver or recreate the source from this file.
 A host crash, controller loss, untrusted VMM or damaged control page
 requires separate recovery machinery.
+
+### Receiver loss after import
+
+Use Linux, the [final receiver scan](#final-receiver-backing-scan)
+environment exports and separate private build trees. Each launch needs
+room for the protected RAM copy and two private disk images in addition
+to the ordinary staging files. Repeat the first command at least three
+times. The last two intentionally fail.
+
+```sh
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-bad-ram
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-bad-disk
+```
+
+The harness verifies that the first receiver imported FP state while
+paused and isolated, probes a denied write, kills and waits for its
+QEMU process, then retires its NBD provider. No execution permission has
+been issued. The controller checks the staged cut, validates the private
+RAM copy and the frozen transfer volume and admits one new standby.
+Its disk, QMP, private NIC, backing and provider are fresh. Frame
+addresses come from this boot. The original RAM digest, register banks,
+virtual devices, interrupts and counter state remain bound to the cut.
+Both the file scan and QMP must match. The second fence check precedes
+normal commit, writer grant and dispatch. The same controller retains
+the workload's peer and continues the application exchange.
+
+The corruption commands alter only the last byte of a disposable input
+after the first provider exits. Require replacement-refused with staged
+ownership and no replacement, commitment or activation. Preserve failures
+even if an application callback succeeded. A successful run also needs
+disk journal verification, writer revocation, receiver exit and final
+capacity release. See [replay and records](dec21/receiver-loss/README.md).
