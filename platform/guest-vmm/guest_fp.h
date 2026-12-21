@@ -78,7 +78,13 @@ static bool guest_fp_transfer(guest_export_t *state, bool load)
     if (seL4_SchedContext_UnbindObject(sc, tcb) ||
         seL4_TCB_ReadRegisters(tcb, false, 0, SEL4_USER_CONTEXT_SIZE, &r)) return false;
     if (*done != 1 || r.pc != base + size - 4) {
-        printf("[fp] completion check failed\n");
+        /* Only classify the failure. Guest addresses and data stay private. */
+        if (*done != 1) {
+            printf("[fp] completion check failed: marker %s, stub %s\n",
+                   *done ? "invalid" : "missing", r.pc == base ? "at entry" : "away from entry");
+        } else {
+            printf("[fp] completion check failed: unexpected stop position\n");
+        }
         return false;
     }
 #ifdef AGENTOS_GUEST_FP_REUSE_TEST

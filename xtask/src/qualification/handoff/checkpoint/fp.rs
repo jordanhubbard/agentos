@@ -2,6 +2,53 @@
 // confined to this run's private switch. No persistent guest changes.
 use super::*;
 
+pub(super) struct CutPlan {
+    pub earliest: u64,
+    pub short: bool,
+}
+
+impl CutPlan {
+    pub fn read(spare: bool) -> Result<Self> {
+        let earliest = match std::env::var_os("AOS_FP_CUT").as_deref() {
+            None => 2,
+            Some(x) if spare && x == "third" => 3,
+            Some(x) if spare && x == "fourth" => 4,
+            Some(x) if spare && x == "fifth" => 5,
+            Some(x) if spare && x == "cancel" => 13,
+            _ => bail!("AOS_FP_CUT expects third, fourth, fifth or cancel on a v7 spare trial"),
+        };
+        let short = match std::env::var_os("AOS_FP_BACKOFF").as_deref() {
+            None => false,
+            Some(x) if spare && x == "short" => true,
+            Some(x) if spare && x == "legacy" => false,
+            _ => bail!("AOS_FP_BACKOFF expects short or legacy on a v7 spare trial"),
+        };
+        Ok(Self { earliest, short })
+    }
+
+    pub fn delay_ms(&self, attempt: u64) -> u64 {
+        let step = if self.short { 23 } else { 137 };
+        step * attempt.min(3)
+    }
+}
+
+#[test]
+fn spare_backoff_is_capped_after_three_retries() {
+    for short in [true, false] {
+        let policy = CutPlan { earliest: 3, short };
+        let times = (1..=12).map(|i| policy.delay_ms(i)).collect::<Vec<_>>();
+        assert_eq!(
+            &times[..3],
+            if short {
+                &[23, 46, 69]
+            } else {
+                &[137, 274, 411]
+            }
+        );
+        assert_eq!(&times[3..], &[if short { 69 } else { 411 }; 9]);
+    }
+}
+
 pub(in super::super) fn enabled(s: Suite) -> bool {
     matches!(
         s,

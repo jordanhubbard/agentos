@@ -1,0 +1,6 @@
+--- a/platform/guest-vmm/guest_vmm.c
++++ b/platform/guest-vmm/guest_vmm.c
+@@ -1404,2 +1404,3 @@
+     __atomic_store_n(&in->valid, IMPORT_REBASED, __ATOMIC_RELEASE);
++    while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) == IMPORT_REBASED) seL4_Yield();
+ }

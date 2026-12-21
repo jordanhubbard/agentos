@@ -156,6 +156,7 @@ pub(super) fn test(
             | Suite::CheckpointSpareDisk
     );
     let fp_retry = matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust);
+    let plan = fp::CutPlan::read(fp_retry)?;
     let concurrent = match std::env::var_os("AOS_FP_STAGE").as_deref() {
         None => fp_retry,
         Some(mode) if fp_retry && mode == "serial" => false,
@@ -468,12 +469,15 @@ pub(super) fn test(
         std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
     let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
+    let mut final_stop = None;
     let state = loop {
         if cancel {
             break None;
         }
         attempt += 1;
+        let request = start.elapsed().as_micros();
         let state = suspend_guest_via_cc(&mut cc, 0)?;
+        let suspended = start.elapsed().as_micros();
         ensure!(state == 5, "guest did not acknowledge SUSPENDED");
         if !independent && !retain && !vectors {
             break Some(state);
@@ -496,7 +500,7 @@ pub(super) fn test(
             "invalid source cut"
         );
         let occupied = (401..405).filter(|i| w(*i) != 0).count();
-        let rehearsal = independent && !online_ram && attempt == 1;
+        let rehearsal = independent && !online_ram && attempt < plan.earliest;
         run.event(
             json!({"cut_attempt":attempt,"occupied_lrs":occupied,"rehearsal":rehearsal,
                          "elapsed_ms":start.elapsed().as_millis()}),
@@ -520,22 +524,38 @@ pub(super) fn test(
         } else {
             true
         };
-        if occupied == 0 && !rehearsal && in_loop && w(6) == 1 {
+        let eligible = occupied == 0 && in_loop && w(6) == 1;
+        if eligible && !rehearsal {
+            if fp_retry {
+                final_stop = Some((request, suspended));
+            }
             if independent && vectors {
                 cut_bank = Some(fp::validate(run, &raw, id, "source-cut")?);
             }
             break Some(state);
         }
 
+        let resume = start.elapsed().as_micros();
         ensure!(
             resume_guest_via_cc(&mut cc, 0)? == 4,
             "source resume failed"
         );
-        if attempt >= if vectors { 12 } else { 4 } {
+        let running = start.elapsed().as_micros();
+        let last = attempt >= if vectors { 12 } else { 4 };
+        let delay = if last { 0 } else { plan.delay_ms(attempt) };
+        if fp_retry {
+            run.event(
+                json!({"phase":"fp-retry","attempt":attempt,"eligible":eligible,
+                "withheld":eligible && rehearsal,"earliest":plan.earliest,"short":plan.short,
+                "request_us":request,"suspended_us":suspended,"resume_us":resume,
+                "running_us":running,"delay_ms":delay}),
+            )?;
+        }
+        if last {
             ensure!(vectors && independent, "no clean guest cut, source resumed");
             break None;
         }
-        sleep(Duration::from_millis(137 * attempt.min(3)));
+        sleep(Duration::from_millis(delay));
     };
     let Some(state) = state else {
         if vectors {
@@ -553,6 +573,19 @@ pub(super) fn test(
             receiver.check_ready()?;
         }
         receiver.node.crash()?;
+        if fp_retry {
+            let mut second = spare.take().context("missing spare at cancellation")?;
+            second.check_ready()?;
+            second.node.crash()?;
+            ensure!(
+                receiver.node.vm.0.try_wait()?.is_some() && second.node.vm.0.try_wait()?.is_some(),
+                "receiver survived cancellation"
+            );
+            run.event(
+                json!({"phase":"fp-cancel-reaped","primary":receiver.node.vm.0.id(),
+                "spare":second.node.vm.0.id()}),
+            )?;
+        }
         let store = cluster.as_mut().context("no quorum")?;
         store.cancel_standby(run)?;
         if vectors {
@@ -590,6 +623,7 @@ pub(super) fn test(
             !vectors
                 || (later > t
                     && ((relocated && witnessed && attempt == 12)
+                        || (fp_retry && plan.earliest == 13 && attempt == 12)
                         || (mismatch
                             && matches!(suite, Suite::CheckpointFpMismatch)
                             && attempt == 0))),
@@ -813,6 +847,7 @@ pub(super) fn test(
             });
         }
         let live = prepared.map(|(image, recovery)| import::Live {
+            final_stop,
             vectors,
             stock,
             pair,

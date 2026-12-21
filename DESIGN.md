@@ -31,6 +31,12 @@ allows one pre-admitted spare after a damaged register readback.
 The controller reaps the rejected board and verifies the original
 fence and reservation before importing the same cut on the spare.
 This trial requires a surviving controller and an intact local cut.
+The [import mailbox](docs/qualification/receiver.md#receiver-publication-order)
+can carry the next request as soon as the VMM publishes a response.
+Import and re-export retain their own completion status locally.
+If clean suspension attempts run out before fencing, the controller
+reaps both receivers, checks the resumed source and releases the
+cancelled owner and its spare reservation in one transaction.
 The [v5 receiver](docs/qualification/queue-cut.md) validates posted writable
 buffers, restores the console receive cursor and checks network identity.
 It rejects occupied hardware interrupt slots. The separate

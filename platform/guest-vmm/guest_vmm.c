@@ -1128,34 +1128,34 @@ static uint64_t guest_counter_hz(void)
 #ifdef AGENTOS_GUEST_FP_TEST
 #include "guest_fp.h"
 #endif
-static void export_suspended_guest(void)
+static bool export_suspended_guest(void)
 {
     guest_export_t *out = (void *)EXPORT_VA;
     out->valid = 0;
     if (out->magic != EXPORT_MAGIC || out->version != EXPORT_VERSION ||
         seL4_TCB_ReadRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
             false, 0, SEL4_USER_CONTEXT_SIZE, &out->user) != seL4_NoError)
-        return;
+        return false;
     out->user_words = SEL4_USER_CONTEXT_SIZE;
     out->sys_words = seL4_VCPUReg_Num;
     for (unsigned i = 0; i < seL4_VCPUReg_Num; i++) {
         seL4_ARM_VCPU_ReadRegs_t reg =
             seL4_ARM_VCPU_ReadRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i);
-        if (reg.error) return;
+        if (reg.error) return false;
         out->sys[i] = reg.value;
     }
     if (!export_interrupts(out) || !export_device(&out->devices[0], export_block_idle()) ||
         !export_device(&out->devices[1], export_net()) ||
-        !export_device(&out->devices[2], export_console()) || !export_net_link(out)) return;
+        !export_device(&out->devices[2], export_console()) || !export_net_link(out)) return false;
 #ifndef AGENTOS_GUEST_IMPORT_TEST
-    if (!g_guest_time_state.paused) return;
+    if (!g_guest_time_state.paused) return false;
     out->counter_hz = guest_counter_hz();
     out->virtual_ticks = g_guest_time_state.host_counter_at_pause - out->sys[seL4_VCPUReg_CNTVOFF];
 #endif
 #ifdef AGENTOS_GUEST_FP_TEST
     if (!guest_fp_eligible(out)) {
         __atomic_store_n(&out->valid, EXPORT_RETRY, __ATOMIC_RELEASE);
-        return;
+        return false;
     }
     if (!guest_fp_transfer(out, false)) {
         printf("[fp] save failed, quarantined\n");
@@ -1164,6 +1164,7 @@ static void export_suspended_guest(void)
     printf("[fp] saved\n");
 #endif
     __atomic_store_n(&out->valid, 1, __ATOMIC_RELEASE);
+    return true;
 }
 #ifdef AGENTOS_GUEST_IMPORT_TEST
 #include <platform/blk_layout.h>
@@ -1329,19 +1330,19 @@ static bool prepare_cpu_interface(void)
 }
 #endif
 
-static void import_stopped(void)
+static bool import_stopped(void)
 {
     guest_export_t *in = (void *)EXPORT_VA;
     virtio_device_t *devices[] = {export_block_idle(), export_net(), export_console()};
-    if (guest_started || g_guest_startable) return;
+    if (guest_started || g_guest_startable) return false;
 #ifdef AGENTOS_GUEST_EXECUTE_TEST
-    if (!prepare_cpu_interface()) return;
+    if (!prepare_cpu_interface()) return false;
 #endif
     if (seL4_SchedContext_UnbindObject(AOS_GUEST_SC_CAP_BASE + GUEST_BOOT_VCPU_ID,
-            AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) return;
+            AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) return false;
 #ifdef AGENTOS_GUEST_FP_TEST
     /* Root and VMM must agree before the controller sees READY. */
-    if (in->version != EXPORT_VERSION) return;
+    if (in->version != EXPORT_VERSION) return false;
 #endif
     __atomic_store_n(&in->valid, IMPORT_READY, __ATOMIC_RELEASE);
     for (;;) {
@@ -1361,21 +1362,21 @@ static void import_stopped(void)
     }
     __atomic_store_n(&in->valid, IMPORT_APPLY, __ATOMIC_RELEASE);
 #ifdef AGENTOS_GUEST_FP_TEST
-    if (!guest_fp_transfer(in, true)) return;
+    if (!guest_fp_transfer(in, true)) return false;
     printf("[fp] loaded\n");
 #endif
     if (seL4_TCB_WriteRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
-            false, 0, SEL4_USER_CONTEXT_SIZE, &in->user) != seL4_NoError) return;
+            false, 0, SEL4_USER_CONTEXT_SIZE, &in->user) != seL4_NoError) return false;
     for (unsigned i = 0; i < seL4_VCPUReg_Num; ++i)
         if (seL4_ARM_VCPU_WriteRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i, in->sys[i])
-                != seL4_NoError) return;
+                != seL4_NoError) return false;
     for (unsigned i = 0; i < 3; ++i) import_device(devices[i], &in->devices[i]);
     import_console_cursor(in->devices[2].queues[0].last_idx);
     import_net_status(in->net_status);
     __builtin_memcpy(vgic.registers, (const void *)EXPORT_DIST_VA, sizeof(struct gic_dist_map));
     for (unsigned i = 0; i < in->queued; ++i) {
         struct virq_handle *irq = virq_find_irq_data(&vgic, 0, (int)in->pending[i] - 1);
-        if (!irq || !vgic_irq_enqueue(&vgic, 0, irq)) return;
+        if (!irq || !vgic_irq_enqueue(&vgic, 0, irq)) return false;
     }
     /* Erase the input before independent kernel and device readback. */
     memset(&in->user, 0, sizeof(in->user));
@@ -1383,25 +1384,27 @@ static void import_stopped(void)
     memset(in->devices, 0, sizeof(in->devices));
     memset((void *)EXPORT_DIST_VA, 0, sizeof(struct gic_dist_map));
     memset(&in->gic_version, 0, sizeof(*in) - __builtin_offsetof(guest_export_t, gic_version));
-    export_suspended_guest();
-    if (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != 1) return;
+    /* Once a response is published, the controller can already have
+     * replaced it with the next request. Keep success local. */
+    if (!export_suspended_guest()) return false;
     while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASE)
         seL4_Yield();
     /* The receiver has a different physical counter origin. A negative
      * offset is represented modulo 2^64, exactly as for CNTVCT_EL0. */
     vcpu_pause_time(GUEST_BOOT_VCPU_ID, &g_guest_time_state);
-    if (!g_guest_time_state.paused) return;
+    if (!g_guest_time_state.paused) return false;
     in->receiver_counter = g_guest_time_state.host_counter_at_pause;
     seL4_CPtr cap = vmm_vcpu_cap(GUEST_BOOT_VCPU_ID);
     if (seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_CNTVOFF,
-            in->receiver_counter - in->virtual_ticks) != seL4_NoError) return;
+            in->receiver_counter - in->virtual_ticks) != seL4_NoError) return false;
     seL4_ARM_VCPU_ReadRegs_t offset = seL4_ARM_VCPU_ReadRegs(cap, seL4_VCPUReg_CNTVOFF);
     seL4_ARM_VCPU_ReadRegs_t cval = seL4_ARM_VCPU_ReadRegs(cap, seL4_VCPUReg_CNTV_CVAL);
     if (offset.error || cval.error || in->receiver_counter - offset.value != in->virtual_ticks ||
-        cval.value != in->sys[seL4_VCPUReg_CNTV_CVAL]) return;
+        cval.value != in->sys[seL4_VCPUReg_CNTV_CVAL]) return false;
     in->receiver_offset = offset.value;
     in->receiver_cval = cval.value;
     __atomic_store_n(&in->valid, IMPORT_REBASED, __ATOMIC_RELEASE);
+    return true;
 }
 #endif
 #endif
@@ -2454,9 +2457,8 @@ void init(void)
 
     if (!guest_vmm_stage_media()) return;
 #ifdef AGENTOS_GUEST_IMPORT_TEST
-    import_stopped();
     guest_export_t *result = (void *)EXPORT_VA;
-    if (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASED) {
+    if (!import_stopped()) {
         __atomic_store_n(&result->valid, IMPORT_FAILED, __ATOMIC_RELEASE);
         for (;;) seL4_Yield();
     }

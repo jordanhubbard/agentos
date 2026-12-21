@@ -1,0 +1,8 @@
+--- a/platform/guest-vmm/guest_vmm.c
++++ b/platform/guest-vmm/guest_vmm.c
+@@ -1166,2 +1166,5 @@
+     __atomic_store_n(&out->valid, 1, __ATOMIC_RELEASE);
++#ifdef AGENTOS_GUEST_IMPORT_TEST
++    while (__atomic_load_n(&out->valid, __ATOMIC_ACQUIRE) == 1) seL4_Yield();
++#endif
+ }

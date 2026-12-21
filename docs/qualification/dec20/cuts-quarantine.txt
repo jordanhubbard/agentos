@@ -1,0 +1,9 @@
+checkpoint-fp-spare-kkY3kT
+[fp] completion check failed
+[fp] save failed, quarantined
+checkpoint-fp-spare-wVMWoL
+[fp] completion check failed: marker missing, stub away from entry
+[fp] save failed, quarantined
+checkpoint-fp-spare-V4ycNl
+[fp] completion check failed: unexpected stop position
+[fp] save failed, quarantined

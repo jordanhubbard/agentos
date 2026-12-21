@@ -1,0 +1,12 @@
+--- a/xtask/src/qualification/quorum.rs
++++ b/xtask/src/qualification/quorum.rs
+@@ -560,2 +560,9 @@
+     pub(super) fn release_cancelled(&mut self, run: &Run) -> Result<()> {
++        if self.spare {
++            output(self.ctl("controller").args(["put", "slots/3", "other"]))?;
++            let rejected = self.cas(run, Some("cancelled-1"), None, true);
++            let holder = output(self.ctl("controller").args(["get", "slots/3", "--print-value-only"]))?;
++            run.event(json!({"phase":"fp-stale-release","holder":holder.trim()}))?;
++            return rejected;
++        }
+         self.cas(run, Some("cancelled-1"), None, true)?;

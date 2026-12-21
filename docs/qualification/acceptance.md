@@ -991,3 +991,51 @@ the failure. Never modify the spare before its own approval. Require
 the complete cut readback, native IPC and disk continuity on success.
 Repeat both-receivers-corrupt and wrong-fence controls. Preserve missed
 targets and report observed dispersion separately from safety checks.
+
+### Delayed clean cuts and exhausted spare reservations
+
+Require at least three actual suspend requests for each delayed v7
+spare trial. Keep the EL0, alignment, LR, published-state and readback
+rules unchanged. Report which otherwise admissible cuts the test
+withheld. Separate host suspend and resume request/ack intervals,
+resumed backoff, final activation request and acknowledgement from
+the original five-second dispatch clock. Compare the existing and
+shortened backoff on identical inputs with native IPC. Record every
+miss and preserve callback, integrity, storage and fault evidence.
+
+Withhold all twelve cuts in a separate cancellation control. Resume
+the source on every attempt. Reap both paused receivers before
+cancelling. Require source continuity, stale promotion denial, no
+published checkpoint or fence, no commit and confirmed slot 3 release
+after the source exits. This does not count as a successful transfer.
+
+In a separate disposable cancellation run, use the private controller
+to replace slot 3 with another holder before final release. The stale
+release transaction must fail, preserve the cancelled owner and leave
+the competing reservation intact. Do not retry the release.
+
+### Receiver completion publication
+
+Force the controller to advance each mailbox response before the
+publishing function returns. Old code must reject the early execute
+transition. The fixed receiver must preserve its private completion
+result, accept the next request only after genuine success and
+complete a full transfer under the forced ordering. Inject a private
+failure and require no activation. Preserve normal readbacks and
+repeat delayed cuts, cancellation and double-corruption tests.
+
+After AfdGGH exceeded five seconds with a 411 ms wait on the
+fourth retry, compare a 69 ms short-policy cap with the original
+legacy schedule at five actual suspensions. Preserve twelve attempts,
+all real eligibility checks and safe cancellation even if the shorter
+window closes before an admissible cut. Verify both the nominal and
+fault cases on the fixed VMM.
+
+For the repeated-cut quarantine in kkY3kT, distinguish an absent or
+invalid completion marker from an unexpected stop position. Report
+only fixed categories on the private serial stream. In a disposable
+source build withhold the completion store and require a missing
+marker, quarantine, controller failure and no ownership handoff.
+In another, require a deliberately incorrect stop position and
+expect the position diagnostic with the same containment. Check
+unmodified transfers and cancellation with the diagnostic present.

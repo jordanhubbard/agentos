@@ -398,7 +398,14 @@ impl Cluster {
                 op.push_str(&format!("\nput slots/3 {id}"));
             } else if matches!(
                 old,
-                Some("reserved-1" | "staged-1" | "target-2" | "fenced-2" | "recovered-3")
+                Some(
+                    "reserved-1"
+                        | "cancelled-1"
+                        | "staged-1"
+                        | "target-2"
+                        | "fenced-2"
+                        | "recovered-3"
+                )
             ) {
                 compare.push_str(&format!("\nvalue(\"slots/3\") = \"{id}\""));
                 if new.is_none() {
@@ -551,7 +558,8 @@ impl Cluster {
         self.confirm(run, "cancelled-1")
     }
     pub(super) fn release_cancelled(&mut self, run: &Run) -> Result<()> {
-        self.cas(run, Some("cancelled-1"), None, true)
+        self.cas(run, Some("cancelled-1"), None, true)?;
+        self.verify_spare_release(run)
     }
     pub(super) fn commit(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("reserved-1"), Some("target-2"), true)?;
@@ -686,6 +694,9 @@ impl Cluster {
     }
     pub(super) fn release(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("target-2"), None, true)?;
+        self.verify_spare_release(run)
+    }
+    fn verify_spare_release(&self, run: &Run) -> Result<()> {
         if self.spare {
             let reply: Value = serde_json::from_str(&output(self.ctl("controller").args([
                 "get",

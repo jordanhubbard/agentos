@@ -980,3 +980,108 @@ acknowledgement. The subsequent independent register and RAM readbacks,
 fence comparisons, commit, activation and application checks remain
 mandatory. No copy to the spare starts before the primary rejection
 and reaping checks complete.
+
+### Delayed ARM cuts and source resumption
+
+Use the same private v7 spare setup. Run the following on separate
+disposable builds or one at a time. Omit AOS_FP_CUT for ordinary
+admission starting at the second suspension.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-spare AOS_FP_CUT=third AOS_FP_BACKOFF=legacy
+make qualification-checkpoint-fp-spare AOS_FP_CUT=third AOS_FP_BACKOFF=short
+make qualification-checkpoint-fp-spare AOS_FP_CUT=fourth AOS_FP_BACKOFF=legacy
+make qualification-checkpoint-fp-spare AOS_FP_CUT=fourth AOS_FP_BACKOFF=short
+make qualification-checkpoint-fp-spare AOS_FP_CUT=fifth AOS_FP_BACKOFF=legacy
+make qualification-checkpoint-fp-spare AOS_FP_CUT=fifth AOS_FP_BACKOFF=short
+make qualification-checkpoint-fp-exhaust AOS_FP_CUT=third
+make qualification-checkpoint-fp-spare AOS_FP_CUT=cancel
+```
+
+The earliest attempt is a lower bound. A rehearsal can coincide with
+a genuine refusal. Only the fp-retry event's withheld field means a
+clean suspension deliberately went unused. Inspect the corresponding
+fp-cut state, mode and occupied LR count. Each trial still requires
+an aligned AArch64 EL0t PC, a published state of 1, empty LR shadows
+and verified register bytes. Both strategies resume the source
+before sleeping. Legacy uses 137, 274, then 411 ms. Short uses 23,
+46, then 69 ms. Legacy remains the default. Short is opt-in for v7
+spare scenarios. Neither controller resets the handoff clock.
+
+Host monotonic timestamps in microseconds bracket the control calls.
+On each retry the interval from suspend acknowledgement to resume
+request is a lower bound on the scheduling interruption. Request to
+resume acknowledgement is an upper bound. For the final handoff,
+use the receiver activation request and the observation of state 10
+on a stopped board in place of the resume pair. This bounds the
+interval to the VMM enabling guest execution. It cannot establish
+when the first guest instruction retired. The VMM also runs a short
+register-transfer routine on the guest TCB while the workload is
+stopped. Keep dispatch, application callback and disk visibility
+measurements separate.
+
+Cancel withholds every clean cut, up to the existing twelve attempts.
+The original source must run again. Both isolated boards must be
+reaped before cancellation. The final release checks the cancelled
+owner and matching slot 3 in one transaction, deletes both and checks
+slot absence with a linearizable read. In a disposable checkout,
+apply `git apply docs/qualification/dec20/cuts-slot-mutant.txt`
+and rerun the cancellation command. The test controller deliberately
+reassigns slot 3 just before release. Require transaction FAILURE,
+the cancelled owner and a subsequent holder of other. Discard this
+checkout after the negative run.
+
+### Receiver publication order
+
+The controller observes a response by polling shared RAM and stops
+QEMU. That stop can occur before the publishing C function returns.
+After independent verification the controller overwrites the same
+word with the next request before continuing QEMU. The old caller
+could therefore mistake a legitimate next request for failure.
+
+The VMM now returns a private boolean from both
+`export_suspended_guest` and `import_stopped`. Each success still
+publishes its response with a release store after all validation.
+The next request is still acquired from shared memory. A failed
+internal operation takes the failure path regardless of the mailbox.
+There is no new control opcode, kernel grant or guest change.
+
+To exercise the ordering, use a disposable tree per run. Set
+`AOS_RECEIVER_PERIOD=seven` and `AOS_RECEIVER_IPC=1` and run
+`make qualification-checkpoint-fp-move` after applying one patch
+with git apply. The patches live in docs/qualification/dec20.
+For the old variants restore **only** platform/guest-vmm/guest_vmm.c
+from 351f3a6423 in the disposable tree before applying the patch.
+Never combine the patches. Discard each private checkout after use.
+
+|Patch|Required outcome|
+|---|---|
+|cuts-oldread.txt|Old export waits for the next request before returning. Rebase fails before state 7.|
+|cuts-old.txt|Old rebase waits for the execute request before returning. Activation fails before state 10 after commit.|
+|cuts-ordered.txt|Both waits on the fixed code. Require complete guest handoff including HTTP, registers and writes.|
+|cuts-fail.txt|Private failure before publishing the rebase response. Require failure before state 7 and no commit.|
+
+A post-commit error does not justify restoring source ownership.
+These lab commands tear down their private machines and store. A
+real operator must fence both sides and retain the durable cut
+before attempting recovery.
+
+### Repeated suspension diagnostics
+
+Run the cancellation case above with both AOS_FP_BACKOFF=short and
+AOS_FP_BACKOFF=legacy. Preserve source.serial even if the controller
+times out. An incomplete register save leaves the original guest
+quarantined. Do not retry on that guest or promote either receiver.
+A missing marker means the expected store was not observed. The
+sampled PC category alone cannot establish whether the thread ran,
+faulted or was blocked. An unexpected stop position with a complete
+marker is also unsafe. Neither diagnostic includes raw register values.
+
+In separate disposable checkouts, apply one of
+[the omitted store](dec20/cuts-marker.txt) or
+[the wrong expected PC](dec20/cuts-position.txt) using git apply
+and run the cancellation command with legacy timing. Expect failure
+on the first eligible save. Check the corresponding serial diagnostic,
+the quarantine line, no fence or promotion and complete process
+cleanup. Remove the disposable tree before any positive trials.

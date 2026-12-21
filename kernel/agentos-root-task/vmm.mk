@@ -265,7 +265,7 @@ VMM_VIRTIO_CONSOLE_OBJ := $(BUILD_DIR)/vmm_virtio_console.$(VMM_SLOT).o
 # Makefile also writes $(BUILD_DIR)/guest_vmm_primary.o for the default stub build, and
 # reusing that path can silently link a stale object compiled with incompatible
 # flags.
-$(GUEST_VMM_PRIMARY_OBJ): $(AGENTOS_ROOT)/platform/guest-vmm/guest_vmm.c $(VMM_CONFIG_STAMP) $(GUEST_PROFILE_BUILD_HEADER) \
+$(GUEST_VMM_PRIMARY_OBJ): $(AGENTOS_ROOT)/platform/guest-vmm/guest_vmm.c $(AGENTOS_ROOT)/platform/guest-vmm/guest_fp.h $(VMM_CONFIG_STAMP) $(GUEST_PROFILE_BUILD_HEADER) \
                       $(AGENTOS_ROOT)/platform/include/platform/guest_memory_layout.h \
                       $(AGENTOS_ROOT)/platform/include/platform/guest_boot.h \
                       $(AGENTOS_ROOT)/platform/include/platform/guest_profile.h \
@@ -428,7 +428,7 @@ $(BUILD_DIR)/guest_secondary_profile.o: $(PKG_PROFILE) $(GUEST_PROFILE_BIN)
 		-target aarch64-none-elf $(PKG_PROFILE) -o $@
 
 # ─── Compile the same profile-backed VMM source for the secondary instance ─
-$(BUILD_DIR)/guest_vmm_secondary.o: $(AGENTOS_ROOT)/platform/guest-vmm/guest_vmm.c $(VMM_CONFIG_STAMP) $(GUEST_PROFILE_BUILD_HEADER) \
+$(BUILD_DIR)/guest_vmm_secondary.o: $(AGENTOS_ROOT)/platform/guest-vmm/guest_vmm.c $(AGENTOS_ROOT)/platform/guest-vmm/guest_fp.h $(VMM_CONFIG_STAMP) $(GUEST_PROFILE_BUILD_HEADER) \
                            $(AGENTOS_ROOT)/platform/include/platform/guest_memory_layout.h \
                            $(AGENTOS_ROOT)/platform/include/platform/guest_boot.h \
                            $(AGENTOS_ROOT)/platform/include/platform/guest_profile.h \

@@ -1884,3 +1884,116 @@ remaining children and scratch removal. Both host test passes ran
 238 plus 2 xtask tests and passed make test-host policy-check with
 the optional remoteos-sdl check skipped. [Local log hashes](dec20/parallel-logs.sha256)
 refer to _build/evidence/parallel-1220.
+
+### ARM retry and publication failures
+
+The [initial trials](dec20/cuts-initial.jsonl) used
+[these inputs](dec20/cuts-source.sha256) before the receiver fix.
+The first three-attempt legacy trial atvmO5 stopped after the owner
+commit and disk verification with IMPORT_FAILED before state 10.
+It has no dispatch measurement. Do not silently replace this failure
+with a later positive run. Zg6r3e and Xh093V dispatched in 5262 and
+5574 ms. The short trial AfdGGH needed a fifth suspension, including
+one genuine refusal and the longer fourth backoff, and took 5135 ms.
+All three missed the target. The original traces lack an instruction
+trace at the mailbox store so causal attribution of atvmO5 is limited.
+
+In [forced order tests](dec20/cuts-ordering.jsonl) and the initial
+OC61s7 control, the [publication procedure](receiver.md#receiver-publication-order)
+isolated the stale shared-value checks. On old code OC61s7 failed
+before state 10 after a commit and P9DW3U failed before state 7.
+On the [corrected code](dec20/cuts-fixed.sha256) f2lLfy with both
+forced waits dispatched at 3478 ms and received the callback at
+4768 ms. The independent guest completed its register, memory,
+disk, IPC and network checks. OjJ2jm forced failure before rebase
+publication and still failed before state 7. Each forced run uses
+its own specified patch on top of the corresponding inputs.
+
+Initial cancellation M5XuFE reaped both receivers, kept the source
+alive and confirmed slot 3 release at revision 9. The deliberate
+[slot reassignment](dec20/cuts-slot-mutant.txt) in YCgae1 forced
+transaction 10 to fail with owner cancelled-1. A new read confirmed
+the competing value other remained intact.
+
+The [fixed VMM trials](dec20/cuts-trials.jsonl) used the initial
+short retry schedule of 23, 46, 69 and then 411 ms. See
+[the host clock definitions](receiver.md#delayed-arm-cuts-and-source-resumption).
+KL2fsi had two genuine refusals and two deliberately withheld valid
+cuts. It dispatched after 5028 ms on the fifth suspension. The final
+interruption to VMM activation was bounded by 3929–4118 ms. The
+legacy four-attempt cases C18bZE and 8i5PE9 also exceeded the
+five-second target at 5184 and 5281 ms. A successful integrity
+result does not override a timing miss.
+
+[Five-attempt controls](dec20/cuts-cap.jsonl) on
+[the capped inputs](dec20/cuts-cap.sha256) compared 137/274/411/411
+with 23/46/69/69 ms. These overlapping QEMU runs shared the build
+host with other tests. The second pair reversed the order within
+each build tree. See [timings](dec20/cuts-timing.tsv) in rounded
+milliseconds. Retry interruption bounds are sums, sleep is requested
+time and callback lag starts at dispatch.
+
+|Run|Wait policy|Withheld / refused|Dispatch ms|Callback ms|
+|---|---|---:|---:|---:|
+|yhcg0t|Legacy|4 / 0|5973|7277|
+|9Vosx7|Short|1 / 3|4587|6257|
+|CS6qxt|Short|4 / 0|5923|8097|
+|Op2UqV|Legacy|4 / 0|5992|7469|
+
+All four passed functional checks. Only 9Vosx7 met five seconds.
+CS6qxt spent at least 4891 ms in the final interruption alone.
+Keep the original retry timing by default. No scheduling guarantee
+or guest-visible downtime bound follows from these trials.
+
+On the same inputs WmTphW correctly refused release of a reassigned
+slot. Unmodified cancellation kkY3kT with short waits failed.
+Seven retries completed. On suspension eight the source reported
+a failed FP completion check and quarantined itself. The controller
+timed out reading the suspend reply. This failed before the intended
+cancellation and cannot count as a successful rollback. The original
+diagnostic cannot distinguish the missing marker from a bad PC.
+Track this in task_2524bf014277439bac4a60586bfef988. There is no
+established causal link to the shorter waits.
+
+The same capped build passed stopped v5 import sppPRS, stock
+WqMr6c, single destination a7hrJU and spare tGwj9j. The latter
+dispatched in 4004 ms with a callback at 5868 ms.
+[Restoring the default](dec20/cuts-policy.sha256) changed only
+the host selection when the environment variable is absent.
+[Repeats](dec20/cuts-policy.jsonl) v0kAig (default) and usEfLJ
+(explicit short) reached all twelve attempts, reaped both receivers,
+verified the resumed source with 18 and 16 source records respectively
+and released slot 3 at revision 9. JqMAoK rejected two damaged
+readbacks with zero running writers. The default spare y4r9g9
+dispatched at 4299 ms and received its callback at 6152 ms.
+
+The [diagnostic inputs](dec20/cuts-diag.sha256) add fixed failure
+categories and track guest_fp.h in both VMM object rules.
+[Serial excerpts](dec20/cuts-quarantine.txt) show that wVMWoL
+with the omitted store detected a missing marker away from entry.
+V4ycNl with the deliberately wrong expected PC reported an
+unexpected stop position. Both quarantined the guest. Like kkY3kT
+their last successful ownership transaction was reservation, with
+no recorded fence, commit or dispatch. These deliberate failures
+test detection and do not identify the cause of kkY3kT.
+
+The full make gate on cuts-fixed passed 25 AArch64, 10 x86-64
+and 10 RISC-V QEMU cases including two-guest VNET. It precedes
+the final host policy and diagnostic edits. The host policy build
+passed 239 plus 2 xtask tests. The diagnostic build passed
+make test-host policy-check with optional remoteos-sdl skipped.
+[Local hashes](dec20/cuts-logs.sha256) refer to retained files under
+_build/evidence/cuts-1220. These private QEMU guests and local
+quorum members supply no physical host, independent power fencing
+or cross-ISA migration evidence.
+
+[Final diagnostic trials](dec20/cuts-diag.jsonl) include both
+deliberate failures above. Cancellation 8RsD0S with short waits and
+rw6bQE with legacy waits completed twelve attempts with 17 and 18
+source records. The default spare gmPlX7 dispatched after 4584 ms.
+The final scheduling interruption was bounded by 4097–4308 ms.
+The application callback arrived at 6368 ms. The host observed a
+6499.792–6509.950 ms write visibility gap (rounded) and at least
+1392 complete native IPC rounds. All 47 distinct receipts across the
+six trial groups report zero remaining children and scratch removal,
+including the failed commands.

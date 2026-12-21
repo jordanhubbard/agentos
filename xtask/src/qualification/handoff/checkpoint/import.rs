@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub final_stop: Option<(u128, u128)>,
     pub vectors: bool,
     pub stock: Option<(u32, u32)>,
     pub pair: Option<fp::Pair>,
@@ -1005,11 +1006,18 @@ pub(super) fn import_stopped(
         let cpu_probe = std::env::var_os("AOS_RECEIVER_CPU")
             .map(|_| scheduling::Probe::start(&mut dst, live.start))
             .transpose()?;
+        let activation = live.start.elapsed().as_micros();
         mem.write_all_at(&9u64.to_le_bytes(), page + 48)?;
         dst.monitor.call("cont", json!({}))?;
         stop_at(&mut dst, 10)?;
+        let activated = live.start.elapsed().as_micros();
         dst.monitor.call("cont", json!({}))?;
         let dispatch = live.start.elapsed().as_millis();
+        if let Some((request, suspended)) = live.final_stop {
+            receipt["final_stop"] = json!({"request_us":request,"suspended_us":suspended,
+                "activation_us":activation,"activated_us":activated,
+                "min_us":activation-suspended,"max_us":activated-request});
+        }
         run.event(json!({"phase":"dispatched","elapsed_ms":dispatch}))?;
         let body = id.repeat(1024);
         if let Some(port) = &report {
