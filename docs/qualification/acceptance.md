@@ -2430,3 +2430,18 @@ The series checker must report frozen sweep duration and pages,
 reject inconsistent byte counts, buffer counts and mixed pipeline
 profiles, and still read older unlabelled traces. Run each group of
 three through the same strict callback gate.
+
+### Bounded middle FP-context waits
+
+Compare at least three fresh stop-read clock transfers per policy
+on the same two-buffer build. Keep the twelve-attempt limit, source
+resume checks and conservative storage and timer waits. For the new
+policy require a real fourth or later FP-context retry to demonstrate
+a changed delay. Check actual minimum elapsed waits independently,
+reject mixed policies, and retain every deadline miss and cancellation.
+Keep the strict five-second application limit. Do not change defaults.
+
+Report cumulative rejected suspension bounds separately from the
+last suspension. Exclude sleeps while running. Include the callback
+measurements in JSON even for a valid cohort missing policy coverage,
+and require the checker to exit unsuccessfully in that case.

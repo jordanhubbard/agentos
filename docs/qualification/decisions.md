@@ -1195,3 +1195,20 @@ the boundary window. Keep full readback and the original stop,
 fence and activation sequence. Revert the host optimization if CPU
 contention dominates on another host. No image format change or
 guest update is required.
+
+### Keep paced context retries experimental
+
+The [paced profile](receiver.md#paced-fp-context-export-retries)
+holds the middle FP-context waits at 69 ms. Its purpose is to
+limit time spent waiting during repeated refusals without changing
+the VMM's decision about a safe guest cut. Retain the original
+context option and the existing default. Shorter waits also reduce
+time for the source to drain interrupts and can increase cumulative
+suspension if more attempts are required. Preserve the twelfth
+refusal cancellation path. Neither schedule guarantees convergence.
+
+A separate upper and lower bound for rejected suspensions makes
+this tradeoff measurable. Reducing the retry budget cannot resolve
+a missed deadline on a first-attempt success. Measure the quorum
+transactions, receiver activation and post-dispatch network path
+with the same workload before changing defaults.

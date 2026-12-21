@@ -727,8 +727,10 @@ pub(super) fn test(
             convergence,
         )?;
     }
-    if plan.context {
-        run.event(json!({"phase":"context-backoff","limit":12}))?;
+    if let Some(policy) = plan.context {
+        run.event(
+            json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced}),
+        )?;
     }
     let ram_limited = ram_outcome != precopy::Online::Ready;
     if slow || disconnected || reject || ram_limited {
@@ -1428,8 +1430,9 @@ pub(super) fn test(
                 }
             }
         }
-        if plan.context {
+        if let Some(policy) = plan.context {
             result["context_attempts"] = json!(attempt);
+            result["context_paced"] = json!(policy == fp::ContextWait::Paced);
         }
         if let Some(manifest) = retained {
             ensure!(result["cut"] == manifest["cut"], "transfer cut changed");

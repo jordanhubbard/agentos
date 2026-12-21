@@ -478,3 +478,15 @@ matching workload profiles with every callback under five seconds,
 the same integrity and refusal tests, then repeat on independent
 hosts before considering physical support. Do not count an early
 dispatch as application progress.
+
+### M6 repeated suspension accounting · partial
+
+High availability impact, high confidence for the AArch64 clock
+profile. The final stop interval in isolation omits earlier vCPU
+interruptions on refused cuts. The [replay checker](../../xtask/src/qualification/receiver_series/context.rs)
+now sums the rejected intervals separately from requested waits
+and the accepted stop. It validates the observed policy across
+the controller trace and receipt, including a real changed wait
+before granting retry coverage. The host clock and controller
+remain trusted. A forged transcript can still misrepresent a run.
+Keep the five-second gate open until a complete series passes.

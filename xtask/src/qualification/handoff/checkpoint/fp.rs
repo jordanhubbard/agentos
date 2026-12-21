@@ -51,11 +51,17 @@ fn only_busy_block_is_retryable_on_an_invalid_page() {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum ContextWait {
+    Early,
+    Paced,
+}
+
 pub(super) struct CutPlan {
     pub earliest: u64,
     pub short: bool,
     pub busy_only: bool,
-    pub context: bool,
+    pub context: Option<ContextWait>,
 }
 
 impl CutPlan {
@@ -69,15 +75,19 @@ impl CutPlan {
             _ => bail!("AOS_FP_CUT expects third, fourth, fifth or cancel on a v7 spare trial"),
         };
         let backoff = std::env::var_os("AOS_FP_BACKOFF");
-        let context = backoff.as_deref() == Some(std::ffi::OsStr::new("context"));
+        let context = match backoff.as_deref() {
+            Some(x) if direct_fence && x == "context" => Some(ContextWait::Early),
+            Some(x) if direct_fence && x == "paced" => Some(ContextWait::Paced),
+            _ => None,
+        };
         let (short, busy_only) = match backoff.as_deref() {
             None => (false, false),
             Some(x) if spare && x == "short" => (true, false),
             Some(x) if spare && x == "legacy" => (false, false),
             Some(x) if busy_trial && x == "io" => (false, true),
-            Some(_) if direct_fence && context => (false,false),
+            Some(_) if context.is_some() => (false,false),
             _ => bail!(
-                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, or context on a fenced direct transfer"
+                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, or context or paced on a fenced direct transfer"
             ),
         };
         Ok(Self {
@@ -91,13 +101,15 @@ impl CutPlan {
     pub fn delay_ms(&self, attempt: u64, busy: bool, refusal: u64) -> u64 {
         // Only EXPORT_FP_CONTEXT gets the shorter initial waits. Return
         // to the full backoff on persistent refusals.
-        if self.context && !busy && refusal == 11 {
-            return match attempt {
-                1..=3 => 23 * attempt,
-                4 => 137,
-                5 => 274,
-                _ => 411,
-            };
+        if let Some(policy) = self.context {
+            if !busy && refusal == 11 {
+                let plateau = if policy == ContextWait::Paced { 8 } else { 3 };
+                return if attempt <= plateau {
+                    23 * attempt.min(3)
+                } else {
+                    137 * (attempt - plateau).min(3)
+                };
+            }
         }
         if busy && self.busy_only {
             // Keep enough time for a slow backend to drain within 12 attempts.
@@ -115,7 +127,7 @@ fn spare_backoff_is_capped_after_three_retries() {
             earliest: 3,
             short,
             busy_only: false,
-            context: false,
+            context: None,
         };
         let times = (1..=12)
             .map(|i| policy.delay_ms(i, false, 0))
@@ -1079,7 +1091,7 @@ fn io_delay_preserves_non_storage_backoff() {
         earliest: 2,
         short: false,
         busy_only: true,
-        context: false,
+        context: None,
     };
     for attempt in 1..=12 {
         assert_eq!(plan.delay_ms(attempt, true, 5), (69 * attempt).min(411));
@@ -1114,12 +1126,21 @@ fn context_backoff_preserves_other_waits() {
         earliest: 2,
         short: false,
         busy_only: false,
-        context: true,
+        context: Some(ContextWait::Early),
+    };
+    let paced = CutPlan {
+        context: Some(ContextWait::Paced),
+        ..plan
     };
     for attempt in 1..=12 {
         let expected = [23, 46, 69, 137, 274, 411][attempt.min(6) as usize - 1];
+        assert_eq!(
+            paced.delay_ms(attempt, false, 11),
+            [23, 46, 69, 69, 69, 69, 69, 69, 137, 274, 411, 411][attempt as usize - 1]
+        );
         assert_eq!(plan.delay_ms(attempt, false, 11), expected);
         for (busy, code) in [(true, 5), (false, 12), (false, 0)] {
+            assert_eq!(paced.delay_ms(attempt, busy, code), 137 * attempt.min(3));
             assert_eq!(plan.delay_ms(attempt, busy, code), 137 * attempt.min(3));
         }
     }

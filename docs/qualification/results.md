@@ -5790,3 +5790,38 @@ refusals dispatched. All 17 runs removed scratch and left zero tracked
 children. The [host tests](dec21/hash-pipeline/versions.txt) include
 the separately selected SATA write test. The OS gate was not rerun
 for this host change. M6 remains partial.
+
+### M6 paced FP-context retries · December 21
+
+[Commands](receiver.md#paced-fp-context-export-retries) and
+[reduced traces and versions](dec21/context-pace/README.md).
+One Linux host with overlapping groups. No change to target code.
+The first five paced transfers failed retry coverage despite valid
+guest receipts. A mixed-policy replay failed as required.
+
+The 5.545 s paced callback followed six FP-context refusals.
+Three waits changed. The controller requested 345 ms of sleeps
+in total. The original policy would request 960 ms for exactly
+those refusals. A different schedule can change which cuts are
+available, so the difference cannot be counted as measured savings.
+Rejected suspensions added 117–240 ms, followed by a final stop
+bounded by 3.059–3.238 s. Dispatch took 3.867 s and the write
+visibility gap upper bound was 5.979 s. The measured FIN to SYN
+interval alone took 1.182 s.
+
+The original policy run mEeovy exhausted twelve attempts after
+four block refusals and eight context refusals. It cancelled the
+replica, checked source progress and guest state and revoked storage
+after shutdown. It failed the move and remains in the cancelled
+directory. No dispatch or ownership commit occurred.
+
+[All 14 attempts](dec21/context-pace/runs.tsv) include five original
+and nine paced runs. Four original and all nine paced moves completed.
+All 13 dispatched in less than five seconds. Only one original and
+three paced callbacks met the deadline. Both complete replay groups
+failed the timing gate with retry coverage satisfied. Two paced
+first-attempt successes exceeded five seconds. Only one transfer
+exercised the new waits, so this sample cannot establish an overall
+speedup. All 14 cleanups reported no children and removed scratch.
+Host and xtask checks passed, including the separately executed SATA
+test. No target changes or new OS gate claim.

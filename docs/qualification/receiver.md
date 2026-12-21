@@ -2143,3 +2143,45 @@ make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=transfer AOS_RECEIVER_PE
 make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_SOURCE_RAM=damage
 make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_SOURCE_RAM=file AOS_FP_MAX_REFRESH_PAGES=1
 ```
+
+### Paced FP-context export retries
+
+The optional paced policy leaves the first three waits unchanged.
+After a confirmed source resume following FP-context refusal, attempts
+4 through 8 wait 69 ms each. Attempts 9, 10 and 11 wait 137, 274
+and 411 ms. A twelfth refusal ends the attempt sequence with no
+extra sleep. Busy block devices and asserted virtual timers still
+use 137, 274 then 411 ms. No eligibility or ownership test changes.
+
+Use the [direct timing setup](#direct-sweep-timing) and repeat each
+of these commands in fresh directories. Keep all outcomes. Run
+the checker on each complete group of at least three moves separately.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=paced
+FP_RUNS="$(echo docs/qualification/dec21/context-pace/early/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo docs/qualification/dec21/context-pace/paced/checkpoint-*)" make qualification-check-fp-series
+```
+
+The checker requires agreement between the policy in the trace
+and the receipt. It reconstructs the minimum time from each resume
+to the next suspend request. Earlier traces without either flag use
+the original context policy. A paced cohort must exercise at least
+one changed wait on attempts 4 through 10. The twelfth attempt can
+only end a successful series if accepted. Never combine different
+policies or discard slow transfers to satisfy the deadline.
+
+Read retry_coverage and all_callbacks_under_limit alongside functional.
+An incomplete retry sample fails the command even when all submitted
+receipts are valid. Check the cancelled directory separately. A failed
+move cannot serve as a completed transfer in a timing cohort.
+
+The context_retry fields rejected_min_us and rejected_max_us bound
+the sum of the earlier pauses, excluding the accepted cut. For each
+refused attempt the lower bound starts after the suspend reply and
+ends before the resume request. The upper bound spans both calls.
+Each bound includes one microsecond of rounding allowance per interval.
+wait_ms sums the requested delays after resume. Scheduling delays can
+extend elapsed time. These measurements do not establish a bound on
+future runs or absence of interruptions visible to guest applications.

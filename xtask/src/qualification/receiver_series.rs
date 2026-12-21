@@ -539,6 +539,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let mut observed_digest = None;
     let mut prior_digest = None;
     let context_mode = e.get("context_attempts").is_some();
+    ensure!(
+        context_mode || e.get("context_paced").is_none(),
+        "undeclared pacing"
+    );
     ensure!(!context_mode || fence, "context policy outside fence");
     let mut retry = context::Trace::default();
     row["context_mode"] = json!(context_mode);
@@ -953,6 +957,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                     && first["witness_used"] == row["witness_used"]
                     && first["seal_required"] == row["seal_required"]
                     && first["context_mode"] == row["context_mode"]
+                    && first["context_retry"]["paced"] == row["context_retry"]["paced"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
             );
@@ -972,19 +977,23 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         }
         rows.push(row);
     }
-    ensure!(
-        rows[0]["context_mode"] != true
-            || rows
-                .iter()
-                .any(|r| r["context_retry"]["shortened"].as_u64().unwrap_or(0) > 0),
-        "no shortened context retry exercised"
-    );
+    let shortened = rows[0]["context_mode"] != true
+        || rows
+            .iter()
+            .any(|r| r["context_retry"]["shortened"].as_u64().unwrap_or(0) > 0);
+    let paced = rows[0]["context_retry"]["paced"] != true
+        || rows
+            .iter()
+            .any(|r| r["context_retry"]["changed_waits"].as_u64().unwrap_or(0) > 0);
     let met = rows.iter().all(|row| row["under_limit"] == true);
     println!(
         "{}",
         json!({"functional":true,"limit_us_exclusive":LIMIT_US,
+        "retry_coverage":shortened && paced,
         "all_callbacks_under_limit":met,"trials":rows})
     );
+    ensure!(shortened, "no shortened context retry exercised");
+    ensure!(paced, "no paced context wait exercised");
     ensure!(met, "application deadline missed");
     Ok(())
 }

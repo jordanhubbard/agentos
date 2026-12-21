@@ -1,0 +1,15 @@
+trial	run	passed	attempts	dispatch_ms	callback_us	gap_max_ns
+early1	checkpoint-fp-move-mEeovy	false	12	-	-	-
+early2	checkpoint-fp-move-SS9MKo	true	5	4483	6253656	7601176487
+early3	checkpoint-fp-move-t9bttO	true	3	3884	5303399	5862845086
+early4	checkpoint-fp-move-XL58my	true	4	3777	5367195	5667870296
+early5	checkpoint-fp-move-mAaxqj	true	1	3183	4964767	5328923278
+paced1	checkpoint-fp-move-teKa89	true	2	3688	5278642	5355090199
+paced2	checkpoint-fp-move-MD5f8C	true	3	3562	4949182	5552488133
+paced3	checkpoint-fp-move-VJL9uF	true	1	3640	5422705	5799879166
+paced4	checkpoint-fp-move-VmERwu	true	1	3294	4967707	6020031805
+paced5	checkpoint-fp-move-cb1AhI	true	1	3341	4682596	5200975760
+paced6	checkpoint-fp-move-t3wGrt	true	7	3867	5544745	5978263924
+paced7	checkpoint-fp-move-IjapxP	true	1	3306	5430158	5593732118
+paced8	checkpoint-fp-move-zw30AW	true	3	3448	5488699	5690444383
+paced9	checkpoint-fp-move-HT5rO7	true	4	3663	5263000	5384731604
