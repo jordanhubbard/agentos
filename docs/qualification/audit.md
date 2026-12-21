@@ -311,3 +311,17 @@ guest and controller for these measurements only. Sub-sample excursions,
 real-time clock adjustments, suspend time, SMP skew and host downtime
 remain outside this check. The new profile adds CPU load. Compare the
 original network gate separately before making performance claims.
+
+### M6 readback before import
+
+Earlier RAM validation lengthens the interval in which a faulty or
+privileged host could change the paused seed. High impact at the
+controller to receiver boundary, high confidence in the exposure,
+M6 priority. Keep the descriptor open and bind the readback to its
+device and inode. Compare the full frame map again after disk staging.
+Require a matching independent receiver export before commit. Test
+corruption [before and after readback](receiver.md#concurrent-quorum-staging-and-paused-ram-verification).
+These measures detect accidental changes under a trusted controller.
+A malicious emulator or controller could forge both observations.
+Leaving the original serial path enabled by default avoids depending
+on overlap where the host cannot schedule both operations.

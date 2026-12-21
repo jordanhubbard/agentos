@@ -5071,3 +5071,46 @@ Replay rejected a missing clock-start, backwards set to one and a
 mixed stock/clock series. The retained stock series still passed
 functional checks and missed its deadline. No new board gate or
 physical qualification was run. M6 remains open.
+
+### December 21 · concurrent RAM readback and quorum staging
+
+[Reproduction](receiver.md#concurrent-quorum-staging-and-paused-ram-verification)
+· [series](dec21/fence-read/series.json)
+· [compact events and results](dec21/fence-read/direct)
+· [source overlay](dec21/fence-read/source.sha256)
+
+Three concurrent independent madmax runs used the clock trial setup
+above and local voters. Each paused receiver hashed all 512 MiB during
+the staging procedure. All three passed the transfer, release, FP,
+storage and clock checks. No sampled backwards steps occurred. All
+missed the callback deadline. One also missed the dispatch target.
+
+| Run | Minimum overlap (ms) | FP context refusals | Dispatch (ms) | Callback (ms) |
+|---|---:|---:|---:|---:|
+| nfD1v0 | 257.733 | 0 | 3578 | 5165.136 |
+| fQgqr9 | 254.738 | 6 | 5753 | 6795.127 |
+| TI0Cec | 262.608 | 0 | 3550 | 5299.828 |
+
+The six retries count toward application interruption. For fQgqr9
+the final continuous stop through dispatch was bounded above by
+3396.223 ms. The rest includes earlier attempts with source resumes.
+An [earlier pilot](dec21/fence-read/pilot) took 5034.468 ms to
+callback and is separate from the series
+([source differences](dec21/fence-read/pilot-overrides.sha256)).
+Concurrent host load precludes inferring a net speedup.
+
+[Early corruption](dec21/fence-read/damage) halted before disk or
+CPU import with staged ownership, a paused disconnected receiver and
+zero running writers. [Late corruption](dec21/fence-read/late) after
+disk staging passed FP verification but failed the receiver RAM digest.
+Both returned nonzero before commit, with scratch removed and zero
+children. The late patch was reversed and the overlay rechecked.
+
+The checker refused omitted readback, a changed cut, zero overlap and
+a mixed ordinary/overlap series. Earlier clock, stock and parallel
+disk series replayed with functional success and their original timing
+failures. Combining stream with fence was rejected before boot.
+Offline xtask passed 307 unit and two integration tests. The ignored
+SATA write test passed separately. Make test-host and policy-check
+succeeded with remoteos-sdl unavailable. No target code changed or
+physical hardware ran. The full board gate was not repeated. M6 is open.

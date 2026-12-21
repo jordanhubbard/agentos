@@ -329,13 +329,17 @@ fn stop_bounds_include_dispatch_rounding() {
 }
 
 fn seed_times(event: &Value, parallel: bool) -> Result<Value> {
+    stage_times(event, parallel, "disk_us")
+}
+
+fn stage_times(event: &Value, parallel: bool, field: &str) -> Result<Value> {
     let time = |key: &str| {
         event[key]
             .as_u64()
             .filter(|t| *t > 0)
             .with_context(|| format!("invalid {key}"))
     };
-    let disk = time("disk_us")?;
+    let disk = time(field)?;
     let ram = time("ram_us")?;
     let total = time("total_us")?;
     let work = disk.checked_add(ram).context("stage duration overflow")?;
@@ -345,12 +349,17 @@ fn seed_times(event: &Value, parallel: bool) -> Result<Value> {
     );
     // The outer interval includes join and scheduling overhead. Both
     // inner measurements round down, while total may lose a fraction.
-    Ok(json!({"disk_us":disk,"ram_us":ram,"total_us":total,
+    Ok(json!({(field):disk,"ram_us":ram,"total_us":total,
         "overlap_min_us":work.saturating_sub(total).saturating_sub(1)}))
 }
 
 #[test]
 fn seed_overlap_requires_consistent_windows() {
+    let fence = json!({"stage_us":200,"ram_us":400,"total_us":430});
+    let times = stage_times(&fence, true, "stage_us").unwrap();
+    assert_eq!(times["stage_us"], 200);
+    assert_eq!(times["overlap_min_us"], 169);
+    assert!(seed_times(&fence, true).is_err());
     let mut event = json!({"disk_us":200,"ram_us":400,"total_us":430});
     assert_eq!(seed_times(&event, true).unwrap()["overlap_min_us"], 169);
     assert!(seed_times(&event, false).is_err());
@@ -427,6 +436,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         .transpose()?;
     row["parallel_seed"] = json!(seed);
     let stream = e["stock_stream"] == true;
+    let fence = match e.get("fence_read") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        _ => bail!("invalid fence mode"),
+    };
+    ensure!(
+        !fence || (seed.is_none() && !stream && !dirty),
+        "mixed fence read"
+    );
+    row["fence_read"] = json!(fence);
     let clock = e
         .get("clock_sampled")
         .map(|v| v.as_bool().context("invalid clock mode"))
@@ -463,8 +482,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "storage-revoked",
         "qemu-write-denied",
         "ram-pass",
+        "source-reaped",
         "storage-ack",
         "staged",
+        "fence-read",
         "standby-populated",
         "seed-stage",
         "direct-ram-verified",
@@ -483,6 +504,12 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if matches!(phase, "source-reaped" | "fence-read") {
+            return fence;
+        }
+        if fence && matches!(phase, "standby-populated" | "direct-ram-verified") {
+            return true;
+        }
         if matches!(phase, "clock-start" | "clock-finish") {
             return clock;
         }
@@ -555,7 +582,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "use the RAM pressure checker for convergence trials"
         );
         ensure!(
-            phase != "seed-stage" || seed.is_some(),
+            (phase != "seed-stage" || seed.is_some()) && (phase != "fence-read" || fence),
             "undeclared seed stage"
         );
         if !expected.contains(&phase) || !selected(phase) {
@@ -595,6 +622,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     && v["site"] == "destination"
                     && v["instance"] == e["instance"]
                     && v["sha256"] == digest
+            }
+            "source-reaped" => v["board_stream"] == false,
+            "fence-read" => {
+                let times = stage_times(v, true, "stage_us")?;
+                ensure!(
+                    times["overlap_min_us"].as_u64().unwrap_or(0) > 0,
+                    "no observed quorum overlap"
+                );
+                row["fence_times"] = times;
+                v["sha256"] == hash && v["cut"] == cut
             }
             "standby-populated" => v["disk_sha256"] == e["disk_sha256"],
             "seed-stage" => {
@@ -692,6 +729,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         if let Some(first) = rows.first() {
             ensure!(
                 first["stock_stream"] == row["stock_stream"]
+                    && first["fence_read"] == row["fence_read"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
             );

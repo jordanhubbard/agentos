@@ -985,3 +985,14 @@ statistics from the existing FP test process, with one stable snapshot
 on either side. This avoids a live host memory reader and extra VMM
 authority. Sampling adds syscall load and changes the instruction mix,
 so isolate these trials from plain, dirty-page and stock workloads.
+
+### Overlap read-only RAM verification with quorum staging
+
+A complete frozen RAM pass already populates and checks the inactive
+receiver. The subsequent independent CPU import check used to hash the
+seed only after quorum staging. Move that read into the staging interval
+for the [opt-in trial](receiver.md#concurrent-quorum-staging-and-paused-ram-verification).
+Leave disk staging, CPU import and activation ordered behind both
+results. A staged record can survive failed verification, so no failure
+may infer a released slot or permission to restart the previous owner.
+Keep the original path available by omitting AOS_FP_STAGE.

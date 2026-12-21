@@ -1,0 +1,16 @@
+--- a/xtask/src/qualification/handoff/checkpoint/import.rs
++++ b/xtask/src/qualification/handoff/checkpoint/import.rs
+@@ -605,6 +605,13 @@
+                 &export["ram_sha256"],
+             )?;
+             standby.stage(run, &dir.join("target.raw"), hash)?;
++            // Disposable qualification fault after the concurrent RAM check.
++            let offset = map.1[0] + 4095;
++            let mut byte = [0];
++            standby.mem.read_exact_at(&mut byte, offset)?;
++            byte[0] ^= 1;
++            standby.mem.write_all_at(&byte, offset)?;
++            run.event(json!({"phase":"late-fence-damage"}))?;
+             staged = Some(map);
+         } else if let Some(stage) = seed_stage {
+             ensure!(

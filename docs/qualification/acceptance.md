@@ -2232,3 +2232,13 @@ Reject syscall errors, malformed or missing readings, regressing counters
 and any observed backward step. Preserve the largest sample interval and
 the existing five-second host callback test separately. Replay must reject
 mixed profiles and missing or inconsistent samples.
+
+### M6 concurrent fence and RAM readback
+
+After source teardown and local fence durability, overlap a full
+paused receiver RAM readback with quorum staging. Keep the private
+disk, CPU import and activation behind both results. Require the same
+frame map and file, disconnected NIC and independent VMM re-export.
+Reject damaged RAM with zero running writers and staged ownership.
+Require three fresh clock trials with measured overlap and unchanged
+callback deadline. Reject mixed or incomplete event histories.

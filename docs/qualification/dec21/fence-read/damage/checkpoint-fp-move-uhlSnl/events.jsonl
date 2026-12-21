@@ -1,0 +1,10 @@
+{"event":{"bytes_written":536870912,"direct":true,"elapsed_us":429295,"frozen":false,"pages_written":131072,"phase":"ram-pass","round":1,"sha256":"2cb89d041c4d47df7d5bb5471064ea0ab5b6283e301728502a56ff2a5dbc60e0","source_bytes":536870912,"spans":256},"us":106402983}
+{"event":{"bytes_written":909312,"direct":true,"elapsed_us":678929,"frozen":false,"pages_written":222,"phase":"ram-pass","round":2,"sha256":"5e073277b2356eff88f05b02b3cb07ac5cdc27e542e908582a0294e683884061","source_bytes":536870912,"spans":256},"us":107273166}
+{"event":{"disk":"7d8e30ea82f85724bb788ed732e5a6ba3643f3ab0b9cfa59f1055a8425b7b772","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":2122524,"writes":10},"us":107526826}
+{"event":{"disk":"7d8e30ea82f85724bb788ed732e5a6ba3643f3ab0b9cfa59f1055a8425b7b772","phase":"qemu-write-denied","pid":2122524,"stage":"source-revoked"},"us":107593747}
+{"event":{"bytes_written":147456,"direct":true,"elapsed_us":682667,"frozen":true,"pages_written":36,"phase":"ram-pass","round":3,"sha256":"92007c122d8cac0829bc42ba9a44a3236dc7919b7f160c6012a5aead3d474951","source_bytes":536870912,"spans":256},"us":108287214}
+{"event":{"board_stream":false,"phase":"source-reaped"},"us":108408775}
+{"event":{"phase":"fence-seed-damaged"},"us":108432626}
+{"event":{"cut":"a1cedf77db7445bb3824a31abc61955591c8d05d3f69ee93645e4a141ab70ba2","phase":"storage-ack"},"us":108706918}
+{"event":{"cut":"a1cedf77db7445bb3824a31abc61955591c8d05d3f69ee93645e4a141ab70ba2","phase":"staged"},"us":108719039}
+{"event":{"owner":"staged-1","paused":true,"phase":"fence-read-rejected","running_writers":0,"switch_connected":false},"us":108786965}

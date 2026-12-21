@@ -5,6 +5,9 @@ pub(super) enum SeedStage {
     Serial,
     Parallel,
     Damage,
+    Fence,
+    FenceDamage,
+    Verified(FenceRead),
 }
 
 // Irreversible before the first possible receiver execution. Never
@@ -449,8 +452,8 @@ fn stage_ram(
     Ok(())
 }
 
-// Only the calling thread owns QMP, disk and the run log. The RAM
-// worker is joined even on disk failure. No submission can race a write.
+// Only the caller owns QMP, disk, quorum and the run log. The RAM
+// worker is joined even on controller failure. No submission can race a write.
 fn stage_pair(
     parallel: bool,
     disk: impl FnOnce() -> Result<()>,
@@ -590,7 +593,24 @@ pub(super) fn import_stopped(
             live.as_ref().is_some_and(|l| l.cluster.is_some()),
             "standby requires ownership store"
         );
-        if let Some(stage) = seed_stage {
+        if let Some(SeedStage::Verified(token)) = seed_stage {
+            ensure!(
+                file_id(&standby.mem)? == token.file,
+                "receiver file changed"
+            );
+            let map = receiver_frames(&standby.mem, standby.page)?;
+            seed.as_ref().context("missing verified seed")?.check_map(
+                map.0,
+                &map.1,
+                &export["ram_sha256"],
+            )?;
+            standby.stage(run, &dir.join("target.raw"), hash)?;
+            staged = Some(map);
+        } else if let Some(stage) = seed_stage {
+            ensure!(
+                !matches!(stage, SeedStage::Fence | SeedStage::FenceDamage),
+                "missing fence readback"
+            );
             let seed = seed.as_ref().context("missing final seed")?;
             ensure!(standby.recovered_map.is_none(), "unexpected recovered RAM");
             standby.check_ready()?;
@@ -1143,7 +1163,9 @@ pub(super) fn import_stopped(
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,
         "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
         "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false});
-    if let Some(stage) = seed_stage {
+    if matches!(seed_stage, Some(SeedStage::Verified(_))) {
+        receipt["fence_read"] = json!(true);
+    } else if let Some(stage) = seed_stage {
         receipt["parallel_seed"] = json!(matches!(stage, SeedStage::Parallel));
     }
     if let Some(ms) = prep {
@@ -2477,4 +2499,57 @@ mod tests {
         fs::hard_link(&cpu, input.path().join("alias")).unwrap();
         assert!(input_file(&root, "cpu.bin", 481).is_err());
     }
+}
+
+// Issued only after the local source fence, successful quorum staging
+// and a full readback. The original file stays open through import.
+#[derive(Clone, Copy)]
+pub(super) struct FenceRead {
+    file: (u64, u64),
+}
+
+fn file_id(file: &File) -> Result<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    Ok((meta.dev(), meta.ino()))
+}
+
+pub(super) fn read_during_fence(
+    run: &Run,
+    standby: &mut warm::Standby,
+    hash: &Value,
+    cut: &str,
+    damage: bool,
+    stage: impl FnOnce() -> Result<()>,
+) -> Result<SeedStage> {
+    ensure!(standby.recovered_map.is_none(), "unexpected recovered RAM");
+    ensure!(standby.node.status()? == "paused", "live receiver");
+    warm::require_idle(&standby.port)?;
+    let seed = standby.seed.as_ref().context("missing frozen seed")?;
+    let mem = &standby.mem;
+    let map = receiver_frames(mem, standby.page)?;
+    seed.check_map(map.0, &map.1, hash)?;
+    if damage {
+        let offset = *map.1.first().context("empty seed")?;
+        let mut byte = [0];
+        mem.read_exact_at(&mut byte, offset)?;
+        byte[0] ^= 1;
+        mem.write_all_at(&byte, offset)?;
+        run.event(json!({"phase":"fence-seed-damaged"}))?;
+    }
+    let start = Instant::now();
+    let result = stage_pair(true, stage, || seed.verify(mem, map.0, &map.1, hash));
+    let total = start.elapsed().as_micros();
+    ensure!(
+        standby.node.status()? == "paused",
+        "receiver resumed during staging"
+    );
+    warm::require_idle(&standby.port)?;
+    let (stage_us, ram_us) = result?;
+    ensure!(!damage, "missed damaged RAM");
+    run.event(json!({"phase":"fence-read","cut":cut,"sha256":hash,
+        "stage_us":stage_us,"ram_us":ram_us,"total_us":total}))?;
+    Ok(SeedStage::Verified(FenceRead {
+        file: file_id(mem)?,
+    }))
 }

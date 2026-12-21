@@ -147,6 +147,10 @@ pub(super) fn readback(mem: &File, frames: &[u64], expected: &str) -> Result<()>
 
 impl Seed {
     pub(super) fn verify(&self, mem: &File, dist: u64, frames: &[u64], hash: &Value) -> Result<()> {
+        self.check_map(dist, frames, hash)?;
+        readback(mem, frames, &self.digest)
+    }
+    pub(super) fn check_map(&self, dist: u64, frames: &[u64], hash: &Value) -> Result<()> {
         ensure!(
             self.frozen
                 && (3..=5).contains(&self.passes)
@@ -155,7 +159,7 @@ impl Seed {
                 && *hash == self.digest,
             "changed pre-copy state"
         );
-        readback(mem, frames, &self.digest)
+        Ok(())
     }
 }
 

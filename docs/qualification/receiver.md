@@ -1863,3 +1863,41 @@ gate separately checks the host callback against five seconds.
 ```sh
 FP_RUNS="$(echo docs/qualification/dec21/guest-clock/direct/checkpoint-*)" make qualification-check-fp-series
 ```
+
+### Concurrent quorum staging and paused RAM verification
+
+Run three times with the existing Linux file-backed v7 prerequisites.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=fence
+```
+
+After source reap and local fence sync, the controller starts a scoped
+RAM reader while recording the cut and storage acknowledgement in the
+quorum. It waits for both results even on error. The reader only hashes
+the previously populated 512 MiB seed in frame order. It uses the trusted
+controller's file descriptor and shares its process privileges. No new
+sandbox or remote access is provided. The receiver stays stopped and
+disconnected. Disk staging still follows acknowledgement. Import checks
+the open file identity, ABI, frozen digest and complete frame map before
+using this earlier readback. The receiver must independently re-export
+matching RAM, vCPU, FP, device and interrupt state before commit.
+
+Use `AOS_FP_STAGE=fence-damage` in place of `fence` to change one byte
+before the reader starts. Require a nonzero exit, fence-read-rejected,
+staged ownership and no activation. For a second fault, apply
+[late.patch](dec21/fence-read/late.patch) in a disposable checkout with
+`git apply docs/qualification/dec21/fence-read/late.patch` and repeat the
+original command. This changes guest RAM after both checks and disk
+staging. Require a RAM mismatch before commit. Discard the test checkout.
+
+Replay with the original exclusive five-second limit.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/fence-read/direct/checkpoint-*)" make qualification-check-fp-series
+```
+
+The conservative overlap in microseconds is the sum of the quorum and
+RAM intervals less their enclosing duration and one rounding unit,
+clamped to zero. It measures concurrent elapsed time, including waits.
+It cannot predict savings across different host loads.

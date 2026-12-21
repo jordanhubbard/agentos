@@ -130,10 +130,15 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
+    let fence_stage = matches!(
+        std::env::var("AOS_FP_STAGE").as_deref(),
+        Ok("fence" | "fence-damage")
+    );
     let stream = match std::env::var_os("AOS_FP_WORKLOAD").as_deref() {
         None => false,
         Some(mode)
             if (mode == "stream" || (mode == "clock" && storage.as_deref() == Some("transfer")))
+                && (std::env::var_os("AOS_FP_STAGE").is_none() || (mode == "clock" && fence_stage))
                 && !custody
                 && !retain_online
                 && precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
@@ -145,7 +150,6 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 && [
                     "AOS_FP_DIRTY",
                     "AOS_FP_OBSERVE",
-                    "AOS_FP_STAGE",
                     "AOS_FP_MAX_REFRESH_PAGES",
                     "AOS_FP_GATEWAY",
                 ]
@@ -233,6 +237,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 Some("serial") => import::SeedStage::Serial,
                 Some("parallel") => import::SeedStage::Parallel,
                 Some("parallel-damage") => import::SeedStage::Damage,
+                Some("fence") => import::SeedStage::Fence,
+                Some("fence-damage") => import::SeedStage::FenceDamage,
                 _ => bail!("unknown seed staging mode"),
             });
         }
@@ -346,7 +352,7 @@ pub(super) fn test(
     let CopyPlan {
         stream,
         convergence,
-        seed_stage,
+        mut seed_stage,
         source_block,
         cut: plan,
         online_v7,
@@ -1114,15 +1120,45 @@ pub(super) fn test(
             fence.sync_all()?;
             File::open(&run.dir)?.sync_all()?;
             let store = cluster.as_mut().context("no quorum")?;
-            #[cfg(target_os = "linux")]
-            if let Some(mode) = storage_mode {
-                store.stage_storage(run, &digest, &mode)?;
-            } else {
+            let stage = |store: &mut quorum::Cluster| -> Result<()> {
+                #[cfg(target_os = "linux")]
+                if let Some(mode) = storage_mode {
+                    store.stage_storage(run, &digest, &mode)?;
+                } else {
+                    store.stage_cut(run, &digest)?;
+                }
+                #[cfg(not(target_os = "linux"))]
                 store.stage_cut(run, &digest)?;
+                run.event(json!({"phase":"staged","cut":digest}))?;
+                Ok(())
+            };
+            if matches!(
+                seed_stage,
+                Some(import::SeedStage::Fence | import::SeedStage::FenceDamage)
+            ) {
+                let damage = matches!(seed_stage, Some(import::SeedStage::FenceDamage));
+                let receiver = standby.as_mut().context("missing fence receiver")?;
+                let checked = import::read_during_fence(
+                    run,
+                    receiver,
+                    &export["ram_sha256"],
+                    &digest,
+                    damage,
+                    || stage(store),
+                );
+                if damage {
+                    ensure!(
+                        checked.is_err_and(|err| err.is::<import::RamMismatch>()),
+                        "expected damaged RAM rejection"
+                    );
+                    store.require_staged(run)?;
+                    run.event(json!({"phase":"fence-read-rejected","owner":"staged-1","paused":true,"running_writers":0,"switch_connected":false}))?;
+                    bail!("damaged fence seed refused before disk and CPU import");
+                }
+                seed_stage = Some(checked?);
+            } else {
+                stage(store)?;
             }
-            #[cfg(not(target_os = "linux"))]
-            store.stage_cut(run, &digest)?;
-            run.event(json!({"phase":"staged","cut":digest}))?;
             cluster.as_ref().context("no quorum")?.barrier(
                 run,
                 quorum::supervisor::Phase::Staged,
