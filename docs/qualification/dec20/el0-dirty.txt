@@ -1,0 +1,11 @@
+--- a/platform/guest-vmm/guest_fp.h
++++ b/platform/guest-vmm/guest_fp.h
+@@ -128,7 +128,7 @@
+         if (reg.error) return false;
+         probe.sys[regs[i]] = reg.value;
+     }
+-    if (retire) {
++    if (retire || fp_generation == 2) {
+         for (unsigned i = 0; i < 66; i++) probe.fp[i] = fp_pattern(i);
+         if (!guest_fp_transfer(&probe, true)) return false;
+     }

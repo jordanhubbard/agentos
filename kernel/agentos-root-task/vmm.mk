@@ -75,11 +75,14 @@ $(error GUEST_IMPORT_TEST requires GUEST_EXPORT_TEST=1)
 endif
 VMM_CFLAGS += -DAGENTOS_GUEST_IMPORT_TEST=1
 endif
-ifeq ($(GUEST_FP_TEST),1)
+ifneq ($(filter 1 7,$(GUEST_FP_TEST)),)
 ifneq ($(AGENTOS_BOARD)/$(VMM_SLOT)/$(GUEST_PLACEMENT)/$(GUEST_EXPORT_TEST),qemu_virt_aarch64/primary/default/1)
 $(error GUEST_FP_TEST requires the single QEMU export diagnostic)
 endif
 VMM_CFLAGS += -DAGENTOS_GUEST_FP_TEST=1
+ifeq ($(GUEST_FP_TEST),7)
+VMM_CFLAGS += -DAGENTOS_GUEST_EL0_TEST=1
+endif
 endif
 ifeq ($(GUEST_EXPORT_TEST),1)
 VMM_CFLAGS += -DAGENTOS_GUEST_EXPORT_TEST=1
@@ -89,6 +92,15 @@ VMM_CFLAGS += -DAGENTOS_GUEST_RAM_RECYCLE_TEST=1
 endif
 ifdef GUEST_QUEUE_RECYCLE_TEST
 VMM_CFLAGS += -DAGENTOS_GUEST_QUEUE_RECYCLE_TEST=1
+endif
+ifeq ($(GUEST_FP_REUSE_TEST),1)
+ifneq ($(AGENTOS_BOARD)/$(VMM_SLOT)/$(GUEST_PLACEMENT)/$(GUEST_MANAGED_BOOT),qemu_virt_aarch64/primary/default/1)
+$(error GUEST_FP_REUSE_TEST requires managed QEMU boot)
+endif
+ifeq ($(GUEST_EXPORT_TEST),1)
+$(error FP reuse requires an independent managed build)
+endif
+VMM_CFLAGS += -DAGENTOS_GUEST_FP_REUSE_TEST=1 -DAGENTOS_GUEST_FP_TEST=1 -DAGENTOS_GUEST_EL0_TEST=1
 endif
 ifeq ($(GUEST_MANAGED_BOOT),1)
 VMM_CFLAGS += -DAGENTOS_GUEST_MANAGED_BOOT=1

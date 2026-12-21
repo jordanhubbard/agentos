@@ -903,3 +903,44 @@ deny stale promotion, reap the isolated standby, and require the original
 registers, shell, clock, disk identity and two later synchronized writes.
 No checkpoint, fence, target execution or target disk may be published.
 Repeat the ordinary positive and damaged import controls.
+
+### Address-independent EL0 register handoff
+
+Preserve v5 and v6 controls. Introduce an incompatible opt-in version
+for one trusted TCG guest. Require aligned AArch64 EL0, empty LR shadows,
+no fixed application address, instruction bytes, tags or expected bank
+for admission. Reject misaligned and EL1 imports. Match the suspended
+bank digest through export, staged file verification, erased-input
+readback and ownership binding. Require stock BusyBox work and later
+progress without installing an agent, plus the relocated register
+workload as an independent oracle after activation. Inject one-bit
+damage after verification. Require exact detection with no activation,
+no rollback and zero writers. Retain the existing clock, disk, network,
+IPC and deadline checks. EL1 cuts and physical deployment stay excluded.
+
+Probe actual live source and blank paused receiver ABI headers before
+suspending the source. Pair a v7 source with a real v6 receiver. Refuse
+the mismatch before the first cut, preserve the source process, reject
+stale promotion, check the writer and destroy the isolated standby.
+Reject wrong byte counts, unknown versions and incompatible geometry.
+
+### Fresh register test on managed recreation
+
+Use two managed Buildroot instances on the same running board. Require
+all 528 bytes zero at each pre-kernel entry. On irreversible DESTROY
+after the SC has been detached, load a nonzero generation pattern in
+every Q register, FPCR and FPSR and read it back independently just
+before revocation. Require two successful guest console probes, distinct
+handles, stale status and resume denial and verified teardown twice.
+The test must fail if a nonzero bank reaches the fresh check. No kernel
+changes, device grants or non-test startup hooks.
+
+### Competing Linux register owners
+
+Run two independent Linux processes on the single vCPU, with different
+values in every Q register and separate control pages. Require distinct
+live PIDs and advancing user time for both on each side, then both
+exact outputs. Only after activation identify which live register bank
+crossed by checking the saved CPU and digest. The other process relies
+on Linux context switching and transferred RAM. Fail an inconclusive
+cut. Never use either expected digest or probe address for v7 admission.

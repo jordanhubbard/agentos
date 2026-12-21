@@ -4,7 +4,11 @@
 #define EXPORT_VA 0x37500000UL
 #define EXPORT_MAGIC 0x414f534558503031ULL
 #ifdef AGENTOS_GUEST_FP_TEST
+#ifdef AGENTOS_GUEST_EL0_TEST
+#define EXPORT_VERSION 7u
+#else
 #define EXPORT_VERSION 6u
+#endif
 /* Suspend acknowledged but PC or IRQ state prevents capture. */
 #define EXPORT_RETRY 11u
 #else

@@ -60,6 +60,12 @@ supervisor still owns QMP, fds for private media, the network relay and
 the only tested dispatch path. The transaction protocol assumes all
 clients follow it. It does not constrain a malicious store administrator
 or isolate processes on the builder.
+The [v7 and reuse experiments](qualification/receiver.md#address-independent-el0-handoff)
+add no PD or kernel patch. The managed Buildroot test alone can overwrite
+registers on a retiring TCB after the DESTROY transition. Its active
+probe runs in guest RAM before revocation. Keep the image and test
+operator trusted. A test crash at this point requires board disposal.
+Do not use this diagnostic to destroy untrusted workloads.
 The [live FP diagnostic](qualification/receiver.md#live-fp-state) trusts
 the single Buildroot lab workload, exclusive guest RAM and QEMU TCG.
 The VMM temporarily replaces 1 KiB at guest GPA 0x40000000 and runs a

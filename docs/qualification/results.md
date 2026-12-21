@@ -1633,3 +1633,99 @@ and policy checks. The optional remoteos-sdl check skipped because
 the binary was absent. [Local log digests](dec20/fp-logs.sha256)
 cover both board gates and both host checks. The general board gate
 does not exercise v6. Only the dedicated trials establish its results.
+
+## Address-independent EL0 handoff and guest reuse
+
+The [scenario commands and ABI](receiver.md#address-independent-el0-handoff)
+and [acceptance criteria](acceptance.md#address-independent-el0-register-handoff)
+apply to one trusted Buildroot guest on independent AArch64 QEMU virt
+boards under TCG on a single Linux builder. Keep the seven-service and
+IPC settings for the v6 guest, abort, board and damage controls and
+`make qualification-checkpoint-replica` for the v5 regression.
+
+In [the first regression series](dec20/el0-trials.jsonl), stock BusyBox
+user ticks increased from 77 to 236 for PID 173 and from 84 to 259 for
+PID 176. Both bank digests matched their independent receiver saves.
+The guest needed no probe binary for these two runs. The PC could belong
+to another process. The v7/v6 mismatch cancelled before suspension.
+One-bit damage failed receiver verification with ownership still staged
+and activation false. The v6 negative control made twelve unsuccessful
+attempts and cancelled with the original source alive.
+
+In [two competing-process trials](dec20/el0-pair.jsonl) each Linux
+process accumulated additional user ticks and returned its exact
+528-byte output. Process zero was active at both cuts. The second
+process relied on Linux saving its context in guest RAM. These paths
+exercise register restoration across context switches in this guest.
+They cannot establish general lazy state handling or EL1 continuity.
+
+The [managed reuse trace](dec20/el0-reuse.txt) shows two fresh zero
+banks, two dirty readbacks, two execution pool revocations and stale
+handle rejection. In a disposable copy of the final tree, run
+`git apply docs/qualification/dec20/el0-dirty.txt` and then
+`make qualification-fp-reuse`. This deliberately loads the generation
+pattern during the second fresh check. Expect a nonzero exit, one
+guest start and repeated refusal until CREATE times out at 240 seconds.
+Discard the mutated copy. This tests the refusal path and provides no
+assurance about untested processor or device state.
+
+Earlier [development trials](dec20/el0-development.jsonl) preceded
+the final host checks. ZkQrac failed. The application responded after
+transfer but the console returned no primary digest. QtH4Jf passed
+on repeat. Separating wake and digest commands exposed a second failure
+on whole-board control Cor1aL. The shell's signal-zero test failed.
+Neither record establishes a cause. The final harness checks the
+original PID and runnable executable via /proc, requires exit zero,
+then requests the digest. The whole-board positive control qvVlAp
+matched, and znXkpV returned the expected Q31 damage. An earlier
+partial build copy omitted a fixture referenced at compile time.
+Supplying the tracked pair-109xgP.sha256 resolved that build error.
+
+[Console excerpts](dec20/el0-console.txt) retain the two failures
+with carriage returns and subsequent job notifications removed.
+[Intermediate tests](dec20/el0-wake.jsonl) include 6ExCsN and 2eMPK3.
+The second process was active at both cuts. Thus both orders were
+observed across the series. MAC task_ab4e91d949c34445b135d5dd002dd189
+tracks the unresolved intermittent symptom. The parent task remains
+open for arbitrary kernel cuts, pending faults and lazy ownership.
+The test operator and single guest remain trusted. No change to the
+kernel, formal proof scope or hardware support follows from these runs.
+
+### Final host and guest trials
+
+[Filtered event and result records](dec20/el0-final.jsonl) from
+[these inputs](dec20/el0-final.sha256) retain run identifiers and
+cleanup status. Times are milliseconds from the handoff clock to
+dispatch and to the application callback. The write gap bounds in
+seconds include writer sleep, polling and scheduling. They cannot
+measure an exact vCPU pause or predict real network downtime.
+
+|Guest workload|Trial|Dispatch|Callback|Write gap, rounded out|Minimum complete native IPC rounds|
+|---|---|---:|---:|---:|---:|
+|Stock Linux hash|mqyV6p|3274|4745|5.484–5.495|1248|
+|Relocated probe|rflur2|3114|4528|5.227–5.238|1232|
+|Two processes|CwNapg|3219|4851|5.843–5.854|2016|
+|Two processes|9CzRb0|2962|4826|5.575–5.586|1840|
+|Fixed v6 control|OcKdJ1|3232|4182|5.214–5.225|1440|
+
+Stock guest uptime advanced from 48.79 to 63.52 s across shell
+samples. This checks progress over that interval only. All of these
+experiments used a single builder and disposable private networks.
+The board controls transfer the entire emulated board. Only the
+independent receiver scenarios test per-guest state.
+
+All eleven final scenarios passed including mismatch, v7 fault, v6
+abort and v6 rejection. Each reported no remaining children and
+scratch removal. Full local logs are under _build/evidence/el0-1220
+with [log hashes](dec20/el0-logs.sha256). Both `make gate` runs
+gave 25 AArch64, 10 x86-64 and 10 RISC-V passes. The first used
+[intermediate sources](dec20/el0-gate.sha256). The second used
+[the final VMM and earlier host harness](dec20/el0-source.sha256)
+also used in the first regression series and managed reuse checks.
+The general gate does not run these opt-in transfer tests.
+[Pair](dec20/el0-pair.sha256) and [wake](dec20/el0-wake.sha256)
+iterations changed the host scenarios. The final host ran
+`cargo test -p xtask` (236 plus 2 passed) and
+`make test-host policy-check` (passed, optional remoteos-sdl
+binary absent). Checksums describe the selected build inputs,
+not all tools or dependencies.

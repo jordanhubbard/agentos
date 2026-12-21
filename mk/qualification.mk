@@ -40,6 +40,7 @@ qualification-arm:
 	cargo xtask qualify arm
 
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
+    qualification-checkpoint-fp-stock qualification-checkpoint-fp-mismatch qualification-checkpoint-fp-move qualification-checkpoint-fp-pair qualification-checkpoint-fp-fault \
     qualification-checkpoint-fp-board qualification-checkpoint-fp-damage qualification-checkpoint-fp-guest qualification-checkpoint-fp-reject qualification-checkpoint-fp-abort \
     qualification-checkpoint-spare-disk qualification-checkpoint-disk-after-commit \
     qualification-checkpoint-disk-precopy qualification-checkpoint-disk-budget \
@@ -112,3 +113,7 @@ qualification-cleanup:
 .PHONY: qualification-receiver-series
 qualification-receiver-series:
 	cargo xtask qualify receiver-series
+
+.PHONY: qualification-fp-reuse
+qualification-fp-reuse:
+	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs 240 --assert-emulated-console --assert-managed-guest --ssh-port 0

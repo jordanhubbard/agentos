@@ -1,0 +1,21 @@
+make qualification-fp-reuse
+[fp-reuse] generation=1 zero
+guest_vmm|INFO: starting guest at 0x40000000, DTB at 0x5f000000, initial RAM disk at 0x50000000
+[fp-reuse] generation=1 dirty
+guest teardown: execution and RAM revoked
+guest recreation: fresh ARM objects, images and devices ready
+[fp-reuse] generation=2 zero
+guest_vmm|INFO: starting guest at 0x40000000, DTB at 0x5f000000, initial RAM disk at 0x50000000
+[fp-reuse] generation=2 dirty
+guest teardown: execution and RAM revoked
+[xtask:test] created buildroot-proof-aarch64 guest handle=1 after 1 attempt(s)
+[xtask:test] created buildroot-proof-aarch64 guest handle=2 after 2 attempt(s)
+PASS [board=qemu_virt_aarch64]: found marker "CC console API saw buildroot handle 1 prompt "# " and guest completed console probe "agentos-net-roundtrip"; CC console API saw buildroot handle 2 prompt "# " and guest completed console probe "agentos-net-roundtrip"; explicit manager CREATE/BOOT, destroy/recreate, second console proof and stale handle rejection passed, verified two fresh zero banks and dirty readbacks before each revocation; profile VirtIO ["console"] scope=emulated satisfied"
+git apply docs/qualification/dec20/el0-dirty.txt in disposable build tree, same command
+      1 [fp-reuse] generation=1 zero
+      1 guest_vmm|INFO: starting guest at 0x40000000, DTB at 0x5f000000, initial RAM disk at 0x50000000
+      1 [fp-reuse] generation=1 dirty
+      1 guest teardown: execution and RAM revoked
+    208 [fp-reuse] fresh check failed
+[xtask:test] created buildroot-proof-aarch64 guest handle=1 after 1 attempt(s)
+Error: timed out after 240s creating buildroot-proof-aarch64 guest through CC-PD/vm_manager; last error: MSG_CC_CREATE_GUEST returned ok=8 detail=0

@@ -1,0 +1,11 @@
+checkpoint-fp-move-ZkQrac/fp-end.console
+if kill -0 $fpid && printf G | dd of=/tmp/ctrl bs=1 conv=notrunc; then wait $f
+pid && wc -c /tmp/out && sha256sum /tmp/out; od -An -tx1 -N16 /tmp/out; od -An -
+tx1 -j496 /tmp/out; fi; printf 'probe-%s\n' captured
+probe-captured
+checkpoint-fp-board-Cor1aL/fp-stop.console
+if ! kill -0 $fpid; then rc=gone; elif ! printf G | dd of=/tmp/ctrl bs=1 conv=
+notrunc; then rc=signal; else wait $fpid; rc=$?; fi; printf '\nexit-%s probe-%s\
+n' "$rc" stopped
+
+exit-gone probe-stopped

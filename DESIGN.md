@@ -21,8 +21,11 @@ interrupt and queue state into fresh seL4 objects without running the guest.
 The [RAM copy path](docs/qualification/standby.md#overlapping-frozen-ram-dumps-with-verification) overlaps sequential QMP dumps with ordered SHA-256 readback while the guest is stopped.
 The [live FP diagnostic](docs/qualification/receiver.md#live-fp-state) exposed
 loss of Q0 through Q31, FPCR and FPSR during independent v5 handoff.
-An opt-in v6 experiment uses the same guest TCB for register save and
-restore under QEMU. Neither format qualifies general guest migration.
+The v6 positive control restricts capture to a fixed probe loop.
+The [v7 experiment](docs/qualification/receiver.md#address-independent-el0-handoff)
+accepts aligned AArch64 EL0 cuts without a workload signature and checks
+register state on the guest TCB before activation. Kernel-mode cuts,
+untrusted workloads and physical migration remain unqualified.
 The [v5 receiver](docs/qualification/queue-cut.md) validates posted writable
 buffers, restores the console receive cursor and checks network identity.
 It rejects occupied hardware interrupt slots. The separate

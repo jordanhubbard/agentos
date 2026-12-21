@@ -760,3 +760,81 @@ in the positive trial still fails that trial after cleanup.
 This exercises a cooperative cancellation while the controller, source,
 quorum, switch and storage all survive. An interrupted register routine,
 an unsafe guest fault or an ambiguous fence requires separate recovery.
+
+### Address-independent EL0 handoff
+
+Use the same inputs as the v6 diagnostic. The following experiments
+run serially per checkout. They use separate disposable boards.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-stock
+make qualification-checkpoint-fp-move
+make qualification-checkpoint-fp-pair
+make qualification-checkpoint-fp-mismatch
+make qualification-checkpoint-fp-fault
+unset AOS_RECEIVER_PERIOD AOS_RECEIVER_IPC
+make qualification-fp-reuse
+```
+
+The v7 source and receiver have the v6 byte layout with a distinct ABI
+version. Only the opt-in QEMU builds set GUEST_FP_TEST=7. The live
+source header must describe the expected layout and be unpublished.
+The blank receiver must have a compatible header, paused board,
+isolated NIC and verified backing volume. Both headers come from the
+running test, via QMP and receiver memory respectively. Validate them
+before the first suspension and check the ABI again at export and
+import. A real v6 standby in the mismatch command exercises cancellation,
+reservation release, stale promotion denial and renewed source work.
+
+A clean capture requires AArch64 EL0t, a four-byte aligned PC and
+empty LR shadows. Check the saved mode before entering the fixed EL1
+routine. The PC identifies the interrupted instruction and never sets
+the routine's entry address. An EL1 or occupied cut gets a retry. A
+blocked vCPU, an outstanding fault or a failed routine can still stop
+the trial. This is restricted to a single trusted Linux vCPU under TCG.
+It does not establish safe handling of arbitrary exceptions, lazy FP
+state in other guest kernels, hostile memory races or physical caches.
+
+The observer pins the captured bank at suspension, checks the later
+source dump, verifies the component file and compares the receiver's
+post-load register save with the pin. The receiver clears its input
+before this save. A second QMP export compares every component. The
+ownership transaction binds the bank digest. A misaligned PC and a
+kernel-mode state must both be refused. The fault scenario changes
+Q31 after file verification and checks the same digest comparison.
+The controller reaps the paused target and retains staged ownership.
+This cannot automatically recover a source that has already exited.
+
+The stock command uses the guest's existing BusyBox sha256sum with
+/dev/zero. It checks user-time progress for the same background PID
+and separately checks the shell, volume, memory and network. It has
+no probe download. A live user-mode cut can interrupt any runnable
+process. CPU counters do not establish which process was interrupted.
+The move command instead runs the ELF workload relocated to 0x420000,
+which was refused in v6. The pair command uses two processes with
+separate control pages, outputs and complementary hexadecimal tags.
+Only after transfer does the test use registers and PC to identify
+the active probe. Linux must also return the other register bank
+correctly from its context switch. The expected patterns are test
+oracles and provide no input to import or activation policy.
+
+For the primary probe, retain the PID from the initial arm receipt.
+Before releasing the spin loop, require the same shell variable, PID,
+Linux comm and runnable state via /proc. Require a successful wait,
+then request the digest separately. A missing receipt fails the run.
+See [observations and failed trials](results.md#address-independent-el0-handoff-and-guest-reuse).
+
+#### Register hygiene during managed reuse
+
+The separate managed Buildroot image enables GUEST_FP_REUSE_TEST.
+It has no snapshot page or migration controller. Before each start it
+runs the save routine on the fresh TCB and requires 528 zero bytes.
+During irreversible DESTROY the ordinary runtime detaches the guest
+SC. Only then may this test suspend the retiring TCB, load a generation
+pattern, independently save it into a poisoned buffer and compare
+all words. The ordinary teardown revokes the execution pool. The
+host requires two console proofs, retired handle rejection and ordered
+zero, dirty and revocation evidence across reconstruction in the same
+running VMM. On failure discard the private board. The reuse test
+does not establish that debug state, caches or device state are clean.

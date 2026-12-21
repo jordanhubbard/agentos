@@ -23,9 +23,14 @@ extern const unsigned char fp_stub[], fp_stop[];
 
 static bool guest_fp_eligible(const guest_export_t *state)
 {
+#ifdef AGENTOS_GUEST_EL0_TEST
+    /* AArch64 EL0t only. Never enter the routine on a kernel cut. */
+    if ((state->user.spsr & 31) || (state->user.pc & 3)) return false;
+#else
     /* Only the three aligned instructions in tests/guest/arm_fp.S. */
     if ((state->user.spsr & 31) || (state->user.pc & 3) ||
         state->user.pc < 0x410100 || state->user.pc > 0x410108) return false;
+#endif
     for (unsigned i = 0; i < 4; i++) if (state->list[i]) return false;
     return true;
 }
@@ -53,10 +58,15 @@ static bool guest_fp_transfer(guest_export_t *state, bool load)
      * little endian. Never issue TCB_Suspend
      * on the source or unmask a pending guest fault. The fresh receiver
      * starts suspended after the GIC probe and needs one resume. */
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+    const bool resume = true; /* both fresh and retired TCBs are suspended */
+#else
+    const bool resume = load;
+#endif
     if (seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_CNTV_CTL, 0) ||
         seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_SCTLR, 0x30d00800) ||
         seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_CPACR, 3u << 20) ||
-        seL4_TCB_WriteRegisters(tcb, load, 0, SEL4_USER_CONTEXT_SIZE, &r) ||
+        seL4_TCB_WriteRegisters(tcb, resume, 0, SEL4_USER_CONTEXT_SIZE, &r) ||
         seL4_SchedContext_Bind(sc, tcb)) return false;
     uint64_t start, now;
     __asm__ volatile("mrs %0,cntpct_el0" : "=r"(start));
@@ -71,6 +81,9 @@ static bool guest_fp_transfer(guest_export_t *state, bool load)
         printf("[fp] completion check failed\n");
         return false;
     }
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+    if (seL4_TCB_Suspend(tcb)) return false;
+#endif
 #ifdef AGENTOS_GUEST_IMPORT_TEST
     if (!load && seL4_TCB_Suspend(tcb)) return false;
 #endif
@@ -83,3 +96,50 @@ static bool guest_fp_transfer(guest_export_t *state, bool load)
            !seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_CPACR, state->sys[seL4_VCPUReg_CPACR]) &&
            !seL4_TCB_WriteRegisters(tcb, false, 0, SEL4_USER_CONTEXT_SIZE, &state->user);
 }
+
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+/* The managed diagnostic owns the original guest budget. Only DESTROY
+ * may cancel outstanding guest IPC. No guest code runs between the last
+ * write and revoking the execution pool. */
+static unsigned fp_generation;
+static bool fp_retired;
+static uint64_t fp_pattern(unsigned n)
+{
+    if (n == 64) return 0x400000;
+    if (n == 65) return 0x8000001;
+    return UINT64_C(0xa073000000000000) | ((uint64_t)fp_generation << 16) | n;
+}
+static bool fp_check_generation(bool retire)
+{
+    static guest_export_t probe;
+    const seL4_CPtr tcb = AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID;
+    const seL4_CPtr sc = AOS_GUEST_SC_CAP_BASE + GUEST_BOOT_VCPU_ID;
+    if (retire && fp_retired) return true;
+    if (retire) {
+        if (!fp_generation || seL4_TCB_Suspend(tcb)) return false;
+    } else {
+        if (seL4_SchedContext_UnbindObject(sc, tcb)) return false;
+        fp_generation++;
+    }
+    memset(&probe, 0, sizeof(probe));
+    unsigned regs[] = { seL4_VCPUReg_SCTLR, seL4_VCPUReg_CPACR, seL4_VCPUReg_CNTV_CTL };
+    for (unsigned i = 0; i < 3; i++) {
+        seL4_ARM_VCPU_ReadRegs_t reg = seL4_ARM_VCPU_ReadRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), regs[i]);
+        if (reg.error) return false;
+        probe.sys[regs[i]] = reg.value;
+    }
+    if (retire) {
+        for (unsigned i = 0; i < 66; i++) probe.fp[i] = fp_pattern(i);
+        if (!guest_fp_transfer(&probe, true)) return false;
+    }
+    memset(probe.fp, 0xff, sizeof(probe.fp));
+    if (!guest_fp_transfer(&probe, false)) return false;
+    for (unsigned i = 0; i < 66; i++)
+        if (probe.fp[i] != (retire ? fp_pattern(i) : 0)) return false;
+    memset(&probe, 0, sizeof(probe));
+    if (!retire && seL4_SchedContext_Bind(sc, tcb)) return false;
+    fp_retired = retire;
+    printf("[fp-reuse] generation=%u %s\n", fp_generation, retire ? "dirty" : "zero");
+    return true;
+}
+#endif

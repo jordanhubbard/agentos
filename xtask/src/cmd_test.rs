@@ -1588,7 +1588,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     anyhow::ensure!(
         !args.assert_managed_guest
             || (args.board == "qemu_virt_aarch64"
-                && args.guest_os == "ubuntu"
+                && matches!(args.guest_os.as_str(),"ubuntu"|"buildroot")
                 && !args.no_build
                 && !args.keep_running
                 && !args.assert_guest_teardown
@@ -1598,7 +1598,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 && !args.assert_guest_display
                 && !args.assert_live
                 && !args.assert_desktop),
-        "managed guest qualification requires a fresh standalone ARM Ubuntu console proof"
+        "managed guest qualification requires a fresh standalone ARM Ubuntu or Buildroot console proof"
     );
     let initial_agentos_revision = agentos_revision(&repo_root)?;
     let timing_source_tree_clean = agentos_worktree_clean(&repo_root)?;
@@ -1926,6 +1926,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         }
         if args.assert_managed_guest || args.assert_seeded_recreation {
             make_args.push(String::from("GUEST_MANAGED_BOOT=1"));
+            if args.assert_managed_guest && args.guest_os == "buildroot" {
+                make_args.push(String::from("GUEST_FP_REUSE_TEST=1"));
+            }
         }
         if args.assert_guest_block_drain {
             make_args.push(String::from("GUEST_BLOCK_DRAIN_TEST=1"));
@@ -3290,6 +3293,15 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         }
     }
 
+    if args.assert_managed_guest && args.guest_os == "buildroot" {
+        result = result.and_then(|proof| {
+            let log = std::fs::read_to_string(&log_path)?;
+            check_fp_reuse(&log)?;
+            Ok(format!(
+                "{proof}, verified two fresh zero banks and dirty readbacks before each revocation"
+            ))
+        });
+    }
     if result.is_ok() && args.assert_guest_ram_recycle {
         result = wait_for_all_markers(
             &log_path,
@@ -12337,4 +12349,37 @@ mod tests {
         writer_thread.join().expect("join writer");
         assert_eq!(received.as_slice(), expected.as_slice());
     }
+}
+
+fn check_fp_reuse(serial: &str) -> anyhow::Result<()> {
+    let mut remaining = serial;
+    let revoke = "guest teardown: execution and RAM revoked";
+    for marker in [
+        "[fp-reuse] generation=1 zero",
+        "[fp-reuse] generation=1 dirty",
+        revoke,
+        "guest recreation: fresh ARM objects, images and devices ready",
+        "[fp-reuse] generation=2 zero",
+        "[fp-reuse] generation=2 dirty",
+        revoke,
+    ] {
+        remaining = remaining
+            .split_once(marker)
+            .with_context(|| format!("missing or out-of-order {marker}"))?
+            .1;
+    }
+    anyhow::ensure!(
+        serial.matches("[fp-reuse]").count() == 4 && serial.matches(revoke).count() == 2,
+        "unexpected FP lifecycle transition"
+    );
+    Ok(())
+}
+
+#[test]
+fn fp_reuse_requires_two_ordered_revocations() {
+    let log="[fp-reuse] generation=1 zero\n[fp-reuse] generation=1 dirty\nguest teardown: execution and RAM revoked\nguest recreation: fresh ARM objects, images and devices ready\n[fp-reuse] generation=2 zero\n[fp-reuse] generation=2 dirty\nguest teardown: execution and RAM revoked\n";
+    assert!(check_fp_reuse(log).is_ok());
+    assert!(check_fp_reuse(&log.replace("generation=2 zero", "generation=2 dirty")).is_err());
+    assert!(check_fp_reuse(&log.replacen("execution and RAM revoked", "not revoked", 1)).is_err());
+    assert!(check_fp_reuse(&format!("{log}[fp-reuse] fresh check failed")).is_err());
 }

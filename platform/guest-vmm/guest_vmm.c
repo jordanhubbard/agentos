@@ -949,6 +949,16 @@ static bool pl011_fault_handler(size_t vcpu_id, size_t offset, size_t fsr,
     return true;
 }
 
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+#include "contracts/guest_export.h"
+static uint64_t guest_counter_hz(void)
+{
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    return hz;
+}
+#include "guest_fp.h"
+#endif
 static bool guest_vmm_start_guest(void)
 {
     if (guest_started) {
@@ -960,6 +970,12 @@ static bool guest_vmm_start_guest(void)
 
     LOG_VMM("  Starting profile guest...\n");
     vcpu_reset(GUEST_BOOT_VCPU_ID);
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+    if (!fp_check_generation(false)) {
+        printf("[fp-reuse] fresh check failed\n");
+        return false;
+    }
+#endif
     guest_start(g_guest_kernel_pc, g_guest_boot_plan.dtb_gpa,
                 g_guest_boot_plan.initrd_gpa);
     guest_started = true;
@@ -1627,6 +1643,12 @@ static bool guest_restore_embedded_images_test(void)
 
 static bool guest_vmm_teardown(void)
 {
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+    if (!fp_check_generation(true)) {
+        printf("[fp-reuse] dirty check failed\n");
+        return false;
+    }
+#endif
     bool done = aos_guest_teardown_step(&guest_teardown, g_guest_profile->ram_size);
     if (guest_teardown.execution_released) {
         guest_started = false;

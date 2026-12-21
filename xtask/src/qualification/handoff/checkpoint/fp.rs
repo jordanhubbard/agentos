@@ -10,6 +10,8 @@ pub(in super::super) fn enabled(s: Suite) -> bool {
             | Suite::CheckpointFpGuest
             | Suite::CheckpointFpReject
             | Suite::CheckpointFpAbort
+            | Suite::CheckpointFpMove
+            | Suite::CheckpointFpPair
     )
 }
 
@@ -35,6 +37,7 @@ pub(super) fn start(
     profile: &HostProfilePlan,
     id: &str,
     relocated: bool,
+    pair: bool,
 ) -> Result<()> {
     let base = if relocated { 0x420000u64 } else { 0x410000 };
     let link = format!("-Wl,-Ttext={base:#x},--build-id=none,-z,max-page-size=4096");
@@ -59,7 +62,10 @@ pub(super) fn start(
         packet.len() <= 8192 && packet.get(24..32) == Some(base.to_le_bytes().as_slice()),
         "wrong probe layout"
     );
-    packet.resize(12288, 0);
+    packet.resize(if pair { 16384 } else { 12288 }, 0);
+    if pair {
+        packet[12304..12816].copy_from_slice(&expected(&second_tag(id)?)?[..512]);
+    }
     packet[8208..8720].copy_from_slice(&expected(id)?[..512]);
     let pin = format!("{:x}", Sha256::digest(&packet));
     let mut stream = UnixStream::connect(dir.join("fp"))?;
@@ -96,15 +102,19 @@ pub(super) fn start(
     let setup=node.challenge(cc,profile,&format!(
         "if test \"$(sha256sum /tmp/fppkg | cut -c1-64)\" = {pin} && \
          dd if=/tmp/fppkg of=/tmp/fp bs=4096 count=2 && chmod +x /tmp/fp && \
-         dd if=/tmp/fppkg of=/tmp/ctrl bs=4096 skip=2; then \
+         dd if=/tmp/fppkg of=/tmp/ctrl bs=4096 skip=2 count=1; then \
          /tmp/fp 3<>/tmp/ctrl >/tmp/out & fpid=$!; sleep 1; \
          if kill -0 $fpid && test \"$(dd if=/tmp/ctrl bs=1 count=1 2>/dev/null)\" = R; then echo armed-$fpid; fi; fi; printf 'probe-%s\\n' ready"),"probe-ready")?;
     fs::write(run.dir.join("fp-start.console"), &setup)?;
-    let pid = setup
+    let pid = armed_pid(&setup)?;
+    run.event(json!({"phase":"fp-armed","pid":pid,"package_sha256":pin,"elf":sha256_file(&elf)?}))
+}
+
+fn armed_pid(setup: &str) -> Result<u32> {
+    setup
         .lines()
         .find_map(|l| l.trim().strip_prefix("armed-")?.parse::<u32>().ok())
-        .context("FP probe did not start")?;
-    run.event(json!({"phase":"fp-armed","pid":pid,"package_sha256":pin,"elf":sha256_file(&elf)?}))
+        .context("FP probe did not start")
 }
 
 pub(super) fn live(cpu: &[u8], id: &str) -> Result<bool> {
@@ -127,14 +137,29 @@ pub(super) fn finish(
     damage: bool,
 ) -> Result<()> {
     let signal = if damage { "X" } else { "G" };
-    let output = node.challenge(
+    let pid = armed_pid(&fs::read_to_string(run.dir.join("fp-start.console"))?)?;
+    // Separate the one-shot wakeup from reading its result. Keep the
+    // digest away from background HTTP job notifications and dd output.
+    let wake = node.challenge(
         cc,
         profile,
         &format!(
-            "if kill -0 $fpid && printf {signal} | dd of=/tmp/ctrl bs=1 conv=notrunc; then \
-         wait $fpid && wc -c /tmp/out && sha256sum /tmp/out; od -An -tx1 -N16 /tmp/out; \
-         od -An -tx1 -j496 /tmp/out; fi; printf 'probe-%s\\n' captured"
+            "if ! read p comm state rest </proc/{pid}/stat; then rc=gone; \
+             elif test \"$p:$comm:$state:$fpid\" != '{pid}:(fp):R:{pid}'; then rc=identity; \
+             elif ! printf {signal} | dd of=/tmp/ctrl bs=1 conv=notrunc; then rc=signal; \
+             else wait {pid}; rc=$?; fi; printf '\\n%s %s %s %s\\nexit-%s probe-%s\\n' \"$p\" \"$comm\" \"$state\" \"$fpid\" \"$rc\" stopped"
         ),
+        "probe-stopped",
+    )?;
+    fs::write(run.dir.join("fp-stop.console"), &wake)?;
+    ensure!(
+        wake.lines().any(|l| l.trim() == "exit-0 probe-stopped"),
+        "FP process failed, see fp-stop.console"
+    );
+    let output = node.challenge(
+        cc,
+        profile,
+        "sha256sum /tmp/out; printf 'probe-%s\\n' captured",
         "probe-captured",
     )?;
     fs::write(run.dir.join("fp-end.console"), &output)?;
@@ -166,6 +191,12 @@ pub(super) fn finish(
 }
 
 pub(super) fn validate(run: &Run, raw: &[u8], id: &str, stage: &str) -> Result<String> {
+    if raw.len() == 4096 && raw[8..16] == 7u64.to_le_bytes() {
+        ensure!(eligible(&raw[263 * 8..])?, "invalid EL0 cut");
+        let digest = format!("{:x}", Sha256::digest(&raw[439 * 8..505 * 8]));
+        run.event(json!({"phase":"fp-bank","stage":stage,"sha256":digest}))?;
+        return Ok(digest);
+    }
     ensure!(
         raw.len() == 4096 && live(&raw[263 * 8..], id)?,
         "missing register witness"
@@ -187,7 +218,7 @@ pub(super) fn normalize(
     dir: &Path,
 ) -> Result<Option<String>> {
     ensure!(raw.len() == 4096, "short control");
-    if raw[8..16] != 6u64.to_le_bytes() {
+    if raw[8..16] != 6u64.to_le_bytes() && raw[8..16] != 7u64.to_le_bytes() {
         return Ok(None);
     }
     let digest = validate(run, raw, id, name)?;
@@ -250,5 +281,259 @@ pub(super) fn require_damage(run: &Run, raw: &[u8], id: &str) -> Result<()> {
         err.to_string() == "unexpected FP bank at damaged-target",
         "wrong FP rejection"
     );
+    Ok(())
+}
+
+pub(in super::super) fn el0(s: Suite) -> bool {
+    matches!(
+        s,
+        Suite::CheckpointFpStock
+            | Suite::CheckpointFpMismatch
+            | Suite::CheckpointFpMove
+            | Suite::CheckpointFpPair
+            | Suite::CheckpointFpFault
+    )
+}
+
+pub(super) fn eligible(cpu: &[u8]) -> Result<bool> {
+    ensure!(cpu.len() >= 24, "short CPU context");
+    Ok(cpu[0] & 3 == 0 && cpu[16] & 31 == 0)
+}
+
+// Use the existing BusyBox binary. Observe a single process across the
+// cut without using its identity, CPU counters or instructions to admit it.
+pub(super) fn stock(
+    run: &Run,
+    node: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+    before: Option<(u32, u32)>,
+) -> Result<(u32, u32)> {
+    let (prepare, finish, name) = if before.is_none() {
+        ("sha256sum /dev/zero >/dev/null & hasher=$!; ", "", "start")
+    } else {
+        ("", "kill $hasher; wait $hasher; ", "finish")
+    };
+    let output=node.challenge(cc,profile,&format!(
+        "{prepare}sleep 1; if kill -0 $hasher; then printf 'hash-%s ' $hasher; cut -d' ' -f14 /proc/$hasher/stat; {finish}fi; printf 'sample-%s\\n' complete"
+    ),"sample-complete")?;
+    fs::write(run.dir.join(format!("stock-{name}.console")), &output)?;
+    let (pid, ticks) = output
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("hash-")?.split_once(' '))
+        .context("missing stock workload")?;
+    let pid = pid.parse::<u32>()?;
+    let ticks = ticks.parse::<u32>()?;
+    let (expected_pid, prior) = before.unwrap_or((pid, 0));
+    ensure!(
+        pid > 1 && expected_pid == pid && ticks > prior,
+        "stock process identity or progress lost"
+    );
+    run.event(json!({"phase":"fp-stock","sample":name,"pid":pid,"user_ticks":ticks}))?;
+    Ok((pid, ticks))
+}
+
+#[test]
+fn el0_has_no_program_or_register_signature() -> Result<()> {
+    let mut cpu = [0xfe; 64];
+    cpu[16] = 0x80;
+    for pc in [0x400000u64, 0x420100, 0x71efff10] {
+        cpu[..8].copy_from_slice(&pc.to_le_bytes());
+        assert!(eligible(&cpu)?);
+    }
+    cpu[0] |= 1;
+    assert!(!eligible(&cpu)?);
+    cpu[0] = 0;
+    for mode in [4, 5, 16] {
+        cpu[16] = mode;
+        assert!(!eligible(&cpu)?);
+    }
+    assert!(eligible(&cpu[..23]).is_err());
+    Ok(())
+}
+
+pub(in super::super) fn version(s: Suite) -> u64 {
+    if el0(s) {
+        7
+    } else if matches!(
+        s,
+        Suite::CheckpointFpGuest | Suite::CheckpointFpReject | Suite::CheckpointFpAbort
+    ) {
+        6
+    } else {
+        5
+    }
+}
+
+// Only immutable allocation metadata and the publication flag are read.
+// No source address or local capability is supplied to the receiver.
+fn header(raw: &[u8], ready: u64) -> Result<u64> {
+    ensure!(raw.len() == 56, "wrong export header length");
+    let word = |n: usize| u64::from_le_bytes(raw[n * 8..n * 8 + 8].try_into().unwrap());
+    ensure!(
+        word(0) == 0x414f534558503031
+            && matches!(word(1), 5..=7)
+            && word(2) == 256
+            && word(3) == 0x40000000
+            && word(6) == ready,
+        "invalid allocation or publication state"
+    );
+    Ok(word(1))
+}
+
+pub(super) fn compatible(
+    run: &Run,
+    dir: &Path,
+    src: &mut Node,
+    dst: &mut warm::Standby,
+    expected: u64,
+) -> Result<bool> {
+    dst.check_ready()?;
+    let addr = control_address(run, "source")?;
+    let path = dir.join("abi-header");
+    src.monitor
+        .call("pmemsave", json!({"val":addr,"size":56,"filename":path}))?;
+    let source = header(&fs::read(&path)?, 0)?;
+    fs::remove_file(path)?;
+    let mut bytes = [0u8; 56];
+    dst.mem.read_exact_at(&mut bytes, dst.page)?;
+    let receiver = header(&bytes, 2)?;
+    ensure!(
+        source == expected && src.status()? == "running",
+        "unexpected FP source"
+    );
+    let compatible = source == receiver;
+    run.event(
+        json!({"phase":"fp-abi","source":source,"receiver":receiver,"compatible":compatible}),
+    )?;
+    Ok(compatible)
+}
+
+#[test]
+fn reject_bad_headers() -> Result<()> {
+    let mut raw = [0u8; 56];
+    for (i, w) in [0x414f534558503031u64, 7, 256, 0x40000000, 0, 0, 2]
+        .iter()
+        .enumerate()
+    {
+        raw[8 * i..8 * i + 8].copy_from_slice(&w.to_le_bytes());
+    }
+    assert_eq!(header(&raw, 2)?, 7);
+    assert!(header(&raw[..55], 2).is_err());
+    assert!(header(&raw, 0).is_err());
+    for byte in [0, 8, 16, 24, 48] {
+        raw[byte] ^= 128;
+        assert!(header(&raw, 2).is_err());
+        raw[byte] ^= 128;
+    }
+    Ok(())
+}
+
+fn second_tag(id: &str) -> Result<String> {
+    Ok(format!("{:016x}", !u64::from_str_radix(id, 16)?))
+}
+
+pub(super) type Pair = [(u32, u32); 2];
+
+fn progress(output: &str, previous: Option<Pair>) -> Result<Pair> {
+    let mut fields = output
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("owners-"))
+        .context("missing process observations")?
+        .split_whitespace();
+    let mut number = || -> Result<u32> { Ok(fields.next().context("missing counter")?.parse()?) };
+    let pair = [(number()?, number()?), (number()?, number()?)];
+    ensure!(
+        pair[0].0 != pair[1].0 && fields.next().is_none(),
+        "invalid owners"
+    );
+    for (index, (pid, ticks)) in pair.iter().copied().enumerate() {
+        let (old, count) = previous.map_or((pid, 0), |p| p[index]);
+        ensure!(
+            pid > 1 && pid == old && ticks > count,
+            "lost CPU progress for {index}"
+        );
+    }
+    Ok(pair)
+}
+
+const SAMPLE:&str="sleep 1; printf 'owners-%s %s %s %s\\n' $fpid $(cut -d' ' -f14 /proc/$fpid/stat) $second $(cut -d' ' -f14 /proc/$second/stat)";
+
+pub(super) fn pair_start(
+    run: &Run,
+    node: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+) -> Result<Pair> {
+    let cmd=format!("if dd if=/tmp/fppkg of=/tmp/other bs=4096 skip=3 count=1; then \
+        /tmp/fp 3<>/tmp/other >/tmp/second & second=$!; {SAMPLE}; \
+        test \"$(dd if=/tmp/other bs=1 count=1 2>/dev/null)\" = R && echo second-$second; fi; printf 'pair-%s\\n' ready");
+    let output = node.challenge(cc, profile, &cmd, "pair-ready")?;
+    fs::write(run.dir.join("pair-start.console"), &output)?;
+    let pair = progress(&output, None)?;
+    ensure!(
+        output
+            .lines()
+            .any(|l| l.trim() == format!("second-{}", pair[1].0)),
+        "second process did not arm"
+    );
+    run.event(json!({"phase":"fp-two-owners","start":pair}))?;
+    Ok(pair)
+}
+
+pub(super) fn pair_finish(
+    run: &Run,
+    node: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+    id: &str,
+    before: Pair,
+) -> Result<()> {
+    let cmd=format!("{SAMPLE}; printf G | dd of=/tmp/other bs=1 conv=notrunc && wait $second && sha256sum /tmp/second; printf 'pair-%s\\n' done");
+    let output = node.challenge(cc, profile, &cmd, "pair-done")?;
+    fs::write(run.dir.join("pair-finish.console"), &output)?;
+    let after = progress(&output, Some(before))?;
+    let pin = format!("{:x}", Sha256::digest(expected(&second_tag(id)?)?));
+    ensure!(
+        output
+            .lines()
+            .any(|l| l.split_whitespace().eq([pin.as_str(), "/tmp/second"])),
+        "second register bank lost"
+    );
+    run.event(json!({"phase":"fp-two-owners","finish":after,"second_sha256":pin}))
+}
+
+// A post-activation assertion. A cut outside either loop is inconclusive.
+pub(super) fn owner(run: &Run, id: &str, cpu: &[u8], digest: &Value) -> Result<()> {
+    for (i, tag) in [id.to_owned(), second_tag(id)?].iter().enumerate() {
+        if live_at(cpu, tag, 0x420100)? {
+            ensure!(
+                format!("{:x}", Sha256::digest(expected(tag)?)) == *digest,
+                "wrong active bank"
+            );
+            return run.event(json!({"phase":"fp-owner","active":i,"saved_by_linux":1-i}));
+        }
+    }
+    bail!("neither owner live at suspension")
+}
+
+#[test]
+fn competing_processes_need_independent_progress() -> Result<()> {
+    let pair = progress("owners-103 12 205 7", None)?;
+    assert!(progress("owners-103 14 205 8", Some(pair)).is_ok());
+    for line in [
+        "owners-103 12 205 9",
+        "owners-103 13 205 7",
+        "owners-205 18 103 13",
+        "owners-103 17 103 22",
+    ] {
+        assert!(progress(line, Some(pair)).is_err());
+    }
+    let a = "123456789abcdef0";
+    let b = second_tag(a)?;
+    assert!(expected(a)?[..512]
+        .iter()
+        .zip(expected(&b)?)
+        .all(|(x, y)| *x != y));
     Ok(())
 }

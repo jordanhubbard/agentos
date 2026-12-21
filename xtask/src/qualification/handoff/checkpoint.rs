@@ -125,6 +125,11 @@ pub(super) fn test(
             | Suite::CheckpointFpGuest
             | Suite::CheckpointFpReject
             | Suite::CheckpointFpAbort
+            | Suite::CheckpointFpStock
+            | Suite::CheckpointFpMismatch
+            | Suite::CheckpointFpMove
+            | Suite::CheckpointFpPair
+            | Suite::CheckpointFpFault
             | Suite::CheckpointRamReject
             | Suite::CheckpointRamLate
             | Suite::CheckpointReplicaSlow
@@ -179,14 +184,12 @@ pub(super) fn test(
         if let Some(boot) = &recovery {
             run.event(json!({"recovery_boot":boot.hashes}))?;
         }
-        let image = import::build_receiver(
-            run,
-            true,
-            matches!(
-                suite,
-                Suite::CheckpointFpGuest | Suite::CheckpointFpReject | Suite::CheckpointFpAbort
-            ),
-        )?;
+        let abi = if matches!(suite, Suite::CheckpointFpMismatch) {
+            6
+        } else {
+            fp::version(suite)
+        };
+        let image = import::build_receiver(run, true, abi)?;
         if preboot {
             let first = dir.join("first");
             if retry {
@@ -378,14 +381,57 @@ pub(super) fn test(
             "partial transfer visible"
         );
     }
-    let cancel =
-        limited || slow || disconnected || reject || matches!(suite, Suite::CheckpointWarmAbort);
+    let mismatch = if fp::el0(suite) {
+        !fp::compatible(
+            run,
+            dir,
+            &mut src,
+            standby.as_mut().context("missing EL0 standby")?,
+            fp::version(suite),
+        )?
+    } else {
+        false
+    };
+    ensure!(
+        !matches!(suite, Suite::CheckpointFpMismatch) || mismatch,
+        "accepted incompatible ABI"
+    );
+    let cancel = mismatch
+        || limited
+        || slow
+        || disconnected
+        || reject
+        || matches!(suite, Suite::CheckpointWarmAbort);
     let relocated = matches!(suite, Suite::CheckpointFpAbort);
     let mut witnessed = false;
-    let vectors = fp::enabled(suite);
+    let el0 = fp::el0(suite);
+    let vectors = fp::enabled(suite) || el0;
+    let mut cut_bank = None;
+    let pairing = matches!(suite, Suite::CheckpointFpPair);
+    let stock = if el0 && !fp::enabled(suite) {
+        Some(fp::stock(run, &mut src, &mut cc, profile, None)?)
+    } else {
+        None
+    };
     if vectors {
-        fp::start(run, dir, &mut src, &mut cc, profile, id, relocated)?;
+        if stock.is_none() {
+            fp::start(
+                run,
+                dir,
+                &mut src,
+                &mut cc,
+                profile,
+                id,
+                relocated || el0,
+                pairing,
+            )?;
+        }
     }
+    let pair = if pairing {
+        Some(fp::pair_start(run, &mut src, &mut cc, profile)?)
+    } else {
+        None
+    };
     if !cancel {
         if let Some(store) = &cluster {
             store.barrier(run, quorum::supervisor::Phase::Running, dir)?;
@@ -418,7 +464,7 @@ pub(super) fn test(
         let w = |i: usize| u64::from_le_bytes(raw[i * 8..i * 8 + 8].try_into().unwrap());
         ensure!(
             w(0) == 0x414f534558503031
-                && w(1) == (if independent && vectors { 6 } else { 5 })
+                && w(1) == fp::version(suite)
                 && (w(6) == 1 || (independent && vectors && w(6) == 11))
                 && w(400) == 2,
             "invalid source cut"
@@ -430,7 +476,11 @@ pub(super) fn test(
                          "elapsed_ms":start.elapsed().as_millis()}),
         )?;
         let in_loop = if vectors {
-            let live = fp::live(&raw[263 * 8..], id)?;
+            let live = if el0 {
+                fp::eligible(&raw[263 * 8..])?
+            } else {
+                fp::live(&raw[263 * 8..], id)?
+            };
             if relocated {
                 ensure!(
                     w(6) == 11 && !live,
@@ -438,14 +488,15 @@ pub(super) fn test(
                 );
                 witnessed |= fp::live_at(&raw[263 * 8..], id, 0x420100)?;
             }
-            run.event(json!({"phase":"fp-cut","pc":w(263),"mode":w(265)&31,"state":w(6),"in_loop":live,"attempt":attempt,"occupied":occupied}))?;
+            let relocated_pc = el0 && fp::live_at(&raw[263 * 8..], id, 0x420100)?;
+            run.event(json!({"phase":"fp-cut","pc":w(263),"mode":w(265)&31,"state":w(6),"eligible":live,"relocated_probe":relocated_pc,"attempt":attempt,"occupied":occupied}))?;
             live
         } else {
             true
         };
         if occupied == 0 && !rehearsal && in_loop && w(6) == 1 {
             if independent && vectors {
-                fp::validate(run, &raw, id, "source-cut")?;
+                cut_bank = Some(fp::validate(run, &raw, id, "source-cut")?);
             }
             break Some(state);
         }
@@ -479,7 +530,14 @@ pub(super) fn test(
         let store = cluster.as_mut().context("no quorum")?;
         store.cancel_standby(run)?;
         if vectors {
-            fp::finish(run, &mut src, &mut cc, profile, id, false)?;
+            if stock.is_some() {
+                fp::stock(run, &mut src, &mut cc, profile, stock)?;
+            } else {
+                if let Some(times) = pair {
+                    fp::pair_finish(run, &mut src, &mut cc, profile, id, times)?;
+                }
+                fp::finish(run, &mut src, &mut cc, profile, id, false)?;
+            }
         }
         let response = src.challenge(&mut cc,profile,
             "test \"$(cat /tmp/w)\" = \"$token\" && echo 3 >/proc/sys/vm/drop_caches && test \"$(dd if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)\" = \"$token\" && printf 'still-%s %s %s END-%s\\n' $token $$ $(cut -d' ' -f1 /proc/uptime) online",
@@ -503,11 +561,16 @@ pub(super) fn test(
         };
         store.release_cancelled(run)?;
         ensure!(
-            !vectors || (relocated && witnessed && attempt == 12 && later > t),
+            !vectors
+                || (later > t
+                    && ((relocated && witnessed && attempt == 12)
+                        || (mismatch
+                            && matches!(suite, Suite::CheckpointFpMismatch)
+                            && attempt == 0))),
             "no eligible FP cut, source checked and reservation cancelled"
         );
         return Ok(
-            json!({"scope":"standby cancelled before final suspension","source_survived":true,"fp_cancelled":vectors,"attempts":attempt,"disk_budget_exhausted":limited,
+            json!({"scope":"standby cancelled before final suspension","source_survived":true,"fp_cancelled":vectors,"abi_mismatch":mismatch,"attempts":attempt,"disk_budget_exhausted":limited,
              "nonconvergent":slow,"interrupted_frame":disconnected,"ram_rejected":reject,
              "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
              "writer":writer,"source_records":rows}),
@@ -550,7 +613,13 @@ pub(super) fn test(
             Snapshot::Source
         };
         let export = export_guest(run, dir, &mut src, id, mode)?;
-        if vectors {
+        if let Some(bank) = &cut_bank {
+            ensure!(
+                export["fp_sha256"] == *bank,
+                "bank changed after suspension"
+            );
+        }
+        if vectors && !el0 {
             ensure!(
                 fp::live(&fs::read(dir.join("cpu.bin"))?, id)?,
                 "FP witness changed at export"
@@ -719,7 +788,10 @@ pub(super) fn test(
         }
         let live = prepared.map(|(image, recovery)| import::Live {
             vectors,
-            damage_vectors: matches!(suite, Suite::CheckpointFpReject),
+            stock,
+            pair,
+            version: fp::version(suite),
+            damage_vectors: matches!(suite, Suite::CheckpointFpReject | Suite::CheckpointFpFault),
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {
@@ -1487,6 +1559,7 @@ fn export_guest(
     let control = dir.join("control");
     dump(src, page, 4096, &control)?;
     let mut raw = fs::read(&control)?;
+    let el0 = raw.get(8..16) == Some(7u64.to_le_bytes().as_slice());
     let bank = fp::normalize(run, &mut raw, id, name, dir)?;
     let w = |i: usize| u64::from_le_bytes(raw[8 * i..8 * i + 8].try_into().unwrap());
     let (user, sys) = (w(4), w(5));
@@ -1591,7 +1664,11 @@ fn export_guest(
         "user_words":user,"vcpu_words":sys,"cpu_sha256":sha256_file(&dir.join("cpu.bin"))?,
         "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":ram_sha256,"restorable":false});
     if let Some(pin) = bank {
-        manifest["format"] = json!("arm64-le-v6-fp");
+        manifest["format"] = json!(if el0 {
+            "arm64-le-v7-el0"
+        } else {
+            "arm64-le-v6-fp"
+        });
         manifest["fp_sha256"] = json!(pin);
     }
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest)?)?;

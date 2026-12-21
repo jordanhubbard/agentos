@@ -383,6 +383,11 @@ fn measure_application(suite: Suite, writes: bool) -> bool {
                 | Suite::CheckpointFpGuest
                 | Suite::CheckpointFpReject
                 | Suite::CheckpointFpAbort
+                | Suite::CheckpointFpStock
+                | Suite::CheckpointFpMismatch
+                | Suite::CheckpointFpMove
+                | Suite::CheckpointFpPair
+                | Suite::CheckpointFpFault
                 | Suite::CheckpointWarmRetry
                 | Suite::CheckpointWarmWritesSpare
                 | Suite::CheckpointSpareCorrupt
@@ -414,6 +419,11 @@ pub(super) fn supervise(
         | Suite::CheckpointFpGuest
         | Suite::CheckpointFpReject
         | Suite::CheckpointFpAbort
+        | Suite::CheckpointFpStock
+        | Suite::CheckpointFpMismatch
+        | Suite::CheckpointFpMove
+        | Suite::CheckpointFpPair
+        | Suite::CheckpointFpFault
         | Suite::CheckpointDiskBudget
         | Suite::CheckpointReplicaCut
         | Suite::CheckpointRamReject
@@ -455,6 +465,11 @@ pub(super) fn supervise(
             | Suite::CheckpointFpGuest
             | Suite::CheckpointFpReject
             | Suite::CheckpointFpAbort
+            | Suite::CheckpointFpStock
+            | Suite::CheckpointFpMismatch
+            | Suite::CheckpointFpMove
+            | Suite::CheckpointFpPair
+            | Suite::CheckpointFpFault
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointRamReject
@@ -478,11 +493,10 @@ pub(super) fn supervise(
     let mut build = vec!["build", "TARGET_ARCH=aarch64", "GUEST_OS=buildroot"];
     if checkpoint {
         build.push("GUEST_EXPORT_TEST=1");
-        if matches!(
-            suite,
-            Suite::CheckpointFpGuest | Suite::CheckpointFpReject | Suite::CheckpointFpAbort
-        ) {
-            build.push("GUEST_FP_TEST=1");
+        match checkpoint::fp::version(suite) {
+            6 => build.push("GUEST_FP_TEST=1"),
+            7 => build.push("GUEST_FP_TEST=7"),
+            _ => {}
         }
     }
     run.make("build", &build)?;
@@ -519,6 +533,11 @@ pub(super) fn supervise(
             | Suite::CheckpointFpGuest
             | Suite::CheckpointFpReject
             | Suite::CheckpointFpAbort
+            | Suite::CheckpointFpStock
+            | Suite::CheckpointFpMismatch
+            | Suite::CheckpointFpMove
+            | Suite::CheckpointFpPair
+            | Suite::CheckpointFpFault
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointRamReject

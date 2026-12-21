@@ -2,6 +2,9 @@ use super::*;
 
 pub(super) struct Live<'a> {
     pub vectors: bool,
+    pub stock: Option<(u32, u32)>,
+    pub pair: Option<fp::Pair>,
+    pub version: u64,
     pub damage_vectors: bool,
     pub damage_seed: bool,
     pub disk_after_commit: bool,
@@ -118,7 +121,7 @@ fn ipc_rounds(serial: &str) -> Result<u32> {
     Ok(rounds)
 }
 
-pub(super) fn build_receiver(run: &Run, execute: bool, vectors: bool) -> Result<String> {
+pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<String> {
     let profile = period_profile()?;
     ensure!(
         execute || profile == "default",
@@ -142,7 +145,9 @@ pub(super) fn build_receiver(run: &Run, execute: bool, vectors: bool) -> Result<
         ensure!(execute, "IPC pressure requires execute receiver");
         args.push("NATIVE_RUST_TEST=receiver");
     }
-    if vectors {
+    if version == 7 {
+        args.push("GUEST_FP_TEST=7");
+    } else if version == 6 {
         args.push("GUEST_FP_TEST=1");
     }
     run.make("receiver-build", &args)?;
@@ -244,7 +249,7 @@ pub(super) fn receiver_frames(mem: &File, page: u64) -> Result<(u64, Vec<u64>)> 
     let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
     ensure!(
         word(0) == 0x414f534558503031
-            && matches!(word(1), 5 | 6)
+            && matches!(word(1), 5..=7)
             && word(2) == 256
             && word(3) == BASE
             && word(6) == 2,
@@ -384,7 +389,7 @@ pub(super) fn import_stopped(
             "prepared receiver changed"
         );
     } else {
-        build_receiver(run, false, false)?;
+        build_receiver(run, false, 5)?;
     }
     let seed = live
         .as_mut()
@@ -414,11 +419,11 @@ pub(super) fn import_stopped(
     let stop_at = |dst: &mut Node, expected: u64| wait_state(dst, &mem, page, expected);
     let (dist, offsets) = receiver_frames(&mem, page)?;
     let vectors = live.as_ref().is_some_and(|l| l.vectors);
+    let wanted = live.as_ref().map_or(5, |l| l.version);
     let mut version = [0; 8];
     mem.read_exact_at(&mut version, page + 8)?;
     ensure!(
-        u64::from_le_bytes(version) == if vectors { 6 } else { 5 }
-            && vectors == export["fp_sha256"].is_string(),
+        u64::from_le_bytes(version) == wanted && vectors == export["fp_sha256"].is_string(),
         "FP version mismatch"
     );
     let cpu = fixed_state::<{ 60 * 8 }>(&dir.join("cpu.bin"), &export["cpu_sha256"])?;
@@ -531,10 +536,21 @@ pub(super) fn import_stopped(
     mem.write_all_at(id.as_bytes(), page + 397 * 8)?;
     if vectors {
         let mut invalid = cpu;
-        invalid[..8].copy_from_slice(&0x41010cu64.to_le_bytes());
+        if wanted == 7 {
+            invalid[0] |= 1;
+        } else {
+            invalid[..8].copy_from_slice(&0x41010cu64.to_le_bytes());
+        }
         submit_cpu(&mut dst, &devices, hz, &invalid)?;
         stop_at(&mut dst, 4)?;
         run.event(json!({"phase":"fp-pc-rejected"}))?;
+        if wanted == 7 {
+            let mut kernel = cpu;
+            kernel[16] = (kernel[16] & !31) | 5;
+            submit_cpu(&mut dst, &devices, hz, &kernel)?;
+            stop_at(&mut dst, 4)?;
+            run.event(json!({"phase":"fp-kernel-rejected"}))?;
+        }
     }
     mem.write_all_at(&[interrupts[4] ^ 1], dist - BASE + 4)?;
     submit(&mut dst, &devices, hz)?;
@@ -635,7 +651,7 @@ pub(super) fn import_stopped(
     if corrupt_fp {
         ensure!(
             vectors && dst.status()? == "paused",
-            "FP fault requires paused v6"
+            "FP fault requires paused vector receiver"
         );
         let offset = page + 439 * 8 + 496;
         let mut byte = [0];
@@ -645,10 +661,30 @@ pub(super) fn import_stopped(
     }
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 1)?;
+    if wanted == 7 {
+        let mut control = [0; 4096];
+        mem.read_exact_at(&mut control, page)?;
+        ensure!(control[8..16] == 7u64.to_le_bytes(), "receiver changed ABI");
+        let measured = fp::validate(run, &control, id, "receiver-page")?;
+        let accepted = measured == export["fp_sha256"];
+        run.event(json!({"phase":"fp-verified","accepted":accepted}))?;
+        ensure!(accepted || corrupt_fp, "unverified FP bank");
+        ensure!(!corrupt_fp || !accepted, "damaged bank passed verification");
+    }
     if corrupt_fp {
         let mut control = [0u8; 4096];
         mem.read_exact_at(&mut control, page)?;
-        fp::require_damage(run, &control, id)?;
+        if wanted == 7 {
+            let mut bank = fixed_state::<528>(&dir.join("fp.bin"), &export["fp_sha256"])?;
+            bank[496] ^= 1;
+            ensure!(
+                control[439 * 8..505 * 8] == bank
+                    && fp::validate(run, &control, id, "damaged-target")? != export["fp_sha256"],
+                "unexpected damaged readback"
+            );
+        } else {
+            fp::require_damage(run, &control, id)?;
+        }
         ensure!(dst.status()? == "paused", "damaged receiver ran");
         warm::require_idle(port.as_ref().context("missing isolated NIC")?)?;
         dst.crash()?;
@@ -889,7 +925,13 @@ pub(super) fn import_stopped(
         let mut cc = dst.connect()?;
         run.event(json!({"phase":"target-cc","elapsed_ms":live.start.elapsed().as_millis()}))?;
         // Collect the register witness even if a later shell check fails.
-        if live.vectors {
+        if live.stock.is_some() {
+            fp::stock(run, &mut dst, &mut cc, live.profile, live.stock)?;
+        } else if live.vectors {
+            if let Some(times) = live.pair {
+                fp::pair_finish(run, &mut dst, &mut cc, live.profile, id, times)?;
+                fp::owner(run, id, &cpu, &export["fp_sha256"])?;
+            }
             fp::finish(run, &mut dst, &mut cc, live.profile, id, false)?;
         }
         // Avoid command substitutions while the background HTTP job
