@@ -2,6 +2,7 @@
 use super::*;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::OpenOptionsExt;
+pub(super) mod installed;
 pub(super) mod kit;
 
 const MIB: u64 = 1 << 20;

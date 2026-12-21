@@ -1429,3 +1429,81 @@ A replay tests parsing alone. A test launcher can still consume output
 from a compromised PD on the same serial channel. Separate interactive
 runs, non-Linux hosts and arbitrary descendants are outside the Linux
 parent-death test.
+
+### Rehearse disk membership, gateway rotation and cold recovery
+
+Use the Linux desktop rehearsal dependencies and local mTLS quorum tools
+above, with aarch64-linux-gnu-gcc, U-Boot build tools, mtools, sfdisk,
+sgdisk and fsck.fat on PATH. All suites use private copies of regular
+files and require no privileged writes. The last two also need the
+managed Buildroot guest build environment. Run separately.
+
+```sh
+kit="$PWD/_build/evidence/desktop-kit-XD1SPa"
+export ARM_INPUTS="$kit/pi-inputs" PAIR_INPUT="$kit/pair"
+export PC99_INSTALLED="$PWD/_build/evidence/desktop-disks-XD1SPa/pc99.raw"
+export PC99_INSTALLED_SHA256=7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a
+TMPDIR=/var/tmp /usr/bin/timeout -k 20 660 make qualification-installed-nodes
+TMPDIR=/var/tmp /usr/bin/timeout -k 20 660 make qualification-installed-gateways
+TMPDIR=/var/tmp /usr/bin/timeout -k 20 660 make qualification-installed-guest-io
+TMPDIR=/var/tmp /usr/bin/timeout -k 20 660 make qualification-installed-guest-recover
+unset PC99_INSTALLED PC99_INSTALLED_SHA256
+```
+
+For a new build use the full HD survivor pair, 8000000000 byte PC disk
+from the verified raw export and the SHA-256 of the uncompressed disk
+from the trusted build receipt. Do not derive the expected hash from
+the disk under test. For the first two tests the pair supplies
+arm/loader.elf and arm/agentos.img.
+ARM_INPUTS supplies boot.tar.gz. The two PC99_INSTALLED variables also
+select this mode for the corresponding cluster commands. Unset both
+before direct-launch tests. The guest suites build their own signed
+workload images and matching firmware. To exercise the source fault,
+repeat the recovery command with AOS_CLUSTER_GUEST_DAMAGE=source
+before unsetting the variables. Require a digest mismatch, no second
+ARM launch and successful cleanup. Supervisor loss injection and
+the non-I/O guest variant require the direct path.
+
+Require zero exit, passed and installed_disks true, zero children remaining,
+six refusal events, and matching prepared and after-restart hashes. Keep
+armvirt.bin, armvirt.config, armvirt.raw, events.jsonl, serial logs and
+result with the run. The firmware and disk belong together on QEMU virt
+only. On rejection inspect the failed stage and restore reviewed inputs.
+Do not issue a manual boot command or write this disk to a Pi.
+
+### Inspect the retained QEMU media
+
+Local archives under _build/evidence contain the corresponding U-Boot
+source tarball, generated configuration, Make recipe, loader, OS image,
+firmware, FAT disk and checksums. Treat these as internal development
+artifacts. Neither archive includes the writable runtime volume.
+The managed profile expects the exact device wiring in the
+[launch record](dec21/native-disk/recovery.commands). The other profile
+starts with an empty guest registry. The files are local to the lab
+and excluded from version control.
+
+```sh
+receipt="$PWD/docs/qualification/dec21/native-disk"
+(cd _build/evidence && sha256sum -c "$receipt/archives.sha256") || exit 1
+scratch=$(mktemp -d) || exit 1
+tar --zstd -C "$scratch" -xf _build/evidence/armvirt-managed-NBWfvm.tar.zst
+(cd "$scratch" && sha256sum -c "$receipt/managed.sha256") || exit 1
+mkdir "$scratch/rebuild" || exit 1
+cp "$scratch"/{loader.elf,agentos.img,boot.tar.gz} "$scratch/rebuild/"
+(
+  set -e
+  cd "$scratch/rebuild"
+  make -f ../native.mk managed=1 \
+    managed_image=$(sha256sum agentos.img | cut -c1-64) \
+    managed_loader=$(sha256sum loader.elf | cut -c1-64) \
+    managed_isize=$(printf %x 81453520) managed_imax=$(printf %x 81453521) \
+    managed_lsize=$(printf %x 89456) managed_lmax=$(printf %x 89457)
+  cmp armvirt.raw ../armvirt.raw
+  cmp armvirt.bin ../armvirt.bin
+  cmp virtboot/.config ../armvirt.config
+)
+```
+
+Use Bash and the recorded cross compiler for this rebuild. The sizes
+above apply only to the archived NBWfvm inputs. The installed suites
+calculate them from the checked local build automatically.

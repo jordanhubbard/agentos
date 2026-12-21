@@ -412,3 +412,17 @@ rejects the older Pi partition. Rebuild old pairs before use. The
 risk on a real Pi is refusal if mailbox discovery or environment
 initialization fails. Preserve the original card and collect the
 console, without forcing a manual jump.
+
+### Direct injection bypassed ARM boot media checks
+
+High confidence, high validation priority, medium impact for emulator
+qualification. An absent loader on disk could previously go unnoticed
+through every supervisor restart. The [installed path](../../xtask/src/qualification/provision/installed.rs)
+checks a private desktop capture, builds pinned ARM firmware and runs
+six FAT fault cases before admitting members. The [launch path](../../xtask/src/qualification/arm.rs)
+requires ordered firmware, loader and runtime markers. Corruption must
+stop before the application jump. The direct suite remains useful for
+faster process tests but gives no ARM disk evidence. A compromised
+host or console can still replace the firmware or forge output. A
+different compiler may cause a safe refusal. Reproduce the pinned build
+before updating any hash. Physical boot needs separate console capture.

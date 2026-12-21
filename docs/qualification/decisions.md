@@ -1084,3 +1084,48 @@ to test rejection through the real MMC boot command alongside the
 positive virtio test on virt. The emulator has no Pi 5 machine.
 Requalify the physical model, serial mapping, memory size and firmware
 before enabling any physical workload.
+
+### Boot the native ARM member from a separate virt disk
+
+The older membership test injects the ARM loader and signed image with
+QEMU's generic loader. Keep that fast path for regression and add a
+[disk path](../../boards/qemu-aarch64/native.mk) for admission and
+rotation. A Pi firmware or kernel substitution would test a different
+machine. Use the [U-Boot 2024.07 ARM recipe](https://docs.u-boot.org/en/v2024.07/board/emulation/qemu-arm.html)
+on [QEMU virt](https://www.qemu.org/docs/master/system/arm/virt.html).
+The pinned source is shared with the Pi diagnostic. Preserve its licensing
+and corresponding source obligations for any future distribution.
+
+    trusted host -> private GPT copy -> OVMF + snapshot -> PC99 survivor
+                 -> pinned U-Boot + read-only FAT -> ELF -> native seL4
+    host supervisor -> QMP for both, optional CC for ARM -> node gateways
+    host credentials -> local three-voter mTLS store -> admission decisions
+
+U-Boot reads at most one byte above each exact size. It checks lengths
+and SHA-256 before bootelf uses the program headers. The OS still
+verifies its own manifest. Changes to toolchain, firmware, image layout
+or signed payload require review and new hashes. The PC disk hash comes
+from an independent build receipt because GPT identifiers can change.
+The approved desktop ESP is also checked independently. A trusted host
+owns the console, firmware, QMP and private storage throughout. The
+prompt after rejection permits manual override by that host. No secure
+boot, physical fencing or proof extension follows from this test.
+
+### Separate boot storage from the managed guest volume
+
+For the I/O and recovery tests, keep the firmware disk on read-only PCI
+and the 64 MiB guest backing store on virtio MMIO bus 8. In this profile
+U-Boot must have CONFIG_VIRTIO_MMIO unset. This removes dependence on
+probe order and keeps the guest volume out of the firmware's boot search.
+The runtime block driver and virtualizer still serve the Buildroot guest.
+This is a QEMU configuration constraint. It does not establish hardware
+DMA isolation or defend against arbitrary host access.
+
+Use the locally built managed loader and image, with per-build hashes
+and lengths, in place of the empty-registry companion. Bound the loader
+to 1 MiB at 0x50000000 and image to 88 MiB at 0x48000000. Leave room for
+the length probe, FAT overhead and both files. The first implementation
+used one host's sizes, which rejected other builds. Pin both private
+copies before generating the command and retain the config, firmware,
+disk and their measured hashes for replay. The build host and toolchain
+are trusted. This gives no independent provenance for the local guest.

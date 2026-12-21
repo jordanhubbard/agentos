@@ -4,7 +4,7 @@ mod sd;
 
 fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let start = Instant::now();
-    let (mut child, mut q, _sockets) = launch(run, name, overgrant, false, false, None)?;
+    let (mut child, mut q, _sockets) = launch(run, name, overgrant, false, false, None, None)?;
     q.quit(&mut child)?;
     run.event(json!({"boot":name,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
 }
@@ -16,6 +16,7 @@ pub(super) fn launch(
     control: bool,
     io: bool,
     seed: Option<(PathBuf, String)>,
+    disk: Option<(&Path, Option<&str>)>,
 ) -> Result<RunningBoard> {
     let serial = run.dir.join(format!("{name}.serial"));
     let sockets = private_dir().tempdir()?;
@@ -91,7 +92,7 @@ pub(super) fn launch(
             };
             markers = vec!["U-Boot 2024.07", expected_read.as_str(), rejection, "\n=> "];
         }
-    } else if name == "native" {
+    } else if name == "native" || disk.is_some() {
         let mut net = String::from("user,id=net0,restrict=on");
         if io {
             ensure!(control, "managed I/O requires CC");
@@ -141,17 +142,32 @@ pub(super) fn launch(
                 &net,
                 "-device",
                 "virtio-net-device,netdev=net0,bus=virtio-mmio-bus.16,ctrl_vq=off,mq=off",
-                "-device",
-            ])
-            .arg(format!(
-                "loader,file={}/loader.elf,cpu-num=0",
-                run.dir.display()
-            ))
-            .arg("-device")
-            .arg(format!(
-                "loader,file={}/agentos.img,addr=0x48000000",
-                run.dir.display()
-            ));
+            ]);
+        if let Some((dir, _)) = disk {
+            ensure!(
+                !dir.as_os_str().as_encoded_bytes().contains(&b','),
+                "invalid boot disk configuration"
+            );
+            cmd.arg("-bios")
+                .arg(dir.join("armvirt.bin"))
+                .arg("-drive")
+                .arg(format!(
+                    "if=none,id=media,format=raw,readonly=on,file={}",
+                    dir.join("armvirt.raw").display()
+                ))
+                .args(["-device", "virtio-blk-pci,drive=media"]);
+        } else {
+            cmd.arg("-device")
+                .arg(format!(
+                    "loader,file={}/loader.elf,cpu-num=0",
+                    run.dir.display()
+                ))
+                .arg("-device")
+                .arg(format!(
+                    "loader,file={}/agentos.img,addr=0x48000000",
+                    run.dir.display()
+                ));
+        }
         markers = vec![
             "[rt] boot manifest OK: signature verified",
             "[log_drain] ready",
@@ -159,6 +175,26 @@ pub(super) fn launch(
             "[cc_pd] VirtIO serial ready",
             "agentOS boot complete",
         ];
+        if let Some((_, refusal)) = disk {
+            if let Some(reason) = refusal {
+                markers = vec!["U-Boot 2024.07", reason, "\n=> "];
+                if name.starts_with("loader-") {
+                    markers.insert(1, "AOS native.img matched");
+                }
+            } else {
+                markers.splice(
+                    ..0,
+                    [
+                        "U-Boot 2024.07",
+                        "AOS native.img matched",
+                        "AOS loader.elf matched",
+                        "## Starting application at 0x44000000",
+                        "agentOS loader",
+                        "MMU enabled, jumping to seL4",
+                    ],
+                );
+            }
+        }
     } else {
         cmd.arg("-device").arg(format!(
             "loader,file={}/{name}.img,addr=0x70000000,cpu-num=0,force-raw=on",
@@ -179,6 +215,27 @@ pub(super) fn launch(
     loop {
         let bytes = fs::read(&serial)?;
         let log = String::from_utf8_lossy(&bytes);
+        if let Some((_, refusal)) = disk {
+            if refusal.is_some() {
+                ensure!(
+                    ![
+                        "AOS loader.elf matched",
+                        "Starting application",
+                        "agentOS loader",
+                        "[rt]"
+                    ]
+                    .iter()
+                    .any(|s| log.contains(s))
+                        && (name.starts_with("loader-") || !log.contains("AOS native.img matched")),
+                    "ran rejected disk"
+                );
+            } else {
+                ensure!(
+                    !log.contains("refused") && !log.contains("\n=> "),
+                    "disk boot refused"
+                );
+            }
+        }
         ensure!(
             ![
                 "digest MISMATCH",
@@ -243,7 +300,7 @@ pub(super) fn launch(
                     "unexpected loader privilege"
                 );
             }
-            if name != "native" {
+            if name != "native" || disk.is_some() {
                 let mut tail = log.as_ref();
                 for marker in &markers {
                     ensure!(log.matches(marker).count() == 1, "repeated {marker}");

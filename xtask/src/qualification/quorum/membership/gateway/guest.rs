@@ -508,6 +508,14 @@ version("{PERMIT}") = "0""#
 }
 
 pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -> Result<Value> {
+    if std::env::var_os("PC99_INSTALLED").is_some()
+        || std::env::var_os("PC99_INSTALLED_SHA256").is_some()
+    {
+        ensure!(
+            io && std::env::var_os("AOS_CLUSTER_GUEST_LOSS").is_none(),
+            "installed guest requires guest I/O without supervisor loss"
+        );
+    }
     if let Some(stage) = std::env::var_os("AOS_CLUSTER_GUEST_LOSS") {
         ensure!(
             io && !recover && std::env::var_os("AOS_CLUSTER_GUEST_DAMAGE").is_none(),
@@ -521,7 +529,6 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
             "use disk with I/O or source with recovery"
         );
     }
-    let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
     let capacity = output(Command::new(std::env::current_exe()?).args([
         "guest-profile",
         "--profile",
@@ -546,8 +553,29 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
         sha256_file(&dir.join("agentos.img"))?,
     ];
     run.event(json!({"managed_images":pins}))?;
+    let (input, disks) = inputs(run, Some(&pins))?;
+    let dir = disks.as_ref().map_or(dir, |d| d.stage.path().to_owned());
+    let guest = |seed| {
+        if disks.is_some() {
+            GatewayBoot::InstalledGuest(&pins, seed)
+        } else {
+            GatewayBoot::Guest(&pins, io, seed)
+        }
+    };
     let mut store = bootstrap(run, &CLIENTS)?;
-    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-1", None, None)?;
+    let mut pc = Managed::start(
+        run,
+        &mut store,
+        &input,
+        PC,
+        "pc-1",
+        None,
+        if disks.is_some() {
+            GatewayBoot::Installed
+        } else {
+            GatewayBoot::Pair
+        },
+    )?;
     store.transition(
         run,
         None,
@@ -556,15 +584,7 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
         "version(\"nodes/pc99/model\") = \"0\"",
         "put nodes/pc99/model x86_64-ipc",
     )?;
-    let mut arm = Managed::start(
-        run,
-        &mut store,
-        &dir,
-        ARM,
-        "arm-1",
-        None,
-        Some((&pins, io, None)),
-    )?;
+    let mut arm = Managed::start(run, &mut store, &dir, ARM, "arm-1", None, guest(None))?;
     let interrupted = place(run, &mut store, &mut arm, &mut pc, true)?;
     let seed = if recover {
         let path = arm._sockets.path().join("guest.raw");
@@ -602,7 +622,7 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
         ARM,
         "arm-2",
         Some(arm.predecessor()),
-        Some((&pins, io, seed)),
+        guest(seed),
     )?;
     let old = interrupted["workload"]
         .as_str()
@@ -636,7 +656,12 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
     }
     pc.pause(run, &mut store, false)?;
     pc.retire(run, &mut store)?;
-    Ok(json!({"interrupted":interrupted,"completed":completed,"physical":false,"migration":false}))
+    if let Some(d) = disks.as_ref() {
+        d.check(run)?;
+    }
+    Ok(
+        json!({"installed_disks":disks.is_some(),"interrupted":interrupted,"completed":completed,"physical":false,"migration":false}),
+    )
 }
 
 #[cfg(test)]

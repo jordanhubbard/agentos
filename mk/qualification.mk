@@ -201,3 +201,10 @@ qualification-desktop-kit:
 .PHONY: qualification-desktop-write
 qualification-desktop-write:
 	cargo test --offline -p xtask identical_sata_write -- --ignored --nocapture
+
+installed_suites := qualification-installed-nodes qualification-installed-gateways \
+	qualification-installed-guest-io qualification-installed-guest-recover
+.PHONY: $(installed_suites)
+$(installed_suites):
+	@test -n "$$PC99_INSTALLED" || { echo "set PC99_INSTALLED to the expanded desktop raw file"; exit 1; }
+	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p cargo xtask qualify $(subst qualification-installed-,cluster-,$@)

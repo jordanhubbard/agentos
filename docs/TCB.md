@@ -2431,6 +2431,19 @@ limit accidental substitution. A writer controlling both the build and
 the trusted digest could replace the input. The host account, staging
 filesystem, QEMU, UEFI firmware and verification utilities remain trusted.
 
+### QEMU membership boot chain
+
+The [installed suites](qualification/runbook.md#rehearse-disk-membership-gateway-rotation-and-cold-recovery)
+trust the host toolchain, firmware configuration, OVMF, U-Boot, disk
+utilities, console and QEMU in addition to the supervisor. They grant
+no new PD device frames or interrupts. The ARM boot medium is
+read-only on PCI. Managed firmware excludes the MMIO transport so
+guest data cannot become an alternate firmware boot path. The existing
+runtime driver owns its MMIO device. Firmware rejection returns to a
+privileged prompt. Host access can override it. The local managed build
+defines its own expected hashes and uses development signing keys.
+These controls detect media errors within a trusted lab.
+
 ### Linux board gateway monitor ownership
 
 The [membership gateway](../xtask/src/qualification/quorum/membership/gateway.rs)

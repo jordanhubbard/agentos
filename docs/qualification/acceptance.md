@@ -2311,3 +2311,22 @@ errors. Require a single prompt, no jump, no exception or reset, QMP
 quit and unchanged base images. Rebuild twice, compare pins, rehearse
 the refreshed pair and reject the old Pi boot partition for deployment.
 Real Pi 5 firmware and the positive board path remain physical gates.
+
+### Dual disk membership rehearsal
+
+Boot the survivor desktop from the expanded PC disk and native ARM virt from
+read-only FAT via U-Boot without direct RAM injection. Require ordered loader
+and payload verification before kernel handoff, reject corruption and trailing
+bytes in either file and missing files, and repeat cluster admission, clone
+denial, quorum loss and both process replacements from disk. Retain hashes
+and serial evidence. This qualifies neither Pi firmware nor physical fencing.
+
+For installed gateway admission, require a real ARM CC list response
+after PC gateway loss, deny prior credentials after both replacements,
+and check the disks after retirement. Preserve the direct-launch suites.
+
+For managed recovery, boot both generations from the same immutable
+firmware and FAT image. U-Boot must not enumerate the writable MMIO
+volume. Require the existing placement, network, write, inherited
+sector and stale authorization checks, six boot refusals and matching
+boot hashes. Reject damaged source state before recovery.

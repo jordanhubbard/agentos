@@ -5473,3 +5473,130 @@ with 45 board markers including two-guest routing and durable
 reconciliation. Both full gate runs used the same target sources.
 The last ordinary-resolution host pin addition was covered by host,
 provision, readback and rehearsal tests without a third full gate.
+
+### December 21 · disk-backed membership and managed recovery
+
+[Procedure](runbook.md#rehearse-disk-membership-gateway-rotation-and-cold-recovery)
+and [source overlay](dec21/native-disk/inputs.sha256). These local
+incremental runs used checkout 286709131b2d15fed5b596f61eff1c4a9a7b9257
+with the listed inputs overlaid from the working tree based on d7edebae21.
+The PC used a private copy of the XD1SPa raw export on Q35, EPYC-Milan-v2,
+8 GiB, OVMF, debug port and 1920 by 1080 VGA. ARM used one Cortex-A57
+on virt with virtualization enabled, 2 GiB, PCI boot disk and U-Boot
+2024.07. Both used QEMU TCG on one Linux host. No physical devices.
+
+|Run|Suite elapsed|Observed outcome|
+|---|---:|---|
+|[Lucyoe](dec21/native-disk/nodes.json)|92.704 s|Five boots, live clone denied, leader lost, minority pause denied and each board killed and replaced. [Events](dec21/native-disk/nodes.jsonl)|
+|[2q3imE](dec21/native-disk/gateways.json)|71.905 s|Two gateway kills and credential rotations. ARM listed guests after PC gateway loss. PC QMP remained responsive after ARM gateway loss. [Events](dec21/native-disk/gateways.jsonl)|
+|[WUNwww](dec21/native-disk/io.json)|132.659 s|Managed Buildroot slot, lost reply, fresh replacement volume, network and storage checks. [Events](dec21/native-disk/io.jsonl)|
+|[NBWfvm](dec21/native-disk/recovery.json)|129.781 s|Cold replacement inherited one record, added two and completed suspension, resume and teardown with three stale denials. [Events](dec21/native-disk/recovery.jsonl)|
+
+Each run includes firmware construction, six [boot refusals](dec21/native-disk/serial.txt),
+a private three-voter mTLS cluster and final disk and firmware hashes.
+All four guardians reported zero remaining children. Elapsed times include
+setup and cleanup. No migration downtime can be inferred. The PC supervisor
+uses QMP and an emulated diagnostic port. ARM control requests use CC in
+the gateway and guest suites. QMP, CC sockets and credentials are host
+controlled. The [recovery launches](dec21/native-disk/recovery.commands)
+use no direct loader injection. RUN and TEMP abbreviate private paths.
+The guest received a new identity and connection. The original 64 MiB
+store retained its full digest, while the replacement was checked byte
+by byte against the three expected records and zero padding.
+
+The [negative record](dec21/native-disk/negative.jsonl) preserves the
+initial working-directory failure and two length failures. Passing -C
+to Make fixed the harness overriding the launch directory. Per-build
+size checks replaced fixed managed lengths. Seven PC input refusals
+covered missing, malformed, orphan and incorrect hashes, a short disk,
+a symlink and a changed boot partition even with a matching disk hash.
+
+Both [archives](dec21/native-disk/archives.sha256) passed fresh extraction
+and checksum checks. The [managed archive](dec21/native-disk/managed.sha256)
+rebuilt byte-identical disk, firmware and configuration. The smaller
+[companion](dec21/native-disk/arm.sha256) uses the earlier membership
+recipe. Both are development signed and lack production entropy in this
+test. The empty-registry profile reports the expected missing runtime
+block device. The managed profile sees 131072 writable sectors.
+No claim of Pi compatibility, HP boot, cross-ISA migration, external
+storage fencing or production secure boot follows.
+
+[Fault injections](dec21/native-disk/storage-faults.jsonl) changed
+the source before recovery and the last byte of a replacement volume.
+The source digest failed with no second ARM launch. The destination
+scan rejected chunk 1023 and the quorum retained the slot. Both
+guardians cleaned up. The guest tests used no physical storage.
+The local [host checks](dec21/native-disk/versions.txt) included
+312 xtask unit and two integration passes. The ignored identical-write
+test passed separately through make qualification-desktop-write.
+Make test-host and policy-check passed with remoteos-sdl absent.
+The [direct suites](dec21/native-disk/direct.jsonl) passed. The direct
+guest I/O row uses the [earlier inputs](dec21/native-disk/membership.sha256)
+before the managed disk addition. The other four direct rows use the
+final sources. The [first board gate](dec21/native-disk/early-gate.txt)
+ran on [intermediate host tools](dec21/native-disk/early-gate.sha256)
+and the same target sources.
+
+### December 21 · independent initrd and transfer regressions
+
+[Intel VMX](dec21/native-disk/initrd.json) passed on the i9-14900KF
+lab host with 1 GiB guest RAM. [Firmware lengths, hvc0 and ring 3](dec21/native-disk/initrd.txt)
+cover a padded 228806140-byte initramfs. This separate control does
+not qualify a stock archive of every size. The read-only PCI runs
+[NixOS 26.05](dec21/native-disk/nixos-load.json) and
+[Rocky 9.9](dec21/native-disk/rocky-load.json) completed 72 and 89
+cycles over 60195 and 61310 ms respectively. Console and sample file
+hashes matched the receipts. Sequence, elapsed time and guest uptime
+increased across each sample stream. These were media workloads on
+Intel nested KVM. Neither installed a system or tested AMD SVM.
+
+Use [the large archive and ARM transfer procedure](runbook.md#repeat-the-large-archive-and-arm-transfer-checks).
+For the three additional pre-copy trials run the following independently
+in a writable local checkout with the same QEMU, SDK, nbdkit, etcd and
+Buildroot dependencies. Do not apply any source fault patches.
+
+```sh
+/usr/bin/timeout -k 15 530 make qualification-checkpoint-fp-precopy \
+  AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer \
+  AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel \
+  AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context
+```
+
+These ARM runs use direct instrumented boards on one Linux machine,
+separately from installed cold recovery. [Mismatch](dec21/native-disk/mismatch.json)
+produced [failed promotion transactions](dec21/native-disk/denied.json)
+with no dispatch. The controller and local storage remained available.
+The [selected receipts](dec21/native-disk/moves.jsonl) pair each v7
+export with its readback. The format remains scoped to the controlled
+cut with restorable false. The live test uses a staged receiver.
+No standalone snapshot restore or cross-ISA transfer is implied.
+
+|Trial|Final stop bounds, s|Dispatch, s|Application, s|Write visibility gap, s|Acknowledged|
+|---|---:|---:|---:|---:|---:|
+|gXxge1 transfer|3.563–3.776|4.128|6.330|6.595–6.605|24|
+|QZXk5e busy|4.542–4.754|7.893|9.796|8.323–8.333|24|
+|KaeSBv pre-copy|2.887–3.074|3.074|4.281|5.114–5.124|22|
+|XLq2r4 pre-copy|3.413–3.718|3.785|7.042|6.801–6.811|25|
+|lJn3fj pre-copy|3.160–3.349|3.349|5.128|5.492–5.502|22|
+
+Values are rounded to milliseconds. Final stop brackets the last
+suspension and activation handshakes. Dispatch and receipt include
+earlier retry delays. Visibility covers consecutive observed writes
+across the cut. All five trials matched CPU, FP, interrupt, device
+and 512 MiB RAM readback and released ownership. No HTTP retry was
+observed for the held response. Pre-copy observed no backward guest
+clock samples. Its largest intersample gaps were 304, 1163 and 617 ms.
+The host ran concurrent tests. Only one trial met both five-second
+targets. M6 remains open. These data establish neither uninterrupted
+execution nor a performance guarantee for arbitrary guest software.
+
+The [final full gate](dec21/native-disk/gate.txt) passed with
+`make gate QEMU_TEST_TIMEOUT=300` on the final source overlay.
+The 45 board markers covered 25 AArch64, ten generic x86 and ten
+RISC-V checks, including two-guest VNET routing and durable
+reconciliation. Existing warnings included unused declarations,
+VMM macro redefinitions and possible truncation of a test diagnostic.
+The [shared export rerun](dec21/native-disk/shared.json) also passed
+five boots and two replacements in 140942 ms reading pc99.raw directly
+from the retained shared path before staging. The MAC SSH tunnel
+failed to open for follow-up creation and queue inspection.

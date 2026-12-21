@@ -87,11 +87,15 @@ fn bootstrap(run: &Run, extra: &[&str]) -> Result<Cluster> {
 }
 
 enum ArmBoot {
+    Installed(bool),
+    #[cfg(target_os = "linux")]
+    InstalledGuest(Option<(PathBuf, String)>),
     Pinned(bool),
     #[cfg(target_os = "linux")]
     Managed([String; 2], bool, Option<(PathBuf, String)>),
 }
 struct Board {
+    installed: bool,
     live: RunningBoard,
     name: &'static str,
     credentials: tempfile::TempDir,
@@ -116,7 +120,16 @@ impl Board {
             dir,
             start: run.start,
         };
+        let installed = match boot {
+            ArmBoot::Installed(_) => true,
+            #[cfg(target_os = "linux")]
+            ArmBoot::InstalledGuest(_) => true,
+            _ => false,
+        };
         let live = match name {
+            PC if installed => {
+                media::launch(&child, &input.join("pc99.raw"), "desktop-port", None)?
+            }
             PC => {
                 let disk = child.dir.join("boot.raw");
                 let mode =
@@ -128,6 +141,9 @@ impl Board {
             }
             ARM => {
                 let (control, io, seed) = match boot {
+                    ArmBoot::Installed(control) => (control, false, None),
+                    #[cfg(target_os = "linux")]
+                    ArmBoot::InstalledGuest(seed) => (true, true, seed),
                     #[cfg(target_os = "linux")]
                     ArmBoot::Managed(pins, io, seed) => {
                         for (file, pin) in ["loader.elf", "agentos.img"].into_iter().zip(pins) {
@@ -156,9 +172,19 @@ impl Board {
                         (control, false, None)
                     }
                 };
-                let board = arm::launch(&child, "native", None, control, io, seed)?;
-                for file in ["loader.elf", "agentos.img"] {
-                    fs::remove_file(child.dir.join(file))?;
+                let board = arm::launch(
+                    &child,
+                    "native",
+                    None,
+                    control,
+                    io,
+                    seed,
+                    installed.then_some((input, None)),
+                )?;
+                if !installed {
+                    for file in ["loader.elf", "agentos.img"] {
+                        fs::remove_file(child.dir.join(file))?;
+                    }
                 }
                 board
             }
@@ -174,6 +200,7 @@ impl Board {
         let incarnation = format!("{identity}-{epoch}-{nonce}");
         run.event(json!({"boot":label,"node":name,"identity":identity,"instance":incarnation,"pid":live.0.0.id()}))?;
         Ok(Self {
+            installed,
             live,
             name,
             credentials,
@@ -404,7 +431,11 @@ get {state}
             self.name,
             label,
             2,
-            ArmBoot::Pinned(false),
+            if self.installed {
+                ArmBoot::Installed(false)
+            } else {
+                ArmBoot::Pinned(false)
+            },
         )?;
         ensure!(
             self.identity == next.identity && self.incarnation != next.incarnation,
@@ -478,39 +509,39 @@ fn lose_majority(run: &Run, store: &mut Cluster, pc: &mut Board, arm: &mut Board
     arm.probe(run, store)
 }
 
-pub(in super::super) fn test(run: &Run) -> Result<Value> {
+fn inputs(
+    run: &Run,
+    managed: Option<&[String; 2]>,
+) -> Result<(PathBuf, Option<provision::installed::Disks>)> {
     let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
+    ensure!(
+        std::env::var_os("PC99_INSTALLED_SHA256").is_none()
+            || std::env::var_os("PC99_INSTALLED").is_some(),
+        "desktop pin without disk"
+    );
+    let disks = std::env::var_os("PC99_INSTALLED")
+        .map(|pc| provision::installed::prepare(run, &input, Path::new(&pc), managed))
+        .transpose()?;
+    let input = disks.as_ref().map_or(input, |d| d.stage.path().to_owned());
+    Ok((input, disks))
+}
+
+pub(in super::super) fn test(run: &Run) -> Result<Value> {
+    let (input, disks) = inputs(run, None)?;
+    let boot = || {
+        if disks.is_some() {
+            ArmBoot::Installed(false)
+        } else {
+            ArmBoot::Pinned(false)
+        }
+    };
     let mut store = authority(run)?;
-    let mut pc = Board::start(
-        run,
-        &store,
-        &input,
-        PC,
-        "pc-first",
-        1,
-        ArmBoot::Pinned(false),
-    )?;
+    let mut pc = Board::start(run, &store, &input, PC, "pc-first", 1, boot())?;
     pc.propose(run, &mut store, None, true)?;
-    let mut arm = Board::start(
-        run,
-        &store,
-        &input,
-        ARM,
-        "arm-first",
-        1,
-        ArmBoot::Pinned(false),
-    )?;
+    let mut arm = Board::start(run, &store, &input, ARM, "arm-first", 1, boot())?;
     ensure!(arm.identity != pc.identity, "shared principal");
     arm.propose(run, &mut store, None, true)?;
-    let mut clone = Board::start(
-        run,
-        &store,
-        &input,
-        PC,
-        "pc-clone",
-        1,
-        ArmBoot::Pinned(false),
-    )?;
+    let mut clone = Board::start(run, &store, &input, PC, "pc-clone", 1, boot())?;
     ensure!(
         clone.identity == pc.identity && clone.incarnation != pc.incarnation,
         "wrong clone"
@@ -530,8 +561,11 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
         board.quit()?;
         board.retire(run, &mut store, true)?;
     }
+    if let Some(d) = disks.as_ref() {
+        d.check(run)?;
+    }
     Ok(
-        json!({"boots":5,"restarts":2,"clone_denied":true,"nodes":[pc.identity,arm.identity],
+        json!({"installed_disks":disks.is_some(),"boots":5,"restarts":2,"clone_denied":true,"nodes":[pc.identity,arm.identity],
       "scope":"host-supervised PC99 IPC and ARM virt, local mTLS quorum","physical":false,"onboard_credentials":false}),
     )
 }

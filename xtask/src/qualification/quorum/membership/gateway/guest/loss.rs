@@ -387,7 +387,7 @@ version("{SLOT}") = "0""#,
                 user: "pc-1",
                 token: &f.pc,
             }),
-            None,
+            GatewayBoot::Pair,
         )?;
         let seed = Recovery {
             id: id.clone(),
@@ -406,7 +406,7 @@ version("{SLOT}") = "0""#,
                 user: "arm-1",
                 token,
             }),
-            Some((&f.pins, true, Some(seed))),
+            GatewayBoot::Guest(&f.pins, true, Some(seed)),
         )?;
         let completed = place(run, &mut store, &mut arm, &mut pc, false)?;
         ensure!(sha256_file(&disk)? == digest, "source disk modified");

@@ -224,6 +224,13 @@ struct Managed {
     io: bool,
 }
 
+enum GatewayBoot<'a> {
+    InstalledGuest(&'a [String; 2], Option<Recovery>),
+    Pair,
+    Installed,
+    Guest(&'a [String; 2], bool, Option<Recovery>),
+}
+
 impl Managed {
     fn predecessor(&self) -> Predecessor<'_> {
         Predecessor {
@@ -239,9 +246,18 @@ impl Managed {
         node: &'static str,
         user: &'static str,
         old: Option<Predecessor<'_>>,
-        pins: Option<(&[String; 2], bool, Option<Recovery>)>,
+        boot: GatewayBoot<'_>,
     ) -> Result<Self> {
         let label = format!("gw-{user}");
+        let installed = matches!(
+            boot,
+            GatewayBoot::Installed | GatewayBoot::InstalledGuest(..)
+        );
+        let pins = match boot {
+            GatewayBoot::InstalledGuest(p, seed) => Some((p, true, seed)),
+            GatewayBoot::Guest(p, io, seed) => Some((p, io, seed)),
+            GatewayBoot::Pair | GatewayBoot::Installed => None,
+        };
         let board = Board::start(
             run,
             store,
@@ -249,14 +265,21 @@ impl Managed {
             node,
             &label,
             if old.is_some() { 2 } else { 1 },
-            pins.as_ref()
-                .map_or(ArmBoot::Pinned(true), |(p, io, seed)| {
-                    ArmBoot::Managed(
-                        (*p).clone(),
-                        *io,
-                        seed.as_ref().map(|s| (s.path.clone(), s.digest.clone())),
-                    )
-                }),
+            pins.as_ref().map_or(
+                if installed {
+                    ArmBoot::Installed(true)
+                } else {
+                    ArmBoot::Pinned(true)
+                },
+                |(p, io, seed)| {
+                    let disk = seed.as_ref().map(|s| (s.path.clone(), s.digest.clone()));
+                    if installed {
+                        ArmBoot::InstalledGuest(disk)
+                    } else {
+                        ArmBoot::Managed((*p).clone(), *io, disk)
+                    }
+                },
+            ),
         )?;
         let state = board.state();
         let base = format!("nodes/{node}/gateway");
@@ -494,10 +517,17 @@ version("nodes/consumed/{token}") = "0""#
 }
 
 pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
-    let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
+    let (input, disks) = inputs(run, None)?;
+    let boot = || {
+        if disks.is_some() {
+            GatewayBoot::Installed
+        } else {
+            GatewayBoot::Pair
+        }
+    };
     let mut store = bootstrap(run, &CLIENTS)?;
-    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-1", None, None)?;
-    let mut arm = Managed::start(run, &mut store, &input, ARM, "arm-1", None, None)?;
+    let mut pc = Managed::start(run, &mut store, &input, PC, "pc-1", None, boot())?;
+    let mut arm = Managed::start(run, &mut store, &input, ARM, "arm-1", None, boot())?;
     pc.pause(run, &mut store, true)?;
     arm.check(b'?', b'R')?;
     run.event(json!({"survivor":arm.user,"arm_list":true}))?;
@@ -509,7 +539,7 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
         PC,
         "pc-2",
         Some(pc.predecessor()),
-        None,
+        boot(),
     )?;
     arm.pause(run, &mut store, true)?;
     pc.check(b'?', b'R')?;
@@ -522,7 +552,7 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
         ARM,
         "arm-2",
         Some(arm.predecessor()),
-        None,
+        boot(),
     )?;
     for board in [&mut pc, &mut arm] {
         board.pause(run, &mut store, false)?;
@@ -530,7 +560,10 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
     for board in [&mut pc, &mut arm] {
         board.retire(run, &mut store)?;
     }
+    if let Some(d) = disks.as_ref() {
+        d.check(run)?;
+    }
     Ok(
-        json!({"gateways":4,"killed":2,"rotations":2,"lost_commands_retried":false,"physical":false}),
+        json!({"installed_disks":disks.is_some(),"gateways":4,"killed":2,"rotations":2,"lost_commands_retried":false,"physical":false}),
     )
 }
