@@ -1977,3 +1977,55 @@ The stop and quorum timings describe separate operations. Each
 overlap lower bound uses independently timed components inside one
 outer interval. Both include scheduling waits. The stop-read option
 does not change the start of the callback timer.
+
+### Rebuild a damaged RAM image from the fenced source
+
+Use the trusted direct AArch64 transfer setup. Run the following
+unmodified first to exercise the healthy delta path.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-reseed AOS_FP_BACKOFF=context
+```
+
+This option permits one full overwrite only if the previous online
+receiver image was completely readable but its digest changed. The
+source must remain paused, its disk access revoked and its memory
+available. The receiver stays paused and disconnected. Both frame
+maps and the memory file binding must match. The frozen pass writes
+all 256 frames, verifies an independent readback and checks the
+frozen source again through QMP before source exit. The original
+quorum stage, frozen seed check, device and CPU import, VMM re-export,
+epoch grant, switch attachment and callback checks still apply.
+
+For the damaged cohort, in a disposable tree apply
+`git apply docs/qualification/dec21/stop-read/damage.patch`
+and repeat the command three times. The patch corrupts byte 4095
+of the first receiver frame after two successful online passes.
+Require different expected and observed digests, a full third pass,
+reseed-reference matching the export and receiver, and only one
+writable owner. Repeating with AOS_FP_STAGE=stop-read must refuse
+the same corruption. For a second failure, additionally apply
+`git apply docs/qualification/dec21/reseed/second.patch` and use
+stop-reseed. The second patch corrupts the last byte written by
+the full overwrite before readback. Require nonzero exit without
+another rebuild, source ownership handoff or destination dispatch.
+Discard both patches after testing.
+
+Replay the three damaged transfers with
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/reseed/direct/checkpoint-*)" make qualification-check-fp-series
+```
+
+The opt-in recovery increases interruption and requires intact source
+RAM. It cannot revive a crashed source or qualify suspect hardware.
+No step grants a writer based on the previous online image.
+
+To test source loss during the independent read, use a fresh disposable
+tree with the damage patch and `git apply docs/qualification/dec21/reseed/lost.patch`
+instead of second.patch. Run stop-reseed. The fault kills and waits
+for the test's source QEMU after the first successful QMP span. Require
+reseed-source-lost after the complete third pass, no completed
+reseed-reference, no ownership commit, no new writer and a nonzero
+exit. This injects loss of an emulator process on the same machine.
+It does not simulate power loss or certify cross-host durability.

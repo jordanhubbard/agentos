@@ -51,8 +51,13 @@ fn frame_map(raw: &[u8], page: u64, running_v7: bool) -> Result<Vec<(u64, u64)>>
     Ok(extents)
 }
 
+struct StopRead {
+    file: (u64, u64),
+    rebuild: bool,
+}
+
 pub(super) struct Seed {
-    stop_file: Option<(u64, u64)>,
+    stop_read: Option<StopRead>,
     layout: Vec<(u64, u64)>,
     receiver: (u64, Vec<u64>),
     digest: String,
@@ -134,19 +139,26 @@ fn patch(mem: &File, offset: u64, old: &[u8], new: &[u8], remaining: usize) -> R
 }
 
 pub(super) fn readback(mem: &File, frames: &[u64], expected: &str) -> Result<()> {
+    if image_hash(mem, frames)? != expected {
+        return Err(anyhow::Error::msg(import::RamMismatch));
+    }
+    Ok(())
+}
+
+fn image_hash(mem: &File, frames: &[u64]) -> Result<String> {
     let mut buf = vec![0; FRAME];
     let mut hash = Sha256::new();
     for &offset in frames {
         mem.read_exact_at(&mut buf, offset)?;
         hash.update(&buf);
     }
-    if format!("{:x}", hash.finalize()) != expected {
-        return Err(anyhow::Error::msg(import::RamMismatch));
-    }
-    Ok(())
+    Ok(format!("{:x}", hash.finalize()))
 }
 
 impl Seed {
+    pub(super) fn rebuild(&self) -> bool {
+        self.stop_read.as_ref().is_some_and(|check| check.rebuild)
+    }
     pub(super) fn verify(&self, mem: &File, dist: u64, frames: &[u64], hash: &Value) -> Result<()> {
         self.check_map(dist, frames, hash)?;
         readback(mem, frames, &self.digest)
@@ -344,9 +356,9 @@ pub(super) fn sweep(
             pin.layout == extents && pin.receiver == receiver,
             "changed pre-copy frame map"
         );
-        if let Some(file) = pin.stop_file {
+        if let Some(check) = &pin.stop_read {
             ensure!(
-                frozen && import::file_id(&standby.mem)? == file,
+                frozen && import::file_id(&standby.mem)? == check.file,
                 "changed stop readback binding"
             );
         } else {
@@ -355,6 +367,11 @@ pub(super) fn sweep(
     }
     let mem = &standby.mem;
     let direct_mode = src.source_ram.is_some();
+    let rebuild = prior.is_some_and(Seed::rebuild);
+    ensure!(
+        !rebuild || (direct_mode && frozen && round == 3),
+        "invalid frozen rebuild"
+    );
     let (digest, spans, pages) = if let Some((source, mode)) = &src.source_ram {
         ensure!(receiver.1.len() == 256, "wrong direct receiver frame count");
         let mut sample = (!frozen && round >= 2 && std::env::var_os("AOS_FP_DIRTY").is_some())
@@ -365,7 +382,7 @@ pub(super) fn sweep(
             extents,
             &receiver.1,
             id.as_bytes(),
-            prior.is_none(),
+            prior.is_none() || rebuild,
             budget,
             frozen && mode == "damage",
             sample.as_mut(),
@@ -425,7 +442,11 @@ pub(super) fn sweep(
         (digest, spans, pages)
     };
     ensure!(
-        pages > 0 && (round == 1 || pages < SIZE as usize / PAGE),
+        if round == 1 || rebuild {
+            pages == SIZE as usize / PAGE
+        } else {
+            pages > 0 && pages < SIZE as usize / PAGE
+        },
         "unexpected RAM delta"
     );
     ensure!(
@@ -441,7 +462,7 @@ pub(super) fn sweep(
         "sha256":digest,"elapsed_us":start.elapsed().as_micros()}),
     )?;
     standby.seed = Some(Seed {
-        stop_file: None,
+        stop_read: None,
         layout: extents.to_vec(),
         receiver,
         digest: digest.clone(),
@@ -651,6 +672,14 @@ mod tests {
         let mut middle = [0; 9];
         dst.read_exact_at(&mut middle, block)?;
         assert_eq!(&middle, b"untouched");
+        // Rebuilding a corrupted image replaces every frame, including
+        // unchanged pages, and performs a full independent readback.
+        assert_eq!(copy(true, total, false)?, (new_hash.clone(), total));
+        readback(&dst, &frames, &new_hash)?;
+        assert!(copy(true, total, true)
+            .unwrap_err()
+            .is::<import::RamMismatch>());
+        assert!(image_hash(&dst, &[u64::MAX]).is_err());
         for bad in [
             (base - 1, block),
             (base, 1),
@@ -767,7 +796,7 @@ mod tests {
         let offsets = vec![FRAME as u64, 0];
         let digest = format!("{:x}", Sha256::digest([changed, zero].concat()));
         let mut seed = Seed {
-            stop_file: None,
+            stop_read: None,
             receiver: (42, offsets.clone()),
             passes: 3,
             frozen: true,
@@ -802,8 +831,9 @@ mod tests {
 pub(super) fn during_stop<T>(
     run: &Run,
     standby: &mut warm::Standby,
+    allow_rebuild: bool,
     stop: impl FnOnce() -> Result<T>,
-) -> Result<T> {
+) -> Result<(T, bool)> {
     ensure!(
         standby.node.status()? == "paused",
         "receiver running before stop"
@@ -812,10 +842,11 @@ pub(super) fn during_stop<T>(
     let seed = standby.seed.as_mut().context("missing previous RAM pass")?;
     let mem = &standby.mem;
     let file = import::file_id(mem)?;
+    let mut observed = String::new();
     ensure!(
         !seed.frozen
             && seed.passes == 2
-            && seed.stop_file.is_none()
+            && seed.stop_read.is_none()
             && import::receiver_frames(mem, standby.page)? == seed.receiver,
         "wrong receiver before stop"
     );
@@ -827,16 +858,28 @@ pub(super) fn during_stop<T>(
             stopped = Some(stop()?);
             Ok(())
         },
-        || readback(mem, &seed.receiver.1, &seed.digest),
+        || {
+            observed = image_hash(mem, &seed.receiver.1)?;
+            Ok(())
+        },
     )?;
     let total_us = start.elapsed().as_micros();
+    let rebuild = observed != seed.digest;
+    if rebuild && !allow_rebuild {
+        return Err(anyhow::Error::msg(import::RamMismatch));
+    }
     ensure!(
         standby.node.status()? == "paused",
         "receiver resumed during stop"
     );
     warm::require_idle(&standby.port)?;
-    run.event(json!({"phase":"stop-read","sha256":seed.digest,
-        "stop_us":stop_us,"ram_us":ram_us,"total_us":total_us}))?;
-    seed.stop_file = Some(file);
-    stopped.context("missing source stop result")
+    run.event(
+        json!({"phase":"stop-read","sha256":seed.digest,"observed":observed,
+        "stop_us":stop_us,"ram_us":ram_us,"total_us":total_us}),
+    )?;
+    if rebuild {
+        run.event(json!({"phase":"reseed-required","expected":seed.digest,"observed":observed}))?;
+    }
+    seed.stop_read = Some(StopRead { file, rebuild });
+    Ok((stopped.context("missing source stop result")?, rebuild))
 }

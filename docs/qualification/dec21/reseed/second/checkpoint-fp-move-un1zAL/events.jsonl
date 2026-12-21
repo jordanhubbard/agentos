@@ -1,0 +1,8 @@
+{"event":{"bytes_written":536870912,"direct":true,"elapsed_us":386557,"frozen":false,"pages_written":131072,"phase":"ram-pass","round":1,"sha256":"4dcd5b30471b5d6600f7b41f8995e8f90a300ed721f76e90d7361a189fb87f6f","source_bytes":536870912,"spans":256},"us":107870108}
+{"event":{"bytes_written":978944,"direct":true,"elapsed_us":706322,"frozen":false,"pages_written":239,"phase":"ram-pass","round":2,"sha256":"34337055857664057c3a04a6f239d1576ac97abb83d4c0ee6f3b708834a9c333","source_bytes":536870912,"spans":256},"us":109149412}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4325908,"phase":"fp-cut","relocated_probe":false,"state":1,"timer_asserted":false},"us":109281942}
+{"event":{"phase":"stop-seed-damaged"},"us":109297648}
+{"event":{"disk":"805a63dcd8574fb5ddbb6d064dd140bdc4f741da921051cea9fc89a08f2fb49f","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":24359,"writes":11},"us":109421788}
+{"event":{"disk":"805a63dcd8574fb5ddbb6d064dd140bdc4f741da921051cea9fc89a08f2fb49f","phase":"qemu-write-denied","pid":24359,"stage":"source-revoked"},"us":109494108}
+{"event":{"observed":"dae4e922370b16f30a7e0f63a6a5c4296a63ffbfce1cfc194b34f4f480f5877f","phase":"stop-read","ram_us":251040,"sha256":"34337055857664057c3a04a6f239d1576ac97abb83d4c0ee6f3b708834a9c333","stop_us":196543,"total_us":251147},"us":109553488}
+{"event":{"expected":"34337055857664057c3a04a6f239d1576ac97abb83d4c0ee6f3b708834a9c333","observed":"dae4e922370b16f30a7e0f63a6a5c4296a63ffbfce1cfc194b34f4f480f5877f","phase":"reseed-required"},"us":109558015}

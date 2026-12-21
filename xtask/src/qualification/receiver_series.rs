@@ -459,6 +459,14 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         _ => bail!("invalid stop read mode"),
     };
     row["stop_read"] = json!(stop_read);
+    let recovery = match e.get("ram_rebuilt") {
+        None => None,
+        Some(Value::Bool(v)) if stop_read => Some(*v),
+        _ => bail!("invalid rebuild mode"),
+    };
+    let rebuilt = recovery == Some(true);
+    row["ram_rebuilt"] = json!(recovery);
+    let mut observed_digest = None;
     let mut prior_digest = None;
     let context_mode = e.get("context_attempts").is_some();
     ensure!(!context_mode || fence, "context policy outside fence");
@@ -501,7 +509,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "storage-revoked",
         "qemu-write-denied",
         "stop-read",
+        "reseed-required",
         "ram-pass",
+        "reseed-reference",
         "source-reaped",
         "storage-ack",
         "staged",
@@ -524,6 +534,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if matches!(phase, "reseed-required" | "reseed-reference") {
+            return rebuilt;
+        }
         if phase == "stop-read" {
             return stop_read;
         }
@@ -590,6 +603,14 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        ensure!(
+            rebuilt
+                || !matches!(
+                    phase,
+                    "reseed-required" | "reseed-reference" | "stop-seed-damaged"
+                ),
+            "undeclared RAM rebuild"
+        );
         ensure!(
             phase != "stop-read" || stop_read,
             "undeclared stop readback"
@@ -665,11 +686,30 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     "no source stop overlap"
                 );
                 row["stop_times"] = times;
+                if recovery.is_some() || v.get("observed").is_some() {
+                    let actual = v["observed"]
+                        .as_str()
+                        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                        .context("invalid stop readback hash")?;
+                    ensure!(
+                        (v["sha256"] != actual) == rebuilt,
+                        "rebuild decision contradicts previous readback"
+                    );
+                    observed_digest = Some(actual.to_owned());
+                }
                 v["sha256"]
                     == prior_digest
                         .as_deref()
                         .context("missing prior pass digest")?
             }
+            "reseed-required" => {
+                v["expected"] == prior_digest.as_deref().context("missing previous digest")?
+                    && v["observed"]
+                        == observed_digest
+                            .as_deref()
+                            .context("missing observed digest")?
+            }
+            "reseed-reference" => v["qmp_sha256"] == hash && v["bytes"] == 536870912,
             "source-reaped" => v["board_stream"] == false,
             "fence-read" => {
                 let times = stage_times(v, true, "stage_us")?;
@@ -697,6 +737,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                             .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
                             .context("invalid prior digest")?
                             .to_owned(),
+                    );
+                }
+                if rounds == 3 && recovery.is_some() {
+                    let pages = v["pages_written"]
+                        .as_u64()
+                        .filter(|n| (1..=131072).contains(n))
+                        .context("invalid final page count")?;
+                    ensure!(
+                        (pages == 131072) == rebuilt && v["bytes_written"] == pages * 4096,
+                        "incorrect final copy coverage"
                     );
                 }
                 v["round"] == rounds
@@ -790,6 +840,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                 first["stock_stream"] == row["stock_stream"]
                     && first["fence_read"] == row["fence_read"]
                     && first["stop_read"] == row["stop_read"]
+                    && first["ram_rebuilt"] == row["ram_rebuilt"]
                     && first["context_mode"] == row["context_mode"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"

@@ -1018,3 +1018,17 @@ Keep the complete digest check ahead of the first frozen write.
 Checking only changed pages would miss damage to the old image.
 The [opt-in profile](receiver.md#read-the-previous-ram-pass-during-source-stop)
 retains the default serial path by omission of AOS_FP_STAGE.
+
+### Replace the complete damaged pre-copy image while source RAM survives
+
+At stop-read failure the source disk is already revoked, although
+the paused source board and its RAM are still present. Restarting
+that writer would require a separate authorized ownership transition.
+Instead keep the fence and rebuild from the live paused source under
+the [stop-reseed option](receiver.md#rebuild-a-damaged-ram-image-from-the-fenced-source).
+Discard all previous page contents by overwriting every guest frame.
+Check the new image against a separate frozen QMP read and the normal
+pre-commit receiver export. Parallel disk copying stays private until
+the complete RAM operation succeeds. This deliberately trades longer
+downtime for a chance to finish the same move. Keep strict stop-read
+available without automatic repair.

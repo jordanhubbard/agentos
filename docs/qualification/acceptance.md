@@ -2264,3 +2264,15 @@ status. Preserve independent final readbacks, the original attempt
 timer, all storage denials and the five-second callback gate. Damage
 the prior seed and require rejection before the frozen pass publishes.
 Replay must reject mismatched digests and inconsistent timing.
+
+### M6 recover a damaged online RAM image after source fencing
+
+Allow one full rebuild only after a complete previous-image read
+disagrees with the pinned digest, with a live paused source and the
+same isolated receiver. Require the original file identity, frame
+maps and successful storage revocation. Copy all 131072 guest pages,
+compare independent frozen QMP and receiver readbacks before source
+exit, then require the ordinary quorum, readback, ownership, disk,
+TCP, FP and clock gates in three fresh injected transfers. Retain
+the five-second limit. An unchanged image must still use a delta.
+A second fault must stop the move without commit or a new writer.

@@ -352,3 +352,17 @@ fail the complete frozen digest or subsequent VMM export check.
 The [damage test](receiver.md#read-the-previous-ram-pass-during-source-stop)
 covers an earlier corruption. It makes no claim of automatic recovery
 from loss of the only current source. Preserve the serial option.
+
+### M6 repair after detection of a damaged online image
+
+High severity at the trusted host to receiver boundary. A partial
+repair could carry obsolete bytes into a new writable guest.
+High confidence in the failure mode, M6 priority. Only permit
+[one full replacement](receiver.md#rebuild-a-damaged-ram-image-from-the-fenced-source)
+after a complete digest mismatch on the isolated prior image.
+Reject file I/O errors, changed frame maps, storage denial failures,
+a second mismatch or disagreement with frozen source QMP. Retain
+the source fence until the ownership protocol authorizes the new
+writer. All hash checks assume the emulator and controller are
+trusted. Suspected defective memory, corruption of the authoritative
+source and failure of both machines require separate recovery.

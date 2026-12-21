@@ -113,6 +113,7 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 pub(super) struct CopyPlan {
     pub stream: bool,
     stop_read: bool,
+    allow_rebuild: bool,
     seed_stage: Option<import::SeedStage>,
     pub source_block: bool,
     cut: fp::CutPlan,
@@ -131,11 +132,13 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
-    let stop_read = std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-read");
+    let stage = std::env::var("AOS_FP_STAGE");
+    let allow_rebuild = stage.as_deref() == Ok("stop-reseed");
+    let stop_read = allow_rebuild || stage.as_deref() == Ok("stop-read");
     ensure!(!stop_read || online_v7, "stop-read requires v7 pre-copy");
     let fence_stage = matches!(
         std::env::var("AOS_FP_STAGE").as_deref(),
-        Ok("fence" | "fence-damage" | "stop-read")
+        Ok("fence" | "fence-damage" | "stop-read" | "stop-reseed")
     );
     let stream = match std::env::var_os("AOS_FP_WORKLOAD").as_deref() {
         None => false,
@@ -241,7 +244,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 Some("parallel") => import::SeedStage::Parallel,
                 Some("parallel-damage") => import::SeedStage::Damage,
                 Some("fence") => import::SeedStage::Fence,
-                Some("stop-read") if storage.as_deref() == Some("transfer") => {
+                Some("stop-read" | "stop-reseed") if storage.as_deref() == Some("transfer") => {
                     import::SeedStage::Fence
                 }
                 Some("fence-damage") => import::SeedStage::FenceDamage,
@@ -269,6 +272,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     Ok(CopyPlan {
         stream,
         stop_read,
+        allow_rebuild,
         convergence,
         seed_stage,
         source_block,
@@ -361,6 +365,7 @@ pub(super) fn test(
     let CopyPlan {
         stream,
         stop_read,
+        allow_rebuild,
         convergence,
         mut seed_stage,
         source_block,
@@ -1025,14 +1030,15 @@ pub(super) fn test(
         let frozen = ();
         Ok((last_write, frozen))
     };
-    let (last_write, frozen) = if stop_read {
+    let ((last_write, frozen), rebuilt) = if stop_read {
         precopy::during_stop(
             run,
             standby.as_mut().context("missing stop receiver")?,
+            allow_rebuild,
             stop,
         )?
     } else {
-        stop()?
+        (stop()?, false)
     };
     let cut = Instant::now();
     let interrupt = matches!(suite, Suite::CheckpointRamLoss);
@@ -1395,6 +1401,9 @@ pub(super) fn test(
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
         if stop_read {
             result["stop_read"] = json!(true);
+            if allow_rebuild {
+                result["ram_rebuilt"] = json!(rebuilt);
+            }
         }
         if plan.context {
             result["context_attempts"] = json!(attempt);
@@ -2405,9 +2414,10 @@ fn export_guest(
             ensure!(el0, "direct pre-copy requires v7");
             max_span = 2 << 20;
         }
+        let rebuild = receiver.seed.as_ref().is_some_and(precopy::Seed::rebuild);
         let result = precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?;
         if let Some((_, mode)) = src.source_ram.take() {
-            if mode == "compare" {
+            if mode == "compare" || rebuild {
                 let (reference, _) =
                     read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
                         dump(src, val, size, &tmp)?;
@@ -2419,7 +2429,7 @@ fn export_guest(
                     reference == result.0 && src.status()? == "paused",
                     "frozen RAM delta differs from QMP"
                 );
-                run.event(json!({"phase":"ram-delta-reference","qmp_sha256":reference,
+                run.event(json!({"phase":if rebuild {"reseed-reference"}else{"ram-delta-reference"},"qmp_sha256":reference,
                                  "bytes":512<<20}))?;
             }
         }

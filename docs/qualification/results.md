@@ -5208,3 +5208,59 @@ Offline xtask passed 309 unit tests and two integration tests. The
 ignored SATA write test passed separately. Make test-host and
 policy-check succeeded with remoteos-sdl absent. The board gate was
 not repeated. No physical tests ran. M6 remains open.
+
+### December 21 · rebuild after a fenced pre-copy mismatch
+
+[Procedure](receiver.md#rebuild-a-damaged-ram-image-from-the-fenced-source)
+· [series](dec21/reseed/series.json)
+· [transfers](dec21/reseed/direct)
+· [source overlay](dec21/reseed/source.sha256)
+· [injected file override](dec21/reseed/damage-overrides.sha256)
+
+Three fresh concurrent single-vCPU AArch64 QEMU/seL4 transfers on
+madmax used the same Buildroot clock probe, native IPC load, 512 MiB
+RAM, private disk, quorum and context retry policy as the stop-read
+trial. All three detected the one-byte discrepancy after source
+storage revocation, replaced 131072 pages and matched the separate
+QMP dump before source exit. Each passed the later seed verification,
+VMM re-export, TCP, FP, clock, disk and release checks. None met the
+application deadline. Series replay produced functional true and
+returned a deadline error.
+
+| Run | Full third pass (ms) | Third pass to QMP confirmation (ms) | Dispatch (ms) | Callback (ms) | Disk records acknowledged |
+|---|---:|---:|---:|---:|---:|
+| XOu9uF | 401.210 | 416.791 | 4237 | 5569.136 | 24 |
+| UwTjjr | 586.977 | 403.473 | 5623 | 6922.025 | 25 |
+| NJtDOy | 410.491 | 401.969 | 4015 | 5397.100 | 23 |
+
+QMP confirmation intervals include log and scheduling costs. No
+backwards step was sampled. The [undamaged run](dec21/reseed/ordinary)
+wrote 33 pages in the third pass, skipped rebuilding and took
+5037.516 ms to callback. The [earlier injected pilot](dec21/reseed/pilot)
+took 7303.574 ms before adding the replay and component assertions
+([overrides](dec21/reseed/pilot-overrides.sha256)).
+
+The [strict control](dec21/reseed/strict) refused the same prior
+damage. [Repeated corruption](dec21/reseed/second) failed the full
+copy readback ([overrides](dec21/reseed/second-overrides.sha256)).
+Both stopped without publishing a frozen pass or granting destination
+ownership. Their test harnesses returned nonzero, removed scratch
+and reported zero remaining children.
+
+Replay rejected a missing rebuild decision, a contradictory observed
+digest, one omitted page, a wrong QMP hash, equal pre-repair hashes
+and a mixed ordinary/rebuilt cohort. The earlier stop-read, context
+and fence series replayed with functional success and deadline misses.
+Busy storage, comparison source and stream combinations were refused
+before boot. Offline xtask passed 309 unit tests and two integration
+tests. The ignored SATA write test passed separately. Make test-host
+and policy-check succeeded with optional remoteos-sdl absent. No
+target code changed. No new physical or full board gate ran.
+
+[Source loss](dec21/reseed/lost) after the complete overwrite and
+first 32 MiB of QMP validation returned broken pipe, with no final
+reference, authority stage, commit or dispatch. Cleanup removed
+scratch and left no children. See [fault inputs](dec21/reseed/lost-overrides.sha256).
+The test patches were reversed in disposable trees and hashes checked.
+The controller cannot automatically restore execution once that
+source is gone. M6 and crash recovery remain open.
