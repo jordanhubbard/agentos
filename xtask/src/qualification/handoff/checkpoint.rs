@@ -7,6 +7,7 @@ use std::os::unix::fs::FileExt;
 mod backing;
 pub(super) mod fp;
 mod import;
+pub(super) mod job;
 mod precopy;
 mod relay;
 mod rx;

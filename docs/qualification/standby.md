@@ -946,3 +946,41 @@ can have nonzero counter deltas within the sampling margins. The FIN
 can precede process exit. The last window can include shell scheduling,
 digest calculation and callback startup. It cannot identify which
 guest code ran or establish the cause of a delay.
+
+### Guest callback scheduling during direct recovery
+
+Use the [direct spare lab](volume.md#direct-restore-into-the-prebooted-spare).
+No additional image or guest kernel build is required. Start with
+the single-loss comparison, one fresh instance per command.
+
+```sh
+timeout 420 make qualification-fp-recovery AOS_FP_PREBOOT=direct AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_GATEWAY=hold AOS_FP_RECOVER=granted
+timeout 420 make qualification-fp-recovery AOS_FP_PREBOOT=direct AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_GATEWAY=hold AOS_FP_RECOVER=granted AOS_FP_JOB=trace AOS_RECEIVER_CPU=1
+timeout 420 make qualification-fp-recovery AOS_FP_PREBOOT=direct AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_GATEWAY=hold AOS_FP_RECOVER=granted AOS_FP_JOB=background AOS_RECEIVER_CPU=1
+timeout 420 make qualification-fp-recovery AOS_FP_PREBOOT=direct AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_GATEWAY=hold AOS_FP_RECOVER=granted AOS_FP_JOB=background-plain
+```
+
+The first command leaves guest instrumentation and the priority
+override off. Trace requires nice 0 for the FP probe. Both background
+profiles use nice +10 for that probe only. The plain variant omits
+guest counters. The host sampler is independent. Verify the witness
+PID, start tick, running state and configured niceness before the cut
+and again before requesting its final register dump. Keep the normal
+FP integrity check and the original HTTP, disk and recovery checks.
+
+The background shell samples itself after wget completes, after the
+digest command and after the callback. It uses shell builtins and
+stores the rows in guest memory until retrieval over the test console.
+Read guest_job in result.json under evidence. The three samples begin
+with user, system, waited-child user and waited-child system CPU ticks
+from /proc/self/stat. If schedstat is true the remaining three fields
+are shell runtime ns, run queue wait ns and timeslice count from
+/proc/self/schedstat. Missing schedstat yields four fields per row.
+Zero wait values alone do not establish lack of contention. Digest
+and callback arrays are successive deltas in that order.
+
+Never sum scheduler runtime and process ticks. The wait counters are
+for the shell, not a child while that child runs. Tick resolution can
+hide a short job. The two procfs reads in each sample are not atomic.
+Host QEMU CPU samples and relay timestamps have a separate clock.
+Keep observer CPU costs and instrumentation on/off results separate.

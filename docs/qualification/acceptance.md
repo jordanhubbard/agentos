@@ -1959,3 +1959,15 @@ submission. Change one receiver byte after loading and require denial
 before dispatch, even with an intact package. Check the original TCP
 download, writer, journal, release and cleanup across the four preboot
 windows. Compare an ordinary preboot control and retain all failures.
+
+### Guest CPU around the original TCP callback
+
+Use the direct preboot profile with and without guest sampling.
+Keep the same wget, digest, callback, CPU witness, RAM and journal
+tasks and all receiver budgets. Require three ordered shell samples
+with matching instance, PID, start tick and nondecreasing own and
+waited-child counters. Report unavailable schedstat explicitly.
+Compare normal FP priority with nice +10 and confirm the actual nice
+value on both sides of the cut. Require the same FP/SIMD evidence,
+TCP tail, full release and cleanup. Retain target misses and do not
+equate guest process ticks with host elapsed time.

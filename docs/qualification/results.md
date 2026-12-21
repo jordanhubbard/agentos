@@ -4209,3 +4209,42 @@ integration tests. Host tests and policy passed with remoteos-sdl
 absent. The base was 2a70bb031d. Only host code changed. The full
 OS gate was not rerun. Independent hosts and observer failure remain
 outside these results.
+
+### Guest callback scheduling on the direct spare
+
+The [six recovery runs](dec21/jobcpu.jsonl) used overlapping local
+QEMU instances in separate build trees. Repeat the [four grant
+commands](standby.md#guest-callback-scheduling-during-direct-recovery).
+Repeat background-plain with AOS_FP_RECOVER=dual-before and background
+with AOS_FP_RECOVER=dual-reply, retaining the latter's host sampler.
+All times below are milliseconds. FIN to SYN measures the relay gap
+between the download close and the new callback connection. Sampler
+CPU covers the host sampling thread. A pass in the receipt records
+functional checks independently of the five-second timing targets.
+
+|Loss|FP job|Dispatch|FIN to SYN|Callback|Sampler CPU|
+|---|---|---:|---:|---:|---:|
+|granted|default|3291|1337.835|4924.924|—|
+|granted|trace|3187|2568.719|5803.602|13.419|
+|granted|background|3223|1602.595|4864.638|7.519|
+|granted|background-plain|3582|1077.539|4971.172|—|
+|dual-before|background-plain|3926|724.627|5685.990|—|
+|dual-reply|background|3875|2489.450|6582.234|12.376|
+
+All six retained the original connection without HTTP retry, matched
+the FP witness, advanced the storage journal, released the slot,
+removed scratch and left zero children. All dispatched within five
+seconds. Three missed the callback target. The sampled grant runs
+recorded 361.192 and 92.322 ms of guest shell run queue wait around
+the digest at nice 0 and +10 respectively for the competing witness.
+Dual-reply recorded just 0.034 ms for that interval despite its long
+relay gap. These counters omit child wait. They cannot explain the
+whole gap. The unsampled lower-priority callback took 46.248 ms longer
+than the default. One observation per condition with concurrent load
+cannot isolate probe cost or establish a scheduling improvement.
+
+[Host results](dec21/jobcpu.txt) and [input hashes](dec21/jobcpu.sha256)
+cover the harness change on d3ed7d74b5. Unknown job mode, trace with
+ordinary preboot and background with a lost gateway all failed before
+voter launch. The host gate skipped remoteos-sdl. No full OS gate or
+physical run was performed for this host-only change.

@@ -198,6 +198,11 @@ pub(super) fn start(
     )?;
     stream.write_all(&packet)?;
     let stat = stat_fields();
+    let nice = job::nice()?;
+    let prefix = if nice == Some(10) { "nice -n 10 " } else { "" };
+    let check = nice
+        .map(|n| format!(" && test \"$niceness\" = {n}"))
+        .unwrap_or_default();
     let setup = node.challenge(
         cc,
         profile,
@@ -205,22 +210,22 @@ pub(super) fn start(
             "if test \"$(sha256sum /tmp/fppkg | cut -c1-64)\" = {pin} && \
          dd if=/tmp/fppkg of=/tmp/fp bs=4096 count=2 && chmod +x /tmp/fp && \
          dd if=/tmp/fppkg of=/tmp/ctrl bs=4096 skip=2 count=1; then \
-         /tmp/fp 3<>/tmp/ctrl >/tmp/out & fpid=$!; sleep 1; \
+         {prefix}/tmp/fp 3<>/tmp/ctrl >/tmp/out & fpid=$!; sleep 1; \
          if kill -0 $fpid && test \"$(dd if=/tmp/ctrl bs=1 count=1 2>/dev/null)\" = R && \
-         read {stat} </proc/$fpid/stat && test \"$p:$comm:$state\" = \"$fpid:(fp):R\"; \
+         read {stat} </proc/$fpid/stat && test \"$p:$comm:$state\" = \"$fpid:(fp):R\"{check}; \
          then echo armed-$fpid-$born; fi; fi; printf 'probe-%s\\n' ready"
         ),
         "probe-ready",
     )?;
     fs::write(run.dir.join("fp-start.console"), &setup)?;
     let (pid, born) = armed_identity(&setup)?;
-    run.event(json!({"phase":"fp-armed","pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))
+    run.event(json!({"phase":"fp-armed","nice":nice,"pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))
 }
 
 // The controlled comm is exactly "(fp)" without spaces. Field 22 of
 // /proc/PID/stat is the process start time in clock ticks.
 fn stat_fields() -> String {
-    format!("p comm state {}born rest", "x ".repeat(18))
+    format!("p comm state {}niceness x x born rest", "x ".repeat(15))
 }
 
 fn armed_identity(setup: &str) -> Result<(u32, u64)> {
@@ -247,6 +252,7 @@ fn require_unique_armed_process() -> Result<()> {
     ] {
         assert!(armed_identity(bad).is_err());
     }
+    assert_eq!(stat_fields().split_whitespace().nth(18), Some("niceness"));
     assert_eq!(stat_fields().split_whitespace().nth(21), Some("born"));
     Ok(())
 }
@@ -425,6 +431,10 @@ pub(super) fn finish(
     // Separate the one-shot wakeup from reading its result. Keep the
     // digest away from background HTTP job notifications and dd output.
     let stat = stat_fields();
+    let nice = job::nice()?;
+    let check = nice
+        .map(|n| format!("elif test \"$niceness\" != {n}; then rc=nice; "))
+        .unwrap_or_default();
     let wake = node.challenge(
         cc,
         profile,
@@ -434,7 +444,7 @@ pub(super) fn finish(
              printf '\\nstat-%s %s %s\\n' \"$n\" \"$ok\" \"$born\"; \
              if test \"$ok\" != 1; then rc=unreadable; \
              elif test \"$p:$comm:$state:$fpid:$born\" != '{pid}:(fp):R:{pid}:{born}'; then rc=identity; \
-             elif ! printf {signal} | dd of=/tmp/ctrl bs=1 conv=notrunc; then rc=signal; \
+             {check}elif ! printf {signal} | dd of=/tmp/ctrl bs=1 conv=notrunc; then rc=signal; \
              else wait {pid}; rc=$?; fi; printf '\\n%s %s %s %s\\nexit-%s probe-%s\\n' \"$p\" \"$comm\" \"$state\" \"$fpid\" \"$rc\" stopped"
         ),
         "probe-stopped",
@@ -466,7 +476,7 @@ pub(super) fn finish(
     let good = format!("{:x}", Sha256::digest(&data));
     data[496..512].fill(0);
     let bad = format!("{:x}", Sha256::digest(&data));
-    run.event(json!({"phase":"fp-result","expected":good,"observed":observed,"damage":damage,"matched":good==observed}))?;
+    run.event(json!({"phase":"fp-result","nice":nice,"expected":good,"observed":observed,"damage":damage,"matched":good==observed}))?;
     if damage {
         ensure!(
             observed == bad && bad != good,

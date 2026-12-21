@@ -12,6 +12,7 @@ pub(in super::super) struct Gateway {
 }
 
 pub(in super::super) fn check(storage: bool) -> Result<()> {
+    checkpoint::job::profile()?;
     if let Some(mode) = std::env::var_os("AOS_FP_PREBOOT") {
         ensure!(
             storage

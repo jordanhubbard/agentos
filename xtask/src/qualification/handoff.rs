@@ -532,6 +532,14 @@ pub(super) fn supervise(
         | Suite::CheckpointControllerLoss => (suite, true),
         other => (other, false),
     };
+    if checkpoint::job::profile()?.is_some() {
+        ensure!(
+            attached
+                .as_ref()
+                .is_some_and(quorum::Cluster::storage_trial),
+            "job profile requires attached supervisor"
+        );
+    }
     let plan = checkpoint::copy_plan(
         suite,
         writes,
@@ -749,7 +757,10 @@ pub(super) fn supervise(
     // Interactive ash can reap a completed job before the next CC command.
     // Require successful completion in this fresh guest and verify the bytes
     // independently, even when the console reconnects after the download.
-    let report = if receipt {
+    let report = if checkpoint::job::traced()? {
+        checkpoint::job::setup(&mut src, &mut cc, &profile)?;
+        checkpoint::job::REPORT
+    } else if receipt {
         " && read a x </proc/uptime && sum=$(sha256sum /tmp/data) && read b x </proc/uptime \
           && wget -q -O /tmp/response http://10.0.2.100:81/${sum%% *} \
           && read c x </proc/uptime && echo $a $b $c >/tmp/http-times"

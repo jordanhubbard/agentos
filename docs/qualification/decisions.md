@@ -709,3 +709,15 @@ Earlier population adds a risk of a stale or corrupted spare. Bind
 its frame map and manifest pin, recheck the CPU and storage contracts,
 and independently hash receiver memory before submission. A failure
 discards the private board. A frame digest grants no writer authority.
+
+### Separate guest workload priority from recovery budgets
+
+The download can finish long before the callback reaches the relay.
+Host CPU counters cannot identify which guest process was running.
+Use the background shell's own procfs view at three boundaries and
+record waited-child ticks. A separate sampling daemon would add a
+runnable task during the interval. Keep a control without procfs
+sampling because the shell probes themselves take time. Vary only
+the FP witness priority in the guest. Preserve default priority for
+qualification because the unsampled comparison shows no consistent
+benefit and a lower priority changes contention in the stress test.

@@ -1411,6 +1411,11 @@ pub(super) fn import_stopped(
             receipt["http_response_sha256"] = json!(expected_reply);
             let times = relay::guest_clock(&times, id, live.uptime)?;
             receipt["http_guest_uptime_s"] = json!(times);
+            if job::traced()? {
+                let counters = job::collect(&mut dst, &mut cc, live.profile, id)?;
+                run.event(json!({"phase":"guest-job","counters":counters}))?;
+                receipt["guest_job"] = counters;
+            }
             let trace = rx::snapshot(&mem, dist - BASE, hz)?;
             run.event(json!({"phase":"receiver-rx","trace":trace}))?;
             rx::require_progress(&trace)?;

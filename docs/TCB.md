@@ -2385,3 +2385,10 @@ seal, board memory and private staging directory require host-level
 confidentiality until cleanup. Digest checks establish consistency
 under the trusted observer assumption. They provide no isolation from
 a compromised host.
+
+The optional guest job sampler uses the existing privileged test
+console. Its process and scheduler counters are guest assertions.
+A hostile guest can fabricate them. Keep the rows with that run's
+private diagnostics and exclude them from placement, authorization
+and ownership decisions. The priority change applies to the guest
+test process only and grants no seL4 scheduling authority.
