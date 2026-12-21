@@ -16,6 +16,7 @@ The [voter transport experiment](qualification/roles.md#voter-transport-separati
 separates peer, API and client credentials. The Linux harness retains
 access to all keys, including retired material during negative tests.
 The combined host trust boundary remains unchanged.
+The [lab guardian](qualification/runbook.md#linux-lab-cleanup) trusts the host kernel, procfs, local scratch filesystem, launcher and other processes with the same UID. Its subreaper has process control over the test tree and access to all lab secrets. The directory check detects replacement before removal. It cannot prevent concurrent tampering by a trusted host user.
 The [export lab](qualification/arm-checkpoint.md) trusts root, the primary
 VMM, developer CC operator, debug UART reader, QMP controller and private
 scratch storage with all workload data. Only the test build gives the VMM

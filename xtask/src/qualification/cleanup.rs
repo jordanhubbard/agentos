@@ -1,0 +1,240 @@
+//! Independent Linux guardian for local, disposable qualification processes.
+//! It never connects to the store or decides that a workload may restart.
+use super::*;
+use clap::ValueEnum;
+use std::os::unix::fs::MetadataExt;
+use std::process::ExitStatus;
+mod exercise;
+pub(super) use exercise::test;
+
+pub(super) fn protected(suite: Suite) -> bool {
+    let name = suite_name(suite);
+    name.starts_with("checkpoint")
+        || name.starts_with("cluster")
+        || matches!(
+            suite,
+            Suite::Handoff
+                | Suite::Interrupted
+                | Suite::Recovery
+                | Suite::Partition
+                | Suite::Storage
+                | Suite::NotificationFailover
+        )
+}
+
+fn child(run: &Run, suite: Suite, mode: &str) -> Result<Command> {
+    let mut cmd = Command::new(std::env::current_exe()?);
+    cmd.arg(mode)
+        .arg(suite.to_possible_value().context("suite name")?.get_name())
+        .env("AOS_LAB_PARENT", std::process::id().to_string())
+        .stdin(File::open(&run.dir)?);
+    Ok(cmd)
+}
+
+pub(super) fn launch(run: &Run, suite: Suite) -> Result<()> {
+    // Don't join the caller's timeout or terminal process group.
+    let status = child(run, suite, "qualification-guard")?
+        .process_group(0)
+        .status()?;
+    ensure!(status.success(), "qualification guardian exited {status}");
+    Ok(())
+}
+
+fn inherited(suite: Suite) -> Result<(Run, i32)> {
+    let parent: i32 = std::env::var("AOS_LAB_PARENT")?.parse()?;
+    ensure!(
+        protected(suite) && parent > 1 && unsafe { libc::getppid() } == parent,
+        "lost lab parent"
+    );
+    let root = repo_root()?;
+    let dir = fs::canonicalize("/proc/self/fd/0")?;
+    let evidence = root.join("_build/evidence").canonicalize()?;
+    ensure!(
+        dir.parent() == Some(evidence.as_path())
+            && dir.is_dir()
+            && !dir.join("result.json").try_exists()?
+            && !dir.join("scenario.json").try_exists()?
+            && dir
+                .file_name()
+                .and_then(|v| v.to_str())
+                .is_some_and(|n| n.starts_with(&format!("{}-", suite_name(suite)))),
+        "invalid evidence directory"
+    );
+    Ok((
+        Run {
+            dir,
+            root,
+            start: Instant::now(),
+        },
+        parent,
+    ))
+}
+
+pub fn inner(args: Args) -> Result<()> {
+    let (run, _) = inherited(args.suite)?;
+    scenario(run, args.suite, "scenario.json")
+}
+
+fn publish(run: &Run, name: &str, value: &Value) -> Result<()> {
+    let tmp = run.dir.join(format!(".{name}.pending"));
+    let mut file = File::create_new(&tmp)?;
+    serde_json::to_writer_pretty(&mut file, value)?;
+    file.sync_all()?;
+    fs::rename(tmp, run.dir.join(name))?;
+    Ok(())
+}
+
+// Called only by the single-threaded guardian after it has waited for
+// the scenario. No other thread waits on its children. A child that exits
+// between the WNOHANG check and kill remains an unreaped zombie, so its
+// PID cannot be recycled in that interval. Never signal a process group.
+fn drain() -> Result<Vec<i32>> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut reaped = Vec::new();
+    loop {
+        let pid = unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) };
+        if pid < 0 {
+            let e = std::io::Error::last_os_error();
+            match e.raw_os_error() {
+                Some(libc::ECHILD) => return Ok(reaped),
+                Some(libc::EINTR) => continue,
+                _ => return Err(e.into()),
+            }
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "descendants still present, retaining scratch"
+        );
+        if pid > 0 {
+            reaped.push(pid);
+            continue;
+        }
+        for word in fs::read_to_string("/proc/thread-self/children")?.split_whitespace() {
+            let id: i32 = word.parse()?;
+            ensure!(id > 1, "invalid descendant PID");
+            let got = unsafe { libc::waitpid(id, std::ptr::null_mut(), libc::WNOHANG) };
+            if got == id {
+                reaped.push(id);
+            }
+            if got == 0 {
+                unsafe {
+                    libc::kill(id, libc::SIGKILL);
+                }
+            }
+        }
+        sleep(Duration::from_millis(10));
+    }
+}
+
+fn remove_owned(path: &Path, handle: &File) -> Result<()> {
+    let expected = handle.metadata()?;
+    let found = path.symlink_metadata()?;
+    ensure!(
+        found.is_dir() && found.dev() == expected.dev() && found.ino() == expected.ino(),
+        "scratch identity changed"
+    );
+    fs::remove_dir_all(path)?;
+    Ok(())
+}
+
+fn watch(owner: i32, worker: &mut Child) -> Result<(ExitStatus, bool)> {
+    loop {
+        if unsafe { libc::getppid() } != owner {
+            let _ = worker.kill();
+            return Ok((worker.wait()?, true));
+        }
+        if let Some(status) = worker.try_wait()? {
+            return Ok((status, false));
+        }
+        sleep(Duration::from_millis(25));
+    }
+}
+
+pub fn guard(args: Args) -> Result<()> {
+    let (run, owner) = inherited(args.suite)?;
+    ensure!(
+        unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
+        "subreaper unavailable"
+    );
+    let tmp = private_dir().prefix("aos-").tempdir()?;
+    let handle = File::open(tmp.path())?;
+    let mut cmd = child(&run, args.suite, "qualification-inner")?;
+    cmd.env("TMPDIR", tmp.path());
+    let guardian = std::process::id();
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0
+                || libc::getppid() != guardian as i32
+            {
+                return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
+            }
+            Ok(())
+        });
+    }
+    let mut worker = cmd.spawn()?;
+    // Once the worker can hold live resources, never delete on unwinding.
+    let scratch = tmp.keep();
+    let ready = publish(
+        &run,
+        "guardian.json",
+        &json!({"owner":owner,"guardian":guardian,"worker":worker.id(),"scratch":scratch}),
+    );
+    if ready.is_err() {
+        let _ = worker.kill();
+    }
+    let watched = watch(owner, &mut worker);
+    if watched.is_err() {
+        let _ = worker.kill();
+        let _ = worker.wait();
+    }
+    let reaped = drain()?;
+    remove_owned(&scratch, &handle)?;
+    let (status, lost) = watched?;
+    let cleanup = json!({"owner_lost":lost,"worker_status":status.to_string(),"reaped":reaped,
+        "children_remaining":0,"scratch_removed":true});
+    publish(&run, "cleanup.json", &cleanup)?;
+    ready?;
+    let mut report=fs::read(run.dir.join("scenario.json")).ok().and_then(|b|serde_json::from_slice::<Value>(&b).ok())
+        .unwrap_or_else(||json!({"schema":1,"suite":suite_name(args.suite),"passed":false,"error":"scenario terminated without receipt"}));
+    if lost || !status.success() || !reaped.is_empty() {
+        report["passed"] = json!(false);
+        if report["error"].is_null() {
+            report["error"] = json!("owner lost, abnormal exit or orphaned child");
+        }
+    }
+    report["cleanup"] = cleanup;
+    publish(&run, "result.json", &report)?;
+    if !lost {
+        println!("{report}");
+    }
+    ensure!(
+        report["passed"] == true,
+        "qualification failed, see {}",
+        run.dir.display()
+    );
+    Ok(())
+}
+
+#[test]
+fn cleanup_rejects_replacement_and_preserves_symlink_target() -> Result<()> {
+    let base = private_dir().tempdir()?;
+    let path = base.path().join("scratch");
+    let moved = base.path().join("moved");
+    let sibling = base.path().join("sibling");
+    fs::create_dir(&path)?;
+    let handle = File::open(&path)?;
+    fs::write(&sibling, b"unrelated")?;
+    std::os::unix::fs::symlink(&sibling, path.join("link"))?;
+    fs::rename(&path, &moved)?;
+    fs::create_dir(&path)?;
+    assert!(remove_owned(&path, &handle).is_err());
+    fs::remove_dir(&path)?;
+    std::os::unix::fs::symlink(&moved, &path)?;
+    assert!(remove_owned(&path, &handle).is_err());
+    fs::remove_file(&path)?;
+    fs::rename(&moved, &path)?;
+    remove_owned(&path, &handle)?;
+    assert_eq!(fs::read(sibling)?, b"unrelated");
+    assert!(!path.try_exists()?);
+    Ok(())
+}

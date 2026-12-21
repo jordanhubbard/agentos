@@ -94,3 +94,7 @@ qualification-notification-failover:
 .PHONY: qualification-provision
 qualification-provision:
 	cargo xtask qualify provision
+
+.PHONY: qualification-cleanup
+qualification-cleanup:
+	cargo xtask qualify cleanup

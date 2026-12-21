@@ -699,3 +699,20 @@ cross-board length refusal, then load the exact Pi file through FAT,
 check its size and compare the firmware-computed SHA-256. Never enter
 the board-specific payload on virt. Reject a truncated or wrong hash,
 a missing prompt and any unexpected jump.
+
+### Abrupt qualification cleanup
+
+On Linux protect quorum, checkpoint and handoff workloads against
+abrupt loss of the invoking xtask or its scenario process. Require
+one private temporary root per invocation, a separate process group
+for a surviving subreaper and positive proof that no children remain
+before removing scratch. Reject changed directory identity, keep
+diagnostics outside scratch and never send a release or infer safe
+ownership from a timeout. Preserve existing lab custody tests.
+
+Exercise termination during real key generation before voter launch,
+then with live voters and a booted guest after leader loss. Check the
+observed process identities, socket and credential disappearance,
+absence of a pass receipt, retained serial and events, and survival of
+an unrelated sentinel. Repeat a successful transfer and a normal
+failure. Killing the independent guardian or host is outside this test.

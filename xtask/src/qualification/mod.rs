@@ -13,6 +13,10 @@ use std::{
 };
 
 mod arm;
+#[cfg(target_os = "linux")]
+mod cleanup;
+#[cfg(target_os = "linux")]
+pub use cleanup::{guard, inner};
 mod handoff;
 mod media;
 pub(super) mod media_load;
@@ -39,6 +43,8 @@ pub struct Args {
 }
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Suite {
+    #[cfg(target_os = "linux")]
+    Cleanup,
     Pair,
     Provision,
     Arm,
@@ -308,11 +314,10 @@ fn pair(run: &Run) -> Result<Value> {
               "physical_boot_tested":false, "cluster_installer":false}))
 }
 
-pub fn run(args: Args) -> Result<()> {
-    let root = repo_root()?;
-    let evidence = root.join("_build/evidence");
-    fs::create_dir_all(&evidence)?;
-    let name = match args.suite {
+fn suite_name(suite: Suite) -> &'static str {
+    match suite {
+        #[cfg(target_os = "linux")]
+        Suite::Cleanup => "cleanup",
         Suite::Pair => "pair",
         Suite::Provision => "provision",
         Suite::Arm => "arm",
@@ -370,7 +375,14 @@ pub fn run(args: Args) -> Result<()> {
         Suite::RockyLoad => "rocky-load",
         Suite::RockyHour => "rocky-hour",
         Suite::RockyDeny => "rocky-deny",
-    };
+    }
+}
+
+pub fn run(args: Args) -> Result<()> {
+    let root = repo_root()?;
+    let evidence = root.join("_build/evidence");
+    fs::create_dir_all(&evidence)?;
+    let name = suite_name(args.suite);
     let dir = private_dir()
         .prefix(&format!("{name}-"))
         .tempdir_in(evidence)?
@@ -381,9 +393,20 @@ pub fn run(args: Args) -> Result<()> {
         dir,
         start: Instant::now(),
     };
+    #[cfg(target_os = "linux")]
+    if cleanup::protected(args.suite) {
+        return cleanup::launch(&run, args.suite);
+    }
+    scenario(run, args.suite, "result.json")
+}
+
+fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
+    let name = suite_name(suite);
     let result = (|| -> Result<Value> {
         run.event(json!({"revision":agentos_revision(&run.root)?,"changes":output(Command::new("git").args(["status","--porcelain"]))?,"host":output(Command::new("uname").arg("-smr"))?,"rust":output(Command::new("rustc").arg("-V"))?}))?;
-        match args.suite {
+        match suite {
+            #[cfg(target_os = "linux")]
+            Suite::Cleanup => cleanup::test(&run),
             Suite::Pair => pair(&run),
             Suite::Provision => provision::test(&run),
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
@@ -403,8 +426,8 @@ pub fn run(args: Args) -> Result<()> {
             | Suite::RockyLoad
             | Suite::RockyHour
             | Suite::RockyDeny => {
-                let deny = matches!(args.suite, Suite::RockyDeny);
-                let (name, profile) = match args.suite {
+                let deny = matches!(suite, Suite::RockyDeny);
+                let (name, profile) = match suite {
                     Suite::NixosPci | Suite::NixosLoad | Suite::NixosHour => {
                         ("nixos", "nixos-amd64-pci.toml".to_owned())
                     }
@@ -421,7 +444,7 @@ pub fn run(args: Args) -> Result<()> {
                     "qemu":output(Command::new("qemu-system-x86_64").arg("--version"))?}))?;
                 // No --x86-block-write. The verified ISO is the sole guest medium.
                 let medium = format!("_build/guest-images/{name}/medium.iso");
-                let load = match args.suite {
+                let load = match suite {
                     Suite::NixosLoad | Suite::RockyLoad => 60,
                     Suite::NixosHour | Suite::RockyHour => 3600,
                     _ => 0,
@@ -561,11 +584,10 @@ pub fn run(args: Args) -> Result<()> {
         }
     })();
     let report = json!({"schema":1,"suite":name,"elapsed_ms":run.start.elapsed().as_millis(),"passed":result.is_ok(),"evidence":result.as_ref().ok(),"error":result.as_ref().err().map(|e|format!("{e:#}"))});
-    fs::write(
-        run.dir.join("result.json"),
-        serde_json::to_vec_pretty(&report)?,
-    )?;
-    println!("{report}");
+    fs::write(run.dir.join(receipt), serde_json::to_vec_pretty(&report)?)?;
+    if receipt == "result.json" {
+        println!("{report}");
+    }
     result.map(|_| ())
 }
 

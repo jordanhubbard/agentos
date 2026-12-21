@@ -1036,8 +1036,8 @@ make qualification-custody-notifications
   a cold fetch, build and guest startup. No result was returned.
   The test processes were gone. Private keys and sockets left behind
   by termination were removed from the two identified temporary
-  directories. Use a larger outer deadline. Automatic cleanup after
-  abrupt termination is still incomplete.
+  directories. Use a larger outer deadline. At this revision automatic cleanup after
+  abrupt termination was incomplete. See the Linux guardian results below.
 * Host policy, make test-host, 217 xtask unit and two integration
   cases passed. The optional remoteos-sdl binary was unavailable.
   Local receipts are under `_build/evidence/voter-transport/`.
@@ -1054,3 +1054,42 @@ make qualification-custody-notifications
   The old notification stream closed, both expected events were
   observed and the final writer count was zero. One additional write
   reached disk before acknowledgement. All seven runs used one host.
+
+### Linux guardian results, December 20
+
+Reproduce with the [cleanup runbook](runbook.md#linux-lab-cleanup).
+These are local host experiments on the 2795584fea implementation
+plus the [guardian changes](dec20/guardian.sha256). The scratch trees
+started at f829161 or f5d6330. The changed implementation files were
+checked against the provision, voter transport and guardian manifests
+in order, with later files taking precedence. QEMU 10.2.1 TCG,
+AArch64 virt and Buildroot ran on one Linux host with local etcd.
+[Selected receipts](dec20/guardian.jsonl) retain failed inner results.
+Local diagnostics are in `_build/evidence/guardian/`.
+
+Pilot O5tUB9 passed in 58.265 s with individual launcher death.
+The final exercise o4umw5 took 51.933 s. Each interrupted scenario
+failed closed. A separate sleep process and sibling file survived.
+
+|Injection|Observed before cut|Time to observe cleanup|
+|---|---|---|
+|KtpSqP launcher killed|Controller certificate issued, no voter started|40 ms|
+|zYmEou worker killed via pidfd|Three voters|40 ms|
+|VNMLem launcher group killed|Leader reaped, two voters, switch, guest and successful console probe|60 ms|
+
+VNMLem preserved 14526 bytes of source serial. Each case recorded
+zero remaining children and removal of scratch. A separate unit test
+rejected a replaced directory and symlink and preserved the unrelated
+link target. Invalid notification mode j6nTfh returned Make status 2
+and retained the configuration error after cleanup. Roles WKF31c and
+notifications l3BByp passed. Store restart RMyT7A transferred
+216742833 bytes in a QEMU handoff with a 1902 ms stop-to-running gap.
+The normal transfer s937Zl took 1947 ms from stop to running for
+216751023 bytes. These intervals exclude subsequent guest probes.
+Custody notification recovery Je45HB recorded 34282 ms from custodian
+loss to receipt. All five successful guarded controls exited without
+adopted children. Host policy, make test-host, 218 xtask unit tests
+and two integration tests passed. The optional remoteos-sdl binary
+was unavailable. No hardware or remote fencing claim follows.
+Whole-host or independent guardian loss remains open under
+task_003fc97b502d4303a5b4ebc34ddff078.

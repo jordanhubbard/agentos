@@ -437,3 +437,50 @@ sha256sum -c SHA256SUMS
 See the [installation evidence](results.md#offline-boot-disk-installation)
 before selecting a disk. An 8 GB image may exceed the available space
 on media sold as 8 GB. These examples do not establish device support.
+
+## Linux lab cleanup
+
+Use a short, private local temporary path with sufficient space. Long
+prefixes can overflow the QMP Unix socket address. With the same SDK,
+guest inputs, QEMU and etcd as the cluster lab, run these separately.
+
+```
+export TMPDIR=/var/tmp
+timeout -k 20 540 make qualification-cleanup
+timeout -k 20 540 make qualification-cluster
+timeout -k 20 540 make qualification-cluster-restart
+timeout -k 20 540 make qualification-cluster-roles
+timeout -k 20 540 make qualification-cluster-notifications
+timeout -k 20 540 make qualification-custody-notifications
+# Expect nonzero status and "expected live or loss" in result.json
+timeout -k 20 300 make qualification-custody-notifications AOS_NOTIFY_MODE=invalid
+```
+
+On Linux the cluster and checkpoint suites, notification failover,
+handoff, interrupted, recovery, partition and storage use
+[an independent subreaper](../../xtask/src/qualification/cleanup.rs).
+The launcher starts it in another process group. Its worker inherits
+a private TMPDIR. The guardian checks for launcher loss every 25 ms,
+stops the worker on loss and waits for it. For up to 15 seconds after
+worker exit it reaps adopted children, killing only confirmed children.
+It requires ECHILD and matching filesystem and inode numbers before
+removing scratch. Unexpected orphans fail an otherwise successful run.
+The fault exercise requires Linux pidfds and procfs. Its 25 s cleanup
+limit measures time to observation, including polling.
+
+Use the printed evidence directory. Treat scenario.json as provisional.
+Check result.json and cleanup.json for the protected run, including each
+interrupted run named by the outer cleanup test. Require zero remaining
+children and scratch_removed. Preserve events, logs, serial and checkpoint
+evidence privately. Data written explicitly under evidence survives.
+Removal does not guarantee secure erasure.
+
+If the guardian or whole host dies, or the cleanup receipt is absent,
+quarantine the run and treat credentials as exposed. Use guardian.json
+only as an investigative hint. Confirm process identity, descendants,
+open files and directory ownership independently before retiring keys
+or removing scratch. Never signal a saved PID or remove a recorded path
+on the strength of that file alone. A hung kernel wait can exceed the
+deadline. A timeout, process death or local cleanup cannot authorize
+failover or establish remote fencing. The outer disposable test runner,
+other suites and non-Linux hosts lack this guarantee.

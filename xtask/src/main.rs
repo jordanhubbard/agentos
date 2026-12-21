@@ -21,6 +21,12 @@ struct Cli {
 enum Cmd {
     /// Run an evidence-producing qualification scenario.
     Qualify(cmd_test::qualification::Args),
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationGuard(cmd_test::qualification::Args),
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationInner(cmd_test::qualification::Args),
     #[command(hide = true)]
     QualificationController,
     #[command(hide = true)]
@@ -113,6 +119,10 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Cmd::Qualify(a) => cmd_test::qualification::run(a),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationGuard(a) => cmd_test::qualification::guard(a),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationInner(a) => cmd_test::qualification::inner(a),
         Cmd::QualificationController => cmd_test::qualification::controller(),
         Cmd::QualificationSupervisor => cmd_test::qualification::worker(),
         #[cfg(target_os = "linux")]
