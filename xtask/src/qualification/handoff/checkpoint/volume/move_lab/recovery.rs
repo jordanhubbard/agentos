@@ -1,0 +1,357 @@
+//! Move workers may die only at explicit no-writer barriers in this drill.
+//! The custodian retains the parent directory lock and the original quorum.
+use super::*;
+use std::os::unix::process::ExitStatusExt;
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Point {
+    Staged,
+    Commit,
+    Published,
+    Unconfirmed,
+}
+
+impl Point {
+    pub(super) fn requested() -> Result<Option<Self>> {
+        let Some(value) = std::env::var_os("AOS_MOVE_RESUME") else {
+            return Ok(None);
+        };
+        ensure!(
+            std::env::var_os("AOS_MOVE_LOSS").is_none(),
+            "choose one move failure mode"
+        );
+        Ok(Some(serde_json::from_value(json!(value
+            .to_str()
+            .context("invalid point")?))?))
+    }
+    fn named(self) -> bool {
+        matches!(self, Self::Published | Self::Unconfirmed)
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(in super::super::super::super::super) struct Job {
+    pub(super) stage: PathBuf,
+    pub(super) target: PathBuf,
+    pub(super) point: Point,
+    pub(super) replacement: bool,
+    pub(super) source: Value,
+}
+
+fn pending(path: &Path) -> Result<Store> {
+    let store = Store::exclusive(path)?;
+    let m = fs::symlink_metadata(store.path().join(".incoming"))?;
+    ensure!(
+        m.is_file() && m.len() == 0 && m.nlink() == 1,
+        "invalid pending marker"
+    );
+    Ok(store)
+}
+
+fn pin(value: &Value) -> Result<&str> {
+    let hash = value["volume"]["manifest_sha256"]
+        .as_str()
+        .context("missing manifest")?;
+    ensure!(
+        hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()),
+        "invalid manifest hash"
+    );
+    Ok(hash)
+}
+
+impl Job {
+    fn stop(&self, run: &Run, point: Point) -> Result<()> {
+        if !self.replacement && self.point == point {
+            run.event(json!({"worker_loss":point}))?;
+            unsafe {
+                libc::raise(libc::SIGKILL);
+            }
+            bail!("worker survived");
+        }
+        Ok(())
+    }
+    fn path(&self) -> &Path {
+        if self.replacement && self.point.named() {
+            &self.target
+        } else {
+            &self.stage
+        }
+    }
+}
+
+// A replacement must never dispatch from an unacknowledged generation.
+// Only an atomic comparison against the surviving quorum authorizes it.
+fn dispatch(run: &Run, cluster: &mut quorum::Cluster, job: &Job, head: &str) -> Result<()> {
+    let id = &cluster.instance;
+    let origin = pin(&job.source)?;
+    let key = format!("move/{id}");
+    let prior = if job.replacement && job.point.named() {
+        format!("value(\"{key}/initial\") = \"{origin}\"\nvalue(\"{key}/ack\") = \"{head}\"")
+    } else {
+        ensure!(origin == head, "unconfirmed volume change");
+        format!("version(\"{key}/initial\") = \"0\"\nversion(\"{key}/ack\") = \"0\"")
+    };
+    let slot = if job.replacement {
+        "replacement"
+    } else {
+        "initial"
+    };
+    let compare = format!(
+        r#"value("owner") = "{id}-target-2"
+value("audit/{id}/staged-1") = "reserved-1"
+value("audit/{id}/target-2") = "staged-1"
+value("fence/{id}/source-1") = "{origin}"
+version("{key}/replacement") = "0"
+{prior}"#
+    );
+    let op = format!("put {key}/{slot} {head}");
+    let mut wrong = origin.to_owned();
+    wrong.replace_range(..1, if origin.starts_with('0') { "1" } else { "0" });
+    if job.replacement && job.point.named() {
+        ensure!(head != origin, "destination did not advance");
+        let rollback = compare.replace(head, origin);
+        cluster.transition(
+            run,
+            Some("target-2"),
+            Some("volume-rollback"),
+            false,
+            &rollback,
+            &format!("put {key}/{slot} {origin}"),
+        )?;
+        run.event(json!({"rollback_denied":origin,"latest":head}))?;
+    }
+    let stale = compare.replace(origin, &wrong);
+    for (guard, accepted) in [(&stale, false), (&compare, true), (&compare, false)] {
+        if accepted && job.replacement && job.point == Point::Unconfirmed {
+            cluster.transition(
+                run,
+                Some("target-2"),
+                Some("volume-dispatch"),
+                false,
+                guard,
+                &op,
+            )?;
+            run.event(json!({"quarantined_unconfirmed":head}))?;
+            bail!("missing volume acknowledgement");
+        }
+        cluster.transition(
+            run,
+            Some("target-2"),
+            Some("volume-dispatch"),
+            accepted,
+            guard,
+            &op,
+        )?;
+    }
+    run.event(json!({"dispatch":slot,"head":head,"replay_denied":true,"wrong_pin_denied":true}))
+}
+
+pub(in super::super::super::super::super) fn worker(
+    mut run: Run,
+    job: Job,
+    mut cluster: quorum::Cluster,
+) -> Result<()> {
+    run.dir.set_file_name(if job.replacement {
+        "replacement-volume"
+    } else {
+        "first-volume"
+    });
+    fs::create_dir(&run.dir)?;
+    let id = cluster.instance.clone();
+    let origin = pin(&job.source)?;
+    let n = job.source["volume"]["generation"]
+        .as_u64()
+        .context("missing generation")?;
+    header(n, origin)?;
+    ensure!(
+        job.source["volume"]["instance"] == id,
+        "wrong recovery instance"
+    );
+    let store = pending(job.path())?;
+    let current = store.latest()?;
+    let advanced = job.replacement && job.point.named();
+    ensure!(
+        current == n + u64::from(advanced),
+        "unexpected recovery generation"
+    );
+    let d = directory(&store.path().join(format!("gen-{current}")))?;
+    let mut data = Vec::new();
+    import::input_file(&d, "manifest.json", 4096)?
+        .take(4097)
+        .read_to_end(&mut data)?;
+    let head = format!("{:x}", Sha256::digest(&data));
+    let manifest: Manifest = serde_json::from_slice(&data)?;
+    ensure!(
+        manifest.instance == id
+            && (if advanced {
+                manifest.parent.as_deref() == Some(origin)
+            } else {
+                head == origin
+            }),
+        "recovery chain diverged"
+    );
+    verify_chain(&store, current, &head)?;
+    if !job.replacement {
+        cluster.stage_cut(&run, origin)?;
+        job.stop(&run, Point::Staged)?;
+    }
+    if !job.replacement || job.point == Point::Staged {
+        cluster.require_staged(&run)?;
+        cluster.commit_volume_worker(&run, origin)?;
+        job.stop(&run, Point::Commit)?;
+    }
+    cluster.require_fenced(&run)?;
+    dispatch(&run, &mut cluster, &job, &head)?;
+    if !advanced {
+        let parent = directory(job.target.parent().context("missing destination parent")?)?;
+        ensure!(
+            job.stage.parent() == Some(fs::canonicalize(job.target.parent().unwrap())?.as_path()),
+            "stage outside parent"
+        );
+        let src = std::ffi::CString::new(
+            job.stage
+                .file_name()
+                .context("missing stage")?
+                .as_encoded_bytes(),
+        )?;
+        let dst = std::ffi::CString::new(
+            job.target
+                .file_name()
+                .context("missing target")?
+                .as_encoded_bytes(),
+        )?;
+        let fd = parent.as_raw_fd();
+        if unsafe { libc::renameat2(fd, src.as_ptr(), fd, dst.as_ptr(), libc::RENAME_NOREPLACE) }
+            != 0
+        {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        parent.sync_all()?;
+    }
+    let after = board(&run, "destination", &store, head.clone())?;
+    ensure!(
+        after["volume"]["parent"] == head
+            && after["records_sha256"] == job.source["records_sha256"],
+        "replacement integrity"
+    );
+    job.stop(&run, Point::Unconfirmed)?;
+    let (slot, ack) = if job.replacement {
+        ("replacement", "done")
+    } else {
+        ("initial", "ack")
+    };
+    let compare = format!(
+        r#"value("owner") = "{id}-target-2"
+value("move/{id}/{slot}") = "{head}"
+version("move/{id}/{ack}") = "0""#
+    );
+    let op = format!("put move/{id}/{ack} {}", pin(&after)?);
+    cluster.transition(
+        &run,
+        Some("target-2"),
+        Some("acknowledged"),
+        true,
+        &compare,
+        &op,
+    )?;
+    job.stop(&run, Point::Published)?;
+    serde_json::to_writer(File::create_new(run.dir.join("receipt.json"))?, &after)?;
+    Ok(())
+}
+
+pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> Result<Value> {
+    let tmp = private_dir().tempdir()?;
+    let mut first =
+        quorum::supervisor::volume_process(run, cluster, tmp.path(), job.clone(), "move-first")?;
+    let pid = first.0.id();
+    ensure!(
+        first.finish(130).is_err()
+            && first.0.try_wait()?.and_then(|s| s.signal()) == Some(libc::SIGKILL),
+        "missing move worker SIGKILL"
+    );
+    let log = fs::read_to_string(run.dir.join("first-volume/events.jsonl"))?;
+    let last: Value = serde_json::from_str(log.lines().last().context("missing barrier")?)?;
+    ensure!(
+        last["event"]["worker_loss"] == json!(job.point),
+        "wrong crash point"
+    );
+    job.replacement = true;
+    ensure!(
+        Store::lock(job.path()).is_err_and(|e| e.to_string() == "volume pending admission"),
+        "restart enabled before admission"
+    );
+    let phase = if job.point == Point::Staged {
+        "staged-1"
+    } else {
+        "target-2"
+    };
+    run.event(json!({"reaped_move_worker":pid,"point":job.point,"owner":phase}))?;
+    cluster.minority_read(run, "recovery-minority", phase)?;
+    let mut next =
+        quorum::supervisor::volume_process(run, cluster, tmp.path(), job.clone(), "move-next")?;
+    run.event(json!({"replacement_worker":next.0.id()}))?;
+    let result = next.finish(130);
+    if job.point == Point::Unconfirmed {
+        let logs = run.dir.join("replacement-volume");
+        let trace = fs::read_to_string(logs.join("events.jsonl"))?;
+        let last: Value = serde_json::from_str(trace.lines().last().context("missing denial")?)?;
+        ensure!(
+            result.is_err()
+                && next.0.try_wait()?.is_some()
+                && last["event"]["quarantined_unconfirmed"].is_string()
+                && !logs.join("destination").try_exists()?,
+            "unconfirmed disk not quarantined"
+        );
+        bail!("quorum did not acknowledge latest destination generation");
+    }
+    result?;
+    let after: Value =
+        serde_json::from_reader(File::open(run.dir.join("replacement-volume/receipt.json"))?)?;
+    let store = pending(&job.target)?;
+    let current = pin(&after)?;
+    let manifest = store.stage(current, private_dir().tempdir()?.path())?;
+    ensure!(
+        manifest.instance == cluster.instance
+            && after["records_sha256"] == job.source["records_sha256"]
+            && after["running_writers"] == 0,
+        "bad worker result"
+    );
+    let id = &cluster.instance;
+    let compare = format!(
+        r#"value("owner") = "{id}-target-2"
+value("fence/{id}/source-1") = "{}"
+value("move/{id}/done") = "{current}""#,
+        pin(&job.source)?
+    );
+    cluster.transition(
+        run,
+        Some("target-2"),
+        Some("target-2"),
+        true,
+        &compare,
+        "get owner",
+    )?;
+    cluster.release(run)?;
+    fs::remove_file(store.path().join(".incoming"))?;
+    store.0.sync_all()?;
+    Ok(after)
+}
+
+#[test]
+fn pending_marker_does_not_grant_normal_access() -> Result<()> {
+    let root = private_dir().tempdir()?;
+    let path = root.path();
+    let marker = path.join(".incoming");
+    assert!(pending(path).is_err());
+    fs::write(&marker, b"x")?;
+    assert!(pending(path).is_err());
+    fs::write(&marker, [])?;
+    let held = pending(path)?;
+    assert!(pending(path).is_err());
+    drop(held);
+    assert!(Store::lock(path).is_err());
+    fs::hard_link(&marker, path.join("alias"))?;
+    assert!(pending(path).is_err());
+    Ok(())
+}

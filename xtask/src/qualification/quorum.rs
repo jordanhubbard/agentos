@@ -236,7 +236,7 @@ impl Cluster {
         Ok(())
     }
 
-    fn minority_read(&mut self, run: &Run, label: &str, owner: &str) -> Result<()> {
+    pub(super) fn minority_read(&mut self, run: &Run, label: &str, owner: &str) -> Result<()> {
         let other = &mut self.members[(self.index + 1) % 3];
         ensure!(other.0.try_wait()?.is_none(), "second member down");
         let pid = other.0.id() as i32;
@@ -509,7 +509,7 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         )
     }
 
-    fn transition(
+    pub(super) fn transition(
         &mut self,
         run: &Run,
         old: Option<&str>,
@@ -712,6 +712,10 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
     #[cfg(target_os = "linux")]
     pub(super) fn commit_volume(&mut self, run: &Run, pin: &str) -> Result<()> {
         self.minority_read(run, "volume-minority", "staged-1")?;
+        self.commit_volume_worker(run, pin)
+    }
+    #[cfg(target_os = "linux")]
+    pub(super) fn commit_volume_worker(&mut self, run: &Run, pin: &str) -> Result<()> {
         self.discard_volume_commit = true;
         self.commit_cut(run, pin, false, None)?;
         ensure!(!self.discard_volume_commit, "commit reply fault missed");

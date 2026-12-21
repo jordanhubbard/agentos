@@ -401,6 +401,7 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
     let scratch = private_dir().tempdir_in(std::env::temp_dir().canonicalize()?)?;
     let tmp = scratch.path();
     let req = Request {
+        volume: None,
         job: None,
         replacement: None,
         instance: id.clone(),

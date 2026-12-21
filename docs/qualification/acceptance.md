@@ -1243,3 +1243,17 @@ destination activation. Discard the commit response, deny replay and
 verify the decision independently. Check source refusal after unlocking,
 guest readback, HTTP, exact disk deltas, release and a later independent
 restart. Keep ambiguous ownership fail-closed. This is a cold handoff.
+
+### Resume a cold transfer with surviving custody
+
+On fresh private copies kill a separate move worker after staging,
+ownership confirmation and acknowledged destination publication.
+Require SIGKILL and wait for exit before a replacement runs. Retain the
+same etcd members and source retirement. Require minority refusal and
+compare owner, audit, source fence, exact newest digest and unused
+dispatch together. Reject stale pins, rollback and duplicate dispatch.
+When a write was acknowledged by quorum, boot its exact successor disk.
+Verify every generation, records, HTTP, sector update, release, source
+denial and later independent restart. Keep an unacknowledged write or
+missing quorum quarantined. Exercise the original whole-controller
+failure path independently.

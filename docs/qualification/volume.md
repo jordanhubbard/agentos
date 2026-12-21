@@ -188,3 +188,99 @@ success path also rejected a separate restart at the retired origin.
 All 13 guardians reported scratch removal and zero children remaining.
 Surviving-quorum reconciliation is tracked in
 task_e934bec1c0004356bdb924760ab3a88c.
+
+## Continue under the original quorum
+
+Use the disposable copy procedure above with AOS_MOVE_LOSS unset.
+Select one worker crash per fresh copy.
+
+```sh
+unset AOS_MOVE_LOSS
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=published
+```
+
+Replace published with staged, commit or unconfirmed for the other
+cases. The first three successful recovery paths use the same receipt
+and restart commands as a normal move. For unconfirmed expect a failed
+guardian result with the error “quorum did not acknowledge latest
+destination generation”. Require no replacement board, a retired
+origin and a destination still pending admission. Keep both offline.
+
+The [custodian and worker protocol](../../xtask/src/qualification/handoff/checkpoint/volume/move_lab/recovery.rs)
+keeps the parent directory locked across worker changes. After transfer
+and origin retirement, a separate process stages ownership in the
+original etcd cluster. It dies at a recorded barrier when no guest
+writer remains. The custodian checks the wait status and barrier,
+tests that a minority cannot serve the owner read, restores majority
+and starts a fresh worker. It never rebuilds the cluster from disk
+metadata. The injected point selects a candidate recovery operation.
+A wrong choice must fail its disk or quorum checks.
+
+| Worker loss | Required prior state | Recovery |
+|---|---|---|
+| staged | Source digest staged with no target | Compare and commit the same digest |
+| commit | Target owns the transferred generation with no dispatch | Claim the first destination boot |
+| published | First guest exited, successor digest acknowledged | Claim the next boot from that exact successor |
+| unconfirmed | Guest exited and wrote a successor without acknowledgement | Refuse activation |
+
+The worker independently hashes the pending manifest, walks the chain,
+validates disk records and boot assets, and requires a transaction
+matching owner, audit history, source digest, preceding dispatch state
+and an unused replacement slot. The slot stays consumed. After another
+guest exit the custodian checks the final disk and quorum digest before
+release and only then removes the admission marker. Each process keeps
+its own events.jsonl with a relative monotonic clock. Use the worker
+PID and manifest hashes to correlate the custodian, first-volume and
+replacement-volume traces.
+
+These workers run under the same trusted Linux account with controller
+credentials. The lab assumes a surviving custodian and cooperative
+filesystem clients. It does not handle arbitrary worker death while
+a guest runs, custodian death, a compromised controller or power loss.
+
+### Recovery results · December 20, 2026 Pacific
+
+[Receipts and selected events](dec20/volume-resume.jsonl) and
+[hashes](dec20/volume-resume.sha256) cover the same generation two input,
+versions and disposable Linux topology as the cold move series. The
+initial staged, commit, published and unconfirmed runs preceded explicit
+rollback probes and a dedicated quarantine error. The preliminary
+unconfirmed run failed with an unexpected transaction result when etcd
+refused the requested dispatch. The final denied trial checked the
+specific failed compare and absence of replacement board creation.
+
+The final stage-ok and commit-ok cases resumed generation three, wrote
+four and independently booted four to write five. The whole trial killed
+the entire lab worker at commit with AOS_MOVE_LOSS instead. Both roots
+then refused restart. The denied trial retained a valid generation four
+on disk with no acknowledgement. Both roots refused ordinary admission.
+The replacement tried and failed to claim both the older generation
+and the unacknowledged one.
+
+Host regression used cargo test --offline -p xtask (251 unit and two
+integration tests) and make test-host policy-check. The optional
+remoteos-sdl check was skipped because its external binary was absent.
+No target code changed. Loss during active guest writes remains open
+under task_2d98e7fe4f4441659ab33e884764db34.
+
+The publish-ok worker rejected rollback, read the acknowledged
+generation four and wrote five. The disk and manifest hashes at four
+matched those in denied. Quorum acknowledgement differed. Timing below
+uses the custodian clock from confirmed worker reap to release,
+including a minority timeout, cold boot, HTTP, disk checks and guest
+exit. Each row is a single observation. No TCP continuity or live
+migration downtime was measured.
+
+| Trial | Whole run (s) | Reap to release (s) |
+|---|---:|---:|
+| stage-ok | 70.514 | 30.277 |
+| commit-ok | 72.933 | 30.366 |
+| publish-ok | 101.676 | 35.925 |
+
+The independent publish-ok reboot verified five and wrote six in
+29.428 seconds. All nine positive receipts had the same seven-record
+digest, HTTP checks and zero remaining writers. All 19 guardian results
+reported scratch removal and zero children. The ten negative receipts
+include the preliminary unconfirmed failure, injected losses and
+deliberately denied restarts. The published hashes cover the final
+source, including the explicit rollback and quarantine assertions.

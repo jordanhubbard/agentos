@@ -6,6 +6,7 @@ use openssl::x509::store::X509StoreBuilder;
 use quorum::notifications::{cert, identity, Timed};
 use std::net::{TcpListener, TcpStream};
 
+pub(in super::super::super::super) mod recovery;
 const MAX_GENERATIONS: u64 = 8;
 const SLOTS: [(&str, u64); 4] = [
     ("manifest.json", 4096),
@@ -133,6 +134,11 @@ fn receive(mut stream: Stream, destination: &Store, n: u64, pin: &str) -> Result
     stream.shutdown()?;
     destination.0.sync_all()?;
     ensure!(destination.latest()? == n, "missing generation");
+    verify_chain(destination, n, pin)?;
+    Ok(bytes)
+}
+
+fn verify_chain(destination: &Store, n: u64, pin: &str) -> Result<()> {
     let mut prior = pin.to_owned();
     let mut instance = None;
     for i in (1..=n).rev() {
@@ -144,7 +150,7 @@ fn receive(mut stream: Stream, destination: &Store, n: u64, pin: &str) -> Result
         );
         prior = m.parent.unwrap_or_default();
     }
-    Ok(bytes)
+    Ok(())
 }
 
 fn transfer(
@@ -197,6 +203,7 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
             "unknown AOS_MOVE_LOSS"
         );
     }
+    let recovery = recovery::Point::requested()?;
     let source = Store::open()?;
     let path = PathBuf::from(std::env::var_os("AOS_VOLUME_DEST").context("set AOS_VOLUME_DEST")?);
     let parent = Store::lock(path.parent().context("missing destination parent")?)?;
@@ -279,6 +286,25 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
         "retired source reopened"
     );
     run.event(json!({"source_retired":pin}))?;
+    if let Some(point) = recovery {
+        let stage_path = stage.keep().canonicalize()?;
+        drop(destination);
+        let after = recovery::resume(
+            run,
+            &mut cluster,
+            recovery::Job {
+                stage: stage_path,
+                target: path,
+                point,
+                replacement: false,
+                source: before.clone(),
+            },
+        )?;
+        return Ok(
+            json!({"source":before,"destination":after,"transfer_ms":transfer_ms,"bytes":bytes,
+            "resumed":point,"source_retired":true,"released":true,"running_writers":0,"cold":true}),
+        );
+    }
     cluster.stage_cut(run, pin)?;
     barrier(run, "staged")?;
     cluster.commit_volume(run, pin)?;

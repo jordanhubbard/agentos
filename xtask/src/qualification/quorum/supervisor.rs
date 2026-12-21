@@ -89,6 +89,8 @@ impl Cluster {
 #[serde(deny_unknown_fields)]
 struct Request {
     #[cfg(target_os = "linux")]
+    volume: Option<handoff::volume::move_lab::recovery::Job>,
+    #[cfg(target_os = "linux")]
     job: Option<linux::takeover::Job>,
     #[cfg(target_os = "linux")]
     replacement: Option<linux::replacement::Job>,
@@ -110,6 +112,29 @@ struct Fence {
     revision: u64,
     slot_revision: u64,
     sealed_cut: Option<String>,
+}
+
+#[cfg(target_os = "linux")]
+pub(in super::super) fn volume_process(
+    run: &Run,
+    store: &Cluster,
+    tmp: &Path,
+    job: handoff::volume::move_lab::recovery::Job,
+    name: &str,
+) -> Result<Process> {
+    Request {
+        volume: Some(job),
+        job: None,
+        replacement: None,
+        instance: store.instance.clone(),
+        endpoint: store.endpoints[store.index].clone(),
+        credentials: store.private.path().to_owned(),
+        evidence: run.dir.clone(),
+        phase: Phase::Staged,
+        spare: false,
+        fence: None,
+    }
+    .spawn(run, name, tmp)
 }
 
 impl Request {
@@ -188,6 +213,10 @@ pub fn worker() -> Result<()> {
         barrier: Some(request.phase),
         private,
     };
+    #[cfg(target_os = "linux")]
+    if let Some(job) = request.volume {
+        return handoff::volume::move_lab::recovery::worker(run, job, store);
+    }
     #[cfg(target_os = "linux")]
     if let Some(job) = request.replacement {
         return linux::replacement::worker(&request.evidence, job, store);

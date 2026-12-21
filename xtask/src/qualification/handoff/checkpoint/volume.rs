@@ -37,16 +37,21 @@ fn directory(path: &Path) -> Result<File> {
 pub(super) struct Store(File);
 impl Store {
     fn lock(path: &Path) -> Result<Self> {
+        let store = Self::exclusive(path)?;
+        ensure!(
+            fs::symlink_metadata(store.path().join(".incoming"))
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound),
+            "volume pending admission"
+        );
+        Ok(store)
+    }
+    fn exclusive(path: &Path) -> Result<Self> {
         ensure!(path.is_absolute(), "absolute volume path required");
         let root = directory(path)?;
         if unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err(std::io::Error::last_os_error()).context("volume lock unavailable");
         }
-        ensure!(
-            fs::symlink_metadata(format!("/proc/self/fd/{}/.incoming", root.as_raw_fd()))
-                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound),
-            "volume pending admission"
-        );
+
         Ok(Self(root))
     }
     fn open() -> Result<Self> {
