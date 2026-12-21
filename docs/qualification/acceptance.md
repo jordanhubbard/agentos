@@ -1320,3 +1320,10 @@ authorized reads. Retain the live writer, process death, lock, voter
 restart, guest readback and independent reboot checks. Exercise staged
 loss, committed loss, publication and corrupt journal rejection. Fail
 closed when namespace setup fails.
+
+Require each volume worker to see a different network namespace, fail
+direct connection to the live API and a host abstract Unix listener,
+then successfully run the real certificate and permission checks over
+a fixed API relay. Keep QEMU console, guest HTTP and journal readback
+working after removing the local TCP listener. Repeat all six worker
+loss barriers, corrupt tail, stale source and pending target tests.

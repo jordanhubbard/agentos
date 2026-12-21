@@ -122,10 +122,12 @@ pub(in super::super) fn volume_process(
     job: handoff::volume::move_lab::recovery::Job,
     credentials: &Path,
     name: &str,
-) -> Result<Process> {
+) -> Result<(Process, linux::link::Relay)> {
     let mut job = job;
     let (volume, slot) = job.isolate()?;
     let mut cmd = linux::jail::command(run, store, tmp, credentials, &volume, slot)?;
+    let relay = linux::link::host(&mut cmd, credentials, &store.endpoints[store.index])?;
+    cmd.args(["--chdir", "/repo", "/xtask", "qualification-supervisor"]);
     let request = Request {
         volume: Some(job),
         job: None,
@@ -141,7 +143,7 @@ pub(in super::super) fn volume_process(
     let mut input = tempfile::tempfile()?;
     serde_json::to_writer(&input, &request)?;
     input.rewind()?;
-    run.launch_input(&mut cmd, name, input.into(), true)
+    Ok((run.launch_input(&mut cmd, name, input.into(), true)?, relay))
 }
 
 impl Request {
@@ -277,5 +279,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
 mod linux;
 #[cfg(target_os = "linux")]
 pub(in super::super) use linux::jail::{finish as finish_volume, probe, stopped};
+#[cfg(target_os = "linux")]
+pub(in super::super) use linux::link::local as local_link;
 #[cfg(target_os = "linux")]
 pub(in super::super) use linux::volume::fence_writer;

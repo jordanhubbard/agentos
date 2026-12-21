@@ -685,3 +685,81 @@ and make test-host policy-check. The optional remoteos-sdl binary was
 absent. The earlier OS gate and ongoing soak use other revisions.
 The remaining shared network is tracked as
 task_ad7c54e578a54f6488a0c2e0cbb28a76.
+
+## Private volume worker network
+
+Run the same AOS_MOVE_RESUME procedures with network namespaces enabled
+for Bubblewrap. In addition to the preceding file and PID boundaries,
+each worker now starts inside a fresh network namespace with loopback.
+The private switch still uses filesystem Unix sockets and restricted
+QEMU user networking. No TAP, host routes or firewall changes are
+required. The Linux origin board and custodian retain the host network.
+
+The [relay](../../xtask/src/qualification/quorum/supervisor/linux/link.rs)
+connects the worker's private TCP listener to one filesystem Unix
+socket under /client. Only the custodian selects the remote end, the
+already chosen voter API address. No address, executable or file
+descriptor is accepted from the worker as a routing instruction. The
+two relays copy bytes. TLS authentication remains between etcdctl and
+the actual voter. The listener in the worker binds the original IP
+and port to preserve server certificate checks.
+
+Before opening the private listener, require a different network
+namespace inode and connection refusal from the API address and a
+custodian-owned abstract Unix listener. The host probes the API first.
+The worker must then pass both authenticated reads and all negative
+etcd operations through the relay. Drop its local TCP listener before
+guest launch. The Unix socket remains a grant to that one API until
+worker exit. The parent stops forwarding before role revocation.
+The harness handles one stream at a time, limits each side to 48
+connections, checks a six-second deadline and a 1 MiB byte threshold
+between polling iterations, and uses one-second socket I/O timeouts.
+A failed or truncated exchange cannot satisfy the RPC checks.
+
+This adds a trusted host-side forwarding thread. It bounds the
+application path to the quorum but still allows a worker to waste
+its own grant and send malformed traffic to the selected API. Neither
+host-wide resource quotas nor a general production network policy
+are established. This does not isolate other qualification modes.
+
+### Private network results · December 20, 2026 Pacific
+
+[Selected events](dec20/volume-network.jsonl) and
+[hashes](dec20/volume-network.sha256) cover the same Buildroot guest
+and generation-two input as the namespace tests at bfbec18d57.
+An initial build tried to access a private quorum field. Address
+selection now stays inside quorum. The first durable and staged
+launches placed Bubblewrap options after the executable. The CLI
+rejected both. The corrected command places all isolation options
+before /xtask. See the local move-first.stderr files for those errors.
+
+The first concurrent host test suite reported a busy lock during
+pending marker validation (254 passed and one failed). The exact
+holder was not established. A fork can transiently retain the same
+open file description. The revised test uses independent inodes and
+checks the specific reason for each rejection. Production locking
+is unchanged. The emulator runs preceded this test-only edit.
+Three subsequent cargo test --offline -p xtask runs each passed
+255 unit tests and two integration tests.
+The QEMU build's recovery.rs SHA-256 was
+b4e2f12c458820c1992a56d3bc8b6b60fb73fd4129e9c03d9d15599a7b2fe2b7.
+Make test-host policy-check passed with the optional external
+remoteos-sdl check skipped.
+
+Twelve workers refused both direct connections and completed their
+authorized and denied operations via the selected voter. Final
+(durable), checkpoint (staged), ack (published), ownership (commit)
+and scratch (writing) each passed followed by independent reboot.
+Tail rejected record five. Unconfirmed blocked dispatch. Seven retired
+sources and two pending targets refused ordinary restart. The 21
+final receipts had no adopted or remaining children and scratch was
+removed. Namespace inode values can recur after teardown.
+
+Final took 113.518 s including setup, faults and cold boots. The
+446,190,199-byte loopback transfer took 757 ms. The active-writer
+kill-to-collection interval was 15.670 ms. Voters preserved 13 keys
+at term 6. The replacement guest independently read six records with
+the recovered journal digest after a five-record acknowledgement.
+This measures cold recovery. Live migration pause and physical
+network continuity remain unmeasured. Relay interruption testing
+is tracked under task_d6b107f32f964018920096f10cc40295.

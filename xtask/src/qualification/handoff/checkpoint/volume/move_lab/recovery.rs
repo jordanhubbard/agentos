@@ -295,7 +295,9 @@ pub(in super::super::super::super::super) fn worker(
     } else {
         job.point.access()
     };
+    let relay = quorum::supervisor::local_link(&run, &cluster)?;
     access.verify(&run, &cluster, &head)?;
+    drop(relay);
     job.stop(&run, Point::Staged)?;
     job.stop(&run, Point::Commit)?;
     let mode = match (job.point, job.replacement) {
@@ -437,7 +439,7 @@ pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> 
     }
     let access = job.point.access();
     let initial = access.grant(run, cluster)?;
-    let mut first = quorum::supervisor::volume_process(
+    let (mut first, first_link) = quorum::supervisor::volume_process(
         run,
         cluster,
         tmp.path(),
@@ -525,6 +527,7 @@ version("move/{id}/replacement") = "0""#
         Store::lock(job.path()).is_err_and(|e| e.to_string() == "volume pending admission"),
         "restart enabled before admission"
     );
+    drop(first_link);
     access.revoke(run, cluster)?;
     drop(initial);
     let phase = if job.point == Point::Staged {
@@ -558,7 +561,7 @@ version("move/{id}/replacement") = "0""#
     dispatch(run, cluster, &job, &head)?;
     let next_files = Access::Replacement.grant(run, cluster)?;
     let next_tmp = private_dir().tempdir()?;
-    let mut next = quorum::supervisor::volume_process(
+    let (mut next, next_link) = quorum::supervisor::volume_process(
         run,
         cluster,
         next_tmp.path(),
@@ -568,6 +571,7 @@ version("move/{id}/replacement") = "0""#
     )?;
     run.event(json!({"replacement_worker":next.0.id()}))?;
     quorum::supervisor::finish_volume(&mut next, 130, false)?;
+    drop(next_link);
     Access::Replacement.revoke(run, cluster)?;
     drop(next_files);
     let after: Value = serde_json::from_reader(output_file(
@@ -600,18 +604,26 @@ value("move/{id}/done") = "{current}""#,
 
 #[test]
 fn pending_marker_does_not_grant_normal_access() -> Result<()> {
-    let root = private_dir().tempdir()?;
-    let path = root.path();
-    let marker = path.join(".incoming");
-    assert!(pending(path).is_err());
-    fs::write(&marker, b"x")?;
-    assert!(pending(path).is_err());
-    fs::write(&marker, [])?;
-    let held = pending(path)?;
-    assert!(pending(path).is_err());
-    drop(held);
-    assert!(Store::lock(path).is_err());
-    fs::hard_link(&marker, path.join("alias"))?;
-    assert!(pending(path).is_err());
+    // A concurrent fork can retain a flock until exec. Give each
+    // rejection a fresh inode and require the intended failure.
+    let fresh = |data: &[u8]| -> Result<tempfile::TempDir> {
+        let root = private_dir().tempdir()?;
+        fs::write(root.path().join(".incoming"), data)?;
+        Ok(root)
+    };
+    assert!(pending(private_dir().tempdir()?.path()).is_err_and(|e| e
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)));
+    let invalid = |e: anyhow::Error| e.to_string() == "invalid pending marker";
+    assert!(pending(fresh(b"x")?.path()).is_err_and(invalid));
+    let alias = fresh(b"")?;
+    fs::hard_link(alias.path().join(".incoming"), alias.path().join("alias"))?;
+    assert!(pending(alias.path()).is_err_and(invalid));
+    assert!(
+        Store::lock(fresh(b"")?.path()).is_err_and(|e| e.to_string() == "volume pending admission")
+    );
+    let root = fresh(b"")?;
+    let _held = pending(root.path())?;
+    assert!(pending(root.path()).is_err_and(|e| e.to_string() == "volume lock unavailable"));
     Ok(())
 }

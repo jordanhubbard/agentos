@@ -1,4 +1,4 @@
-//! Linux-only move workers. Network is shared for the loopback quorum.
+//! Linux-only move workers. The quorum relay crosses a private network namespace.
 use super::*;
 use std::os::fd::FromRawFd;
 
@@ -111,7 +111,6 @@ pub(in super::super) fn command(
     if std::env::var_os("AOS_MOVE_SCRATCH_FAULT").is_some() {
         cmd.args(["--setenv", "AOS_MOVE_SCRATCH_FAULT", "1"]);
     }
-    cmd.args(["--chdir", "/repo", "/xtask", "qualification-supervisor"]);
     Ok(cmd)
 }
 
