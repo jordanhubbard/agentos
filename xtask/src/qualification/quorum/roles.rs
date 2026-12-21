@@ -304,10 +304,14 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
 // every other key to this instance. Enable roles before launching QEMU.
 pub(super) fn start_custody(run: &Run, id: &str, spare: bool, consumed: bool) -> Result<Cluster> {
     let name = format!("restore-{id}");
-    let mut store = Cluster::bootstrap(run, id, spare, &["root", "controller", &name])?;
+    let mut users = vec!["root", "controller", name.as_str()];
+    if consumed {
+        users.push("witness");
+    }
+    let mut store = Cluster::bootstrap(run, id, spare, &users)?;
     store.admission(run)?;
     let root = |args: &[&str]| output(store.ctl("root").args(args));
-    for user in ["root", "controller", &name] {
+    for user in users {
         root(&["user", "add", user, "--no-password"])?;
     }
     root(&["user", "grant-role", "root", "root"])?;
@@ -350,12 +354,34 @@ pub(super) fn start_custody(run: &Run, id: &str, spare: bool, consumed: bool) ->
     ])?;
     if consumed {
         let activation = format!("activation/{id}/target-2");
+        let witness = format!("witness/{id}");
+        root(&["role", "add", "observer"])?;
+        root(&[
+            "role",
+            "grant-permission",
+            "observer",
+            "readwrite",
+            &witness,
+        ])?;
+        for key in [
+            "owner",
+            "slots/3",
+            &activation,
+            &format!("audit/{id}/inventory"),
+            &format!("audit/{id}/target-2"),
+            &format!("audit/{id}/supervisor-fenced"),
+            &format!("audit/{id}/activation-fenced"),
+            &format!("fence/{id}/source-1"),
+        ] {
+            root(&["role", "grant-permission", "observer", "read", key])?;
+        }
         for (role, mode) in [
             ("initial", "readwrite"),
             ("monitor", "read"),
             ("recovery", "read"),
         ] {
             root(&["role", "grant-permission", role, mode, &activation])?;
+            root(&["role", "grant-permission", role, "read", &witness])?;
         }
         for key in [
             "inventory",

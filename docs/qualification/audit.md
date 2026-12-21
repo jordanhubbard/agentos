@@ -758,3 +758,16 @@ and a conditional release by a different principal. It depends on
 the original store and trusted Linux host. Loss before publication,
 unavailable volumes, external device fencing and restart with a new
 owner after a consumed permit remain outside these trials.
+
+### M5 / M6 · Custodian lost before publication
+
+High impact, high confidence, P1 at the observation and release boundary.
+A fresh process cannot safely infer prior disk identity and complete
+process custody from surviving paths alone. The [witness experiment](dec21/custody-witness/README.md)
+keeps an independent record while the parent tree is stopped and
+requires actual reaping before verified release. The witness principal
+cannot issue a claim or change owner. It depends on a surviving observer,
+local kernel and original voters. If these conditions fail, retain the
+reservation and deny relaunch. The remaining risk is capacity loss in
+the absence of sufficient evidence. Continuous external fencing and
+recovery after physical host failure remain open.

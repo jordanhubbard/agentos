@@ -287,7 +287,9 @@ fn release(
     if let Some(pin) = inventory {
         pin.bind(id, &mut compare, &mut action);
     } else if req.phase.consumed() {
-        compare.push_str(&format!("\nversion(\"audit/{id}/inventory\") = \"0\""));
+        compare.push_str(&format!(
+            "\nversion(\"audit/{id}/inventory\") = \"0\"\nversion(\"witness/{id}\") = \"0\""
+        ));
     }
     if req.phase.sealed() {
         let cut = proof
@@ -465,11 +467,12 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
     };
     if let Some(value) = loss {
         let loss = serde_json::from_value(json!(value.to_str().context("invalid loss point")?))?;
-        if phase.consumed() && loss == takeover::Loss::Consumed {
-            return takeover::consumed::trial(run, store, req, tmp);
+        let consumed = matches!(loss, takeover::Loss::Consumed | takeover::Loss::Witnessed);
+        if phase.consumed() && consumed {
+            return takeover::consumed::trial(run, store, req, tmp, loss);
         }
         ensure!(
-            phase == Phase::Recovering && loss != takeover::Loss::Consumed,
+            phase == Phase::Recovering && !consumed,
             "wrong custody loss phase"
         );
         return takeover::trial(run, store, req, tmp, loss);
@@ -490,6 +493,12 @@ fn exercise(
     let (phase, spare, id) = (req.phase, req.spare, req.instance.clone());
     let mut supervisor = req.spawn(run, "supervisor", tmp)?;
     wait_stop(&mut supervisor)?;
+    if loss == Some(takeover::Loss::Witnessed) {
+        unsafe {
+            libc::raise(libc::SIGSTOP);
+        }
+        bail!("unpublished custodian unexpectedly resumed");
+    }
     let pid = supervisor.0.id();
     let proof = inspect(&req, &store, pid, tmp)?;
     run.event(json!({"phase":phase,"supervisor":pid,"children":proof.children,"owner_revision":proof.revision,

@@ -2848,3 +2848,26 @@ bind the takeover and release audits to the inventory in one transaction.
 Exercise two and three slots, including lost release reply. Revoke the
 replacement. No writer may restart. Regress ordinary supervisor cleanup
 and existing cold takeover independently.
+
+### Custodian loss with a live board and no publisher inventory
+
+Stop the custodian while the stopped board supervisor, paused target
+and switch remain its descendants. Use the surviving Linux subreaper
+to observe their actual parentage, process state and disk descriptors.
+Record disk identity and content while the guest is paused. Require
+the normal inventory to be absent. Bind an independent witness digest
+in the quorum. Deny both controller and replacement write authority
+over that key. Refuse release without authenticated evidence and
+while custody is live. Kill only the custodian, require SIGKILL wait
+statuses for all adopted descendants and verify identical media under
+exclusive locks before releasing. Preserve consumed activation, reject
+damaged evidence, stale revisions, minority, lost-reply replay and
+an altered disk. Validate claimed and retired slots with two and three
+reservations and repeat ordinary published recovery.
+
+Repeat with no quorum anchor at the moment of custodian death. Keep
+the independent digest in the surviving observer, validate it against
+the synced file and withhold release until after reaping the descendants.
+Require an unauthenticated-inventory refusal with the whole tree gone,
+deny attempts to substitute ordinary custody for witnessed custody, and
+compare the exact selected key and absence of the alternate at release.

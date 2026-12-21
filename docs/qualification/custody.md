@@ -134,3 +134,44 @@ directory and voting store. Do not recreate a volume by name, delete a
 claim or infer a launch permission. Release here ends local placement
 accounting. Cold recovery uses a different authority path. See the
 [results and fault matrix](dec21/custody-claims/README.md).
+
+## Witness before custodian publication
+
+Use a fresh shell in the [Linux lab](supervisor.md#repeat-the-experiment).
+Keep the local volumes and private voting store separate for each run.
+Run sequentially in a prepared checkout.
+
+```sh
+export TMPDIR=/var/tmp
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
+for phase in claimed retired; do
+  for slots in 2 3; do
+    timeout -k 15 405 make qualification-checkpoint-supervisor AOS_CUSTODY_LOSS=witnessed AOS_SUPERVISOR_PHASE="$phase" AOS_SUPERVISOR_SLOTS="$slots" || exit 1
+  done
+done
+```
+
+The custodian stops before inspecting the supervisor or publishing
+inventory. A Linux subreaper independently checks parentage, executable
+and stopped supervisor state, enumerates both QEMU children, matches
+the board to its open disk and checks that the target is locked while
+the source is available. It hashes the disks through the open file
+descriptors and syncs a bounded inventory. It retains the digest from
+the original serialization and verifies the saved bytes against it.
+
+After removing the old writer role, the test kills the custodian.
+Parent-death signals kill the stopped supervisor, target and switch.
+Require a separate SIGKILL wait status for each recorded process.
+The first replacement must fail with no authenticated inventory.
+Only then can the observer publish its digest under a separate key.
+The observation must still match the committed owner, source cut,
+activation and any spare revision. The original publication key must
+be absent. A replacement configured for the other authority must fail.
+
+The [published custody checks](#consumed-slot-after-custodian-loss)
+for media, process absence, release and audit still apply. The
+transaction additionally checks the selected digest and single key
+version, plus absence of the alternate publication. If the observer
+loses the original digest or cannot account for a descendant, keep
+the capacity fenced. Do not regenerate the evidence from surviving
+paths or restart the guest. See the [receipts](dec21/custody-witness/README.md).

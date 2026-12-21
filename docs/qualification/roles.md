@@ -448,3 +448,14 @@ forbidden mutations with both certificates and check fresh requests
 after revocation. A process with write access can still violate the
 protocol on those keys. The implementation trusts the release agent,
 the credential administrator and local file and process custody.
+
+### Independent observation of a stopped process tree
+
+In the consumed-slot lab, the controller, monitor and recovery roles
+can read the instance witness key. The observer alone among these
+application roles may write that key. Its short-lived grant permits
+reads of the owner, spare slot, activation, source fence, promotion
+and cleanup audits and original inventory. It cannot change owner or
+delete activation. The test removes the grant immediately after the
+publication attempt. The root test principal administers credentials
+and remains trusted. Only fresh requests are used to verify revocation.

@@ -9,6 +9,7 @@ pub(super) mod consumed;
 #[serde(rename_all = "lowercase")]
 pub(in super::super) enum Loss {
     Consumed,
+    Witnessed,
     Before,
     Admitted,
     Finished,
@@ -27,6 +28,9 @@ impl Loss {
 #[derive(Serialize, Deserialize)]
 pub(in super::super) enum Job {
     Original(Loss),
+    Witnessed,
+    WitnessedStaleOwner,
+    WitnessedStaleSlot,
     Replace,
     StaleOwner,
     StaleSlot,
@@ -153,7 +157,7 @@ pub(super) fn publish(
         .checked_sub(start.elapsed().as_millis() as u64)
         .context("clock error")?;
     let completed = match stage {
-        Loss::Consumed => bail!("consumed activation cannot restart"),
+        Loss::Consumed | Loss::Witnessed => bail!("consumed activation cannot restart"),
         Loss::Before => None,
         Loss::Admitted => {
             store.admit_fenced(run, &source, &target)?;
@@ -297,7 +301,7 @@ fn resume(run: &Run, store: &mut Cluster, req: &Request, job: Job) -> Result<Val
         Job::StaleOwner => inv.owner_revision += 1,
         Job::StaleSlot => inv.proof.slot_revision += 1,
         Job::Replace => {}
-        Job::Original(_) => bail!("unexpected custodian role"),
+        _ => bail!("unexpected custodian role"),
     }
     ensure!(transact(store, &inv, &hash, true)?, "takeover refused");
     ensure!(matches!(job, Job::Replace), "stale takeover accepted");
@@ -354,7 +358,7 @@ pub(in super::super) fn worker(mut req: Request, mut store: Cluster) -> Result<(
     store.seq = 100;
     if let Job::Original(loss) = job {
         ensure!(
-            req.phase.consumed() == (loss == Loss::Consumed),
+            req.phase.consumed() == matches!(loss, Loss::Consumed | Loss::Witnessed),
             "wrong custodian role"
         );
         ensure!(

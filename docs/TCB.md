@@ -2650,3 +2650,15 @@ the publisher's statements. The replacement checks inode identity,
 exclusive locks, contents and absence of the recorded processes. Its
 authority covers release and audit writes. Neither a release nor a
 missing claim permits another guest start.
+
+### Observer before custody publication
+
+The [witness path](qualification/custody.md#witness-before-custodian-publication)
+requires the outer Linux subreaper to retain the original observation
+and check wait statuses. Its process also controls the private voting
+fixture and administrator credentials. The observer certificate limits
+the publication transaction. It provides no separate host or privilege
+boundary against that process. Kernel process state, file identities,
+local locks, trusted administration and continuous observation through
+death remain assumptions. Neither node failure nor loss of all witnesses
+is covered.

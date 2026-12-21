@@ -1,6 +1,7 @@
 // Terminal cleanup after the supervisor and then its custodian die.
 // The fixture retains the voters. No activation credential is issued.
 use super::*;
+mod witness;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,6 +16,7 @@ struct Journal {
 }
 
 pub(in super::super) struct Pin {
+    witnessed: bool,
     digest: String,
     source: (u64, u64),
     hashes: [String; 2],
@@ -51,10 +53,12 @@ impl Pin {
         Ok(src)
     }
     pub(in super::super) fn bind(&self, id: &str, compare: &mut String, action: &mut String) {
+        let (anchor, unused) = anchors(id, self.witnessed);
         compare.push_str(&format!(
             r#"
-version("audit/{id}/inventory") = "1"
-value("audit/{id}/inventory") = "{}"
+version("{unused}") = "0"
+version("{anchor}") = "1"
+value("{anchor}") = "{}"
 version("audit/{id}/takeover") = "0""#,
             self.digest
         ));
@@ -63,6 +67,16 @@ version("audit/{id}/takeover") = "0""#,
             self.digest,
             std::process::id()
         ));
+    }
+}
+
+fn anchors(id: &str, witnessed: bool) -> (String, String) {
+    let normal = format!("audit/{id}/inventory");
+    let observer = format!("witness/{id}");
+    if witnessed {
+        (observer, normal)
+    } else {
+        (normal, observer)
     }
 }
 
@@ -93,6 +107,30 @@ pub(in super::super) fn publish(
     file.sync_all()?;
     File::open(std::env::temp_dir())?.sync_all()?;
     let hash = sha256_file(&path)?;
+    anchor(run, store, req, &inv, &hash, false)?;
+    run.event(json!({"published":hash,"custodian":inv.publisher,"phase":req.phase,"owner_revision":inv.proof.revision}))?;
+    drop(source);
+    drop(_target);
+    unsafe {
+        libc::raise(libc::SIGSTOP);
+    }
+    bail!("original custodian resumed")
+}
+
+fn anchor(
+    run: &Run,
+    store: &Cluster,
+    req: &Request,
+    inv: &Journal,
+    hash: &str,
+    witnessed: bool,
+) -> Result<()> {
+    let id = &req.instance;
+    let (key, _) = anchors(id, witnessed);
+    ensure!(
+        hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid inventory digest"
+    );
     let fence: Value = serde_json::from_reader(File::open(run.dir.join("worker/fence.json"))?)?;
     let cut = fence["cut"].as_str().context("missing source fence")?;
     ensure!(
@@ -107,6 +145,7 @@ pub(in super::super) fn publish(
 mod("owner") = "{}"
 value("fence/{id}/source-1") = "{cut}"
 version("audit/{id}/inventory") = "0"
+version("witness/{id}") = "0"
 version("audit/{id}/supervisor-fenced") = "0""#,
         inv.proof.revision
     );
@@ -120,33 +159,32 @@ version("audit/{id}/supervisor-fenced") = "0""#,
     }
     activation::guard(req, &inv.proof, cut, &mut compare, &mut String::new())?;
     let mut f = tempfile::tempfile()?;
-    writeln!(
-        f,
-        "{compare}\n\nput audit/{id}/inventory {hash}\n\nget owner\n"
-    )?;
+    writeln!(f, "{compare}\n\nput {key} {hash}\n\nget owner\n")?;
     f.rewind()?;
     ensure!(
-        output(store.ctl("controller").arg("txn").stdin(f))?
-            .lines()
-            .next()
+        output(
+            store
+                .ctl(if witnessed { "witness" } else { "controller" })
+                .arg("txn")
+                .stdin(f)
+        )?
+        .lines()
+        .next()
             == Some("SUCCESS"),
         "inventory publication refused"
     );
-    run.event(json!({"published":hash,"custodian":inv.publisher,"phase":req.phase,"owner_revision":inv.proof.revision}))?;
-    // Drop both locks before stopping, so a live publisher must be
-    // refused even when the volumes appear free.
-    drop(source);
-    drop(_target);
-    unsafe {
-        libc::raise(libc::SIGSTOP);
-    }
-    bail!("original custodian resumed")
+    Ok(())
 }
 
 pub(super) fn replace(req: &Request, store: &Cluster, job: Job) -> Result<()> {
     let (digest, bytes) = snapshot(&journal())?;
+    let witnessed = matches!(
+        job,
+        Job::Witnessed | Job::WitnessedStaleOwner | Job::WitnessedStaleSlot
+    );
+    let (key, unused) = anchors(&req.instance, witnessed);
     ensure!(
-        read(store, &format!("audit/{}/inventory", req.instance))? == digest,
+        read(store, &key)? == digest && read(store, &unused)?.is_empty(),
         "unauthenticated inventory"
     );
     let mut inv: Journal = serde_json::from_slice(&bytes)?;
@@ -159,12 +197,13 @@ pub(super) fn replace(req: &Request, store: &Cluster, job: Job) -> Result<()> {
     );
     absent(inv.publisher)?;
     match job {
-        Job::StaleOwner => inv.proof.revision += 1,
-        Job::StaleSlot => inv.proof.slot_revision += 1,
-        Job::Replace => (),
+        Job::StaleOwner | Job::WitnessedStaleOwner => inv.proof.revision += 1,
+        Job::StaleSlot | Job::WitnessedStaleSlot => inv.proof.slot_revision += 1,
+        Job::Replace | Job::Witnessed => (),
         Job::Original(_) => bail!("wrong custody job"),
     }
     let pin = Pin {
+        witnessed,
         digest,
         source: inv.source,
         hashes: inv.hashes,
@@ -177,20 +216,30 @@ pub(in super::super) fn trial(
     store: Cluster,
     mut req: Request,
     tmp: &Path,
+    loss: Loss,
 ) -> Result<Value> {
     let id = req.instance.clone();
     let original = roles::client_files(&store, "controller")?;
     req.credentials = original.path().to_owned();
-    req.job = Some(Job::Original(Loss::Consumed));
+    req.job = Some(Job::Original(loss));
     let mut custodian = req.spawn(run, "custodian", tmp)?;
     wait_stop(&mut custodian)?;
     let pid = custodian.0.id();
-    ensure!(children(pid)?.is_empty(), "live descendant");
     let path = tmp.join("inventory.json");
+    let witnessed = loss == Loss::Witnessed;
+    let observed = if witnessed {
+        Some(witness::observe(run, &store, &req, tmp, pid, &path)?)
+    } else {
+        ensure!(children(pid)?.is_empty(), "live descendant");
+        None
+    };
     let (hash, bytes) = snapshot(&path)?;
-    let anchor = format!("audit/{id}/inventory");
+    ensure!(
+        observed.is_none_or(|d| d == hash),
+        "witness inventory changed"
+    );
+    let (key, unused) = anchors(&id, witnessed);
     let claim = format!("activation/{id}/target-2");
-    ensure!(read(&store, &anchor)? == hash, "inventory anchor missing");
     let inv: Journal = serde_json::from_slice(&bytes)?;
     ensure!(
         inv.id == id
@@ -204,6 +253,12 @@ pub(in super::super) fn trial(
     let principal = format!("restore-{id}");
     for user in ["controller", &principal] {
         roles::deny(run, &store, user, &["del", &claim])?;
+        roles::deny(
+            run,
+            &store,
+            user,
+            &["put", &format!("witness/{id}"), "forged"],
+        )?;
     }
     roles::deny(
         run,
@@ -212,14 +267,25 @@ pub(in super::super) fn trial(
         &["put", &format!("audit/{id}/target-2"), "other"],
     )?;
     req.credentials = recovery.path().to_owned();
-    req.job = Some(Job::Replace);
-    decide(
-        &req,
-        run,
-        tmp,
-        "live-publisher",
-        "live custodian or emulator",
-    )?;
+    req.job = Some(if witnessed {
+        Job::Witnessed
+    } else {
+        Job::Replace
+    });
+    if !witnessed {
+        decide(
+            &req,
+            run,
+            tmp,
+            "live-publisher",
+            "live custodian or emulator",
+        )?;
+    } else {
+        ensure!(
+            read(&store, &key)?.is_empty() && read(&store, &unused)?.is_empty(),
+            "premature anchor"
+        );
+    }
     let start = Instant::now();
     custodian.0.kill()?;
     ensure!(
@@ -227,6 +293,33 @@ pub(in super::super) fn trial(
         "custodian survived"
     );
     run.event(json!({"custodian_reaped":pid,"inventory":hash}))?;
+    if witnessed {
+        witness::reap_tree(run, &inv)?;
+        decide(&req, run, tmp, "unanchored", "unauthenticated inventory")?;
+        ensure!(snapshot(&path)?.0 == hash, "lost witness bytes");
+        witness::publish(run, &store, &req, &inv, &hash)?;
+    }
+    ensure!(
+        read(&store, &key)? == hash && read(&store, &unused)?.is_empty(),
+        "inventory anchor missing"
+    );
+    req.job = Some(if witnessed {
+        Job::Replace
+    } else {
+        Job::Witnessed
+    });
+    decide(
+        &req,
+        run,
+        tmp,
+        "wrong-authority",
+        "unauthenticated inventory",
+    )?;
+    req.job = Some(if witnessed {
+        Job::Witnessed
+    } else {
+        Job::Replace
+    });
     let dir = &inv.proof.directory;
     let src = dir.join("source.raw");
     let volume = dir.join("standby.raw");
@@ -280,13 +373,25 @@ pub(in super::super) fn trial(
     );
     result?;
     store.confirm(run, "target-2")?;
-    req.job = Some(Job::StaleOwner);
+    req.job = Some(if witnessed {
+        Job::WitnessedStaleOwner
+    } else {
+        Job::StaleOwner
+    });
     decide(&req, run, tmp, "stale-publisher-owner", "denied")?;
     if req.spare {
-        req.job = Some(Job::StaleSlot);
+        req.job = Some(if witnessed {
+            Job::WitnessedStaleSlot
+        } else {
+            Job::StaleSlot
+        });
         decide(&req, run, tmp, "stale-publisher-slot", "denied")?;
     }
-    req.job = Some(Job::Replace);
+    req.job = Some(if witnessed {
+        Job::Witnessed
+    } else {
+        Job::Replace
+    });
     let next = decide_pid(
         &req,
         run,
@@ -299,6 +404,7 @@ pub(in super::super) fn trial(
         },
     )?;
     decide(&req, run, tmp, "replayed-inventory", "denied")?;
+    let anchor = key;
     let key = format!("audit/{id}/takeover");
     let epoch = revision(&store, &key)?;
     let released = format!("audit/{id}/supervisor-fenced");
@@ -327,7 +433,7 @@ pub(in super::super) fn trial(
     roles::revoke(run, &store)?;
     Ok(
         json!({"instance":id,"phase":req.phase,"spare":req.spare,"publisher":pid,"replacement":next,
-        "inventory":hash,"release_revision":epoch,"lost_reply":req.spare,"running_writers":0,
+        "inventory":hash,"witnessed":witnessed,"release_revision":epoch,"lost_reply":req.spare,"running_writers":0,
         "restarted":false,"kill_to_verified_release_ms":elapsed,"scope":"local consumed activation retirement"}),
     )
 }

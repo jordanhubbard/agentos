@@ -6287,3 +6287,16 @@ started. The surviving-custodian and separate cold recovery controls
 passed. Pre-publication loss and host-independent fencing remain open.
 MAC ready and follow-up creation failed at the login tunnel. Reconcile
 with task_a718430d799a40059215d54000fcb8c6.
+
+### 2026-12-21 · Independent witness before publication
+
+The [four late witness trials](dec21/custody-witness/README.md)
+refused release after process death until the surviving observer
+published its original digest. All four retained the activation,
+verified release and denied replay. Elapsed cleanup time was
+6.670–6.777 seconds including negative probes. Neither three-slot
+trial received the release reply. The original publication path also
+passed. The witness still requires uninterrupted observation at the
+stopped barrier. Loss of all observers and host-independent fencing
+remain open. MAC ready and follow-up creation failed at SSH tunnel
+setup. Reconcile with task_a718430d799a40059215d54000fcb8c6.
