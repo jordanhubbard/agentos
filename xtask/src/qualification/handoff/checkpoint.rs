@@ -731,7 +731,7 @@ pub(super) fn test(
     if let Some(policy) = plan.context {
         run.event(
             json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced,
-                "split":policy==fp::ContextWait::Split}),
+                "split":policy==fp::ContextWait::Split,"drain":policy==fp::ContextWait::Drain}),
         )?;
     }
     let ram_limited = ram_outcome != precopy::Online::Ready;
@@ -763,6 +763,8 @@ pub(super) fn test(
     let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
     let mut refusals = fp::Refusals::default();
+    let mut blocked = 0u64;
+    let mut drain_error = None;
     #[cfg(target_os = "linux")]
     let hold = src
         .storage
@@ -873,7 +875,23 @@ pub(super) fn test(
             run.event(json!({"phase":"busy-source-resumed","attempt":attempt}))?;
         }
         let last = attempt >= if vectors { 12 } else { 4 };
+        let mut drain = None;
         let delay = if last {
+            0
+        } else if busy && plan.context == Some(fp::ContextWait::Drain) {
+            blocked += 1;
+            let sample = src
+                .source_ram
+                .as_ref()
+                .context("no direct RAM for drain hint")
+                .and_then(|(file, _)| fp::wait_for_drain(file, page, blocked, w(510), start));
+            match sample {
+                Ok(hint) => drain = Some(hint),
+                Err(error) => {
+                    drain_error = Some(error);
+                    break None;
+                }
+            }
             0
         } else {
             refusals.delay(&plan, attempt, busy, w(511))
@@ -883,7 +901,7 @@ pub(super) fn test(
                 json!({"phase":"fp-retry","attempt":attempt,"eligible":eligible,
                 "withheld":eligible && rehearsal,"earliest":plan.earliest,"short":plan.short,"busy":busy,"busy_only":plan.busy_only,
                 "request_us":request,"suspended_us":suspended,"resume_us":resume,
-                "running_us":running,"delay_ms":delay}),
+                "running_us":running,"delay_ms":delay,"drain":drain}),
             )?;
         }
         if last {
@@ -911,7 +929,10 @@ pub(super) fn test(
         }
         #[cfg(target_os = "linux")]
         if busy_cancel {
-            ensure!(attempt == 12, "incomplete busy refusal sequence");
+            ensure!(
+                attempt == 12 || drain_error.is_some(),
+                "incomplete busy refusal sequence"
+            );
             src.storage
                 .as_ref()
                 .context("lost source storage")?
@@ -983,6 +1004,12 @@ pub(super) fn test(
             run.event(json!({"phase":"cancelled-storage-revoked","after_source_exit":true}))?;
         }
         store.release_cancelled(run)?;
+        if let Some(error) = drain_error {
+            ensure!(later > t, "no source progress after invalid drain hint");
+            run.event(json!({"phase":"drain-aborted","attempt":attempt,"source_records":rows,"uptime":[t,later]}))?;
+            return Err(error
+                .context("invalid drain observation, source checked and reservation cancelled"));
+        }
         ensure!(
             !vectors
                 || (later > t
@@ -1437,6 +1464,7 @@ pub(super) fn test(
             result["context_attempts"] = json!(attempt);
             result["context_paced"] = json!(policy == fp::ContextWait::Paced);
             result["context_split"] = json!(policy == fp::ContextWait::Split);
+            result["context_drain"] = json!(policy == fp::ContextWait::Drain);
         }
         if let Some(manifest) = retained {
             ensure!(result["cut"] == manifest["cut"], "transfer cut changed");

@@ -1,0 +1,11 @@
+--- a/platform/blk-virt/vmm_virtio_blk.c
++++ b/platform/blk-virt/vmm_virtio_blk.c
+@@ -702,7 +702,7 @@
+     if (!aos_vmm_virtio_blk_idle()) {
+         *busy = true;
+ #ifdef AGENTOS_GUEST_EL0_TEST
+-        publish_drain((drain_generation + 1) | 1u);
++        publish_drain(0);
+ #endif
+         return NULL;
+     }

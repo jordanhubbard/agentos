@@ -567,7 +567,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let mut prior_digest = None;
     let context_mode = e.get("context_attempts").is_some();
     ensure!(
-        context_mode || (e.get("context_paced").is_none() && e.get("context_split").is_none()),
+        context_mode
+            || (e.get("context_paced").is_none()
+                && e.get("context_split").is_none()
+                && e.get("context_drain").is_none()),
         "undeclared pacing"
     );
     ensure!(!context_mode || fence, "context policy outside fence");
@@ -584,7 +587,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     );
     row["clock_sampled"] = json!(clock);
     ensure!(
-        e["context_split"] != true || (clock && stop_read),
+        (e["context_split"] != true && e["context_drain"] != true) || (clock && stop_read),
         "split retries outside direct clock transfer"
     );
     let counters = e.get("guest_job").is_some();
@@ -1034,6 +1037,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                     && first["context_mode"] == row["context_mode"]
                     && first["context_retry"]["paced"] == row["context_retry"]["paced"]
                     && first["context_retry"]["split"] == row["context_retry"]["split"]
+                    && first["context_retry"]["drain"] == row["context_retry"]["drain"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
             );
@@ -1066,6 +1070,9 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         rows.push(row);
     }
     let shortened = rows[0]["context_mode"] != true
+        // Drain coverage requires a completed signal below. Polling may
+        // take longer than the corresponding fixed sleep.
+        || rows[0]["context_retry"]["drain"] == true
         || rows
             .iter()
             .any(|r| r["context_retry"]["shortened"].as_u64().unwrap_or(0) > 0);
@@ -1074,15 +1081,23 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         || rows
             .iter()
             .any(|r| r["context_retry"]["changed_waits"].as_u64().unwrap_or(0) > 0);
+    let drained = rows[0]["context_retry"]["drain"] != true
+        || rows.iter().any(|row| {
+            row["context_retry"]["polls"]["completed"]
+                .as_u64()
+                .unwrap_or(0)
+                > 0
+        });
     let met = rows.iter().all(|row| row["under_limit"] == true);
     println!(
         "{}",
         json!({"functional":true,"limit_us_exclusive":LIMIT_US,
-        "retry_coverage":shortened && changed,
+        "retry_coverage":shortened && changed && drained,
         "all_callbacks_under_limit":met,"trials":rows})
     );
     ensure!(shortened, "no shortened context retry exercised");
     ensure!(changed, "no changed retry wait exercised");
+    ensure!(drained, "no completed drain observed");
     ensure!(met, "application deadline missed");
     Ok(())
 }

@@ -5976,3 +5976,42 @@ controls were also rejected. Host and policy tests passed, including
 ignored disk case. This host-only change did not rerun the OS gate.
 MAC task creation and ready lookup failed at the login tunnel. Reconcile
 with task_a718430d799a40059215d54000fcb8c6 when available.
+
+### VMM block drain generation, 21 December 2026
+
+[Receipts, failures and source overlays](dec21/drain-clock/README.md)
+and [reproduction](receiver.md#vmm-block-drain-observations). Partial M6
+on the local AArch64 v7 QEMU and Buildroot profile. Seven unmodified
+held-write attempts used the optional drain policy. Six migrated with
+independent ownership replay. Each had one busy refusal and polled
+for 0.932 to 0.942 seconds with the guest running. The fresh split
+control had seven busy refusals. One concurrent drain run hit twelve
+refusals and cancelled after source verification. CPU eligibility
+remains a separate blocker.
+
+All six successful callbacks missed the five-second deadline at 5.965
+to 7.127 seconds. Dispatch took 4.700 to 4.916 seconds. In the three
+sequential runs the final guest stop bounds spanned 2.839 to 3.268
+seconds. These measurements differ from application interruption.
+Neither a workload-independent improvement nor physical fencing follows.
+Keep the existing default. Investigate the occupied interrupt slots and
+post-dispatch guest scheduling before changing policy.
+
+Two permanent holds cancelled after twelve refusals and eleven bounded
+polls. Source checks verified 17 and 18 records. Suppressing the signal
+timed out safely and still required a fresh cut. The first unarmed fault
+exited before explicit release. After correction both hold modes
+cancelled and denied a stale grant before final release. The checker
+initially rejected the archived split schedule at refusal eleven. Its
+corrected delay cap passed replay and the new CLI regression tests.
+Five altered cancellation histories and four invalid series controls
+were refused. Host and policy checks passed with 328 xtask unit tests,
+four integration tests and the ignored disk test run separately.
+MAC task lookup failed at the login tunnel. Reconcile creation and
+follow-up with task_a718430d799a40059215d54000fcb8c6 when available.
+
+The OS gate passed on the gate overlay with 45 board passes and 71
+VNET markers. The specialized v7 tests above exercised the new code
+path separately. All 24 archive, boot-kit and offline checks for the
+existing HwWYu0 diagnostic media passed. These checks establish neither
+physical boot nor installation of a cluster.

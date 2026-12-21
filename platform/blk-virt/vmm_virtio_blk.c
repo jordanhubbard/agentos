@@ -21,6 +21,17 @@
 #include <platform/blk_host_layout.h>
 #include <platform/vmm_virtio_blk.h>
 #include <platform/blk_rebind.h>
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+#include "contracts/guest_export.h"
+#ifdef AGENTOS_GUEST_EL0_TEST
+static uint64_t drain_generation;
+static void publish_drain(uint64_t value)
+{
+    drain_generation = value;
+    __atomic_store_n((uint64_t *)EXPORT_BLOCK_HINT_VA, value, __ATOMIC_RELEASE);
+}
+#endif
+#endif
 
 _Static_assert(AOS_BLK_TRANSFER_SIZE == BLK_TRANSFER_SIZE,
                "platform blk transfer size must match sDDF BLK_TRANSFER_SIZE");
@@ -176,6 +187,13 @@ static void blk_virt_service(const char *how)
         }
     }
     blk_virt_kick_if_pending();
+#if defined(AGENTOS_GUEST_EXPORT_TEST) && defined(AGENTOS_GUEST_EL0_TEST)
+    /* Observe completions on the existing VMM event loop. Never leave
+     * admission disabled while the guest runs between capture attempts. */
+    if (resp_n && (drain_generation & 1u) && aos_vmm_virtio_blk_idle()) {
+        publish_drain(drain_generation + 1);
+    }
+#endif
 }
 
 bool aos_vmm_virtio_blk_quiesce(void)
@@ -677,13 +695,15 @@ bool aos_vmm_virtio_blk_idle(void)
 }
 
 #ifdef AGENTOS_GUEST_EXPORT_TEST
-#include "contracts/guest_export.h"
 struct virtio_device *export_block_probe(bool *busy)
 {
     *busy = false;
     if (!g_aos_blk_ready || g_aos_blk.quiescing) return NULL;
     if (!aos_vmm_virtio_blk_idle()) {
         *busy = true;
+#ifdef AGENTOS_GUEST_EL0_TEST
+        publish_drain((drain_generation + 1) | 1u);
+#endif
         return NULL;
     }
     return &g_aos_blk.virtio_device;

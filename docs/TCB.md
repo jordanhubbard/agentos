@@ -23,6 +23,11 @@ scratch storage with all workload data. Only the test build gives the VMM
 two writable diagnostic pages for the boot frame map, registers and
 software interrupt state. The [receiver](qualification/receiver.md) also
 trusts the host controller with write access to its full emulated RAM.
+In the v7 export test the VMM publishes a local block queue generation
+on the source diagnostic page. Only the existing trusted controller
+reads it through file-backed RAM. It discloses queue timing and must
+remain private. It grants no device access or export authority. Even a
+valid signal can race new I/O. The suspended preflight remains mandatory.
 Only its own initial frame map determines the destination offsets. The
 ordinary import build detaches the guest SC and accepts no activation request.
 The separate [execution experiment](qualification/execution.md) trusts

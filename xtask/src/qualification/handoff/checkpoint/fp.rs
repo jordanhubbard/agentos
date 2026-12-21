@@ -56,6 +56,7 @@ pub(super) enum ContextWait {
     Early,
     Paced,
     Split,
+    Drain,
 }
 
 #[derive(Default)]
@@ -66,7 +67,7 @@ pub(super) struct Refusals {
 
 impl Refusals {
     pub fn delay(&mut self, plan: &CutPlan, attempt: u64, busy: bool, code: u64) -> u64 {
-        if plan.context == Some(ContextWait::Split) {
+        if matches!(plan.context, Some(ContextWait::Split | ContextWait::Drain)) {
             if busy {
                 self.block += 1;
                 return (69 * self.block).min(411);
@@ -103,16 +104,24 @@ impl CutPlan {
             Some(x) if direct_fence && x == "paced" => Some(ContextWait::Paced),
             Some(x)
                 if busy_trial
-                    && x == "split"
+                    && (x == "split" || x == "drain")
                     && std::env::var("AOS_FP_STORAGE").as_deref() == Ok("busy-cancel")
                     && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
                     && std::env::var_os("AOS_FP_WORKLOAD").is_none()
                     && std::env::var_os("AOS_FP_STAGE").is_none() =>
             {
-                Some(ContextWait::Split)
+                Some(if x == "split" {
+                    ContextWait::Split
+                } else {
+                    ContextWait::Drain
+                })
             }
-            Some(x) if direct_fence && x == "split" && job::direct_clock() => {
-                Some(ContextWait::Split)
+            Some(x) if direct_fence && (x == "split" || x == "drain") && job::direct_clock() => {
+                Some(if x == "split" {
+                    ContextWait::Split
+                } else {
+                    ContextWait::Drain
+                })
             }
             _ => None,
         };
@@ -123,7 +132,7 @@ impl CutPlan {
             Some(x) if busy_trial && x == "io" => (false, true),
             Some(_) if context.is_some() => (false,false),
             _ => bail!(
-                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, split on a direct stop-read clock transfer or file-backed busy-cancel, or context or paced on a fenced direct transfer"
+                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, split or drain on a direct stop-read clock transfer or file-backed busy-cancel, or context or paced on a fenced direct transfer"
             ),
         };
         Ok(Self {
@@ -1212,4 +1221,68 @@ fn storage_pressure_does_not_age_cpu_retries() {
             expected
         );
     }
+}
+
+// Only a scheduling hint. Even an immediate completion requires a new
+// CC suspension and the full VMM export checks. File access stays in
+// the existing trusted controller, never a guest or a remote principal.
+pub(super) fn wait_for_drain(
+    file: &File,
+    page: u64,
+    blocked: u64,
+    initial: u64,
+    start: Instant,
+) -> Result<Value> {
+    ensure!(
+        (1..12).contains(&blocked)
+            && (0x40000000..0xc0000000).contains(&page)
+            && page % 4096 == 0
+            && file.metadata()?.len() == 2 << 30,
+        "invalid drain source"
+    );
+    let done = blocked * 2;
+    ensure!(
+        initial == done - 1 || initial == done,
+        "unexpected drain generation"
+    );
+    let budget = if blocked == 1 { 1500u64 } else { 200 };
+    let begin = start.elapsed().as_micros();
+    let mut polls = 0;
+    loop {
+        let mut buf = [0u8; 8];
+        file.read_exact_at(&mut buf, page - 0x40000000 + 510 * 8)?;
+        polls += 1;
+        let seen = u64::from_le_bytes(buf);
+        ensure!(seen >= initial && seen <= done, "invalid drain progress");
+        let end = start.elapsed().as_micros();
+        if seen == done || end - begin >= u128::from(budget) * 1000 {
+            return Ok(json!({"initial":initial,"seen":seen,"polls":polls,
+                "budget_ms":budget,"begin_us":begin,"end_us":end}));
+        }
+        ensure!(polls < 800, "drain poll bound exceeded");
+        sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn drain_requires_matching_generation_and_backing() -> Result<()> {
+    use std::os::unix::fs::FileExt;
+    let file = tempfile::tempfile()?;
+    let read = |page, count, initial| wait_for_drain(&file, page, count, initial, Instant::now());
+    let page = 0xbffff000;
+    assert!(read(page, 1, 1).is_err());
+    file.set_len(2 << 30)?;
+    let offset = page - 0x40000000 + 510 * 8;
+    file.write_all_at(&4u64.to_le_bytes(), offset)?;
+    assert!(read(page, 1, 1).is_err());
+    assert!(read(page, 2, 2).is_err());
+    assert!(read(page, 3, 5).is_err());
+    assert!(read(page + 1, 2, 3).is_err());
+    assert!(read(page + 4096, 2, 3).is_err());
+    assert!(read(page, 12, 23).is_err());
+    let completed = read(page, 2, 3)?;
+    assert_eq!(completed["seen"], 4);
+    assert_eq!(completed["polls"], 1);
+    assert_eq!(completed["budget_ms"], 200);
+    Ok(())
 }

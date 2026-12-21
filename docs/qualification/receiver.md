@@ -2334,3 +2334,42 @@ Do not treat that difference as measured downtime saved. The held trial
 also checks that the source writer completed the blocked operation before
 revocation. Run busy-cancel to test persistent pressure, rollback and
 source progress. Neither case establishes remote hardware fencing.
+
+### VMM block drain observations
+
+The v7 source VMM publishes a diagnostic on the existing private export
+page at word 510, outside guest_export_t. A busy probe arms generation
+2k−1 for the kth refusal. The response pump publishes 2k after servicing
+responses and observing an idle block device. Only the test build with
+both export and EL0 enabled writes the word. The host controller reads
+the aligned little-endian word from the private 2 GiB source backing.
+A positive observation says nothing about a later queue or other devices.
+
+The optional drain policy replaces only the split policy's busy sleeps.
+The source runs during polling. Each unsuccessful read costs a 2 ms
+sleep unless the budget expired. The budgets are 1500 ms first and
+200 ms thereafter with a hard cap of 800 reads per wait. Host scheduling
+and I/O can extend elapsed time. On completion or timeout request a
+fresh suspended export with all usual checks. Never poll after refusal
+twelve. On invalid input cancel the standby and verify source survival
+before reporting failure. A missing signal can consume the full budget.
+The policy is local to the single source handoff experiment.
+
+Use the same local Linux build prerequisites as the split trials.
+Repeat the last command at least three times in fresh runs.
+
+```sh
+export TMPDIR=/var/tmp AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD=seven
+export AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_BACKOFF=drain
+unset AOS_FP_JOB AOS_FP_WORKLOAD AOS_FP_STAGE
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=busy-cancel
+export AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=busy
+```
+
+The series checker reports requested sleeps in wait_ms and measured
+polling separately in polls.elapsed_us. A completed generation is required
+for drain series coverage even when polling took longer than a fixed
+sleep. The five-second application deadline is unchanged and a missed
+deadline returns a failing exit status even after successful ownership
+and state checks. See the [records](dec21/drain-clock/README.md).

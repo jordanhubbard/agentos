@@ -7,6 +7,8 @@ pub(super) struct Trace {
     started: bool,
     paced: Option<bool>,
     split: Option<bool>,
+    drain: Option<bool>,
+    polls: drain::Polls,
     storage: Option<String>,
     busy_count: u64,
     context_count: u64,
@@ -55,8 +57,14 @@ impl Trace {
                     .get("split")
                     .map(|flag| flag.as_bool().context("invalid split flag"))
                     .transpose()?;
+                self.drain = v
+                    .get("drain")
+                    .map(|flag| flag.as_bool().context("invalid drain flag"))
+                    .transpose()?;
                 ensure!(
-                    self.split != Some(true) || self.paced == Some(false),
+                    (self.split != Some(true) || self.paced == Some(false))
+                        && (self.drain != Some(true)
+                            || (self.split == Some(false) && self.paced == Some(false))),
                     "conflicting retry policies"
                 );
                 self.started = true;
@@ -125,9 +133,14 @@ impl Trace {
                 };
                 self.busy_count += u64::from(busy);
                 self.context_count += u64::from(reason == "fp-context");
-                let wait = if self.split == Some(true) && busy {
+                let polling = self.drain == Some(true) && busy;
+                let wait = if polling {
+                    0
+                } else if self.split == Some(true) && busy {
                     [69, 138, 207, 276, 345, 411][self.busy_count.min(6) as usize - 1]
-                } else if self.split == Some(true) && reason == "fp-context" {
+                } else if (self.drain == Some(true) || self.split == Some(true))
+                    && reason == "fp-context"
+                {
                     [23, 46, 69, 137, 274, 411][self.context_count.min(6) as usize - 1]
                 } else if self.paced == Some(true) && reason == "fp-context" {
                     [23, 46, 69, 69, 69, 69, 69, 69, 137, 274, 411][next as usize - 1]
@@ -147,9 +160,14 @@ impl Trace {
                         && v["delay_ms"] == wait,
                     "invalid context delay"
                 );
-                self.earliest = running
-                    .checked_add(1000 * wait)
-                    .context("context retry overflow")?;
+                self.earliest = if polling {
+                    self.polls.observe(&v["drain"], running, false)?
+                } else {
+                    ensure!(v["drain"].is_null(), "unexpected drain observation");
+                    running
+                        .checked_add(1000 * wait)
+                        .context("context retry overflow")?
+                };
                 // The guest stops inside the suspend call and restarts
                 // inside resume. Widen each interval for truncated clocks.
                 // Ordered, disjoint calls plus the mandatory waits bound
@@ -158,8 +176,9 @@ impl Trace {
                 self.rejected_max_us += running - request + 1;
                 self.waits += wait;
                 self.original_ms += early;
-                self.changed += u64::from(wait != early);
-                self.shortened += u64::from(wait < 137 * next.min(3));
+                let cost_us = self.earliest - running;
+                self.changed += u64::from(cost_us != 1000 * early);
+                self.shortened += u64::from(cost_us < 137000 * next.min(3));
                 self.attempts = next;
                 self.cut = false;
                 self.resumed = false;
@@ -185,7 +204,8 @@ impl Trace {
         }
         ensure!(
             e.get("context_paced") == self.paced.map(Value::Bool).as_ref()
-                && e.get("context_split") == self.split.map(Value::Bool).as_ref(),
+                && e.get("context_split") == self.split.map(Value::Bool).as_ref()
+                && e.get("context_drain") == self.drain.map(Value::Bool).as_ref(),
             "context policy differs from receipt"
         );
         ensure!(
@@ -200,6 +220,7 @@ impl Trace {
             json!({"shortened":self.shortened,"wait_ms":self.waits,"attempts":self.attempts+1,
             "rejected_min_us":self.rejected_min_us,"rejected_max_us":self.rejected_max_us,
             "split":self.split.unwrap_or(false),"busy_count":self.busy_count,
+            "drain":self.drain.unwrap_or(false),"polls":self.polls.report(),
             "context_count":self.context_count,"same_sequence_context_ms":self.original_ms,
             "paced":self.paced.unwrap_or(false),"changed_waits":self.changed}),
         )

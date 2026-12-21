@@ -7,7 +7,7 @@ pub(in super::super) fn direct_clock() -> bool {
         && std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-read")
         && matches!(
             std::env::var("AOS_FP_BACKOFF").as_deref(),
-            Ok("context" | "split")
+            Ok("context" | "split" | "drain")
         )
         && std::env::var_os("AOS_FP_GATEWAY").is_none()
         && std::env::var_os("AOS_FP_PREBOOT").is_none()

@@ -103,9 +103,15 @@ fn verify(result: &Value, events: impl Iterator<Item = Result<Value>>) -> Result
         "missing standby reservation"
     );
     let policy = next()?;
+    let drain = policy
+        .get("drain")
+        .map(|x| x.as_bool().context("bad drain policy"))
+        .transpose()?
+        .unwrap_or(false);
+    let mut polls = drain::Polls::default();
     ensure!(
         policy["phase"] == "context-backoff"
-            && policy["split"] == true
+            && policy["split"] == !drain
             && policy["paced"] == false
             && policy["limit"] == 12
             && next()?["phase"] == "source-write-held",
@@ -132,16 +138,25 @@ fn verify(result: &Value, events: impl Iterator<Item = Result<Value>>) -> Result
                 && retry["busy_only"] == false,
             "bad refusal sequence {n}"
         );
-        let delay = [69u64, 138, 207, 276, 345, 411, 411, 411, 411, 411, 411, 0][n as usize - 1];
+        let delay = if drain || n == 12 {
+            0
+        } else {
+            [69u64, 138, 207, 276, 345, 411][n.min(6) as usize - 1]
+        };
         ensure!(retry["delay_ms"] == delay, "wrong delay at attempt {n}");
         for field in ["request_us", "suspended_us", "resume_us", "running_us"] {
             let at = retry[field].as_u64().context("missing retry timestamp")?;
             ensure!(at >= earliest, "short wait or disordered resume");
             earliest = at;
         }
-        earliest = earliest
-            .checked_add(delay * 1000)
-            .context("wait overflow")?;
+        earliest = if drain && n < 12 {
+            polls.observe(&retry["drain"], earliest, true)?
+        } else {
+            ensure!(retry["drain"].is_null(), "unexpected cancellation poll");
+            earliest
+                .checked_add(delay * 1000)
+                .context("wait overflow")?
+        };
         total += delay;
     }
     let cancelled = next()?;
@@ -193,7 +208,7 @@ fn verify(result: &Value, events: impl Iterator<Item = Result<Value>>) -> Result
         "missing final release"
     );
     Ok(
-        json!({"instance":instance,"attempts":12,"wait_ms":total,"cancelled":true,
+        json!({"instance":instance,"attempts":12,"wait_ms":total,"polls":polls.report(),"cancelled":true,
         "source_records":e["source_records"],"source_pid":held["pid"]}),
     )
 }

@@ -538,3 +538,18 @@ budget before a slow backend drains. Keep the original default.
 A readiness notification could reduce polling, but would need to
 distinguish a backend completion from guest queue retirement and
 would still require a fresh suspended-state check.
+
+### M6 stale block readiness
+
+High confidence, high impact if used as authority, P1 for availability.
+Host backend completion can precede virtio retirement. An idle device can
+also accept more work before suspension. The [v7 experiment](receiver.md#vmm-block-drain-observations)
+checks a per-refusal signal from the VMM response pump and repeats the
+full export predicate after suspension. A malformed generation fails
+closed. The first fault injection showed that an early controller error
+could bypass explicit standby cancellation. Route that error through
+source verification and reservation release and test both hold modes.
+The observer shares the lab controller's trust in Linux and private RAM.
+For physical hosts a bounded authenticated control channel with equivalent
+freshness and cancellation tests would be required. Keep this host
+optimization opt-in until application timing and eligibility are reliable.

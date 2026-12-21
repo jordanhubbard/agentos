@@ -2553,3 +2553,20 @@ stop-read profile. Release the blocked operation on the first refusal.
 Require a guest resume, durable completion, the full migration checks
 and independent verification of both hold and retry sequences. Score
 the held series separately from ordinary runs.
+
+### VMM block drain hint during direct clock migration
+
+For the v7 diagnostic, arm a private source generation on a block-busy
+refusal. Publish completion only after the response pump observes an idle
+device. Observe from the existing file-backed RAM while the guest runs.
+Limit waits and reads, never bypass fresh suspension, all export guards
+or the original application deadline. Reject stale or malformed generation
+observations. Require three real, recoverable held-write transfers, a
+persistent hold with twelve refusals and source survival, independent
+trace validation and regression of the original split policy. Score timing
+and functional correctness separately. Keep all other profiles unchanged.
+
+On invalid observations also exercise the full cancellation path. Require
+an explicit failure after cancelling the replica, checking source progress
+and releasing the reservation. Inject a missing generation under both
+recoverable and permanent holds. A guardian cleanup alone is insufficient.

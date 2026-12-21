@@ -58,7 +58,11 @@ enum export_reason {
     EXPORT_CLOCK = 10, EXPORT_FP_CONTEXT = 11, EXPORT_TIMER = 12,
 };
 #define EXPORT_REASON_VA (EXPORT_VA + 511u * 8u)
-_Static_assert(sizeof(guest_export_t) <= 511 * 8, "export page overflow");
+/* Local v7 diagnostic only, outside the wire image. Odd while waiting
+ * after a busy refusal, subsequent even value on observed quiescence.
+ * Never authorizes a cut. Another request may already have arrived. */
+#define EXPORT_BLOCK_HINT_VA (EXPORT_VA + 510u * 8u)
+_Static_assert(sizeof(guest_export_t) <= 510 * 8, "export page overflow");
 #ifdef AGENTOS_GUEST_EL0_TEST
 _Static_assert(__builtin_offsetof(guest_export_t, sys[seL4_VCPUReg_CNTV_CTL]) == 319 * 8,
                "update v7 source timer preflight");
