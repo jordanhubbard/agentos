@@ -876,3 +876,26 @@ no long-lived management channel. This costs one launch per request
 and tests fresh requests only. Independently compare publication on
 quorum because transaction output from the restricted process alone
 is insufficient evidence to start either board.
+
+### Desktop USB with two internal disks
+
+Use a separate signed-bundle survivor build with a staged GRUB mode
+preference. Retain the preceding partition digests for regression.
+The FAT hash identifies the display profile during automatic rehearsal.
+The explicit 1080p selector rejects a legacy partition. Keeping one
+unconditional firmware mode would either lose fallback on older
+displays or allow a lower-resolution run to masquerade as full HD.
+
+Use the observed HP panel size and thread topology in q35 with
+EPYC-Milan-v2 under TCG. The 8 GiB configuration is nominal. The HP
+reported 7465832 KiB usable. TCG warns about unsupported CPU features.
+This CPU is a proxy for the Ryzen 3 5425U. Neither the HP graphics
+controller nor its firmware, SVM, IOMMU or USB serial path is modeled.
+
+OVMF probes blank patterned SATA and NVMe devices before xHCI.
+Require evidence of reads, writable attachments, no recorded writes
+or unmaps and a full content check. Read-only internals would mask
+successful writes. A hash alone misses an identical rewrite. Use
+[QEMU block device statistics](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html)
+at the guest-facing device, with a separate SeaBIOS exercise of the
+same SATA geometry. Counters cover the observed device path and interval.

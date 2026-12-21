@@ -1,6 +1,8 @@
 use super::super::{sel4_sdk_path, tamper_bundle_pd_byte, wait_for_x86_reduced_smoke};
 use super::*;
 
+mod desktop;
+
 const FIRMWARE: &str = "agentOS UEFI: loading seL4 and root module";
 const BOARD: &str = "x86_64_generic";
 
@@ -334,12 +336,17 @@ fn check_root(boot: &str, denied: Option<&str>, profile: PcMedia) -> Result<()> 
     Ok(())
 }
 
-fn marker(ppm: &[u8], width: usize) -> Result<bool> {
+fn marker(ppm: &[u8], width: usize, full_hd: bool) -> Result<bool> {
+    let (header, w, h) = if full_hd {
+        ("P6\n1920 1080\n255\n", 1920, 1080)
+    } else {
+        ("P6\n1024 768\n255\n", 1024, 768)
+    };
     let pixels = ppm
-        .strip_prefix(b"P6\n1024 768\n255\n")
+        .strip_prefix(header.as_bytes())
         .context("unexpected QEMU scanout mode")?;
-    ensure!(pixels.len() == 1024 * 768 * 3, "invalid QMP dump length");
-    Ok(pixels.chunks_exact(1024 * 3).take(16).all(|row| {
+    ensure!(pixels.len() == w * h * 3, "invalid QMP dump length");
+    Ok(pixels.chunks_exact(w * 3).take(16).all(|row| {
         row.chunks_exact(3).take(512).enumerate().all(|(x, rgb)| {
             rgb == if (x / width) % 2 == 0 {
                 [0, 255, 0]
@@ -359,18 +366,20 @@ struct Trial {
 
 fn trial(mode: &str) -> Result<Trial> {
     let profile = match mode {
-        "survive-port" | "survive-usb" | "survive-optical" => PcMedia::Survive,
+        "desktop-port" | "desktop-usb" | "desktop-optical" | "survive-port" | "survive-usb"
+        | "survive-optical" => PcMedia::Survive,
         "recycle-port" | "recycle-usb" | "recycle-optical" => PcMedia::Recycle,
         "revoke-port" | "revoke-usb" | "revoke-optical" => PcMedia::Revoke,
         "ipc-port" | "ipc-usb" | "ipc-optical" => PcMedia::Service,
-        "amd-port" | "amd-usb" | "installed" | "optical" | "usb" | "headless" | "negative" => {
-            PcMedia::Foundation
-        }
+        "amd-port" | "amd-usb" | "installed" | "optical" | "usb" | "headless"
+        | "desktop-negative" | "negative" => PcMedia::Foundation,
         _ => bail!("unknown PC99 trial {mode}"),
     };
     let tap = mode.ends_with("-port");
     let display_only = mode.ends_with("-usb");
-    let cpu = if tap || display_only {
+    let cpu = if mode.starts_with("desktop-") {
+        "EPYC-Milan-v2"
+    } else if tap || display_only {
         "EPYC-Rome-v2"
     } else {
         "max"
@@ -385,8 +394,12 @@ fn trial(mode: &str) -> Result<Trial> {
 
 pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
     let start = Instant::now();
-    let (mut child, mut qmp, _sockets) = launch(run, iso, mode, denied)?;
-    qmp.quit(&mut child)?;
+    let (mut child, mut qmp, sockets) = launch(run, iso, mode, denied)?;
+    if mode == "desktop-usb" {
+        desktop::verify(run, &mut qmp, &mut child, sockets.path())?;
+    } else {
+        qmp.quit(&mut child)?;
+    }
     let Trial {
         tap,
         display_only,
@@ -409,6 +422,7 @@ pub(super) fn launch(
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
     let serial = run.dir.join(format!("{mode}.serial"));
+    let full_hd = mode.starts_with("desktop-");
     let Trial {
         profile,
         tap,
@@ -430,7 +444,7 @@ pub(super) fn launch(
         "-cpu",
         cpu,
         "-m",
-        "2G",
+        if full_hd { "8G" } else { "2G" },
         "-display",
         "none",
         "-monitor",
@@ -450,6 +464,19 @@ pub(super) fn launch(
             .args(["-device", "isa-debugcon,iobase=0x3f8,chardev=tap"]);
     } else {
         cmd.arg(format!("file:{}", serial.display()));
+    }
+    if full_hd {
+        cmd.args([
+            "-smp",
+            "cpus=8,sockets=1,cores=4,threads=2",
+            "-vga",
+            "none",
+            "-device",
+            "VGA,xres=1920,yres=1080",
+        ]);
+    }
+    if mode == "desktop-usb" {
+        desktop::attach(&mut cmd, sockets.path())?;
     }
     if mode == "headless" {
         cmd.args(["-vga", "none"]);
@@ -473,7 +500,14 @@ pub(super) fn launch(
                 "if=none,id=stick,format=raw,readonly=on,file={}",
                 iso.display()
             ))
-            .args(["-device", "usb-storage,drive=stick,bootindex=1"]);
+            .args([
+                "-device",
+                if full_hd {
+                    "usb-storage,drive=stick,bootindex=3"
+                } else {
+                    "usb-storage,drive=stick,bootindex=1"
+                },
+            ]);
     } else {
         cmd.arg("-cdrom").arg(iso);
     }
@@ -490,12 +524,12 @@ pub(super) fn launch(
             sleep(Duration::from_millis(250));
             qmp.call("screendump", json!({"filename":probe}))?;
             // Firmware changes resolution several times during startup.
-            if marker(&fs::read(&probe)?, width).unwrap_or(false) {
+            if marker(&fs::read(&probe)?, width, full_hd).unwrap_or(false) {
                 run.event(json!({"first_marker_ms":start.elapsed().as_millis(),"mode":mode}))?;
                 break;
             }
         }
-        sleep(Duration::from_secs(2));
+        sleep(Duration::from_secs(if full_hd { 4 } else { 2 }));
     } else if ipc {
         loop {
             let log = fs::read_to_string(&serial)?;
@@ -525,17 +559,17 @@ pub(super) fn launch(
         let path = run.dir.join(format!("{mode}.ppm"));
         qmp.call("screendump", json!({"filename":path}))?;
         let pixels = fs::read(&path)?;
-        let visible = marker(&pixels, width)?;
+        let visible = marker(&pixels, width, full_hd)?;
         if denied.is_some() {
             ensure!(
-                !marker(&pixels, 32)?
-                    && !marker(&pixels, 16)?
-                    && !marker(&pixels, 8)?
-                    && !marker(&pixels, 4)?,
+                !marker(&pixels, 32, full_hd)?
+                    && !marker(&pixels, 16, full_hd)?
+                    && !marker(&pixels, 8, full_hd)?
+                    && !marker(&pixels, 4, full_hd)?,
                 "service marker on refused image"
             );
         }
-        run.event(json!({"scanout":mode,"marker":visible,"ppm_sha256":sha256_file(&path)?}))?;
+        run.event(json!({"scanout":mode,"marker":visible,"full_hd":full_hd,"ppm_sha256":sha256_file(&path)?}))?;
         ensure!(
             visible == denied.is_none(),
             "{mode} unexpected startup pattern"
@@ -574,6 +608,11 @@ fn validate_serial(serial: &Path, mode: &str, denied: Option<&str>) -> Result<()
 }
 
 pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
+    let desktop = match std::env::var("AOS_PC99_DISPLAY") {
+        Err(std::env::VarError::NotPresent) => false,
+        Ok(mode) if mode == "1080p" && profile == PcMedia::Survive => true,
+        _ => bail!("1080p requires PC99 survivor"),
+    };
     let ipc = profile != PcMedia::Foundation;
     let recycle = profile == PcMedia::Recycle;
     let survive = recycle || profile == PcMedia::Survive;
@@ -610,10 +649,16 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     let root = run.root.join("_build/x86_64_generic/root_task.elf");
     fs::copy(&kernel, stage.join("boot/sel4_32.elf"))?;
     fs::copy(&root, stage.join("boot/root_task.elf"))?;
-    fs::copy(
-        run.root.join("boot/iso/boot/grub/grub.cfg"),
-        stage.join("boot/grub/grub.cfg"),
-    )?;
+    let mut cfg = fs::read_to_string(run.root.join("boot/iso/boot/grub/grub.cfg"))?;
+    if desktop {
+        let original = "set gfxpayload=1024x768x32,auto";
+        ensure!(
+            cfg.matches(original).count() == 1,
+            "unexpected display configuration"
+        );
+        cfg = cfg.replace(original, "set gfxpayload=1920x1080x32,1024x768x32,auto");
+    }
+    fs::write(stage.join("boot/grub/grub.cfg"), cfg)?;
     run.event(
         json!({"kernel":sha256_file(&kernel)?,"module":sha256_file(&root)?,
         "ovmf":sha256_file(Path::new("/usr/share/OVMF/OVMF_CODE_4M.fd"))?,
@@ -626,7 +671,9 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
         boot(
             run,
             &image,
-            if recycle {
+            if desktop {
+                "desktop-optical"
+            } else if recycle {
                 "recycle-optical"
             } else {
                 "survive-optical"
@@ -648,7 +695,9 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
         boot(
             run,
             &disk,
-            if recycle {
+            if desktop {
+                "desktop-port"
+            } else if recycle {
                 "recycle-port"
             } else {
                 "survive-port"
@@ -658,7 +707,9 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
         boot(
             run,
             &disk,
-            if recycle {
+            if desktop {
+                "desktop-usb"
+            } else if recycle {
                 "recycle-usb"
             } else {
                 "survive-usb"
@@ -718,7 +769,16 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     fs::copy(&bad.0, stage.join("boot/root_task.elf"))?;
     let tampered = pack(run, &stage, "negative-do-not-deploy")?;
     fs::remove_dir_all(stage)?;
-    boot(run, &tampered, "negative", Some(&pd))?;
+    boot(
+        run,
+        &tampered,
+        if desktop {
+            "desktop-negative"
+        } else {
+            "negative"
+        },
+        Some(&pd),
+    )?;
     Ok(
         json!({"image":image,"sha256":sha256_file(&image)?,"disk":disk,"disk_sha256":hash,"service_ipc":ipc,"slot_and_write_denial":revoke,"survivor":survive,"recycle":recycle,"scope":"PC99 QEMU UEFI DVD, USB and GPT disk diagnostic","rejected_pd":pd}),
     )

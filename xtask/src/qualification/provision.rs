@@ -14,6 +14,7 @@ struct PcPin {
     fat: &'static str,
 }
 
+const DESKTOP_FAT: &str = "4f846ff9caa413b0b295495409f84dd2a9dd00d538043c925b0696a819ebd16b";
 const PC_PINS: &[PcPin] = &[
     // Rebuilt alongside the standalone recycling diagnostic. No recycling
     // image is accepted by provisioning, readback or cluster membership.
@@ -87,6 +88,11 @@ const PC_PINS: &[PcPin] = &[
         disk: "945bd2a61b7d4c63d22bf6f27e2a52220ece41a189af4143eb6d9197ee2bc181",
         fat: "338b48cb023cfe4e4e1417aae7a563d54ce0d59b1fae0d6e3ea5a1d09a46d31c",
     },
+    PcPin {
+        profile: PcMedia::Survive,
+        disk: "158d894bc998270b44d9bf6ac636b934b2b7fdacc511fa4ab7ec6800e21737eb",
+        fat: DESKTOP_FAT,
+    },
 ];
 
 fn pc_profile(digest: &str) -> Option<PcMedia> {
@@ -101,14 +107,25 @@ fn accepted_partition(pc: bool, digest: &str) -> bool {
     }
 }
 
+fn check_display(digest: &str) -> Result<()> {
+    if let Some(mode) = std::env::var_os("AOS_PC99_DISPLAY") {
+        ensure!(
+            mode == "1080p" && digest == DESKTOP_FAT,
+            "wrong PC99 display profile"
+        );
+    }
+    Ok(())
+}
+
 pub(super) fn cluster_pc(src: &Path, dest: &Path) -> Result<&'static str> {
     let digest = copy_source(src, dest, 66 * MIB)?;
-    let profile = PC_PINS
+    let pin = PC_PINS
         .iter()
         .find(|p| p.disk == digest)
-        .context("unqualified PC99 disk")?
-        .profile;
-    match (service_media()?, profile) {
+        .context("unqualified PC99 disk")?;
+    check_display(pin.fat)?;
+    match (service_media()?, pin.profile) {
+        (PcMedia::Survive, PcMedia::Survive) if pin.fat == DESKTOP_FAT => Ok("desktop-port"),
         (PcMedia::Survive, PcMedia::Survive) => Ok("survive-port"),
         (PcMedia::Revoke, PcMedia::Revoke) => Ok("revoke-port"),
         (PcMedia::Foundation | PcMedia::Service, PcMedia::Service) => Ok("ipc-port"),
@@ -152,6 +169,7 @@ fn arm_companion(profile: PcMedia, len: u64, digest: &str) -> bool {
 
 fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
     let modes = match pc_profile(digest).context("unknown PC99 partition")? {
+        PcMedia::Survive if digest == DESKTOP_FAT => ["desktop-port", "desktop-usb"],
         PcMedia::Survive => ["survive-port", "survive-usb"],
         PcMedia::Recycle => bail!("recycle is a standalone QEMU lab"),
         PcMedia::Revoke => ["revoke-port", "revoke-usb"],
@@ -375,6 +393,7 @@ fn inspect_disk(run: &Run, disk: &Path, pc: bool, bytes: u64) -> Result<(Value, 
     ensure!(accepted_partition(pc, &digest), "boot partition mismatch");
     if pc {
         let expected = service_media()?;
+        check_display(&digest)?;
         ensure!(
             expected == PcMedia::Foundation || pc_profile(&digest) == Some(expected),
             "wrong PC99 diagnostic"
@@ -485,7 +504,7 @@ pub(super) fn readback(run: &Run) -> Result<Value> {
     let (id, digest) = inspect_disk(run, &disk, pc, bytes)?;
     Ok(
         json!({"board":board,"disk_id":id,"sha256":hash,"bytes":bytes,"fat_sha256":digest,
-        "pc99_service_ipc":matches!(pc_profile(&digest),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(&digest),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(&digest)==Some(PcMedia::Survive),"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
+        "desktop_full_hd":digest==DESKTOP_FAT,"pc99_service_ipc":matches!(pc_profile(&digest),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(&digest),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(&digest)==Some(PcMedia::Survive),"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
     )
 }
 
@@ -942,7 +961,7 @@ fn verify_pair(
     pi_readback(run, bios, &pi)?;
     Ok(
         json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":pc_profile(profile)==Some(PcMedia::Foundation),
-    "pc99_service_ipc":matches!(pc_profile(profile),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(profile),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(profile)==Some(PcMedia::Survive),
+    "desktop_full_hd":profile==DESKTOP_FAT,"pc99_service_ipc":matches!(pc_profile(profile),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(profile),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(profile)==Some(PcMedia::Survive),
     "pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"physical_boot_tested":false,
     "physical_write":false,"cluster_installer":false}),
     )

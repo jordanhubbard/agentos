@@ -181,3 +181,15 @@ returned to the source in 1408 ms to acknowledgement. The local archive
 has 185 checked entries. Run
 `(cd _build/evidence/dec20-followup && sha256sum -c --quiet SHA256SUMS)`
 before moving it or cleaning build outputs.
+
+### HP display and disk inventory
+
+Read-only inventory on the confirmed hostname showed one Ryzen 3 5425U
+socket, four cores and eight logical CPUs, family 25 model 80. The eDP
+panel lists 1920 by 1080 first and fb0 reported that resolution at
+32 bpp. The 931.5 GiB SATA disk reports 512/4096 logical/physical
+sectors and the 238.5 GiB NVMe disk 512/512. Neither is an authorized
+installation target. [Rehearse in QEMU](runbook.md#full-hd-desktop-rehearsal)
+before planning a removable-media trial. The PC profile assumes UEFI
+and lacks a qualified Secure Boot chain. The ARM companion still
+requires Pi firmware execution and hardware console evidence.

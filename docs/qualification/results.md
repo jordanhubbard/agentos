@@ -4626,3 +4626,95 @@ Offline xtask passed 294 unit and two integration tests. Host tests
 and policy passed with optional remoteos-sdl absent. This host-only
 change did not rerun the full OS gate. The observer, its privileged
 administrative tools and host are still trusted.
+
+### December 21 desktop media and managed pair
+
+[Procedure](runbook.md#full-hd-desktop-rehearsal) ·
+[Results and selected events](dec21/desktop.jsonl) ·
+[Disk receipt](dec21/desktop-kit.json) ·
+[Build inputs](dec21/desktop.sha256) ·
+[Regression log extract](dec21/desktop.txt)
+
+The retained boot-kit-mr6rnc, repeat boot-kit-gNNKTl and final
+boot-kit-YBX5GV builds matched
+on the PC99 optical image and both small source disks. Compare the
+FAT hashes for resized media. The GPT disk ID changes and the two
+resized PC disks differ. The retained local tar is 5335040 bytes with
+SHA256 3fb67d3d60ff5e28632c0de73ade3dc8705fe709d0991687affd7918893e2351.
+Only boot-kit is in that archive. Independent export rehearse-O0txv0
+took 41237 ms. Fresh regular-file readback checked all 8000000000
+and 16000000000 bytes and both FATs in 142447 and 217154 ms.
+
+The original USB trial reached the 1920 by 1080 pattern at 7372 ms.
+The independently exported PC image reached it at 7077 ms. Both
+remained visible on a second sample four seconds later. The expanded
+disk trial read 9728 SATA and 9216 NVMe bytes. No write or discard was
+counted and both 64 MiB files matched after shutdown. The port trial
+observed 32 survivor calls, intact page, slot deletion, a denied
+unmapped write and removal of endpoints. A changed nameserver ELF
+caused a digest mismatch and no success pattern. These checks depend
+on the trusted harness and emulated hardware.
+
+The first compile missed the Read import. Pilot 2 lost the VGA device
+and rejected a 640 by 384 scanout. Explicit VGA fixed the mode.
+Pilot 3 booted before probing the disks and failed. Explicit boot
+indices made the firmware inspect both first. These failures are
+preserved in the ledger along with the successful fourth pilot.
+The initial monitor-side rewrite attempt returned a passing run with
+no observed write. It provides no negative evidence. The replacement
+SeaBIOS guest actually wrote 512 identical bytes to SATA and the
+counter check rejected the operation despite unchanged contents.
+The [scratch fault](dec21/desktop-changed.patch) changed the first
+byte after QMP shutdown and failed the independent comparison. Apply
+only in a disposable tree and run the standalone 1080p test. The old
+kit still passed at its original resolution. Explicit 1080p requests
+rejected that kit in both rehearsal and membership. An incorrect
+manifest digest prevented export.
+
+The PC99 and ARM virt pair completed five boots and two restarts with
+a clone denial. The gateway run killed two gateways and rotated twice.
+The guest I/O run included a lost creation reply and a normal creation.
+The recovery run checked cold replacement. A separate supervisor kill
+and restore reaped seven processes, retained the source disk and
+completed a fresh workload in a 99187 ms scenario. This elapsed time
+includes setup and teardown. These local Linux-hosted QEMU trials
+measure neither migration pause nor physical cluster recovery.
+
+On the ARM side U-Boot under virt read and hashed 2813332 bytes from
+the Pi disk without executing that payload. The kit contains diagnostics.
+There is no installation of cluster services, device isolation evidence
+on the HP or Pi, new guest qualification or change to proof scope.
+
+The retained kit predates the helper extraction for the write test and
+explicit display enforcement at cluster admission. Its source media
+match the final build. The final host code rehearsed that retained
+kit again, refused legacy membership under the explicit selector and
+accepted the matching input. The separate board gate used the host
+overlay before the admission change. The assembly exercise ran via
+its dedicated Make target. The fast suite leaves it disabled by default.
+The in-tree development signing key is public. A successful digest
+check does not establish production provenance.
+
+#### Parallel ARM migration regression
+
+[Transfer and rejection receipts](dec21/desktop-transfer.jsonl) cover
+separate AArch64 virt machines under QEMU 10.2.1 on the same Linux lab
+host. No PC or Pi image participates. Follow the [file-backed v7
+setup](receiver.md#file-backed-v7-pre-copy) with these options.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=busy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_PRECOPY=reject
+```
+
+Wdbx4t passed functional checks and **missed the five-second target**.
+From the harness timing origin, dispatch took 6369 ms, the application
+callback 8268776 µs and the full challenge 27905 ms. The final stop
+was bounded at 3476991 to 3688097 µs excluding previous stop attempts.
+The gap between disk records 9 and 10 was bounded at 7714245809 to
+7724391148 ns. The trial acknowledged 22 records and observed no HTTP
+retry on the held connection. The guest memory challenge covered
+262144 bytes and the FP result matched. A concurrent board gate was
+running. These are single-run observations. The rejection trial refused
+the damaged seed before the final suspension, left the receiver switch
+disconnected and observed the source continuing through 18 records.

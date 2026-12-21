@@ -200,3 +200,19 @@ the observer or its host can still prevent recovery.
 |[Managed supervisor loss](roles.md#managed-supervisor-loss) after grant consumption|An interrupted launch can leave a durable reservation, stale credentials and an uncertain disk. A blind retry could duplicate writes.|High severity, high confidence, P0 between controller, voters and writable guest storage|Use an independent local exit observer and conditional quarantine. [Kill the supervisor](runbook.md#kill-the-managed-supervisor) and reject changed claims and disk corruption. Requires Linux subreaping and intact private voter directories. Retaining a slot sacrifices availability. Remote storage fencing and a separate recovery identity remain open.|
 |Managed recovery at ee53709771 reused the failed supervisor's client trust|A copied controller or root key could write after the original process tree was reaped. The observer could use one administrative identity for both decisions.|Critical severity, high confidence, P0 at renewed client and voter listeners|[Rotate before reopening](roles.md#authority-after-a-managed-supervisor-crash), test all retired clients, inject stale root trust and grant exact keys per operation. Requires intact local voter state and host custody. Losing the new keys or interrupting offline rotation can prevent recovery. Independent recovery hosts and online rotation remain open.|
 |Temporary recovery clients at 687cc8efda shared a directory with root keys|A client compromise could read a stronger credential and exceed its exact role. A false publication receipt could trigger premature replacement boot.|Critical severity, high confidence, P0 at the observer to client boundary|[Confine each request and confirm quorum state](roles.md#confined-recovery-clients). Test extra credentials, inherited descriptors, skipped revocation and changed disk metadata. Requires Linux gateway filters and a trusted launcher. Administrative commands and the observer retain broad authority.|
+
+### PC99 full-HD and storage exposure
+
+High impact, high confidence in the lab coverage gap, priority before
+physical trials. A USB-only test without other disks can miss writes to
+internal media, and the HP has no confirmed early console. The
+[desktop test](../../xtask/src/qualification/media/desktop.rs)
+now requires two disk probes, stable scanout and zero guest write and
+unmap counters plus a byte comparison. A real identical-sector rewrite
+must fail the counter check. See [observations](dec21/desktop.jsonl).
+This is partial M1. Internal devices use synthetic contents and small
+capacities. Bootable EFI volumes can change boot order. USB serial,
+early DMA, firmware boot entries and the real framebuffer remain
+unqualified. First physical trials require a separate plan and
+authorization for media writes. Keep internal drives disconnected or
+firmware-disabled where possible and retain original boot settings.

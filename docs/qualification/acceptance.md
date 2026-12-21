@@ -2117,3 +2117,16 @@ Inject an exposed key, an inherited descriptor and missing revocation
 in separate disposable builds. No trial may admit a replacement on
 ambiguous authority or unconfirmed publication. Repeat real cold
 restores, corruption, changed claim and ordinary gateway regressions.
+
+### PC99 desktop USB and storage rehearsal
+
+Exercise a separate 1920 by 1080 survivor profile on an emulated
+four-core eight-thread AMD CPU with 8 GiB, no UART, debug port or NIC,
+read-only USB boot and two writable file-backed SATA and NVMe decoys.
+Require the full post-kernel pattern twice, four seconds apart, actual
+discovery of both disks, no guest writes or discards and unchanged
+contents after QMP shutdown. Deliberately modify a decoy in scratch
+and require refusal. Keep previous kit pins and tests. Reject a wrong
+geometry, malformed scanout, mismatched profile or media hash.
+Produce and independently rehearse a new paired diagnostic archive
+and raw files with readback. No attached host disks or physical boot.

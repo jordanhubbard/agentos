@@ -1308,3 +1308,60 @@ scratch. Check these specific failure points.
 |[Open root key](dec21/rolejail-fd.patch)|Unexpected recovery descriptor before a grant|
 |[Skipped revocation](dec21/rolejail-revoke.patch)|The post-grant slot read succeeds unexpectedly. No recovery_revoked event|
 |[Replaced disk digest](dec21/rolejail-digest.patch)|Publication and its replay test finish. The controller's confirm-publication comparison fails|
+
+### Full HD desktop rehearsal
+
+Use the same PC99 survivor and Pi kit prerequisites above, plus NASM and
+SeaBIOS for the separate write test. Reserve scratch for two unpacked
+disk images. Use a short local TMPDIR for Unix sockets. Run from the
+checkout root in a clean shell. No device names enter these commands.
+
+```sh
+export TMPDIR=/var/tmp AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+timeout 90 make qualification-desktop-write
+PC99_BYTES=8000000000 PI5B_BYTES=16000000000 timeout 660 make qualification-desktop-kit
+```
+
+Use the resulting boot-kit run directory for a new build. Keep its
+manifest digest separately on the trusted build host. For the retained
+December 21 run the following commands use the reviewed digest and
+the local archive copy. For a rebuild replace both kit path and digest.
+Disk GUIDs and elapsed times can change across runs.
+
+```sh
+kit="$PWD/_build/evidence/desktop-kit-mr6rnc"
+export BOOT_KIT="$kit/boot-kit"
+export BOOT_KIT_SHA256=31d4f73d887fdf2117f7359b13ffad65e45d328502c7676f5c067761c183e167
+BOOT_KIT_EXPORT=raw timeout 660 make qualification-rehearse
+```
+
+Read back raw-disks under the successful rehearsal directory or use the
+retained copy below. Check both return codes and the manifest pin first.
+
+```sh
+raw="$PWD/_build/evidence/desktop-disks-O0txv0"
+printf '%s  %s\n' "$BOOT_KIT_SHA256" "$BOOT_KIT/SHA256SUMS" | sha256sum -c - || exit 1
+(cd "$BOOT_KIT" && sha256sum -c SHA256SUMS) || exit 1
+for b in pc99 pi5b; do
+  READBACK_BOARD="$b" READBACK_FILE="$raw/$b.raw" \
+  READBACK_BYTES="$(jq -er ".evidence.$b.bytes" "$BOOT_KIT/provision.json")" \
+  READBACK_SHA256="$(jq -er ".evidence.$b.sha256" "$BOOT_KIT/provision.json")" \
+  timeout 660 make qualification-readback || exit 1
+done
+unset BOOT_KIT BOOT_KIT_SHA256
+export PAIR_INPUT="$kit/pair"
+timeout 660 make qualification-cluster-nodes
+timeout 660 make qualification-cluster-gateways
+timeout 660 make qualification-cluster-guest-io
+unset PAIR_INPUT AOS_PC99_DISPLAY AOS_PC99_IPC
+```
+
+The cluster commands need the Linux lab prerequisites and separate pair
+directory, including ARM virt inputs. The local tar contains only boot-kit.
+For an isolated PC run use AOS_PC99_DISPLAY=1080p with
+`make qualification-pc99-survive`. Expect 64 alternating bars in the
+upper left. Capture desktop-port.serial and desktop-optical.serial for
+the IPC evidence. The USB trial captures only QMP counters and pixels.
+Never write the test floppy, negative images or disk fixtures to media.
+These diagnostics stop after the checks. They have no installer or
+persistent cluster agent. Retain the previous kit for fallback.

@@ -2468,3 +2468,12 @@ descriptors it applies the gateway Landlock and seccomp restrictions
 before executing etcdctl. The observer prepares the role directory,
 transaction input and log files. It remains trusted for all three
 and for provisioning, administrative role changes and disk validation.
+
+### Desktop media observation
+
+The [desktop harness](../xtask/src/qualification/media/desktop.rs) trusts
+the lab process, QEMU, its private monitor, firmware and host filesystem
+for reports. The NASM fixture runs only in the separate SeaBIOS test.
+The host can forge counters, pixels or content. A displayed pattern
+is a diagnostic, never authorization or attestation. No additional
+guest device mapping, seL4 capability or kernel proof is introduced.
