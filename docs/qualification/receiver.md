@@ -387,3 +387,58 @@ Both reported the primary digest rejection and then
 commit or dispatch. Cleanup reported zero remaining children and
 scratch removal. No test exercised independent physical storage,
 survival across host failure or a general controller restart.
+
+## Verifying attached standby storage
+
+A staged raw image has three relevant identities in the warm lab.
+The quorum cut binds the expected content digest. The controller
+retains the descriptor it used to create the standby volume. The
+emulator opens the file for the guest. A pathname can be replaced
+with an identical copy while the emulator keeps using the original.
+
+The [standby verifier](../../xtask/src/qualification/handoff/checkpoint/warm.rs)
+checks the length, unique link, device and inode before and after
+hashing 64 MiB with positional reads on the controller descriptor.
+The copy cursor stays intact. Linux additionally requires the same
+device and inode among the paused QEMU child's open files via procfs.
+QMP checks the one writable raw backend, configured name, capacity
+and flush policy. The controller checks pause around the read and
+rechecks the volume before committing and after the commit barrier,
+before linking the switch. A restricted procfs view can prevent
+qualification. Only Linux provides this additional attachment check.
+
+This assumes an honest QEMU, host kernel, private scratch and trusted
+host operator. Descriptor presence alone cannot establish how a
+malicious emulator serves requests. These observations cannot exclude
+a concurrent host write after the check. The harness still verifies
+guest readback, the complete disk delta and the frozen source. No
+guest or PD receives a host file descriptor or inspection authority.
+
+### Disk fault trials
+
+In a private Linux checkout with the existing warm test dependencies
+and enough space for three boards, run these commands sequentially.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+unset AOS_RECEIVER_CPU
+AOS_RECEIVER_CPU=1 make qualification-checkpoint-spare-disk
+make qualification-checkpoint-disk-after-commit
+AOS_RECEIVER_CPU=1 make qualification-checkpoint-warm-writes-spare
+AOS_RECEIVER_CPU=1 make qualification-checkpoint-spare-corrupt
+```
+
+The first test flips the final byte on the paused primary after its
+copy passed verification. Only a content mismatch qualifies as the
+expected rejection. The controller verifies the NIC is idle, reaps
+the primary, verifies the original and transfer disks, checks staged
+ownership and uses the already admitted spare. Check the rejected PID,
+spare PID, original cut, commit, final volume check, single dispatch,
+acknowledged prefix, existing TCP transaction and release of slot 3.
+
+The second test injects the same fault after commit. The controller
+must observe the mismatch while paused, keep the NIC disconnected,
+reap the receiver, reject stale rollback and confirm target-2 ownership.
+Neither a release nor a restart is authorized by the failed activation.
+The other commands exercise ordinary spare replacement and bad RAM.
+All trials use private regular files on the same host.

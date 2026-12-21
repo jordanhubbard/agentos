@@ -44,7 +44,17 @@ pub(super) fn require_idle(mut port: &UnixStream) -> Result<()> {
     Ok(())
 }
 
-fn check_volume(volume: &File, path: &Path, blank: &str) -> Result<()> {
+const DISK_BYTES: u64 = 64 << 20;
+
+#[derive(Debug)]
+pub(super) struct DiskMismatch;
+impl std::fmt::Display for DiskMismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("standby disk digest mismatch")
+    }
+}
+
+fn identity(volume: &File, path: &Path) -> Result<(u64, u64)> {
     let fd = volume.metadata()?;
     let named = fs::symlink_metadata(path)?;
     ensure!(
@@ -52,10 +62,72 @@ fn check_volume(volume: &File, path: &Path, blank: &str) -> Result<()> {
             && fd.nlink() == 1
             && fd.dev() == named.dev()
             && fd.ino() == named.ino()
-            && fd.len() == 64 << 20
-            && sha256_file(path)? == blank,
-        "standby volume changed"
+            && fd.len() == DISK_BYTES,
+        "standby volume identity or length changed"
     );
+    Ok((fd.dev(), fd.ino()))
+}
+
+// Positional I/O leaves the copy cursor intact. Do not reopen a pathname
+// to compute the digest of a volume already attached to the receiver.
+fn check_volume(volume: &File, path: &Path, expected: &str) -> Result<()> {
+    identity(volume, path)?;
+    let mut digest = Sha256::new();
+    let mut block = [0u8; 65536];
+    for offset in (0..DISK_BYTES).step_by(block.len()) {
+        volume.read_exact_at(&mut block, offset)?;
+        digest.update(&block[..]);
+    }
+    identity(volume, path)?;
+    if format!("{:x}", digest.finalize()) != expected {
+        return Err(anyhow::Error::msg(DiskMismatch));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn require_open(pid: u32, key: (u64, u64)) -> Result<()> {
+    for entry in fs::read_dir(format!("/proc/{pid}/fd"))? {
+        let meta = match fs::metadata(entry?.path()) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        };
+        if meta.is_file() && (meta.dev(), meta.ino()) == key {
+            return Ok(());
+        }
+    }
+    bail!("receiver does not hold the staged volume")
+}
+
+pub(super) fn verify_disk(
+    node: &mut Node,
+    volume: &File,
+    path: &Path,
+    expected: &str,
+) -> Result<()> {
+    ensure!(
+        node.status()? == "paused",
+        "volume check requires paused receiver"
+    );
+    #[cfg(target_os = "linux")]
+    require_open(node.vm.0.id(), identity(volume, path)?)?;
+    check_volume(volume, path, expected)?;
+    ensure!(
+        node.status()? == "paused",
+        "receiver ran during volume check"
+    );
+    Ok(())
+}
+
+// Fault only the private disk descriptor retained from standby creation.
+pub(super) fn damage(volume: &File, path: &Path) -> Result<()> {
+    identity(volume, path)?;
+    let mut byte = [0];
+    volume.read_exact_at(&mut byte, DISK_BYTES - 1)?;
+    byte[0] ^= 1;
+    volume.write_all_at(&byte, DISK_BYTES - 1)?;
+    volume.sync_all()?;
     Ok(())
 }
 
@@ -66,7 +138,7 @@ pub(super) struct Standby {
     pub port: UnixStream,
     pub path: PathBuf,
     pub elapsed_ms: u128,
-    volume: File,
+    pub(super) volume: File,
     blank: String,
 }
 
@@ -74,7 +146,7 @@ impl Standby {
     pub fn check_ready(&mut self) -> Result<()> {
         ensure!(self.node.status()? == "paused", "standby running");
         require_idle(&self.port)?;
-        check_volume(&self.volume, &self.path, &self.blank)
+        verify_disk(&mut self.node, &self.volume, &self.path, &self.blank)
     }
 
     pub fn prepare(run: &Run, dir: &Path) -> Result<Self> {
@@ -118,16 +190,22 @@ impl Standby {
     // serving the old inode. The VMM must also read back the disk marker.
     pub fn stage(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
         self.check_ready()?;
+        use std::os::unix::fs::OpenOptionsExt;
+        let input = File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(verified)?;
+        let meta = input.metadata()?;
         ensure!(
-            verified.metadata()?.len() == 64 << 20,
-            "bad staged disk size"
+            meta.is_file() && meta.nlink() == 1 && meta.len() == DISK_BYTES,
+            "bad staged disk"
         );
         ensure!(
-            std::io::copy(&mut File::open(verified)?, &mut self.volume)? == 64 << 20,
+            std::io::copy(&mut input.take(DISK_BYTES), &mut self.volume)? == DISK_BYTES,
             "short standby transfer"
         );
         self.volume.sync_all()?;
-        ensure!(sha256_file(&self.path)? == digest, "standby disk mismatch");
+        verify_disk(&mut self.node, &self.volume, &self.path, digest)?;
         run.event(json!({"phase":"standby-populated","disk_sha256":digest}))
     }
 }
@@ -273,15 +351,44 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
+    fn attachment_requires_a_live_file_descriptor() -> Result<()> {
+        let dir = private_dir().tempdir()?;
+        let path = dir.path().join("held");
+        let volume = File::create_new(&path)?;
+        volume.set_len(DISK_BYTES)?;
+        let key = identity(&volume, &path)?;
+        let pid = std::process::id();
+        require_open(pid, key)?;
+        drop(volume);
+        assert!(require_open(pid, key).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn reject_aliased_modified_or_replaced_disk() -> Result<()> {
+        use std::io::Seek;
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("disk");
         let other = dir.path().join("other");
-        let volume = File::create_new(&path)?;
+        let mut volume = File::create_new(&path)?;
         volume.set_len(64 << 20)?;
         let blank = sha256_file(&path)?;
         check_volume(&volume, &path, &blank)?;
+        damage(&volume, &path)?;
+        assert!(check_volume(&volume, &path, &blank)
+            .unwrap_err()
+            .is::<DiskMismatch>());
+        damage(&volume, &path)?;
+        check_volume(&volume, &path, &blank)?;
+        assert_eq!(volume.stream_position()?, 0);
+        volume.set_len(DISK_BYTES - 1)?;
+        assert!(!check_volume(&volume, &path, &blank)
+            .unwrap_err()
+            .is::<DiskMismatch>());
+        volume.set_len(DISK_BYTES)?;
         fs::hard_link(&path, &other)?;
+        assert!(damage(&volume, &path).is_err());
         assert!(check_volume(&volume, &path, &blank).is_err());
         fs::remove_file(&other)?;
         volume.write_all_at(b"x", 0)?;

@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub disk_after_commit: bool,
     pub application_receipt: bool,
     pub controller: Option<quorum::Trial>,
     pub recovery: Option<RecoveryBoot>,
@@ -376,7 +377,7 @@ pub(super) fn import_stopped(
     } else {
         build_receiver(run, false)?;
     }
-    let (mut dst, mem, page, disk, port, prep) =
+    let (mut dst, mem, page, disk, port, prep, volume) =
         if let Some(mut standby) = live.as_mut().and_then(|l| l.standby.take()) {
             ensure!(
                 live.as_ref().is_some_and(|l| l.cluster.is_some()),
@@ -390,11 +391,12 @@ pub(super) fn import_stopped(
                 standby.path,
                 Some(standby.port),
                 Some(standby.elapsed_ms),
+                Some(standby.volume),
             )
         } else {
             let disk = dir.join("target.raw");
             let (node, mem, page) = receiver(run, dir, Boot::StoppedImport, &disk)?;
-            (node, mem, page, disk, None, None)
+            (node, mem, page, disk, None, None, None)
         };
     let stop_at = |dst: &mut Node, expected: u64| wait_state(dst, &mem, page, expected);
     let (dist, offsets) = receiver_frames(&mem, page)?;
@@ -593,7 +595,12 @@ pub(super) fn import_stopped(
                 dst.status()? == "paused" && dst.capacity()? == 2048,
                 "unready receiver"
             );
-            let digest = cut_id(id, &live.image, &received, &sha256_file(&disk)?);
+            if let Some(fd) = &volume {
+                warm::verify_disk(&mut dst, fd, &disk, hash)?;
+            } else {
+                ensure!(sha256_file(&disk)? == hash, "unverified receiver disk");
+            }
+            let digest = cut_id(id, &live.image, &received, hash);
             if let Some(nic) = &port {
                 warm::require_idle(nic)?;
             }
@@ -608,6 +615,38 @@ pub(super) fn import_stopped(
             run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
             store.barrier(run, quorum::supervisor::Phase::Committed, dir)?;
             receipt["cut"] = json!(digest);
+            if live.disk_after_commit {
+                warm::damage(
+                    volume.as_ref().context("no attached standby volume")?,
+                    &disk,
+                )?;
+            }
+            if let Some(fd) = &volume {
+                let check = warm::verify_disk(&mut dst, fd, &disk, hash);
+                if live.disk_after_commit {
+                    ensure!(
+                        check.is_err_and(|e| e.is::<warm::DiskMismatch>())
+                            && dst.status()? == "paused",
+                        "expected postcommit disk rejection while paused"
+                    );
+                    warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+                    dst.crash()?;
+                    store.require_fenced(run)?;
+                    ensure!(
+                        sha256_file(&dir.join("source.raw"))? == hash
+                            && sha256_file(&dir.join("target.raw"))? == hash,
+                        "frozen disk changed after commit"
+                    );
+                    receipt["postcommit_disk_rejected"] = json!(true);
+                    receipt["running_writers"] = json!(0);
+                    receipt["committed_owner"] = json!("target-2");
+                    receipt["source_records"] = json!(writes::verify_source(dir, id)?);
+                    run.event(json!({"phase":"committed-disk-rejected","running_writers":0,"switch_connected":false}))?;
+                    return Ok(receipt);
+                }
+                check?;
+                run.event(json!({"phase":"committed-disk-verified","pid":dst.vm.0.id(),"disk_sha256":hash}))?;
+            }
             if live.loss || matches!(live.controller, Some(quorum::Trial::LostPermit)) {
                 dst.crash()?;
                 store.require_fenced(run)?;

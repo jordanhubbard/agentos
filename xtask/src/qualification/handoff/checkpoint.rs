@@ -103,10 +103,12 @@ pub(super) fn test(
         suite,
         Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
+            | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
             | Suite::CheckpointSpareCorrupt
+            | Suite::CheckpointSpareDisk
             | Suite::CheckpointRamLoss
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart
@@ -114,10 +116,13 @@ pub(super) fn test(
     );
     let extra_slot = matches!(
         suite,
-        Suite::CheckpointWarmWritesSpare | Suite::CheckpointSpareCorrupt
+        Suite::CheckpointWarmWritesSpare
+            | Suite::CheckpointSpareCorrupt
+            | Suite::CheckpointSpareDisk
     );
     let retry = extra_slot || matches!(suite, Suite::CheckpointWarmRetry);
     let corrupt = matches!(suite, Suite::CheckpointSpareCorrupt);
+    let disk_fault = matches!(suite, Suite::CheckpointSpareDisk);
     let mut spare = None;
     let mut standby = None;
     let coordinated = preboot
@@ -427,6 +432,20 @@ pub(super) fn test(
         if retry {
             let mut failed = standby.take().context("missing first standby")?;
             failed.stage(run, &dest, &hash)?;
+            if disk_fault {
+                warm::damage(&failed.volume, &failed.path)?;
+                let rejected =
+                    warm::verify_disk(&mut failed.node, &failed.volume, &failed.path, &hash);
+                ensure!(
+                    rejected.is_err_and(|e| e.is::<warm::DiskMismatch>())
+                        && failed.node.status()? == "paused",
+                    "expected primary disk digest rejection while paused"
+                );
+                run.event(
+                    json!({"phase":"primary-disk-rejected","pid":failed.node.vm.0.id(),
+                    "offset":(64<<20)-1,"activated":false}),
+                )?;
+            }
             if corrupt {
                 import::reject_primary(run, dir, &mut failed, &export["ram_sha256"])?;
             }
@@ -436,12 +455,16 @@ pub(super) fn test(
                 failed.node.vm.0.try_wait()?.is_some(),
                 "primary still alive"
             );
-            for path in [&source, &dest, &failed.path] {
+            for path in [&source, &dest] {
                 ensure!(
                     sha256_file(path)? == hash,
                     "disk changed during staged loss"
                 );
             }
+            ensure!(
+                (sha256_file(&failed.path)? != hash) == disk_fault,
+                "unexpected primary volume after fencing"
+            );
             drop(failed);
             cluster.as_mut().context("no quorum")?.require_staged(run)?;
             if corrupt {
@@ -477,6 +500,7 @@ pub(super) fn test(
                 _ => None,
             },
             recovery,
+            disk_after_commit: matches!(suite, Suite::CheckpointDiskAfterCommit),
             last_write,
             writer,
             image,
@@ -493,6 +517,9 @@ pub(super) fn test(
             start,
         });
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
+        if disk_fault {
+            result["primary_disk_rejected"] = json!(true);
+        }
         if corrupt {
             result["primary_ram_rejected"] = json!(true);
             result["replica_used"] = json!(true);

@@ -367,6 +367,7 @@ fn measure_application(suite: Suite, writes: bool) -> bool {
                 | Suite::CheckpointWarmRetry
                 | Suite::CheckpointWarmWritesSpare
                 | Suite::CheckpointSpareCorrupt
+                | Suite::CheckpointSpareDisk
         )
 }
 
@@ -385,8 +386,10 @@ pub(super) fn supervise(
         Suite::CheckpointWarmWritesRetry => (Suite::CheckpointWarmRetry, true),
         Suite::CheckpointWarmWritesLoss => (Suite::CheckpointWarmLoss, true),
         Suite::CheckpointWarmWritesRecovery
+        | Suite::CheckpointDiskAfterCommit
         | Suite::CheckpointWarmWritesSpare
         | Suite::CheckpointSpareCorrupt
+        | Suite::CheckpointSpareDisk
         | Suite::CheckpointRamLoss
         | Suite::CheckpointControllerRestart
         | Suite::CheckpointControllerLoss => (suite, true),
@@ -408,6 +411,7 @@ pub(super) fn supervise(
             | Suite::CheckpointExecuteLoss
             | Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
+            | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart
             | Suite::CheckpointControllerLoss
@@ -415,6 +419,7 @@ pub(super) fn supervise(
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
             | Suite::CheckpointSpareCorrupt
+            | Suite::CheckpointSpareDisk
             | Suite::CheckpointRamLoss
             | Suite::CheckpointAbort
             | Suite::CheckpointQuorum
@@ -450,6 +455,7 @@ pub(super) fn supervise(
             | Suite::CheckpointExecuteLoss
             | Suite::CheckpointWarm
             | Suite::CheckpointWarmLoss
+            | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart
             | Suite::CheckpointControllerLoss
@@ -457,6 +463,7 @@ pub(super) fn supervise(
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
             | Suite::CheckpointSpareCorrupt
+            | Suite::CheckpointSpareDisk
             | Suite::CheckpointRamLoss
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
@@ -467,7 +474,9 @@ pub(super) fn supervise(
             &id,
             matches!(
                 suite,
-                Suite::CheckpointWarmWritesSpare | Suite::CheckpointSpareCorrupt
+                Suite::CheckpointWarmWritesSpare
+                    | Suite::CheckpointSpareCorrupt
+                    | Suite::CheckpointSpareDisk
             ),
         )?)
     } else {

@@ -1300,3 +1300,47 @@ The board gate covered the target build path change. Later edits were
 confined to host migration experiments and documentation. The board gate
 does not exercise checkpoint restore. Use the [receiver scenarios](receiver.md)
 for those results. The earlier 24-hour soak runs a different revision.
+
+### Staged volume integrity
+
+[Six receipts](dec20/staged-volume.jsonl) and [source hashes](dec20/staged-volume.sha256)
+cover the [disk trials](receiver.md#disk-fault-trials). The first two
+launches preceded the final host test additions. Their executable source
+matched. The runs overlapped on the shared Linux host using QEMU 10.2.1
+TCG, the one-vCPU ARM64 Buildroot profile, three local mTLS voters,
+private 64 MiB disks and the seven-service native IPC profile. CPU
+sampling was enabled for the successful activations. [Full log hashes](dec20/staged-volume-logs.sha256)
+refer to `_build/evidence/standby-storage-1220/` in the shared checkout.
+
+|Run|Injected condition|Observed result|
+|---|---|---|
+|JhaWO4|Primary disk final byte changed|Spare dispatched in 3038 ms. Callback 4158.988 ms, write gap upper bound 4804 ms, shell 6828 ms. 13 acknowledged records and at least 1200 IPC rounds.|
+|isiXwz|Committed disk changed before dispatch|Rejected while paused, NIC disconnected. Four frozen records, zero running writers, stale rollback denied, target-2 still owns the cut.|
+|nFNrdd|Primary and fallback damaged|Primary digest rejection followed by staged disk mismatch. No spare selection, commit or dispatch.|
+|0LNZTc|Identical bytes under a different inode|Identity failure before commit. No dispatch.|
+|tDFmfz|Ordinary spare control|Callback 4263.335 ms, 14 acknowledged records, 976 IPC rounds minimum.|
+|FKOVtn|RAM corruption control|Callback 5023.266 ms, 15 acknowledged records, 1200 IPC rounds minimum. Missed the five-second goal.|
+
+Each successful activation used the admitted spare PID, verified
+the same cut through commit, confirmed disk integrity before switch
+attachment, matched RAM, CPU, interrupt and device digests, retained
+the TCP exchange and released slot 3. All guardians reported zero
+remaining children and removed scratch. This does not prove a latency
+bound or independent host recovery.
+
+The two external fault trials used a trusted test operator in the
+same UID. In the spare disk test nFNrdd, immediately after the first
+`standby-populated` event, the operator changed byte 67108863 of the
+private target.raw from zero to one. In the ordinary warm writes
+trial 0LNZTc, the operator copied standby.raw after population, used
+cmp to confirm equality, and renamed the copy over the original.
+The two 67108864-byte files had different inodes (36314487 and
+36315354). Require the specific refusal for each case. A missed race
+or unrelated process failure is inconclusive. Never target a device.
+
+`cargo test -p xtask` passed 226 unit and two integration tests.
+`make test-host policy-check` returned zero with the optional
+remoteos-sdl binary absent. Only host qualification code changed.
+The board gate was not rerun for this increment. Cold recovery from
+the committed but unused volume remains under
+task_57312476374b4930971004406783b0ed.

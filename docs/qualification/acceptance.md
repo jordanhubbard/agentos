@@ -787,3 +787,18 @@ record, revalidate the replica against the original export and import
 only into the pre-admitted spare. Require re-export, live TCP, write
 prefix, native progress with pressure enabled and slot release. Refuse
 a modified replica. Local files share the host failure domain.
+
+## Staged volume and activation
+
+On Linux verify the paused QEMU child holds the intended regular raw
+file and the controller's open descriptor matches its unique name.
+Check the full digest on that descriptor before commit and again before
+linking the switch. Path replacement, hard links, truncation, missing
+child descriptors and data errors must fail. Never use the source disk
+as an automatic replacement. In a dedicated primary corruption trial,
+damage the last sector after initial copy, require specific refusal,
+kill the primary, require a valid staged image and quorum, and check
+spare identity, guest memory, TCP, write prefix and slot release.
+Refuse a damaged staged copy too. For damage after commit require zero
+dispatch, zero running writers and refusal of stale rollback. Keep the
+ordinary spare and RAM failure controls.
