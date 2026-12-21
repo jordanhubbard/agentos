@@ -4,6 +4,7 @@ use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
 use replica::{Replica, Update};
 use std::os::unix::fs::FileExt;
+pub(super) mod fp;
 mod import;
 mod precopy;
 mod relay;
@@ -121,6 +122,7 @@ pub(super) fn test(
             | Suite::CheckpointReplica
             | Suite::CheckpointReplicaLost
             | Suite::CheckpointRamPrecopy
+            | Suite::CheckpointFpGuest
             | Suite::CheckpointRamReject
             | Suite::CheckpointRamLate
             | Suite::CheckpointReplicaSlow
@@ -400,6 +402,10 @@ pub(super) fn test(
              "writer":writer,"source_records":rows}),
         );
     }
+    let vectors = fp::enabled(suite);
+    if vectors {
+        fp::start(run, dir, &mut src, &mut cc, profile, id)?;
+    }
     if let Some(store) = &cluster {
         store.barrier(run, quorum::supervisor::Phase::Running, dir)?;
     }
@@ -412,7 +418,7 @@ pub(super) fn test(
         attempt += 1;
         let state = suspend_guest_via_cc(&mut cc, 0)?;
         ensure!(state == 5, "guest did not acknowledge SUSPENDED");
-        if !independent && !retain {
+        if !independent && !retain && !vectors {
             break state;
         }
         // The guest SC is detached. The source still owns the only disk.
@@ -435,10 +441,17 @@ pub(super) fn test(
             json!({"cut_attempt":attempt,"occupied_lrs":occupied,"rehearsal":rehearsal,
                          "elapsed_ms":start.elapsed().as_millis()}),
         )?;
-        if occupied == 0 && !rehearsal {
+        let in_loop = if vectors {
+            let live = fp::live(&raw[263 * 8..], id)?;
+            run.event(json!({"phase":"fp-cut","pc":w(263),"mode":w(265)&15,"in_loop":live,"attempt":attempt,"occupied":occupied}))?;
+            live
+        } else {
+            true
+        };
+        if occupied == 0 && !rehearsal && in_loop {
             break state;
         }
-        ensure!(attempt < 4, "no clean interrupt cut after four attempts");
+        ensure!(attempt < if vectors { 12 } else { 4 }, "no clean guest cut");
         ensure!(
             resume_guest_via_cc(&mut cc, 0)? == 4,
             "source resume failed"
@@ -482,6 +495,12 @@ pub(super) fn test(
             Snapshot::Source
         };
         let export = export_guest(run, dir, &mut src, id, mode)?;
+        if vectors {
+            ensure!(
+                fp::live(&fs::read(dir.join("cpu.bin"))?, id)?,
+                "FP witness changed at export"
+            );
+        }
         if independent || retain {
             ensure!(export["occupied_lrs"] == 0, "occupied list at final cut");
         }
@@ -644,6 +663,7 @@ pub(super) fn test(
             });
         }
         let live = prepared.map(|(image, recovery)| import::Live {
+            vectors,
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {
@@ -775,6 +795,16 @@ pub(super) fn test(
         "guest did not acknowledge RUNNING"
     );
     let resume_ms = start.elapsed().as_millis();
+    if vectors {
+        fp::finish(
+            run,
+            active,
+            &mut remote,
+            profile,
+            id,
+            matches!(suite, Suite::CheckpointFpDamage),
+        )?;
+    }
     if idle {
         run.event(json!({"running_before_http_tail_ms":resume_ms}))?;
         peer.write_all(second)?;

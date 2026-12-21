@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Live<'a> {
+    pub vectors: bool,
     pub damage_seed: bool,
     pub disk_after_commit: bool,
     pub application_receipt: bool,
@@ -831,6 +832,9 @@ pub(super) fn import_stopped(
         );
         let awake = live.start.elapsed().as_millis();
         run.event(json!({"phase":"awake","pid":pid,"uptime":t,"elapsed_ms":awake}))?;
+        if live.vectors {
+            fp::finish(run, &mut dst, &mut cc, live.profile, id, false)?;
+        }
         let pages = id.repeat(16384);
         let pages_digest = format!("{:x}", Sha256::digest(pages.as_bytes()));
         let memory = dst.challenge(&mut cc,live.profile,

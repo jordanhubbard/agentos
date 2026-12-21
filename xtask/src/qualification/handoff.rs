@@ -13,10 +13,15 @@ pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
 // Keep TCP termination outside both boards. Only private Unix sockets are
 // opened. The one-request HTTP peer supplies the second half after fencing.
 fn network(run: &Run, dir: &Path) -> Result<(Process, UnixStream)> {
-    private_network(run, dir, false)
+    private_network(run, dir, false, false)
 }
 
-fn private_network(run: &Run, dir: &Path, receipt: bool) -> Result<(Process, UnixStream)> {
+fn private_network(
+    run: &Run,
+    dir: &Path,
+    receipt: bool,
+    fp: bool,
+) -> Result<(Process, UnixStream)> {
     let mut cmd = Command::new("qemu-system-x86_64");
     let peer = dir.join("http");
     cmd.args([
@@ -35,6 +40,13 @@ fn private_network(run: &Run, dir: &Path, receipt: bool) -> Result<(Process, Uni
         peer.display()
     ));
     let mut wan = String::from("user,id=wan,restrict=on,guestfwd=tcp:10.0.2.100:80-chardev:peer");
+    if fp {
+        cmd.arg("-chardev").arg(format!(
+            "socket,id=fp,path={},server=on,wait=off",
+            dir.join("fp").display()
+        ));
+        wan.push_str(",guestfwd=tcp:10.0.2.100:82-chardev:fp");
+    }
     if receipt {
         cmd.arg("-chardev").arg(format!(
             "socket,id=receipt,path={},server=on,wait=off",
@@ -368,6 +380,7 @@ fn measure_application(suite: Suite, writes: bool) -> bool {
                 | Suite::CheckpointReplica
                 | Suite::CheckpointReplicaLost
                 | Suite::CheckpointRamPrecopy
+                | Suite::CheckpointFpGuest
                 | Suite::CheckpointWarmRetry
                 | Suite::CheckpointWarmWritesSpare
                 | Suite::CheckpointSpareCorrupt
@@ -396,6 +409,7 @@ pub(super) fn supervise(
         | Suite::CheckpointReplica
         | Suite::CheckpointReplicaLost
         | Suite::CheckpointRamPrecopy
+        | Suite::CheckpointFpGuest
         | Suite::CheckpointDiskBudget
         | Suite::CheckpointReplicaCut
         | Suite::CheckpointRamReject
@@ -420,6 +434,8 @@ pub(super) fn supervise(
         suite,
         Suite::Checkpoint
             | Suite::CheckpointIdle
+            | Suite::CheckpointFpBoard
+            | Suite::CheckpointFpDamage
             | Suite::CheckpointImport
             | Suite::CheckpointExecute
             | Suite::CheckpointExecuteQuorum
@@ -432,6 +448,7 @@ pub(super) fn supervise(
             | Suite::CheckpointReplica
             | Suite::CheckpointReplicaLost
             | Suite::CheckpointRamPrecopy
+            | Suite::CheckpointFpGuest
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointRamReject
@@ -487,6 +504,7 @@ pub(super) fn supervise(
             | Suite::CheckpointReplica
             | Suite::CheckpointReplicaLost
             | Suite::CheckpointRamPrecopy
+            | Suite::CheckpointFpGuest
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointRamReject
@@ -520,7 +538,8 @@ pub(super) fn supervise(
         None
     };
     let receipt = measure_application(suite, writes);
-    let (mut switch, mut peer) = private_network(run, sockets.path(), receipt)?;
+    let (mut switch, mut peer) =
+        private_network(run, sockets.path(), receipt, checkpoint::fp::enabled(suite))?;
     let disk = sockets.path().join("source.raw");
     if checkpoint {
         File::create_new(&disk)?.set_len(64 << 20)?;

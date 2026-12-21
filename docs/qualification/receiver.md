@@ -658,3 +658,30 @@ The full-copy control includes its earlier rehearsal in that interval.
 Use the independent write-visibility bounds to assess service effects.
 QMP dumps can stall emulated execution. Reduced writes alone cannot
 establish reduced downtime or a portable live migration mechanism.
+
+### Live FP state
+
+Run the following on the ARM qualification host with clang and lld.
+
+```
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-board
+make qualification-checkpoint-fp-damage
+make qualification-checkpoint-fp-guest
+```
+
+The private switch serves a static user process to the same Buildroot
+kernel and initrd. The process sets 32 distinct Q registers, FPCR and
+FPSR. The cut must see its EL0 spin PC and both instance tags. A shared
+control byte releases the loop after resume. The host checks the hash of
+the resulting 528 bytes. Damage clears only Q31 after whole-board restore
+and requires that precise alternate hash.
+
+**Critical M6 blocker in v5.** The captured 36 user and 24 VCPU words
+in guest_export.h omit this register bank. The v0.8.0 release SDK has
+HAVE_FPU enabled. In the repository seL4 pin e60776ac,
+include/arch/arm/arch/64/mode/machine/fpu.h saves this state privately
+in the TCB. src/arch/arm/object/tcb.c has no architecture transfer
+implementation. Never inspect kernel memory to fill this gap. Restrict
+independent execution to disposable experiments. The whole-board
+control includes the source kernel and its internal state.

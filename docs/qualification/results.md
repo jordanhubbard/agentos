@@ -1521,3 +1521,12 @@ matched in 4knYXz. Rust passed 231 unit and two integration tests.
 `make test-host policy-check` passed with optional remoteos-sdl absent.
 Only the host qualification harness changed. The board gate was not
 repeated.
+
+### ARM live FP negative baseline
+
+[Run records](dec20/fp-baseline.jsonl) and [source hashes](dec20/fp-baseline.sha256)
+for the [live register experiment](receiver.md#live-fp-state).
+Whole-board m0e2LC matched, DwP6S0 detected deliberate damage.
+Both independent v5 transfers pIuG02 and YIgyNo failed. Despite a
+working shell and application receipts, the digest in each case was
+SHA-256 of 528 zero bytes. Cleanup passed in all four runs.

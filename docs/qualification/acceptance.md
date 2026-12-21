@@ -855,3 +855,14 @@ After the final RAM pass and source exit, independently damage one
 receiver page. Require rejection during the importer's pinned readback,
 a reaped receiver, no switch attachment or dispatch and confirmed staged
 ownership with stale rollback denied.
+
+### Live ARM FP and SIMD state
+
+Run a standalone static Linux workload on the unchanged Buildroot guest.
+Load all 32 vector registers with distinct, instance-bound 128-bit
+patterns and set FPCR and FPSR. Require a suspended EL0 PC inside its
+register-resident loop, matching instance tags and clean interrupt cut.
+Require byte-exact 528-byte output after resume, with a whole-board
+control, deliberate corruption detection and independent receiver trials.
+A saved process context or a shell login cannot satisfy this test.
+Record mismatches as failures and retain the existing non-FP regression.
