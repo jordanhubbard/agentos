@@ -390,7 +390,7 @@ described above. There is no writable cluster store or membership
 service on these disks.
 
 Build on Linux using the paired dependencies above, plus sgdisk,
-sfdisk, fsck.fat and sha256sum. Keep the entire pair directory including
+sfdisk, fsck.fat, zstd and sha256sum. Keep the entire pair directory including
 `arm/virtboot.bin`. Use the path printed by `make qualification-pair`.
 The example sizes are decimal byte counts for emulation. For a future
 physical trial, use exact measured capacities with 512-byte logical
@@ -407,7 +407,12 @@ PC99_BYTES=8000000000 PI5B_BYTES=16000000000 make qualification-provision
 ```
 
 The new run prints a different path. Require `passed=true` in its
-result.json. In its `boot-disks` directory run `sha256sum -c SHA256SUMS`.
+result.json. In its `boot-disks` directory run `sha256sum -c SHA256SUMS`
+and `sha256sum -c SHA256SUMS.zst-files`. Both raw disks and both
+Zstandard archives are published together after the decoder reproduces
+each raw disk's size and digest. Allow local TMPDIR space for one
+extra sparse disk. Preserve result.json separately from the transport
+as the trusted record of the provisioned bytes.
 Use the checksums from that run. The installer creates fresh GPT GUIDs
 each time. Pi retains its MBR ID and both FAT serials are fixed. Never
 use them as node identities. The remaining disk space is unallocated.
@@ -438,6 +443,41 @@ sha256sum -c SHA256SUMS
 See the [installation evidence](results.md#receiver-period-media)
 before selecting a disk. An 8 GB image may exceed the available space
 on media sold as 8 GB. These examples do not establish device support.
+
+## Check transported media and returned captures
+
+Use `make qualification-readback` on a local regular file. Supply a
+trusted raw digest and capacity from the original provisioning run
+independently of the returned file. A checksum computed from the returned
+file itself would miss changes outside the boot volume. The following
+example uses the reviewed [receipt](dec20/provision-u7p3if.json) for
+the two example archives. Each invocation checks one board.
+
+```sh
+bundle="$PWD/_build/evidence/provision-u7p3if/boot-disks"
+receipt=docs/qualification/dec20/provision-u7p3if.json
+for board in pc99 pi5b; do
+  READBACK_BOARD="$board" \
+  READBACK_FILE="$bundle/agentos-$board.raw.zst" \
+  READBACK_BYTES="$(jq -er ".evidence.$board.bytes" "$receipt")" \
+  READBACK_SHA256="$(jq -er ".evidence.$board.sha256" "$receipt")" \
+  make qualification-readback || exit 1
+done
+```
+
+For an offline capture, substitute a complete raw file without the
+`.zst` suffix. Never pass a device node. Use private local scratch
+space up to the declared disk size. The decoder limits the window to
+128 MiB and accepts archives up to disk length plus 1 MiB. It checks
+for excess output and creates a sparse temporary snapshot. A mismatch
+requires preserving the original, checking the selected receipt and
+reacquiring the capture before use. Do not repair the evidence.
+
+Inspect result.json, the whole-disk hash, layout and FAT logs and, for
+PC99, check-gpt.log. The tool retains an extracted boot partition after
+the whole-disk check. Protect the run directory. The test relies on a
+trusted host and a stable local file. It cannot attest the capture
+device or establish successful firmware handoff.
 
 ## Linux lab cleanup
 

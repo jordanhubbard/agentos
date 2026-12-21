@@ -51,6 +51,7 @@ enum Suite {
     ReceiverSeries,
     Pair,
     Provision,
+    Readback,
     Arm,
     Pi5Capture,
     LargeInitrd,
@@ -326,6 +327,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::ReceiverSeries => "receiver-series",
         Suite::Pair => "pair",
         Suite::Provision => "provision",
+        Suite::Readback => "readback",
         Suite::Arm => "arm",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
@@ -417,6 +419,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ReceiverSeries => receiver_series::test(&run),
             Suite::Pair => pair(&run),
             Suite::Provision => provision::test(&run),
+            Suite::Readback => provision::readback(&run),
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
             Suite::ClusterRoles => quorum::roles::test(&run),
             #[cfg(target_os = "linux")]

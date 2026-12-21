@@ -738,3 +738,20 @@ strictly below 5000000 µs for the series timing verdict. On a timing
 miss continue collecting the other trials, persist the complete summary
 and return nonzero. On a functional failure stop before scheduling another
 workload.
+
+## Offline media return gate
+
+Before testing a physical write, accept a regular raw capture or Zstandard
+transport of each provisioned board only at the separately recorded byte
+length and SHA-256. Verify a private snapshot before parsing disk structures.
+Require a clean secondary and primary GPT on PC99, bootable MBR on Pi,
+the expected single partition, pinned FAT bytes and a clean read-only FAT
+check. Exercise truncation, excess output, wrong board, link substitution,
+changed boot bytes, damaged backup GPT and data corruption outside the
+partition. Keep the original intact. This gate cannot establish where a
+capture came from, successful boot or physical persistence.
+
+Provisioning must publish the raw and compressed pair together only after
+bounded decoding returns each original size and whole-disk digest. Retain
+both checksum lists and per-board receipts. Force a compression failure
+and check that no boot-disks directory becomes visible.

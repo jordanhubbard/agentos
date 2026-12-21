@@ -95,6 +95,10 @@ qualification-notification-failover:
 qualification-provision:
 	cargo xtask qualify provision
 
+.PHONY: qualification-readback
+qualification-readback:
+	cargo xtask qualify readback
+
 .PHONY: qualification-cleanup
 qualification-cleanup:
 	cargo xtask qualify cleanup

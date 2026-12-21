@@ -123,13 +123,59 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
     out.sync_all()?;
     ensure!(out.metadata()?.len() == bytes, "capacity changed");
     drop(out);
+    let expected = run.dir.join(format!("{name}.expected"));
+    partition(&source, fat, &mut File::create_new(&expected)?)?;
+    ensure!(
+        sha256_file(&expected)? == fat_pin(pc),
+        "unqualified source FAT"
+    );
+    let (id, digest) = inspect_disk(run, &disk, pc, bytes)?;
+    if pc {
+        media::boot(run, &disk, "installed", None)?;
+        media::boot(run, &disk, "amd-usb", None)?;
+    } else {
+        pi_readback(run, input, &disk)?;
+    }
+    let hash = disk_hash(run, &disk, name)?;
+    let archive = format!("{filename}.zst");
+    let packed = stage.join(&archive);
+    run.step(
+        &format!("{name}-compress"),
+        Command::new("zstd")
+            .args(["-q", "-3", "--single-thread", "--check", "-o"])
+            .arg(&packed)
+            .arg(&disk),
+        1200,
+    )?;
+    File::open(&packed)?.sync_all()?;
+    let tmp = private_dir().tempdir()?;
+    let decoded = tmp.path().join("decoded.raw");
+    capture(&packed, &decoded, bytes, true)?;
+    ensure!(
+        disk_hash(run, &decoded, &format!("{name}-decoded"))? == hash,
+        "archive round trip failed"
+    );
+    let packed_hash = disk_hash(run, &packed, &format!("{name}-archive"))?;
+    Ok(
+        json!({"file":filename,"bytes":bytes,"source_sha256":pin,"fat_sha256":digest,
+        "archive":archive,"archive_sha256":packed_hash,"archive_bytes":packed.metadata()?.len(),
+        "disk_id":id,"sha256":hash}),
+    )
+}
+
+fn inspect_disk(run: &Run, disk: &Path, pc: bool, bytes: u64) -> Result<(Value, String)> {
+    let (name, fat) = if pc {
+        ("pc99", 64 * MIB)
+    } else {
+        ("pi5b", 95 * MIB)
+    };
     if pc {
         run.step(
             "check-gpt",
             Command::new("sgdisk")
                 .env("LC_ALL", "C")
                 .arg("-v")
-                .arg(&disk),
+                .arg(disk),
             30,
         )?;
         // sgdisk can exit zero while reporting a misplaced secondary GPT.
@@ -141,7 +187,7 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
     }
     let inspect = format!("{name}-layout");
     run.launch_query(
-        &mut Command::new("sfdisk").arg("--json").arg(&disk),
+        &mut Command::new("sfdisk").arg("--json").arg(disk),
         &inspect,
     )?
     .finish(30)?;
@@ -149,26 +195,21 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
         serde_json::from_reader(File::open(run.dir.join(format!("{inspect}.log")))?)?;
     let table = &report["partitiontable"];
     layout(table, pc, bytes)?;
-    let expected = run.dir.join(format!("{name}.expected"));
     let readback = run.dir.join(format!("{name}.fat"));
-    partition(&source, fat, &mut File::create_new(&expected)?)?;
-    partition(&disk, fat, &mut File::create_new(&readback)?)?;
+    partition(disk, fat, &mut File::create_new(&readback)?)?;
     let digest = sha256_file(&readback)?;
-    ensure!(sha256_file(&expected)? == digest, "boot partition mismatch");
+    ensure!(fat_pin(pc) == digest, "boot partition mismatch");
     run.step(
         &format!("{name}-fsck"),
         Command::new("fsck.fat").arg("-n").arg(&readback),
         30,
     )?;
-    if pc {
-        media::boot(run, &disk, "installed", None)?;
-        media::boot(run, &disk, "amd-usb", None)?;
-    }
-    if !pc {
-        pi_readback(run, input, &disk)?;
-    }
+    Ok((table["id"].clone(), digest))
+}
+
+fn disk_hash(run: &Run, disk: &Path, name: &str) -> Result<String> {
     let check = format!("{name}-sha256");
-    run.launch_query(Command::new("sha256sum").arg(&disk), &check)?
+    run.launch_query(Command::new("sha256sum").arg(disk), &check)?
         .finish(1200)?;
     let text = fs::read_to_string(run.dir.join(format!("{check}.log")))?;
     let hash = text
@@ -179,9 +220,97 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
         hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()),
         "invalid disk digest"
     );
+    Ok(hash.to_owned())
+}
+
+// Decode at most one disk plus an EOF probe. Sparse holes keep a returned
+// capacity-sized image cheap to inspect on the private scratch filesystem.
+fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> {
+    ensure!(
+        src.symlink_metadata()?.is_file(),
+        "expected regular capture"
+    );
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(src)?;
+    let meta = file.metadata()?;
+    ensure!(
+        meta.is_file()
+            && if compressed {
+                meta.len() <= bytes + MIB
+            } else {
+                meta.len() == bytes
+            },
+        "wrong capture size or type"
+    );
+    let mut input: Box<dyn Read> = if compressed {
+        let mut decoder = zstd::Decoder::new(file.take(meta.len()))?;
+        decoder.window_log_max(27)?;
+        Box::new(decoder)
+    } else {
+        Box::new(file)
+    };
+    let mut out = File::create_new(dest)?;
+    let mut buf = vec![0; MIB as usize];
+    let zero = vec![0; buf.len()];
+    let start = Instant::now();
+    let mut pos = 0;
+    while pos < bytes {
+        ensure!(
+            start.elapsed() < Duration::from_secs(1200),
+            "capture timeout"
+        );
+        let n = (bytes - pos).min(MIB) as usize;
+        input
+            .read_exact(&mut buf[..n])
+            .context("short disk capture")?;
+        if buf[..n] != zero[..n] {
+            out.seek(SeekFrom::Start(pos))?;
+            out.write_all(&buf[..n])?;
+        }
+        pos += n as u64;
+    }
+    ensure!(input.read(&mut buf[..1])? == 0, "excess disk capture");
+    out.set_len(bytes)?;
+    out.sync_all()?;
+    Ok(())
+}
+
+// Independently qualified partition digests from provision-Y1kXvC.
+fn fat_pin(pc: bool) -> &'static str {
+    if pc {
+        "705a26bc21575efdb93fcb3c454849aebec3b2a4b1d5deaa07d74fe3b93d4cb9"
+    } else {
+        "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb"
+    }
+}
+
+pub(super) fn readback(run: &Run) -> Result<Value> {
+    let board = std::env::var("READBACK_BOARD")?;
+    let (pc, min) = match board.as_str() {
+        "pc99" => (true, 66 * MIB),
+        "pi5b" => (false, 96 * MIB),
+        _ => bail!("expected pc99 or pi5b"),
+    };
+    let bytes = capacity(&std::env::var("READBACK_BYTES")?, min)?;
+    let expected = std::env::var("READBACK_SHA256")?;
+    ensure!(
+        expected.len() == 64 && expected.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid trusted disk digest"
+    );
+    let src = PathBuf::from(std::env::var_os("READBACK_FILE").context("set READBACK_FILE")?);
+    let compressed = src.extension().is_some_and(|ext| ext == "zst");
+    let tmp = private_dir().tempdir()?;
+    let disk = tmp.path().join("capture.raw");
+    run.event(json!({"board":board,"bytes":bytes,"expected_sha256":expected,"zstd":compressed}))?;
+    capture(&src, &disk, bytes, compressed)?;
+    let hash = disk_hash(run, &disk, &board)?;
+    ensure!(expected.eq_ignore_ascii_case(&hash), "whole disk mismatch");
+    let (id, digest) = inspect_disk(run, &disk, pc, bytes)?;
     Ok(
-        json!({"file":filename,"bytes":bytes,"source_sha256":pin,"fat_sha256":digest,
-        "disk_id":table["id"],"sha256":hash}),
+        json!({"board":board,"disk_id":id,"sha256":hash,"bytes":bytes,"fat_sha256":digest,
+        "zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
     )
 }
 
@@ -194,7 +323,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let pc = install(run, &stage, &input, true)?;
     let pi = install(run, &stage, &input, false)?;
     let mut sums = File::create_new(stage.join("SHA256SUMS"))?;
+    let mut archives = File::create_new(stage.join("SHA256SUMS.zst-files"))?;
     for d in [&pc, &pi] {
+        writeln!(
+            archives,
+            "{}  {}",
+            d["archive_sha256"].as_str().unwrap(),
+            d["archive"].as_str().unwrap()
+        )?;
         writeln!(
             sums,
             "{}  {}",
@@ -203,6 +339,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         )?;
     }
     sums.sync_all()?;
+    archives.sync_all()?;
     let bundle = run.dir.join("boot-disks");
     fs::rename(stage, &bundle)?;
     Ok(
@@ -214,6 +351,45 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_bounds_and_sparse_round_trip() -> Result<()> {
+        let dir = private_dir().tempdir()?;
+        let src = dir.path().join("disk");
+        let n = 3 * MIB + 512;
+        let mut data = vec![0; n as usize];
+        data[MIB as usize] = 7;
+        data[n as usize - 1] = 42;
+        for compressed in [false, true] {
+            let out = dir.path().join(format!("copy-{compressed}"));
+            let mut bytes = if compressed {
+                zstd::encode_all(&data[..], 1)?
+            } else {
+                data.clone()
+            };
+            fs::write(&src, &bytes)?;
+            capture(&src, &out, n, compressed)?;
+            assert_eq!(fs::read(&out)?, data);
+            assert!(capture(&src, &out, n, compressed).is_err());
+            for limit in [n - 512, n + 512] {
+                let bad = dir.path().join(format!("bad-{compressed}-{limit}"));
+                assert!(capture(&src, &bad, limit, compressed).is_err());
+            }
+            bytes.pop();
+            fs::write(&src, bytes)?;
+            assert!(capture(
+                &src,
+                &dir.path().join(format!("short-{compressed}")),
+                n,
+                compressed
+            )
+            .is_err());
+        }
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&src, &link)?;
+        assert!(capture(&link, &dir.path().join("linked"), n, true).is_err());
+        Ok(())
+    }
 
     #[test]
     fn firmware_requires_complete_read_and_matching_digest() {

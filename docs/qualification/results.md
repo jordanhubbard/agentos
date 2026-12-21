@@ -1225,3 +1225,33 @@ series and updated renewal probe on ab7f6fa457. The installer pin was
 refreshed separately after the gate started. Both media trees matched
 the full source manifest after that change. The gate does not exercise
 the diagnostic scheduling profiles, Pi hardware or physical isolation.
+
+### Returned boot media
+
+Linux x86-64 7.0.0-48, Rust 1.98.0 and zstd 1.5.7. The local test
+clone used 2ff621c799 with [these changes](dec20/readback-source.sha256).
+`cargo test -p xtask` passed 222 unit and two integration tests.
+`make test-host policy-check` passed. This is a host tooling change.
+The full board gate was not repeated for this change.
+
+[Provisioning](dec20/provision-u7p3if.json) from pair-109xgP took
+49.707 s including the PC99 UEFI and emulated AMD USB checks, ARM virt
+firmware FAT read without Pi execution, compression and whole-disk
+decode checks. Both checksum lists passed against the local files.
+Only archives, checksum lists and selected logs were copied to the shared
+workspace. [Rechecking](runbook.md#check-transported-media-and-returned-captures)
+the shared copies took 7.436 s for 8 GB PC99 and 14.574 s for 16 GB Pi.
+These are emulated capacities. Physical writes and boots remain open
+under task_6e38d5259f7b41aea1ea594974671225.
+
+The [controls](dec20/readback.jsonl) include two successful raw captures
+from provision-YjS9Um. On separate copies overwrite one byte with 0x51
+at PC99 length minus 512 (backup header), 1048576 (FAT), or Pi offset
+446 (boot indicator). For these three parser probes deliberately supply
+the altered digest to reach structural checks. Each failed as expected.
+Keep the original trusted digest for a write at PC99 length minus 65536,
+a mismatched board, a symlink, a Zstandard archive truncated one byte
+and a second frame containing one extra byte. All five failed. The
+original raw pair passed checksum verification afterward. A private PATH
+with zstd pointing to /usr/bin/false caused [compression failure](dec20/provision-x1zjUl.json)
+and left no published boot-disks directory.
