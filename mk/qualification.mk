@@ -40,7 +40,7 @@ qualification-arm:
 	cargo xtask qualify arm
 
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
-    qualification-checkpoint-fp-stock qualification-checkpoint-fp-mismatch qualification-checkpoint-fp-move qualification-checkpoint-fp-pair qualification-checkpoint-fp-fault \
+    qualification-checkpoint-fp-stock qualification-checkpoint-fp-mismatch qualification-checkpoint-fp-move qualification-checkpoint-fp-pair qualification-checkpoint-fp-fault qualification-checkpoint-fp-spare qualification-checkpoint-fp-exhaust \
     qualification-checkpoint-fp-board qualification-checkpoint-fp-damage qualification-checkpoint-fp-guest qualification-checkpoint-fp-reject qualification-checkpoint-fp-abort \
     qualification-checkpoint-spare-disk qualification-checkpoint-disk-after-commit \
     qualification-checkpoint-disk-precopy qualification-checkpoint-disk-budget \

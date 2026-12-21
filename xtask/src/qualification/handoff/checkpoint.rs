@@ -130,6 +130,8 @@ pub(super) fn test(
             | Suite::CheckpointFpMove
             | Suite::CheckpointFpPair
             | Suite::CheckpointFpFault
+            | Suite::CheckpointFpSpare
+            | Suite::CheckpointFpExhaust
             | Suite::CheckpointRamReject
             | Suite::CheckpointRamLate
             | Suite::CheckpointReplicaSlow
@@ -153,6 +155,7 @@ pub(super) fn test(
             | Suite::CheckpointSpareCorrupt
             | Suite::CheckpointSpareDisk
     );
+    let fp_retry = matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust);
     let retry = extra_slot || matches!(suite, Suite::CheckpointWarmRetry);
     let corrupt = matches!(suite, Suite::CheckpointSpareCorrupt);
     let disk_fault = matches!(suite, Suite::CheckpointSpareDisk);
@@ -192,10 +195,14 @@ pub(super) fn test(
         let image = import::build_receiver(run, true, abi)?;
         if preboot {
             let first = dir.join("first");
-            if retry {
+            if retry || fp_retry {
                 fs::create_dir(&first)?;
             }
-            if extra_slot {
+            if extra_slot || fp_retry {
+                cluster
+                    .as_ref()
+                    .context("missing quorum")?
+                    .require_spare()?;
                 // Each QEMU keeps its own serial stream, QMP, RAM, NIC and raw
                 // volume. Only the final receiver uses the main target logs.
                 let primary = Run {
@@ -381,6 +388,18 @@ pub(super) fn test(
             "partial transfer visible"
         );
     }
+    if fp_retry {
+        ensure!(
+            fp::compatible(
+                run,
+                dir,
+                &mut src,
+                spare.as_mut().context("missing FP spare")?,
+                7
+            )?,
+            "incompatible FP spare"
+        );
+    }
     let mismatch = if fp::el0(suite) {
         !fp::compatible(
             run,
@@ -392,6 +411,7 @@ pub(super) fn test(
     } else {
         false
     };
+    ensure!(!fp_retry || !mismatch, "incompatible FP primary");
     ensure!(
         !matches!(suite, Suite::CheckpointFpMismatch) || mismatch,
         "accepted incompatible ABI"
@@ -791,7 +811,9 @@ pub(super) fn test(
             stock,
             pair,
             version: fp::version(suite),
-            damage_vectors: matches!(suite, Suite::CheckpointFpReject | Suite::CheckpointFpFault),
+            damage_vectors: fp_retry
+                || matches!(suite, Suite::CheckpointFpReject | Suite::CheckpointFpFault),
+            fp_spare: spare.map(|node| (node, matches!(suite, Suite::CheckpointFpExhaust))),
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {

@@ -957,3 +957,23 @@ retry. Deliberately terminate the child and separately suppress one
 console record while leaving the guest file intact. Require both runs
 to fail with distinct evidence. Treat host decoding counters as local
 observations only. Keep raw guest output private.
+
+### Staged FP readback replacement
+
+Before suspension admit two independently booted, paused v7 receivers
+with separate isolated NICs and disks. Verify both ABIs against the
+running source. Reap the source, durably stage a single cut and damage
+Q31 on the primary after file verification. Require an exact one-bit
+readback mismatch, a stopped and isolated primary, confirmed process
+exit, unchanged disk copies, an unchanged staged owner and stale rollback
+denial before using the spare. Revalidate the entire cut on the spare.
+Require one activation, exact relocated Linux register output, shell,
+RAM, monotonic guest samples, active HTTP completion, native IPC and
+synchronized writes. Measure dispatch and callback separately. Repeat
+with both receivers damaged and require zero writers, no commit, no
+activation and no third attempt. Retain the single-receiver refusal.
+
+In a disposable harness copy change one hex digit of the expected
+source fence only in the read-only approval transaction. Require a
+failed compare before spare import. Keep the ordinary designated
+workload, reservation and stored fence unchanged.

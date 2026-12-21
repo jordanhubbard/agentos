@@ -26,6 +26,11 @@ The [v7 experiment](docs/qualification/receiver.md#address-independent-el0-hando
 accepts aligned AArch64 EL0 cuts without a workload signature and checks
 register state on the guest TCB before activation. Kernel-mode cuts,
 untrusted workloads and physical migration remain unqualified.
+The [staged v7 recovery trial](docs/qualification/receiver.md#staged-v7-register-recovery)
+allows one pre-admitted spare after a damaged register readback.
+The controller reaps the rejected board and verifies the original
+fence and reservation before importing the same cut on the spare.
+This trial requires a surviving controller and an intact local cut.
 The [v5 receiver](docs/qualification/queue-cut.md) validates posted writable
 buffers, restores the console receive cursor and checks network identity.
 It rejects occupied hardware interrupt slots. The separate

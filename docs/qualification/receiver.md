@@ -893,3 +893,55 @@ generated records, eleven received and a sequence error. It exercises
 detection of omitted output without claiming a CC transport fault.
 Both injections happen after activation. Discard the boards. They do
 not test rollback or recovery of a committed guest.
+
+### Staged v7 register recovery
+
+The previous single-receiver refusal still terminates with a staged
+owner. The following lab cases reserve one spare in addition to the
+source and primary. They require three 2048 MiB QEMU boards and a
+local three-voter etcd cluster. Use the v7 prerequisites above.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-spare
+make qualification-checkpoint-fp-exhaust
+make qualification-checkpoint-fp-fault
+make qualification-checkpoint-fp-reject
+make qualification-checkpoint-spare-disk
+```
+
+The two new scenarios use the relocated ARM Linux workload. The
+controller tests competing capacity claims and reserves slot 3 in
+the same transaction as the owner transition. Before suspension it
+checks both independent receivers against the source ABI. Each has
+its own private volume and detached network. After the source exits,
+the controller stages the original cut and deliberately flips a bit
+in Q31 on the primary. Only the specific confirmed corruption in
+these fault scenarios exercises the replacement path. Other errors
+fail the trial.
+
+The primary must still be paused, with an idle NIC and the expected
+disk open. Reap its process and verify all three populated disk paths
+before the next attempt. Reject a stale rollback. A read-only etcd
+transaction compares the staged owner, original source fence, absence
+of the target audit entry and the slot reservation. A missing or
+ambiguous result stops the trial. Only then may the operator reuse the
+admitted spare. The spare goes through the complete original import
+path using the same manifest, timing origin, writer history and open
+HTTP connection. Commit again compares the immutable fence, owner and
+slot and rejects a mismatched digest and duplicate promotion.
+
+The exhaust case injects the same corruption on the spare. Require
+two reaped receivers, zero running writers and an unchanged staged
+owner before lab cleanup. The spare is consumed on selection. There
+is no unbounded retry, automatic source restart or durable operator
+takeover here. These tests cover a live trusted local controller and
+an intact staged copy. Losing the controller or the only good cut
+requires a separate recovery path.
+
+To test the admission check in a disposable checkout, apply
+`git apply docs/qualification/dec20/fp-retry-mutant.txt` and rerun
+`make qualification-checkpoint-fp-spare` with the settings above.
+The patch changes only the expected digest in the read transaction.
+Require a failed comparison, a staged owner in the failure branch,
+no fp-replace event and no activation. Discard the mutated copy.

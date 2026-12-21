@@ -388,6 +388,8 @@ fn measure_application(suite: Suite, writes: bool) -> bool {
                 | Suite::CheckpointFpMove
                 | Suite::CheckpointFpPair
                 | Suite::CheckpointFpFault
+                | Suite::CheckpointFpSpare
+                | Suite::CheckpointFpExhaust
                 | Suite::CheckpointWarmRetry
                 | Suite::CheckpointWarmWritesSpare
                 | Suite::CheckpointSpareCorrupt
@@ -432,6 +434,8 @@ pub(super) fn supervise(
         | Suite::CheckpointFpMove
         | Suite::CheckpointFpPair
         | Suite::CheckpointFpFault
+        | Suite::CheckpointFpSpare
+        | Suite::CheckpointFpExhaust
         | Suite::CheckpointDiskBudget
         | Suite::CheckpointReplicaCut
         | Suite::CheckpointRamReject
@@ -478,6 +482,8 @@ pub(super) fn supervise(
             | Suite::CheckpointFpMove
             | Suite::CheckpointFpPair
             | Suite::CheckpointFpFault
+            | Suite::CheckpointFpSpare
+            | Suite::CheckpointFpExhaust
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointRamReject
@@ -546,6 +552,8 @@ pub(super) fn supervise(
             | Suite::CheckpointFpMove
             | Suite::CheckpointFpPair
             | Suite::CheckpointFpFault
+            | Suite::CheckpointFpSpare
+            | Suite::CheckpointFpExhaust
             | Suite::CheckpointDiskBudget
             | Suite::CheckpointReplicaCut
             | Suite::CheckpointRamReject
@@ -573,6 +581,8 @@ pub(super) fn supervise(
                 Suite::CheckpointWarmWritesSpare
                     | Suite::CheckpointSpareCorrupt
                     | Suite::CheckpointSpareDisk
+                    | Suite::CheckpointFpSpare
+                    | Suite::CheckpointFpExhaust
             ),
         )?)
     } else {

@@ -12,6 +12,8 @@ pub(in super::super) fn enabled(s: Suite) -> bool {
             | Suite::CheckpointFpAbort
             | Suite::CheckpointFpMove
             | Suite::CheckpointFpPair
+            | Suite::CheckpointFpSpare
+            | Suite::CheckpointFpExhaust
     )
 }
 
@@ -450,6 +452,8 @@ pub(in super::super) fn el0(s: Suite) -> bool {
             | Suite::CheckpointFpMismatch
             | Suite::CheckpointFpMove
             | Suite::CheckpointFpPair
+            | Suite::CheckpointFpSpare
+            | Suite::CheckpointFpExhaust
             | Suite::CheckpointFpFault
     )
 }

@@ -1,0 +1,56 @@
+checkpoint-fp-spare-qT47ZO/txn-10.in
+value("owner") = "18f3298ef45ea6c8-staged-1"
+value("fence/18f3298ef45ea6c8/source-1") = "699af3b0a672e6caa6578ac94faf213661e8638e56c720e1d5d4e7d1ddedc32b"
+version("audit/18f3298ef45ea6c8/target-2") = "0"
+value("slots/3") = "18f3298ef45ea6c8"
+
+get owner
+
+get owner
+
+SUCCESS
+
+owner
+18f3298ef45ea6c8-staged-1
+checkpoint-fp-exhaust-mslCTP/txn-10.in
+value("owner") = "18f3298f04cf434f-staged-1"
+value("fence/18f3298f04cf434f/source-1") = "44ad49cc29b63bf7b326e64967b78ba2cf6961d9edc89fb9be68d6a13dc5e319"
+version("audit/18f3298f04cf434f/target-2") = "0"
+value("slots/3") = "18f3298f04cf434f"
+
+get owner
+
+get owner
+
+SUCCESS
+
+owner
+18f3298f04cf434f-staged-1
+checkpoint-fp-exhaust-mslCTP/txn-12.in
+value("owner") = "18f3298f04cf434f-staged-1"
+value("fence/18f3298f04cf434f/source-1") = "44ad49cc29b63bf7b326e64967b78ba2cf6961d9edc89fb9be68d6a13dc5e319"
+version("audit/18f3298f04cf434f/target-2") = "0"
+value("slots/3") = "18f3298f04cf434f"
+
+get owner
+
+get owner
+
+SUCCESS
+
+owner
+18f3298f04cf434f-staged-1
+checkpoint-fp-spare-re0InX/txn-10.in
+value("owner") = "18f329a1018ef009-staged-1"
+value("fence/18f329a1018ef009/source-1") = "0536be15b626de1c6523be9ac1e7773b7d715934f06f5fc001efb49e07daf22d"
+version("audit/18f329a1018ef009/target-2") = "0"
+value("slots/3") = "18f329a1018ef009"
+
+get owner
+
+get owner
+
+FAILURE
+
+owner
+18f329a1018ef009-staged-1

@@ -572,6 +572,36 @@ impl Cluster {
         self.cas(run, Some("reserved-1"), Some("rollback-1"), false)?;
         self.confirm(run, "staged-1")
     }
+    pub(super) fn require_spare(&self) -> Result<()> {
+        ensure!(self.spare, "no third slot reserved");
+        Ok(())
+    }
+
+    // A single read-only transaction prevents combining an older fence
+    // with a later owner or capacity reservation across a leadership change.
+    pub(super) fn check_fp_fence(&mut self, run: &Run, cut: &str) -> Result<()> {
+        ensure!(
+            cut.len() == 64 && cut.bytes().all(|b| b.is_ascii_hexdigit()),
+            "bad FP cut"
+        );
+        self.require_staged(run)?;
+        let id = &self.instance;
+        let mut compare = format!(
+            "value(\"owner\") = \"{id}-staged-1\"\nvalue(\"fence/{id}/source-1\") = \"{cut}\"\nversion(\"audit/{id}/target-2\") = \"0\""
+        );
+        if self.spare {
+            compare.push_str(&format!("\nvalue(\"slots/3\") = \"{id}\""));
+        }
+        self.transition(
+            run,
+            Some("staged-1"),
+            Some("staged-1"),
+            true,
+            &compare,
+            "get owner",
+        )?;
+        run.event(json!({"phase":"fp-fence-verified","cut":cut,"spare_reserved":self.spare}))
+    }
     pub(super) fn reject_partial_cut(&mut self, run: &Run) -> Result<()> {
         self.cas_volume(
             run,

@@ -1770,3 +1770,55 @@ dispatched in 3439 ms and saw the application callback in 6375 ms.
 Across both series all sixteen results reported scratch cleanup and
 zero remaining children. Private artifacts in _build/evidence/observe-1220
 have [these hashes](dec20/observe-logs.sha256).
+
+### Staged v7 spare trials
+
+Use the [procedure and limits](receiver.md#staged-v7-register-recovery)
+with the [acceptance criteria](acceptance.md#staged-fp-readback-replacement).
+The [development runs](dec20/fp-retry-development.jsonl) used
+[earlier code](dec20/fp-retry-development.sha256). LYANmz and nubMMH
+started three boards while allocating only two slots. Exclude them
+from admission and recovery claims. The corrected harness reserves
+slot 3, checks contention and requires the reservation at preboot
+and in a transaction that also checks the source fence after failure.
+
+In the [corrected series](dec20/fp-retry.jsonl) on the
+[listed inputs](dec20/fp-retry-source.sha256), qT47ZO rejected
+the corrupted primary, verified the staged state and selected the
+already paused spare at 2366 ms. It dispatched at 4343 ms and saw
+the application callback at 5899 ms from the start of the handoff.
+The relocated Linux probe returned its exact register digest.
+The disk writer continued from 7 to 19 synchronized records with
+a 6.279–6.290 s observed write gap including sleep and polling.
+Native IPC advanced by at least 1392 complete rounds. The guest
+writer uptime sequence remained increasing. These are local QEMU
+observations on a shared builder. They establish no physical failover
+deadline or uninterrupted service.
+
+In mslCTP both loaded registers failed independent readback. Two
+separate QEMU processes were reaped. Each read-only transaction
+observed the same staged cut and reservation with no target audit
+entry. No activation or third import occurred. This is a refusal
+test. The harness removes its private cluster and data on exit.
+
+The [read transactions](dec20/fp-retry-fences.txt) also include
+re0InX with [one deliberately changed digit](dec20/fp-retry-mutant.txt)
+in the comparison. The stored cut begins with a different digit as
+recorded in the staged event. Transaction 10 returned FAILURE with
+the owner still staged. The command exited nonzero before replacement.
+This negative result is included in the corrected series. The earlier
+two-slot observations are excluded. Host testing ran
+`cargo test -p xtask` (237 plus 2 passed) and
+`make test-host policy-check` (passed with optional remoteos-sdl
+absent). The changes affect the Linux qualification controller and
+its scenarios. No new seL4 image or board support is claimed.
+
+In 63exu5 the same recovery again passed integrity and ownership
+checks with 7 to 19 disk records and at least 1216 native IPC rounds.
+It **missed the five-second dispatch target** at 5232 ms. Callback
+took 8023 ms and the observed write gap was 8.231–8.242 s. Neither
+run establishes bounded recovery. The v6 and v7 single-receiver
+rejection controls and the disk-spare regression passed. All seven
+corrected-series runs including the mutated refusal reported zero
+remaining children and scratch removal. Local evidence under
+_build/evidence/fp-retry-1220 has [these hashes](dec20/fp-retry-logs.sha256).

@@ -6,6 +6,8 @@ pub(super) struct Live<'a> {
     pub pair: Option<fp::Pair>,
     pub version: u64,
     pub damage_vectors: bool,
+    // One already admitted receiver. The flag injects damage on it too.
+    pub fp_spare: Option<(warm::Standby, bool)>,
     pub damage_seed: bool,
     pub disk_after_commit: bool,
     pub application_receipt: bool,
@@ -687,14 +689,55 @@ pub(super) fn import_stopped(
         }
         ensure!(dst.status()? == "paused", "damaged receiver ran");
         warm::require_idle(port.as_ref().context("missing isolated NIC")?)?;
+        let rejected = dst.vm.0.id();
+        warm::verify_disk(
+            &mut dst,
+            volume.as_ref().context("missing FP disk")?,
+            &disk,
+            hash,
+        )?;
         dst.crash()?;
-        live.as_mut()
-            .and_then(|l| l.cluster.as_mut())
+        ensure!(dst.vm.0.try_wait()?.is_some(), "FP receiver still alive");
+        for path in [&disk, &dir.join("source.raw"), &dir.join("target.raw")] {
+            ensure!(sha256_file(path)? == hash, "FP rejection changed disk");
+        }
+        let mut trial = live.take().context("missing FP trial")?;
+        let cut = cut_id(id, &trial.image, &export, hash);
+        trial
+            .cluster
+            .as_mut()
             .context("no ownership store")?
-            .require_staged(run)?;
-        run.event(json!({"phase":"fp-readback-rejected","running_writers":0,"owner":"staged-1"}))?;
+            .check_fp_fence(run, &cut)?;
+        run.event(
+            json!({"phase":"fp-readback-rejected","running_writers":0,"owner":"staged-1",
+            "reaped_pid":rejected,"cut":cut,"disk_sha256":hash}),
+        )?;
+        if let Some((mut spare, damage)) = trial.fp_spare.take() {
+            let replacement = spare.node.vm.0.id();
+            ensure!(
+                wanted == 7 && replacement != rejected && spare.path != disk,
+                "invalid FP spare"
+            );
+            spare.check_ready()?;
+            run.event(
+                json!({"phase":"fp-replace","spare_pid":replacement,"cut":cut,
+                "running_writers":0,"elapsed_ms":trial.start.elapsed().as_millis()}),
+            )?;
+            trial.standby = Some(spare);
+            trial.damage_vectors = damage;
+            // The spare was consumed above. Re-enter the entire import
+            // verifier once, with the original fence, clock and HTTP peer.
+            let mut result = import_stopped(run, dir, id, export, hash, Some(trial))?;
+            ensure!(
+                result["cut"] == cut && result["activated"] == !damage,
+                "FP replacement changed cut or activation"
+            );
+            result["fp_replacement"] = json!({"primary":rejected,"spare":replacement,
+                "exhausted":damage});
+            return Ok(result);
+        }
         return Ok(
-            json!({"instance":id,"scope":"post-fence FP damage","activated":false,"switch_connected":false,"running_writers":0,"owner":"staged-1"}),
+            json!({"instance":id,"scope":"post-fence FP damage","activated":false,"switch_connected":false,"running_writers":0,"owner":"staged-1","cut":cut}),
         );
     }
     let readback = private_dir().tempdir_in(dir)?;
