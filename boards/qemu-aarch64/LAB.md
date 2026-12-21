@@ -1,0 +1,47 @@
+# agentOS disk lab for Linux x86-64
+
+Internal development kit for a trusted local account. This runs QEMU
+and local etcd processes and deliberately kills test processes. Use
+private storage on a disposable host. Never write these images to
+physical media. Neither a Pi nor an HP installer is included.
+
+Use etcd and etcdctl 3.5.16, QEMU system emulators for x86-64 and
+AArch64 10.2.1, openssl, uname, sha256sum, mcopy, mdel, sfdisk, sgdisk
+and fsck.fat on PATH. Supply OVMF_CODE_4M.fd and OVMF_VARS_4M.fd in
+/usr/share/OVMF. The host needs Landlock, seccomp, procfs, local
+loopback, subreaper support, GNU tar, timeout and zstd. Allow memory
+for multiple emulators and use short comma-free paths.
+
+Check the outer archive against an independently trusted digest before
+extracting. From a fresh extraction run the following in the directory
+containing this file. Stop on any failure.
+
+```sh
+set -eu
+sha256sum --strict -c SHA256SUMS
+sha256sum --strict -c MEDIA.sha256
+test ! -e pc99.raw && test ! -L pc99.raw || exit 1
+zstd -d --sparse pc99.raw.zst -o pc99.raw
+export PC99_INSTALLED="$PWD/pc99.raw"
+export PC99_INSTALLED_SHA256=7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a
+printf '%s  pc99.raw\n' "$PC99_INSTALLED_SHA256" | sha256sum -c -
+export AOS_PORTABLE_LAB=1 AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+export ARMVIRT_BOOT_DIR="$PWD/empty"
+timeout -k 20 660 ./agentos-lab qualify cluster-nodes
+timeout -k 20 660 ./agentos-lab qualify cluster-gateways
+export ARMVIRT_BOOT_DIR="$PWD/managed"
+timeout -k 20 660 ./agentos-lab qualify cluster-guest-io
+timeout -k 20 660 ./agentos-lab qualify cluster-guest-recover
+AOS_CLUSTER_GUEST_LOSS=restore timeout -k 20 660 ./agentos-lab qualify cluster-guest-io
+```
+
+Require successful results under _build/evidence with installed_disks
+true, no remaining children and scratch removed. The last test requires
+seven adopted children reaped before a fresh election, retirement and
+cold replacement. RAM, CPU and connection state are lost. There is
+no physical host fence. These commands do not join an external cluster.
+
+The inputs include the U-Boot 2024.07 source archive, profile
+configuration and build recipes. Treat the runner and development-signed
+images as trusted lab inputs only. Preserve local receipts separately
+and review third-party source and licensing obligations before sharing.

@@ -208,3 +208,31 @@ installed_suites := qualification-installed-nodes qualification-installed-gatewa
 $(installed_suites):
 	@test -n "$$PC99_INSTALLED" || { echo "set PC99_INSTALLED to the expanded desktop raw file"; exit 1; }
 	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p cargo xtask qualify $(subst qualification-installed-,cluster-,$@)
+
+# Pack only the reviewed emulator profiles. Never collect live disks or keys.
+.PHONY: qualification-portable-kit
+qualification-portable-kit:
+	cargo build --locked --offline -p xtask --target-dir _build/cargo
+	@set -eu; umask 077; mkdir -p _build/evidence; \
+	out=$$(mktemp -d _build/evidence/portable-XXXXXX); echo "Portable evidence: $$out"; \
+	base=$${LAB_MEDIA_ROOT:-_build/evidence}; kit=$$out/agentos-lab; \
+	mkdir -p "$$kit/guest-profiles" "$$kit/empty" "$$kit/managed"; \
+	install -m 700 _build/cargo/debug/xtask "$$kit/agentos-lab"; strip --strip-debug "$$kit/agentos-lab"; \
+	cp LICENSE boards/qemu-aarch64/LAB.md "$$kit/"; \
+	cp guest-profiles/buildroot.toml guest-profiles/linux-base.toml "$$kit/guest-profiles/"; \
+	copy_media() { test -f "$$1" && test ! -L "$$1" || exit 1; install -m 600 "$$1" "$$2"; }; \
+	copy_media "$$base/desktop-kit-XD1SPa/boot-kit/agentos-pc99.raw.zst" "$$kit/pc99.raw.zst"; \
+	copy_media "$$base/armvirt-managed-NBWfvm/boot.tar.gz" "$$kit/boot.tar.gz"; \
+	for profile in managed empty; do \
+	  case $$profile in managed) src=armvirt-managed-NBWfvm;; empty) src=armvirt-zpq2Mm;; esac; \
+	  for file in armvirt.raw armvirt.bin armvirt.config loader.elf agentos.img native.mk; do \
+	    copy_media "$$base/$$src/$$file" "$$kit/$$profile/$$file"; \
+	  done; \
+	done; \
+	cp boards/qemu-aarch64/lab.sha256 "$$kit/MEDIA.sha256"; \
+	(cd "$$kit"; sha256sum --strict -c MEDIA.sha256; \
+	  sha256sum agentos-lab LICENSE LAB.md guest-profiles/*.toml MEDIA.sha256 > SHA256SUMS); \
+	cd "$$out"; \
+	tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@1720396800 \
+	  -I 'zstd -T2' -cf kit.partial agentos-lab; \
+	mv kit.partial agentos-lab.tar.zst; sha256sum agentos-lab.tar.zst > archive.sha256; cat archive.sha256

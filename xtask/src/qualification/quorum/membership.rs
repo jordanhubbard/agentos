@@ -513,17 +513,22 @@ fn inputs(
     run: &Run,
     managed: Option<&[String; 2]>,
 ) -> Result<(PathBuf, Option<provision::installed::Disks>)> {
-    let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
+    let input = std::env::var_os("PAIR_INPUT").map(PathBuf::from);
     ensure!(
         std::env::var_os("PC99_INSTALLED_SHA256").is_none()
             || std::env::var_os("PC99_INSTALLED").is_some(),
         "desktop pin without disk"
     );
-    let disks = std::env::var_os("PC99_INSTALLED")
-        .map(|pc| provision::installed::prepare(run, &input, Path::new(&pc), managed))
-        .transpose()?;
-    let input = disks.as_ref().map_or(input, |d| d.stage.path().to_owned());
-    Ok((input, disks))
+    if let Some(pc) = std::env::var_os("PC99_INSTALLED") {
+        let disks = provision::installed::prepare(run, input.as_deref(), Path::new(&pc), managed)?;
+        Ok((disks.stage.path().to_owned(), Some(disks)))
+    } else {
+        ensure!(
+            std::env::var_os("ARMVIRT_BOOT_DIR").is_none(),
+            "ARM archive requires installed PC disk"
+        );
+        Ok((input.context("set PAIR_INPUT")?, None))
+    }
 }
 
 pub(in super::super) fn test(run: &Run) -> Result<Value> {

@@ -1,0 +1,13 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":19363}
+{"event":{"verified_arm_archive":"NBWfvm"},"us":226201}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":7308901}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":15693}
+{"event":{"boot":"gw-pc-1","identity":"d4478058c82e06ee9bc894f844d29640d0372e3b9c77bf22c124ca904372641e","instance":"d4478058c82e06ee9bc894f844d29640d0372e3b9c77bf22c124ca904372641e-1-950fde4c6e57ddd04265a927b4946433","node":"pc99","pid":2429233},"us":19306291}
+{"event":{"boot":"gw-arm-1","identity":"d7dfc4f599de5bab88b2065fd83cb5927ddd3d8fcfab7e847453a2ae1ad2e9a7","instance":"d7dfc4f599de5bab88b2065fd83cb5927ddd3d8fcfab7e847453a2ae1ad2e9a7-1-4400d911efc32ffaf863a2a7e400f669","node":"armvirt","pid":2451040},"us":24867767}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[2412628,2412635,2412650,2429233,2450633,2451040,2463544],"supervisor":2410363},"us":61644811}
+{"event":{"before":[[11965075286013514655,1931709313049175501],[11965075286013514655,14914847558617827407],[11965075286013514655,7594546537086892692]],"children":[2412628,2412635,2412650,2451040,2463544,2429233,2450633],"cut":"written","fenced":2410363,"job":"ce3202e55b239d4c6e8a35539a73afbc"},"us":61650640}
+{"event":{"distinct_keys":30,"renewed_clients":10,"renewed_listeners":6},"us":62499072}
+{"event":{"prior_term":2,"reopened":[[11965075286013514655,1931709313049175501],[11965075286013514655,14914847558617827407],[11965075286013514655,7594546537086892692]],"term":3},"us":63061021}
+{"event":{"actor":"controller","from":"ce3202e55b239d4c6e8a35539a73afbc","instance":"node-test","result":"SUCCESS","to":"confirm-quarantine","transaction":"txn-16"},"us":64258456}
+{"event":{"boot_damage":"pc99.raw","offset":0},"us":64277305}
+{"event":{"actor":"controller","from":"ce3202e55b239d4c6e8a35539a73afbc","instance":"node-test","result":"SUCCESS","to":"held-after-boot-error","transaction":"txn-17"},"us":68169233}

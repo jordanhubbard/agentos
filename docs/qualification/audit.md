@@ -426,3 +426,16 @@ faster process tests but gives no ARM disk evidence. A compromised
 host or console can still replace the firmware or forge output. A
 different compiler may cause a safe refusal. Reproduce the pinned build
 before updating any hash. Physical boot needs separate console capture.
+
+### Replacement boot identity could drift during recovery
+
+High severity and confidence for the lab recovery boundary, priority
+before using disk-backed restarts. The earlier direct boot experiment
+could not detect substitution of an installed disk. The
+[observer](../../xtask/src/qualification/quorum/membership/gateway/guest/loss.rs)
+now retains boot inputs and [compares](../../xtask/src/qualification/provision/installed.rs)
+them across generations. Require no second launch or disk publication
+after a changed boot file. The alternative is independent external
+attestation and fencing, still required for hostile hosts. Fixed
+profiles constrain upgrades. Same-account writers could race the file
+checks. No decision survives loss of the whole lab host by construction.

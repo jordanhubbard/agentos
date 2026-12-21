@@ -507,14 +507,49 @@ version("{PERMIT}") = "0""#
     )
 }
 
+fn image_pins(dir: &Path) -> Result<[String; 2]> {
+    Ok([
+        sha256_file(&dir.join("loader.elf"))?,
+        sha256_file(&dir.join("agentos.img"))?,
+    ])
+}
+
+fn build(run: &Run) -> Result<[String; 2]> {
+    let capacity = output(Command::new(std::env::current_exe()?).args([
+        "guest-profile",
+        "--profile",
+        "buildroot.toml",
+        "--placement",
+        "default",
+        "--print-ram-size",
+    ]))?;
+    ensure!(capacity == "536870912", "unqualified Buildroot capacity");
+    if provision::installed::archive()?.is_some() {
+        let pins = provision::installed::managed_pins();
+        run.event(json!({"expected_managed_images":pins}))?;
+        return Ok(pins);
+    }
+    run.make(
+        "managed",
+        &[
+            "build",
+            "TARGET_ARCH=aarch64",
+            "GUEST_OS=buildroot",
+            "GUEST_MANAGED_BOOT=1",
+        ],
+    )?;
+    let dir = run.root.join("_build/qemu_virt_aarch64");
+    let pins = image_pins(&dir)?;
+    run.event(json!({"managed_images":pins}))?;
+    Ok(pins)
+}
+
 pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -> Result<Value> {
+    provision::installed::archive()?;
     if std::env::var_os("PC99_INSTALLED").is_some()
         || std::env::var_os("PC99_INSTALLED_SHA256").is_some()
     {
-        ensure!(
-            io && std::env::var_os("AOS_CLUSTER_GUEST_LOSS").is_none(),
-            "installed guest requires guest I/O without supervisor loss"
-        );
+        ensure!(io, "installed guest requires guest I/O");
     }
     if let Some(stage) = std::env::var_os("AOS_CLUSTER_GUEST_LOSS") {
         ensure!(
@@ -529,34 +564,33 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
             "use disk with I/O or source with recovery"
         );
     }
-    let capacity = output(Command::new(std::env::current_exe()?).args([
-        "guest-profile",
-        "--profile",
-        "buildroot.toml",
-        "--placement",
-        "default",
-        "--print-ram-size",
-    ]))?;
-    ensure!(capacity == "536870912", "unqualified Buildroot capacity");
-    run.make(
-        "managed",
-        &[
-            "build",
-            "TARGET_ARCH=aarch64",
-            "GUEST_OS=buildroot",
-            "GUEST_MANAGED_BOOT=1",
-        ],
-    )?;
-    let dir = run.root.join("_build/qemu_virt_aarch64");
-    let pins = [
-        sha256_file(&dir.join("loader.elf"))?,
-        sha256_file(&dir.join("agentos.img"))?,
-    ];
-    run.event(json!({"managed_images":pins}))?;
-    let (input, disks) = inputs(run, Some(&pins))?;
-    let dir = disks.as_ref().map_or(dir, |d| d.stage.path().to_owned());
+    // A nested supervisor borrows the observer's verified private media.
+    // The guardian clears both internal variables at the outer boundary.
+    let borrowed = std::env::var_os("AOS_OBSERVER_BOOT").map(PathBuf::from);
+    let (input, disks, pins) = if let Some(path) = borrowed.as_ref() {
+        let tmp = std::env::temp_dir();
+        ensure!(
+            io && !recover
+                && std::env::var_os("AOS_GUEST_CUT").is_some()
+                && path.parent() == Some(tmp.as_path())
+                && path.canonicalize()? == *path
+                && path.is_dir(),
+            "invalid observer boot path"
+        );
+        (path.clone(), None, image_pins(path)?)
+    } else {
+        let pins = build(run)?;
+        let (input, disks) = inputs(run, Some(&pins))?;
+        (input, disks, pins)
+    };
+    let installed = disks.is_some() || borrowed.is_some();
+    let dir = if installed {
+        input.clone()
+    } else {
+        run.root.join("_build/qemu_virt_aarch64")
+    };
     let guest = |seed| {
-        if disks.is_some() {
+        if installed {
             GatewayBoot::InstalledGuest(&pins, seed)
         } else {
             GatewayBoot::Guest(&pins, io, seed)
@@ -570,7 +604,7 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
         PC,
         "pc-1",
         None,
-        if disks.is_some() {
+        if installed {
             GatewayBoot::Installed
         } else {
             GatewayBoot::Pair
@@ -586,6 +620,7 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
     )?;
     let mut arm = Managed::start(run, &mut store, &dir, ARM, "arm-1", None, guest(None))?;
     let interrupted = place(run, &mut store, &mut arm, &mut pc, true)?;
+    ensure!(borrowed.is_none(), "missed observer crash point");
     let seed = if recover {
         let path = arm._sockets.path().join("guest.raw");
         let digest = interrupted["disk"]

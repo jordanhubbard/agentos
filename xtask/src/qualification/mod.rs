@@ -512,8 +512,39 @@ fn suite_name(suite: Suite) -> &'static str {
     }
 }
 
+// A packaged lab runner has no Git checkout. Restrict that exception
+// to the four Linux media suites and retain the usual guardian path.
+fn portable(suite: Suite) -> Result<bool> {
+    let Some(flag) = std::env::var_os("AOS_PORTABLE_LAB") else {
+        return Ok(false);
+    };
+    ensure!(
+        flag == "1"
+            && cfg!(target_os = "linux")
+            && matches!(
+                suite_name(suite),
+                "cluster-nodes" | "cluster-gateways" | "cluster-guest-io" | "cluster-guest-recover"
+            ),
+        "unsupported portable lab mode"
+    );
+    ensure!(
+        provision::installed::archive()?.is_some()
+            && std::env::var_os("PC99_INSTALLED_SHA256").is_some(),
+        "portable lab requires pinned disks"
+    );
+    Ok(true)
+}
+
+fn qualification_root(suite: Suite) -> Result<PathBuf> {
+    if portable(suite)? {
+        Ok(std::env::current_dir()?)
+    } else {
+        repo_root()
+    }
+}
+
 pub fn run(args: Args) -> Result<()> {
-    let root = repo_root()?;
+    let root = qualification_root(args.suite)?;
     let evidence = root.join("_build/evidence");
     fs::create_dir_all(&evidence)?;
     let name = suite_name(args.suite);
@@ -537,7 +568,31 @@ pub fn run(args: Args) -> Result<()> {
 fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
     let name = suite_name(suite);
     let result = (|| -> Result<Value> {
-        run.event(json!({"revision":agentos_revision(&run.root)?,"changes":output(Command::new("git").args(["status","--porcelain"]))?,"host":output(Command::new("uname").arg("-smr"))?,"rust":output(Command::new("rustc").arg("-V"))?}))?;
+        if portable(suite)? {
+            run.event(
+                json!({"portable_runner_sha256":sha256_file(Path::new("/proc/self/exe"))?,
+                "host":output(Command::new("uname").arg("-smr"))?}),
+            )?;
+            for (name, bytes) in [
+                (
+                    "buildroot.toml",
+                    include_bytes!("../../../guest-profiles/buildroot.toml").as_slice(),
+                ),
+                (
+                    "linux-base.toml",
+                    include_bytes!("../../../guest-profiles/linux-base.toml").as_slice(),
+                ),
+            ] {
+                let path = run.root.join("guest-profiles").join(name);
+                let meta = path.symlink_metadata()?;
+                ensure!(
+                    meta.is_file() && meta.len() == bytes.len() as u64 && fs::read(path)? == bytes,
+                    "wrong portable guest profile {name}"
+                );
+            }
+        } else {
+            run.event(json!({"revision":agentos_revision(&run.root)?,"changes":output(Command::new("git").args(["status","--porcelain"]))?,"host":output(Command::new("uname").arg("-smr"))?,"rust":output(Command::new("rustc").arg("-V"))?}))?;
+        }
         match suite {
             #[cfg(target_os = "linux")]
             Suite::Cleanup => cleanup::test(&run),

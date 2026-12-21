@@ -1129,3 +1129,20 @@ used one host's sizes, which rejected other builds. Pin both private
 copies before generating the command and retain the config, firmware,
 disk and their measured hashes for replay. The build host and toolchain
 are trusted. This gives no independent provenance for the local guest.
+
+### Keep disk custody outside the supervisor under test
+
+A path and digest recovered solely from a dead process would let that
+process select the replacement boot media. Keep both with the existing
+subreaper, whose lifetime already spans both generations. Refuse any
+inconsistent crash report and quarantine the slot on verification
+failure. This design depends on survival of one Linux host.
+
+Support a second input mode for reproducing a reviewed emulator build
+without a compiler. Accept fixed file lengths and SHA-256 values per
+profile in the runner. Never invoke the supplied recipe during replay.
+Keep compilation available for testing new sources. Rejecting every
+other release requires updating pins and repeating the tests on each
+upgrade. The benefit is that changing a manifest beside a disk cannot
+silently add a new ARM image to the runner. For rollback use a complete
+prior kit in a fresh directory with separate voter data.

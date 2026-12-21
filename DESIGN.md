@@ -21,6 +21,12 @@ The [pair release test](docs/qualification/runbook.md#reclaiming-a-retained-pair
 The [expiry scenarios](docs/qualification/runbook.md#pair-recovery-after-cooldown-expiry) bind release to a verified exit and the observed cooldown state. Ownership persists when the cooldown expires.
 The [pinned raw export](docs/qualification/runbook.md#export-the-two-verified-diagnostic-disks) stages the PC99 and Pi 5B diagnostics together in regular files for offline preparation. Neither image installs cluster services.
 The [disk membership lab](docs/qualification/runbook.md#rehearse-disk-membership-gateway-rotation-and-cold-recovery) boots the expanded PC99 disk and a separate ARM virt FAT disk. U-Boot checks the ARM loader and image before entry. In managed mode it probes PCI only, leaving the MMIO block device to the agentOS driver. The Linux supervisor retains admission, credential and process custody. Cold recovery starts a fresh Buildroot guest with a verified copy of the previous volume.
+
+During [supervisor loss](docs/qualification/runbook.md#disk-lab-without-a-checkout)
+an outer Linux process retains the boot files and their expected hashes.
+Only after local process exit, renewed authority, quarantine and media
+verification may a replacement boot. The portable runner uses this same
+path with two pinned ARM virt profiles and one PC99 disk.
 The [desktop rehearsal](docs/qualification/runbook.md#full-hd-desktop-rehearsal) binds a full-HD PC99 variant to a distinct boot partition. The host checks emulated SATA and NVMe traffic while booting read-only USB. This changes no target authority.
 Linux noninteractive board and TAP test launchers [bind direct children to launcher lifetime](docs/qualification/runbook.md#direct-qemu-launcher-loss-on-linux). ARM target acceptance checks the entire service transcript, including output through an independent serial slot.
 The [Linux per-board gateway](docs/qualification/roles.md#confined-per-board-gateways) receives neither QMP nor the ARM operator console. The supervisor claims each pause or guest creation once on quorum before acting.

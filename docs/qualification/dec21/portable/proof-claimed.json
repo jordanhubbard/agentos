@@ -1,0 +1,47 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 44727,
+  "error": null,
+  "evidence": {
+    "gateway_denials": 4,
+    "guest_restart": false,
+    "installed_disks": true,
+    "job": "c779cf547454061d218261c33eee86a3",
+    "quarantined": true,
+    "reaped": [
+      2455801,
+      2412256,
+      2412300,
+      2412311,
+      2425036,
+      2444306,
+      2444637
+    ],
+    "slot_released": false,
+    "stage": "claimed",
+    "supervisor": 2409480,
+    "voters": [
+      [
+        4393571579909211505,
+        14727806845597057401
+      ],
+      [
+        4393571579909211505,
+        870850713791120190
+      ],
+      [
+        4393571579909211505,
+        15586766854866719174
+      ]
+    ]
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-guest-io"
+}

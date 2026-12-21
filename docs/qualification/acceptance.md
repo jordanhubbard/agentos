@@ -2330,3 +2330,35 @@ firmware and FAT image. U-Boot must not enumerate the writable MMIO
 volume. Require the existing placement, network, write, inherited
 sector and stale authorization checks, six boot refusals and matching
 boot hashes. Reject damaged source state before recovery.
+
+### Disk-backed supervisor loss
+
+Before triggering any crash, bind the original and replacement boards
+to one observer-owned PC disk, ARM boot disk and firmware. Require the
+existing seven-process fence, fresh election, key rotation, claim
+quarantine and no overlap. Test claimed and written without restart,
+then cold restore from a verified source with an inherited sector.
+Require no promotion or replacement on changed claim, corrupt guest
+storage, corrupt boot disk or changed firmware. Check the boot hashes
+after fencing and after replacement, and require guardian cleanup.
+
+### Replay reviewed disk sets
+
+Using just the expanded PC disk, its independent hash, and the five
+runtime files from the matching ARM archive, exercise admission,
+gateway rotation, managed I/O and supervisor loss with cold restore.
+No managed OS or firmware rebuild and no direct QEMU loading are
+allowed. Refuse either profile swapped with the other, a symlink,
+a changed firmware image, an incomplete set and a selector without
+a PC disk. Retain the source-build suites.
+
+For Linux portable execution, require a real run in a private directory
+outside Git using only the tested runner, runtime dependencies, the two
+reviewed guest profiles and media files. Record the executable digest.
+Reject profile substitution and use of the portable switch with unrelated
+suites. Retain ordinary checkout revision capture on other runs.
+
+Package into a new private output directory. Refuse changed input,
+verify both the outer hash and the extracted member manifest, expand
+the compressed PC disk to a regular file and exercise recovery from
+the extracted runner with only runtime programs on PATH.

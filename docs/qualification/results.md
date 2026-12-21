@@ -5600,3 +5600,102 @@ The [shared export rerun](dec21/native-disk/shared.json) also passed
 five boots and two replacements in 140942 ms reading pc99.raw directly
 from the retained shared path before staging. The MAC SSH tunnel
 failed to open for follow-up creation and queue inspection.
+
+### December 21 · portable disk lab and supervisor loss
+
+[Runbook](runbook.md#disk-lab-without-a-checkout) and
+[receipts](dec21/portable/). All times below measure the full scenario,
+including setup, on one Linux development host. The Q35 and ARM virt
+topology matches the disk lab above. Both generations used the
+[firmware and disk command lines](dec21/portable/restore.commands)
+with private path prefixes abbreviated. [Serial excerpts](dec21/portable/serial.txt)
+show the two PC manifest checks, both U-Boot image and loader checks,
+and guest block and network traffic. No direct loader injection or
+OS rebuild was observed in the extracted runs.
+
+Two incremental builds of the [archive](dec21/portable/archive.sha256)
+in the same directory compared byte for byte. This does not establish
+reproducibility on other build hosts. A private copy with a changed
+managed firmware byte failed packaging. An extraction outside Git
+passed both member manifests and expanded to the pinned 8000000000
+byte PC disk. Runtime PATH contained only the tools in
+[versions.txt](dec21/portable/versions.txt). Separate [refusals](dec21/portable/refusals.txt)
+covered profile swaps, a foreign disk, a missing loader, a loader link,
+firmware corruption, changed guest TOML, an unrelated suite and absent
+PC selection. The last two failed before evidence allocation.
+
+|Extracted run|Seconds|Checked outcome|
+|---|---:|---|
+|[Membership](dec21/portable/unpack-nodes.json)|66.355|Five boots and clone denial|
+|[Gateways](dec21/portable/unpack-gateways.json)|50.261|Two kills, two rotations, no lost command retry|
+|[Guest I/O](dec21/portable/unpack-guest-io.json)|93.359|Buildroot guest created, exercised and destroyed|
+|[Guest recovery](dec21/portable/unpack-guest-recover.json)|91.822|Cold restart with retained disk state|
+|[Claimed](dec21/portable/proof-claimed.json)|44.727|Supervisor killed, no restart, slot held|
+|[Written](dec21/portable/proof-written.json)|64.399|Supervisor killed after I/O, slot held|
+|[Restore](dec21/portable/unpack-restore.json)|101.419|New job, inherited sector, three stale denials and release|
+
+The [restore events](dec21/portable/unpack-restore.jsonl) record SIGKILL,
+seven distinct reaped children, the same three voters, term 2 to 3,
+credential renewal, quarantine, file comparisons, publication and new
+boot identities. The source remained unchanged. The new guest used a
+private 64 MiB copy and a new connection. RAM and vCPU state were lost.
+No downtime, transparent migration or host fencing result follows.
+
+All five injected errors returned failure with zero remaining children
+and scratch removed. No publication transaction or replacement gateway
+appeared. A [changed claim](dec21/portable/proof-changed.json) blocked
+retirement. [Guest damage](dec21/portable/proof-damage.json) failed at
+chunk 1023. A changed [PC disk](dec21/portable/proof-desktop.json),
+[ARM disk](dec21/portable/proof-boot-disk.json) or
+[firmware](dec21/portable/proof-firmware.json) failed after quarantine.
+Adjacent JSONL files retain selected events in append order. Nested
+process timestamps use separate origins.
+
+The [source build](dec21/portable/last-restore.json) passed in 140.041 s.
+[Direct recovery](dec21/portable/regress.json) passed in 93.069 s with
+AOS_OBSERVER_BOOT=/invalid and AOS_GUEST_CUT=invalid in the incoming
+environment. The [overlay](dec21/portable/inputs.sha256) lists inputs
+on checkout 286709131b2d15fed5b596f61eff1c4a9a7b9257 from work based
+on 65a35a4976. Host tests, source restore and the final gate used the
+same Rust and target inputs before adding LAB.md, lab.sha256 and the
+packaging target ([earlier Make input](dec21/portable/gate-make.sha256)).
+The package itself and direct regression used the complete overlay.
+The host and policy checks passed with optional remoteos-sdl absent.
+Cargo test --offline -p xtask passed 312 unit tests and two integration
+tests. Make qualification-desktop-write passed the ignored case separately.
+
+An [earlier overlay](dec21/portable/early.sha256) failed the functional
+[peer deadline](dec21/portable/early.txt) after the last visible peer
+087. A separate make test-child-spawn QEMU_TEST_TIMEOUT=300 on that
+overlay failed after peer 001. These log positions do not identify
+the failing sample. Three scratch repetitions adding a print only on
+the failure path passed, so there is no measured duration for either
+miss. No timeout or scheduler setting was relaxed. Reproduce the
+original test under simultaneous emulator load. The cause remains open.
+
+[Timing records](dec21/portable/timing.jsonl) give ticks at 62.5 MHz.
+In the final gate the longest traced peer sample was 990.409 ms. Direct
+tracing reduced the reciprocal median rate by 75.41%, outside the cost
+target. A separate make test-trace-batch QEMU_TEST_TIMEOUT=300 on the
+[4% profile](trace-batch.md) passed 100 pairs of 64 calls with 2.76%
+median rate loss and 45.50% lower measured p99. Its single-call probe
+still missed the cost target. This one trial cannot establish a
+scheduler guarantee or general tracing overhead.
+
+Five [additional portable refusals](dec21/portable/extra.jsonl) used
+the managed profile. The I/O suite rejected an unknown loss stage,
+restore combined with disk damage, and an all-zero 64-digit PC pin
+before the first gateway boot. With supervisor loss unset, use
+AOS_CLUSTER_GUEST_DAMAGE=source for cluster-guest-recover and
+AOS_CLUSTER_GUEST_DAMAGE=disk for cluster-guest-io. The [storage
+events](dec21/portable/storage.jsonl) show source rejection before
+the second ARM boot (the gateway directory was created but empty)
+and chunk 1023 rejection after a last-byte change to the replacement
+disk. The latter retained the slot. All five guardians cleaned up.
+
+The [final gate](dec21/portable/gate.txt) exited zero with
+`make gate QEMU_TEST_TIMEOUT=300`. It recorded 25 AArch64, ten x86
+and ten RISC-V passes, including [71 two-guest network checks](dec21/portable/network.txt).
+The MAC login tunnel failed to open for queue inspection and follow-up
+creation. Track the default deadline misses and repeated costs under
+task_a718430d799a40059215d54000fcb8c6 when the hub is available.

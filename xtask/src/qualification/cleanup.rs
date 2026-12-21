@@ -74,7 +74,7 @@ fn inherited(suite: Suite) -> Result<(Run, i32)> {
         protected(suite) && parent > 1 && unsafe { libc::getppid() } == parent,
         "lost lab parent"
     );
-    let root = repo_root()?;
+    let root = qualification_root(suite)?;
     let dir = fs::canonicalize("/proc/self/fd/0")?;
     let evidence = root.join("_build/evidence").canonicalize()?;
     ensure!(
@@ -105,12 +105,16 @@ pub fn inner(args: Args) -> Result<()> {
 
 // Nested under the normal guardian. Only the dedicated scenario process
 // can reap the supervisor's descendants. Never signal a PID from a file.
-pub(super) fn guest_crash(run: &Run, stage: &str) -> Result<(u32, Vec<i32>)> {
+pub(super) fn guest_crash(run: &Run, stage: &str, boot: Option<&Path>) -> Result<(u32, Vec<i32>)> {
     use std::os::unix::process::ExitStatusExt;
     subreaper()?;
     let mut cmd = child(run, Suite::ClusterGuestIo, "qualification-inner")?;
     cmd.env_remove("AOS_CLUSTER_GUEST_LOSS")
+        .env_remove("AOS_OBSERVER_BOOT")
         .env("AOS_GUEST_CUT", stage);
+    if let Some(path) = boot {
+        cmd.env("AOS_OBSERVER_BOOT", path);
+    }
     let mut worker = cmd.spawn()?;
     let status = worker.wait()?;
     let reaped = drain()?;
@@ -272,6 +276,7 @@ pub fn guard(args: Args) -> Result<()> {
     );
     let mut cmd = child(&run, args.suite, "qualification-inner")?;
     cmd.env_remove("AOS_GUEST_CUT")
+        .env_remove("AOS_OBSERVER_BOOT")
         .env_remove("AOS_SCRATCH_FD")
         .env_remove("AOS_SCRATCH_PATH")
         .env("TMPDIR", &scratch);

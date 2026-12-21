@@ -1461,8 +1461,9 @@ before direct-launch tests. The guest suites build their own signed
 workload images and matching firmware. To exercise the source fault,
 repeat the recovery command with AOS_CLUSTER_GUEST_DAMAGE=source
 before unsetting the variables. Require a digest mismatch, no second
-ARM launch and successful cleanup. Supervisor loss injection and
-the non-I/O guest variant require the direct path.
+ARM launch and successful cleanup. The non-I/O guest variant requires
+the direct path. For installed supervisor loss use the I/O command
+with AOS_CLUSTER_GUEST_LOSS=restore.
 
 Require zero exit, passed and installed_disks true, zero children remaining,
 six refusal events, and matching prepared and after-restart hashes. Keep
@@ -1507,3 +1508,44 @@ cp "$scratch"/{loader.elf,agentos.img,boot.tar.gz} "$scratch/rebuild/"
 Use Bash and the recorded cross compiler for this rebuild. The sizes
 above apply only to the archived NBWfvm inputs. The installed suites
 calculate them from the checked local build automatically.
+
+### Disk lab without a checkout
+
+For a trusted Linux x86-64 development host, start in the repository
+root. Use the digest from the [receipt](dec21/portable/archive.sha256)
+through a trusted channel. The adjacent copy alone cannot authenticate
+the archive. Keep the original kit private.
+
+```sh
+set -eu
+archive=$PWD/_build/evidence/portable-ZXEQTM
+receipt=$PWD/docs/qualification/dec21/portable/archive.sha256
+(cd "$archive" && sha256sum --strict -c "$receipt")
+dest=$(mktemp -d /var/tmp/lab.XXXXXX)
+tar --zstd -xf "$archive/agentos-lab.tar.zst" -C "$dest"
+cd "$dest/agentos-lab"
+```
+
+Follow [LAB.md](../../boards/qemu-aarch64/LAB.md) there. The tested
+runner also needs the dynamic loader and libraries reported by
+`ldd ./agentos-lab`, including OpenSSL 3, libzstd, libz, libgcc,
+libm and glibc. Use fresh private extraction paths for repeated
+experiments and retain _build/evidence before discarding a lab.
+
+After the five examples, repeat the last command with restore replaced
+by claimed and written. Both must return success with the slot held.
+Then run changed, damage, desktop, boot-disk and firmware individually.
+Require nonzero exits, the corresponding [errors](dec21/portable/),
+no publication and no second ARM boot. Damage injections target private
+copies only. Never release a held slot in response to a timeout.
+
+In a checkout, setting ARMVIRT_BOOT_DIR to the absolute empty directory
+from the extraction for nodes and gateways, or managed for either guest
+suite, replaces the ARM_INPUTS and PAIR_INPUT build steps. Keep both PC
+variables. Unset ARMVIRT_BOOT_DIR and AOS_PORTABLE_LAB before rebuilding
+from source. Run `make qualification-portable-kit` with the offline Cargo
+cache and the three archived directories desktop-kit-XD1SPa,
+armvirt-zpq2Mm and armvirt-managed-NBWfvm under LAB_MEDIA_ROOT
+(default _build/evidence). It prints a new output directory. Compiler,
+linker and checkout paths may change the runner digest. Requalify a new
+binary before use.

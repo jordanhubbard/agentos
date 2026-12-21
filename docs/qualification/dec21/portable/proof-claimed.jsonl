@@ -1,0 +1,12 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":17524}
+{"event":{"verified_arm_archive":"NBWfvm"},"us":205199}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":7226052}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":14334}
+{"event":{"boot":"gw-pc-1","identity":"d2d7a4c14da46d960dacd2e0d3171d447ba7c0181d190edc961585f30b9ed3b9","instance":"d2d7a4c14da46d960dacd2e0d3171d447ba7c0181d190edc961585f30b9ed3b9-1-4094b36575f151f8ddeb10a7db9fd2ab","node":"pc99","pid":2425036},"us":16679523}
+{"event":{"boot":"gw-arm-1","identity":"e2c25efb63a6a0057a2050b95df7dfb7e19378b7f94cea18f1fe6e180473d471","instance":"e2c25efb63a6a0057a2050b95df7dfb7e19378b7f94cea18f1fe6e180473d471-1-298bb11970ccf5d0586939a5fd3b636b","node":"armvirt","pid":2444637},"us":22266637}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[2455801,2412256,2412300,2412311,2425036,2444306,2444637],"supervisor":2409480},"us":35935738}
+{"event":{"before":[[4393571579909211505,14727806845597057401],[4393571579909211505,870850713791120190],[4393571579909211505,15586766854866719174]],"children":[2412256,2412300,2412311,2444637,2455801,2425036,2444306],"cut":"claimed","fenced":2409480,"job":"c779cf547454061d218261c33eee86a3"},"us":35944450}
+{"event":{"distinct_keys":30,"renewed_clients":10,"renewed_listeners":6},"us":37691285}
+{"event":{"prior_term":2,"reopened":[[4393571579909211505,14727806845597057401],[4393571579909211505,870850713791120190],[4393571579909211505,15586766854866719174]],"term":3},"us":38625196}
+{"event":{"actor":"controller","from":"c779cf547454061d218261c33eee86a3","instance":"node-test","result":"SUCCESS","to":"confirm-quarantine","transaction":"txn-16"},"us":40096235}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"after-fence","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":44666448}

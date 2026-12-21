@@ -1,0 +1,15 @@
+[child_spawn_parent] peer 087 status ok
+[child-spawn-parent] FAIL peer deadline
+=====================
+
+FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL peer deadline
+Error: test failed for board qemu_virt_aarch64: [child-spawn-parent] FAIL peer deadline
+make: *** [Makefile:1878: test-child-spawn] Error 1
+[child_spawn_parent] peer 001 status ok
+[cc_pd] STATUS after FEAT_OK write=0x000000000000000b
+[child-spawn-parent] FAIL peer deadline
+=====================
+
+FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL peer deadline
+Error: test failed for board qemu_virt_aarch64: [child-spawn-parent] FAIL peer deadline
+make: *** [Makefile:1878: test-child-spawn] Error 1

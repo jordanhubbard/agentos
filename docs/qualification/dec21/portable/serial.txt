@@ -1,0 +1,26 @@
+gw-pc-1
+[rt] boot manifest OK: signature verified
+[rt] boot complete — yielding to PDs
+gw-pc-2
+[rt] boot manifest OK: signature verified
+[rt] boot complete — yielding to PDs
+gw-arm-1
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS native.img matched
+AOS loader.elf matched
+## Starting application at 0x44000000 ...
+agentOS loader
+[rt] boot manifest OK: signature verified
+agentOS boot complete
+guest_vmm|INFO: emulated virtio-blk: drain=1 responses=1 total=1 avail=1 last=1 used=1 irq=0x1
+guest_vmm|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)
+gw-arm-2
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS native.img matched
+AOS loader.elf matched
+## Starting application at 0x44000000 ...
+agentOS loader
+[rt] boot manifest OK: signature verified
+agentOS boot complete
+guest_vmm|INFO: emulated virtio-blk: drain=1 responses=1 total=1 avail=1 last=1 used=1 irq=0x1
+guest_vmm|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)

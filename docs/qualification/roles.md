@@ -408,3 +408,30 @@ attachment, cancellation, permit or slot owner. A failed comparison
 prevents replacement boot. The new admission also rechecks the disk
 and release before dispatch. Failure here can leave an already
 published release in the store. Do not treat it as a rollback.
+
+### Boot custody during disk recovery
+
+The outer guardian clears AOS_OBSERVER_BOOT and AOS_GUEST_CUT. Only
+the observer supplies these to the nested supervisor. It stages the
+private files under its scratch directory before launch. The child
+checks the directory and reports image identities. The observer retains
+its own paths and digests through SIGKILL. The crash report cannot
+select a different boot set.
+
+    trusted PC pin + ARM profile -> observer -> private boot files
+                                      |             |
+                                      v             v
+                                supervisor -> original gateways
+                                      |
+                                  SIGKILL
+                                      v
+    observer -> reap -> renew and reopen -> quarantine -> check boot files
+                                                            |
+                                 check guest volume -> publish -> fresh boots
+
+The observer compares the reported pins and rehashes the PC disk,
+FAT disk and firmware before promotion. Boot file failure requires a
+successful held-slot comparison. The restore path checks again after
+replacement and retirement. This last check detects a change after the
+fact. It cannot undo a published transition or protect against a hostile
+Linux administrator.

@@ -2519,3 +2519,15 @@ write to apply kernel seals after source exit. Host kernel enforcement
 prevents subsequent file changes through existing descriptors. The
 controller and source remain trusted before sealing. Seals confer no
 read isolation, attestation or persistence across host loss.
+
+### Portable disk experiment
+
+The [boot custodian](qualification/roles.md#boot-custody-during-disk-recovery)
+is the existing trusted Linux recovery observer. It can read both
+profiles, change private boot files for fault injection and start the
+replacement. Portable qualification records its own executable digest
+in place of checkout metadata. Trust the digest source, host kernel,
+account, extraction directory, runtime search path, libraries and
+firmware. No new seL4 device authority is granted. The executable
+still contains other xtask commands. Restricting portable qualification
+to four suites is a harness check, not a sandbox for invoking the binary.

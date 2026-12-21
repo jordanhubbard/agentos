@@ -1,0 +1,9 @@
+firmware Error: invalid archive member armvirt.bin
+foreign Error: invalid archive member armvirt.raw
+incomplete Error: invalid archive member loader.elf
+no-pc Error: ARM archive requires installed PC disk
+profile Error: wrong portable guest profile buildroot.toml
+swapped Error: invalid archive member armvirt.bin
+symlink Error: invalid archive member loader.elf
+unrelated Error: unsupported portable lab mode
+managed/armvirt.bin: FAILED

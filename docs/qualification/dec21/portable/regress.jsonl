@@ -1,0 +1,12 @@
+{"event":{"boot":"gw-pc-1","identity":"5edf8011504dae79c0007bb73ccf6092860d0b9cd9a42a8d1ec5e21f06dfd141","instance":"5edf8011504dae79c0007bb73ccf6092860d0b9cd9a42a8d1ec5e21f06dfd141-1-a2b3c974b7df5099c69e6fe072063f47","node":"pc99","pid":2808214},"us":20981820}
+{"event":{"boot":"gw-arm-1","identity":"816bf18bfa61f084015b9c0a495483c961b511b7a45148ffe8157335130e4761","instance":"816bf18bfa61f084015b9c0a495483c961b511b7a45148ffe8157335130e4761-1-205c5929c64359b8d24d7f00b7aaca9f","node":"armvirt","pid":2825766},"us":24455412}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[2825725,2833946,2792574,2792616,2792655,2825766,2808214],"supervisor":2780868},"us":46779579}
+{"event":{"before":[[14712970315078901918,6739045671931595726],[14712970315078901918,2233965006245769899],[14712970315078901918,5830494283293123758]],"children":[2792574,2792616,2792655,2825766,2833946,2808214,2825725],"cut":"written","fenced":2780868,"job":"f307ca23ba6833fc7caed14b826c2bca"},"us":46786997}
+{"event":{"distinct_keys":30,"renewed_clients":10,"renewed_listeners":6},"us":48065457}
+{"event":{"prior_term":2,"reopened":[[14712970315078901918,6739045671931595726],[14712970315078901918,2233965006245769899],[14712970315078901918,5830494283293123758]],"term":3},"us":49075086}
+{"event":{"actor":"controller","from":"f307ca23ba6833fc7caed14b826c2bca","instance":"node-test","result":"SUCCESS","to":"confirm-quarantine","transaction":"txn-16"},"us":50335653}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"657cd2296e1f89251f184cb4163188e8c479d6fa25b28142d99740933316ab8a","verified_disk":"f307ca23ba6833fc7caed14b826c2bca"},"us":50536099}
+{"event":{"actor":"controller","from":"f307ca23ba6833fc7caed14b826c2bca","instance":"node-test","result":"SUCCESS","to":"confirm-publication","transaction":"txn-19"},"us":51145104}
+{"event":{"boot":"gw-pc-2","identity":"91ccd7cd1b212b0c17a124ee51eb1bc387ec120f2a8099a729b0bb7317c2b0dc","instance":"91ccd7cd1b212b0c17a124ee51eb1bc387ec120f2a8099a729b0bb7317c2b0dc-2-20e5641c3694a8098a0f014eba6df633","node":"pc99","pid":2893118},"us":60344865}
+{"event":{"boot":"gw-arm-2","identity":"d1a645c13c651691df4fd901cafe68b36d6b49a74cc420e528f6139ca3e7afc6","instance":"d1a645c13c651691df4fd901cafe68b36d6b49a74cc420e528f6139ca3e7afc6-2-6ce6c99dd0121e66195659a195561be8","node":"armvirt","pid":2914052},"us":64570968}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"816f0e686cb906828d2b340b814dfa777460d6913fee6a46f7326ca331502ada","verified_disk":"9616b2959ec5d7c6b9ce7bdc2c66cb81"},"us":92673909}

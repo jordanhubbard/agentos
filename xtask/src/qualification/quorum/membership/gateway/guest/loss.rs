@@ -114,7 +114,14 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
     ensure!(
         matches!(
             stage,
-            "claimed" | "written" | "changed" | "restore" | "damage"
+            "claimed"
+                | "written"
+                | "changed"
+                | "restore"
+                | "damage"
+                | "firmware"
+                | "boot-disk"
+                | "desktop"
         ),
         "unknown loss stage"
     );
@@ -123,7 +130,32 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
     } else {
         "written"
     };
-    let (pid, reaped) = cleanup::guest_crash(run, cut)?;
+    let installed = std::env::var_os("PC99_INSTALLED").is_some();
+    ensure!(
+        installed || std::env::var_os("PC99_INSTALLED_SHA256").is_none(),
+        "desktop pin without disk"
+    );
+    let corrupt = match stage {
+        "firmware" => Some("armvirt.bin"),
+        "boot-disk" => Some("armvirt.raw"),
+        "desktop" => Some("pc99.raw"),
+        _ => None,
+    };
+    ensure!(
+        installed || corrupt.is_none(),
+        "boot damage requires installed media"
+    );
+    // The observer outlives the killed supervisor. Never recover boot
+    // paths or expected digests from its crash report.
+    let media = if installed {
+        let pins = build(run)?;
+        let (_, disks) = inputs(run, Some(&pins))?;
+        Some((pins, disks.context("missing installed disks")?))
+    } else {
+        None
+    };
+    let path = media.as_ref().map(|(_, d)| d.stage.path());
+    let (pid, reaped) = cleanup::guest_crash(run, cut, path)?;
     let tmp = std::env::temp_dir();
     let f: Fault = serde_json::from_reader(File::open(tmp.join("guest-cut.json"))?)?;
     let expected: BTreeSet<_> = f.children.iter().copied().collect();
@@ -319,6 +351,40 @@ value("nodes/quarantine/{id}") = "{value}""#,
         &format!("get {SLOT}"),
         true,
     )?;
+    if let Some((pins, d)) = &media {
+        if let Some(file) = corrupt {
+            use std::os::unix::fs::{FileExt, OpenOptionsExt};
+            let handle = File::options()
+                .read(true)
+                .write(true)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(d.stage.path().join(file))?;
+            let mut byte = [0u8];
+            handle.read_exact_at(&mut byte, 0)?;
+            handle.write_all_at(&[byte[0] ^ 1], 0)?;
+            handle.sync_all()?;
+            run.event(json!({"boot_damage":file,"offset":0}))?;
+        }
+        let verify = || -> Result<()> {
+            ensure!(
+                pins == &f.pins,
+                "crashed supervisor reported different images"
+            );
+            d.verify(run, "after-fence")?;
+            ensure!(corrupt.is_none(), "boot damage undetected");
+            Ok(())
+        };
+        if let Err(error) = verify() {
+            txn(
+                &mut store,
+                "held-after-boot-error",
+                &quarantined,
+                &format!("get {SLOT}"),
+                true,
+            )?;
+            return Err(error);
+        }
+    }
     if matches!(stage, "restore" | "damage") {
         ensure!(
             f.media.parent() == Some(tmp.as_path()) && f.media.canonicalize()? == f.media,
@@ -374,8 +440,14 @@ version("{SLOT}") = "0""#,
             &format!("get nodes/disk/{id}"),
             true,
         )?;
-        let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
-        let dir = run.root.join("_build/qemu_virt_aarch64");
+        let (input, dir) = if let Some(p) = path {
+            (p.to_owned(), p.to_owned())
+        } else {
+            (
+                PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?),
+                run.root.join("_build/qemu_virt_aarch64"),
+            )
+        };
         let mut pc = Managed::start(
             run,
             &mut store,
@@ -387,7 +459,11 @@ version("{SLOT}") = "0""#,
                 user: "pc-1",
                 token: &f.pc,
             }),
-            GatewayBoot::Pair,
+            if installed {
+                GatewayBoot::Installed
+            } else {
+                GatewayBoot::Pair
+            },
         )?;
         let seed = Recovery {
             id: id.clone(),
@@ -406,18 +482,25 @@ version("{SLOT}") = "0""#,
                 user: "arm-1",
                 token,
             }),
-            GatewayBoot::Guest(&f.pins, true, Some(seed)),
+            if let Some((pins, _)) = &media {
+                GatewayBoot::InstalledGuest(pins, Some(seed))
+            } else {
+                GatewayBoot::Guest(&f.pins, true, Some(seed))
+            },
         )?;
         let completed = place(run, &mut store, &mut arm, &mut pc, false)?;
         ensure!(sha256_file(&disk)? == digest, "source disk modified");
         pc.pause(run, &mut store, false)?;
         pc.retire(run, &mut store)?;
+        if let Some((_, d)) = &media {
+            d.check(run)?;
+        }
         return Ok(
-            json!({"stage":stage,"job":id,"supervisor":pid,"reaped":reaped,"voters":after,"source_unchanged":digest,"completed":completed,"cold":true,"migration":false}),
+            json!({"installed_disks":installed,"stage":stage,"job":id,"supervisor":pid,"reaped":reaped,"voters":after,"source_unchanged":digest,"completed":completed,"cold":true,"migration":false}),
         );
     }
     Ok(
-        json!({"stage":stage,"job":id,"supervisor":pid,"reaped":reaped,"voters":after,"gateway_denials":4,"quarantined":true,"slot_released":false,"guest_restart":false}),
+        json!({"installed_disks":installed,"stage":stage,"job":id,"supervisor":pid,"reaped":reaped,"voters":after,"gateway_denials":4,"quarantined":true,"slot_released":false,"guest_restart":false}),
     )
 }
 
