@@ -1,4 +1,5 @@
 use super::*;
+pub(super) mod takeover;
 use std::os::fd::AsRawFd;
 use std::os::unix::{
     fs::{FileExt, MetadataExt, OpenOptionsExt},
@@ -346,10 +347,11 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
             .duration_since(std::time::UNIX_EPOCH)?
             .as_nanos()
     );
-    let mut store = Cluster::start(run, &id, spare)?;
-    let scratch = private_dir().tempdir_in("/tmp")?;
+    let store = Cluster::start(run, &id, spare)?;
+    let scratch = private_dir().tempdir_in(std::env::temp_dir().canonicalize()?)?;
     let tmp = scratch.path();
-    let mut req = Request {
+    let req = Request {
+        job: None,
         instance: id.clone(),
         endpoint: store.endpoints[store.index].clone(),
         credentials: store.private.path().to_owned(),
@@ -358,6 +360,25 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         spare,
         fence: None,
     };
+    if let Some(value) = std::env::var_os("AOS_CUSTODY_LOSS") {
+        ensure!(
+            phase == Phase::Recovering,
+            "custody loss requires recovering"
+        );
+        let loss = serde_json::from_value(json!(value.to_str().context("invalid loss point")?))?;
+        return takeover::trial(run, store, req, tmp, loss);
+    }
+    exercise(run, store, req, tmp, None)
+}
+
+fn exercise(
+    run: &Run,
+    mut store: Cluster,
+    mut req: Request,
+    tmp: &Path,
+    loss: Option<takeover::Loss>,
+) -> Result<Value> {
+    let (phase, spare, id) = (req.phase, req.spare, req.instance.clone());
     let mut supervisor = req.spawn(run, "supervisor", tmp)?;
     wait_stop(&mut supervisor)?;
     let pid = supervisor.0.id();
@@ -405,18 +426,20 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
     };
     decide(&req, run, tmp, "locked", "live or replaced disk")?;
     drop(guard);
-    let other = &store.members[(store.index + 1) % 3];
-    let peer = other.0.id() as i32;
-    ensure!(
-        unsafe { libc::kill(peer, libc::SIGSTOP) } == 0,
-        "cannot isolate member"
-    );
-    let minority = decide(&req, run, tmp, "minority-cleanup", "quorum timeout");
-    ensure!(
-        unsafe { libc::kill(peer, libc::SIGCONT) } == 0,
-        "cannot resume member"
-    );
-    minority?;
+    if loss.is_none() {
+        let other = &store.members[(store.index + 1) % 3];
+        let peer = other.0.id() as i32;
+        ensure!(
+            unsafe { libc::kill(peer, libc::SIGSTOP) } == 0,
+            "cannot isolate member"
+        );
+        let minority = decide(&req, run, tmp, "minority-cleanup", "quorum timeout");
+        ensure!(
+            unsafe { libc::kill(peer, libc::SIGCONT) } == 0,
+            "cannot resume member"
+        );
+        minority?;
+    }
     store.confirm(run, phase.owner())?;
     ensure!(
         revision(&store, "owner")? == proof.revision,
@@ -469,6 +492,9 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         }
         let _media = custody(&req, &proof)?;
         let count = records["target"].as_u64().context("missing target count")?;
+        if let Some(point) = loss {
+            return takeover::publish(run, &mut store, &req, point, records, start);
+        }
         handoff::restart_fenced(
             run,
             &mut store,
@@ -476,6 +502,7 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
             &id,
             count as usize,
             start,
+            handoff::Restart::Normal,
         )?
     } else {
         Value::Null

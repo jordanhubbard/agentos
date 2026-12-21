@@ -524,3 +524,19 @@ For the three-slot recovering run kill the reconciler after its fence
 transaction succeeds and before it returns a reply. Require SIGKILL,
 empty response, denied replay, linearizable owner and audit readback
 and unchanged spare revision before allowing a boot.
+
+### Independent replacement of a failed Linux subreaper
+
+Keep the mTLS quorum and private scratch lifetime outside the custodian.
+Run the real active-writer failure under a disposable subreaper. Stop and
+kill that subreaper before restart admission, after admission before boot,
+and after cold board shutdown before release. Test each boundary with
+two and three slots. An independent replacement must verify a persisted
+inventory, old process absence, switch disconnection, boot digests,
+media identity and exclusive locks. Require the matching quorum owner
+and slot revisions, at most one successful takeover, one cold boot and
+one release. A release-only replacement must check the final disk and
+must not boot again. Reject incomplete inventory, changed disk or boot
+bytes, a live custodian, retained lock, minority quorum, stale revisions
+and replay. Record actual loss-to-response and release intervals. No
+remote node loss, power failure or preservation of guest RAM is implied.

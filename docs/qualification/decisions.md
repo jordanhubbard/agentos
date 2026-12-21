@@ -235,3 +235,16 @@ admission while it verifies and copies the post-crash disk. It cannot
 safely revert to the source cut once the destination has acknowledged
 writes. A failed recovery leaves the reservation unavailable. A new
 network and fresh kernel make connection loss visible to the caller.
+
+### Record custody independently of the QMP process tree
+
+For [process replacement](custody.md), store the inventory in private
+scratch and its digest in a conditional quorum record. Do not send disk
+contents, credentials or process paths through etcd. Reconstructing
+custody from a controller timeout or a scan of live PIDs alone loses
+the identities and status of already reaped children. The persisted
+record retains these facts from a trusted witness. A replacement
+requires a single successful transaction before boot or release.
+Ambiguous takeover deliberately costs availability. The private
+inventory has no value after host loss without independent storage
+and machine fencing.

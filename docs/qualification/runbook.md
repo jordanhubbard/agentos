@@ -1,4 +1,5 @@
 # Qualification runbook
+See [custodian replacement](custody.md) for the Linux process-loss and damaged-media trials.
 See [cold restart after supervisor loss](supervisor.md#cold-restart-after-supervisor-loss) for the two recovery commands and lost-reply case.
 See [supervisor crash and capacity reconciliation](supervisor.md) for the Linux fault matrix.
 See the [PC99 display trial](results.md#pc99-display-trial) and its

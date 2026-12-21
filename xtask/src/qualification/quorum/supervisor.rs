@@ -1,6 +1,5 @@
 //! Local crash lab. Keep process custody and the mTLS store outside the
-//! board supervisor. A separate recovery process can retire a fenced run,
-//! but has no path here to start a guest.
+//! board supervisor. Only the custodian or its admitted replacement boots.
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek};
@@ -71,6 +70,8 @@ impl Cluster {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
+    #[cfg(target_os = "linux")]
+    job: Option<linux::takeover::Job>,
     instance: String,
     endpoint: String,
     credentials: PathBuf,
@@ -147,7 +148,6 @@ pub fn worker() -> Result<()> {
         dir: request.evidence.join("worker"),
         start: Instant::now(),
     };
-    fs::create_dir(&run.dir)?;
     let private = private_dir().tempdir()?;
     for name in ["member.crt", "controller.crt", "controller.key"] {
         fs::copy(request.credentials.join(name), private.path().join(name))?;
@@ -156,14 +156,19 @@ pub fn worker() -> Result<()> {
         members: vec![],
         commands: vec![],
         initial_status: Value::Null,
-        endpoints: vec![request.endpoint],
+        endpoints: vec![request.endpoint.clone()],
         index: 0,
         seq: 0,
-        instance: request.instance,
+        instance: request.instance.clone(),
         spare: request.spare,
         barrier: Some(request.phase),
         private,
     };
+    #[cfg(target_os = "linux")]
+    if request.job.is_some() {
+        return linux::takeover::worker(request, store);
+    }
+    fs::create_dir(&run.dir)?;
     let suite = if request.spare {
         Suite::CheckpointWarmWritesSpare
     } else {

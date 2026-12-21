@@ -555,7 +555,7 @@ pub(super) fn test(
                 json!({"phase":"post-write-loss","running_writers":0,"previous_owner":"target-2"}),
             )?;
             let disks = RecoveryDisks {
-                fenced: false,
+                restart: None,
                 current: writable,
                 stale: frozen,
                 digest: &written,
@@ -677,8 +677,15 @@ fn reject_replaced_recovery_images() -> Result<()> {
 
 // Bind admission to the digests already checked against independent
 // expected data. Do not accept a new baseline from a reopened file.
+#[derive(Clone, Copy, PartialEq)]
+pub(in super::super) enum Restart {
+    Normal,
+    AlreadyAdmitted,
+    DeferRelease,
+}
+
 struct RecoveryDisks<'a> {
-    fenced: bool,
+    restart: Option<Restart>,
     current: &'a Path,
     stale: &'a Path,
     digest: &'a str,
@@ -697,7 +704,7 @@ fn recover(
     let fresh = private_dir().tempdir()?;
     let disk = fresh.path().join("recover.raw");
     let RecoveryDisks {
-        fenced,
+        restart,
         current,
         stale,
         digest,
@@ -722,10 +729,10 @@ fn recover(
     } else {
         run.root.clone()
     };
-    if fenced {
-        store.admit_fenced(run, old, digest)?;
-    } else {
-        store.recover_volume(run, old, digest)?;
+    match restart {
+        Some(Restart::AlreadyAdmitted) => {} // one-use takeover transaction checked owner and digest
+        Some(_) => store.admit_fenced(run, old, digest)?,
+        None => store.recover_volume(run, old, digest)?,
     }
     let dir = run.dir.join("cold");
     fs::create_dir(&dir)?;
@@ -793,6 +800,23 @@ fn recover(
         "recovery isolation or write mismatch"
     );
     ensure!(cold.vm.0.try_wait()?.is_some(), "live recovery writer");
+    if restart == Some(Restart::DeferRelease) {
+        let pids = [cold.vm.0.id(), _gateway.0.id()];
+        drop(cold);
+        drop(_peer);
+        drop(_gateway);
+        File::open(&disk)?.sync_all()?;
+        let retained = fresh.keep();
+        ensure!(
+            elapsed < Duration::from_secs(120),
+            "recovery missed deadline"
+        );
+        return Ok(
+            json!({"epoch":3,"loss_to_service_ms":elapsed.as_millis(),"cut_disk":old,
+            "durable_disk":digest,"recovered_disk":final_hash,"network":"fresh","running_writers":0,
+            "retained":retained,"pids":pids}),
+        );
+    }
     store.release_recovery(run)?;
     run.event(json!({"phase":"cold-released","epoch":3,"elapsed_ms":elapsed.as_millis()}))?;
     ensure!(
@@ -1084,6 +1108,7 @@ pub(in super::super) fn restart_fenced(
     id: &str,
     count: usize,
     lost: Instant,
+    restart: Restart,
 ) -> Result<Value> {
     ensure!((1..64).contains(&count), "invalid record count");
     let boot = RecoveryBoot {
@@ -1116,7 +1141,7 @@ pub(in super::super) fn restart_fenced(
         &profile,
         id,
         RecoveryDisks {
-            fenced: true,
+            restart: Some(restart),
             current: &target,
             stale: &source,
             digest: &digest,

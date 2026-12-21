@@ -170,3 +170,7 @@ the [additional reply failure](dec20/reply-source.sha256) as `reply`.
 Both use b0112da257 as their base. Events from the custodian come first,
 then the supervisor's events. The two streams have independent clocks.
 The shared receipt timer measures the interval across both deaths.
+
+The [custodian replacement lab](custody.md) extends this experiment to
+three stops at which the custodian has published a complete inventory.
+Leave AOS_CUSTODY_LOSS unset to reproduce the earlier scenarios.

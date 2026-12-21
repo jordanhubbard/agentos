@@ -621,3 +621,40 @@ task_df931493339a4468ba5c320cea3fbfad.
 The final host suite passed with the optional remoteos-sdl binary
 absent. The xtask run passed 201 library and two additional tests.
 The three-slot writing regression also retired capacity without restart on both source variants.
+
+## Local custodian replacement
+
+All six [subreaper loss cases](custody.md) and the two-slot control
+passed. Each [final trace](dec20/custody-trials.jsonl) contains one
+successful epoch-3 admission, one cold readback and one successful
+release. Every replacement rejected truncated inventory, a byte-identical
+source inode substitution, damaged target or boot bytes, retained lock,
+live custodian, minority timeout, stale owner and duplicate takeover.
+The spare cases also rejected a stale slot revision. Both finished cases
+rejected a changed final disk.
+
+| Slots | Stop | Supervisor kill to guest ms | Custodian kill to receipt ms | Acknowledged / disk |
+|---|---|---:|---:|---:|
+| 2 | before | 33,284 | 32,793 | 15 / 15 |
+| 2 | admitted | 32,313 | 31,828 | 18 / 19 |
+| 2 | finished | 27,592 | 6,254 | 19 / 19 |
+| 3 | before | 34,289 | 33,930 | 16 / 17 |
+| 3 | admitted | 32,635 | 31,901 | 16 / 17 |
+| 3 | finished | 28,306 | 6,827 | 15 / 16 |
+
+The control took 30,971 ms to respond. In finished the replacement
+verifies release only. Tests ran concurrently on one Linux host with
+QEMU 10.2.1, Buildroot AArch64 and etcd 3.5.16. Each cell is a single
+observation. The new guest loses the original RAM and TCP connections.
+The [final hashes](dec20/custody-final.sha256) identify changes over
+6f71b8d4f6. The host suite passed with optional remoteos-sdl skipped.
+Cargo passed 201 library and two additional tests.
+
+[Earlier receipts](dec20/custody-pilots.jsonl) preserve the
+[first variant](dec20/custody-source.sha256) and
+[inode checks](dec20/takeover-source.sha256). EkNNMa and xvKH3r exceeded
+the /tmp user quota, also seen during a host build. The supervisor now
+respects TMPDIR. The final runs used /var/tmp on ext4. In 0Ae0As,
+NlBymZ, YRx2Xs and V4T3tG the parser read console diagnostics before
+the JSON response. The final worker creates a separate replacement.json.
+Raw private logs remain under _build/evidence/custody-1220.

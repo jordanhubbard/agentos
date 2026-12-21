@@ -1,0 +1,94 @@
+# Recovering a local reservation when its custodian dies
+
+A QMP supervisor can fail during migration. The [first crash suite](supervisor.md)
+keeps a Linux subreaper alive to adopt and reap QEMU, retain the authoritative
+disk and arrange a cold boot. The [replacement experiment](../../xtask/src/qualification/quorum/supervisor/linux/takeover.rs)
+kills that subreaper as well. It uses the same Buildroot writer and a
+separate process to own the three local etcd members and private directory.
+
+## Run the matrix
+
+Use the [Linux setup](supervisor.md#repeat-the-experiment). Run sequentially
+in a private checkout. Keep the printed evidence directory private.
+
+```sh
+export TMPDIR=/var/tmp
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
+export AOS_SUPERVISOR_PHASE=recovering
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_SLOTS=2 AOS_CUSTODY_LOSS=before
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_SLOTS=2 AOS_CUSTODY_LOSS=admitted
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_SLOTS=2 AOS_CUSTODY_LOSS=finished
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_SLOTS=3 AOS_CUSTODY_LOSS=before
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_SLOTS=3 AOS_CUSTODY_LOSS=admitted
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_SLOTS=3 AOS_CUSTODY_LOSS=finished
+unset AOS_CUSTODY_LOSS
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_SLOTS=2
+unset AOS_SUPERVISOR_PHASE
+```
+
+The last command with two slots is the control. The three-slot cases
+also kill the reconciler after its fence transaction has committed.
+
+| Loss point | Owner when killed | Replacement action |
+|---|---|---|
+| before | fenced-2 | Validate the post-crash volume, admit epoch 3 and boot |
+| admitted | recovered-3 | Use the existing admission for one boot |
+| finished | recovered-3 | Check the stopped board's final write and release without rebooting |
+
+## Decision path
+
+```text
+Linux lab process ── private directory lifetime and etcd member processes
+  ├─ original subreaper ── QMP supervisor ── switch and seL4 boards
+  │     └─ reaping evidence + disk and boot identity → inventory file
+  │          └─ inventory digest + ownership conditions → quorum
+  └─ fresh process ← private file + quorum readback
+        └─ exclusive locks → single takeover transaction → boot or release
+```
+
+The lab waits for an explicit stop, checks the original subreaper has
+no remaining children and rejects takeover while it is alive. Only after
+observing its SIGKILL exit does the lab allow positive recovery. The
+new process receives the instance and private lab configuration. It
+reads the inventory itself. It checks a bounded snapshot against the
+digest published on quorum, then decodes those same bytes.
+
+The original subreaper attests to the supervisor and emulator deaths.
+The replacement checks PID absence, private switch unreachability,
+boot file digests, disk identity and exclusive locks, the source token
+and the acknowledged record prefix. At finished it also checks both
+cold process IDs, the second switch and the full recovered disk digest.
+The original process independently reconstructed that disk before it
+published the inventory. Files stay in private scratch throughout.
+
+A conditional transaction checks the inventory digest, prior fence audit,
+destination digest, owner value and revision, and the presence and exact
+generation of a spare reservation when applicable. Two slots require an
+absent spare. The transaction creates a single takeover record. Repeat
+it before acting to verify that it fails even with unchanged ownership.
+Check a second replay after release. A successful run requires both
+capacity keys absent and audit records identifying the winner and release.
+
+## Failure handling and limits
+
+Keep the reservation charged when the inventory is missing, a process
+might still be running, a media check fails, or quorum is lost. Never
+clear an uncertain takeover key to force a boot. This harness can resume
+only from the three published stops. A second replacement after a lost
+takeover reply, crash during guest execution, or loss of the private
+directory requires further fencing and reconciliation.
+
+The same Linux UID, PID namespace, etcd credentials, file system,
+emulator binaries and lab process remain trusted. Advisory locks
+depend on cooperating writers. A privileged operator can bypass this
+protocol. The journal and directory are synced. The final matrix uses a
+private directory under /var/tmp on ext4. It tests process death only.
+No part of this evidence establishes cross-host storage exclusion,
+power-loss durability, seL4 kernel verification or uninterrupted service.
+
+Measure the original supervisor kill to the new guest's durable write
+and gateway response separately from the custodian kill to a replacement
+receipt. Both include test activity. In finished the guest has already
+responded when the custodian dies. Event times in each process use
+independent origins. Use the explicit monotonic durations and the
+transaction sequence when comparing processes.
