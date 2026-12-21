@@ -850,3 +850,29 @@ host tools passed `make test-host policy-check test-guest-ring-cut-host`
 and `cargo test -p xtask` (203 library and two integration passes).
 The optional remoteos-sdl binary was absent. No seL4 image source was
 changed by this increment. The ongoing soak predates the host changes.
+
+### Private relay timing · December 20
+
+The [comparison and interpretation](standby.md#relay-comparison-on-december-20)
+and [machine receipts](dec20/http-relay.jsonl) cover local AArch64
+Buildroot transfers under QEMU. The four ordinary and spare runs on the
+[reply-checking revision](dec20/relay-observed.sha256) verified both
+HTTP digests and all 72 acknowledged writes. Three receipts took under
+five seconds. The fourth took 7419 ms. Its extra inbound data made
+automatic attribution ambiguous. No service guarantee follows.
+
+`make test-host policy-check test-guest-ring-cut-host` passed with the
+optional remoteos-sdl binary absent. `cargo test -p xtask` passed 207
+library and two integration tests. The four new relay tests cover split
+and coalesced frames, malformed or unrelated traffic, byte preservation
+under saturation, guest clock ordering and incomplete timing evidence.
+No kernel, target PD or physical driver changed. The older mixed soak
+does not exercise these new host observations.
+
+The separate two-slot retry rebooted its replacement after staged
+receiver loss. It took 9873 ms to dispatch and 11695 ms to receive
+the digest. All 18 acknowledged records survived. Across 19 distinct
+instances including controls, pilots and the final five transfers,
+all 328 acknowledged records were present and source and receiver RAM
+hashes matched. No trial reported an original HTTP request retry.
+Repeated TCP SYNs on the callback were observed separately.

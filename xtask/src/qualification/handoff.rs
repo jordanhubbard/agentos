@@ -489,7 +489,9 @@ pub(super) fn supervise(
     // Require successful completion in this fresh guest and verify the bytes
     // independently, even when the console reconnects after the download.
     let report = if receipt {
-        " && sum=$(sha256sum /tmp/data) && wget -q -O /tmp/response http://10.0.2.100:81/${sum%% *}"
+        " && read a x </proc/uptime && sum=$(sha256sum /tmp/data) && read b x </proc/uptime \
+          && wget -q -O /tmp/response http://10.0.2.100:81/${sum%% *} \
+          && read c x </proc/uptime && echo $a $b $c >/tmp/http-times"
     } else {
         ""
     };

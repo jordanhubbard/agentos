@@ -25,7 +25,9 @@ the transferred Buildroot shell in a fresh seL4 VMM. The
 board startup with source execution while keeping the receiver isolated
 until ownership commit. An optional third 2 GiB slot keeps another
 blank receiver paused through the first receiver’s staged loss. Only
-the surviving receiver may activate after fencing. Whole-board handoff
+the surviving receiver may activate after fencing. The private
+[HTTP relay](docs/qualification/standby.md#timing-the-split-http-transaction)
+records bounded timing metadata for this guest after commit. Whole-board handoff
 remains a separate control. These profiles do not change
 the release descriptor or qualify physical deployment.
 The [post-v0.8 qualification audit](docs/qualification/audit.md) records

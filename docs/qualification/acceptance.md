@@ -600,3 +600,16 @@ disk, source fence or admission of a fabricated staged cut may appear.
 Require reserved-1 in the independent quorum and an untouched paused,
 disconnected receiver through teardown. Do not attempt crash recovery
 from partial state.
+
+### Warm HTTP path attribution
+
+Compare repeated ordinary and spare writer trials with and without
+observation on the same host. Retain the split request, guest digest
+callback, disk, write, fencing and restart gates. Record host monotonic
+tail submission and private relay observations in both directions.
+Require an inbound data frame, an outbound ACK, a callback SYN and
+callback data before attributing intervals. Never infer guest processing
+time from relay timestamps alone. Bound metadata per direction, count
+omissions and reject incomplete attribution. Test fragmentation,
+coalescing, unrelated traffic, malformed lengths and saturation without
+affecting forwarding. Keep the 5 s application gate independent.

@@ -434,8 +434,9 @@ pub(super) fn import_stopped(
                 return Ok(receipt);
             }
         }
-        let _link = if let Some(port) = port {
-            let link = warm::Link::connect(dir, port)?;
+        let link = if let Some(port) = port {
+            let link =
+                warm::Link::connect(dir, port, live.application_receipt.then_some(live.start))?;
             receipt["switch_connected"] = json!(true);
             run.event(
                 json!({"phase":"standby-linked","elapsed_ms":live.start.elapsed().as_millis()}),
@@ -464,9 +465,33 @@ pub(super) fn import_stopped(
         if let Some(port) = &report {
             warm::require_idle(port)?;
         }
+        let submit = live.start.elapsed().as_micros();
         live.peer.write_all(&body.as_bytes()[body.len() / 2..])?;
+        let submitted = live.start.elapsed().as_micros();
+        let collect = |link: warm::Link| -> Result<Value> {
+            let traces = link.finish()?;
+            let [outbound, inbound] = traces.as_slice() else {
+                bail!("missing private relay trace");
+            };
+            let intervals = relay::intervals(outbound, inbound, submit, body.len() / 2);
+            let event = json!({"phase":"relay","submit_us":submit,"submitted_us":submitted,
+                              "intervals_us":intervals,"outbound":outbound,"inbound":inbound});
+            run.event(event.clone())?;
+            Ok(event)
+        };
         if let Some(port) = &mut report {
-            let elapsed = warm::application_receipt(port, body.as_bytes(), live.start)?;
+            let arrival_us = match warm::application_receipt(port, body.as_bytes(), live.start) {
+                Ok(elapsed) => elapsed,
+                Err(error) => {
+                    if let Some(link) = link {
+                        collect(link)
+                            .context(format!("callback failed ({error}), collecting trace"))?;
+                    }
+                    return Err(error);
+                }
+            };
+            let elapsed = arrival_us / 1000;
+            receipt["application_us"] = json!(arrival_us);
             receipt["application_ms"] = json!(elapsed);
             run.event(json!({"phase":"application-receipt","elapsed_ms":elapsed}))?;
         }
@@ -516,6 +541,19 @@ pub(super) fn import_stopped(
         fs::write(run.dir.join("payload.console"), &payload)?;
         let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
         ensure!(payload.contains(&digest), "TCP payload mismatch");
+        if live.application_receipt {
+            let times = dst.challenge(&mut cc, live.profile,
+                "sha256sum /tmp/response && read a b c </tmp/http-times && printf 'clock-%s %s %s %s END-%s\\n' \"$token\" \"$a\" \"$b\" \"$c\" http",
+                "END-http")?;
+            let expected_reply = format!("{:x}", Sha256::digest(b"ok"));
+            ensure!(
+                times.contains(&expected_reply),
+                "wrong HTTP response in guest"
+            );
+            receipt["http_response_sha256"] = json!(expected_reply);
+            let times = relay::guest_clock(&times, id, live.uptime)?;
+            receipt["http_guest_uptime_s"] = json!(times);
+        }
         if let Some(boot) = &live.recovery {
             boot.check()?;
             ensure!(live.cluster.is_some(), "recovery requires quorum");
@@ -550,6 +588,9 @@ pub(super) fn import_stopped(
                 "elapsed_ms":challenge,"previous_owner":"target-2"}))?;
         } else {
             dst.quit()?;
+        }
+        if live.application_receipt {
+            receipt["relay"] = collect(link.context("missing private relay")?)?;
         }
         let expected = dir.join("expected.raw");
         fs::copy(dir.join("source.raw"), &expected)?;

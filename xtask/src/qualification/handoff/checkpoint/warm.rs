@@ -21,7 +21,7 @@ pub(super) fn application_receipt(
         port.read_exact(&mut byte)?;
         header.push(byte[0]);
     }
-    let elapsed = start.elapsed().as_millis();
+    let elapsed = start.elapsed().as_micros();
     let expected = format!("GET /{:x} HTTP/", Sha256::digest(body));
     ensure!(
         header.starts_with(expected.as_bytes()),
@@ -131,10 +131,10 @@ impl Standby {
 // failed challenge. A direct host TAP or routable listener is unnecessary.
 pub(super) struct Link {
     ends: [UnixStream; 2],
-    jobs: Vec<std::thread::JoinHandle<std::io::Result<u64>>>,
+    jobs: Vec<std::thread::JoinHandle<Option<relay::Trace>>>,
 }
 impl Link {
-    pub fn connect(dir: &Path, port: UnixStream) -> Result<Self> {
+    pub fn connect(dir: &Path, port: UnixStream, start: Option<Instant>) -> Result<Self> {
         require_idle(&port)?;
         let mut link = Self {
             ends: [port, UnixStream::connect(dir.join("target"))?],
@@ -144,19 +144,47 @@ impl Link {
             let mut from = link.ends[i].try_clone()?;
             let mut to = link.ends[1 - i].try_clone()?;
             link.jobs.push(std::thread::Builder::new().spawn(move || {
-                let result = std::io::copy(&mut from, &mut to);
+                let result = if let Some(start) = start {
+                    let mut tap = relay::Tap {
+                        input: from,
+                        observer: relay::Observer::new(),
+                        outbound: i == 0,
+                        start,
+                    };
+                    if std::io::copy(&mut tap, &mut to).is_err() {
+                        tap.observer.trace.invalid = true;
+                    }
+                    Some(tap.observer.trace)
+                } else {
+                    let _ = std::io::copy(&mut from, &mut to);
+                    None
+                };
                 let _ = to.shutdown(std::net::Shutdown::Write);
                 result
             })?);
         }
         Ok(link)
     }
-}
-impl Drop for Link {
-    fn drop(&mut self) {
+    pub fn finish(mut self) -> Result<Vec<relay::Trace>> {
+        self.shutdown();
+        self.jobs
+            .drain(..)
+            .filter_map(|j| {
+                j.join()
+                    .map_err(|_| anyhow::anyhow!("relay panicked"))
+                    .transpose()
+            })
+            .collect()
+    }
+    fn shutdown(&self) {
         for end in &self.ends {
             let _ = end.shutdown(std::net::Shutdown::Both);
         }
+    }
+}
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.shutdown();
         for job in self.jobs.drain(..) {
             let _ = job.join();
         }
@@ -201,7 +229,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let listener = UnixListener::bind(dir.path().join("target"))?;
         let (mut nic, port) = UnixStream::pair()?;
-        let link = Link::connect(dir.path(), port)?;
+        let link = Link::connect(dir.path(), port, None)?;
         let (mut switch, _) = listener.accept()?;
         for stream in [&nic, &switch] {
             stream.set_read_timeout(Some(std::time::Duration::from_secs(2)))?;

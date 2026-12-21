@@ -356,3 +356,100 @@ under forced source death. No guest survives that trial.
 delivered ordinary and spare application receipts in 3257 and 5088 ms.
 The spare again missed five seconds. All 31 acknowledged records were
 present. Keep these two runs separate from the comparison above.
+
+## Timing the split HTTP transaction
+
+Run `make qualification-checkpoint-warm-writes` and
+`make qualification-checkpoint-warm-writes-spare` as above. The
+two-slot `-retry` path uses the same observer. Each starts a private
+QEMU switch and the original guest HTTP job. The host still checks the
+split download and callback digest. After the job finishes, a second
+guest checksum covers the complete two-byte success response. These
+checks exercise a workload inside Buildroot. Guest migration requires
+no cooperation from the HTTP job.
+
+The [relay](../../xtask/src/qualification/handoff/checkpoint/relay.rs)
+follows the [QEMU stream framing](https://github.com/qemu/qemu/blob/v10.2.0/net/stream_data.c).
+Both forwarding threads start after quorum commit. Each thread keeps
+at most 128 samples in memory. It reads only the framing and the first
+54 bytes for classification, skips the rest for observation and forwards
+all bytes. Selection requires the configured 10.0.2.15 guest and
+10.0.2.100 forwarder, TCP port 80 or 81 and plain unfragmented IPv4.
+Only the service number, flags, data length and host monotonic time at
+the read completing each frame reach the trace. Multiple frames can
+share a timestamp. The lab operator already controls the private switch
+and memory. No guest gains a reader or access to another link. Keep
+artifacts private since timings and lengths reveal activity.
+
+`relay.outbound` follows the guest toward the switch. `inbound` is
+the reverse. `filtered` counts other frames. Overflow increments
+`omitted`. Invalid framing disables parsing while forwarding continues.
+An unfinished frame sets `partial`. The observer never waits for a
+collector. Joining the threads after shutdown publishes the event.
+A failed digest callback also triggers collection before returning
+the error. Abrupt harness death can lose the entire observation.
+
+All host microseconds share the suspension origin. `submit_us` and
+`submitted_us` bracket writing the second 8192 bytes into the host
+socket. `application_us` ends at receipt of the callback headers.
+`intervals_us` is null for incomplete observations, an unexpected
+response-tail volume or missing ordering evidence. Forwarding and
+integrity checks remain independent of attribution. Read the first
+data-to-ACK interval as overlapping the data span. It cannot identify
+which bytes were acknowledged. The final interval from the first
+callback response data to an outbound FIN can include repeated frames.
+Neither observation proves when a guest process ran. No TCP sequence
+numbers, addresses or packet bodies are emitted by this observer.
+
+`http_guest_uptime_s` samples guest /proc/uptime immediately after
+download, after hashing and after the callback client returns. Differences
+include scheduling and shell work. Guest time can advance at a different
+rate from host time. Never subtract across those clocks. A host digest
+receipt alone cannot establish when the client received the reply.
+
+### Relay comparison on December 20
+
+The [trial ledger](dec20/http-relay.jsonl) uses the same A57 TCG,
+512 MiB Buildroot, private 64 MiB disk and local mTLS quorum as the
+RAM campaign. All builds used the [control inputs](dec20/ram-loss-source.sha256)
+on 58cfa1fbcb. The following source hashes replace or add files for
+each series. Each pair of ordinary and spare transfers ran in separate
+scratch trees with overlapping builds, other trials and the older soak
+on this host. These are small samples under variable contention.
+Differences between groups cannot isolate the cost of observation.
+
+|Trial prefix|Change|Ordinary dispatch / receipt ms|Spare dispatch / receipt ms|
+|---|---|---|---|
+|relaybase|46bd50babf control|2616 / 4476, 2619 / 3650|2955 / 4671, 3042 / 4976|
+|relaypilot|[Relay only](dec20/relay-ce.sha256)|2732 / 4730, 2672 / 4334|2988 / 3733, 3056 / 3706|
+|relayclock|[Add guest samples](dec20/relay-fg.sha256)|3168 / 5184, 2596 / 4276|2909 / 5045, 3833 / 4845|
+|relayobserved|[Check reply and report intervals](dec20/relay-observed.sha256)|2881 / 3623, 2636 / 3939|3176 / 7419, 2918 / 4813|
+
+In hWYeKe the switch-side stream carried 8192 bytes over six data
+frames by 3208 ms, then another 1460 bytes at 6204 ms. The next
+observed outbound ACK came at 6206 ms. The volume check correctly
+withheld attribution. The callback SYN at 6390 ms had a SYN-ACK
+74 microseconds later at this relay. A second SYN appeared at 7413 ms
+before callback data at 7420 ms rounded. Both guest digests passed.
+These observations are consistent with retransmission. They cannot
+identify which packets were lost or delayed. In TdYCXb the callback
+headers arrived in 3939 ms but the reply-to-FIN interval was 1556 ms.
+The five-second service criterion remains open.
+
+The separate [interval pilot](dec20/relay-final.sha256) uses the prefix
+`relayfinalh` and predates the reply checksum despite the trial name.
+The host receipt in its ordinary run took 5673 ms. Both this run and
+relayclockf1 saw two inbound callback data frames with over 4.5 seconds
+from first response data until outgoing FIN. The recorded guest
+callback intervals were 5.67 and 5.76 guest seconds respectively.
+Task task_0dcb692ebaca4294a7e39b2b93f3d4ec follows RX delivery and
+virtual interrupt timing inside the receiver.
+
+Across the 14 observed ordinary and spare trials, seven saw two
+outbound callback SYNs. Time from first SYN to outbound request data
+was 1015–1480 ms in those seven and 7–95 ms in the seven with one SYN
+(rounded). The first inbound SYN-ACK appeared 53–109 microseconds
+after the first SYN in all 14. These are host relay observations.
+No sample overflow or malformed stream was reported. This association
+does not establish a driver fault or explain the earlier unobserved
+FsFnlh outlier. The two-slot retry is excluded from this comparison.

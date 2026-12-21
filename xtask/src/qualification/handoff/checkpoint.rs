@@ -4,6 +4,7 @@ use super::super::super::{resume_guest_via_cc, suspend_guest_via_cc};
 use super::*;
 use std::os::unix::fs::FileExt;
 mod import;
+mod relay;
 mod warm;
 mod writes;
 use import::import_stopped;
