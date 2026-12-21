@@ -1971,3 +1971,18 @@ Compare normal FP priority with nice +10 and confirm the actual nice
 value on both sides of the cut. Require the same FP/SIMD evidence,
 TCP tail, full release and cleanup. Retain target misses and do not
 equate guest process ticks with host elapsed time.
+
+### Load balancing with an independent resident board
+
+Before starting the private cluster, reject any unknown resident mode.
+Use two 4096 MiB logical hosts and two running 2048 MiB boards, each
+with its own Buildroot login and private network. Obtain three stable
+QMP observations at least 200 ms apart. Require a peak reservation
+reduction of at least 25 percentage points and admission by the usual
+store transaction. Revalidate both boards before reservation. With
+both on the source require peak 100% to 50%, the existing full-board
+transfer checks, independent resident file integrity, advancing clock,
+network progress and no reversal. With one on each side reject a move.
+Kill the resident after the third positive sample and require refusal
+before reservation or receiver launch. Run the original cluster case
+as a regression. These are logical assignments on one Linux machine.

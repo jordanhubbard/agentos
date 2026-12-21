@@ -2392,3 +2392,10 @@ A hostile guest can fabricate them. Keep the rows with that run's
 private diagnostics and exclude them from placement, authorization
 and ownership decisions. The priority change applies to the guest
 test process only and grants no seL4 scheduling authority.
+
+The resident board trial trusts the Linux harness for static host
+assignment, exclusive access to both monitors, immutability of the
+resident allocation and separate private networks. A guest cannot
+assert its allocation through the console. QMP reports board capacity
+and run state. An etcd transaction protects only the mobile workload.
+Independent allocators could invalidate the local capacity decision.

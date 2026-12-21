@@ -4248,3 +4248,36 @@ cover the harness change on d3ed7d74b5. Unknown job mode, trace with
 ordinary preboot and background with a lost gateway all failed before
 voter launch. The host gate skipped remoteos-sdl. No full OS gate or
 physical run was performed for this host-only change.
+
+### Balancing with a fixed resident on equal logical hosts
+
+[Repeat the five cases](runbook.md#balancing-with-a-fixed-resident).
+[Selected timed events and receipts](dec21/resident.jsonl) include
+three intended nonzero exits. [Host checks](dec21/resident.txt)
+ran on separate local trees with the same [source inputs](dec21/resident.sha256).
+The offline harness passed 287 unit and two integration tests.
+Host and policy checks passed with the optional SDL binary absent.
+Only the host qualification path changed. No full OS gate ran here.
+
+|Resident assignment|Observed decision|Stop to running (ms)|Request to checked payload (ms)|
+|---|---|---:|---:|
+|None, original 2/4 GiB budgets|Move|1936|3521|
+|Source, 4/4 GiB|Move on third sample|1943|4598|
+|Target, 4/4 GiB|Three refusals|—|—|
+|Source killed after recommendation (resident only)|Refused before reservation|—|—|
+|Unknown|Refused before build|—|—|
+
+In the equal-host move, peak logical RAM fell from 4096 to 2048 MiB.
+All three reverse probes declined. The quorum refused reversal with
+329 s of cooldown remaining. The destination checked a 16384 byte HTTP
+payload on the original flow and seven consecutive volatile writes.
+Resident shell 136 retained its private file, lacked the mover's
+marker, advanced from 17.47 to 54.52 seconds uptime and returned
+both ICMP replies. Neither placement denial attempted reserved-1
+or started the target. All five guardians reported scratch removal
+and zero remaining children.
+
+These measurements cover a whole-board QEMU stream on one machine.
+They exclude persistent storage and independent host schedulers.
+The resident was observed on either side of the move. No bound on
+continuous resident progress follows from these two observations.

@@ -975,3 +975,41 @@ A compiler error or a watchdog timeout is inconclusive.
 The final eight rejection cases share the root's recycle error.
 Count prior successful reclamations and inspect the injected source
 change. Never publish a modified boot image.
+
+### Balancing with a fixed resident
+
+Use the Linux cluster prerequisites above and a separate build tree
+per concurrent invocation. Allow memory for three 2 GiB emulated
+boards during overlap in addition to the build, gateways and voters.
+Run the original control and the equal-host case separately.
+
+```sh
+timeout 420 make qualification-cluster
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=source
+```
+
+The controller boots a fixed Buildroot board on a separate restricted
+network. See resident/events.jsonl and resident/*.console below the
+printed evidence directory. Inspect resident-placement in events.jsonl.
+The two entries in other_mib describe the candidate origin and
+destination, in that order even during the reverse check. peaks_mib
+compares current and proposed maximum load. The positive run must
+finish with resident-intact and the moving workload released.
+
+Run each negative control independently. Each must exit nonzero.
+Check the actual error in result.json, zero surviving children and
+scratch removal. A timeout or unrelated build error fails the test.
+
+```sh
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=target
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=loss
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=unknown
+```
+
+Target must report "resident placement would not reduce peak" after
+three refusals. Loss must show resident-reaped after a positive
+recommendation, then "resident disappeared before admission". Neither
+may attempt reserved-1 or launch target. Unknown must report "unknown
+resident assignment" before build or voter launch. The local lab
+discards the private store and both boards on refusal. A deployed
+controller would keep the original workload running.

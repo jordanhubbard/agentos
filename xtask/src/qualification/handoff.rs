@@ -10,6 +10,7 @@ use std::io::Read;
 mod checkpoint;
 #[cfg(target_os = "linux")]
 pub(super) mod gateway;
+mod resident;
 #[cfg(target_os = "linux")]
 pub(super) use checkpoint::volume;
 pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
@@ -485,6 +486,7 @@ pub(super) fn supervise(
     attached: Option<quorum::Cluster>,
 ) -> Result<Value> {
     let observe = checkpoint::fp::observation()?;
+    let resident_mode = resident::mode(suite)?;
     if let Some(mode) = &observe {
         ensure!(
             matches!(suite, Suite::CheckpointFpBoard | Suite::CheckpointFpMove),
@@ -690,6 +692,9 @@ pub(super) fn supervise(
     } else {
         None
     };
+    let mut resident = resident_mode
+        .map(|mode| resident::Resident::start(run, &profile, &id, mode))
+        .transpose()?;
     let receipt = measure_application(suite, writes);
     #[cfg(target_os = "linux")]
     let retained = std::env::var_os("AOS_FP_GATEWAY").is_some();
@@ -839,16 +844,20 @@ pub(super) fn supervise(
     }
     let mut policy = placement::Policy::default();
     if let Some(cluster) = &mut cluster {
-        let mut recommended = false;
-        for _ in 0..3 {
-            sleep(Duration::from_millis(250));
-            let mib = src.capacity()?;
-            recommended = policy.recommend(Instant::now(), mib, 2048, 4096);
-            run.event(
-                json!({"reserved_mib":mib,"budgets_mib":[2048,4096],"recommend":recommended}),
-            )?;
+        if let Some(board) = &mut resident {
+            board.decide(run, &mut policy, &mut src, false)?;
+        } else {
+            let mut recommended = false;
+            for _ in 0..3 {
+                sleep(Duration::from_millis(250));
+                let mib = src.capacity()?;
+                recommended = policy.recommend(Instant::now(), mib, 2048, 4096);
+                run.event(
+                    json!({"reserved_mib":mib,"budgets_mib":[2048,4096],"recommend":recommended}),
+                )?;
+            }
+            ensure!(recommended, "no stable allocation imbalance");
         }
-        ensure!(recommended, "no stable allocation imbalance");
         cluster.reserve(run)?;
     }
     let writer = "i=0; (while test $i -lt 120 && test ! -e /tmp/stop; do echo $i >>/tmp/count || exit 1; \
@@ -878,14 +887,19 @@ pub(super) fn supervise(
     }
     if cluster.is_some() {
         policy.moved(Instant::now());
-        for _ in 0..3 {
-            sleep(Duration::from_millis(250));
-            ensure!(
-                !policy.recommend(Instant::now(), dst.capacity()?, 4096, 2048),
-                "reverse migration"
-            );
+        if let Some(board) = &mut resident {
+            board.decide(run, &mut policy, &mut dst, true)?;
+            run.event(json!({"allocated_percent":[50,50],"reverse":false}))?;
+        } else {
+            for _ in 0..3 {
+                sleep(Duration::from_millis(250));
+                ensure!(
+                    !policy.recommend(Instant::now(), dst.capacity()?, 4096, 2048),
+                    "reverse migration"
+                );
+            }
+            run.event(json!({"allocated_percent":[0,50],"reverse":false}))?;
         }
-        run.event(json!({"allocated_percent":[0,50],"reverse":false}))?;
     }
     let (active, mut remote) = if interrupted {
         (&mut src, cc)
@@ -933,6 +947,9 @@ pub(super) fn supervise(
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
     let (pid2, t2) = witness(&after, &format!("after-{id}"))?;
     ensure!(pid == pid2 && t2 >= t, "shell or clock discontinuity");
+    if let Some(board) = resident {
+        board.finish(run, &profile, &id)?;
+    }
     if matches!(suite, Suite::ClusterRestart) {
         let store = cluster.as_mut().context("missing control store")?;
         let start = Instant::now();
@@ -1014,7 +1031,7 @@ pub(super) fn supervise(
         }
     }
     Ok(
-        json!({"scope":"one local emulated board, volatile Buildroot, no persistent volumes","id":id,"shell":pid,"time":[t,t2],"transfer":timing}),
+        json!({"scope":if resident_mode.is_some() {"two local emulated boards, one moving, volatile Buildroot"} else {"one local emulated board, volatile Buildroot, no persistent volumes"},"id":id,"shell":pid,"time":[t,t2],"transfer":timing}),
     )
 }
 

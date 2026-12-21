@@ -721,3 +721,18 @@ sampling because the shell probes themselves take time. Vary only
 the FP witness priority in the guest. Preserve default priority for
 qualification because the unsampled comparison shows no consistent
 benefit and a lower priority changes contention in the stress test.
+
+### Balance peak RAM reservation across equal logical hosts
+
+The original single-board test always favored the larger empty slot.
+Keep it for regression coverage. Use a second real board to supply
+load on one of two equally sized hosts. Compare peak allocation
+before and after a proposed move, checking sums for overflow and
+rejecting overcommit on either side. A full quarter of a host must
+be freed at the peak. Reset the streak when reservations change,
+including an ineligible observation inside the sampling interval.
+Recheck both QMP endpoints immediately before requesting the store
+reservation. A single controller owns the immutable resident topology
+in this test. A distributed allocator would need versioned host
+inventory and capacity reservations in the same transaction as the
+move. Polling alone cannot serialize independent allocators.
