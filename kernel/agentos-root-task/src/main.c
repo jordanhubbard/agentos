@@ -4184,7 +4184,12 @@ void root_task_main(const seL4_BootInfo *bi)
 
         if (net_virt_index != SYSTEM_MAX_PDS) {
             seL4_Error signal_err = seL4_NoError;
-            if (pd_is_guest_vmm(pd)) {
+            if (pd->self_svc_id == SVC_ID_NET_PD) {
+                signal_err = seL4_CNode_Mint(pd_cnode,
+                    PD_CNODE_SLOT_NET_VIRT_NOTIFY, pd->cnode_size_bits,
+                    seL4_CapInitThreadCNode, g_pd_notifications[net_virt_index],
+                    64u, seL4_CapRights_new(0, 0, 0, 1), NET_VIRT_DRIVER_WAKE_BADGE);
+            } else if (pd_is_guest_vmm(pd)) {
                 signal_err = seL4_CNode_Mint(pd_cnode,
                     PD_CNODE_SLOT_NET_VIRT_NOTIFY, pd->cnode_size_bits,
                     seL4_CapInitThreadCNode, g_pd_notifications[net_virt_index],

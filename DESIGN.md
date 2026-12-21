@@ -176,6 +176,14 @@ protocols are class-specific; use the contract and pump implementation rather
 than assuming that an endpoint NBSend is a persistent notification. Badge
 checks constrain attachment identities independently of page isolation.
 
+Root grants the NIC driver a send-only notification for host RX.
+Driver and client wake bits may arrive together at the network mux.
+The driver acknowledges MMIO status before draining the used ring.
+On ARM the virtio network device keeps a single level asserted for
+queue and carrier causes while its virtual IRQ occupies a list register.
+The [receiver experiment](docs/qualification/standby.md#receiver-network-irq-timing)
+checks this path in a reconstituted single-vCPU guest.
+
 ## 4. VNET v2 routing and durable intent
 
 VNET lives inside `net_virt` and introduces no hardware-owning PD. Its bounded

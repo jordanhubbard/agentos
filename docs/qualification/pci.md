@@ -219,3 +219,21 @@ preserve all four fields per cycle. The tests cover the duration row
 only. Installed storage, physical interrupts and DMA isolation, other
 guests, the Ryzen target and cross-host operation still need separate
 qualification.
+
+### Driver notification regression on December 20
+
+On [this source set](dec20/receiver-rx.sha256) the nested Intel VMX
+Q35 single-vCPU guests ran the 60 s PCI load on the existing read-only
+media. The OVMF SHA-256 was
+`101afad5f520753224b60b9555df60add435cf50c7a82b781d7d7d8c60db7eb5`.
+
+|Make target|Guest result|Completed cycles|Elapsed load|
+|---|---|---:|---:|
+|qualification-nixos-load|[NixOS](dec20/nixos-load-laxvGj.json)|[70](dec20/nixos-load-laxvGj.jsonl)|60.549 s|
+|qualification-rocky-load|[Rocky](dec20/rocky-load-wBATEn.json)|[82](dec20/rocky-load-wBATEn.jsonl)|60.003 s|
+
+Both manifests matched their sample and console files on readback.
+The PCI driver polls without a physical IRQ. These tests cover its
+notification change. MMIO IRQ acknowledgement needs separate ARM tests.
+The older hour runs do not qualify this build. See the [runbook](runbook.md)
+for pinned inputs and the scope of the guest workload.

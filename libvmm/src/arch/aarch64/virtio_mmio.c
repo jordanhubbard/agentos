@@ -6,6 +6,12 @@
 #include <libvmm/virq.h>
 #include <libvmm/virtio/virtio.h>
 #include <libvmm/arch/aarch64/fault.h>
+#include <libvmm/arch/aarch64/vgic/vgic.h>
+
+static bool virtio_virq_inflight(int irq)
+{
+    return vgic_irq_is_inflight(GUEST_BOOT_VCPU_ID, irq);
+}
 
 bool virtio_mmio_fault_handle(size_t vcpu_id, size_t offset, size_t fsr,
                              seL4_UserContext *regs, void *data)
@@ -36,6 +42,7 @@ bool virtio_mmio_register_device(virtio_device_t *dev, uintptr_t region_base,
                                  uintptr_t region_size, size_t virq)
 {
     assert(dev->transport_type == VIRTIO_TRANSPORT_MMIO);
+    dev->transport.mmio.irq_inflight = virtio_virq_inflight;
     if (!fault_register_vm_exception_handler(region_base, region_size,
                                              &virtio_mmio_fault_handle, dev)) {
         LOG_VMM_ERR("Could not register virtual memory fault handler for "

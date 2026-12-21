@@ -94,7 +94,7 @@ static void net_link_service(void)
     }
     if (g_link_irq_pending && g_link_negotiated && (dev->regs.Status & VIRTIO_CONFIG_S_DRIVER_OK)) {
         dev->regs.InterruptStatus |= 2u;
-        if (virq_inject(dev->virq)) {
+        if (virtio_mmio_irq_inflight(dev) || virq_inject(dev->virq)) {
             g_link_irq_pending = 0;
             LOG_VMM("emulated virtio-net: carrier %s, config IRQ injected\n", g_link_up ? "up" : "down");
         }

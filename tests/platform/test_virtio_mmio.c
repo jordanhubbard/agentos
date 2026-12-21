@@ -2,6 +2,7 @@
  * interrupt registration are stubbed for the host. */
 #include <libvmm/virtio/virtio.h>
 #include <libvmm/arch/aarch64/fault.h>
+#include <libvmm/arch/aarch64/vgic/vgic.h>
 #include <libvmm/virq.h>
 #include <assert.h>
 #include <stdio.h>
@@ -17,6 +18,9 @@ bool fault_register_vm_exception_handler(uintptr_t base,size_t size,vm_exception
 static virq_ack_fn_t registered_ack;
 static void *registered_cookie;
 static unsigned injected;
+static bool occupied;
+bool vgic_irq_is_inflight(size_t cpu,int irq)
+{ assert(cpu==0 && irq==54); return occupied; }
 bool virq_register(size_t cpu,size_t irq,virq_ack_fn_t ack,void *data)
 { (void)cpu;(void)irq;registered_ack=ack;registered_cookie=data;return true; }
 bool virq_inject_vcpu(size_t cpu,int irq)
@@ -63,6 +67,10 @@ int main(void)
     device.virq=54;
     assert(virtio_mmio_register_device(&device,0xa040000,0x1000,54));
     assert(registered_ack && registered_cookie==&device);
+    occupied=true;
+    assert(virtio_mmio_irq_inflight(&device));
+    occupied=false;
+    assert(!virtio_mmio_irq_inflight(&device));
     device.regs.InterruptStatus=1;
     regs.x0=1;
     assert(virtio_mmio_fault_handle(0,REG_VIRTIO_MMIO_INTERRUPT_ACK,1,&regs,&device));

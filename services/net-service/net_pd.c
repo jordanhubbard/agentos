@@ -724,10 +724,18 @@ static uint32_t net_host_poll_rx(void)
         net_host_fence();
         (void)aos_virtio_host_queue_notify(&net_host_transport,
             &net_host_queues[VIRTIO_NET_RX_QUEUE]);
-        aos_virtio_host_interrupt_ack(&net_host_transport,
-                     aos_virtio_host_interrupt_status(&net_host_transport));
     }
     return received;
+}
+
+/* Only the IRQ path clears the MMIO cause. Clearing after polling can
+ * erase the notification of a completion published after our last scan.
+ * A later completion can now assert the line again while seL4 masks it. */
+static uint32_t net_host_irq_rx(void)
+{
+    uint32_t status = aos_virtio_host_interrupt_status(&net_host_transport);
+    aos_virtio_host_interrupt_ack(&net_host_transport, status);
+    return net_host_poll_rx();
 }
 
 static bool net_host_client_rx_pending(void)
@@ -910,9 +918,9 @@ static void probe_virtio_net(void)
         iface_mac[i] = (uint8_t)(mac_config >> (i * 8u));
     status |= VIRTIO_STATUS_DRIVER_OK;
     aos_virtio_host_set_status(&net_host_transport, status);
-    net_host_offer_rx();
     aos_virtio_host_interrupt_ack(&net_host_transport,
                  aos_virtio_host_interrupt_status(&net_host_transport));
+    net_host_offer_rx();
 
     hw_present    = true;
     iface_link_up = true;
@@ -1782,23 +1790,17 @@ static uint32_t net_pd_dispatch_one(sel4_badge_t badge,
  * Host RX landed in a client slot ring: wake the virtualizer.  net_virt is
  * the only consumer of the RAW contract (docs/TCB.md invariant 2); it pulls
  * frames with RAW_RECV into the guest sDDF queues and notifies the VMM.
- * NBSend never blocks the driver; net_virt re-probes before it sleeps.
+ * Signals coalesce and remain pending across RAW calls and the gap
+ * between the virtualizer's final poll and its next endpoint receive.
  */
 static void net_pd_notify_net_virt_rx(void)
 {
-    seL4_MessageInfo_t event =
-        seL4_MessageInfo_new(NET_SVC_EVENT_RX_READY, 0u, 0u, 0u);
-    seL4_NBSend((seL4_CPtr)PD_CNODE_SLOT_NET_VIRT_EP, event);
+    seL4_Signal((seL4_CPtr)PD_CNODE_SLOT_NET_VIRT_NOTIFY);
 }
 
 static void net_pd_handle_host_irq(void)
 {
-    uint32_t status =
-        aos_virtio_host_interrupt_status(&net_host_transport);
-    uint32_t received = net_host_poll_rx();
-    if (status != 0u) {
-        aos_virtio_host_interrupt_ack(&net_host_transport, status);
-    }
+    uint32_t received = net_host_irq_rx();
     seL4_IRQHandler_Ack(
         (seL4_CPtr)(PD_IRQHANDLER_SLOT_BASE + 0u));
     if (received > 0u || net_host_client_rx_pending()) {
@@ -1811,6 +1813,11 @@ static seL4_MessageInfo_t net_pd_handle_request(seL4_Word badge)
     sel4_msg_t req = {0}, rep = {0};
     _sel4_mrs_to_msg(&req);
     (void)net_pd_dispatch_one((sel4_badge_t)badge, &req, &rep);
+#ifdef AGENTOS_RX_WAKE_TEST
+    /* The caller is waiting for this reply. An endpoint NBSend here
+     * would be lost. Exercise the real grant before any client traffic. */
+    if (req.opcode == NET_SVC_OP_RAW_OPEN) net_pd_notify_net_virt_rx();
+#endif
     _sel4_msg_to_mrs(&rep);
     return seL4_MessageInfo_new((seL4_Word)rep.opcode, 0u, 0u,
                                (seL4_Word)_SEL4_MR_COUNT);

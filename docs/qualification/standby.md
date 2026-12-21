@@ -453,3 +453,238 @@ after the first SYN in all 14. These are host relay observations.
 No sample overflow or malformed stream was reported. This association
 does not establish a driver fault or explain the earlier unobserved
 FsFnlh outlier. The two-slot retry is excluded from this comparison.
+
+## Receiver network IRQ timing
+
+The [execution receiver](../../platform/guest-vmm/guest_vmm.c) has one
+vCPU and four GICv2 list registers. Each network queue completion can
+raise SPI 18 (virtual IRQ 50). When a list register is loaded, the
+[distributor](../../libvmm/include/libvmm/arch/aarch64/vgic/vdist.h)
+clears software pending. The IRQ can still occupy that hardware slot.
+An RX completion immediately after TX could therefore place the same
+level in a second slot. On the first observed control the VMM advanced
+TX from 11 to 12, then RX from 15 to 17. The IRQ slot mask changed
+from 1 to 3. Both slots required maintenance.
+
+[ARM MMIO registration](../../libvmm/src/arch/aarch64/virtio_mmio.c)
+now provides an in-flight check using the boot vCPU shadow. The
+[network backend](../../libvmm/src/virtio/net.c) sets the queue cause
+without clearing the configuration bit. Both queue and carrier paths
+defer reinjection while this IRQ occupies a slot. On maintenance the
+[VGIC handler](../../libvmm/src/arch/aarch64/vgic/vgic.c) frees the slot
+before calling the existing device acknowledgement callback. A new
+cause arriving after guest ACK but before maintenance is still visible
+and can reassert the level. This change covers these network producers.
+It makes no general claim about other virtual devices, guest-written
+distributor registers or concurrent vCPUs. PCI does not use this hook.
+
+### Trace boundary and reproduction
+
+Run the warm writer, spare and retry targets as for the HTTP relay.
+The lab uses the [execution-only layout](../../kernel/agentos-root-task/include/contracts/guest_export.h)
+after import consumed and cleared the distributor page. No mapping,
+capability or IRQ is added. The observer already has access to all
+receiver memory. This diagnostic is unavailable in release profiles.
+No trace is fed into an import or used for ownership decisions.
+
+A single VMM producer stores an initial sample, then changes after
+fault handling and pumping, wake notifications and maintenance for
+network IRQ 50. Each fixed 16-byte entry is published before advancing
+the count. The [reader](../../xtask/src/qualification/handoff/checkpoint/rx.rs)
+takes a prefix after checking the guest reply. It validates the format,
+count, flags and counter order. In `receiver_rx.events` each array holds
+elapsed receiver microseconds, RX and TX last indices, interrupt status,
+list register mask, software pending and reason. Reason 0 is a state
+change, 1 activation, 2 notification and 3 maintenance. The last two
+describe the triggering exit. The state is sampled after processing.
+Multiple completions can coalesce. These observations cannot resolve
+a transition entirely inside an exit or prove that one particular
+frame reached an application. Receiver counter time, Linux uptime and
+host relay time have separate origins. No raw packets, capabilities or
+guest addresses enter this trace.
+
+After 255 entries, further events increment a saturating loss counter.
+No tracing IPC or serial operation occurs in the sampling path. The
+writer qualification requires both cursors to change, a wake and a
+maintenance exit, no duplicated slot samples and zero reported loss at
+the snapshot. The host preserves the event before evaluating progress.
+This is a qualification failure criterion, independent of data-plane
+forwarding. An earlier guest failure can prevent collection altogether.
+
+### Driver wake and IRQ acknowledgement
+
+The former endpoint NBSend could return without delivering a wake if
+the mux was making a RAW call or between its last poll and receive.
+The [root task](../../kernel/agentos-root-task/src/main.c) now grants
+the driver only send rights on the bound mux notification for this
+direction. The mux services coalesced guest, driver and native bits.
+The signal communicates readiness. Counts and ownership remain in the
+queues. An untrusted sender with this right can still induce work.
+
+During export tests the [driver](../../services/net-service/net_pd.c)
+signals inside RAW_OPEN before replying. The [standby check](../../xtask/src/qualification/handoff/checkpoint/warm.rs)
+requires the mux observation after primary attach while disconnected.
+Suppressing that one test signal in a private build yielded
+`missing precommit driver wake` before a cut or activation. This
+exercises an occupied receiver without relying on external traffic.
+
+The register-array test in [test_net_host_fanout.c](../../tests/platform/test_net_host_fanout.c)
+first failed because polling acknowledged the interrupt. A completion
+between ring scan and acknowledgement could go unnoticed until another
+poll. The IRQ path now acknowledges observed MMIO causes before scanning,
+and the initial clear precedes offering RX buffers. RAW polls leave the
+interrupt alone. The corrected 15-case test passed. See the
+[virtio MMIO interrupt registers](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html).
+This test checks driver operations, without modeling physical interrupts.
+
+### Reproducing the receiver trials
+
+Use the [lab setup](runbook.md) with the ARM checkpoint inputs and
+the private etcd quorum. Run sequentially in a fresh checkout.
+
+```sh
+test -e Cargo.lock || cp docs/qualification/dec20/receiver-cargo.lock Cargo.lock
+sha256sum -c docs/qualification/dec20/receiver-ordered.sha256
+make test-x86-net-host lint-source test-guest-ring-cut-host
+cargo test -p xtask
+make test-host
+make gate QEMU_TEST_TIMEOUT=300 QEMU_TEST_SSH_PORT=12779
+make qualification-checkpoint-warm-writes
+make qualification-checkpoint-warm-writes-spare
+make qualification-checkpoint-warm-writes-retry
+make qualification-checkpoint-warm-writes-loss
+make qualification-checkpoint-ram-loss
+```
+
+The [partial export](dec20/checkpoint-ram-loss-mGiDnt.json) stopped
+at 32 MiB. The source was reaped, false commit refused, owner reserved-1,
+no running writer. [Receiver loss after commit](dec20/checkpoint-warm-writes-loss-2km92g.json)
+left target-2 recorded, no activation, no link and no running writer.
+The cold replacement trial rxretry1 instead replaced a failed staged
+receiver before commit. Dispatch took 9.519 s, application receipt
+11.179 s and console response 14.398 s. Records advanced from 4 to 17.
+All three timings missed five seconds.
+
+### December 20 receiver comparisons
+
+The [trial ledger](dec20/receiver-rx.jsonl) records one run per line,
+including failures. Use `trial` as the key and `run` for the lab directory.
+Local serial, event and result captures reside under
+`_build/evidence/receiver-rx/<run>/`. A spare's first receiver has its
+own primary/events.jsonl. The wake count includes both logs. The trials
+overlapped other builds, guests and the old soak. These ranges describe
+observations on this host. They do not bound future latencies.
+
+[Inputs](dec20/receiver-rx.sha256) list the runtime and harness files
+changed since 58cfa1fbcb plus Cargo.lock. The [variant list](dec20/receiver-variants.txt)
+gives overrides by group, with base denoting the file at 58cfa1fbcb.
+The trace controls used ab or ce according to checkout suffix, the IRQ
+fix used fh or g (a and b used g). The wake pilot used the same target
+changes across checkouts with host-only test differences. The last
+[ordered checks](dec20/receiver-ordered.sha256) change just two host
+Rust files. For redo, faster and absent apply nic-a, all-b and negative
+respectively to the ordered inputs.
+
+The table excludes failed starts and counts transfers with more than
+one outbound callback SYN. The final column counts callback receipts
+at or above 5,000,000 microseconds. Dispatch, guest prompt response and
+write visibility have separate clocks and success criteria.
+
+|Trial prefix and change|Runs|Multiple SYNs|Callback range (ms)|Misses|
+|---|---:|---:|---:|---:|
+|rxbase, trace only|4|2|3549–5934|2|
+|rxfix, coalesce IRQ|4|2|3617–7539|1|
+|rxnet, plus short network period|4|1|4905–7062|3|
+|rxio, plus short network and serial period|4|3|4581–5652|3|
+|rxserial, only serial shortened with IRQ fix|4|2|3786–4672|0|
+|rxwake, IRQ fix and persistent driver wake|4|0|3295–4670|0|
+|rxverify, require observed wake including one retry|5|0|3365–12492|2|
+|rxack, add IRQ acknowledgement change|6|0|3406–5047|3|
+|rxcombo, shorten network pair and serial driver with rxack|4|0|3677–4689|0|
+|rxmatched, repeat rxack with concurrent period trials|4|0|3604–4921|0|
+|rxnic, shorten only network pair with rxack|2|0|4885–4886|0|
+|rxall, shorten seven services with rxack|4|0|3437–4122|0|
+|rxretry, on-demand replacement with rxack|1|0|11179|1|
+
+The four controls had 64 samples with the same network IRQ in multiple
+slots. Coalescing eliminated those observations but repeated SYNs
+remained. No repeated callback SYN was observed in the wake or ack
+groups. That association cannot establish a lost packet. Even with
+one SYN, rxackc1 took 1,014,406 µs between first data and ACK at the
+relay. The first RX change occurred 1,001,825 µs after activation in
+the receiver trace. These intervals have distinct origins.
+
+The short period used 1 ms per 100 ms with additional refill slots
+instead of 10 ms per second. The seven-service build selected NET_PD,
+NET_VIRT, SERIAL, SERIAL_VIRT, VIRTIO_BLK, BLK_VIRT and BLOCK_SERVICE.
+It reduced observed shell waits to 6124–6792 ms from 7822–8399 ms in
+the concurrent default cohort. Every one still exceeded five seconds.
+Extra scheduling context storage, interference and performance under
+saturation need separate qualification. The shipped scheduling policy
+is unchanged. Follow task_06968ef7a8ea4250a1c28aa755e146a3.
+
+### Stop ordering and failure controls
+
+In rxnica3 the first spare-path board reached IMPORT_READY and the
+network mux logged attachment. There was no wake marker before QMP
+stopped the board. These are independent services. The transcript
+alone cannot distinguish delayed service from a lost signal. The
+remaining planned fourth run in that sequence did not start.
+
+The ordered host harness waits up to 20 seconds for the wake after
+locating the receiver page and still requires the VMM state, QMP pause,
+disconnected socket and blank disk. The code rechecks the transcript
+after stopping. With the test signal removed, rxabsent1 still failed
+before a cut. With the original NIC-only scheduling variant, rxredo1
+repeated the failed spare case and preserved progress with a 3733 ms
+receipt. The original failure stays in the ledger.
+
+Before this host change, [abort](dec20/checkpoint-warm-writes-abort-tDLpbI.json)
+kept the source running with ten records. [Active crash](dec20/checkpoint-warm-writes-recovery-ZHthnY.json)
+found 14 records after 13 acknowledgements and reached fresh service
+in 29.078 s. A complete unacknowledged write may survive. The cold
+restart tests do not promise continuity of memory or TCP connections.
+
+After the change, [abort](dec20/checkpoint-warm-writes-abort-0YN66z.json)
+kept the source running with nine records and [partial export](dec20/checkpoint-ram-loss-5eeRiv.json)
+again denied false commit at 32 MiB and left zero writers.
+Reproduce the two additional scenarios with
+`make qualification-checkpoint-warm-writes-abort` and
+`make qualification-checkpoint-warm-writes-recovery`.
+
+[Loss after commit](dec20/checkpoint-warm-writes-loss-KmEAte.json)
+retained target-2 with no activation, connection or running writer.
+[Recovery after active crash](dec20/checkpoint-warm-writes-recovery-vUlqJg.json)
+found all 13 acknowledged records, re-established fresh service at epoch
+3 after 24.913 s and ended with zero writers.
+
+### Final measurements with ordered observation
+
+Of 64 distinct starts across all builds, 61 completed with unique
+workload IDs. Two deliberately suppressed wakes and the scheduling
+failure above account for the rest. A completed transfer can still
+miss its timing objective. All 61 had matching source and receiver
+RAM hashes, a disk digest, increasing guest uptime, matching final
+and acknowledged record counts, both network cursors moving, no
+reported RX loss and the expected guest digest of the callback reply.
+No corrected run sampled multiple IRQ 50 slots. The four trace-only
+controls ran before the duplicate rejection was enabled.
+
+The rows below use the default scheduler and ordered host harness.
+Times are milliseconds after the start of the stopped transfer.
+The disk column is the upper estimate of the across-cut write gap
+rounded up, which includes the writer's own sleep.
+
+|Trial|Scenario|Dispatch|Application|Disk|Shell|Full challenge|
+|---|---|---:|---:|---:|---:|---:|
+|rxordered1|Ordinary|2973|4893|5763|8366|22108|
+|rxorderedc2|Ordinary|2672|4704|4387|7925|19592|
+|rxordered2|Prebooted spare|3136|5242|5172|8451|20361|
+|rxorderedc1|Prebooted spare|3972|4811|4900|8030|20986|
+|rxordered3|On-demand replacement|10441|11727|11672|15170|27618|
+
+The three additional NIC-only trials (rxredo) took 3733–5169 ms to
+receipt. The three seven-service trials (rxfaster) took 4035–4679 ms,
+with shell responses at 6734–7370 ms. No repeated callback SYN was
+observed in these eleven ordered transfers. The five-second goal
+remains open.

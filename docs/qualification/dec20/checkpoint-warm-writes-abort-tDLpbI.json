@@ -1,0 +1,20 @@
+{
+  "elapsed_ms": 70202,
+  "error": null,
+  "evidence": {
+    "pid": 135,
+    "scope": "standby failed before source suspend",
+    "source_records": 10,
+    "source_survived": true,
+    "standby_ms": 6332,
+    "switch_connected": false,
+    "uptime": [
+      28.95,
+      36.4
+    ],
+    "writer": 147
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-warm-writes-abort"
+}

@@ -89,13 +89,18 @@ impl Standby {
         // Reaching IMPORT_READY means the virtual NIC has already connected.
         let (port, _) = listener.accept().context("missing private receiver NIC")?;
         require_idle(&port)?;
+        // No switch is attached. The driver signals during RAW_OPEN
+        // while net_virt is waiting for its reply. Check this before
+        // activation so later NIC traffic cannot satisfy the probe.
+        let serial = fs::read_to_string(run.dir.join("target.serial"))?;
+        ensure!(driver_wake(&serial), "missing precommit driver wake");
         ensure!(
             node.capacity()? == 2048 && sha256_file(&path)? == blank,
             "standby changed blank disk"
         );
         let elapsed_ms = start.elapsed().as_millis();
         run.event(json!({"phase":"standby-paused","blank_sha256":blank,
-                         "switch_connected":false,"elapsed_ms":elapsed_ms}))?;
+                         "driver_wake_before_link":true,"switch_connected":false,"elapsed_ms":elapsed_ms}))?;
         Ok(Self {
             node,
             mem,
@@ -125,6 +130,14 @@ impl Standby {
         ensure!(sha256_file(&self.path)? == digest, "standby disk mismatch");
         run.event(json!({"phase":"standby-populated","disk_sha256":digest}))
     }
+}
+
+pub(super) fn driver_wake(serial: &str) -> bool {
+    serial
+        .split_once("[net_virt] ATTACH client=0 vmm_slot=0 ")
+        .is_some_and(|(_, after)| {
+            after.contains("[net_virt] driver notification received after RAW_OPEN")
+        })
 }
 
 // Socket shutdown releases blocked copies on every exit, including a
@@ -194,6 +207,18 @@ impl Drop for Link {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wake_must_follow_primary_attach() {
+        let wake = "[net_virt] driver notification received after RAW_OPEN";
+        let attach = "[net_virt] ATTACH client=0 vmm_slot=0 net_pd contract v5 hw=1";
+        assert!(driver_wake(&format!("{attach}\n{wake}")));
+        assert!(!driver_wake(attach));
+        assert!(!driver_wake(&format!("{wake}\n{attach}")));
+        assert!(!driver_wake(&format!(
+            "{}\n{wake}",
+            attach.replace("client=0", "client=1")
+        )));
+    }
     #[test]
     fn receipt_requires_complete_matching_download() -> Result<()> {
         let (mut guest, mut host) = UnixStream::pair()?;

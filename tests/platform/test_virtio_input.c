@@ -18,6 +18,7 @@ void fault_emulate_write(seL4_UserContext *r,size_t offset,size_t fsr,size_t val
 bool fault_register_vm_exception_handler(uintptr_t base,size_t size,vm_exception_handler_t cb,void *data)
 { (void)base; (void)size; (void)cb; (void)data; return true; }
 static unsigned interrupts;
+bool vgic_irq_is_inflight(size_t cpu,int irq) { (void)cpu; (void)irq; return false; }
 bool virq_register(size_t cpu,size_t irq,virq_ack_fn_t ack,void *data)
 { (void)cpu; (void)irq; (void)ack; (void)data; return true; }
 bool virq_inject(int irq) { (void)irq; ++interrupts; return true; }

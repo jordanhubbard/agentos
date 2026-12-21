@@ -149,9 +149,9 @@ they are used. `RT/include/contracts/net_virt_contract.h` is the worked
 example:
 
 ```c
-#define NET_VIRT_CONTRACT_VERSION   1u
+#define NET_VIRT_CONTRACT_VERSION   6u
 #define NET_VIRT_OP_ATTACH          0x2201u   /* Call, VMM -> net_virt */
-#define NET_VIRT_EVENT_KICK         0x2210u   /* NBSend, VMM -> net_virt */
+#define NET_VIRT_DRIVER_WAKE_BADGE  UINT64_C(0x20000000)
 
 typedef struct __attribute__((packed)) {
     uint32_t version;    /* NET_VIRT_CONTRACT_VERSION */
@@ -206,7 +206,7 @@ Bulk data never crosses IPC. The rule is:
   with a lossy endpoint send or assume every class uses the network retry rule.
 - **The virtualizer alone speaks the driver's contract.** `net_virt` holds
   the only `net_pd` endpoint and does `RAW_SEND`/`RAW_RECV` Calls; `net_pd`
-  NBSends `RX_READY` to `net_virt`, never to a VMM. No VMM holds a `net_pd`
+  signals the bound notification of `net_virt`. No VMM holds a `net_pd`
   endpoint. `blk_virt` likewise holds the only `virtio_blk` endpoint and is
   the only non-driver PD that maps the bounded DMA window.
 

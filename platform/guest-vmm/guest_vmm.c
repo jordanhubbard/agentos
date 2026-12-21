@@ -997,6 +997,37 @@ static void guest_vmm_lifecycle_timer_snapshot(const char *phase)
 #error Guest export requires GICv2
 #endif
 extern vgic_t vgic;
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+/* Single VMM loop. Record changes after pumping, plus each network
+ * notification and network maintenance exit, even if state is unchanged. */
+static void record_net_exit(uint8_t reason)
+{
+    rx_trace_t *trace = (void *)EXPORT_DIST_VA;
+    const virtio_device_t *dev = export_net();
+    const vgic_vcpu_t *v = &vgic.vgic_vcpu[0];
+    uint8_t slots = 0;
+    for (unsigned i = 0; i < NUM_LIST_REGS; ++i)
+        if (v->lr_shadow[i].virq == AOS_VIRTIO_NET_VIRQ) slots |= 1u << i;
+    rx_sample_t sample = {
+        .rx = dev->vqs[0].last_idx, .tx = dev->vqs[1].last_idx,
+        .status = dev->regs.InterruptStatus, .slots = slots,
+        .pending = vgic_irq_is_pending(0, AOS_VIRTIO_NET_VIRQ), .reason = reason,
+    };
+    uint32_t n = trace->count;
+    if (n && n <= 255 && !reason) {
+        const rx_sample_t *prev = &trace->samples[n - 1];
+        if (prev->rx == sample.rx && prev->tx == sample.tx && prev->status == sample.status &&
+            prev->slots == slots && prev->pending == sample.pending) return;
+    }
+    if (n >= 255) {
+        if (trace->lost != UINT32_MAX) ++trace->lost;
+        return;
+    }
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(sample.counter));
+    trace->samples[n] = sample;
+    __atomic_store_n(&trace->count, n + 1, __ATOMIC_RELEASE);
+}
+#endif
 _Static_assert(GUEST_NUM_VCPUS == 1 && NUM_LIST_REGS == 4 && MAX_IRQ_QUEUE_LEN == 64 &&
                sizeof(struct gic_dist_map) == 4096, "unsupported interrupt profile");
 
@@ -2393,6 +2424,9 @@ void init(void)
     }
     guest_started = true;
     g_guest_state = GUEST_STATE_RUNNING;
+    memset((void *)EXPORT_DIST_VA, 0, sizeof(rx_trace_t));
+    ((rx_trace_t *)EXPORT_DIST_VA)->magic = RX_TRACE_MAGIC;
+    record_net_exit(1);
     guest_serial_service();
     printf("[import] independent guest activation dispatched\n");
     __atomic_store_n(&result->valid, IMPORT_RUNNING, __ATOMIC_RELEASE);
@@ -2439,7 +2473,12 @@ static void guest_vmm_notified(seL4_Word badge)
 {
     if (reconstruction.failed) { guest_vmm_reset_cleanup(); return; }
     if (badge & NET_VIRT_VMM_WAKE_BADGE) {
-        if (g_guest_state == GUEST_STATE_RUNNING) aos_vmm_virtio_net_rx_ready();
+        if (g_guest_state == GUEST_STATE_RUNNING) {
+            aos_vmm_virtio_net_rx_ready();
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+            record_net_exit(2);
+#endif
+        }
         badge &= ~NET_VIRT_VMM_WAKE_BADGE;
         if (!badge) return;
     }
@@ -2600,6 +2639,12 @@ static seL4_MessageInfo_t guest_vmm_fault(seL4_Word badge,
     for (seL4_Word i = 0u; i < fault_length; i++) {
         seL4_SetMR((int)i, fault_mrs[i]);
     }
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+    bool net_eoi = label == seL4_Fault_VGICMaintenance &&
+        fault_length > seL4_VGICMaintenance_IDX &&
+        fault_mrs[seL4_VGICMaintenance_IDX] < NUM_LIST_REGS &&
+        vgic.vgic_vcpu[0].lr_shadow[fault_mrs[seL4_VGICMaintenance_IDX]].virq == AOS_VIRTIO_NET_VIRQ;
+#endif
     bool success = fault_handle(vcpu_id, msginfo);
     if (!success) {
         LOG_VMM_ERR("fault_handle failed label=0x%lx\n", (unsigned long)label);
@@ -2607,6 +2652,9 @@ static seL4_MessageInfo_t guest_vmm_fault(seL4_Word badge,
     (void)success;
     /* Guest virtio-net QueueNotify is an MMIO fault; pump sDDF → RX virtq. */
     aos_vmm_virtio_net_after_fault();
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+    record_net_exit(net_eoi ? 3 : 0);
+#endif
     aos_vmm_virtio_blk_after_fault();
     aos_vmm_virtio_console_after_fault();
 #ifdef AGENTOS_GUEST_INPUT

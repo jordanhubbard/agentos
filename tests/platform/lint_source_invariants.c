@@ -559,6 +559,7 @@ int main(void)
         uint32_t p, e;
         int vmm_holds_net_pd_ep = 0;
         int drv_holds_vmm_ep = 0;
+        int drv_holds_mux_ep = 0;
         int virt_holds_drv_ep = 0;
 
         for (p = 0u; p < system_desc_aarch64.pd_count; p++) {
@@ -579,6 +580,7 @@ int main(void)
                 if (pd == virt && svc == SVC_ID_NET_PD) {
                     virt_holds_drv_ep = 1;
                 }
+                if (pd == drv && svc == SVC_ID_NET_VIRT) drv_holds_mux_ep = 1;
             }
         }
 
@@ -594,6 +596,10 @@ int main(void)
            "inv2: no guest VMM holds a net_pd endpoint; frames cannot leave a VMM by IPC");
         ok(!drv_holds_vmm_ep,
            "inv2: net_pd holds no VMM endpoint; RX wakes the virtualizer, not a VMM");
+        ok(!drv_holds_mux_ep &&
+           contains("services/net-service/net_pd.c", "seL4_Signal((seL4_CPtr)PD_CNODE_SLOT_NET_VIRT_NOTIFY)") &&
+           !contains("services/net-service/net_pd.c", "PD_CNODE_SLOT_NET_VIRT_EP"),
+           "inv2: driver signals RX without a network mux endpoint grant");
         ok(!contains("platform/net-virt/vmm_virtio_net.c", "NET_SVC_OP_RAW_SEND") &&
            !contains("platform/net-virt/vmm_virtio_net.c", "NET_SVC_OP_RAW_RECV") &&
            !contains("platform/net-virt/vmm_virtio_net.c", "PD_CNODE_SLOT_NET_PD_EP"),

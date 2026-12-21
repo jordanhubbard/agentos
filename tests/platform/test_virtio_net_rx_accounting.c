@@ -8,6 +8,8 @@
 
 static uint8_t guest[256], packet[32];
 static unsigned interrupts;
+static bool busy;
+static bool in_slot(int irq) { assert(irq == 52); return busy; }
 bool virq_inject(int irq) { assert(irq == 52); ++interrupts; return true; }
 static void *translate(uint64_t gpa, size_t size)
 {
@@ -58,6 +60,23 @@ int main(void)
         assert(vq->used->ring[before % 8].len == sizeof(struct virtio_net_hdr_mrg_rxbuf) + sizeof(packet));
         assert(memcmp(guest + 64 + sizeof(struct virtio_net_hdr_mrg_rxbuf), packet, sizeof(packet)) == 0);
         assert(aos_virtio_net_rx_completed(&net) == 0 && interrupts == wrap + 1);
+    }
+    /* Two completions while the old level is outstanding, including
+     * after an MMIO ACK. A carrier change must survive a queue IRQ. */
+    net.virtio_device.transport_type = VIRTIO_TRANSPORT_MMIO;
+    net.virtio_device.transport.mmio.irq_inflight = in_slot;
+    net.virtio_device.regs.InterruptStatus = 2;
+    for (unsigned i = 0; i < 3; ++i) {
+        assert(net_dequeue_free(&net.rx, &buffer) == 0);
+        buffer.len = sizeof(packet);
+        assert(net_enqueue_active(&net.rx, buffer) == 0);
+        vq->avail->ring[i] = 0;
+        vq->avail->idx = i + 1;
+        busy = i < 2;
+        if (i) net.virtio_device.regs.InterruptStatus = 0;
+        assert(aos_virtio_net_rx_completed(&net) == 1);
+        assert(vq->used->idx == i + 1 && interrupts == (busy ? 2u : 3u));
+        assert(net.virtio_device.regs.InterruptStatus == (i ? 1u : 3u));
     }
     assert(net_dequeue_free(&net.rx, &buffer) == 0);
     buffer.len = sizeof(packet);

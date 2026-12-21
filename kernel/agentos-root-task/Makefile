@@ -165,6 +165,7 @@ ifeq ($(AGENTOS_PC99_MARKER),1)
 endif
 ifeq ($(GUEST_EXPORT_TEST),1)
 CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EXPORT_TEST=1
+$(BUILD_DIR)/net_pd.o $(BUILD_DIR)/net_virt.o: CFLAGS += -DAGENTOS_RX_WAKE_TEST=1
 endif
 
 ROOT_TASK_OBJS := $(patsubst src/%.c, $(BUILD_DIR)/rt_%.o, $(ROOT_TASK_SRCS))

@@ -61,6 +61,23 @@ void import_console_cursor(uint16_t used);
 /* Only the disposable execution experiment accepts this after REBASED. */
 #define IMPORT_EXECUTE 9u
 #define IMPORT_RUNNING 10u
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+/* Post-import only. EXPORT_DIST_VA has already been consumed and wiped.
+ * Read-only to the trusted observer. Single producer publishes an immutable
+ * prefix. No capabilities, addresses, guest memory or packet contents. */
+#define RX_TRACE_MAGIC 0x414f535258303031ULL
+typedef struct {
+    uint64_t counter;
+    uint16_t rx, tx;
+    uint8_t status, slots, pending, reason;
+} rx_sample_t;
+typedef struct {
+    uint64_t magic;
+    uint32_t count, lost;
+    rx_sample_t samples[255];
+} rx_trace_t;
+_Static_assert(sizeof(rx_sample_t) == 16 && sizeof(rx_trace_t) == 4096, "RX trace layout");
+#endif
 _Static_assert(__builtin_offsetof(guest_export_t, user) == 263 * 8 &&
                __builtin_offsetof(guest_export_t, counter_hz) == 392 * 8 &&
                __builtin_offsetof(guest_export_t, expected_instance) == 397 * 8 &&

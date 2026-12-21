@@ -143,7 +143,13 @@ static void virtq_enqueue_used(struct virtq *virtq, uint32_t desc_head, uint32_t
 
 static bool virtio_net_respond(struct virtio_device *dev)
 {
-    dev->regs.InterruptStatus = BIT_LOW(0);
+    /* RX, TX and link changes share one level. Keep both cause bits.
+     * If the guest already cleared status but has not finished EOI,
+     * virtio_virq_default_ack will see the new cause and reassert it. */
+    dev->regs.InterruptStatus |= BIT_LOW(0);
+    if (virtio_mmio_irq_inflight(dev)) {
+        return true;
+    }
     bool success = virq_inject(dev->virq);
     assert(success);
 
@@ -411,6 +417,9 @@ static struct virtio_device *virtio_net_init(struct virtio_net_device *net_dev, 
     dev->regs.DeviceID = VIRTIO_DEVICE_ID_NET;
     dev->regs.VendorID = VIRTIO_MMIO_DEV_VENDOR_ID;
     dev->transport_type = type;
+    if (type == VIRTIO_TRANSPORT_MMIO) {
+        dev->transport.mmio.irq_inflight = NULL;
+    }
     dev->funs = &functions;
     dev->vqs = net_dev->vqs;
     dev->num_vqs = VIRTIO_NET_NUM_VIRTQ;

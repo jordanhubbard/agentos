@@ -820,9 +820,9 @@ nameserver in both sets. The first display-only observations were 1881
 and 1840 ms. These wall times describe QEMU on this build host only.
 
 The [same three hashes](dec20/arm-media.sha256) were verified for both
-umasks 077 and 022 in different checkouts. The local handoff is now
-`_build/evidence/pair-nxP9of/diagnostics/`. Use only this directory for
-the newer diagnostic revision. Older sets including pair-VdOWZE predate
+umasks 077 and 022 in different checkouts. The local handoff at that revision was
+`_build/evidence/pair-nxP9of/diagnostics/`. See below for
+the updated diagnostic revision. Older sets including pair-VdOWZE predate
 the U-Boot digest check. The new images provide no installer, persistent
 store, local cluster service, or AMD guest support. Physical follow-up
 is task_194ad7737e184afbadc9f47dc2db2575. The soak started before these
@@ -876,3 +876,61 @@ instances including controls, pilots and the final five transfers,
 all 328 acknowledged records were present and source and receiver RAM
 hashes matched. No trial reported an original HTTP request retry.
 Repeated TCP SYNs on the callback were observed separately.
+
+## Receiver regression and diagnostic media
+
+On December 20, `make qualification-pair` produced identical [SHA-256
+digests](dec20/pair-7xguVB.sha256) in [one checkout with umask 077](dec20/pair-7xguVB.json)
+and [another with 022](dec20/pair-QImj4s.json). Both builds used
+[these source inputs](dec20/receiver-rx.sha256). The first attempt
+(pair-eo0Na5) stopped in ARM preparation because the relocated cross
+binutils could not load libbfd. The reruns used a private library path
+for the matching arm64 binutils libraries. The [runbook](runbook.md)
+describes the normal toolchain.
+
+Use `_build/evidence/pair-7xguVB/diagnostics/` for this revision. All
+three files matched the manifest after copying. The Pi raw image also
+matched the earlier Pi build. The x86 images changed. Keep each bundle
+together and avoid the deliberately damaged media in the test directory.
+
+* [Q35 observations](dec20/receiver-media.jsonl) cover optical, USB,
+  headless and GPT boot plus EPYC-Rome-v2 without UART. Both display-only
+  USB trials produced the root marker with debugcon disabled. Modified
+  nameserver trials produced no success marker and recorded rejection.
+* ARM virt exercised the native loader, diagnostic and U-Boot FAT paths.
+  Missing, changed and extended inputs were rejected. The Pi 5B image
+  has FAT readback evidence only. Neither image installs a cluster node.
+  No HP or Pi disk was written.
+* [Intel VMX load](pci.md#driver-notification-regression-on-december-20)
+  covers NixOS and Rocky PCI on the Intel test system. It gives no AMD
+  SVM, Windows, or cross-ISA migration result.
+* [Receiver observations](standby.md#receiver-network-irq-timing) cover
+  the disposable ARM lab. The physical fencing and recovery requirements
+  remain open. The long soak began on earlier source.
+
+The [full gate](dec20/receiver-gate.log) exited 0 with 25 AArch64,
+ten generic x86 and ten RISC-V board checks. The last [two-guest
+receipt](dec20/vnet-two-guest-DDykDl.json) reached generation 16
+and recreated handle 2 as 3. Its dirty flag records the overlay on a
+fresh 58cfa1fbcb checkout. Match it to receiver-rx.sha256. The first
+host builds had a missing GIC address definition, then an unresolved
+vgic_irq_is_inflight. The host fixtures now supply the interface. Real
+ARM runs exercise the target VGIC. Full logs including both failures
+are under `_build/evidence/receiver-rx/` (spin-rxgate.log,
+spin-rxgate2.log and spin-rxclean.log).
+
+The [later host-only change](dec20/receiver-ordered.sha256) orders
+standby observations before QMP stop. The board code is identical.
+The host suite, policy check, 211 xtask unit and two integration tests
+passed on the updated harness. The optional external remoteos-sdl
+check was skipped. The full gate ran before that host adjustment.
+See [standby](standby.md#stop-ordering-and-failure-controls) for reruns.
+
+The Linux build used QEMU 10.2.1, etcdctl 3.5.16, Rust and Cargo 1.98.0,
+Clang 23.0.0git f6e4e71fcdbf and SDK 2.3.1-agentos-e60776ac-cr2.
+The build checkouts initialized seL4 e60776acc3 and Microkit ec86afdcd6.
+Set SEL4_SDK to that extracted SDK. Use the
+[receiver commands](standby.md#reproducing-the-receiver-trials) in
+a private checkout with those submodules initialized. The source
+manifests include Cargo.lock. Use the [lab copy](dec20/receiver-cargo.lock) in a fresh checkout before comparing
+hashes. No new kernel proof or physical device assurance follows.

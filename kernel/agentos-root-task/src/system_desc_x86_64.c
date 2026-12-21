@@ -46,8 +46,7 @@ const system_desc_t system_desc_x86_64 = {
             .cnode_size_bits = 10u,
             .priority = 215u,
             .self_svc_id = SVC_ID_NET_PD,
-            .init_ep_count = 1u,
-            .init_eps = {{ SVC_ID_NET_VIRT, PD_CNODE_SLOT_NET_VIRT_EP }},
+            .init_ep_count = 0u,
         },
         {
             .name = "net_virt",

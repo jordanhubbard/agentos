@@ -119,6 +119,23 @@ pub(super) fn receiver(
         sleep(Duration::from_millis(20));
     };
 
+    if boot == Boot::Standby {
+        // IMPORT_READY and the mux run on independent scheduling contexts.
+        // Stopping on the VMM alone can freeze the mux before its first wake.
+        let path = run.dir.join("target.serial");
+        let wake_deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let bytes = fs::read(&path)?;
+            if warm::driver_wake(&String::from_utf8_lossy(&bytes)) {
+                break;
+            }
+            ensure!(
+                Instant::now() < wake_deadline && dst.vm.0.try_wait()?.is_none(),
+                "missing precommit driver wake"
+            );
+            sleep(Duration::from_millis(5));
+        }
+    }
     wait_state(&mut dst, &mem, page, 2)?;
     Ok((dst, mem, page))
 }
@@ -457,7 +474,6 @@ pub(super) fn import_stopped(
         mem.write_all_at(&9u64.to_le_bytes(), page + 48)?;
         dst.monitor.call("cont", json!({}))?;
         stop_at(&mut dst, 10)?;
-        drop(mem);
         dst.monitor.call("cont", json!({}))?;
         let dispatch = live.start.elapsed().as_millis();
         run.event(json!({"phase":"dispatched","elapsed_ms":dispatch}))?;
@@ -553,7 +569,12 @@ pub(super) fn import_stopped(
             receipt["http_response_sha256"] = json!(expected_reply);
             let times = relay::guest_clock(&times, id, live.uptime)?;
             receipt["http_guest_uptime_s"] = json!(times);
+            let trace = rx::snapshot(&mem, dist - BASE, hz)?;
+            run.event(json!({"phase":"receiver-rx","trace":trace}))?;
+            rx::require_progress(&trace)?;
+            receipt["receiver_rx"] = trace;
         }
+        drop(mem);
         if let Some(boot) = &live.recovery {
             boot.check()?;
             ensure!(live.cluster.is_some(), "recovery requires quorum");

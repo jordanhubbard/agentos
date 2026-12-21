@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "../../services/net-service/net_pd.c"
+#include "virtio_blk.h"
 
 static uint8_t net_shmem[NETPD_SHMEM_TOTAL];
 
@@ -221,6 +222,27 @@ int main(void)
     failed += check(lifecycle_ok,
                     "raw close/reopen retires pending RX without leaking slots or changing peers");
 
-    printf("1..13\n");
+    /* A synchronous RAW poll can race an IRQ. A register array records
+     * writes. It does not model an interrupt controller or physical DMA. */
+    static _Alignas(16) uint8_t dma[AGENTOS_NET_HOST_DMA_SIZE];
+    static uint32_t registers[128];
+    net_pd_dma_vaddr = (uintptr_t)dma;
+    net_host_transport = (aos_virtio_host_t){.registers=(volatile uint8_t *)registers};
+    volatile net_host_used_t *used = net_host_used(AGENTOS_NET_HOST_RX_USED_OFF);
+    used->ring[0].id = 0;
+    used->ring[0].len = AGENTOS_NET_HOST_HEADER_SIZE + sizeof(frame);
+    used->idx = 1;
+    registers[VIRTIO_MMIO_INTERRUPT_STATUS/4] = 1;
+    failed += check(net_host_poll_rx() == 1 && net_host_rx_used == 1 &&
+                    registers[VIRTIO_MMIO_INTERRUPT_ACK/4] == 0,
+                    "RAW polling consumes a frame without acknowledging the IRQ");
+
+    used->ring[1].id = 1;
+    used->ring[1].len = AGENTOS_NET_HOST_HEADER_SIZE + sizeof(frame);
+    used->idx = 2;
+    failed += check(net_host_irq_rx() == 1 && net_host_rx_used == 2 &&
+                    registers[VIRTIO_MMIO_INTERRUPT_ACK/4] == 1,
+                    "IRQ servicing acknowledges the observed cause and drains RX");
+    printf("1..15\n");
     return failed == 0 ? 0 : 1;
 }

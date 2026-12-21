@@ -117,6 +117,8 @@ typedef struct virtio_device_regs {
 typedef struct virtio_mmio_data {
     uint32_t revision;
     uint32_t vendor_id;
+    /* Optional transport check for a level already in a hardware slot. */
+    bool (*irq_inflight)(int irq);
 } virtio_mmio_data_t;
 
 /**

@@ -186,8 +186,7 @@ const system_desc_t system_desc_riscv64 = {
 
         /* pd[5] — net_pd (prio 207; host virtio-net driver)
          * Owns the host virtio-mmio network transport (bus.1, 0x10002000).
-         * Its only client is net_virt, whose listen EP it holds so it can
-         * NBSend RX_READY. */
+         * Root grants send rights on the network mux notification. */
         {
             .name            = "net_pd",
             .elf_path        = "net_pd.elf",
@@ -195,11 +194,10 @@ const system_desc_t system_desc_riscv64 = {
             .cnode_size_bits = 10u,
             .priority        = 207u,
             .self_svc_id     = SVC_ID_NET_PD,
-            .init_ep_count   = 3u,
+            .init_ep_count  = 2u,
             .init_eps = {
                 { SVC_ID_NAMESERVER, PD_CNODE_SLOT_NAMESERVER_EP },
                 { SVC_ID_LOG_DRAIN,  PD_CNODE_SLOT_LOG_DRAIN_EP  },
-                { SVC_ID_NET_VIRT,   PD_CNODE_SLOT_NET_VIRT_EP   },
             },
             .irq_count = 0u,
             .irqs = { },

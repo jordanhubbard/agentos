@@ -1,0 +1,26 @@
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"optical","run":"pair-QImj4s"}
+{"boot":"optical","cpu":"max","elapsed_ms":4674,"rejected_pd":null,"shutdown":"QMP quit","uart":true,"run":"pair-QImj4s"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"usb","run":"pair-QImj4s"}
+{"boot":"usb","cpu":"max","elapsed_ms":4872,"rejected_pd":null,"shutdown":"QMP quit","uart":true,"run":"pair-QImj4s"}
+{"boot":"headless","cpu":"max","elapsed_ms":4863,"rejected_pd":null,"shutdown":"QMP quit","uart":true,"run":"pair-QImj4s"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"installed","run":"pair-QImj4s"}
+{"boot":"installed","cpu":"max","elapsed_ms":4691,"rejected_pd":null,"shutdown":"QMP quit","uart":true,"run":"pair-QImj4s"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"amd-port","run":"pair-QImj4s"}
+{"boot":"amd-port","cpu":"EPYC-Rome-v2","elapsed_ms":4878,"rejected_pd":null,"shutdown":"QMP quit","uart":false,"run":"pair-QImj4s"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"amd-usb","run":"pair-QImj4s"}
+{"boot":"amd-usb","cpu":"EPYC-Rome-v2","debugcon":false,"elapsed_ms":3870,"shutdown":"QMP quit","uart":false,"run":"pair-QImj4s"}
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative","run":"pair-QImj4s"}
+{"boot":"negative","cpu":"max","elapsed_ms":3673,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true,"run":"pair-QImj4s"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"optical","run":"pair-7xguVB"}
+{"boot":"optical","cpu":"max","elapsed_ms":4679,"rejected_pd":null,"shutdown":"QMP quit","uart":true,"run":"pair-7xguVB"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"usb","run":"pair-7xguVB"}
+{"boot":"usb","cpu":"max","elapsed_ms":4893,"rejected_pd":null,"shutdown":"QMP quit","uart":true,"run":"pair-7xguVB"}
+{"boot":"headless","cpu":"max","elapsed_ms":4863,"rejected_pd":null,"shutdown":"QMP quit","uart":true,"run":"pair-7xguVB"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"installed","run":"pair-7xguVB"}
+{"boot":"installed","cpu":"max","elapsed_ms":4707,"rejected_pd":null,"shutdown":"QMP quit","uart":true,"run":"pair-7xguVB"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"amd-port","run":"pair-7xguVB"}
+{"boot":"amd-port","cpu":"EPYC-Rome-v2","elapsed_ms":4677,"rejected_pd":null,"shutdown":"QMP quit","uart":false,"run":"pair-7xguVB"}
+{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"amd-usb","run":"pair-7xguVB"}
+{"boot":"amd-usb","cpu":"EPYC-Rome-v2","debugcon":false,"elapsed_ms":3859,"shutdown":"QMP quit","uart":false,"run":"pair-7xguVB"}
+{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative","run":"pair-7xguVB"}
+{"boot":"negative","cpu":"max","elapsed_ms":3682,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true,"run":"pair-7xguVB"}

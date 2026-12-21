@@ -5,6 +5,7 @@ use super::*;
 use std::os::unix::fs::FileExt;
 mod import;
 mod relay;
+mod rx;
 mod warm;
 mod writes;
 use import::import_stopped;

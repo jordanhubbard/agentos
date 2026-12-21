@@ -613,3 +613,69 @@ time from relay timestamps alone. Bound metadata per direction, count
 omissions and reject incomplete attribution. Test fragmentation,
 coalescing, unrelated traffic, malformed lengths and saturation without
 affecting forwarding. Keep the 5 s application gate independent.
+
+### Restored ARM receive path
+
+On the single-vCPU execution receiver only, reuse the cleared private
+distributor scratch page after import. Bound the trace to one page,
+count overflow, omit packet data and avoid synchronous logging on the
+fault path. Require monotonic local counter samples with queue progress,
+notification, interrupt occupancy and maintenance evidence. Reject bad
+lengths, versions and regressing times. Keep relay, response digest,
+clock, memory and writer checks. Compare ordinary and spare trials on
+the same host. Test any IRQ correction against a control with identical
+measurement and a burst of completions while one IRQ is outstanding.
+Never count a successful dispatch as application completion.
+
+### Refill comparison after IRQ coalescing
+
+Keep one percent per selected service. In the isolated export lab
+compare the existing 10 ms per second network service contexts against
+1 ms per 100 ms with additional refill slots. Check for long waits
+between the first observed callback SYN and request, host application
+receipt, data span, guest clock and maximum write interval. Require
+unchanged integrity checks, no duplicate IRQ slots or missing receive
+progress, and repeat ordinary and spare transfers. Keep unrelated
+release scheduling unchanged. Treat results under variable host load
+as observations only.
+
+Also compare the same short network contexts with the synchronous
+serial PD on the same 1% cadence. The VMM logs to it during sparse
+RX and maintenance exits. Keep log contents, driver authority and
+priorities fixed. Include a serial-only comparison to separate effects.
+
+### Persistent host RX wakeup
+
+Remove the driver grant to the network mux endpoint. Mint only send
+rights to its existing notification. Handle driver, native and guest
+wake badges in any combination before interpreting message tags. Reject
+other badge bits as wakes. Require real RX progress and preserved
+record, RAM, disk, HTTP and IRQ checks with normal CPU budgets. Compare
+the ordinary and spare paths with the IRQ-only correction. Verify a
+signal delivered while the mux is occupied survives to the next wait.
+
+### Host RX acknowledgement
+
+Check that synchronous RAW polling can consume a completion without
+clearing a pending MMIO interrupt. Clear the observed cause in the IRQ
+handler before scanning the used ring. A later arrival must be able
+to raise the line again. Preserve IRQ capability ownership and PCI
+polling. Exercise the real driver logic in host tests and both warm
+transfers with the existing timing and integrity probes.
+
+### Receiver service cadence
+
+Compare the corrected driver and unchanged guest budget under repeated
+ordinary and spare transfers. In separate builds shorten the 1% period
+from 1 s to 100 ms for the network pair, then include serial and block
+services. Require unchanged RAM, writer, callback, interrupt and loss
+checks. Compare activation to first RX, callback, disk visibility and
+shell latency independently. Reject tradeoffs that hide a missed target
+or grant extra CPU. Retain the existing scheduler if results are mixed.
+
+### Receiver stop ordering
+
+A short NIC period trial stopped QEMU with the VMM ready and no recorded
+driver wake. Keep the NIC disconnected. Require both observations before
+the first QMP stop. Bound missing-wake detection, preserve the negative
+control and repeat the same spare case, default handoffs and loss paths.

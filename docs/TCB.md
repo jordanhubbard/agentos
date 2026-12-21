@@ -862,7 +862,7 @@ seL4
         │                  only client is net_virt
         ├── net_virt       network virtualizer: no device frame, no IRQ; the
         │                  only net mux (sDDF queues in the shared net frame
-        │                  + NBSend notifications, RAW contract into net_pd)
+        │                  + bound notifications, RAW contract into net_pd)
         ├── virtio_blk     owns QEMU virtio-blk (bus.8, IPA 0x0A001000) and
         │   / block_pd     the bounded DMA window; its only client is blk_virt
         ├── blk_virt       block virtualizer: no device frame, no IRQ; the
@@ -900,8 +900,13 @@ signals `net_virt`'s bound notification when `tx_active` is non-empty (and
 directions; pending wakeups survive until received. Guest wake badges may
 combine with the native-client badge and are handled before IPC tags.
 `net_virt` alone speaks `net_pd`'s RAW contract (`RAW_SEND` / `RAW_RECV`
-over a per-client slot in the same frame); `net_pd` NBSends `RX_READY` to
-`net_virt`, never to a VMM, and no VMM holds a `net_pd` endpoint. When
+over a per-client slot in the same frame). Root gives `net_pd` a
+write-only cap to the bound notification of `net_virt` in slot 22
+with badge 0x20000000. The driver has no initial mux endpoint, no VMM
+endpoint and no read right to the notification. The mux drains queued
+frames on a wake. Signals can coalesce, so packet ownership stays in
+the queues. A compromised driver can generate excess wakeups or drop
+frames. No VMM holds a `net_pd` endpoint. When
 `net_pd` reports no host NIC, `net_virt` wires the clients into the
 sDDF-shaped hub/loopback pump instead. Contract:
 `include/contracts/net_virt_contract.h`. Lint: `tests/platform/lint_source_invariants.c`
