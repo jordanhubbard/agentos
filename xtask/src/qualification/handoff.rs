@@ -8,9 +8,9 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
-#[cfg(target_os = "linux")]
-pub(super) use checkpoint::load_sealed;
 pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
+#[cfg(target_os = "linux")]
+pub(super) use checkpoint::{load_sealed, restore_sealed};
 
 // Keep TCP termination outside both boards. Only private Unix sockets are
 // opened. The one-request HTTP peer supplies the second half after fencing.

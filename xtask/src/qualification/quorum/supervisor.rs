@@ -10,6 +10,7 @@ pub(in super::super) enum Phase {
     Running,
     Staged,
     Sealed,
+    Restore,
     Committed,
     Writing,
     Recovering,
@@ -17,10 +18,13 @@ pub(in super::super) enum Phase {
 }
 
 impl Phase {
+    fn sealed(self) -> bool {
+        matches!(self, Self::Sealed | Self::Restore)
+    }
     fn owner(self) -> &'static str {
         match self {
             Self::Running => "reserved-1",
-            Self::Staged | Self::Sealed => "staged-1",
+            Self::Staged | Self::Sealed | Self::Restore => "staged-1",
             Self::Committed | Self::Writing | Self::Recovering | Self::Exited => "target-2",
         }
     }
@@ -29,7 +33,10 @@ impl Phase {
         if self == Self::Running {
             disks.push("source.raw");
         }
-        if matches!(self, Self::Running | Self::Staged | Self::Sealed) {
+        if matches!(
+            self,
+            Self::Running | Self::Staged | Self::Sealed | Self::Restore
+        ) {
             disks.push("first/standby.raw");
             if spare {
                 disks.push("standby.raw");
@@ -43,7 +50,7 @@ impl Phase {
 
 impl Cluster {
     pub(in super::super) fn sealed_barrier(&self) -> bool {
-        self.barrier == Some(Phase::Sealed)
+        self.barrier.is_some_and(Phase::sealed)
     }
     pub(in super::super) fn writing_barrier(&self) -> bool {
         matches!(self.barrier, Some(Phase::Writing | Phase::Recovering))
@@ -52,7 +59,9 @@ impl Cluster {
         self.barrier == Some(Phase::Recovering)
     }
     pub(in super::super) fn barrier(&self, run: &Run, phase: Phase, dir: &Path) -> Result<()> {
-        let phase = if phase == Phase::Writing && self.recovering() {
+        let phase = if phase == Phase::Sealed && self.barrier == Some(Phase::Restore) {
+            Phase::Restore
+        } else if phase == Phase::Writing && self.recovering() {
             Phase::Recovering
         } else {
             phase
@@ -176,7 +185,7 @@ pub fn worker() -> Result<()> {
         return linux::takeover::worker(request, store);
     }
     fs::create_dir(&run.dir)?;
-    let suite = if request.phase == Phase::Sealed {
+    let suite = if request.phase.sealed() {
         Suite::CheckpointFpExhaust
     } else if request.spare {
         Suite::CheckpointWarmWritesSpare
@@ -201,7 +210,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
             "expected two or three slots"
         );
         ensure!(
-            phase != Phase::Sealed || slots == "3",
+            !phase.sealed() || slots == "3",
             "sealed recovery requires three slots"
         );
         linux::trial(run, phase, slots == "3")

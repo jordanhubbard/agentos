@@ -156,7 +156,7 @@ fn inspect(req: &Request, store: &Cluster, pid: u32, tmp: &Path) -> Result<Fence
         disks.push(("standby.raw".into(), stat.dev(), stat.ino()));
     }
     Ok(Fence {
-        sealed_cut: if phase == Phase::Sealed {
+        sealed_cut: if phase.sealed() {
             let m: Value = serde_json::from_reader(File::open(dir.join("sealed/manifest.json"))?)?;
             Some(m["cut"].as_str().context("missing sealed cut")?.to_owned())
         } else {
@@ -247,7 +247,7 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
     );
     let restarting = req.phase == Phase::Recovering;
     let mut action = format!("put {record} {old}-{}", proof.revision);
-    if req.phase == Phase::Sealed {
+    if req.phase.sealed() {
         let cut = proof
             .sealed_cut
             .as_deref()
@@ -257,7 +257,14 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
             "invalid sealed cut"
         );
         compare.push_str(&format!("\nvalue(\"fence/{id}/source-1\") = \"{cut}\"\nversion(\"audit/{id}/target-2\") = \"0\"\nvalue(\"audit/{id}/staged-1\") = \"reserved-1\""));
-        action.push_str(&format!("\nput owner {id}-inspecting-1"));
+        if req.phase == Phase::Restore {
+            compare.push_str(&format!("\nversion(\"audit/{id}/reloading-1\") = \"0\""));
+            action.push_str(&format!(
+                "\nput owner {id}-reloading-1\nput audit/{id}/reloading-1 staged-1"
+            ));
+        } else {
+            action.push_str(&format!("\nput owner {id}-inspecting-1"));
+        }
     } else if restarting {
         let key = format!("fence/{id}/target-2");
         _locks[0].sync_all()?;
@@ -272,7 +279,7 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
             "\nvalue(\"slots/3\") = \"{id}\"\nmod(\"slots/3\") = \"{}\"",
             proof.slot_revision
         ));
-        if !restarting && req.phase != Phase::Sealed {
+        if !restarting && !req.phase.sealed() {
             action.push_str("\ndel slots/3");
         }
     } else {
@@ -300,7 +307,7 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
             .stdin(input),
     )?;
     match reply.lines().next() {
-        Some("SUCCESS") if restarting && req.spare => {
+        Some("SUCCESS") if (restarting && req.spare) || req.phase == Phase::Restore => {
             // Lose the fence reply after commit, before returning to the custodian.
             eprintln!("fault after fence");
             unsafe {
@@ -364,6 +371,12 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
             .duration_since(std::time::UNIX_EPOCH)?
             .as_nanos()
     );
+    if let Some(point) = std::env::var_os("AOS_RESTORE_LOSS") {
+        ensure!(
+            phase == Phase::Restore && matches!(point.to_str(), Some("commit" | "dispatch")),
+            "AOS_RESTORE_LOSS requires restore and commit or dispatch"
+        );
+    }
     let loss = std::env::var_os("AOS_CUSTODY_LOSS");
     let store = if loss.is_some() {
         roles::start_custody(run, &id, spare)?
@@ -407,7 +420,7 @@ fn exercise(
     let proof = inspect(&req, &store, pid, tmp)?;
     run.event(json!({"phase":phase,"supervisor":pid,"children":proof.children,"owner_revision":proof.revision,
         "slot_revision":proof.slot_revision,"disks":proof.disks,"slot_count":if spare{3}else{2}}))?;
-    let pin = if phase == Phase::Sealed {
+    let pin = if phase.sealed() {
         let pin = sha256_file(&proof.directory.join("sealed/manifest.json"))?;
         let log = fs::read_to_string(run.dir.join("worker/events.jsonl"))?;
         let mut matched = 0;
@@ -494,7 +507,7 @@ fn exercise(
         decide(&req, run, tmp, "stale-slot", "denied")?;
         req.fence = Some(proof.clone());
     }
-    if phase == Phase::Sealed {
+    if phase.sealed() {
         req.fence.as_mut().unwrap().sealed_cut = Some("0".repeat(64));
         decide(&req, run, tmp, "wrong-cut", "denied")?;
         req.fence = Some(proof.clone());
@@ -504,7 +517,7 @@ fn exercise(
         run,
         tmp,
         "cleanup",
-        if restarting && spare {
+        if (restarting && spare) || phase == Phase::Restore {
             "lost fence reply"
         } else if restarting || phase == Phase::Sealed {
             "fenced"
@@ -527,8 +540,33 @@ fn exercise(
         prior == format!("{}-{}", phase.owner(), proof.revision),
         "missing fence audit"
     );
-    run.event(json!({"fence_audit":prior,"reply_lost":restarting && spare}))?;
-    let recovery = if let Some(pin) = pin {
+    run.event(
+        json!({"fence_audit":prior,"reply_lost":(restarting && spare) || phase == Phase::Restore}),
+    )?;
+    let recovery = if phase == Phase::Restore {
+        let _media = custody(&req, &proof)?;
+        store.confirm(run, "reloading-1")?;
+        let epoch = revision(&store, &audit_key)?;
+        ensure!(
+            revision(&store, "owner")? == epoch
+                && revision(&store, &format!("audit/{id}/reloading-1"))? == epoch
+                && revision(&store, "slots/3")? == proof.slot_revision,
+            "replacement admission changed"
+        );
+        let cut = proof
+            .sealed_cut
+            .as_deref()
+            .context("missing recovery cut")?;
+        handoff::restore_sealed(
+            run,
+            &proof.directory.join("sealed"),
+            &pin.context("missing pin")?,
+            &mut store,
+            cut,
+            (epoch, proof.slot_revision),
+            start,
+        )?
+    } else if let Some(pin) = pin {
         let _media = custody(&req, &proof)?;
         store.confirm(run, "inspecting-1")?;
         // Both writes belong to the same transaction. Reject a replacement
@@ -629,8 +667,8 @@ get owner
     Ok(
         json!({"phase":phase,"instance":id,"spare":spare,"supervisor":pid,"children_reaped":proof.children,
         "kill_to_reap_ms":fence_ms,"kill_to_verified_release_ms":start.elapsed().as_millis(),"audit":audit,
-        "scope":if phase == Phase::Sealed {"local stopped reimport"} else if restarting {"local cold restart"} else {"local fenced retirement"},
-        "running_writers":0,"restarted":restarting,"records":records,"recovery":recovery}),
+        "scope":if phase == Phase::Restore {"local guest service recovery"} else if phase == Phase::Sealed {"local stopped reimport"} else if restarting {"local cold restart"} else {"local fenced retirement"},
+        "running_writers":0,"restarted":restarting || phase == Phase::Restore,"records":records,"recovery":recovery}),
     )
 }
 
@@ -682,6 +720,9 @@ mod tests {
             ["first/standby.raw", "standby.raw"]
         );
         assert_eq!(Phase::Sealed.owner(), "staged-1");
+        assert!(Phase::Restore.sealed());
+        assert_eq!(Phase::Restore.owner(), "staged-1");
+        assert_eq!(Phase::Restore.disks(true), Phase::Sealed.disks(true));
         for spare in [false, true] {
             assert_eq!(Phase::Committed.disks(spare), ["standby.raw"]);
             assert!(Phase::Exited.disks(spare).is_empty());

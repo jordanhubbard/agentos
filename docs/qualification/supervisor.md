@@ -226,3 +226,87 @@ and scratch even on failure. It cannot recover after host loss or loss
 of the outer custodian. Application connections die with the switch.
 The kill-to-release interval includes fault injection and a receiver
 build and does not measure guest pause or service restoration.
+
+## Recover a running guest after losing the supervisor
+
+Use the Linux setup above and a private checkout. Leave the three-slot
+reservation charged while replacing the two dead standbys with one
+fresh board. Use the default ARM receiver profile. Run separately.
+
+```sh
+export TMPDIR=/var/tmp
+unset AOS_CUSTODY_LOSS AOS_RECEIVER_PERIOD AOS_RECEIVER_IPC AOS_KEEP_CHECKPOINT AOS_FP_RELOAD AOS_RESTORE_LOSS
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=restore AOS_SUPERVISOR_SLOTS=3
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=restore AOS_RESTORE_LOSS=commit
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=restore AOS_RESTORE_LOSS=dispatch
+```
+
+Only the first command should succeed. For the last two require a
+failed guardian result with SIGKILL, scratch removed, zero remaining
+children and the expected `replacement_loss` in the outer event log.
+A commit fault must precede network attachment and dispatch. A dispatch
+fault must follow both. Reject a successful release after either kill.
+
+The [custodian](../../xtask/src/qualification/quorum/supervisor/linux.rs)
+uses the sealed trial's custody checks. It requests a different
+transition for recovery.
+
+```text
+staged-1 + sealed ABI 7 + dead supervisor, boards and switch
+  -> reloading-1 + supervisor fence audit + reload audit
+     reconciler killed before reply, replay denied
+     custodian reads back all three revisions and slot reservation
+     import into a fresh standby with disconnected NIC and private disk
+  -> target-2 + target audit + leased placement cooldown
+     connect new private switch, dispatch, verify guest and new request
+     reap receiver, reconstruct entire expected disk, check frozen source
+  -> release owner and spare slot
+```
+
+The [commit transaction](../../xtask/src/qualification/quorum.rs)
+requires the readback cut, admission revision on all three keys,
+unchanged slot revision, and unused target audit. Exercise stale owner,
+stale slot, wrong digest and replay. Only the cooldown expires. The
+[importer](../../xtask/src/qualification/handoff/checkpoint/import.rs)
+uses the original lab execution image and independent pinned component
+copies. The surviving custodian needs the original private worker
+evidence for the shell, writer and FP witnesses. This assumes trusted
+host processes, local scratch and exclusive control of the build tree.
+The stopped inspection scenario cannot request this transition.
+
+Measure dispatch and successful HTTP verification from the supervisor
+kill. This includes deliberate refusal trials, majority disruption,
+standby boot and guest checks. The guest initiates a distinct request
+for a different payload after the old switch dies. The original stream
+is lost. Guest uptime and record timestamps measure guest progress.
+They cannot measure the host outage. Neither fault against the outer
+custodian establishes persistence through host loss. The guardian
+destroys the local quorum with this disposable lab. Never infer a
+valid rollback or grant another writer from missing lab state.
+
+For a separate image mismatch test, use a disposable checkout of
+the restore case. After `kill_to_reap_ms` and before the minority
+probe completes, move the private checkout's generated
+`_build/qemu_virt_aarch64/agentos.img` aside and replace it with a
+regular file containing the ASCII bytes `image mismatch`. Require
+`sealed execution image changed` before any outer receiver launch,
+commit or dispatch. Restore the generated image after cleanup.
+
+To check the two crash receipts, set `F` to that run's printed
+evidence directory and `POINT` to `commit` or `dispatch`.
+
+```sh
+jq -e '.passed == false and .cleanup.scratch_removed and
+  .cleanup.children_remaining == 0 and
+  (.cleanup.worker_status | contains("SIGKILL"))' "$F/result.json"
+jq -es --arg point "$POINT" '
+  map(.event) | ($point == "dispatch") as $sent |
+  (.[-1].replacement_loss == $point) and
+  any(.[]; .phase == "commit") and
+  (any(.[]; .phase == "standby-linked") == $sent) and
+  (any(.[]; .phase == "dispatched") == $sent) and
+  all(.[]; .released != true) and
+  ([.[] | select(.from=="reloading-1" and .to=="target-2") | .result]
+    == ["FAILURE","FAILURE","FAILURE","SUCCESS","FAILURE"])
+' "$F/events.jsonl"
+```

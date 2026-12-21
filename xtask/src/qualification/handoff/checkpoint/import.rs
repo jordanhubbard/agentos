@@ -27,7 +27,10 @@ pub(super) struct Live<'a> {
     pub last_write: Option<writes::Window>,
     pub writer: Option<u32>,
     pub image: String,
-    pub cluster: Option<quorum::Cluster>,
+    pub cluster: Option<&'a mut quorum::Cluster>,
+    // Supervisor replacement has neither the original TCP flow nor a
+    // host clock sample of the final pre-crash write.
+    pub admission: Option<(u64, u64)>,
     pub loss: bool,
     pub standby: Option<warm::Standby>,
     pub peer: UnixStream,
@@ -442,6 +445,21 @@ fn verify_frozen(paths: &[&Path], expected: &str, parallel: bool) -> Result<()> 
         }
         result
     })
+}
+
+// Only the outer Linux crash lab constructs a replacement admission.
+// Kill this process so the guardian must fence the entire disposable lab.
+fn restore_loss(run: &Run, replacement: bool, point: &str) -> Result<()> {
+    if replacement
+        && std::env::var_os("AOS_RESTORE_LOSS").as_deref() == Some(std::ffi::OsStr::new(point))
+    {
+        run.event(json!({"replacement_loss":point}))?;
+        unsafe {
+            libc::raise(libc::SIGKILL);
+        }
+        bail!("replacement custodian survived SIGKILL");
+    }
+    Ok(())
 }
 
 // An isolated, trusted emulator controller stages only the guest bytes.
@@ -1011,11 +1029,17 @@ pub(super) fn import_stopped(
                 warm::require_idle(port.as_ref().context("missing private NIC")?)?;
                 ensure!(sha256_file(&disk)? == hash, "paused receiver disk changed");
             } else {
-                store.commit_cut(run, &digest, matches!(live.reload, Reload::Admitted(_)))?;
+                store.commit_cut(
+                    run,
+                    &digest,
+                    live.admission.is_some() || matches!(live.reload, Reload::Admitted(_)),
+                    live.admission,
+                )?;
             }
             ensure!(dst.status()? == "paused", "receiver ran during commit");
             run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
             store.barrier(run, quorum::supervisor::Phase::Committed, dir)?;
+            restore_loss(run, live.admission.is_some(), "commit")?;
             receipt["cut"] = json!(digest);
             let fault_at = Instant::now();
             if live.disk_after_commit {
@@ -1140,12 +1164,20 @@ pub(super) fn import_stopped(
                 "min_us":activation-suspended,"max_us":activated-request});
         }
         run.event(json!({"phase":"dispatched","elapsed_ms":dispatch}))?;
-        let body = id.repeat(1024);
+        restore_loss(run, live.admission.is_some(), "dispatch")?;
+        let reconnect = live.admission.is_some();
+        let body = if reconnect {
+            format!("restore-{id}").repeat(1024)
+        } else {
+            id.repeat(1024)
+        };
         if let Some(port) = &report {
             warm::require_idle(port)?;
         }
         let submit = live.start.elapsed().as_micros();
-        live.peer.write_all(&body.as_bytes()[body.len() / 2..])?;
+        if !reconnect {
+            live.peer.write_all(&body.as_bytes()[body.len() / 2..])?;
+        }
         let submitted = live.start.elapsed().as_micros();
         let collect = |link: warm::Link| -> Result<Value> {
             let traces = link.finish()?;
@@ -1226,12 +1258,48 @@ pub(super) fn import_stopped(
              echo $token | dd of=/dev/vda bs=512 seek=4096 && sync && ping -c 2 -W 4 10.0.2.2 && printf 'io-%s\\n' complete",
             "io-complete")?;
         fs::write(run.dir.join("io.console"), &io)?;
-        let payload = dst.challenge(&mut cc,live.profile,
+        let payload = if reconnect {
+            // The old switch and half-completed download died with the
+            // supervisor. Use a distinct path, output file and payload.
+            super::super::super::super::cc_send_console_line(&mut cc,0,
+                format!("(wget -q -O /tmp/new-data http://10.0.2.100/restore-{id} && touch /tmp/new-done) &").as_bytes())?;
+            let mut request = Vec::new();
+            let deadline = Instant::now() + Duration::from_secs(15);
+            while !request.ends_with(b"\r\n\r\n") {
+                ensure!(
+                    request.len() < 4096 && Instant::now() < deadline,
+                    "replacement request deadline"
+                );
+                let mut byte = [0];
+                live.peer.read_exact(&mut byte)?;
+                request.push(byte[0]);
+            }
+            ensure!(
+                request.starts_with(format!("GET /restore-{id} HTTP/").as_bytes()),
+                "wrong recovery request"
+            );
+            fs::write(run.dir.join("replacement.http"), &request)?;
+            write!(
+                live.peer,
+                "HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            )?;
+            live.peer.write_all(body.as_bytes())?;
+            dst.challenge(&mut cc,live.profile,
+                "while ! test -e /tmp/new-done; do sleep 1; done; sha256sum /tmp/new-data && printf 'transfer-%s\\n' done",
+                "transfer-done")?
+        } else {
+            dst.challenge(&mut cc,live.profile,
             "while ! test -e /tmp/fetched; do sleep 1; done; sha256sum /tmp/data && printf 'transfer-%s\\n' done",
-            "transfer-done")?;
+            "transfer-done")?
+        };
         fs::write(run.dir.join("payload.console"), &payload)?;
         let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
         ensure!(payload.contains(&digest), "TCP payload mismatch");
+        if reconnect {
+            receipt["fresh_http_verified_ms"] = json!(live.start.elapsed().as_millis());
+            run.event(json!({"phase":"fresh-http","digest":digest,"elapsed_ms":receipt["fresh_http_verified_ms"]}))?;
+        }
         if live.application_receipt {
             let times = dst.challenge(&mut cc, live.profile,
                 "sha256sum /tmp/response && read a b c </tmp/http-times && printf 'clock-%s %s %s %s END-%s\\n' \"$token\" \"$a\" \"$b\" \"$c\" http",
@@ -1334,11 +1402,15 @@ pub(super) fn import_stopped(
             let before = receipt["records"]["source"]
                 .as_u64()
                 .context("missing source count")?;
-            receipt["records"]["visibility_gap"] = writes::visibility(
-                live.last_write.context("missing source observation")?,
-                watch.context("missing target observer")?.finish()?,
-                before as usize,
-            )?;
+            if reconnect {
+                receipt["records"]["http_retry_seen"] = Value::Null;
+            } else {
+                receipt["records"]["visibility_gap"] = writes::visibility(
+                    live.last_write.context("missing source observation")?,
+                    watch.context("missing target observer")?.finish()?,
+                    before as usize,
+                )?;
+            }
         }
         let written = sha256_file(&disk)?;
         ensure!(
@@ -1614,6 +1686,100 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
     let pin = std::env::var("AOS_MANIFEST_SHA256")
         .context("set AOS_MANIFEST_SHA256 from trusted exporter")?;
     load_from(run, &input, &pin, None)
+}
+
+#[cfg(target_os = "linux")]
+pub(in super::super::super) fn restore_sealed(
+    run: &Run,
+    input: &Path,
+    pin: &str,
+    store: &mut quorum::Cluster,
+    cut: &str,
+    admission: (u64, u64),
+    start: Instant,
+) -> Result<Value> {
+    let tmp = private_dir().tempdir()?;
+    let dir = tmp.path();
+    let m = stage_checkpoint(input, pin, dir)?;
+    let id = store.instance.clone();
+    ensure!(
+        offline_version(&m)? == 7 && m["instance"] == id && m["cut"] == cut,
+        "sealed recovery identity mismatch"
+    );
+    let image = sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?;
+    ensure!(
+        m["execution_image"] == image,
+        "sealed execution image changed"
+    );
+    let hash = m["disk_sha256"].as_str().context("missing disk digest")?;
+    let worker = run.dir.join("worker");
+    let (pid, uptime) = witness(
+        &fs::read_to_string(worker.join("before.console"))?,
+        &format!("before-{id}"),
+    )?;
+    let mut writer = None;
+    for line in fs::read_to_string(worker.join("events.jsonl"))?.lines() {
+        let row: Value = serde_json::from_str(line)?;
+        if let Some(value) = row["event"]["writer_started"].as_u64() {
+            ensure!(
+                writer.replace(u32::try_from(value)?).is_none(),
+                "ambiguous writer"
+            );
+        }
+    }
+    let writer = writer.context("missing writer")?;
+    fs::copy(
+        worker.join("fp-start.console"),
+        run.dir.join("fp-start.console"),
+    )?;
+    let profile = buildroot_profile(run)?;
+    let (_switch, peer) = network(run, dir)?;
+    let standby = warm::Standby::prepare(run, dir)?;
+    run.event(
+        json!({"phase":"replacement-ready","cut":cut,"manifest_sha256":pin,
+        "admission":admission,"elapsed_ms":start.elapsed().as_millis()}),
+    )?;
+    let live = Live {
+        reload: Reload::Disabled,
+        final_stop: None,
+        vectors: true,
+        stock: None,
+        pair: None,
+        version: 7,
+        damage_vectors: false,
+        fp_spare: None,
+        fp_stage: Some(true),
+        parallel_verify: true,
+        damage_seed: false,
+        disk_after_commit: false,
+        application_receipt: false,
+        controller: None,
+        recovery: None,
+        last_write: None,
+        writer: Some(writer),
+        image,
+        cluster: Some(store),
+        admission: Some(admission),
+        loss: false,
+        standby: Some(standby),
+        peer,
+        profile: &profile,
+        pid,
+        uptime,
+        start,
+    };
+    let mut result = import_stopped(run, dir, &id, m["guest"].clone(), hash, Some(live))?;
+    ensure!(
+        result["cut"] == cut
+            && result["activated"] == true
+            && result["released"] == true
+            && result["fresh_http_verified_ms"].is_number(),
+        "incomplete service recovery"
+    );
+    result["scope"] = json!("supervisor loss with new network connection");
+    result["connection_preserved"] = json!(false);
+    result["manifest_sha256"] = json!(pin);
+    Ok(result)
 }
 
 #[cfg(target_os = "linux")]

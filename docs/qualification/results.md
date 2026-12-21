@@ -2365,3 +2365,52 @@ Final source passed `cargo test --offline -p xtask` (247 unit and two
 integration tests) and `make test-host policy-check` with the optional
 remoteos-sdl binary absent. This host controller patch did not rerun
 the full OS gate.
+
+### ARM guest service recovery after supervisor loss, December 20
+
+[Procedure](supervisor.md#recover-a-running-guest-after-losing-the-supervisor)
+· [Selected events and results](dec20/restore-supervisor.jsonl)
+· [Rust sources and private log checksums](dec20/restore-supervisor.sha256)
+
+Base 5b0371e929 with the indicated controller changes. Linux, QEMU
+10.2.1 TCG virt-10.2 AArch64, Buildroot ABI 7 EL0 FP probe, default
+period, three board slots, one private switch at a time and three
+local mTLS etcd voters. Each run used its own checkout. Concurrent
+runs shared a host. These observations give no worst-case bound.
+
+|Run|Reap ms|Dispatch ms|New HTTP verified ms|Release ms|Synced records|
+|---|---:|---:|---:|---:|---:|
+|S6Qll1 initial|61|14709|28242|34501|8 → 21|
+|WzIQlX final|60|14457|30570|37072|7 → 21|
+
+All intervals start at the supervisor kill after the guest was already
+suspended. The original stream was lost. The HTTP measurement includes
+a fresh request, transfer and guest digest confirmation after other
+checks. Both runs rejected replay after the lost fence reply and
+verified identical FP output, the live shell, 256 KiB memory payload,
+guest record ordering and reconstructed 64 MiB disk. WzIQlX also
+refused the stale slot revision added after S6Qll1. Guest shell uptime
+advanced from 37.05 to 55.47 s. The gap between guest records 6 and
+7 was 5.24 s. Host and guest clocks measure different intervals.
+
+|Run|Verdict|
+|---|---|
+|B79Jo9|Expected failure. SIGKILL after target commit before switch attachment.|
+|Nh9GZz|Expected failure. SIGKILL after dispatch. Neither crash recorded release. The guardian reaped four processes in each run.|
+|DJYjcy|Expected failure. Replaced execution image rejected before replacement launch.|
+|k2ifNn|Stopped inspection with fault sweep passed without activation.|
+|97FxGX|Planned handoff control with both FP receivers rejected and reload enabled. The original HTTP application replied in 14,456 ms. Dispatch took 12,605 ms.|
+
+All seven guardians removed scratch with zero children remaining.
+The two crash injections ran before a comment relocation. The planned
+control used `make qualification-checkpoint-fp-exhaust AOS_FP_RELOAD=1`.
+All executing cases missed the five-second dispatch target. M6 and M7
+remain partial. Loss of the outer custodian still destroys the lab
+store. Follow-up task_4238f822d1c54ee9ac1290a5d7013809 covers surviving
+quorum and recovery of the newest writable volume.
+
+`cargo test --offline -p xtask` passed 247 unit and two integration
+tests. `make test-host policy-check` passed with optional remoteos-sdl
+absent. No full OS gate rerun for the host controller changes. Local
+receipts and consoles are in `_build/evidence/<run>` using the full
+run names in the selected events.

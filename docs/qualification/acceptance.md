@@ -1188,3 +1188,15 @@ import. Require the pinned manifest, instance, quorum cut and receiver
 readback to agree before verified retirement. A damaged package must
 fail closed. Keep plaintext in disposable private scratch. This gate
 covers stopped recovery only and grants no right to resume.
+
+### Sealed guest service recovery
+
+Repeat sealed supervisor loss with a separate execution scenario.
+Require the original execution image, instance, staged cut, exclusive
+disk custody, owner and slot revisions and an unused target epoch.
+The stopped inspection path must remain non-executing. Require a new
+switch and HTTP request after commit, same shell and FP process,
+increasing guest uptime, verified memory, continued synchronized
+records, whole disk comparison and guest exit before release. Exercise
+lost authorization and post-dispatch loss. Require no competing writer
+or rollback. Report host recovery intervals separately from guest time.

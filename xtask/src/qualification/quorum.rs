@@ -330,11 +330,36 @@ impl Cluster {
         expected: bool,
         volume: Option<&str>,
     ) -> Result<()> {
+        self.guarded_volume(run, old, new, expected, volume, None)
+    }
+
+    fn guarded_volume(
+        &mut self,
+        run: &Run,
+        old: Option<&str>,
+        new: Option<&str>,
+        expected: bool,
+        volume: Option<&str>,
+        admission: Option<(u64, u64)>,
+    ) -> Result<()> {
         let id = &self.instance;
         let mut compare = match old {
             None => "version(\"owner\") = \"0\"".to_owned(),
             Some(s) => format!("value(\"owner\") = \"{id}-{s}\""),
         };
+        if let Some((epoch, slot)) = admission {
+            ensure!(
+                old == Some("reloading-1") && new == Some("target-2") && self.spare,
+                "invalid replacement"
+            );
+            compare.push_str(&format!(
+                r#"
+mod("owner") = "{epoch}"
+mod("slots/3") = "{slot}"
+mod("audit/{id}/supervisor-fenced") = "{epoch}"
+mod("audit/{id}/reloading-1") = "{epoch}""#
+            ));
+        }
         let mut op = new.map_or_else(|| "del owner".to_owned(), |s| format!("put owner {id}-{s}"));
         if new == Some("staged-1") || matches!(old, Some("staged-1" | "reloading-1")) {
             let digest = volume.context("missing independent cut digest")?;
@@ -671,16 +696,36 @@ impl Cluster {
         self.confirm(run, "reloading-1")
     }
 
-    pub(super) fn commit_cut(&mut self, run: &Run, digest: &str, reload: bool) -> Result<()> {
+    pub(super) fn commit_cut(
+        &mut self,
+        run: &Run,
+        digest: &str,
+        reload: bool,
+        admission: Option<(u64, u64)>,
+    ) -> Result<()> {
+        if let Some((epoch, slot)) = admission {
+            ensure!(epoch > 0 && slot > 0, "missing admission revisions");
+            for stale in [(epoch - 1, slot), (epoch, slot - 1)] {
+                self.guarded_volume(
+                    run,
+                    Some("reloading-1"),
+                    Some("target-2"),
+                    false,
+                    Some(digest),
+                    Some(stale),
+                )?;
+            }
+        }
         let mut wrong = digest.to_owned();
         wrong.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });
         for (value, expected) in [(wrong.as_str(), false), (digest, true), (digest, false)] {
-            self.cas_volume(
+            self.guarded_volume(
                 run,
                 Some(if reload { "reloading-1" } else { "staged-1" }),
                 Some("target-2"),
                 expected,
                 Some(value),
+                admission,
             )?;
         }
         self.verify_commit(run)

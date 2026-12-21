@@ -16,7 +16,7 @@ mod writes;
 use import::import_stopped;
 pub(super) use import::load;
 #[cfg(target_os = "linux")]
-pub(in super::super) use import::load_sealed;
+pub(in super::super) use import::{load_sealed, restore_sealed};
 pub(in super::super) use writes::fenced_records;
 
 // Caller holds the board stopped. The worker can only stage a private
@@ -895,7 +895,8 @@ pub(super) fn test(
             last_write,
             writer,
             image,
-            cluster,
+            cluster: cluster.as_mut(),
+            admission: None,
             loss: matches!(
                 suite,
                 Suite::CheckpointExecuteLoss | Suite::CheckpointWarmLoss
