@@ -843,6 +843,24 @@ hold the slot. Keep the claimed-only case quarantined even if the
 injection reports a pre-create cut. For the one deterministic Buildroot
 write pattern, allow an explicit cold restart from a verified copy.
 A general guest needs its own storage consistency contract. The local
-lab trusts the previous supervisor and reuses its credentials inside
-one private scratch lifetime. A second observer failure, power loss
-or compromised key requires separate recovery evidence.
+lab trusts the previous supervisor to leave intact voter data. A
+second observer failure, power loss or compromised host requires
+separate recovery evidence.
+
+### Renew trust before recovery
+
+The previous process fence ended old sessions but left copied client
+keys usable after restart. Replace both transport and client trust
+before starting any member. Keeping the existing voter state preserves
+the admission and consumption records. Issuing a fresh certificate
+alone leaves the old one usable if the listener still trusts it, so
+check both the file inventory and actual listener behavior.
+
+Use separate, short-lived etcd role grants for retirement and disk
+publication. Neither needs write access to the consume record. A
+single recovery writer would combine both operations. Granting
+permissions on exact keys constrains affected records but cannot
+require a particular comparison or value. The observer remains
+trusted to construct each transaction, fence locally and protect the
+root credential. This procedure assumes a full stop of all three
+voters and cannot rotate a live remote quorum.

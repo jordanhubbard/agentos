@@ -1,6 +1,7 @@
 //! Reconcile a killed managed supervisor under the outer lab guardian.
 //! Only restore a verified copy after retiring both board generations.
 use super::*;
+mod authority;
 use std::collections::BTreeSet;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -175,6 +176,7 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
     let private = private_dir().tempdir()?;
     fs::rename(&p, private.path())?;
     let p = private.path();
+    authority::rotate(run, p)?;
     let mut commands = Vec::new();
     let mut members = Vec::new();
     for i in 0..3 {
@@ -192,7 +194,7 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
             &p.join("clients.pem"),
         );
         cmd.arg("--initial-cluster-state=existing");
-        members.push(run.launch(&mut cmd, &format!("reopen-{i}"))?);
+        members.push(run.launch(&mut cmd, &format!("restart-{i}"))?);
         commands.push(cmd);
     }
     let mut store = Cluster {
@@ -221,6 +223,7 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
         "voter identities changed or missing new election"
     );
     run.event(json!({"reopened":after,"term":term,"prior_term":old_term}))?;
+    authority::verify(run, &store)?;
     let token = &f.token;
     let id = &f.id;
     let value = format!("{token}-{id}");
@@ -288,13 +291,7 @@ version("nodes/quarantine/{id}") = "0""#,
     let consumed = format!("value(\"nodes/consumed/{id}\") = \"{value}\"");
     let compare = format!("{guard}\n{consumed}");
     let retire=format!("put nodes/armvirt/state retired-{token}\nput nodes/pc99/state retired-{}\ndel {PERMIT}\nput nodes/quarantine/{id} {value}",f.pc);
-    txn(
-        &mut store,
-        "quarantine",
-        &compare,
-        &retire,
-        if stage == "changed" { false } else { true },
-    )?;
+    authority::Step::Retire.apply(run, &mut store, id, &compare, &retire, stage != "changed")?;
     if stage == "changed" {
         txn(
             &mut store,
@@ -305,7 +302,7 @@ version("nodes/quarantine/{id}") = "0""#,
         )?;
         bail!("changed claim rejected before retirement");
     }
-    txn(&mut store, "repeat-retirement", &compare, &retire, false)?;
+
     let quarantined = format!(
         r#"{held}
 {consumed}
@@ -353,16 +350,7 @@ value("nodes/quarantine/{id}") = "{value}""#,
             }
         };
         let publish=format!("del {SLOT}\nput nodes/released/{id} {token}\nput nodes/disk/{id} {digest}\ndel nodes/quarantine/{id}");
-        for expected in [true, false] {
-            store.transition(
-                run,
-                Some(id),
-                Some("publish-recovered"),
-                expected,
-                &quarantined,
-                &publish,
-            )?;
-        }
+        authority::Step::Publish.apply(run, &mut store, id, &quarantined, &publish, true)?;
         let input = PathBuf::from(std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT")?);
         let dir = run.root.join("_build/qemu_virt_aarch64");
         let mut pc = Managed::start(

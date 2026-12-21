@@ -342,3 +342,37 @@ workload ID and sees the old sector with no old RAM file. Its own
 connection crosses its own suspend and resume. The first connection
 is lost. There is no RAM, timer, TCP or vCPU continuity between boots.
 See the [test procedure](runbook.md#kill-the-managed-supervisor).
+
+### Authority after a managed supervisor crash
+
+The [recovery observer](../../xtask/src/qualification/quorum/membership/gateway/guest/loss/authority.rs)
+waits for the local process fence before issuing fresh credentials.
+It retains the old data directories and member addresses. It moves
+the old trust bundles, credentials and keys aside, then builds new
+bundles from the named leaves. The old and new sets must have 30
+distinct public keys in total. A new key for a user with the same
+etcd name carries that user's persisted roles until the observer
+revokes them. Only the observer holds these new credentials initially.
+
+Before reconciliation the observer checks each live API and peer
+identity, probes retired peers and presents every retired client
+certificate at each API endpoint using the new server trust. A failed
+connection alone is insufficient. Require a new issuer rejection in
+the expected listener log with the probe's exact source address and
+port. The observer then removes the retired files from scratch and
+revokes both first-generation gateway roles. Removing files does
+not imply secure erasure.
+
+|Temporary mTLS principal|Exact write permission|Authority withheld|
+|---|---|---|
+|job-retire|PC99 and ARM state, ARM permit, this job's quarantine|Slot, disk and release|
+|job-publish|ARM slot, this job's quarantine, disk and release|Board states and permit|
+
+Both principals can read the twelve comparison and transaction keys
+including the fallback owner. Neither can edit the consume record.
+The observer grants one role at a time, runs the guarded transaction,
+attempts replay after success and revokes the role before continuing.
+A fresh client must lose read and write access. The normal controller
+still runs admission and consistency checks. The observer also holds
+root and can override these roles. This experiment limits credentials
+used on the wire and does not isolate a malicious observer.

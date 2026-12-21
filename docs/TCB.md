@@ -2454,3 +2454,9 @@ credentials, inspect the private guest disk and launch replacement
 boards. The outer guardian retains cleanup responsibility. Neither
 process provides a fence against a remote writer or another host UID
 with equivalent administrative authority.
+
+The observer also issues [replacement credentials](qualification/roles.md#authority-after-a-managed-supervisor-crash).
+It trusts the original voter directories, the local filesystem,
+OpenSSL and the voter logs. Temporary transaction principals limit
+individual credentials. The observer itself holds both root and
+controller keys and can still override the store's ownership decisions.

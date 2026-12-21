@@ -2090,3 +2090,16 @@ the quarantine, and rejection of a second release. Start fresh PC99
 and ARM generations, match the prior sector inside a new guest, check
 I/O across suspend and reject stale handles. Corrupt the final disk
 byte before publication and require the reservation to stay held.
+
+### Managed recovery credential rotation
+
+After local fencing, replace all client, API and peer credentials
+before reopening any voter. Check live identity and fresh election.
+Require a source-matched verifier denial for each of eight retired
+clients on all three API endpoints, including root and controller,
+and for each matching retired peer. Inject retained trust in a
+disposable build and require failure before the first reconciliation
+write. Separate retirement from disk publication using temporary
+exact-key roles. Check cross-step, foreign-job, consumed-record and
+post-revocation denials. Repeat recovery, stale-claim and damaged-disk
+cases and exercise the shared voter transport regression.

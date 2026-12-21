@@ -1244,3 +1244,35 @@ timeout 660 make qualification-cluster-guest-io AOS_CLUSTER_GUEST_LOSS=invalid
 Require zero remaining children and scratch removal in every result.
 The guardian discards these disposable stores including held slots.
 These commands cannot recover an external deployment.
+
+### Check offline rotation and temporary recovery authority
+
+Run the [managed supervisor loss commands](#kill-the-managed-supervisor)
+and repeat restore twice. Also run the following regressions with
+the same inputs.
+
+```sh
+timeout 660 make qualification-cluster-roles
+timeout 660 make qualification-cluster-guest-recover
+```
+
+After the fence, require 30 distinct old and new public keys,
+a higher term and three matching voter IDs. For every API endpoint
+match eight retired_client_denied events to the same remote-addr
+in restart-N.log. Check the listener is client and the error is an
+unknown issuer. Require six Rotated listener observations and three
+retired peer denials. For successful restores verify job-retire acts
+on quarantine and loses its grant before job-publish acts on
+publish-recovered. Each principal must have five denial events
+including two after revocation. Match the replay refusals, the two
+new board tokens and the restored disk hash to the source.
+
+Use isolated disposable checkout copies for both fault patches. Never
+deploy these builds. Apply one patch at a time and repeat the claimed
+command. The [early injection](dec21/rotation-early.patch) appends the
+old root certificate before inventory. Require an unexpected trust
+bundle error and no restarted voter. The
+[late injection](dec21/rotation-late.patch) appends it after inventory.
+Require an unexpected response to retired/root on the live API.
+Neither trial may reach overlap, quarantine or a new grant. Both
+must exit nonzero with no surviving children and scratch removed.

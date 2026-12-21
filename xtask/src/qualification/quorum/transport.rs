@@ -162,9 +162,15 @@ pub(super) fn observe(run: &Run, store: &Cluster, phase: Phase) -> Result<()> {
                     "peer did not serve members: {response}"
                 );
                 let log = run.dir.join(format!("{prefix}{i}.log"));
-                deny_peer_client(&log, dir, "controller", socket()?)?;
+                deny_client(&log, dir, Listener::Peer, "controller", socket()?)?;
                 if phase == Phase::Rotated {
-                    deny_peer_client(&log, dir, &format!("retired/peer-{i}"), socket()?)?;
+                    deny_client(
+                        &log,
+                        dir,
+                        Listener::Peer,
+                        &format!("retired/peer-{i}"),
+                        socket()?,
+                    )?;
                 }
             }
             let _ = stream.shutdown();
@@ -192,38 +198,53 @@ pub(super) fn observe(run: &Run, store: &Cluster, phase: Phase) -> Result<()> {
 }
 
 #[cfg(target_os = "linux")]
-fn deny_peer_client(
+#[derive(Clone, Copy)]
+pub(super) enum Listener {
+    Peer,
+    Api,
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn deny_client(
     log: &Path,
     dir: &Path,
+    listener: Listener,
     client: &str,
     socket: std::net::TcpStream,
 ) -> Result<()> {
     use openssl::ssl::{SslConnector, SslFiletype, SslMethod};
     use std::io::Read;
     let mut ctx = SslConnector::builder(SslMethod::tls_client())?;
-    ctx.set_ca_file(dir.join("peers.pem"))?;
+    let bundle = match listener {
+        Listener::Peer => "peers.pem",
+        Listener::Api => "member.crt",
+    };
+    ctx.set_ca_file(dir.join(bundle))?;
     ctx.set_certificate_file(dir.join(format!("{client}.crt")), SslFiletype::PEM)?;
     ctx.set_private_key_file(dir.join(format!("{client}.key")), SslFiletype::PEM)?;
     ctx.check_private_key()?;
     let offset = log.metadata()?.len() as usize;
     let src = socket.local_addr()?.to_string();
-    if let Ok(mut conn) = ctx.build().connect("127.0.0.1", socket) {
+    if let Ok(mut conn) = ctx
+        .build()
+        .connect(&socket.peer_addr()?.ip().to_string(), socket)
+    {
         if conn
             .write_all(b"GET /members HTTP/1.0\r\nHost: localhost\r\n\r\n")
             .is_ok()
         {
             ensure!(
                 !matches!(conn.read(&mut [0u8; 1]), Ok(1)),
-                "unexpected peer response to {client}"
+                "unexpected listener response to {client}"
             );
         }
     }
     for _ in 0..50 {
         let bytes = fs::read(log)?;
-        let window = bytes.get(offset..).context("truncated peer log")?;
+        let window = bytes.get(offset..).context("truncated voter log")?;
         if window
             .split(|b| *b == b'\n')
-            .any(|line| peer_denial(line, &src))
+            .any(|line| issuer_denial(line, &src, listener))
         {
             return Ok(());
         }
@@ -236,10 +257,14 @@ fn deny_peer_client(
 }
 
 #[cfg(target_os = "linux")]
-fn peer_denial(line: &[u8], src: &str) -> bool {
+fn issuer_denial(line: &[u8], src: &str, listener: Listener) -> bool {
+    let msg = match listener {
+        Listener::Peer => "rejected connection on peer endpoint",
+        Listener::Api => "rejected connection on client endpoint",
+    };
     serde_json::from_slice::<Value>(line).is_ok_and(|v| {
         v["remote-addr"] == src
-            && v["msg"] == "rejected connection on peer endpoint"
+            && v["msg"] == msg
             && v["error"]
                 .as_str()
                 .is_some_and(|s| s.contains("x509: certificate signed by unknown authority"))
@@ -255,10 +280,24 @@ mod tests {
         let source = "127.0.0.1:40123";
         let mut row = json!({"remote-addr":source,"msg":"rejected connection on peer endpoint",
             "error":"tls: failed to verify certificate: x509: certificate signed by unknown authority"});
-        let matches = |v: &Value| peer_denial(v.to_string().as_bytes(), source);
+        let matches = |v: &Value| issuer_denial(v.to_string().as_bytes(), source, Listener::Peer);
         assert!(matches(&row));
-        assert!(!peer_denial(row.to_string().as_bytes(), "127.0.0.1:40124"));
+        assert!(!issuer_denial(
+            row.to_string().as_bytes(),
+            "127.0.0.1:40124",
+            Listener::Peer
+        ));
         row["msg"] = json!("rejected connection on client endpoint");
+        assert!(issuer_denial(
+            row.to_string().as_bytes(),
+            source,
+            Listener::Api
+        ));
+        assert!(!issuer_denial(
+            row.to_string().as_bytes(),
+            "127.0.0.1:40124",
+            Listener::Api
+        ));
         assert!(!matches(&row));
         row["msg"] = json!("rejected connection on peer endpoint");
         row["error"] = json!("broken pipe");

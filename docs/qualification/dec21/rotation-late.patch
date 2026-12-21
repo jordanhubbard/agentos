@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/quorum/membership/gateway/guest/loss/authority.rs
++++ b/xtask/src/qualification/quorum/membership/gateway/guest/loss/authority.rs
+@@ -63,2 +63,3 @@
+     }
++    File::options().append(true).open(path.join("clients.pem"))?.write_all(&fs::read(old.join("root.crt"))?)?;
+     run.event(json!({"renewed_clients":10,"renewed_listeners":6,"distinct_keys":seen.len()}))

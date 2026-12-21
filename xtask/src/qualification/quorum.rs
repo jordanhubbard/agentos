@@ -576,13 +576,25 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         compare: &str,
         op: &str,
     ) -> Result<()> {
+        self.transition_as(run, "controller", old, new, expected, (compare, op))
+    }
+    fn transition_as(
+        &mut self,
+        run: &Run,
+        principal: &str,
+        old: Option<&str>,
+        new: Option<&str>,
+        expected: bool,
+        transaction: (&str, &str),
+    ) -> Result<()> {
+        let (compare, op) = transaction;
         let id = &self.instance;
         self.seq += 1;
         let name = format!("txn-{}", self.seq);
         let path = run.dir.join(format!("{name}.in"));
         fs::write(&path, format!("{compare}\n\n{op}\n\nget owner\n\n"))?;
         let mut child = run.launch_input(
-            self.ctl("controller").arg("txn"),
+            self.ctl(principal).arg("txn"),
             &name,
             File::open(path)?.into(),
             true,
@@ -604,7 +616,7 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             .lines()
             .find(|l| matches!(*l, "SUCCESS" | "FAILURE"))
             .context("no transaction result")?;
-        run.event(json!({"transaction":name,"from":old,"to":new,"instance":id,"result":result}))?;
+        run.event(json!({"transaction":name,"from":old,"to":new,"instance":id,"result":result,"actor":principal}))?;
         ensure!(
             (result == "SUCCESS") == expected,
             "unexpected {name} outcome: {response}"

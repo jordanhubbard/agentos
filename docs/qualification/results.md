@@ -4542,3 +4542,45 @@ supervisor and its descendants. They exclude failure detection and
 fencing time. Totals include preparation and teardown. These cold
 starts lose the original RAM and connection. They measure neither
 migration downtime nor a recovery guarantee for independent hosts.
+
+### Offline trust rotation during managed supervisor recovery
+
+[Reproduction and fault patches](runbook.md#check-offline-rotation-and-temporary-recovery-authority)
+· [eleven receipts](dec21/rotation.jsonl)
+· [host checks](dec21/rotation.txt)
+· [source overlay](dec21/rotation.sha256)
+
+Seven trials on one Linux host reopened the original three-member
+etcd 3.5.16 store after the supervised PC99 and ARM virt QEMU
+processes exited. Each identified 30 distinct public keys across
+generations, verified six current listener identities and rejected
+three retired peer probes. All 168 retired-client denial events
+matched the expected verifier errors by source address and port
+in the corresponding API logs. These included root and controller.
+All seven trials revoked the retirement role. Each of three restores
+also revoked the publication role before replacement admission.
+Each temporary role had three denials while active and two fresh
+client denials after revocation. No continuing watch was tested.
+
+|Restore run|Quorum checked (s)|Disk published (s)|Replacement claim (s)|Replacement witnessed and suspended (s)|Total run (s)|
+|---|---:|---:|---:|---:|---:|
+|uivqFD|1.774|3.406|14.635|33.096|80.521|
+|IuttM1|1.427|3.063|14.512|33.966|89.980|
+|OShmUH|1.117|2.759|13.417|33.994|85.182|
+
+The first four columns of measurements start after process reaping.
+Totals include initial preparation and teardown. Each replacement
+read the independently recomputed source sector, completed its own
+transfer and denied three stale operations. These are cold starts.
+No cross-host downtime or connection continuity is established.
+
+The changed claim and last-byte corruption tests retained the slot.
+Adding the old root to trust before validation stopped startup.
+Adding it after validation elicited a response on the live API and
+stopped recovery before granting retirement authority. All four
+negative receipts preserve nonzero exits. The ordinary gateway loss
+and voter role regressions passed. All eleven guardians reported no
+surviving children and removed scratch. Offline xtask passed 293
+unit and two integration tests. Host tests and policy passed with
+optional remoteos-sdl absent. No full OS gate rerun for host-only
+changes. The observer still has administrative access to all voters.
