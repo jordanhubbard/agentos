@@ -82,6 +82,28 @@ board, transport and load address. Pi firmware selection, MMC, the
 0x10000000 jump, UART, DMA safety and persistent installation remain
 unqualified. There is no hardware root of trust in this experiment.
 
+### Pi SD rejection on another board
+
+The December 21 update adds a [separate SD test](../../xtask/src/qualification/arm/sd.rs)
+to qualification-arm, qualification-pair and kit builds. Require
+QEMU with raspi4b support (tested 10.2.1). The build extracts the
+actual U-Boot from the Pi FAT readback, supplies the upstream Pi 4B
+DTB built alongside it, and connects AUX serial. Each QEMU instance
+gets a private SD snapshot. This QEMU version rejects a read-only
+SD device. The test pads the private 96 MiB file to 128 MiB for the
+SD model and leaves its partition boundaries intact. It compares
+the underlying file and original image digests after QMP quit.
+
+Require one MMC0 boot, the exact 2813332-byte read, payload match,
+board refusal and prompt. The changed image must print both the
+corrupted and expected hashes. Missing and oversized images must
+report load and length failures. In all cases reject any jump, abort
+or restart. The test bypasses VideoCore firmware and config.txt.
+The Pi 4B DTB is for QEMU only. Retain the BCM2712 DTB on Pi 5 media.
+See [evidence](results.md#pi-board-selection-and-refreshed-diagnostic-disks).
+The old Pi image hash in the December 20 results is historical.
+Provisioning and rehearsal now require the board-checked image.
+
 ### Board scope
 
 * Native AArch64 uses the [agentOS SDK](sdk.sha256) release, one Cortex-A57
@@ -118,7 +140,7 @@ unqualified. There is no hardware root of trust in this experiment.
 
 ### Physical gate still blocked
 
-No boards are assigned. This is removable diagnostic media, with no installer
+The intended Pi 5B has no authorized test card or physical capture yet. This is removable diagnostic media, with no installer
 or persistent configuration. No disk or EEPROM changes were performed.
 Before writing a card, inventory a dedicated spare and its stable device
 identity, prepare an exact write, readback, impact and recovery plan, then
@@ -126,7 +148,8 @@ obtain authorization. Preserve the known-good card. Use a separate 3.3 V
 debug adapter on the [Pi 5 debug UART](https://www.raspberrypi.com/documentation/computers/configuration.html#configuring-uarts)
 at 115200 8N1. Start capture before applying power. Record board revision,
 RAM, EEPROM version, DTB, card hash, adapter and operator. Verify U-Boot
-loads mmc 0:1 after its two-second countdown. Require `AOS payload matched`,
+loads mmc 0:1 after its two-second countdown. Require `RPI 5 Model B (`,
+`AOS payload matched` and `AOS Pi 5B selected` before
 the jump at 0x10000000, observer ready,
 the two memory stops, worker entry, spinner stop and
 `agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1` within 120 s on

@@ -12,7 +12,12 @@ define configure_loader
 	size=$$(stat -c %s $$image); test $$size -le 16777216; \
 	length=$$(printf %x $$size); limit=$$(printf %x $$((size+1))); \
 	sum=$$(sha256sum $$image); digest=$${sum%% *}; \
-	cmd='$(5)if fatload $(3) 0:1 $(4) agentos.img '$$limit'; then if test x$$filesize = x'$$length'; then if hash -v sha256 $(4) $$filesize '$$digest'; then echo AOS payload matched; go $(4); else echo AOS hash refused; fi; else echo AOS length refused; fi; else echo AOS FAT load refused; fi'; \
+	jump='go $(4)'; \
+	if test "$(3)" = mmc; then \
+	  grep -Fx CONFIG_ENV_VARS_UBOOT_RUNTIME_CONFIG=y $(1)/.config; \
+	  jump='if test x$$board_rev_scheme:$$board_rev = x1:0x17; then echo AOS Pi 5B selected; go $(4); else echo AOS board refused; fi'; \
+	fi; \
+	cmd='$(5)if fatload $(3) 0:1 $(4) agentos.img '$$limit'; then if test x$$filesize = x'$$length'; then if hash -v sha256 $(4) $$filesize '$$digest'; then echo AOS payload matched; '"$$jump"'; else echo AOS hash refused; fi; else echo AOS length refused; fi; else echo AOS FAT load refused; fi'; \
 	cd $(1); scripts/config -e USE_BOOTCOMMAND --set-str BOOTCOMMAND "$$cmd" \
 		-e CMD_HASH -e SHA256 -e HASH_VERIFY --set-val BOOTDELAY $(6) \
 		-d ENV_IS_IN_FAT -d ENV_IS_IN_FLASH -e ENV_IS_NOWHERE -d USE_PREBOOT \

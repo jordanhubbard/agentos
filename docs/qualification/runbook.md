@@ -49,6 +49,12 @@ driver. A USB adapter plugged into the HP is not a substitute for COM1.
 
 ### PC99 survivor and portable kit
 
+Use the [December 21 board-checked kit](#full-hd-desktop-rehearsal) for
+the current HP and Pi diagnostics. Older Pi partitions are refused
+because they could jump on an incompatible board. Older PC99 and
+ARM virt companions remain usable for their named host-only tests.
+Rebuild both disks together if replacing an archived Pi image.
+
 Use a Linux build host with the generic x86 seL4 SDK, the PC99 UEFI
 tools below, the [ARM inputs](arm-checkpoint.md) and zstd. For a local
 cross-toolchain extraction include its host directory containing arm64
@@ -164,19 +170,9 @@ out="$PWD/_build/evidence/provision-PROVISION_ID"
 AOS_PC99_IPC=1 BOOT_RECEIPT="$out/result.json" BOOT_DISKS="$out/boot-disks" make qualification-rehearse
 ```
 
-To rerun the [transported example](results.md#pc99-service-media) in
-this workspace without rebuilding, use
-
-```sh
-archive="$PWD/_build/evidence/provision-ZkqGSY/compressed"
-pins="$PWD/docs/qualification/dec20/provision-ZkqGSY-compressed.sha256"
-(cd "$archive" && sha256sum -c "$pins") &&
-TMPDIR=/var/tmp AOS_PC99_IPC=1 \
-PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" \
-BOOT_DISKS="$archive" \
-BOOT_RECEIPT="$PWD/docs/qualification/dec20/provision-ZkqGSY.json" \
-timeout -k 20 600 make qualification-rehearse
-```
+The December 20 service transport remains a historical test. Current
+Pi deployment checks reject that partition. For a current local pair
+use the [full HD kit](#full-hd-desktop-rehearsal) and its survivor profile.
 
 The PC99 service pattern has **sixteen** alternating green and white
 bars, each 32 pixels wide and 16 high. Eight bars indicate the older
@@ -592,9 +588,10 @@ in 512-byte increments. Allow space for both full images if copying to
 storage without sparse file support.
 
 ```sh
+export AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
 make qualification-pair
 # Example using the existing checked pair in this workspace
-export PAIR_INPUT="$PWD/_build/evidence/pair-109xgP"
+export PAIR_INPUT="$PWD/_build/evidence/desktop-kit-XD1SPa/pair"
 PC99_BYTES=8000000000 PI5B_BYTES=16000000000 make qualification-provision
 ```
 
@@ -610,9 +607,8 @@ each time. Pi retains its MBR ID and both FAT serials are fixed. Never
 use them as node identities. The remaining disk space is unallocated.
 A padded copy of the original PC99 disk has an invalid backup GPT.
 
-The original two raw input pins come from the reviewed
-[pair](dec20/pair-109xgP.sha256). The updated foundation and six-domain
-profiles have separate raw and FAT pins in provision.rs. Service media
+The [current pair](dec21/pi-board/diagnostic.sha256) includes the Pi
+board guard. PC99 profiles have distinct raw and FAT pins. Service media
 requires AOS_PC99_IPC=1 at installation. Set the same flag at readback
 and rehearsal to reject a foundation image. The virt firmware pin and expected
 Pi payload digest are in provision.rs. On a mismatch keep the failed
@@ -624,16 +620,9 @@ intermediate files. No firmware or existing disk is modified by this
 workflow. A physical write would require identifying the exact device,
 recording its recovery plan and obtaining separate approval.
 
-The example compressed files are in
-`_build/evidence/provision-Y1kXvC/compressed/`. In that directory,
-verify the [archive hashes](dec20/provision-Y1kXvC-compressed.sha256) and
-decode into new files only. The following commands need up to 24 GB.
-
-```sh
-sha256sum -c SHA256SUMS.zst-files &&
-zstd -d --sparse agentos-pc99.raw.zst agentos-pi5b.raw.zst &&
-sha256sum -c SHA256SUMS
-```
+For a fresh provisioning run, change to its new boot-disks directory
+and run both SHA256SUMS checks described above. For a transported kit
+use the [manifest and export procedure](#export-the-two-verified-diagnostic-disks).
 
 See the [installation evidence](results.md#receiver-period-media)
 before selecting a disk. An 8 GB image may exceed the available space
@@ -645,12 +634,13 @@ Use `make qualification-readback` on a local regular file. Supply a
 trusted raw digest and capacity from the original provisioning run
 independently of the returned file. A checksum computed from the returned
 file itself would miss changes outside the boot volume. The following
-example uses the reviewed [receipt](dec20/provision-Y1kXvC.json) for
+example uses the reviewed [receipt](dec21/pi-board/kit-provision.json) for
 the two example archives. Each invocation checks one board.
 
 ```sh
-bundle="$PWD/_build/evidence/provision-Y1kXvC/compressed"
-receipt=docs/qualification/dec20/provision-Y1kXvC.json
+export AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+bundle="$PWD/_build/evidence/desktop-kit-XD1SPa/boot-kit"
+receipt=docs/qualification/dec21/pi-board/kit-provision.json
 for board in pc99 pi5b; do
   READBACK_BOARD="$board" \
   READBACK_FILE="$bundle/agentos-$board.raw.zst" \
@@ -678,14 +668,16 @@ device or establish successful firmware handoff.
 
 On Linux with the provisioning dependencies, QEMU for x86 and ARM,
 OVMF and a short private scratch path, use an independent copy of the
-successful provisioning receipt. For the [tested pair](results.md#transported-pair-rehearsal)
+successful provisioning receipt. For the [tested pair](results.md#pi-board-selection-and-refreshed-diagnostic-disks)
 in this workspace run
 
 ```sh
+export AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+unset BOOT_KIT BOOT_KIT_SHA256 BOOT_KIT_EXPORT
 TMPDIR=/var/tmp \
-PAIR_INPUT="$PWD/_build/evidence/pair-109xgP" \
-BOOT_DISKS="$PWD/_build/evidence/provision-Y1kXvC/compressed" \
-BOOT_RECEIPT="$PWD/docs/qualification/dec20/provision-Y1kXvC.json" \
+PAIR_INPUT="$PWD/_build/evidence/desktop-kit-XD1SPa/pair" \
+BOOT_DISKS="$PWD/_build/evidence/desktop-kit-XD1SPa/boot-kit" \
+BOOT_RECEIPT="$PWD/docs/qualification/dec21/pi-board/kit-provision.json" \
 timeout -k 15 360 make qualification-rehearse
 ```
 
@@ -697,8 +689,8 @@ Only the decoded contents are compared to the trusted receipt. Use
 the archive checksums above for byte-identical compressed transport.
 
 Check for two verified disks and the reader firmware digest before
-the first emulator launch in events.jsonl. Inspect amd-usb.ppm,
-installed.serial and pi-reader.log. A pass requires all three QMP
+the first emulator launch in events.jsonl. Inspect desktop-usb.ppm,
+desktop-port.serial and pi-reader.log. A pass requires all three QMP
 exits, no remaining children and scratch removal. The serial path uses
 an emulated UART absent from the HP test profile. ARM virt must refuse
 the Pi image and then read it on command. No Pi code should run.
@@ -1118,15 +1110,15 @@ release audit. Check guardian cleanup on all cases.
 ### Export the two verified diagnostic disks
 
 Use the Linux QEMU and firmware dependencies from the portable kit
-instructions. For the local 27pHca kit the independent digest comes
-from the [transport record](dec21/kit-27pHca.sha256). For a newly
+instructions. For the local XD1SPa kit the independent digest comes
+from the [transport record](dec21/pi-board/kit.sha256). For a newly
 built kit use manifest_sha256 from its trusted build receipt. Never
 choose the pin from an untrusted copy of the same kit.
 
 ```sh
-timeout 650 make qualification-rehearse \
-  BOOT_KIT="$PWD/_build/evidence/boot-kit-27pHca/boot-kit" \
-  BOOT_KIT_SHA256=13c0652d4cc4d57789a5e029e0689a1669ac1b72a2df3eb11a47b439c4d6f221 \
+AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p timeout 650 make qualification-rehearse \
+  BOOT_KIT="$PWD/_build/evidence/desktop-kit-XD1SPa/boot-kit" \
+  BOOT_KIT_SHA256=ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b22419c \
   BOOT_KIT_EXPORT=raw
 ```
 
@@ -1137,7 +1129,7 @@ BOOT_KIT_EXPORT performs rehearsal only. An export cannot name a
 target device. The files are sparse. Allow 24 GB if copied without
 hole preservation, plus space for logs, test partitions and scratch.
 
-|File|Exact bytes for 27pHca|Tested purpose|
+|File|Exact bytes for XD1SPa|Tested purpose|
 |---|---:|---|
 |pc99.raw|8000000000|Generic x86-64 UEFI seL4 survivor diagnostic with a visible marker|
 |pi5b.raw|16000000000|Pi 5B firmware disk with payload read and checked by the ARM virt firmware reader|
@@ -1329,9 +1321,9 @@ the local archive copy. For a rebuild replace both kit path and digest.
 Disk GUIDs and elapsed times can change across runs.
 
 ```sh
-kit="$PWD/_build/evidence/desktop-kit-mr6rnc"
+kit="$PWD/_build/evidence/desktop-kit-XD1SPa"
 export BOOT_KIT="$kit/boot-kit"
-export BOOT_KIT_SHA256=31d4f73d887fdf2117f7359b13ffad65e45d328502c7676f5c067761c183e167
+export BOOT_KIT_SHA256=ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b22419c
 BOOT_KIT_EXPORT=raw timeout 660 make qualification-rehearse
 ```
 
@@ -1339,7 +1331,8 @@ Read back raw-disks under the successful rehearsal directory or use the
 retained copy below. Check both return codes and the manifest pin first.
 
 ```sh
-raw="$PWD/_build/evidence/desktop-disks-O0txv0"
+raw="$PWD/_build/evidence/desktop-disks-XD1SPa"
+(cd "$raw" && sha256sum -c SHA256SUMS) || exit 1
 printf '%s  %s\n' "$BOOT_KIT_SHA256" "$BOOT_KIT/SHA256SUMS" | sha256sum -c - || exit 1
 (cd "$BOOT_KIT" && sha256sum -c SHA256SUMS) || exit 1
 for b in pc99 pi5b; do
@@ -1364,7 +1357,41 @@ upper left. Capture desktop-port.serial and desktop-optical.serial for
 the IPC evidence. The USB trial captures only QMP counters and pixels.
 Never write the test floppy, negative images or disk fixtures to media.
 These diagnostics stop after the checks. They have no installer or
-persistent cluster agent. Retain the previous kit for fallback.
+persistent cluster agent. Preserve a known-good boot disk for fallback.
+
+### Reproduce the Pi diagnostic from the retained inputs
+
+The local XD1SPa directory holds a separate pi-inputs tree. It includes
+the U-Boot 2024.07 source archive, both generated configurations, the
+pinned Microkit 2.3.1 SDK, the firmware files and Broadcom licence, and
+the agentOS build recipe, probe and licence. Keep that tree beside the
+diagnostic kit. The portable tar contains only boot-kit. These are
+private lab files. No redistribution or licensing review is implied.
+
+Use the [host prerequisites](arm-checkpoint.md) and the repository
+[checksums](dec21/pi-board/offline.sha256) as the independent reference.
+The directory under /var/tmp must permit execution. This builds only
+the Pi disk and its virt control and takes no device argument.
+
+```sh
+repo="$PWD"
+kit="$repo/_build/evidence/desktop-kit-XD1SPa"
+lab=$(mktemp -d /var/tmp/pi-repeat.XXXXXXXX) || exit 1
+cp -R "$kit/pi-inputs" "$lab/inputs" || exit 1
+export ARM_INPUTS="$lab/inputs"
+(cd "$ARM_INPUTS" && sha256sum -c "$repo/docs/qualification/dec21/pi-board/offline.sha256") || exit 1
+mkdir "$lab/build" || exit 1
+make -C "$lab/build" -f "$ARM_INPUTS/boards/rpi5/media.mk" || exit 1
+(cd "$lab/build" && sha256sum -c "$ARM_INPUTS/inputs-built.sha256" &&
+  sha256sum -c "$repo/docs/qualification/dec21/pi-board/offline-output.sha256") || exit 1
+cmp "$lab/build/pi.raw" "$kit/pair/diagnostics/agentos-pi5b.raw" || exit 1
+cmp "$lab/build/virtboot/u-boot.bin" "$kit/pair/arm/virtboot.bin" || exit 1
+unset ARM_INPUTS
+```
+
+Keep this 96 MiB source disk separate from the capacity-specific
+pi5b.raw produced by provisioning. Never select a physical disk by
+its label alone.
 
 ### Direct QEMU launcher loss on Linux
 

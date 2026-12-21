@@ -1063,3 +1063,24 @@ witness paths available for regression tests. Fail closed on missing
 seal support, outstanding writable mappings or unverifiable flags.
 This changes the host memory and swap requirements and adds no new
 seL4 authority. See the [procedure](receiver.md#kernel-seals-for-retained-board-memory).
+
+### Restrict the Pi payload to the intended board
+
+The previous loader authenticated the payload against its compiled
+digest and then jumped on a Pi 4B model. That image targets BCM2712.
+Keep one rpi_arm64 U-Boot build and add an explicit model check
+after hash verification and immediately before go. The pinned
+[U-Boot 2024.07 board code](https://github.com/u-boot/u-boot/blob/v2024.07/board/raspberrypi/rpi/rpi.c)
+uses the firmware mailbox revision and publishes board_rev_scheme
+and board_rev with CONFIG_ENV_VARS_UBOOT_RUNTIME_CONFIG. Require
+scheme 1 and type 0x17. Fail on unknown or absent values. Avoid
+using the FAT filename or the supplied DTB as board identity.
+The check assumes honest firmware and loader and a trusted console.
+A user at the U-Boot prompt can change the environment. This is an
+accidental boot safeguard. It provides no secure boot or attestation.
+
+Use [QEMU raspi4b](https://www.qemu.org/docs/master/system/arm/raspi.html)
+to test rejection through the real MMC boot command alongside the
+positive virtio test on virt. The emulator has no Pi 5 machine.
+Requalify the physical model, serial mapping, memory size and firmware
+before enabling any physical workload.

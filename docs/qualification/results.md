@@ -5359,3 +5359,117 @@ unsealed cohort replayed with the same functional success and deadline
 failure. After reversing injections and refreshing the pilot test and
 checker, all six disposable trees matched the source input hashes.
 M6, controller and host loss remain open.
+
+### Pi board selection and refreshed diagnostic disks
+
+December 21, Linux x86-64, QEMU 10.2.1 TCG. Follow the
+[desktop kit procedure](runbook.md#full-hd-desktop-rehearsal) and
+[SD refusal procedure](arm-checkpoint.md#pi-sd-rejection-on-another-board).
+The kit still contains boot diagnostics. No cluster agent, installation
+onto a device, physical boot or new proof claim follows from these tests.
+
+The archived kit's own Pi U-Boot read the intact Pi 5B diagnostic
+through MMC on raspi4b, verified the payload, jumped and
+[aborted](dec21/pi-board/legacy-abort.txt) at 0x107d001030. QEMU
+refused a read-only SD drive. Private snapshots let the firmware use
+the emulated card without modifying the underlying disk. The first
+recipe used a conjunction that scripts/config expanded incorrectly.
+The exact command assertion stopped that build. The corrected recipe
+compares one scheme and type string. The [selector check](dec21/pi-board/selector.txt)
+copied that condition from the generated configuration into the real
+Pi U-Boot prompt with echo branches and temporary variables. Only
+1:0x17 selected. The Pi 4 values, scheme zero and missing fields
+were denied. Initial stdin probes timed out through a local timeout
+wrapper. Using /usr/bin/timeout preserved stdin. No variable was saved
+and the selector check issued no go command.
+
+| Snapshot | Observation before QMP quit |
+|---|---|
+| [Intact](dec21/pi-board/sd-board.serial.txt) | 2813332 bytes read, hash matched, wrong board refused |
+| [Missing](dec21/pi-board/sd-missing.serial.txt) | FAT load refused |
+| [Changed byte](dec21/pi-board/sd-changed.serial.txt) | Exact-length read with expected and altered digests verified |
+| [Added 512 bytes](dec21/pi-board/sd-extended.serial.txt) | Read capped at 2813333 bytes and length refused |
+
+[SD events](dec21/pi-board/sd.jsonl) retain the bootloader, DTB,
+base and per-case hashes. Serial excerpts omit terminal controls and
+countdown. The old desktop kit failed deployment rehearsal before
+export. The Pi 4 refusal log failed physical capture intake. No
+physical acceptance is inferred from testing the revision expression.
+
+Two early builds passed the SD controls but [stopped at provisioning](dec21/pi-board/refused.jsonl)
+because current PC99 output differed from the archive. The root task
+and build inputs had changed since the previous desktop kit. All three
+runs (8Pdd3W, BooTe0, XD1SPa) reproduced the [same diagnostic hashes](dec21/pi-board/diagnostic.sha256).
+The ARM virt companion was also reproducible. The new pins admit these
+builds for survivor tests. Older Pi partitions are ineligible.
+The independent [provision run](dec21/pi-board/provision.json) used
+the second pair. The [desktop kit](dec21/pi-board/kit.json) used
+the third. Its [USB trial](dec21/pi-board/desktop.jsonl) used 8 GiB,
+eight emulated EPYC-Milan-v2 CPUs and 1080p display validation with
+no UART or debug console. The two 64 MiB SATA and NVMe test disks
+remained unchanged.
+
+[Kit build inputs](dec21/pi-board/inputs.sha256) and
+[firmware](dec21/pi-board/firmware.sha256) identify the tested overlay.
+The [final inputs](dec21/pi-board/final.sha256) add one ordinary
+resolution PC99 survivor disk and FAT pin. That separate build
+(Akp8Bw) passed [offline provisioning](dec21/pi-board/standard-provision.json)
+and [rehearsal](dec21/pi-board/standard.json) using the second ARM pair.
+The final host tools [exported](dec21/pi-board/export.json) the full HD
+kit and checked [both raw files](dec21/pi-board/readback.jsonl).
+[Transport checksums](dec21/pi-board/kit.sha256) cover the retained tar
+and kit manifest. The [receipt](dec21/pi-board/kit-provision.json)
+binds archives and [raw checksums](dec21/pi-board/raw.sha256).
+GPT GUIDs can differ on a fresh provisioning run.
+
+[Node admission](dec21/pi-board/nodes.json) used the first pair,
+with five boots, two restarts and clone denial. The second exercised
+[four gateways](dec21/pi-board/gateways.json) with two kills and
+two rotations, and [guest I/O](dec21/pi-board/guestio.json) with a
+lost creation reply, slot release and three stale-handle denials in
+the completed case. This uses local supervised emulators and the
+separate ARM virt inputs. The Pi disk cannot run those tests.
+
+A second [guest lifecycle test](dec21/pi-board/guest.json) and
+[cold recovery](dec21/pi-board/guest-recover.json) used the retained
+XD1SPa companion pair and final host tools. The replacement inherited
+a sector from its parent. These results concern local process loss,
+with no migration or physical membership. The separate [compressed
+readback](dec21/pi-board/compressed-readback.jsonl) reproduced the raw
+disk hashes. A fresh extraction of the retained tar passed all manifest
+checks. Both exact-capacity file sizes are examples for emulation only.
+
+The first gate stopped on Rust formatting. After formatting, the
+old Pi receipt fixture failed because it still expected acceptance.
+The parser test now requires refusal of that receipt and constructs a
+positive parser input separately. The real qualification runs above
+check actual disks. Final offline xtask ran 312 unit tests and two
+integration tests successfully. The ignored identical SATA write test
+passed through make qualification-desktop-write. Make test-host and
+policy-check passed. The MAC follow-up could not be confirmed because
+the SSH tunnel did not become ready.
+
+[Host versions and tests](dec21/pi-board/host.txt) record the
+incremental base. Local builds overlaid the listed files on that
+checkout. The overlays cover all tracked changes outside documentation
+between that base and 0b1f4a7fd6. The [earlier gate](dec21/pi-board/early-gate.txt)
+ran after the parser fixture fix and before refreshing the PC99 pins.
+The 45 lines are selected board markers from make gate. The
+[separate transport rehearsal](dec21/pi-board/rehearse.json)
+used the retained companion pair and independently saved receipt.
+Both [published raw files](dec21/pi-board/raw-readback.txt) passed
+sha256sum after copying to shared storage.
+
+The separate [offline Pi build](runbook.md#reproduce-the-pi-diagnostic-from-the-retained-inputs)
+used only the [retained inputs](dec21/pi-board/offline.sha256) and
+host tools. Both generated U-Boot configurations, the Pi disk and
+the virt loader [matched byte for byte](dec21/pi-board/offline-output.sha256).
+The pinned upstream host utilities emitted discarded qualifier and
+nonnull comparison warnings. The loader binaries were unmodified
+after the build. This local copy provides no distribution clearance.
+
+The [desktop input gate](dec21/pi-board/gate.txt) also exited zero
+with 45 board markers including two-guest routing and durable
+reconciliation. Both full gate runs used the same target sources.
+The last ordinary-resolution host pin addition was covered by host,
+provision, readback and rehearsal tests without a third full gate.

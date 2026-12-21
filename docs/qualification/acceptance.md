@@ -2299,3 +2299,15 @@ cannot change bytes or size after sealing. Reject seal failures before
 staging. Exercise three independent kills after 32 MiB and replay
 with missing or mixed seal evidence. Report the same strict five-second
 application deadline separately from functional recovery.
+
+### Pi diagnostic board selection
+
+On QEMU raspi4b, start the Pi kit's U-Boot with its upstream Pi 4
+DTB and a private SD image retaining the diagnostic MBR and FAT.
+Require the intact Pi 5 payload to pass its original length and hash
+checks and stop at a board refusal before go. Require missing, altered
+and appended images to stop for their respective load, hash and length
+errors. Require a single prompt, no jump, no exception or reset, QMP
+quit and unchanged base images. Rebuild twice, compare pins, rehearse
+the refreshed pair and reject the old Pi boot partition for deployment.
+Real Pi 5 firmware and the positive board path remain physical gates.

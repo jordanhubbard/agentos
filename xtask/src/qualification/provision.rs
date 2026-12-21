@@ -6,7 +6,7 @@ pub(super) mod kit;
 
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
-const PINS: &str = include_str!("../../../docs/qualification/dec20/pair-109xgP.sha256");
+const PI_DISK: &str = "62abe8532b85806e3981af25ab88fa93e020c1cfefa72d118a6038452d57de87";
 // Bind disk and ESP as a pair. Previously shipped diagnostics remain readable.
 struct PcPin {
     profile: PcMedia,
@@ -15,7 +15,21 @@ struct PcPin {
 }
 
 const DESKTOP_FAT: &str = "4f846ff9caa413b0b295495409f84dd2a9dd00d538043c925b0696a819ebd16b";
+const REFRESHED_DESKTOP: &str = "69927172cb5c4b40f976e51276b713c3f0ff33bc8a5dfd45458f12454b3cb90b";
+fn desktop_fat(digest: &str) -> bool {
+    matches!(digest, DESKTOP_FAT | REFRESHED_DESKTOP)
+}
 const PC_PINS: &[PcPin] = &[
+    PcPin {
+        profile: PcMedia::Survive,
+        disk: "cfd1180042b78c330b9d956547d608239f18abe6ac2fd25673816a24be57ba07",
+        fat: "8de1c9be15911154df679f387ff5685dbca19278a808a76d05b9a57f18346acc",
+    },
+    PcPin {
+        profile: PcMedia::Survive,
+        disk: "6998f28ceb96aa7a5a96f9e951ca5ec5fef9ec9a9f6b8eff13f517e10d17d33c",
+        fat: REFRESHED_DESKTOP,
+    },
     // Rebuilt alongside the standalone recycling diagnostic. No recycling
     // image is accepted by provisioning, readback or cluster membership.
     PcPin {
@@ -110,7 +124,7 @@ fn accepted_partition(pc: bool, digest: &str) -> bool {
 fn check_display(digest: &str) -> Result<()> {
     if let Some(mode) = std::env::var_os("AOS_PC99_DISPLAY") {
         ensure!(
-            mode == "1080p" && digest == DESKTOP_FAT,
+            mode == "1080p" && desktop_fat(digest),
             "wrong PC99 display profile"
         );
     }
@@ -125,7 +139,7 @@ pub(super) fn cluster_pc(src: &Path, dest: &Path) -> Result<&'static str> {
         .context("unqualified PC99 disk")?;
     check_display(pin.fat)?;
     match (service_media()?, pin.profile) {
-        (PcMedia::Survive, PcMedia::Survive) if pin.fat == DESKTOP_FAT => Ok("desktop-port"),
+        (PcMedia::Survive, PcMedia::Survive) if desktop_fat(pin.fat) => Ok("desktop-port"),
         (PcMedia::Survive, PcMedia::Survive) => Ok("survive-port"),
         (PcMedia::Revoke, PcMedia::Revoke) => Ok("revoke-port"),
         (PcMedia::Foundation | PcMedia::Service, PcMedia::Service) => Ok("ipc-port"),
@@ -147,6 +161,9 @@ pub(super) fn cluster_arm(src: &Path, dest: &Path) -> Result<String> {
 }
 
 fn arm_companion(profile: PcMedia, len: u64, digest: &str) -> bool {
+    if digest == "0ca9e54050190c6075ea4e3eb70eca87149f1324073a1f380383d065d94b69e3" {
+        return len == 7281944 && profile == PcMedia::Survive;
+    }
     if len == 7281944 {
         return matches!(
             profile,
@@ -169,7 +186,7 @@ fn arm_companion(profile: PcMedia, len: u64, digest: &str) -> bool {
 
 fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
     let modes = match pc_profile(digest).context("unknown PC99 partition")? {
-        PcMedia::Survive if digest == DESKTOP_FAT => ["desktop-port", "desktop-usb"],
+        PcMedia::Survive if desktop_fat(digest) => ["desktop-port", "desktop-usb"],
         PcMedia::Survive => ["survive-port", "survive-usb"],
         PcMedia::Recycle => bail!("recycle is a standalone QEMU lab"),
         PcMedia::Revoke => ["revoke-port", "revoke-usb"],
@@ -280,13 +297,7 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
             .context("wrong PC99 diagnostic or disk digest")?
             .fat
     } else {
-        let expected = PINS
-            .lines()
-            .filter_map(|line| line.split_once("  "))
-            .find(|(_, file)| *file == filename)
-            .context("missing media pin")?
-            .0;
-        ensure!(pin == expected, "source digest mismatch");
+        ensure!(pin == PI_DISK, "source digest mismatch");
         PI_FAT
     };
 
@@ -478,7 +489,7 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
 }
 
 // Independently qualified partition digests from provision-Y1kXvC.
-const PI_FAT: &str = "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb";
+const PI_FAT: &str = "58654760914f4b1da00aebfe98b4eeec014f6df946d590e7a7bb04b7d67ad9bb";
 
 pub(super) fn readback(run: &Run) -> Result<Value> {
     let board = std::env::var("READBACK_BOARD")?;
@@ -504,7 +515,7 @@ pub(super) fn readback(run: &Run) -> Result<Value> {
     let (id, digest) = inspect_disk(run, &disk, pc, bytes)?;
     Ok(
         json!({"board":board,"disk_id":id,"sha256":hash,"bytes":bytes,"fat_sha256":digest,
-        "desktop_full_hd":digest==DESKTOP_FAT,"pc99_service_ipc":matches!(pc_profile(&digest),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(&digest),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(&digest)==Some(PcMedia::Survive),"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
+        "desktop_full_hd":desktop_fat(&digest),"pc99_service_ipc":matches!(pc_profile(&digest),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(&digest),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(&digest)==Some(PcMedia::Survive),"zstd":compressed,"physical_write":false,"physical_boot_tested":false,"capture_origin_verified":false}),
     )
 }
 
@@ -550,6 +561,17 @@ fn provision_pair(run: &Run, input: &Path) -> Result<Value> {
 mod tests {
     #[test]
     fn companion_length_is_bound_to_build_and_profile() {
+        let refreshed = "0ca9e54050190c6075ea4e3eb70eca87149f1324073a1f380383d065d94b69e3";
+        assert!(arm_companion(PcMedia::Survive, 7281944, refreshed));
+        assert!(!arm_companion(PcMedia::Survive, 7281928, refreshed));
+        for profile in [
+            PcMedia::Service,
+            PcMedia::Revoke,
+            PcMedia::Recycle,
+            PcMedia::Foundation,
+        ] {
+            assert!(!arm_companion(profile, 7281944, refreshed));
+        }
         let archived = "51cb1569103559299173e91fa0b0bda46d26037ac1ad47896a7c3725bc162d3f";
         let current = "ed8a3d8631fd0498a2504b4ed7ff1d632e2b6d006ee3d9833183aed2d96f900e";
         for (size, digest) in [(7281928, archived), (7281944, current)] {
@@ -584,12 +606,19 @@ mod tests {
             assert!(!accepted_partition(false, hash));
         }
         assert!(!accepted_partition(true, PI_FAT));
+        assert!(!accepted_partition(
+            false,
+            "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb"
+        ));
     }
     #[test]
     fn rehearsal_requires_a_successful_board_specific_receipt() -> Result<()> {
-        let receipt: Value = serde_json::from_str(include_str!(
+        let mut receipt: Value = serde_json::from_str(include_str!(
             "../../../docs/qualification/dec20/provision-Y1kXvC.json"
         ))?;
+        assert!(provision_record(&receipt, "pi5b").is_err());
+        // Only a parser fixture. Actual disk contents are checked by verify_pair.
+        receipt["evidence"]["pi5b"]["fat_sha256"] = json!(PI_FAT);
         for (board, bytes) in [("pc99", 8_000_000_000), ("pi5b", 16_000_000_000)] {
             let (size, pin) = provision_record(&receipt, board)?;
             assert_eq!(size, bytes);
@@ -823,7 +852,8 @@ fn pi_readback(run: &Run, bios: &Path, disk: &Path) -> Result<()> {
     run.event(json!({"pi_firmware_read":2813332,"pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"shutdown":"QMP quit"}))
 }
 
-const PI_DIGEST: &str = "ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184";
+pub(super) const PI_DIGEST: &str =
+    "ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184";
 
 fn verify_read(output: &str) -> Result<()> {
     let (_, tail) = output
@@ -961,7 +991,7 @@ fn verify_pair(
     pi_readback(run, bios, &pi)?;
     Ok(
         json!({"pc99":pc99,"pi5b":pi5b,"amd_usb_marker":true,"pc99_serial":pc_profile(profile)==Some(PcMedia::Foundation),
-    "desktop_full_hd":profile==DESKTOP_FAT,"pc99_service_ipc":matches!(pc_profile(profile),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(profile),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(profile)==Some(PcMedia::Survive),
+    "desktop_full_hd":desktop_fat(profile),"pc99_service_ipc":matches!(pc_profile(profile),Some(PcMedia::Service | PcMedia::Revoke | PcMedia::Survive)),"slot_and_write_denial":matches!(pc_profile(profile),Some(PcMedia::Revoke|PcMedia::Survive)),"survivor":pc_profile(profile)==Some(PcMedia::Survive),
     "pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"physical_boot_tested":false,
     "physical_write":false,"cluster_installer":false}),
     )

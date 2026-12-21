@@ -1,0 +1,17 @@
+AOS payload matched
+AOS board refused
+U-Boot> printenv board_rev_scheme board_rev
+board_rev_scheme=1
+board_rev=0x11
+U-Boot> setenv board_rev_scheme 1; setenv board_rev 0x11; if test x$board_rev_scheme:$board_rev = x1:0x17; then echo SELECT; else echo DENIED; fi
+DENIED
+U-Boot> setenv board_rev 0x17; if test x$board_rev_scheme:$board_rev = x1:0x17; then echo SELECT; else echo DENIED; fi
+SELECT
+U-Boot> setenv board_rev_scheme 0; if test x$board_rev_scheme:$board_rev = x1:0x17; then echo SELECT; else echo DENIED; fi
+DENIED
+U-Boot> setenv board_rev_scheme; if test x$board_rev_scheme:$board_rev = x1:0x17; then echo SELECT; else echo DENIED; fi
+DENIED
+U-Boot> setenv board_rev_scheme 1; setenv board_rev; if test x$board_rev_scheme:$board_rev = x1:0x17; then echo SELECT; else echo DENIED; fi
+DENIED
+U-Boot> reset
+resetting ...

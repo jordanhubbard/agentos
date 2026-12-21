@@ -1,5 +1,6 @@
 //! ARM diagnostic media and the separate native agentOS QEMU boot pair.
 use super::*;
+mod sd;
 
 fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let start = Instant::now();
@@ -373,6 +374,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     }
     boot(run, "diagnostic", None)?;
     firmware_boot(run)?;
+    sd::test(run, stage.path())?;
     // Recompose only the QEMU binaries. Keep all controls off the FAT.
     let original = fs::read_to_string(run.root.join("boards/rpi5/probe.system"))?;
     for (name, from, to, failure) in [
@@ -420,7 +422,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         writeln!(hashes, "{}  {file}", sha256_file(&run.dir.join(file))?)?;
     }
     Ok(
-        json!({"qemu":["agentos.img with loader.elf","diagnostic.img","virt U-Boot FAT boot"],"fat_refusals":["missing","changed","extended"],"overgrants_detected":["read","write","cpu"],"pi5b":"FAT readback only, physical boot pending"}),
+        json!({"qemu":["agentos.img with loader.elf","diagnostic.img","virt U-Boot FAT boot"],"fat_refusals":["missing","changed","extended"],"overgrants_detected":["read","write","cpu"],"sd_refusals":["board","missing","changed","extended"],"pi5b":"Pi 4B refusal, physical Pi 5B boot pending"}),
     )
 }
 
@@ -441,7 +443,9 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
     let log = String::from_utf8_lossy(&data);
     let markers = [
         "U-Boot 2024.07",
+        "RPI 5 Model B (",
         "AOS payload matched",
+        "AOS Pi 5B selected",
         "## Starting application at 0x10000000",
         "agentOS ARM observer ready",
         "agentOS ARM stopped reader=1 writer=2",

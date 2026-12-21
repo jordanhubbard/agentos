@@ -396,3 +396,19 @@ mapping blocks progress. Refuse activation in that case. The original
 stop-witness path retains the old trust assumption. No mode protects
 against an untrusted Linux kernel, controller or pre-seal substitution
 of all evidence. Anonymous memory adds host pressure and is volatile.
+
+### Diagnostic loader could jump on an incompatible board
+
+High priority and confidence for boot reliability. The archived
+[Pi 4B model log](dec21/pi-board/legacy-abort.txt) shows a successful
+payload match followed by a jump to 0x10000000, an abort on a BCM2712
+address and a restart. This was a local QEMU trial. The boundary is
+between trusted firmware and the board-specific Microkit loader.
+[Media recipe](../../boards/rpi5/media.mk) now gates the jump on a
+Pi 5B revision after validating the payload. The [SD test](../../xtask/src/qualification/arm/sd.rs)
+requires an explicit refusal on another model, and the capture checker
+requires both the detected board and selection marker. Provisioning
+rejects the older Pi partition. Rebuild old pairs before use. The
+risk on a real Pi is refusal if mailbox discovery or environment
+initialization fails. Preserve the original card and collect the
+console, without forcing a manual jump.
