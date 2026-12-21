@@ -184,7 +184,7 @@ fn marker(ppm: &[u8]) -> Result<bool> {
     }))
 }
 
-fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
+pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
     let serial = run.dir.join(format!("{mode}.serial"));

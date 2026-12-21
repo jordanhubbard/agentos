@@ -90,3 +90,7 @@ qualification-custody-notifications:
 .PHONY: qualification-notification-failover
 qualification-notification-failover:
 	cargo xtask qualify notification-failover
+
+.PHONY: qualification-provision
+qualification-provision:
+	cargo xtask qualify provision

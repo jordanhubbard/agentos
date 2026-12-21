@@ -2177,6 +2177,17 @@ output path spans domains. It cannot support untrusted tenant audit.
 The [fault checks](qualification/arm-checkpoint.md#supervised-fault-probes)
 apply only to this diagnostic, separate from the native root task.
 
+### Offline boot installer
+
+The [host installer](../xtask/src/qualification/provision.rs) trusts the
+checkout, checked-in pins, private build directory, host tools and QEMU.
+Only private copies with the expected size and digest reach the disk
+parsers or virtual machines. The host has full access to both boot images.
+Fresh PC GPT IDs carry no authority. The preserved Pi disk signature
+and FAT serials are shared across copies. Local verification cannot
+establish firmware trust after deployment. Installation adds no runtime
+PD, MMIO grant or IRQ.
+
 ### PC99 media diagnostic
 Only the generic x86 diagnostic root built with AGENTOS_PC99_MARKER=1 may
 temporarily map the first 16 scanlines of the firmware framebuffer, rounded

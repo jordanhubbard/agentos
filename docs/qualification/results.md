@@ -934,3 +934,57 @@ Set SEL4_SDK to that extracted SDK. Use the
 a private checkout with those submodules initialized. The source
 manifests include Cargo.lock. Use the [lab copy](dec20/receiver-cargo.lock) in a fresh checkout before comparing
 hashes. No new kernel proof or physical device assurance follows.
+
+## Offline boot disk installation
+
+The [runbook](runbook.md#install-the-two-boot-environments-offline)
+uses new regular files. The control extended a copy of the 66 MiB
+PC99 disk to 128 MiB. `sgdisk -v` reported a secondary header at the
+wrong location. The installer builds a new GPT and copies only the
+verified ESP. It checks verifier output and the last usable LBA. Pi
+retains its bootable MBR and partition. Both FAT readbacks matched the
+pinned sources and passed fsck.fat. The host and local input pins
+remain trusted. No secure boot, independent remote attestation or
+physical provisioning is implied.
+
+[Trial records](dec20/provision.jsonl) include the following cases.
+
+|Run|Observed result|
+|---|---|
+|X1Mz5d|Initial size and FAT proof before the firmware reader was added.|
+|HnJTSQ and DANVvn|The U-Boot hash command printed usage and both probes rejected the result. The pinned build requires a destination argument in cmd/hash.c when HASH_VERIFY is enabled.|
+|kycohA|Providing an environment destination produced both a hash line and a readback. The final parser checks both.|
+|cFJ2Qy and yT2zB2|64 MiB and 135000001-byte PC99 requests rejected.|
+|i7RVLs and HRHgVr|Symlink and altered Pi raw image with rewritten local manifest rejected. No pair published.|
+|W5VHU6|8,000,000,000 and 16,000,000,000 bytes. Both compressed files round-tripped through streaming decompression and matched their full raw hashes.|
+|9cpoZb|134218240 and 268435456 bytes from independent pair-QImj4s. The first is one sector beyond 128 MiB.|
+|CYa8WK|512 MiB and 1 GiB on the final formatted source.|
+
+The successful firmware trials booted x86 on Q35 using OVMF and both
+an installed disk and a USB disk on EPYC-Rome-v2 without UART or
+debugcon. Both scanouts showed the root marker. ARM virt booted its own
+U-Boot 2024.07. Its automatic command refused the Pi image length.
+Serial commands then loaded the actual 2,813,332-byte Pi payload from
+the installed read-only disk and returned its SHA-256 over addresses
+0x70000000 through 0x702aed93. The expected digest was never sent to
+the firmware. No jump was made to the Pi payload. This exercises the
+FAT read path under virtio, leaving Pi EEPROM, SD, firmware and seL4
+entry on BCM2712 untested.
+
+On f5d63303c6 the [earlier overlay](dec20/provision-preformat.sha256)
+and [final overlay](dec20/provision.sha256) differ by Rust module order.
+The first host policy check required that formatting fix. The rerun
+passed policy, make test-host and 215 xtask unit plus two integration
+tests. Optional remoteos-sdl was absent. This increment changed host
+tools only. The earlier OS gate still applies to the same target code.
+Local logs including unsuccessful pilots are in
+`_build/evidence/provision-runs/`. Earlier pilots precede the manifests.
+
+A [fresh paired build](dec20/pair-D5wLde.json) on the final host code
+reproduced all three original diagnostic hashes. Trial bnO7gT installed
+these new inputs at the same capacities as 9cpoZb, booted both x86 paths
+and verified the Pi digest. NDU3qR truncated the reader firmware to
+1 MiB. The installer rejected it and published no disk pair.
+The W5VHU6 archive was also unpacked to fresh sparse files. Both raw
+hashes, sgdisk verification and sfdisk verification passed. Physical
+readback is tracked under task_6e38d5259f7b41aea1ea594974671225.

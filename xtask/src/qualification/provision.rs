@@ -1,0 +1,384 @@
+//! Offline boot disk installation. Source images never become writable targets.
+use super::*;
+use std::io::{Read, Seek, SeekFrom};
+use std::os::unix::fs::OpenOptionsExt;
+
+const MIB: u64 = 1 << 20;
+const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
+const PINS: &str = include_str!("../../../docs/qualification/dec20/pair-7xguVB.sha256");
+
+fn capacity(text: &str, minimum: u64) -> Result<u64> {
+    let bytes: u64 = text.parse()?;
+    ensure!(
+        (minimum..=128 * 1024 * MIB).contains(&bytes) && bytes.is_multiple_of(512),
+        "expected 512-byte aligned disk size from {minimum} bytes to 128 GiB"
+    );
+    Ok(bytes)
+}
+
+// Copy once and only consume the authenticated private snapshot. Bound the
+// copy even if someone grows the input file during acquisition.
+fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<()> {
+    ensure!(src.symlink_metadata()?.is_file(), "expected regular input");
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(src)?;
+    let meta = file.metadata()?;
+    ensure!(meta.is_file() && meta.len() == len, "wrong source length");
+    let mut out = File::create_new(dest)?;
+    ensure!(
+        std::io::copy(&mut file.take(len + 1), &mut out)? == len,
+        "short or growing input"
+    );
+    ensure!(sha256_file(dest)? == pin, "source digest mismatch");
+    Ok(())
+}
+
+fn partition(file: &Path, size: u64, out: &mut File) -> Result<()> {
+    let mut input = File::open(file)?;
+    input.seek(SeekFrom::Start(MIB))?;
+    ensure!(
+        std::io::copy(&mut input.take(size), out)? == size,
+        "short partition"
+    );
+    Ok(())
+}
+
+fn layout(table: &Value, pc: bool, bytes: u64) -> Result<()> {
+    let parts = table["partitions"].as_array().context("no partitions")?;
+    ensure!(
+        table["unit"] == "sectors" && table["sectorsize"] == 512 && parts.len() == 1,
+        "unexpected disk geometry"
+    );
+    let p = &parts[0];
+    ensure!(p["start"] == 2048, "misplaced boot partition");
+    if pc {
+        ensure!(
+            table["label"] == "gpt"
+                && table["lastlba"] == bytes / 512 - 34
+                && p["type"] == ESP
+                && p["size"] == 131072,
+            "invalid GPT or ESP"
+        );
+    } else {
+        ensure!(
+            table["label"] == "dos"
+                && p["type"] == "c"
+                && p["size"] == 194560
+                && p["bootable"] == true,
+            "invalid Pi boot partition"
+        );
+    }
+    Ok(())
+}
+
+fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
+    let (name, key, original, fat) = if pc {
+        ("pc99", "PC99_BYTES", 66 * MIB, 64 * MIB)
+    } else {
+        ("pi5b", "PI5B_BYTES", 96 * MIB, 95 * MIB)
+    };
+    let bytes = capacity(
+        &std::env::var(key).with_context(|| format!("set {key}"))?,
+        original,
+    )?;
+    let filename = format!("agentos-{name}.raw");
+    let pin = PINS
+        .lines()
+        .filter_map(|line| line.split_once("  "))
+        .find(|(_, file)| *file == filename)
+        .context("missing media pin")?
+        .0;
+    let source = run.dir.join(format!("{name}.source"));
+    snapshot(
+        &input.join("diagnostics").join(&filename),
+        &source,
+        original,
+        pin,
+    )?;
+
+    let disk = stage.join(&filename);
+    let mut out = File::create_new(&disk)?;
+    out.set_len(bytes)?;
+    if pc {
+        // Build both headers in place. Copying the old GPT and padding
+        // would leave a stale backup table at the former end of disk.
+        run.step(
+            "gpt",
+            Command::new("sgdisk")
+                .args(["-n", "1:2048:+64M", "-t", "1:ef00"])
+                .arg(&disk),
+            30,
+        )?;
+        out.seek(SeekFrom::Start(MIB))?;
+        partition(&source, fat, &mut out)?;
+    } else {
+        // MBR contains no backup header. Retain the firmware layout.
+        ensure!(
+            std::io::copy(&mut File::open(&source)?, &mut out)? == original,
+            "short Pi copy"
+        );
+    }
+    out.sync_all()?;
+    ensure!(out.metadata()?.len() == bytes, "capacity changed");
+    drop(out);
+    if pc {
+        run.step(
+            "check-gpt",
+            Command::new("sgdisk")
+                .env("LC_ALL", "C")
+                .arg("-v")
+                .arg(&disk),
+            30,
+        )?;
+        // sgdisk can exit zero while reporting a misplaced secondary GPT.
+        let log = fs::read_to_string(run.dir.join("check-gpt.log"))?;
+        ensure!(
+            log.trim_start().starts_with("No problems found."),
+            "GPT verification failed"
+        );
+    }
+    let inspect = format!("{name}-layout");
+    run.launch_query(
+        &mut Command::new("sfdisk").arg("--json").arg(&disk),
+        &inspect,
+    )?
+    .finish(30)?;
+    let report: Value =
+        serde_json::from_reader(File::open(run.dir.join(format!("{inspect}.log")))?)?;
+    let table = &report["partitiontable"];
+    layout(table, pc, bytes)?;
+    let expected = run.dir.join(format!("{name}.expected"));
+    let readback = run.dir.join(format!("{name}.fat"));
+    partition(&source, fat, &mut File::create_new(&expected)?)?;
+    partition(&disk, fat, &mut File::create_new(&readback)?)?;
+    let digest = sha256_file(&readback)?;
+    ensure!(sha256_file(&expected)? == digest, "boot partition mismatch");
+    run.step(
+        &format!("{name}-fsck"),
+        Command::new("fsck.fat").arg("-n").arg(&readback),
+        30,
+    )?;
+    if pc {
+        media::boot(run, &disk, "installed", None)?;
+        media::boot(run, &disk, "amd-usb", None)?;
+    }
+    if !pc {
+        pi_readback(run, input, &disk)?;
+    }
+    let check = format!("{name}-sha256");
+    run.launch_query(Command::new("sha256sum").arg(&disk), &check)?
+        .finish(1200)?;
+    let text = fs::read_to_string(run.dir.join(format!("{check}.log")))?;
+    let hash = text
+        .split_whitespace()
+        .next()
+        .context("missing disk hash")?;
+    ensure!(
+        hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()),
+        "invalid disk digest"
+    );
+    Ok(
+        json!({"file":filename,"bytes":bytes,"source_sha256":pin,"fat_sha256":digest,
+        "disk_id":table["id"],"sha256":hash}),
+    )
+}
+
+pub(super) fn test(run: &Run) -> Result<Value> {
+    let input = PathBuf::from(
+        std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT to the pair evidence directory")?,
+    );
+    let stage = run.dir.join("incomplete");
+    fs::create_dir(&stage)?;
+    let pc = install(run, &stage, &input, true)?;
+    let pi = install(run, &stage, &input, false)?;
+    let mut sums = File::create_new(stage.join("SHA256SUMS"))?;
+    for d in [&pc, &pi] {
+        writeln!(
+            sums,
+            "{}  {}",
+            d["sha256"].as_str().unwrap(),
+            d["file"].as_str().unwrap()
+        )?;
+    }
+    sums.sync_all()?;
+    let bundle = run.dir.join("boot-disks");
+    fs::rename(stage, &bundle)?;
+    Ok(
+        json!({"bundle":bundle,"pc99":pc,"pi5b":pi,"physical_write":false,
+        "physical_boot_tested":false,"cluster_installer":false}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn firmware_requires_complete_read_and_matching_digest() {
+        let valid=format!("load\n2813332 bytes read in 1 ms\nsha256 for 70000000 ... 702aed93 ==> {PI_DIGEST}\naosdigest={PI_DIGEST}\n");
+        assert!(verify_read(&valid).is_ok());
+        for bad in [
+            valid.replace("2813332", "2813333"),
+            valid.replace("702aed93", "702aed92"),
+            valid.replacen(PI_DIGEST, "00", 1),
+            valid.replace("aosdigest=", ""),
+            valid[..valid.len() - 2].to_owned(),
+        ] {
+            assert!(verify_read(&bad).is_err());
+        }
+    }
+    #[test]
+    fn require_bounded_sector_count() {
+        for size in [
+            "",
+            "-1",
+            "96M",
+            "0",
+            "100663295",
+            "100663297",
+            "137438953984",
+        ] {
+            assert!(capacity(size, 96 * MIB).is_err(), "{size}");
+        }
+        assert_eq!(capacity("100663808", 96 * MIB).unwrap(), 96 * MIB + 512);
+    }
+
+    #[test]
+    fn reject_stale_secondary_and_wrong_boot_type() {
+        let mut t = json!({"label":"gpt","unit":"sectors","sectorsize":512,"lastlba":135134,
+            "partitions":[{"start":2048,"size":131072,"type":ESP}]});
+        assert!(layout(&t, true, 66 * MIB).is_ok());
+        assert!(layout(&t, true, 128 * MIB).is_err());
+        t["lastlba"] = json!(262110);
+        assert!(layout(&t, true, 128 * MIB).is_ok());
+        t["partitions"][0]["type"] = json!("c");
+        assert!(layout(&t, true, 128 * MIB).is_err());
+        t["partitions"][0]["size"] = json!(194560);
+        t["label"] = json!("dos");
+        assert!(layout(&t, false, 128 * MIB).is_err());
+        t["partitions"][0]["bootable"] = json!(true);
+        assert!(layout(&t, false, 128 * MIB).is_ok());
+        t["sectorsize"] = json!(4096);
+        assert!(layout(&t, false, 128 * MIB).is_err());
+    }
+
+    #[test]
+    fn pin_the_copy_and_refuse_links_or_overwrite() -> Result<()> {
+        let dir = private_dir().tempdir()?;
+        let at = |name: &str| dir.path().join(name);
+        fs::write(at("src"), b"boot")?;
+        let hash = sha256_file(&at("src"))?;
+        std::os::unix::fs::symlink(at("src"), at("link"))?;
+        assert!(snapshot(&at("link"), &at("out"), 4, &hash).is_err());
+        assert!(snapshot(&at("src"), &at("out"), 5, &hash).is_err());
+        assert!(snapshot(&at("src"), &at("link"), 4, &hash).is_err());
+        snapshot(&at("src"), &at("out"), 4, &hash)?;
+        fs::write(at("src"), b"BOOT")?;
+        assert!(snapshot(&at("src"), &at("other"), 4, &hash).is_err());
+        assert!(snapshot(&at("src"), &at("out"), 4, &hash).is_err());
+        assert_eq!(fs::read(at("out"))?, b"boot");
+        Ok(())
+    }
+}
+
+// The virt firmware expects a different, shorter image at power-on.
+// After its automatic refusal, ask it to read the real Pi payload without
+// jumping to it. No expected digest is sent to the firmware.
+fn pi_readback(run: &Run, input: &Path, disk: &Path) -> Result<()> {
+    use std::os::fd::OwnedFd;
+    let bios = run.dir.join("virtboot.bin");
+    snapshot(
+        &input.join("arm/virtboot.bin"),
+        &bios,
+        1058456,
+        "65cbea82b55b22f150cd284e14040efe23ba0ae8f9ce0dbfe7f78070ef46e580",
+    )?;
+    let sockets = private_dir().tempdir()?;
+    let qmp = sockets.path().join("qmp");
+    let mut cmd = Command::new("qemu-system-aarch64");
+    cmd.args([
+        "-machine",
+        "virt,virtualization=on,secure=off,highmem=off",
+        "-cpu",
+        "cortex-a57",
+        "-accel",
+        "tcg",
+        "-m",
+        "2G",
+        "-smp",
+        "1",
+        "-nodefaults",
+        "-display",
+        "none",
+        "-monitor",
+        "none",
+        "-serial",
+        "stdio",
+        "-qmp",
+    ])
+    .arg(format!("unix:{},server=on,wait=off", qmp.display()))
+    .arg("-bios")
+    .arg(&bios)
+    .arg("-drive")
+    .arg(format!(
+        "if=none,id=media,format=raw,readonly=on,file={}",
+        disk.display().to_string().replace(',', ",,")
+    ))
+    .args(["-device", "virtio-blk-pci,drive=media"]);
+    let (rx, mut tx) = UnixStream::pair()?;
+    tx.set_write_timeout(Some(Duration::from_secs(2)))?;
+    let mut child =
+        run.launch_input(&mut cmd, "pi-reader", Stdio::from(OwnedFd::from(rx)), true)?;
+    let mut monitor = Monitor::open(&qmp, &mut child)?;
+    let start = Instant::now();
+    let mut sent = false;
+    loop {
+        ensure!(
+            start.elapsed() < Duration::from_secs(30) && child.0.try_wait()?.is_none(),
+            "Pi FAT reader failed"
+        );
+        let bytes = fs::read(run.dir.join("pi-reader.log"))?;
+        let text = String::from_utf8_lossy(&bytes).replace('\r', "");
+        ensure!(
+            !text.contains("Starting application") && !text.contains("AOS payload matched"),
+            "unexpected payload jump"
+        );
+        if let Some((boot, tail)) = text.split_once("\n=> ") {
+            ensure!(
+                boot.contains("U-Boot 2024.07") && boot.contains("AOS length refused"),
+                "missing cross-board refusal"
+            );
+            if !sent {
+                tx.write_all(b"if fatload virtio 0:1 70000000 agentos.img 2aed95; then hash sha256 70000000 2aed94 aosdigest && printenv aosdigest; fi\r")?;
+                sent = true;
+            } else if let Some((output, _)) = tail.split_once("\n=> ") {
+                verify_read(output)?;
+                break;
+            }
+        }
+        sleep(Duration::from_millis(50));
+    }
+    monitor.quit(&mut child)?;
+    run.event(json!({"pi_firmware_read":2813332,"pi_payload_sha256":PI_DIGEST,"pi_payload_executed":false,"shutdown":"QMP quit"}))
+}
+
+const PI_DIGEST: &str = "ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184";
+
+fn verify_read(output: &str) -> Result<()> {
+    let (_, tail) = output
+        .split_once("\n2813332 bytes read in ")
+        .context("wrong Pi payload length")?;
+    let mut lines = tail.lines().skip(1);
+    ensure!(
+        lines
+            .next()
+            .and_then(|s| s.strip_prefix("sha256 for 70000000 ... 702aed93 ==> "))
+            == Some(PI_DIGEST)
+            && lines.next().and_then(|s| s.strip_prefix("aosdigest=")) == Some(PI_DIGEST)
+            && lines.next().is_none(),
+        "wrong Pi payload digest"
+    );
+    Ok(())
+}

@@ -17,6 +17,7 @@ mod handoff;
 mod media;
 pub(super) mod media_load;
 mod placement;
+mod provision;
 mod quorum;
 pub use quorum::controller;
 #[cfg(target_os = "linux")]
@@ -39,6 +40,7 @@ pub struct Args {
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Suite {
     Pair,
+    Provision,
     Arm,
     Pi5Capture,
     LargeInitrd,
@@ -312,6 +314,7 @@ pub fn run(args: Args) -> Result<()> {
     fs::create_dir_all(&evidence)?;
     let name = match args.suite {
         Suite::Pair => "pair",
+        Suite::Provision => "provision",
         Suite::Arm => "arm",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
@@ -382,6 +385,7 @@ pub fn run(args: Args) -> Result<()> {
         run.event(json!({"revision":agentos_revision(&run.root)?,"changes":output(Command::new("git").args(["status","--porcelain"]))?,"host":output(Command::new("uname").arg("-smr"))?,"rust":output(Command::new("rustc").arg("-V"))?}))?;
         match args.suite {
             Suite::Pair => pair(&run),
+            Suite::Provision => provision::test(&run),
             Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
             Suite::ClusterRoles => quorum::roles::test(&run),
             #[cfg(target_os = "linux")]

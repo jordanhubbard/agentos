@@ -679,3 +679,23 @@ A short NIC period trial stopped QEMU with the VMM ready and no recorded
 driver wake. Keep the NIC disconnected. Require both observations before
 the first QMP stop. Bound missing-wake detection, preserve the negative
 control and repeat the same spare case, default handoffs and loss paths.
+
+### Offline target-size boot installation
+
+On a private regular file reproduce the misplaced secondary GPT when
+a 66 MiB disk is extended without repartitioning. Build both installed
+boot disks at specified byte capacities with 512-byte logical sectors.
+Pin inputs independently of the source directory. Reject malformed or
+undersized capacities, corrupted source media, links and displaced GPT
+metadata. Read back both FAT partitions and compare every byte against
+the verified inputs. Require clean FAT checks, an end-of-disk backup GPT
+and successful Q35 installed and display-only USB boots. A failure must
+leave no published pair. Never accept a physical output path. Preserve
+the Pi firmware partition and make no physical boot or cluster claim.
+
+Also attach the installed Pi disk read-only to QEMU virt. Use the
+separately pinned virt U-Boot from the same build. Require its automatic
+cross-board length refusal, then load the exact Pi file through FAT,
+check its size and compare the firmware-computed SHA-256. Never enter
+the board-specific payload on virt. Reject a truncated or wrong hash,
+a missing prompt and any unexpected jump.

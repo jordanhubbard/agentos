@@ -17,6 +17,8 @@ For same-host execution without a board stream see [the isolated execution lab](
 
 For the latest [paired diagnostic results](results.md#receiver-regression-and-diagnostic-media), match the local bundle against [these checksums](dec20/pair-7xguVB.sha256). For Pi boot instructions see [the physical gate](arm-checkpoint.md#physical-gate-still-blocked).
 
+See [offline boot installation](#install-the-two-boot-environments-offline) for exact-capacity disk files.
+
 For the proposed HP desktop and Raspberry Pi 5B, prepare both sets of build
 dependencies, then run `make qualification-pair`. In the printed evidence
 directory run `(cd diagnostics && sha256sum -c SHA256SUMS)`. Only this
@@ -376,3 +378,62 @@ Only the OS image and loader alternate. The host controller and state
 format stay fixed. No guest RAM survives. Inspect switches.jsonl and
 guest-console.log in the vnet-two-guest directory on failure. Keep the
 last known good pair together and stop on generation mismatch.
+
+## Install the two boot environments offline
+
+Use this step for the HP UEFI boot disk and Pi 5B firmware disk. The
+[installer](../../xtask/src/qualification/provision.rs) writes two new
+regular files in a private evidence directory. It takes no destination
+device argument. Both systems still run the diagnostic compositions
+described above. There is no writable cluster store or membership
+service on these disks.
+
+Build on Linux using the paired dependencies above, plus sgdisk,
+sfdisk, fsck.fat and sha256sum. Keep the entire pair directory including
+`arm/virtboot.bin`. Use the path printed by `make qualification-pair`.
+The example sizes are decimal byte counts for emulation. For a future
+physical trial, use exact measured capacities with 512-byte logical
+sectors. A nominal GB label cannot establish capacity. Accepted sizes
+are 66 MiB through 128 GiB for PC99 and 96 MiB through 128 GiB for Pi,
+in 512-byte increments. Allow space for both full images if copying to
+storage without sparse file support.
+
+```sh
+make qualification-pair
+# Example using the existing checked pair in this workspace
+export PAIR_INPUT="$PWD/_build/evidence/pair-7xguVB"
+PC99_BYTES=8000000000 PI5B_BYTES=16000000000 make qualification-provision
+```
+
+The new run prints a different path. Require `passed=true` in its
+result.json. In its `boot-disks` directory run `sha256sum -c SHA256SUMS`.
+Use the checksums from that run. The installer creates fresh GPT GUIDs
+each time. Pi retains its MBR ID and both FAT serials are fixed. Never
+use them as node identities. The remaining disk space is unallocated.
+A padded copy of the original PC99 disk has an invalid backup GPT.
+
+The two raw input pins come from the reviewed
+[pair](dec20/pair-7xguVB.sha256). The virt firmware pin and expected
+Pi payload digest are in provision.rs. On a mismatch keep the failed
+run and verify the full input build before considering a pin change.
+A checksum supplied by the input directory cannot authorize new code.
+On interruption, discard the unpublished `incomplete` directory only
+after preserving evidence. Restart in a fresh run. Never boot the
+intermediate files. No firmware or existing disk is modified by this
+workflow. A physical write would require identifying the exact device,
+recording its recovery plan and obtaining separate approval.
+
+The example compressed files are in
+`_build/evidence/provision-W5VHU6/compressed/`. In that directory,
+verify the [archive hashes](dec20/provision-compressed.sha256) and
+decode into new files only. The following commands need up to 24 GB.
+
+```sh
+sha256sum -c SHA256SUMS.zst-files &&
+zstd -d --sparse agentos-pc99.raw.zst agentos-pi5b.raw.zst &&
+sha256sum -c SHA256SUMS
+```
+
+See the [installation evidence](results.md#offline-boot-disk-installation)
+before selecting a disk. An 8 GB image may exceed the available space
+on media sold as 8 GB. These examples do not establish device support.
