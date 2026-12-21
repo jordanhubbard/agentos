@@ -3024,3 +3024,17 @@ Require a denied replay, no second writer, verified inherited record,
 unchanged parent and a three-record replacement disk. Repeat across
 three independent elections. Recheck pre-send, lost reply and both
 conflict paths. Keep all faults within the private QEMU lab.
+
+### USB transport admission for diagnostic installation
+
+[Issue 438](https://github.com/jordanhubbard/agentos/issues/438).
+The exported writer must require a whole USB target in addition to
+enrollment, geometry and blank-body checks. Require a supported
+single-instance device path and reject malformed paths. Boot the
+exported writer on OVMF and AAVMF. Present correctly enrolled blank
+SATA and NVMe targets under Q35 and virtio-blk under both firmware
+profiles. Expect explicit transport refusal, zero writes and unchanged
+disks. Verify both diagnostic outputs over USB with full readback and
+the existing boot checks. Retain the virtio-only error injection
+matrix on a separate private test build. Never export that build.
+Use only temporary QEMU files. No physical write or deployment.

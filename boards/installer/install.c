@@ -12,6 +12,45 @@ static UINT64 buffer[CHUNK / 8] __attribute__((aligned(PAGE)));
 static UINT8 expected[PAGE] __attribute__((aligned(PAGE)));
 static EFI_SYSTEM_TABLE *sys;
 
+// Accept only the device path forms exercised by the lab firmware.
+// The firmware supplies the node buffers and remains trusted. A USB
+// path alone cannot distinguish an external disk from an internal USB
+// device, so all enrollment and blank-media checks still apply.
+static int target_path(const EFI_DEVICE_PATH_PROTOCOL *path)
+{
+    int pci = 0, usb = 0, lun = 0;
+    for (UINTN n = 0; path && n < 64; ++n) {
+        UINTN len = DevicePathNodeLength(path);
+        if (path->Type == END_DEVICE_PATH_TYPE) {
+            if (len != END_DEVICE_PATH_LENGTH ||
+                path->SubType != END_ENTIRE_DEVICE_PATH_SUBTYPE) return 0;
+#ifdef AOS_PRIVATE_PCI_FAULT_TEST
+            // Only in the temporary PCI fault-injection fixture.
+            return pci && !usb;
+#else
+            return usb;
+#endif
+        }
+        if (!n && path->Type == ACPI_DEVICE_PATH &&
+            path->SubType == ACPI_DP && len == sizeof(ACPI_HID_DEVICE_PATH)) {
+            // Root bridge.
+        } else if (!usb && path->Type == HARDWARE_DEVICE_PATH &&
+                   path->SubType == HW_PCI_DP && len == sizeof(PCI_DEVICE_PATH)) {
+            pci = 1;
+        } else if (pci && !lun && path->Type == MESSAGING_DEVICE_PATH &&
+                   path->SubType == MSG_USB_DP && len == sizeof(USB_DEVICE_PATH)) {
+            usb = 1;
+        } else if (usb && !lun && path->Type == MESSAGING_DEVICE_PATH &&
+                   path->SubType == MSG_DEVICE_LOGICAL_UNIT_DP && len == 5) {
+            lun = 1;
+        } else {
+            return 0;
+        }
+        path = NextDevicePathNode(path);
+    }
+    return 0;
+}
+
 typedef struct {
     EFI_BLOCK_IO_PROTOCOL *io;
     UINT32 id;
@@ -89,6 +128,10 @@ static CHAR16 *install(void)
         if (!read_at(candidate, 0, PAGE)) return L"AOS probe failed";
         int desktop = equal(pc_tag, (const UINT8 *)buffer, PAGE);
         if (!desktop && !equal(pi_tag, (const UINT8 *)buffer, PAGE)) continue;
+        EFI_GUID path_guid = EFI_DEVICE_PATH_PROTOCOL_GUID;
+        EFI_DEVICE_PATH_PROTOCOL *path = NULL;
+        if (bs->HandleProtocol(handles[i], &path_guid, (VOID **)&path) ||
+            !target_path(path)) return L"AOS transport refused";
         if (t.io) return L"AOS ambiguous target";
         t = candidate;
         t.size = desktop ? PC_SIZE : PI_SIZE;

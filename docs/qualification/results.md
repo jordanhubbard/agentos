@@ -6383,3 +6383,12 @@ existing release. All four verified the cold successor disk and reaped
 six children. Pre-send and lost-reply controls passed, and both conflicts
 blocked replacement. The interrupted storage read regression also
 passed with matching record hashes through generation four.
+
+### Enrolled internal disk refusal
+
+[Three UEFI scenarios](dec21/usb-target/README.md) passed. The exported
+writer rejected matching enrolled SATA, NVMe and virtio disks before
+writing in both geometries. QEMU also observed full USB writes on
+OVMF and AAVMF and verified the output hashes. The separate private
+virtio fixture retained fault coverage. USB persistence remains
+unproven. The new diagnostic tools are for the private emulator lab.

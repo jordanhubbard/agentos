@@ -6,6 +6,7 @@ mod monitor;
 const KIT: &str = "ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b22419c";
 const TURNOVER_KIT: &str = "99c8fa4b211c39fa7dc3cd455a84b056d3a6bb30148d6fc2e15011fb0174dd48";
 const AUDIT_KIT: &str = "5f600a2dd5ac6321869cd33bc728bbd08340c188f138de9ac50a222cd94c5f41";
+const PRESSURE_KIT: &str = "c41ac2f44a0500533b8e76807a5730c9281905233ad661a18f2070279188c5b6";
 const HEADERS: &str = "b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8";
 struct Layout {
     pc: u64,
@@ -76,12 +77,21 @@ fn build(run: &Run, dir: &Path, mode: Option<&Layout>) -> Result<PathBuf> {
             writeln!(a,".balign 8\n.global {name}, {name}_end\n{name}:\n.incbin \"{}/{board}.bin\"\n{name}_end:",dir.display())?;
         }
     }
+    compile(run, dir, mode, false)
+}
+
+fn compile(run: &Run, dir: &Path, mode: Option<&Layout>, pci_fault_test: bool) -> Result<PathBuf> {
+    let asm = dir.join("payload.s");
     let program = if mode.is_some() {
         "install"
     } else {
         "inventory"
     };
-    let image = dir.join(format!("{program}.img"));
+    let image = dir.join(if pci_fault_test {
+        "private-pci-fault.img".into()
+    } else {
+        format!("{program}.img")
+    });
     File::create_new(&image)?.set_len(64 * MIB)?;
     run.step(
         "installer-format",
@@ -110,6 +120,9 @@ fn build(run: &Run, dir: &Path, mode: Option<&Layout>) -> Result<PathBuf> {
         let efi = dir.join(loader);
         let inc = dir.join("inc");
         let mut cc = Command::new("clang");
+        if pci_fault_test {
+            cc.arg("-DAOS_PRIVATE_PCI_FAULT_TEST");
+        }
         if let Some(layout) = mode {
             cc.arg(format!("-DPC_SIZE={}ULL", layout.pc))
                 .arg(format!("-DPI_SIZE={}ULL", layout.pi))
@@ -255,9 +268,12 @@ fn launch(
             "usb-storage,bus=xhci.0,drive=boot,bootindex=1",
         ]);
     let inventory = name.starts_with("inventory-");
-    let usb = inventory || (!arm && name.starts_with("write-"));
+    let usb = inventory
+        || name.starts_with("write-") && name != "write-virtio"
+        || matches!(name, "absent" | "stale" | "size" | "ambiguous" | "occupied");
+    let with_sentinels = usb && !arm && (inventory || name.starts_with("write-"));
     let parent = image.parent().context("missing disk directory")?;
-    if usb && !arm {
+    if with_sentinels {
         for (id, device) in [
             ("sata", "ide-hd,bus=ide.0,drive=sata,bootindex=4"),
             ("nvme", "nvme,drive=nvme,serial=LABONLY,bootindex=5"),
@@ -333,16 +349,17 @@ immediately = "on"
             .arg("-device")
             .arg(format!(
                 "{},drive=t{i},bootindex={}",
-                if usb {
-                    "usb-storage,bus=xhci.0"
-                } else {
-                    "virtio-blk-pci"
+                match name {
+                    "deny-sata" => "ide-hd,bus=ide.0",
+                    "deny-nvme" => "nvme,serial=LABONLY",
+                    _ if usb => "usb-storage,bus=xhci.0",
+                    _ => "virtio-blk-pci",
                 },
                 i + 2
             ));
     }
-    monitor::observe(run, &mut q, name, parent, targets.len(), usb && !arm)?;
-    if usb && !arm {
+    monitor::observe(run, &mut q, name, parent, targets.len(), with_sentinels)?;
+    if with_sentinels {
         for id in ["sata", "nvme"] {
             let file = parent.join(format!("{name}-{id}"));
             let mut drive = File::open(&file)?;
@@ -399,11 +416,15 @@ fn fresh(file: &Path, tag: &str, size: u64) -> Result<()> {
     Ok(())
 }
 
-fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
+fn faults(run: &Run, dir: &Path, release: &Path, fixture: &Path, layout: &Layout) -> Result<()> {
     let pc = format!("agentOS blank v1 pc99 {}", layout.pc_sha);
     let pi = format!("agentOS blank v1 pi5b {}", layout.pi_sha);
     let stale = format!("agentOS blank v1 pc99 {}", layout.pi_sha);
     for (name, tag, size, reason) in [
+        ("deny-sata", pc.as_str(), layout.pc, "AOS transport refused"),
+        ("deny-nvme", &pc, layout.pc, "AOS transport refused"),
+        ("deny-virtio", &pc, layout.pc, "AOS transport refused"),
+        ("deny-arm-virtio", &pi, layout.pi, "AOS transport refused"),
         ("flush-body", pc.as_str(), layout.pc, "AOS flush failed"),
         (
             "flush-header",
@@ -450,7 +471,17 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
             fresh(&other, &pi, layout.pi)?;
             targets.push(&other);
         }
-        let arm = matches!(name, "ambiguous" | "flush-header" | "arm-flush-body");
+        let arm = matches!(
+            name,
+            "ambiguous" | "flush-header" | "arm-flush-body" | "deny-arm-virtio"
+        );
+        let image = if flush_cut(name).is_some()
+            || matches!(name, "cut" | "cut-read" | "cut-gap" | "readonly")
+        {
+            fixture
+        } else {
+            release
+        };
         launch(run, image, arm, name, &targets, reason)?;
         if matches!(name, "cut" | "cut-read" | "cut-gap") || flush_cut(name).is_some() {
             let mut first = [0; 4096];
@@ -506,7 +537,7 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
 
 pub(super) fn test(run: &Run, dir: &Path, receipt: &Value, digest: &str) -> Result<Value> {
     ensure!(
-        matches!(digest, KIT | TURNOVER_KIT | AUDIT_KIT),
+        matches!(digest, KIT | TURNOVER_KIT | AUDIT_KIT | PRESSURE_KIT),
         "installer requires a reviewed diagnostic kit manifest"
     );
     qualify(run, dir, receipt)
@@ -557,20 +588,26 @@ fn qualify(run: &Run, dir: &Path, receipt: &Value) -> Result<Value> {
         pi,
         pi_sha,
     };
+    let private = run.child("pci-fixture")?;
     let image = build(run, dir, Some(&layout))?;
-    faults(run, dir, &image, &layout)?;
+    let fixture = compile(&private, dir, Some(&layout), true)?;
+    run.event(
+        json!({"usb_writer":sha256_file(&image)?,"private_pci_fixture":sha256_file(&fixture)?}),
+    )?;
+    faults(run, dir, &image, &fixture, &layout)?;
     let mut proof = json!({"physical_write":false,"physical_boot_tested":false,"cluster_installer":false,"power_loss_durability_verified":false});
     for (label, board, bytes, arm) in [
         ("pc99", "pc99", pc, false),
         ("pi5b-usb", "pi5b", pi, false),
         ("pi5b", "pi5b", pi, true),
+        ("virtio", "pi5b", pi, true),
     ] {
         let file = dir.join(format!("installed-{label}"));
         let (size, pin) = provision_record(receipt, board)?;
         fresh(&file, &format!("agentOS blank v1 {board} {pin}"), bytes)?;
         launch(
             run,
-            &image,
+            if label == "virtio" { &fixture } else { &image },
             arm,
             &format!("write-{label}"),
             &[&file],

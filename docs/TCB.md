@@ -2585,6 +2585,17 @@ flush behavior, the signed-off build host, compiler, EFI headers and
 packaged bytes. A hostile device or modified executable can defeat
 these checks. No Secure Boot signature, IOMMU protection or seL4 proof
 is assumed here. Control distribution of the writer separately.
+
+The exported writer accepts only an enrolled whole disk with a PCI
+controller, USB device nodes and an optional logical unit. It refuses
+other transports even when the enrollment matches. Firmware may place
+an internal disk behind USB. A device path cannot establish enclosure,
+ownership or authorization. The tag identifies a disk image and is
+publicly reproducible. The [fault tests](qualification/dec21/usb-target/README.md)
+build a separate program that accepts a PCI path without USB for
+virtio-blk injection. Only use that fixture inside private QEMU
+scratch. The fixture must never enter the output bundle.
+
 The writer now rereads all body sectors after EFI FlushBlocks succeeds. It relies on firmware honoring the media ID and returning current data. A successful cached read cannot prove persistence after power loss. The header itself can tear during the final write.
 The final header is reread after the second flush. A failure there or during that flush leaves the target uncertain. The [USB driver investigation](qualification/dec21/efi-flush/README.md#usb-investigation) explains why firmware status alone cannot attest a physical cache flush.
 

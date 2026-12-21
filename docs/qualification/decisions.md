@@ -1321,3 +1321,29 @@ claim and exact slot, then verify the disk and release together.
 The observer, local storage, process control, authenticated metrics
 reader and controller credentials remain trusted. No remote client,
 physical power or host failure is inferred.
+
+### Limit diagnostic writer admission to USB
+
+The HP inventory includes SATA and NVMe storage. Previous firmware
+tests showed that unmarked internal devices stayed unchanged. A copied
+enrollment page on a matching blank disk could satisfy the same checks
+as an intended target. The exported UEFI loader now also checks the
+whole disk's firmware device path before admitting a marked target.
+Refuse the entire operation on an unsupported marked path, even if
+another drive could qualify. Keep unique enrollment, exact geometry,
+empty media, readback and error handling independent of transport.
+
+The accepted form is an optional standard ACPI root, one or more PCI
+nodes, one or more USB nodes, optionally one logical unit, and a single
+end node. Reject missing paths, incorrect node sizes, unsupported node
+types, instance boundaries and paths longer than 64 nodes including
+the end. Firmware supplies the path buffer and is trusted. An internal
+USB connection remains possible. This is a transport restriction only.
+
+USB firmware did not propagate backend flushes in earlier QEMU tests.
+A [separate fixture](dec21/usb-target/README.md) uses the same data
+and writer routines with a PCI-only path predicate so the virtio-blk
+flush and error tests still exercise both firmware architectures. It
+lives in private scratch. Only the USB image is exported. Different
+transport paths can have different failure behavior. No hardware
+deployment or physical persistence claim follows.

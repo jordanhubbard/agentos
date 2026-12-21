@@ -1923,3 +1923,46 @@ run need not produce the same decision. Each must verify the original
 disk twice, reject publication replay, admit a single successor and
 verify the three-record disk. Repeat the before-release, after-release,
 release-claim and release-pin controls in the preceding section.
+
+### USB-only UEFI diagnostic writer
+
+The [USB transport campaign](dec21/usb-target/README.md) uses the
+reviewed desktop-kit-jDGMGk files and the firmware dependency versions
+in [USB firmware inventory](#usb-firmware-inventory-and-diagnostic-installation).
+Use local private Linux storage with sparse file support. These Make
+targets create their own disposable regular files. Keep all writer
+images off physical drives. No real target path is required or accepted.
+
+```sh
+set -eu
+kit="$PWD/_build/evidence/desktop-kit-jDGMGk"
+proof="$PWD/docs/qualification/dec21/usb-target"
+lab="$PWD/_build/evidence/uefi-jDGMGk"
+export TMPDIR=/var/tmp AOS_PC99_DISPLAY=1080p AOS_PC99_IPC=survive
+unset PAIR_INPUT PC99_BYTES PI5B_BYTES BOOT_KIT BOOT_KIT_SHA256 BOOT_KIT_EXPORT AOS_EFI_PROVISION
+(cd "$lab" && sha256sum --strict -c "$proof/media.sha256")
+(cd "$kit/boot-kit" && sha256sum --strict -c SHA256SUMS)
+work=$(mktemp -d /var/tmp/aos-usb.XXXXXXXX)
+dpkg-deb -x "$lab/deps/qemu-efi-aarch64_2025.11-3ubuntu7.4_all.deb" "$work/dep"
+(cd "$work" && sha256sum --strict -c "$proof/../installer/firmware.sha256")
+export AAVMF_DIR="$work/dep/usr/share/AAVMF"
+export GNU_EFI_SOURCE="$lab/deps/gnu-efi_4.0.0.orig.tar.gz"
+mkdir "$work/src"
+tar -xzf "$GNU_EFI_SOURCE" -C "$work/src" --strip-components=1
+export GNU_EFI_INC="$work/src/inc"
+make qualification-efi-body
+timeout -k 20 300 make qualification-efi-inventory
+PAIR_INPUT="$kit/pair" PC99_BYTES=101187072 PI5B_BYTES=108004864 timeout -k 20 1600 make qualification-efi-sized
+export BOOT_KIT="$kit/boot-kit"
+export BOOT_KIT_SHA256=c41ac2f44a0500533b8e76807a5730c9281905233ad661a18f2070279188c5b6
+timeout -k 20 1600 make qualification-efi-install
+```
+
+Require the export digest to equal usb_writer and differ from
+private_pci_fixture. Both extracted EFI/BOOT loaders must match the
+corresponding loader events in the outer directory. The pci-fixture
+subdirectory records different loaders. Verify all four deny cases
+reported transport refusal, zero writes and unchanged comparison.
+Require all three USB writes, both desktop boots, the Pi FAT reader
+and independent disk digest checks. The positive virtio write and
+the injected I/O errors exercise the private fixture only.

@@ -34,6 +34,28 @@ static int check(Target t)
 
 int main(void)
 {
+    UINT8 path[] = {
+        ACPI_DEVICE_PATH, ACPI_DP, 12, 0, 0,0,0,0, 0,0,0,0,
+        HARDWARE_DEVICE_PATH, HW_PCI_DP, 6, 0, 0, 0,
+        MESSAGING_DEVICE_PATH, MSG_USB_DP, 6, 0, 1, 0,
+        MESSAGING_DEVICE_PATH, MSG_DEVICE_LOGICAL_UNIT_DP, 5, 0, 0,
+        END_DEVICE_PATH_TYPE, END_ENTIRE_DEVICE_PATH_SUBTYPE, 4, 0
+    };
+    EFI_DEVICE_PATH_PROTOCOL *p = (void *)path;
+    assert(!target_path(NULL));
+    assert(target_path(p));
+    path[30] = END_INSTANCE_DEVICE_PATH_SUBTYPE;
+    assert(!target_path(p));
+    path[30] = END_ENTIRE_DEVICE_PATH_SUBTYPE;
+    path[25] = MSG_SATA_DP;
+    assert(!target_path(p));
+    path[25] = MSG_DEVICE_LOGICAL_UNIT_DP;
+    path[20] = 0;
+    assert(!target_path(p));
+    path[20] = 6;
+    path[19] = MSG_SATA_DP;
+    assert(!target_path(p));
+    puts("PASS: USB path, malformed length, SATA, mixed transport and multiple instance refusal");
     EFI_BLOCK_IO_PROTOCOL io = {.ReadBlocks = read_disk};
     Target t = {.io = &io, .id = 27, .size = sizeof disk,
                 .data = (const UINT8 *)records};

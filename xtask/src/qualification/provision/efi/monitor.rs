@@ -146,7 +146,7 @@ fn verify_flush(name: &str, stats: &Value) -> Result<()> {
         stats["failed_flush_operations"] == u64::from(cut.is_some_and(|n| n < 2)),
         "wrong failed flush count"
     );
-    if let Some(count) = cut.or_else(|| (name == "write-pi5b").then_some(2)) {
+    if let Some(count) = cut.or_else(|| (name == "write-virtio").then_some(2)) {
         ensure!(
             stats["flush_operations"] == count,
             "wrong completed flush count"
@@ -163,7 +163,7 @@ fn distinguish_incomplete_flushes() {
         ("pc-flush-header", 1, 1),
         ("flush-header", 1, 1),
         ("read-final", 2, 0),
-        ("write-pi5b", 2, 0),
+        ("write-virtio", 2, 0),
     ] {
         let mut stats = json!({"flush_operations":completed,"failed_flush_operations":failed});
         assert!(verify_flush(name, &stats).is_ok());
