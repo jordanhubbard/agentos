@@ -350,3 +350,29 @@ adds a live process check to the private credential and a one-use
 decision in quorum. A trusted controller bridges the two operations.
 Loss between them aborts the isolated run. Durable cross-host recovery
 requires independently witnessed storage authority and reconciliation.
+
+### Distinguish a busy disk from an invalid source snapshot
+
+Use word 511 of the existing private export page for a source
+diagnostic. The [contract](../../kernel/agentos-root-task/include/contracts/guest_export.h)
+keeps the published v5–v7 layouts unchanged. An old reader continues
+to refuse a busy disk because valid is zero. An unrecognized reason
+cannot authorize a retry or a transfer. Do not clear a pending request,
+reset the backend or construct a disk image from a rejected export.
+The VMM can observe outstanding block work before touching the FP bank.
+The single source still holds its disk grant and can resume to drain
+that work. Use the existing bounded retry count. This avoids waiting
+inside a VMM event loop which must itself service completion messages.
+Register, device-state and interrupt failures remain terminal in the
+lab. The diagnostic is private to the trusted controller.
+
+### Release rejected volume locks before returning
+
+Linux flock applies to the open file description. A duplicated descriptor
+can keep that description alive after a failed call returns. When the
+pending marker is present or inaccessible, explicitly unlock the newly
+acquired directory before returning the admission failure. An actual
+contention failure never owns the lock and cannot unlock it. Preserve
+close-on-last-reference behavior for successfully issued stores, since
+their lifetime can span multiple descriptors. A regression uses real
+descriptor duplication and nonblocking locks for both paths.

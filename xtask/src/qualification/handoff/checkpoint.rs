@@ -174,17 +174,22 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let plan = fp::CutPlan::read(fp_retry)?;
+    let measure_move =
+        matches!(suite, Suite::CheckpointFpMove) && std::env::var_os("AOS_FP_STORAGE").is_some();
+    let stage_option = measure_move && std::env::var_os("AOS_FP_STAGE").is_some();
     let parallel_verify = match std::env::var_os("AOS_FP_VERIFY").as_deref() {
         None => fp_retry,
-        Some(mode) if fp_retry && mode == "serial" => false,
-        Some(mode) if fp_retry && mode == "parallel" => true,
-        _ => bail!("AOS_FP_VERIFY expects serial or parallel for FP spare scenarios"),
+        Some(mode) if (fp_retry || measure_move) && mode == "serial" => false,
+        Some(mode) if (fp_retry || measure_move) && mode == "parallel" => true,
+        _ => {
+            bail!("AOS_FP_VERIFY expects serial or parallel for FP spare or fenced move scenarios")
+        }
     };
     let concurrent = match std::env::var_os("AOS_FP_STAGE").as_deref() {
         None => fp_retry,
-        Some(mode) if fp_retry && mode == "serial" => false,
-        Some(mode) if fp_retry && mode == "parallel" => true,
-        _ => bail!("AOS_FP_STAGE expects serial or parallel for FP spare scenarios"),
+        Some(mode) if (fp_retry || measure_move) && mode == "serial" => false,
+        Some(mode) if (fp_retry || measure_move) && mode == "parallel" => true,
+        _ => bail!("AOS_FP_STAGE expects serial or parallel for FP spare or fenced move scenarios"),
     };
     let retry = extra_slot || matches!(suite, Suite::CheckpointWarmRetry);
     let corrupt = matches!(suite, Suite::CheckpointSpareCorrupt);
@@ -492,6 +497,17 @@ pub(super) fn test(
         && std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
     let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
+    #[cfg(target_os = "linux")]
+    let hold = src
+        .storage
+        .as_mut()
+        .map(|s| s.hold(run, dir))
+        .transpose()?
+        .unwrap_or(false);
+    #[cfg(target_os = "linux")]
+    let busy_cancel = src.storage.as_ref().is_some_and(|s| s.cancel_busy());
+    #[cfg(not(target_os = "linux"))]
+    let busy_cancel = false;
     let mut final_stop = None;
     let state = loop {
         if cancel {
@@ -516,19 +532,41 @@ pub(super) fn test(
         ensure!(raw.len() == 4096, "short source preflight");
         let w = |i: usize| u64::from_le_bytes(raw[i * 8..i * 8 + 8].try_into().unwrap());
         ensure!(
-            w(0) == 0x414f534558503031
-                && w(1) == fp::version(suite)
-                && (w(6) == 1 || (independent && vectors && w(6) == 11))
-                && w(400) == 2,
-            "invalid source cut"
+            w(0) == 0x414f534558503031 && w(1) == fp::version(suite),
+            "invalid source ABI"
         );
+        if w(6) != 1 || w(511) != 0 {
+            run.event(
+                json!({"phase":"export-refusal","attempt":attempt,"reason":fp::refusal(w(511))}),
+            )?;
+        }
+        let busy = fp::preflight(
+            w(6),
+            w(511),
+            independent && vectors,
+            matches!(suite, Suite::CheckpointFpMove) && independent && el0 && run_writer,
+        )?;
+        ensure!(w(400) == 2, "invalid source interrupt profile");
+        #[cfg(target_os = "linux")]
+        if hold && (attempt == 1 || busy_cancel) {
+            ensure!(busy, "held write did not prevent capture");
+        }
+        #[cfg(target_os = "linux")]
+        if hold && !busy_cancel && attempt == 1 {
+            src.storage
+                .as_ref()
+                .context("lost source storage")?
+                .release(run, dir)?;
+        }
         let occupied = (401..405).filter(|i| w(*i) != 0).count();
         let rehearsal = independent && !online_ram && attempt < plan.earliest;
         run.event(
             json!({"cut_attempt":attempt,"occupied_lrs":occupied,"rehearsal":rehearsal,
                          "elapsed_ms":start.elapsed().as_millis()}),
         )?;
-        let in_loop = if vectors {
+        let in_loop = if busy {
+            false
+        } else if vectors {
             let timer_asserted = el0 && fp::timer_asserted(w(319), w(6))?;
             let live = if el0 {
                 fp::eligible(&raw[263 * 8..])?
@@ -550,7 +588,7 @@ pub(super) fn test(
         };
         let eligible = occupied == 0 && in_loop && w(6) == 1;
         if eligible && !rehearsal {
-            if fp_retry {
+            if fp_retry || measure_move {
                 final_stop = Some((request, suspended));
             }
             if independent && vectors {
@@ -565,9 +603,12 @@ pub(super) fn test(
             "source resume failed"
         );
         let running = start.elapsed().as_micros();
+        if busy {
+            run.event(json!({"phase":"busy-source-resumed","attempt":attempt}))?;
+        }
         let last = attempt >= if vectors { 12 } else { 4 };
         let delay = if last { 0 } else { plan.delay_ms(attempt) };
-        if fp_retry {
+        if fp_retry || measure_move {
             run.event(
                 json!({"phase":"fp-retry","attempt":attempt,"eligible":eligible,
                 "withheld":eligible && rehearsal,"earliest":plan.earliest,"short":plan.short,
@@ -592,11 +633,23 @@ pub(super) fn test(
             );
             run.event(json!({"phase":"fp-source-resumed","attempts":attempt,"relocated_witness":witnessed}))?;
         }
+        #[cfg(target_os = "linux")]
+        if busy_cancel {
+            ensure!(attempt == 12, "incomplete busy refusal sequence");
+            src.storage
+                .as_ref()
+                .context("lost source storage")?
+                .release(run, dir)?;
+        }
         let mut receiver = standby.context("no standby")?;
         if vectors {
             receiver.check_ready()?;
         }
         receiver.node.crash()?;
+        #[cfg(target_os = "linux")]
+        if let Some(target) = receiver.node.destination.take() {
+            target.stop(run)?;
+        }
         if fp_retry {
             let mut second = spare.take().context("missing spare at cancellation")?;
             second.check_ready()?;
@@ -642,11 +695,20 @@ pub(super) fn test(
         } else {
             None
         };
+        #[cfg(target_os = "linux")]
+        if let Some(storage) = src.storage.take() {
+            let hash = sha256_file(&source)?;
+            storage
+                .freeze(run, dir, src.vm.0.id())?
+                .finish(run, &source, &hash)?;
+            run.event(json!({"phase":"cancelled-storage-revoked","after_source_exit":true}))?;
+        }
         store.release_cancelled(run)?;
         ensure!(
             !vectors
                 || (later > t
                     && ((relocated && witnessed && attempt == 12)
+                        || (busy_cancel && attempt == 12)
                         || (fp_retry && plan.earliest == 13 && attempt == 12)
                         || (mismatch
                             && matches!(suite, Suite::CheckpointFpMismatch)
@@ -897,7 +959,7 @@ pub(super) fn test(
             damage_vectors: fp_retry
                 || matches!(suite, Suite::CheckpointFpReject | Suite::CheckpointFpFault),
             fp_spare: spare.map(|node| (node, matches!(suite, Suite::CheckpointFpExhaust))),
-            fp_stage: fp_retry.then_some(concurrent),
+            fp_stage: (fp_retry || stage_option).then_some(concurrent),
             parallel_verify,
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
             application_receipt: measure_application(suite, run_writer),

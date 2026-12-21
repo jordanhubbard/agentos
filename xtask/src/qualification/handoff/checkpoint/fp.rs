@@ -2,6 +2,55 @@
 // confined to this run's private switch. No persistent guest changes.
 use super::*;
 
+// A rejected page can contain stale guest fields. Only the diagnostic
+// word and ABI header may be interpreted until admission succeeds.
+pub(super) fn refusal(code: u64) -> &'static str {
+    match code {
+        0 => "unspecified",
+        1 => "abi",
+        2 => "user-registers",
+        3 => "system-registers",
+        4 => "interrupts",
+        5 => "block-busy",
+        6 => "block-state",
+        7 => "network-state",
+        8 => "console-state",
+        9 => "network-link",
+        10 => "clock",
+        11 => "fp-context",
+        12 => "virtual-timer",
+        _ => "unknown",
+    }
+}
+pub(super) fn preflight(status: u64, code: u64, vectors: bool, retry_block: bool) -> Result<bool> {
+    match (status, code) {
+        (1, 0) => Ok(false),
+        (11, 11 | 12) if vectors => Ok(false),
+        (0, 5) if retry_block => Ok(true),
+        _ => bail!("invalid source cut: {}", refusal(code)),
+    }
+}
+
+#[test]
+fn only_busy_block_is_retryable_on_an_invalid_page() {
+    for code in (0..=13).chain([u64::MAX]) {
+        assert_eq!(
+            preflight(0, code, true, true).ok(),
+            (code == 5).then_some(true)
+        );
+        assert!(preflight(0, code, true, false).is_err());
+        assert_eq!(
+            preflight(1, code, true, true).ok(),
+            (code == 0).then_some(false)
+        );
+        assert_eq!(
+            preflight(11, code, true, true).ok(),
+            matches!(code, 11 | 12).then_some(false)
+        );
+        assert!(preflight(11, code, false, false).is_err());
+    }
+}
+
 pub(super) struct CutPlan {
     pub earliest: u64,
     pub short: bool,

@@ -33,6 +33,9 @@ impl Source {
                 && matches!(
                     mode.as_str(),
                     "transfer"
+                        | "busy"
+                        | "busy-loss"
+                        | "busy-cancel"
                         | "before"
                         | "after"
                         | "missing"
@@ -81,6 +84,26 @@ impl Source {
     pub(in super::super::super::super) fn uri(&self) -> &str {
         &self.provider.uri
     }
+    pub(in super::super::super) fn hold(&mut self, run: &Run, dir: &Path) -> Result<bool> {
+        if !matches!(self.mode.as_str(), "busy" | "busy-loss" | "busy-cancel") {
+            return Ok(false);
+        }
+        write_new(&dir.join("arm-hold"), b"")?;
+        wait_for(&mut self.provider.server, &dir.join("queued"))?;
+        run.event(json!({"phase":"source-write-held"}))?;
+        Ok(true)
+    }
+
+    pub(in super::super::super) fn cancel_busy(&self) -> bool {
+        self.mode == "busy-cancel"
+    }
+
+    pub(in super::super::super) fn release(&self, run: &Run, dir: &Path) -> Result<()> {
+        self.inject(run, "busy-loss")?;
+        write_new(&dir.join("release"), b"")?;
+        run.event(json!({"phase":"source-write-released"}))
+    }
+
     fn inject(&self, run: &Run, point: &str) -> Result<()> {
         if self.mode == point {
             run.event(json!({"phase":"storage-controller-loss","rotation":point}))?;
@@ -98,6 +121,14 @@ impl Source {
         pid: u32,
     ) -> Result<Frozen> {
         let log = fs::read_to_string(run.dir.join("provider-fp.log"))?;
+        if matches!(self.mode.as_str(), "busy" | "busy-cancel") {
+            let marker = format!("held-sync peer={pid} offset=");
+            ensure!(
+                log.lines().filter(|l| l.starts_with(&marker)).count() == 1,
+                "missing held QEMU write completion"
+            );
+            run.event(json!({"phase":"held-write-verified","pid":pid}))?;
+        }
         let peer = format!("synced peer={pid} offset=");
         let writes = log.lines().filter(|l| l.starts_with(&peer)).count();
         for offset in [1 << 20, 8 << 20] {

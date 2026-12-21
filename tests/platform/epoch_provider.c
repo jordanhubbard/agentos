@@ -140,7 +140,11 @@ static int write_block(void *handle, const void *data, uint32_t count,
   struct client *c = handle;
   // Deterministic pre-lock cut for one old request in this lab only.
   bool held = guest && offset == (6u << 20) + 8192 && count == 4096;
-  if (held ||
+  bool pending = source && offset >= (8u << 20) &&
+                 offset < (8u << 20) + 32768 &&
+                 !faccessat(root, "arm-hold", F_OK, 0) &&
+                 unlinkat(root, "arm-hold", 0) == 0;
+  if (pending || held ||
       (!guest && !source && !destination && offset == (6u << 20) + 1024 &&
        count == 512 && ((const uint8_t *)data)[0] == 0xff)) {
     int fd =
@@ -149,7 +153,7 @@ static int write_block(void *handle, const void *data, uint32_t count,
       return -1;
     close(fd);
     for (int i = 0; faccessat(root, "release", F_OK, 0); i++) {
-      if (i >= (guest ? 4500 : 1000)) {
+      if (i >= (guest || pending ? 4500 : 1000)) {
         nbdkit_set_error(EIO);
         return -1;
       }
@@ -191,6 +195,10 @@ static int write_block(void *handle, const void *data, uint32_t count,
   else
     fprintf(stderr,
             "synced peer=%" PRId64 " offset=%" PRIu64 " count=%" PRIu32 "\n",
+            nbdkit_peer_pid(), offset, count);
+  if (pending && ok)
+    fprintf(stderr,
+            "held-sync peer=%" PRId64 " offset=%" PRIu64 " count=%" PRIu32 "\n",
             nbdkit_peer_pid(), offset, count);
   return leave(c, ok);
 }

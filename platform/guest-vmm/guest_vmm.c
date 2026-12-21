@@ -1128,32 +1128,46 @@ static uint64_t guest_counter_hz(void)
 #ifdef AGENTOS_GUEST_FP_TEST
 #include "guest_fp.h"
 #endif
+static bool export_refused(enum export_reason reason)
+{
+    __atomic_store_n((uint64_t *)EXPORT_REASON_VA, reason, __ATOMIC_RELEASE);
+    return false;
+}
+
 static bool export_suspended_guest(void)
 {
     guest_export_t *out = (void *)EXPORT_VA;
     out->valid = 0;
-    if (out->magic != EXPORT_MAGIC || out->version != EXPORT_VERSION ||
-        seL4_TCB_ReadRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
+    __atomic_store_n((uint64_t *)EXPORT_REASON_VA, EXPORT_OK, __ATOMIC_RELEASE);
+    if (out->magic != EXPORT_MAGIC || out->version != EXPORT_VERSION)
+        return export_refused(EXPORT_ABI);
+    if (seL4_TCB_ReadRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
             false, 0, SEL4_USER_CONTEXT_SIZE, &out->user) != seL4_NoError)
-        return false;
+        return export_refused(EXPORT_USER_REGS);
     out->user_words = SEL4_USER_CONTEXT_SIZE;
     out->sys_words = seL4_VCPUReg_Num;
     for (unsigned i = 0; i < seL4_VCPUReg_Num; i++) {
         seL4_ARM_VCPU_ReadRegs_t reg =
             seL4_ARM_VCPU_ReadRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i);
-        if (reg.error) return false;
+        if (reg.error) return export_refused(EXPORT_SYS_REGS);
         out->sys[i] = reg.value;
     }
-    if (!export_interrupts(out) || !export_device(&out->devices[0], export_block_idle()) ||
-        !export_device(&out->devices[1], export_net()) ||
-        !export_device(&out->devices[2], export_console()) || !export_net_link(out)) return false;
+    if (!export_interrupts(out)) return export_refused(EXPORT_IRQ);
+    bool busy;
+    if (!export_device(&out->devices[0], export_block_probe(&busy)))
+        return export_refused(busy ? EXPORT_BLOCK_BUSY : EXPORT_BLOCK_STATE);
+    if (!export_device(&out->devices[1], export_net())) return export_refused(EXPORT_NET_STATE);
+    if (!export_device(&out->devices[2], export_console())) return export_refused(EXPORT_CONSOLE_STATE);
+    if (!export_net_link(out)) return export_refused(EXPORT_LINK);
 #ifndef AGENTOS_GUEST_IMPORT_TEST
-    if (!g_guest_time_state.paused) return false;
+    if (!g_guest_time_state.paused) return export_refused(EXPORT_CLOCK);
     out->counter_hz = guest_counter_hz();
+    if (!out->counter_hz) return export_refused(EXPORT_CLOCK);
     out->virtual_ticks = g_guest_time_state.host_counter_at_pause - out->sys[seL4_VCPUReg_CNTVOFF];
 #endif
 #ifdef AGENTOS_GUEST_FP_TEST
     if (!guest_fp_eligible(out)) {
+        export_refused(EXPORT_FP_CONTEXT);
         __atomic_store_n(&out->valid, EXPORT_RETRY, __ATOMIC_RELEASE);
         return false;
     }
@@ -1163,6 +1177,7 @@ static bool export_suspended_guest(void)
      * receiver re-exports against a different physical counter origin. */
     const uint64_t ctl = out->sys[seL4_VCPUReg_CNTV_CTL];
     if ((ctl & 7u) == 5u) { /* ISTATUS, !IMASK, ENABLE */
+        export_refused(EXPORT_TIMER);
         __atomic_store_n(&out->valid, EXPORT_RETRY, __ATOMIC_RELEASE);
         return false;
     }

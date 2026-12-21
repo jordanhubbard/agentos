@@ -668,3 +668,12 @@ granted and final. Match the final disk hash to execution.written_sha256
 and the first and total indices to records.source and records.target
 in result.json. No manual writer publication or recovery from this
 temporary store is supported.
+
+For an invalid ARM v7 cut inspect the private events.jsonl for
+export-refusal before any source teardown. The current writer test
+retries block-busy after resuming the source. A zero validity flag
+with any other reason denies the cut. The existing FP-context and
+virtual timer refusals use their separate retry status. An unknown
+combination, ABI mismatch or unrecognized interrupt profile must
+abort. Never copy a rejected diagnostic page into the receiver.
+See [busy disk injection](volume.md#exercise-a-busy-arm-source).

@@ -1322,3 +1322,29 @@ the terminal result and event order even for commands expected to fail.
 In all four negative trials, require no successful target ownership
 transaction. On a normal control run omit AOS_KEEP_CHECKPOINT entirely
 and check the absence of both the sensitive event and directory.
+
+### Fenced v7 move timing
+
+The two-provider [busy disk test](volume.md#exercise-a-busy-arm-source)
+supports the same staging and frozen-file verification controls as the
+spare lab. The default fenced move keeps its original staging order.
+Compare explicit serial and parallel variants on distinct build trees.
+Both retain paused receiver checks and the independent provider readbacks.
+
+```sh
+make qualification-checkpoint-fp-fenced AOS_FP_STAGE=serial AOS_FP_VERIFY=serial
+make qualification-checkpoint-fp-fenced AOS_FP_STAGE=parallel AOS_FP_VERIFY=parallel
+make qualification-checkpoint-fp-fenced AOS_FP_STAGE=parallel AOS_FP_VERIFY=parallel AOS_FP_STORAGE=damaged
+```
+
+The third run must fail after the commit and before a writer grant.
+Repeat the first two with AOS_RECEIVER_IPC=1 and AOS_RECEIVER_PERIOD=seven
+for native load. The fp-retry events time failed or withheld suspensions
+and resumes. The final_stop fields bound the last stop between the
+suspend request and acknowledgment and the target activation handshake.
+The upper bound is activated_us minus request_us. The lower bound
+is activation_us minus suspended_us. These bounds exclude earlier
+attempts. Continue to evaluate the full application_us including
+any initial fault hold and retry delays against 5000000 microseconds.
+The HTTP result measures one connection with a controller-held half
+response. It is workload specific.

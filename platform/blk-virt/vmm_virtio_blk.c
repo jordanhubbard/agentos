@@ -678,6 +678,17 @@ bool aos_vmm_virtio_blk_idle(void)
 
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 #include "contracts/guest_export.h"
+struct virtio_device *export_block_probe(bool *busy)
+{
+    *busy = false;
+    if (!g_aos_blk_ready || g_aos_blk.quiescing) return NULL;
+    if (!aos_vmm_virtio_blk_idle()) {
+        *busy = true;
+        return NULL;
+    }
+    return &g_aos_blk.virtio_device;
+}
+
 struct virtio_device *export_block_idle(void)
 {
     return aos_vmm_virtio_blk_idle() ? &g_aos_blk.virtio_device : NULL;

@@ -49,7 +49,16 @@ typedef struct {
     uint64_t fp[66]; /* Q0..31, FPCR, FPSR, little endian */
 #endif
 } guest_export_t;
-_Static_assert(sizeof(guest_export_t) <= 4096, "export page overflow");
+/* Source-only diagnostics in the last word of the private page. Never
+ * part of the serialized checkpoint. Zero on every admitted export. */
+enum export_reason {
+    EXPORT_OK = 0, EXPORT_ABI = 1, EXPORT_USER_REGS = 2, EXPORT_SYS_REGS = 3,
+    EXPORT_IRQ = 4, EXPORT_BLOCK_BUSY = 5, EXPORT_BLOCK_STATE = 6,
+    EXPORT_NET_STATE = 7, EXPORT_CONSOLE_STATE = 8, EXPORT_LINK = 9,
+    EXPORT_CLOCK = 10, EXPORT_FP_CONTEXT = 11, EXPORT_TIMER = 12,
+};
+#define EXPORT_REASON_VA (EXPORT_VA + 511u * 8u)
+_Static_assert(sizeof(guest_export_t) <= 511 * 8, "export page overflow");
 #ifdef AGENTOS_GUEST_EL0_TEST
 _Static_assert(__builtin_offsetof(guest_export_t, sys[seL4_VCPUReg_CNTV_CTL]) == 319 * 8,
                "update v7 source timer preflight");
@@ -60,6 +69,7 @@ _Static_assert(sizeof(seL4_UserContext) == 36 * 8 && seL4_VCPUReg_Num == 24,
 #ifdef AGENTOS_GUEST_EXPORT_TEST
 struct virtio_device;
 struct virtio_device *export_block_idle(void);
+struct virtio_device *export_block_probe(bool *busy);
 struct virtio_device *export_net(void);
 bool export_net_link(guest_export_t *out);
 bool import_net_compatible(const guest_export_t *in);

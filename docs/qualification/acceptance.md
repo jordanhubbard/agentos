@@ -1466,3 +1466,26 @@ independent client is denied. Revoke before releasing ownership and
 reject retained requests and reconnect. Kill the worker after commit
 before grant and after grant before dispatch. Corrupt the staged disk
 after commit and require refusal. Preserve ordinary and cold controls.
+
+### ARM v7 source preflight refusal
+
+Record only a fixed reason for an invalid export. Do not serialize a
+partial cut. Require a real blocked source NBD write, suspended vCPU
+and an observed block refusal before releasing the operation. Resume
+only the original source under the existing bounded retry policy.
+Require a new complete cut, both storage fences, full receiver readback,
+writer progress and TCP completion. Preserve hard refusal on malformed
+metadata, uninitialized devices, register, interrupt and clock failures.
+Exercise a clean transfer, host tests and the full OS gate.
+
+For the two-provider v7 lab compare identical serial and parallel
+staging and full frozen disk verification. Keep each credential check,
+the independent attached descriptor and protocol readbacks, and the
+existing full application clock. Report the final stop bounds alongside
+retry time. Require rejection of a corrupted destination before grant
+also in parallel mode. Do not infer a speedup from individual runs.
+
+A rejected volume must release its unissued lock even when another
+descriptor references the same open file description. Require immediate
+readmission after clearing the pending marker and continued exclusion
+while a successful store or its duplicate still owns the lock.

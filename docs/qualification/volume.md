@@ -1536,3 +1536,37 @@ guest intervals for two additional acknowledged records. The outer
 console deadline is 40 host seconds. Require the reported prior and
 total counts, the complete increasing sequence and disk reconstruction.
 A completed writer without this evidence fails the run.
+
+### Exercise a busy ARM source
+
+Use the same private Linux setup as the [fenced move](#arm-v7-fenced-move).
+The first two commands should return zero. The third kills the controller
+on purpose and must return nonzero.
+
+```sh
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=busy
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=busy-cancel
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=busy-loss
+```
+
+The provider holds one real QEMU journal write before its owner check.
+It times out with an I/O error after 4500 ten-millisecond waits.
+The controller must observe the queue marker before requesting suspension.
+The [VMM](../../platform/guest-vmm/guest_vmm.c) first reads the registers
+and interrupt state. Its [block probe](../../platform/blk-virt/vmm_virtio_blk.c)
+distinguishes unavailable or already quiescing devices from outstanding
+work. It restores admission on return. The rejected guest export
+remains invalid, including when a previous FP bank is still in the page.
+The controller reads the refusal word only after suspension acknowledgment
+and ABI checks. It never constructs an import from that partial state.
+
+For busy require source-write-held, export-refusal with block-busy,
+release and source resume. Only a later fully eligible snapshot can
+proceed. Require held-write-verified for the source PID before revocation
+and verify the complete disk and acknowledged records after transfer.
+For busy-cancel the request stays pending through 12 refusals. Release
+only after source resume, discard the receiver and verify the original
+shell, FP state, disk and writer progress. Revoke the source after its
+exit. For busy-loss require SIGKILL before releasing the request. Never
+dispatch after loss. Check zero remaining children and scratch removal
+on every run. No physical storage recovery is implied.

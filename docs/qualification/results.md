@@ -2633,3 +2633,115 @@ run make gate or qualify physical hardware or cross-host fencing.
 
 All 23 guardian receipts reported zero remaining children and
 scratch removal. These include the failed development runs.
+
+### ARM export refusal and bounded retry, December 21
+
+[Runbook](volume.md#exercise-a-busy-arm-source) ·
+[Trial receipts](dec21/preflight.jsonl) ·
+[Source and raw evidence hashes](dec21/preflight.sha256).
+
+On AArch64 virt under QEMU TCG, clean and ordinary both reported
+block-busy twice without fault injection. The third attempts exported
+the guest. Busy and pending held a real source NBD write. Both refused
+three busy cuts. Busy accepted attempt four. Pending also refused an
+ineligible FP context on attempt four and accepted attempt five.
+The earlier December 20 invalid-cut message lacked the refusal field.
+Its original cause remains unknown. This reproduces one failure mode
+that previously had the same generic error.
+
+|Trial|Held write|Dispatch ms|Application receipt ms|Source records → final|
+|---|---|---:|---:|---:|
+|clean|No|6879|8599|7 → 21|
+|busy|Yes|9836|12101|8 → 24|
+|ordinary|No|4986|6836|7 → 21|
+|pending|Yes|6740|9370|8 → 23|
+
+All four matched full v7 export and readback, retained the TCP
+response without observed HTTP retry and rejected direct QEMU writes
+outside the grants. Pending additionally verified that the exact
+held provider request reached fdatasync for the source PID.
+Loss and loss2 killed the controller after the first busy refusal,
+before releasing the write. Neither committed or dispatched.
+Cancel resumed through all 12 denied attempts, kept the receiver
+off the switch and verified the original process and 16 records.
+The v5 warm control passed import. The v6 relocated probe cancelled
+after 12 attempts with 20 records on the surviving source.
+
+#### Directory lock regression
+
+A parallel Rust run failed bounded_header_and_persistent_admission
+with EAGAIN on reopening a rejected directory. A duplicate descriptor
+reproduced this behavior deterministically. The original run does
+not identify which process held the lock. Explicitly unlock only
+when refusing admission, before handing out a store. The regression
+proves that a duplicate of a successfully issued store continues to
+exclude another writer. The original test and new regression passed
+in three consecutive runs of all 264 unit and two integration tests.
+
+#### Two-provider timing trial
+
+[Commands and timing definitions](receiver.md#fenced-v7-move-timing).
+Both switches were set to the same value in each trial. SS and PS
+use period seven and native IPC. Serial and parallel pairs ran in
+distinct local trees alongside other tests. These shared-host samples
+cannot isolate a causal effect on application latency.
+
+|Trial|Stage ms|Frozen verification ms|Last stop bounds ms|Dispatch ms|HTTP ms|Minimum IPC rounds|
+|---|---:|---:|---:|---:|---:|---:|
+|serial|426.8|64.0|5486–5699|6328|8680|—|
+|parallel|432.3|33.6|4606–4823|5141|7859|—|
+|serial2|431.8|67.2|5472–5685|5968|7450|—|
+|parallel2|398.2|35.8|4667–4884|5164|7531|—|
+|ss1|516.9|62.4|4535–4750|5027|8758|1632|
+|ps1|334.9|42.5|4610–4900|5184|6959|1552|
+|ss2|498.2|60.6|4199–4488|4769|6175|1856|
+|ps2|311.3|31.8|4148–4338|4724|6401|1872|
+
+All eight verified the receiver and complete journal and reported
+no HTTP retry. Each parallel verification finished sooner than its
+serial counterpart. Stage and application time did not consistently
+improve. No trial passed the strict five-second application gate.
+Keep the default unchanged. Damage used parallel staging and verification,
+then changed the disk after commit. It failed the attached disk check
+before writer publication and dispatch.
+
+The event timestamps put 1045–1252 ms between storage-revoked and
+source-reaped (including 871–1053 ms for guest export), 1024–1556 ms between verified-before-activation
+and dispatched and 1406–3731 ms between dispatched and application-receipt
+(outward-rounded bounds over the eight comparisons). These intervals
+include harness work and host scheduling. Even eliminating the entire
+measured stage and frozen verification durations from each sample
+would leave every application receipt above 5000 ms. Profile source
+capture, authority handoff and response delivery separately before
+changing defaults. Retain writer exclusion and receiver readbacks.
+
+#### Final checks
+
+The final held-write run verified 25 records and a 9561 ms application
+receipt. The exhaustion repeat refused all 12 cuts and verified 16
+source records without connecting the receiver. The separate cold
+storage epoch control released the volume in a 70544 ms run. Of 21
+supervised runs, 18 returned success and three failed as injected
+(two controller kills and a corrupt destination). All reported zero
+children left and scratch removed. Controller cleanup does not establish
+recovery after loss of a physical machine.
+
+[Build and regression log extracts](dec21/preflight.txt) identify the
+base revision and tools. The gate used the same target header, VMM
+and block implementation as the final tree. Its host snapshot predates
+the final checkpoint.rs, epoch_provider.c, epoch/fenced.rs and volume.rs
+edits. The final tree passed make test-host policy-check and the three
+xtask repeats above. The optional remoteos-sdl binary was unavailable.
+Held and exhaust exercised the final host changes. The eight timing
+comparisons used the final staging and timing code. Earlier trials
+were incremental, including initial busy, clean and loss runs before
+the extra held-write assertion. The hash list identifies final
+sources and local raw evidence under _build/evidence. The checked-in
+JSONL contains selected events and receipts, not raw disk or RAM data.
+
+Make gate exited zero with 25 AArch64, 10 x86-64 and 10 RISC-V
+board passes, including the two-guest VNET routing and durable
+reconciliation scenario on ARM. Some trust tests check only a loader
+marker. These counts do not qualify physical boot, guest migration on
+another ISA, or a production deployment. The separate long soak was
+still running and uses earlier sources.
