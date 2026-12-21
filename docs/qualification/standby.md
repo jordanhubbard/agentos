@@ -820,7 +820,7 @@ taskset -c 22 make qualification-checkpoint-warm-writes
 
 The [sampler](../../xtask/src/qualification/handoff/checkpoint/scheduling.rs)
 uses the top-level host thread ID for the sole CPU in
-[QMP query-cpus-fast](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html#command-QMP-target.query-cpus-fast).
+[QMP query-cpus-fast](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html#command-QMP-machine.query-cpus-fast).
 The controller opens that thread's
 [Linux schedstat](https://docs.kernel.org/scheduler/sched-stats.html)
 under the destination child PID while it is paused. It keeps the same

@@ -1255,3 +1255,29 @@ and a second frame containing one extra byte. All five failed. The
 original raw pair passed checksum verification afterward. A private PATH
 with zstd pointing to /usr/bin/false caused [compression failure](dec20/provision-x1zjUl.json)
 and left no published boot-disks directory.
+
+### Receiver host counters and import integrity
+
+[Observer measurements](standby.md#cpu-affinity-trials-on-december-20)
+and [import tests](receiver.md#december-20-import-tests) used the same
+Linux host, local QEMU machines and four-board SDK as the earlier
+receiver runs. No physical machine joined the experiment. The results
+do not qualify live migration, distributed fencing or a service SLA.
+
+The host observer change (6cdbc2d481) passed 224 xtask unit tests and
+two integration tests, plus `make test-host policy-check`. Its raw
+samples reproduce all 20 reported interval counter differences and
+sampling margins. The separate buffer change passed 225 unit tests
+and two integration tests, plus `make test-host policy-check`. Both
+final activation receipts match the ten corresponding interval
+calculations from their raw samples.
+
+The archived receipts exclude actual RAM and disk contents. After
+positive and negative load trials, all five original files matched
+the manifest and the manifest matched the export event. The disposable
+checkpoint was removed. Repeat the private export to reproduce the
+load. The ordinary and spare activations verified 14 and 13 acknowledged
+records respectively. A corrupt staged cut still requires recovery
+from a separately verified copy. Task task_a7f5f3e5f50e4479a16c9dcc34eebbed
+tracks that case. Queue saturation and attribution inside the board
+remain open under task_38c97faff1aa4d60b4f206cbc618d5b8.

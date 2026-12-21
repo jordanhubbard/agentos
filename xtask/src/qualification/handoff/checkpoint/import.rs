@@ -226,6 +226,55 @@ pub(super) fn receiver(
     Ok((dst, mem, page))
 }
 
+fn component(path: &Path, bytes: u64) -> Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let meta = file.metadata()?;
+    ensure!(
+        meta.is_file() && meta.len() == bytes,
+        "invalid component size or type"
+    );
+    Ok(file)
+}
+
+fn fixed_state<const N: usize>(path: &Path, pin: &Value) -> Result<[u8; N]> {
+    let mut input = component(path, N as u64)?;
+    let mut buf = [0; N];
+    input.read_exact(&mut buf)?;
+    ensure!(
+        input.read(&mut [0])? == 0 && format!("{:x}", Sha256::digest(&buf)) == *pin,
+        "modified {}",
+        path.display()
+    );
+    Ok(buf)
+}
+
+// The caller owns a paused, disposable receiver. Hash exactly the
+// buffers written into its validated frame map. Never resume on error.
+fn stage_ram(
+    mut input: impl Read,
+    mem: &File,
+    offsets: &[u64],
+    frame: usize,
+    pin: &Value,
+) -> Result<()> {
+    let mut digest = Sha256::new();
+    let mut buf = vec![0; frame];
+    for &offset in offsets {
+        input.read_exact(&mut buf)?;
+        digest.update(&buf);
+        mem.write_all_at(&buf, offset)?;
+    }
+    ensure!(
+        input.read(&mut [0])? == 0 && format!("{:x}", digest.finalize()) == *pin,
+        "modified ram.bin"
+    );
+    Ok(())
+}
+
 // An isolated, trusted emulator controller stages only the guest bytes.
 // The VMM page and every destination frame come from this new boot.
 pub(super) fn import_stopped(
@@ -297,36 +346,26 @@ pub(super) fn import_stopped(
         );
         offsets.push(p - BASE);
     }
-    for (file, field) in [
-        ("cpu.bin", "cpu_sha256"),
-        ("devices.bin", "devices_sha256"),
-        ("interrupts.bin", "interrupts_sha256"),
-        ("ram.bin", "ram_sha256"),
-    ] {
-        ensure!(
-            sha256_file(&dir.join(file))? == export[field],
-            "modified {file}"
-        );
-    }
-    let mut ram = File::open(dir.join("ram.bin"))?;
-    let mut buf = vec![0; BLOCK as usize];
-    for &offset in &offsets {
-        ram.read_exact(&mut buf)?;
-        mem.write_all_at(&buf, offset)?;
-    }
-    let cpu = fs::read(dir.join("cpu.bin"))?;
-    let devices = fs::read(dir.join("devices.bin"))?;
-    let interrupts = fs::read(dir.join("interrupts.bin"))?;
+    let cpu = fixed_state::<{ 60 * 8 }>(&dir.join("cpu.bin"), &export["cpu_sha256"])?;
+    let devices = fixed_state::<{ 70 * 8 }>(&dir.join("devices.bin"), &export["devices_sha256"])?;
+    let interrupts = fixed_state::<{ 4096 + 70 * 8 }>(
+        &dir.join("interrupts.bin"),
+        &export["interrupts_sha256"],
+    )?;
     ensure!(
-        interrupts.len() == 4096 + 70 * 8 && export["occupied_lrs"] == 0,
+        export["occupied_lrs"] == 0,
         "cannot reconstruct occupied hardware list registers"
     );
+    ensure!(
+        dst.status()? == "paused",
+        "receiver running before RAM import"
+    );
+    let ram = component(&dir.join("ram.bin"), BLOCK * offsets.len() as u64)?;
+    stage_ram(ram, &mem, &offsets, BLOCK as usize, &export["ram_sha256"])?;
     mem.write_all_at(&interrupts[..4096], dist - BASE)?;
     mem.write_all_at(&interrupts[4096..], page + 400 * 8)?;
-    ensure!(
-        cpu.len() == 60 * 8 && devices.len() == 70 * 8,
-        "invalid import size"
-    );
+    ensure!(dst.status()? == "paused", "receiver ran during RAM import");
+    run.event(json!({"phase":"import-buffers-verified","ram_bytes":BLOCK*offsets.len() as u64}))?;
     let hz = export["counter_hz"].as_u64().context("missing frequency")?;
     let ticks = export["virtual_ticks"]
         .as_u64()
@@ -925,6 +964,31 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn import_hashes_the_consumed_state_in_frame_order() -> Result<()> {
+        let src = b"abcdEFGH";
+        let pin = json!(format!("{:x}", Sha256::digest(src)));
+        let dir = private_dir().tempdir()?;
+        let state = dir.path().join("cpu.bin");
+        fs::write(&state, src)?;
+        let buf = fixed_state::<8>(&state, &pin)?;
+        let link = dir.path().join("link");
+        symlink(&state, &link)?;
+        assert!(fixed_state::<8>(&link, &pin).is_err());
+        let mem = tempfile::tempfile()?;
+        for bad in [&b"abcdEFGx"[..], b"abcdEFG", b"abcdEFGHx"] {
+            fs::write(&state, bad)?;
+            assert!(fixed_state::<8>(&state, &pin).is_err());
+            assert!(stage_ram(bad, &mem, &[8, 0], 4, &pin).is_err());
+        }
+        assert_eq!(&buf, src);
+        stage_ram(&src[..], &mem, &[8, 0], 4, &pin)?;
+        let mut data = [0; 12];
+        mem.read_exact_at(&mut data, 0)?;
+        assert_eq!(&data, b"EFGH\0\0\0\0abcd");
+        Ok(())
+    }
 
     #[test]
     fn native_ipc_requires_contiguous_completed_batches() {

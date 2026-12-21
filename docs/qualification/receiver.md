@@ -242,3 +242,73 @@ were removed after validation. To reproduce, generate a fresh bundle
 with the commands above and run `make qualification-checkpoint-load`
 on each separate copy with the same trusted pin. Never alter the source
 bundle or reuse a failed staging directory.
+
+## Exact import buffers
+
+The [controller](../../xtask/src/qualification/handoff/checkpoint/import.rs)
+previously hashed local files, closed them and reopened the same names
+to populate the paused receiver. The independent re-export checked the
+result later. A changed file could therefore reach the device or
+register importer before detection.
+
+The new path reads each fixed object once into a bounded buffer. It
+requires 480 CPU bytes, 560 device bytes and 4656 interrupt bytes.
+It rejects nonregular files, final symlinks, size mismatches, trailing
+data and incorrect digests. Only those checked arrays supply the
+register and device submissions. The controller checks QMP pause and
+streams 256 frames of 2 MiB through one buffer, updating SHA-256 in
+guest order as it writes the same bytes at receiver-selected offsets.
+It checks EOF, compares the final digest and confirms pause before
+submitting any state. This avoids reopening RAM or buffering another
+512 MiB. Independent re-export and disk verification still apply.
+
+A RAM error can leave a partially populated, unusable receiver.
+Discard that process without dispatch. Source exit may already have
+occurred. Never treat an incomplete import as a release or authorize
+an automatic rollback from this local failure. Host mappings, QMP,
+the controller, private scratch and manifest trust remain privileged.
+Pause observations cannot exclude concurrent tampering by the host.
+
+### December 20 import tests
+
+The [receipts](dec20/import-buffers.jsonl) correspond to the
+[source hashes](dec20/buffers-source.sha256) on 6cdbc2d481.
+Use the export and load commands above. Export r4KjLn published a
+private checkpoint. In liKz0v a new receiver matched the RAM, CPU,
+device and interrupt digests without a source boot or execution
+grant. Load took 11.805 s including build and startup. The export
+suite itself includes a whole-board transfer. Only the later load
+establishes independent stopped import.
+
+To repeat the five file controls, copy the owner-private checkpoint
+into a fresh private directory, retain the original manifest digest
+and change the last byte of just one component in the copy. Set it to
+1 if zero, otherwise 0. Repeat load separately for cpu.bin, devices.bin,
+interrupts.bin, disk.raw and ram.bin, restoring each copy before the
+next run. Require the matching component error. All five failed at
+the input stage. Never commit snapshots or application data.
+
+For the second integrity boundary, eMB3PS used a disposable warm
+writes run on CPUs 10,12,14,16 with seven short services and native
+IPC. A test operator with the same UID watched events.jsonl for
+`staged` after source exit, then changed offset 536870911 of the
+worker's private ram.bin from 0 to 1 before it was consumed. The
+receiver returned `modified ram.bin`. No verified-buffer, commit or
+dispatch event appeared and the guardian reaped all children and
+removed scratch. A missed injection window is inconclusive. The unit
+test also covers truncation, extensions, wrong digests, symlinks and
+noncontiguous frame order.
+
+Two [sampled activations](standby.md#host-cpu-observations-during-receiver-activation)
+used the same warm writes profile. [Raw samples](dec20/import-samples.jsonl)
+use the same host clock as the TCP measurements.
+
+|Run|CPU mask|Dispatch ms|Callback ms|Write gap upper ms|Shell ms|Minimum IPC rounds|
+|---|---|---:|---:|---:|---:|---:|
+|ax5RFV ordinary|2,4,6,8|3267|4010.238|4390|6439|1344|
+|szhSgz spare|24,26,28,30|3440|5512.693|5979|8776|784|
+
+Both passed integrity, ongoing write, TCP, IPC and ownership checks.
+The spare missed the callback goal by 512.693 ms. In that trial the
+last data to SYN span was 1461.219 ms with 5.623 ms recorded host
+run queue wait. Neither test supports a guaranteed service bound.

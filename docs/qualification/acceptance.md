@@ -767,3 +767,12 @@ prefix, shell and native IPC checks. Compare identical CPU masks with
 sampling disabled and enabled and a narrower mask. Report observer CPU
 cost and sampling uncertainty. No host metric establishes seL4 budget
 consumption or queue starvation.
+
+## Stopped import integrity
+
+Verify the bytes used for each CPU, IRQ, device and RAM import against
+the committed digests with bounded lengths. Require paused destination
+before writing RAM and before submitting state. Reject wrong digests,
+truncation and trailing bytes, including in the last frame. A partial
+RAM write is confined to a disposable paused receiver that must be
+discarded on failure. Retain independent re-export and all guest checks.
