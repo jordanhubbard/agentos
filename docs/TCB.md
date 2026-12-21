@@ -2328,3 +2328,11 @@ copy errors and supplies no independent protection from the controller.
 No descriptor is delegated to a PD or guest. Only a trusted test guest
 and isolated lab images are in scope. No native seL4 grant or proof
 boundary changes.
+
+The private migration relay retains the download client port and TCP
+sequence and acknowledgement numbers in bounded host memory for timing
+correlation. Serialized packet samples contain only service, flags,
+payload length and host-relative time. The controller may inspect the
+entire stream. Keep timing reports and receiver scheduling counters
+operator-only. They confer no access to guest memory or trace readers
+in other domains.

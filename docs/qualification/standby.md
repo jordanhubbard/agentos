@@ -906,3 +906,43 @@ ownership without activation. Recovery H45Ra9 booted cold at epoch 3
 with a fresh network session and recovered 12 acknowledged records
 in 26.574 s from loss to service. This is local crash recovery.
 020hk5 rejected the observer option for the unsupported loss scenario.
+
+### Cumulative download acknowledgement and receiver scheduling
+
+Use the same private Linux lab as [file-backed v7 pre-copy](receiver.md#file-backed-v7-pre-copy).
+Run separately with fresh directories. Preserve result.json, events.jsonl
+and receiver-cpu.json under the printed evidence path.
+
+```sh
+export AOS_FP_SOURCE_RAM=file AOS_FP_VERIFY=parallel AOS_RECEIVER_CPU=1
+make qualification-checkpoint-fp-precopy AOS_RECEIVER_PERIOD=seven
+make qualification-checkpoint-fp-precopy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-fp-precopy AOS_RECEIVER_PERIOD=seven-vcpu
+unset AOS_FP_SOURCE_RAM AOS_FP_VERIFY AOS_RECEIVER_CPU
+```
+
+In evidence.relay.intervals_us, first_data_to_ack still measures the
+first observed ACK. For the final half of the established HTTP download,
+download_tail.last_to_ack measures time from the relay's last payload
+to a cumulative ACK at the exact end sequence. ack_to_fin measures
+time from that ACK until the guest sends FIN. One segment may do both.
+fin_to_syn runs until the callback connection begins. The three times
+must sum to last_data_to_syn. They share the controller clock. Several
+packets delivered together can have the same timestamp.
+
+The [relay](../../xtask/src/qualification/handoff/checkpoint/relay.rs)
+requires contiguous payload sequence numbers modulo 2^32, one observed
+client port on the download, no reset and a single guest FIN covering
+the last byte. A gap, overlap, missing ACK or ambiguous close suppresses
+the extra breakdown. A null result is missing attribution. The coarse
+intervals remain available when their own prerequisites hold. A partial,
+invalid or overflowing trace invalidates both. The relay sees only
+the post-link segment of this lab flow. It cannot authenticate a peer,
+validate the original handshake or prove durable delivery.
+
+For each of receiver_cpu.download_tail.last_ack, ack_fin and fin_syn
+apply the same sample bracketing rules as for last_syn. A zero duration
+can have nonzero counter deltas within the sampling margins. The FIN
+can precede process exit. The last window can include shell scheduling,
+digest calculation and callback startup. It cannot identify which
+guest code ran or establish the cause of a delay.

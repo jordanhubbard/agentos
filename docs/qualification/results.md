@@ -3868,3 +3868,54 @@ Separately, [soak cycles 47 through 51](dec21/soak-interim.jsonl)
 passed mixed boots and volatile whole-board moves on the earlier build.
 The five move intervals were 1655–1668 ms from stop to running. Cycle 52
 had begun at collection time. This is interim evidence only.
+
+### Download completion to callback on v7
+
+[Reproduction](standby.md#cumulative-download-acknowledgement-and-receiver-scheduling) ·
+[Receipts](dec21/v7cpu.jsonl) · [Samples](dec21/v7cpu-samples.jsonl) ·
+[Host checks](dec21/v7cpu.txt) · [Code](dec21/v7cpu.sha256)
+
+The direct v7 Linux lab used one emulated A57 CPU per board, Buildroot,
+seven short service periods, parallel disk verification, two storage
+providers and a private local quorum. All runs enabled host scheduling
+measurement. The reference at a471bab15b predates the extra relay
+fields. The next two ran concurrently and preceded the extra unit
+tests. The last used the final source and shorter guest and VMM periods
+under the same reservations. The soak was active. The observations are
+from a shared machine and cannot measure a causal effect of changing
+periods or enabling the additional trace.
+
+|Case|Dispatch ms|Callback µs|Last data to full ACK µs|ACK to FIN µs|FIN to SYN µs|vCPU thread ms during FIN to SYN|Run queue ms during FIN to SYN|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|base|3544|4741494|—|—|—|—|—|
+|tune|5392|7132722|2170|8206|1529269|258.390|0.680|
+|busy with IPC|3911|6138907|2026|3438|1453576|247.652|3.082|
+|tune2 with seven-vcpu|3795|9010291|99552|6395|4005456|823.386|14.809|
+
+All four moves activated and released, matched the receiver RAM and
+reported no HTTP retry. The journal checks covered 21, 21, 22 and 23
+records respectively. The IPC case completed at least 1840 rounds.
+Three missed the five-second target. In tune the dispatch alone
+missed it. Retain the standard period and the existing deadline.
+
+In both measured seven-service runs, the download was acknowledged
+and closed within 11 ms of the last data. Most of the remaining
+last-data-to-SYN interval elapsed after the FIN. The shorter-period
+trial had a 4005 ms FIN-to-SYN interval. Its guest uptime advanced
+2.25 s around the digest command. Guest uptime and host relay times
+have separate origins and cannot be subtracted across clocks. Recorded
+host run queue waits were small. These measurements cannot distinguish
+guest scheduler delay from seL4 budget exhaustion or device waits.
+The next comparison needs guest process scheduling counters around
+the digest and receiver refill evidence while preserving the same job.
+
+The host sampler consumed 5.8–35.3 ms of thread CPU in these trials.
+All 29 window deltas and bounding margins were independently recomputed
+from raw samples. Sample rows store before and after times in µs, then
+CPU ns, run queue ns and timeslices relative to the first reading.
+A window uses the last sample ending at or before its start and the
+first sample starting at or after its end. The three fine intervals
+reconstructed each coarse interval exactly. Serialized packet samples
+had only the four allowed fields. Host tests and policy passed, with
+the optional remoteos-sdl check skipped. No kernel, guest image or PD
+changed. This host measurement does not establish physical migration.

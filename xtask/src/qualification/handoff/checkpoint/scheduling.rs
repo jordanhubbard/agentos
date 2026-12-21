@@ -194,6 +194,26 @@ impl Trace {
         let syn = last + interval("last_data_to_syn")?;
         let ack = first + interval("first_data_to_ack")?;
         ensure!(ack <= syn && syn <= arrival, "invalid receiver boundaries");
+        let tail = &intervals["download_tail"];
+        let breakdown = if tail.is_null() {
+            Value::Null
+        } else {
+            let span = |key: &str| {
+                tail[key]
+                    .as_u64()
+                    .map(u128::from)
+                    .context("invalid download interval")
+            };
+            let complete = last + span("last_to_ack")?;
+            let fin = complete + span("ack_to_fin")?;
+            ensure!(
+                complete >= ack && fin + span("fin_to_syn")? == syn,
+                "inconsistent download timeline"
+            );
+            json!({"last_ack":window(&self.rows,last,complete)?,
+                   "ack_fin":window(&self.rows,complete,fin)?,
+                   "fin_syn":window(&self.rows,fin,syn)?})
+        };
         let gap = self
             .rows
             .windows(2)
@@ -204,7 +224,8 @@ impl Trace {
             json!({"pid":self.pid,"tid":self.tid,"allowed_at_start":self.allowed,"samples":self.rows.len(),"observer_cpu_ns":self.cost,
             "max_sample_gap_us":gap,"submit_callback":window(&self.rows,submit,arrival)?,
             "data_ack":window(&self.rows,first,ack)?,"data_span":window(&self.rows,first,last)?,
-            "last_syn":window(&self.rows,last,syn)?,"syn_callback":window(&self.rows,syn,arrival)?}),
+            "last_syn":window(&self.rows,last,syn)?,"download_tail":breakdown,
+            "syn_callback":window(&self.rows,syn,arrival)?}),
         )
     }
 }
@@ -266,6 +287,13 @@ mod tests {
         let report = trace.report(3, 14, &intervals)?;
         assert_eq!(report["last_syn"]["from_us"], 6);
         assert_eq!(report["last_syn"]["to_us"], 9);
+        assert!(report["download_tail"].is_null());
+        intervals["download_tail"] = json!({"last_to_ack":1,"ack_to_fin":0,"fin_to_syn":2});
+        let split = trace.report(3, 14, &intervals)?;
+        assert_eq!(split["download_tail"]["fin_syn"]["from_us"], 7);
+        assert_eq!(split["download_tail"]["fin_syn"]["to_us"], 9);
+        intervals["download_tail"]["fin_to_syn"] = json!(3);
+        assert!(trace.report(3, 14, &intervals).is_err());
         intervals["data_span"] = json!(10);
         assert!(trace.report(3, 14, &intervals).is_err());
         assert!(trace.report(3, 14, &Value::Null).is_err());

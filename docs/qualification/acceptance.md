@@ -1849,3 +1849,15 @@ consistent application timestamp and no reported HTTP retry. Reject a
 duplicate instance, missing event, or substituted anonymous control.
 Print individual callback and disk gaps even on a deadline failure.
 Every callback must be strictly below 5000000 µs for a timing pass.
+
+### Attribute the post-transfer callback
+
+On the direct v7 profile preserve the original application deadline,
+FP witness, disk fence and workload. Add a bounded attribution only
+when a single download flow carries contiguous bytes, the cumulative
+ACK covers the tail and the guest closes that flow before the callback
+SYN. Require exact interval reconstruction and enclosing receiver CPU
+samples. Suppress this breakdown on a gap, duplicate or conflicting
+flow. Exercise sequence wrap, malformed and truncated traces and
+verify serialized samples exclude port, sequence and acknowledgement
+numbers. Retain a reference run and repeat with native IPC pressure.

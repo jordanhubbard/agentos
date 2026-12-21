@@ -36,12 +36,18 @@ pub(super) fn guest_clock(output: &str, id: &str, before: f64) -> anyhow::Result
     Ok(times)
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize)]
 pub(super) struct Sample {
     pub us: u128,
     pub service: u16,
     pub flags: u8,
     pub bytes: usize,
+    #[serde(skip)]
+    client: u16,
+    #[serde(skip)]
+    seq: u32,
+    #[serde(skip)]
+    ack: u32,
 }
 
 #[derive(Default, Serialize)]
@@ -51,6 +57,54 @@ pub(super) struct Trace {
     pub omitted: u64,
     pub invalid: bool,
     pub partial: bool,
+}
+
+// The split response is already established. Accept only the simple
+// lab case with no server FIN, no reset and no retransmitted data.
+// Refuse ambiguous flows without dropping the original coarse trace.
+fn download_tail(out: &Trace, input: &Trace, last: u128, syn: u128) -> Option<serde_json::Value> {
+    let mut data = input.samples.iter().filter(|s| s.service == 80);
+    let first = data.clone().find(|s| s.bytes != 0)?;
+    let client = first.client;
+    let mut end = first.seq;
+    if client == 0
+        || data.any(|s| {
+            if s.client != client || s.flags & 7 != 0 {
+                return true;
+            }
+            if s.bytes == 0 {
+                return false;
+            }
+            if s.seq != end {
+                return true;
+            }
+            end = end.wrapping_add(s.bytes as u32);
+            false
+        })
+    {
+        return None;
+    }
+    let mut covered = None;
+    let mut closed = None;
+    for s in out.samples.iter().filter(|s| s.service == 80) {
+        if s.client != client || s.flags & 0x16 != 0x10 || s.bytes != 0 {
+            return None;
+        }
+        if s.ack == end {
+            if s.us < last {
+                return None;
+            }
+            covered.get_or_insert(s.us);
+        } else if covered.is_some() || s.ack.wrapping_sub(first.seq) > end.wrapping_sub(first.seq) {
+            return None;
+        }
+        if s.flags & 1 != 0 && (covered.is_none() || closed.replace(s.us).is_some()) {
+            return None;
+        }
+    }
+    let (ack, fin) = (covered?, closed?);
+    Some(serde_json::json!({"last_to_ack":ack.checked_sub(last)?,
+        "ack_to_fin":fin.checked_sub(ack)?,"fin_to_syn":syn.checked_sub(fin)?}))
 }
 
 // Relay read boundaries only. An ACK need not acknowledge all bytes.
@@ -109,6 +163,7 @@ pub(super) fn intervals(
         "data_span":last.checked_sub(first)?,
         "first_data_to_ack":ack.checked_sub(first)?,
         "last_data_to_syn":syn.checked_sub(last)?,
+        "download_tail":download_tail(out,input,last,syn),
         "syn_to_request":request.checked_sub(syn)?,
         "request_to_reply":reply-request,
         "reply_to_fin":fin-reply
@@ -154,6 +209,9 @@ fn sample(h: &[u8], size: usize, outbound: bool, us: u128) -> Option<Sample> {
         service,
         flags: h[47],
         bytes: total - 20 - tcp,
+        client: word(h, if outbound { 34 } else { 36 }),
+        seq: u32::from_be_bytes(h[38..42].try_into().ok()?),
+        ack: u32::from_be_bytes(h[42..46].try_into().ok()?),
     })
 }
 
@@ -232,6 +290,9 @@ mod tests {
             service,
             flags,
             bytes,
+            client: 0,
+            seq: 0,
+            ack: 0,
         };
         let mut input = Trace {
             samples: vec![point(10, 80, 16, 3), point(12, 80, 24, 2)],
@@ -291,6 +352,60 @@ mod tests {
         p.extend_from_slice(b"secret");
         p[3] = 60;
         p
+    }
+
+    #[test]
+    fn cumulative_ack_wrap_and_redaction() {
+        let mut input = Observer::new();
+        let mut out = Observer::new();
+        let mut data = packet();
+        let h = &mut data[4..];
+        h[26..34].copy_from_slice(&[10, 0, 2, 100, 10, 0, 2, 15]);
+        h[34..38].copy_from_slice(&[0, 80, 0xab, 0xcd]);
+        h[38..42].copy_from_slice(&(u32::MAX - 2).to_be_bytes());
+        input.feed(&data, false, 10);
+        data[42..46].copy_from_slice(&3u32.to_be_bytes());
+        input.feed(&data, false, 12);
+        let mut ack = packet();
+        ack.truncate(58);
+        ack[3] = 54;
+        let h = &mut ack[4..];
+        h[17] = 40;
+        h[34..38].copy_from_slice(&[0xab, 0xcd, 0, 80]);
+        h[47] = 16;
+        h[42..46].copy_from_slice(&3u32.to_be_bytes());
+        out.feed(&ack, true, 11);
+        ack[46..50].copy_from_slice(&9u32.to_be_bytes());
+        out.feed(&ack, true, 13);
+        assert!(download_tail(&out.trace, &input.trace, 12, 20).is_none());
+        ack[51] = 17;
+        out.feed(&ack, true, 15);
+        let tail = |a: &Observer, b: &Observer| download_tail(&a.trace, &b.trace, 12, 20);
+        assert_eq!(
+            tail(&out, &input).unwrap(),
+            serde_json::json!({"last_to_ack":1,"ack_to_fin":2,"fin_to_syn":5})
+        );
+        let serialized = serde_json::to_value(&out.trace).unwrap();
+        assert_eq!(
+            serialized["samples"][1],
+            serde_json::json!({"flags":16,"bytes":0,"service":80,"us":13})
+        );
+        for seq in [2, 4, u32::MAX - 2] {
+            input.trace.samples[1].seq = seq;
+            assert!(tail(&out, &input).is_none());
+        }
+        input.trace.samples[1].seq = 3;
+        out.trace.samples[2].client += 1;
+        assert!(tail(&out, &input).is_none());
+        out.trace.samples[2].client -= 1;
+        out.trace.samples[2].ack = 8;
+        assert!(tail(&out, &input).is_none());
+        out.trace.samples[2].ack = 9;
+        out.trace.samples[1].flags = 17;
+        assert!(tail(&out, &input).is_none());
+        out.trace.samples[1].flags = 16;
+        out.trace.samples[1].us = 11;
+        assert!(tail(&out, &input).is_none());
     }
 
     #[test]
