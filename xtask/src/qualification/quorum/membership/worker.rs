@@ -7,6 +7,7 @@ const PROPOSAL: &str = "nodes/armvirt/proposal";
 pub(crate) struct Slot {
     store: Cluster,
     digest: String,
+    previous: Option<String>,
 }
 
 enum Outcome {
@@ -34,11 +35,20 @@ impl Slot {
         Ok(Self {
             store: authority(run)?,
             digest,
+            previous: None,
         })
     }
 
     fn token(&self, worker: u8) -> String {
-        format!("armvirt-{}-worker-{worker}-epoch-{worker}", self.digest)
+        let boot = if self.previous.is_some() {
+            "-boot-2"
+        } else {
+            ""
+        };
+        format!(
+            "armvirt-{}{boot}-worker-{worker}-epoch-{worker}",
+            self.digest
+        )
     }
 
     pub(crate) fn propose(&self, worker: u8) -> Result<()> {
@@ -56,7 +66,13 @@ impl Slot {
     fn request(&self, worker: u8) -> Result<String> {
         let token = self.token(worker);
         let state = match worker {
-            1 => format!(r#"version("{STATE}") = "0""#),
+            1 => match &self.previous {
+                Some(old) => format!(
+                    r#"value("{STATE}") = "exited-{old}"
+value("nodes/exited/{old}") = "waited""#
+                ),
+                None => format!(r#"version("{STATE}") = "0""#),
+            },
             2 => format!(r#"value("{STATE}") = "retired-{}""#, self.token(1)),
             _ => bail!("invalid worker"),
         };
@@ -361,5 +377,199 @@ value("nodes/dispatched/{token}") = "claimed""#
             }
         }
         Ok(())
+    }
+}
+
+// Single recovery only. Hold the original Child across the transport
+// failure. No PID supplied by a client can certify process death.
+pub(crate) struct Source {
+    slot: Slot,
+    child: Process,
+    token: String,
+}
+
+impl Source {
+    pub(crate) fn admit(run: &Run, mut slot: Slot, child: Process) -> Result<(Self, Permit)> {
+        ensure!(slot.previous.is_none(), "already replaced");
+        slot.propose(1)?;
+        let Decision::Granted(permit) = slot.decide(run, 1)? else {
+            bail!("source grant")
+        };
+        let token = slot.token(1);
+        run.event(json!({"bound_pid":child.0.id(),"source":token}))?;
+        Ok((Self { slot, child, token }, permit))
+    }
+
+    fn exit_txn(&self) -> String {
+        let token = &self.token;
+        format!(
+            r#"value("{STATE}") = "{token}"
+value("nodes/dispatched/{token}") = "claimed"
+version("nodes/exited/{token}") = "0"
+
+put {STATE} exited-{token}
+put nodes/exited/{token} waited
+del {PROPOSAL}
+
+get {STATE}
+
+"#
+        )
+    }
+
+    fn publish_exit(&mut self, run: &Run, crash: bool) -> Result<bool> {
+        let Some(status) = self.child.0.try_wait()? else {
+            return Ok(false);
+        };
+        use std::os::unix::process::ExitStatusExt;
+        ensure!(
+            if crash {
+                status.signal() == Some(libc::SIGKILL)
+            } else {
+                status.success()
+            },
+            "unexpected exit"
+        );
+        run.event(json!({"waited_pid":self.child.0.id(),"exit":status.to_string()}))?;
+        let token = &self.token;
+        match self
+            .slot
+            .transact(run, token, "exit", &self.exit_txn(), crash)?
+        {
+            Outcome::Applied => ensure!(!crash, "expected lost exit reply"),
+            Outcome::Refused => bail!("exit not recorded"),
+            Outcome::Unknown => {
+                let verify = format!(
+                    r#"value("{STATE}") = "exited-{token}"
+value("nodes/exited/{token}") = "waited"
+value("nodes/dispatched/{token}") = "claimed"
+version("{PROPOSAL}") = "0"
+
+get {STATE}
+
+get {STATE}
+
+"#
+                );
+                ensure!(
+                    matches!(
+                        self.slot
+                            .transact(run, token, "verify-exit", &verify, false)?,
+                        Outcome::Applied
+                    ),
+                    "uncertain exit"
+                );
+            }
+        }
+        Ok(true)
+    }
+
+    pub(crate) fn recover(
+        mut self,
+        run: &Run,
+        monitor: Option<&mut Monitor>,
+    ) -> Result<Replacement> {
+        let pid = self.child.0.id();
+        let mut monitor = monitor;
+        if let Some(monitor) = monitor.as_deref_mut() {
+            ensure!(
+                monitor.call("query-status", json!({}))?["running"] == true,
+                "source not running"
+            );
+            monitor.call("stop", json!({}))?;
+            ensure!(
+                monitor.call("query-status", json!({}))?["status"] == "paused",
+                "source not paused"
+            );
+        } else {
+            self.child.0.kill()?;
+            run.event(json!({"killed_pid":pid}))?;
+        }
+        self.slot.restart(run)?;
+        ensure!(
+            matches!(self.slot.claim(run, 1, false)?, Decision::Rejected),
+            "old dispatch reusable"
+        );
+        roles::deny(
+            run,
+            &self.slot.store,
+            ARM,
+            &["put", &format!("nodes/exited/{}", self.token), "waited"],
+        )?;
+        if monitor.is_some() {
+            ensure!(
+                !self.publish_exit(run, false)?,
+                "paused child reported dead"
+            );
+        }
+        self.slot.previous = Some(self.token.clone());
+        self.slot.propose(1)?;
+        ensure!(
+            matches!(self.slot.decide(run, 1)?, Decision::Rejected),
+            "unfenced takeover"
+        );
+        let exit = self.exit_txn();
+        let crash = monitor.is_none();
+        if let Some(monitor) = monitor {
+            ensure!(
+                self.child.0.try_wait()?.is_none(),
+                "child died before fencing"
+            );
+            run.event(json!({"paused_pid":pid,"takeover_denied":true}))?;
+            monitor.quit(&mut self.child)?;
+        } else {
+            run.event(json!({"unpublished_pid":pid,"takeover_denied":true}))?;
+            self.child.0.wait()?;
+        }
+        ensure!(self.publish_exit(run, crash)?, "missing exit");
+        // Exit must invalidate the proposal submitted while paused.
+        ensure!(
+            matches!(self.slot.decide(run, 1)?, Decision::Rejected),
+            "proposal survived exit"
+        );
+        Ok(Replacement {
+            slot: self.slot,
+            old: self.token,
+            exit,
+        })
+    }
+}
+
+pub(crate) struct Replacement {
+    slot: Slot,
+    old: String,
+    exit: String,
+}
+impl Replacement {
+    pub(crate) fn admit(&mut self, run: &Run) -> Result<Permit> {
+        ensure!(
+            output(self.slot.store.ctl(ARM).args(["put", PROPOSAL, &self.old]))? == "OK",
+            "replay proposal"
+        );
+        ensure!(
+            matches!(self.slot.decide(run, 1)?, Decision::Rejected),
+            "stale proposal accepted"
+        );
+        self.slot.propose(1)?;
+        let Decision::Granted(permit) = self.slot.decide(run, 1)? else {
+            bail!("no replacement grant")
+        };
+        ensure!(
+            matches!(
+                self.slot
+                    .transact(run, &self.old, "stale-exit", &self.exit, false)?,
+                Outcome::Refused
+            ),
+            "stale exit"
+        );
+        ensure!(
+            matches!(self.slot.claim(run, 1, false)?, Decision::Rejected),
+            "replacement claimed twice"
+        );
+        Ok(permit)
+    }
+
+    pub(crate) fn retire(mut self, run: &Run) -> Result<()> {
+        self.slot.retire(run, 1)
     }
 }

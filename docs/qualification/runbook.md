@@ -2176,3 +2176,37 @@ If the dispatch claim is present leave the slot occupied and stop the
 local board. A response lost after START could mean the worker is live.
 Do not start a replacement from these receipts. See the
 [reconciliation evidence](dec21/arm-reconcile/README.md).
+
+### Arm cold replacement after UART loss
+
+Use the [local quorum setup](#arm-worker-authorization-with-local-quorum),
+the same pinned QEMU virt image and a short private local scratch path.
+This suite disconnects its own UARTs, kills and restarts disposable
+voters and forcibly kills one local QEMU. No external endpoint is used.
+
+```sh
+set -eu
+export TMPDIR=/var/tmp
+export ARM_PORT_IMAGE="$PWD/_build/evidence/arm-port-wqiJHU/port.img"
+timeout -k 15 230 make qualification-arm-fence
+```
+
+Require a passing result.json and, on Linux, a clean cleanup.json.
+In the printed directory inspect the source and replacement serial
+logs alongside these records.
+
+```sh
+for case in partial start stop crash
+do
+  jq -c '.event | select(.decision or .transport_lost or .bound_pid or .takeover_denied or .waited_pid or .replacement_pid)' "$case/events.jsonl"
+done
+```
+
+If a UART reply is incomplete, never send the command again. Stop
+admission until the supervisor can confirm exit using its own child
+handle and the controller can commit or confirm the matching exit
+record. Do not manually clear dispatch records or infer exit from
+a paused board, a dead socket or a PID reported by a caller. Failed
+runs must retain their evidence. There is no external resource
+takeover procedure for physical nodes in this profile.
+See [the trial results](dec21/arm-fence/README.md).

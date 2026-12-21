@@ -3161,3 +3161,21 @@ proposal and before submission, then restore the old proposal after
 cancellation and submit the delayed transaction. Require rejection
 before accepting a fresh proposal. After every restart verify the Arm
 principal cannot forge or delete issuance, cancellation or claims.
+
+### Cold Arm replacement after transport loss
+
+[Issue 448](https://github.com/jordanhubbard/agentos/issues/448) requires
+three fresh labs. Disconnect after seven START bytes, after one reply
+byte to a complete START and after one reply byte to STOP under load.
+Verify the serial outcomes independently. Restart all voters and refuse
+duplicate dispatch. While QEMU is confirmed paused require both exit
+publication and replacement admission to fail. Wait for that exact
+child to exit before recording a fence. A fresh boot must observe
+zero counters. Reject stale proposals, stale release and double claims,
+then demonstrate at least 4096 IPC publications and stop the replacement.
+Require the Linux guardian to leave no scratch or descendants.
+
+A fourth run must kill an active QEMU after at least 4096 publications.
+Refuse takeover until exit is published, require a SIGKILL wait status
+and discard the exit transaction response before parsing. Require a
+quorum read transaction confirming the exact fence before replacement.

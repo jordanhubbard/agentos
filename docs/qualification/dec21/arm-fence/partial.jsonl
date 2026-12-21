@@ -1,0 +1,32 @@
+{"event":{"decision":"issue-1","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":6723723}
+{"event":{"decision":"dispatch-2","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":6754860}
+{"event":{"bound_pid":2272913,"source":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":6760238}
+{"event":{"counters":[0,0,0,0],"elapsed_us":35878,"header":[1,1,4,0,1,0],"operator":"original","request":[1,1,3,0,0,0,0,3]},"us":6800683}
+{"event":{"reply_bytes":0,"request":[1,2,1,1,1,0,0],"transport_lost":"original"},"us":6805280}
+{"event":{"initial_term":2,"term":3,"voters_restored":3},"us":7667309}
+{"event":{"decision":"dispatch-3","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":7692799}
+{"event":{"decision":"issue-4","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-boot-2-worker-1-epoch-1"},"us":7766023}
+{"event":{"paused_pid":2272913,"takeover_denied":true},"us":7770630}
+{"event":{"exit":"exit status: 0","waited_pid":2272913},"us":7781440}
+{"event":{"decision":"exit-5","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":7807198}
+{"event":{"decision":"issue-6","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-boot-2-worker-1-epoch-1"},"us":7838442}
+{"event":{"counters":[0,0,0,0],"elapsed_us":38529,"header":[1,1,4,0,1,0],"operator":"replacement","request":[1,1,3,0,0,0,0,3]},"us":7958491}
+{"event":{"decision":"issue-7","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-boot-2-worker-1-epoch-1"},"us":8018332}
+{"event":{"decision":"issue-8","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-boot-2-worker-1-epoch-1"},"us":8068475}
+{"event":{"decision":"dispatch-9","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-boot-2-worker-1-epoch-1"},"us":8108366}
+{"event":{"decision":"stale-exit-10","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":8138205}
+{"event":{"decision":"dispatch-11","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-boot-2-worker-1-epoch-1"},"us":8164212}
+{"event":{"counters":[53,0,56,0],"elapsed_us":24483,"header":[1,2,4,1,1,0],"operator":"replacement","request":[1,2,1,1,1,0,0,2]},"us":8194379}
+{"event":{"counters":[167,0,171,0],"elapsed_us":23806,"header":[1,3,4,1,1,0],"operator":"replacement","request":[1,3,3,0,0,0,0,1]},"us":8223539}
+{"event":{"counters":[540,0,543,0],"elapsed_us":26134,"header":[1,4,4,1,1,0],"operator":"replacement","request":[1,4,3,0,0,0,0,6]},"us":8254274}
+{"event":{"counters":[841,0,845,0],"elapsed_us":23321,"header":[1,5,4,1,1,0],"operator":"replacement","request":[1,5,3,0,0,0,0,7]},"us":8282164}
+{"event":{"counters":[1351,0,1355,0],"elapsed_us":34470,"header":[1,6,4,1,1,0],"operator":"replacement","request":[1,6,3,0,0,0,0,4]},"us":8322500}
+{"event":{"counters":[2065,0,2069,0],"elapsed_us":31824,"header":[1,7,4,1,1,0],"operator":"replacement","request":[1,7,3,0,0,0,0,5]},"us":8360389}
+{"event":{"counters":[3033,0,3036,0],"elapsed_us":34822,"header":[1,8,4,1,1,0],"operator":"replacement","request":[1,8,3,0,0,0,0,10]},"us":8400692}
+{"event":{"counters":[3735,0,3738,0],"elapsed_us":24685,"header":[1,9,4,1,1,0],"operator":"replacement","request":[1,9,3,0,0,0,0,11]},"us":8430719}
+{"event":{"counters":[4428,0,4431,0],"elapsed_us":30502,"header":[1,10,4,1,1,0],"operator":"replacement","request":[1,10,3,0,0,0,0,8]},"us":8470407}
+{"event":{"loss_to_progress_us":1668121,"progress":4428,"replacement_pid":2276017},"us":8478858}
+{"event":{"counters":[5121,0,5125,0],"elapsed_us":31213,"header":[1,11,4,0,2,1],"operator":"replacement","request":[1,11,2,1,1,0,0,8]},"us":8520024}
+{"event":{"counters":[5121,0,5125,0],"elapsed_us":31255,"header":[1,12,4,0,2,1],"operator":"replacement","request":[1,12,3,0,0,0,0,14]},"us":8559583}
+{"event":{"actor":"controller","from":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-boot-2-worker-1-epoch-1","instance":"node-test","launch_to_reap_us":23191,"result":"SUCCESS","to":"retired","transaction":"txn-12","wait":"pidfd"},"us":8587391}
+{"event":{"case":"partial","replacement_exit":"QMP quit"},"us":8603544}

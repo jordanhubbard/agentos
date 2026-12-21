@@ -16,6 +16,7 @@ pub(super) fn protected(suite: Suite) -> bool {
             suite,
             Suite::ArmAuthority
                 | Suite::ArmReconcile
+                | Suite::ArmFence
                 | Suite::Handoff
                 | Suite::Rehearse
                 | Suite::Provision

@@ -94,6 +94,7 @@ enum Suite {
     ArmAdmission,
     ArmAuthority,
     ArmReconcile,
+    ArmFence,
     Pi5Capture,
     LargeInitrd,
     Checkpoint,
@@ -442,6 +443,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::ArmAdmission => "arm-admission",
         Suite::ArmAuthority => "arm-authority",
         Suite::ArmReconcile => "arm-reconcile",
+        Suite::ArmFence => "arm-fence",
         Suite::Pi5Capture => "pi5-capture",
         Suite::LargeInitrd => "large-initrd",
         Suite::Checkpoint => "checkpoint",
@@ -663,6 +665,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ArmAdmission => arm::admission(&run),
             Suite::ArmAuthority => arm::port::authority(&run, false),
             Suite::ArmReconcile => arm::port::authority(&run, true),
+            Suite::ArmFence => arm::port::fence(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),
             Suite::Nixos

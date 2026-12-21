@@ -36,6 +36,10 @@ qualification-fast qualification-integration qualification-soak qualification-ha
 qualification-rocky-deny:
 	cargo xtask qualify rocky-deny
 
+.PHONY: qualification-arm-fence
+qualification-arm-fence:
+	cargo xtask qualify arm-fence
+
 .PHONY: qualification-arm-reconcile
 qualification-arm-reconcile:
 	cargo xtask qualify arm-reconcile

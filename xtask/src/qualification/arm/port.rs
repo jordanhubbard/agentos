@@ -171,11 +171,14 @@ fn boot_port(run: &Run, name: &str) -> Result<()> {
     launch(run, name, |operator| operator.exercise())
 }
 
-fn launch(
-    run: &Run,
-    name: &str,
-    exercise: impl FnOnce(&mut Operator<'_>) -> Result<()>,
-) -> Result<()> {
+struct Board<'a> {
+    operator: Operator<'a>,
+    child: Process,
+    monitor: Monitor,
+    _sockets: tempfile::TempDir,
+}
+
+fn boot<'a>(run: &'a Run, name: &'a str) -> Result<Board<'a>> {
     let fat = name == "port-fat";
     let sockets = private_dir().tempdir()?;
     let qmp = sockets.path().join("qmp");
@@ -222,7 +225,7 @@ fn launch(
     }
     let start = Instant::now();
     let mut child = run.launch(&mut q, name)?;
-    let mut monitor = Monitor::open(&qmp, &mut child)?;
+    let monitor = Monitor::open(&qmp, &mut child)?;
     let socket = UnixStream::connect(&uart)?;
     socket.set_read_timeout(Some(Duration::from_secs(3)))?;
     socket.set_write_timeout(Some(Duration::from_secs(3)))?;
@@ -237,15 +240,31 @@ fn launch(
         );
         sleep(Duration::from_millis(20));
     }
-    exercise(&mut Operator {
-        socket,
-        run,
-        name,
-        serial: serial.clone(),
-        start,
-    })?;
-    monitor.quit(&mut child)?;
-    let log = fs::read_to_string(&serial)?;
+    Ok(Board {
+        operator: Operator {
+            socket,
+            run,
+            name,
+            serial,
+            start,
+        },
+        child,
+        monitor,
+        _sockets: sockets,
+    })
+}
+
+fn launch(
+    run: &Run,
+    name: &str,
+    exercise: impl FnOnce(&mut Operator<'_>) -> Result<()>,
+) -> Result<()> {
+    let fat = name == "port-fat";
+    let mut board = boot(run, name)?;
+    exercise(&mut board.operator)?;
+    board.monitor.quit(&mut board.child)?;
+    let start = board.operator.start;
+    let log = fs::read_to_string(&board.operator.serial)?;
     ensure!(
         !log.contains("FAILED") && !log.contains("MON|ERROR") && !log.contains("unexecuted reply"),
         "board failure"
@@ -367,7 +386,7 @@ enum Case {
     Claimed,
 }
 
-pub(in super::super) fn authority(run: &Run, recover: bool) -> Result<Value> {
+fn pinned(run: &Run) -> Result<(PathBuf, String)> {
     let source = std::env::var_os("ARM_PORT_IMAGE")
         .context("set ARM_PORT_IMAGE to the qualified port.img")?;
     let target = run.dir.join("port.img");
@@ -381,6 +400,11 @@ pub(in super::super) fn authority(run: &Run, recover: bool) -> Result<Value> {
         digest == "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
         "unqualified UART payload"
     );
+    Ok((target, digest))
+}
+
+pub(in super::super) fn authority(run: &Run, recover: bool) -> Result<Value> {
+    let (target, digest) = pinned(run)?;
     use Case::*;
     let cases: &[(&str, Case)] = if recover {
         &[
@@ -548,4 +572,123 @@ fn successor_requires_fault_after_resume() {
     assert!(successor_done(published, [2, 2, 1], frozen).is_err());
     assert!(successor_done(frozen, [2, 2, 1], [4495, 1, 4498, 3]).is_err());
     assert!(successor_done(frozen, [1, 2, 1], published).is_err());
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Cut {
+    PartialStart,
+    StartReply,
+    StopReply,
+    Crash,
+}
+
+fn loaded(op: &mut Operator<'_>, id: u8) -> Result<(u8, [u64; 4])> {
+    let first = op.exchange(request(2, START, id, 1), OK, [1, 1, 0])?;
+    for n in 3..80 {
+        let c = op.exchange(request(n, STATUS, 0, 0), OK, [1, 1, 0])?;
+        ensure!(c[1] == 0 && c[3] == 0, "inactive worker ran");
+        if c[0] > first[0] && c[0] >= 4096 {
+            return Ok((n + 1, c));
+        }
+    }
+    bail!("worker stalled")
+}
+
+fn disconnect(op: &mut Operator<'_>, id: u8, cut: Cut) -> Result<()> {
+    ensure!(
+        op.exchange(request(1, STATUS, 0, 0), OK, [0, 1, 0])? == [0; 4],
+        "dirty source"
+    );
+    let data = if cut == Cut::StopReply {
+        let (seq, _) = loaded(op, id)?;
+        request(seq, STOP, id, 1)
+    } else {
+        request(2, START, id, 1)
+    };
+    let sent = if cut == Cut::PartialStart { 7 } else { 8 };
+    op.socket.write_all(&data[..sent])?;
+    let mut prefix = [0];
+    if sent == 8 {
+        op.socket.read_exact(&mut prefix)?;
+        ensure!(prefix == [1], "unexpected version");
+    }
+    op.socket.shutdown(std::net::Shutdown::Both)?;
+    op.run.event(json!({"transport_lost":op.name,"request":&data[..sent],"reply_bytes":usize::from(sent==8)}))
+}
+
+fn check_cut(path: &Path, started: bool, stopped: bool) -> Result<()> {
+    let log = fs::read_to_string(path)?;
+    ensure!(
+        log.matches("AOS node resumed=1").count() == usize::from(started)
+            && log.matches("AOS node eviction complete").count() == usize::from(stopped)
+            && !log.contains("resumed=2")
+            && !log.contains("FAILED")
+            && !log.contains("MON|ERROR")
+            && !log.contains("unexecuted reply"),
+        "unexpected cut trace {}",
+        path.display()
+    );
+    Ok(())
+}
+
+pub(in super::super) fn fence(run: &Run) -> Result<Value> {
+    use super::super::quorum::membership::worker::{Slot, Source};
+    let (target, digest) = pinned(run)?;
+    for (name, cut) in [
+        ("partial", Cut::PartialStart),
+        ("start", Cut::StartReply),
+        ("stop", Cut::StopReply),
+        ("crash", Cut::Crash),
+    ] {
+        let trial = run.child(name)?;
+        fs::hard_link(&target, trial.dir.join("port.img"))?;
+        let slot = Slot::new(&trial, digest.clone())?;
+        let Board {
+            mut operator,
+            child,
+            mut monitor,
+            _sockets,
+        } = boot(&trial, "original")?;
+        let (source, permit) = Source::admit(&trial, slot, child)?;
+        let control = if cut == Cut::Crash {
+            ensure!(
+                operator.exchange(request(1, STATUS, 0, 0), OK, [0, 1, 0])? == [0; 4],
+                "dirty source"
+            );
+            loaded(&mut operator, permit.consume())?;
+            None
+        } else {
+            disconnect(&mut operator, permit.consume(), cut)?;
+            Some(&mut monitor)
+        };
+        let start = Instant::now();
+        let mut replacement = source.recover(&trial, control)?;
+        check_cut(
+            &operator.serial,
+            cut != Cut::PartialStart,
+            cut == Cut::StopReply,
+        )?;
+        let mut board = boot(&trial, "replacement")?;
+        let op = &mut board.operator;
+        ensure!(
+            op.exchange(request(1, STATUS, 0, 0), OK, [0, 1, 0])? == [0; 4],
+            "dirty replacement"
+        );
+        let permit = replacement.admit(&trial)?;
+        let (seq, c) = loaded(op, permit.consume())?;
+        trial.event(json!({"replacement_pid":board.child.0.id(),"progress":c[0],"loss_to_progress_us":start.elapsed().as_micros()}))?;
+        let frozen = op.exchange(request(seq, STOP, 1, 1), OK, [0, 2, 1])?;
+        ensure!(
+            frozen[0] >= c[0]
+                && frozen[1] == 0
+                && frozen[3] == 0
+                && op.exchange(request(seq + 1, STATUS, 0, 0), OK, [0, 2, 1])? == frozen,
+            "replacement drift"
+        );
+        replacement.retire(&trial)?;
+        board.monitor.quit(&mut board.child)?;
+        check_cut(&op.serial, true, true)?;
+        trial.event(json!({"case":name,"replacement_exit":"QMP quit"}))?;
+    }
+    Ok(json!({"image":digest,"cold_replacements":4,"physical_hosts":0}))
 }
