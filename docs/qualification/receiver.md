@@ -2533,3 +2533,58 @@ durations less the enclosing wall interval and one microsecond of
 rounding allowance, floored at zero. These bounds show concurrent
 intervals. They cannot establish a corresponding reduction in pause
 time. Keep the application deadline independent of both.
+
+### Storage service loss
+
+Use the private Linux lab with the same receiver images, host tools,
+quorum and disk preparation as [parallel transfer](#parallel-spare-transfer).
+The transfer Make target creates new instances and disposable storage.
+No physical disk or network changes are required. Run each positive
+profile three times in a dedicated checkout. Run sequentially when
+sharing a build directory.
+
+```sh
+export TMPDIR=/var/tmp AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD=seven
+export AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer
+export AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock
+export AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context
+unset AOS_FP_TARGET_SCAN
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=compare
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-storage
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-storage-overlap
+```
+
+The comparison exercises a planned transfer. The next two cases inject
+a storage outage on the imported primary before any dispatch permit.
+Only the last one overlaps the stopped source sweep with copying,
+hashing, syncing and rereading rescue RAM. Both reads use the same
+validated frame extents in guest order. The spare remains disconnected
+during staging. The live controller checks the paused QEMU process
+after a real failed read through hd0, then separately kills and reaps
+it before rechecking the staged owner. Keep the primary exit and
+the spare's subsequent admission evidence together.
+
+Both commands below must exit nonzero. A timeout is inconclusive.
+For the first, pass the reported evidence directory to the loss
+checker. Require both failed rollback attempts, two staged owner
+checks and no dispatch. For the second require a source RAM copy
+mismatch after the final sweep, no rescue-ready, source-reaped or
+commit marker, and clean guardian teardown.
+
+```sh
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-storage-lost
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-storage-corrupt
+```
+
+Replay the [retained trials](dec21/provider-loss/README.md) separately.
+The series command returns nonzero on a missed application deadline.
+A successful rejection replay confirms the expected failure sequence.
+It does not turn an interrupted transfer into a recovery success.
+
+```sh
+proof="$PWD/docs/qualification/dec21/provider-loss"
+FP_LOSS="$(echo "$proof"/lost/checkpoint-*)" make qualification-check-fp-loss
+FP_RUNS="$(echo "$proof"/serial/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo "$proof"/overlap/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo "$proof"/normal/checkpoint-*)" make qualification-check-fp-series
+```

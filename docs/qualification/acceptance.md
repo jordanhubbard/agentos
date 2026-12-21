@@ -2689,3 +2689,50 @@ The preliminary EL0 counter read faulted before returning a value.
 Use host monotonic timestamps at the serial batch boundaries instead.
 Reject coalesced boundaries and retain raw pairs. Do not widen the
 counter permissions or put the benchmark into a deployable image.
+
+### Storage service death before receiver retirement
+
+On a staged v7 cut with a reserved spare, require a real withheld write,
+SIGKILL and reap the primary NBD service while the imported QEMU board
+is still paused. Force a new read through its actual block frontend.
+Require a fresh I/O failure, unchanged disk and a live paused board
+before retiring the board. Require the same quorum fences, copy checks,
+independent spare readbacks and writer revocation as parallel recovery.
+Repeat three times, replay the sequence including provider order, and
+measure the existing application deadline separately. Losing the spare
+too must leave ownership staged without grant or dispatch.
+
+### Concurrent rescue copy at the frozen source
+
+Keep the storage-first fault and five-second limit. With the source
+paused, concurrently read its pinned backing for the final dirty-page
+sweep and the independently hashed and reread rescue copy. Join both
+before source retirement. Require identical guest-order RAM digests,
+the same frame list, post-join paused status and positive measured
+overlap in three fresh trials. Reject mixed serial and overlap series
+and inconsistent durations. Flip the last rescue byte in a private
+control and require refusal before source retirement or dispatch.
+
+For the double loss case, provide an independent Make replay command
+that requires the unsuccessful run status, exact QEMU denial and read
+error, ordered provider and VM exits, both failed rollback attempts,
+linearizable staged checks and clean teardown. Reject omitted evidence,
+changed actor IDs, a successful rollback or any activation event.
+
+In successful storage-first replay require strictly advancing controller
+markers from source storage revocation through callback. Publish adjacent
+intervals and check their sum against the complete marker window. Keep
+the separate application timer as the sole deadline authority. Reject
+missing or reversed times and do not combine storage-first profiles.
+
+Use the clock trial's relay observations to reconcile the resumed
+download, covering ACK, FIN and callback connection. Require the exact
+sum of the three download tail intervals, dispatch before submission,
+callback between request and reply and matching result and event
+fields. Retain only aggregate intervals in public excerpts. Reject
+missing relay observations or impossible ordering.
+
+Run the same direct v7 clock workload three times with compare mode and
+no injected loss. Verify both receiver memory checks and replay ownership
+under the same five-second limit. Report this control separately from
+recovery trials, including timing failures.

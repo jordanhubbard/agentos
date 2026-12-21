@@ -1138,6 +1138,45 @@ pub(super) fn import_stopped(
             volume::epoch::denied_write(run, &mut dst, &disk, "target-lost")?;
             let old = dst.vm.0.id();
             let start = Instant::now();
+            let provider = dst.destination.take().context("no old provider")?;
+            let old_provider = provider.provider_pid();
+            let remaining = if backing::storage_loss(profile) {
+                // A dead backend does not fence the board. Keep the guest
+                // paused and observe an actual block failure before retirement.
+                let log = run.dir.join("primary/target.log");
+                let before = fs::read(&log)?;
+                provider.stop(run)?;
+                ensure!(
+                    dst.status()? == "paused",
+                    "receiver ran after provider loss"
+                );
+                dst.monitor.call(
+                    "human-monitor-command",
+                    json!({
+                        "command-line":r#"qemu-io hd0 "read 1048576 4096""#
+                    }),
+                )?;
+                let after = fs::read(log)?;
+                let added = after
+                    .strip_prefix(before.as_slice())
+                    .context("changed primary log")?;
+                ensure!(
+                    std::str::from_utf8(added)?
+                        .lines()
+                        .filter(|l| *l == "read failed: Input/output error")
+                        .count()
+                        == 1
+                        && dst.status()? == "paused"
+                        && sha256_file(&disk)? == hash,
+                    "missing paused provider read failure"
+                );
+                run.event(json!({"phase":"receiver-storage-lost","cut":cut,
+                    "pid":old,"provider":old_provider,"disk":hash,"paused":true,
+                    "read_errno":"EIO","offset":1048576,"bytes":4096}))?;
+                None
+            } else {
+                Some(provider)
+            };
             dst.crash()?;
             ensure!(
                 dst.vm
@@ -1146,9 +1185,9 @@ pub(super) fn import_stopped(
                     .is_some_and(|s| s.signal() == Some(libc::SIGKILL)),
                 "receiver death not confirmed"
             );
-            let provider = dst.destination.take().context("no old provider")?;
-            let old_provider = provider.provider_pid();
-            provider.stop(run)?;
+            if let Some(provider) = remaining {
+                provider.stop(run)?;
+            }
             ensure!(sha256_file(&disk)? == hash, "lost receiver changed disk");
             drop((dst, volume, port));
             run.event(
@@ -1204,7 +1243,7 @@ pub(super) fn import_stopped(
                     trial.fp_spare.take().context("missing reserved receiver")?;
                 ensure!(!damage, "invalid replacement profile");
                 ready.check_ready()?;
-                if profile == "replace-ready-lost" {
+                if matches!(profile, "replace-ready-lost" | "replace-storage-lost") {
                     let pid = ready.node.vm.0.id();
                     ready.node.crash()?;
                     ensure!(
@@ -1251,6 +1290,12 @@ pub(super) fn import_stopped(
                 "old_pid":old,"old_provider":old_provider,"boot_us":start.elapsed().as_micros()});
             if reserved {
                 record["reserved"] = json!(true);
+                if backing::storage_loss(profile) {
+                    record["storage_first"] = json!(true);
+                    if backing::concurrent_rescue(profile) {
+                        record["concurrent_rescue"] = json!(true);
+                    }
+                }
                 let elapsed = record.as_object_mut().unwrap().remove("boot_us").unwrap();
                 record["handoff_us"] = elapsed;
             }

@@ -118,6 +118,11 @@ qualification-check-ram-pressure:
 qualification-check-fp-cancel:
 	@cargo xtask check-fp-cancel -- "$$FP_CANCEL_RUN"
 
+.PHONY: qualification-check-fp-loss
+qualification-check-fp-loss:
+	@test -n "$$FP_LOSS"
+	cargo xtask check-fp-loss -- "$$FP_LOSS"
+
 .PHONY: qualification-check-fp-series
 qualification-check-fp-series:
 	@set -f; cargo xtask check-fp-series -- $$FP_RUNS

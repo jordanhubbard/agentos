@@ -2593,3 +2593,14 @@ staging worker writes guest frames and the verification worker reads
 them after import. Only the controller issues QMP and ownership commands.
 Both reads depend on the same QEMU and host memory integrity. Their
 agreement detects some transfer errors but cannot attest a hostile host.
+
+The [storage loss experiment](qualification/receiver.md#storage-service-loss)
+keeps fault injection and the QEMU block probe in the trusted controller.
+A provider exit does not revoke the board's CPU or NIC. The controller
+must reap that process separately. During optional concurrent capture,
+a scoped worker reads the same frozen host RAM file by offset and
+writes a private rescue file. Its readback worker and the foreground
+sweep must finish before the controller can advance the cut. These
+threads share the controller address space and its trust boundary.
+The replay tool relies on honest local QMP, process and transaction
+records. It cannot attest a remote host.

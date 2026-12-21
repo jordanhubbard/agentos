@@ -6206,3 +6206,24 @@ smaller installer suite 105.499 s and the full private-disk suite
 was checked without execution on a Pi. No physical installation,
 cluster admission, durability or migration result follows from these
 tests.
+
+### December 21 · Recovery after a precommit storage outage
+
+The [v7 trials](dec21/provider-loss/README.md) completed three planned
+handoffs without fault injection and six recoveries after forced NBD
+loss during a paused import. The first board reported EIO before
+retirement in all six recovery trials. A reserved receiver took over
+only after the first board was reaped and the staged owner verified.
+The original TCP peer and guest application exchange survived. The
+controller replayed the ownership history. This requires the trusted
+controller and its local artifacts to survive.
+
+All three series missed the strict five-second callback criterion.
+The planned runs took 4.476–5.267 s to callback, with two under the
+limit. Recovery took 6.530–8.546 s with a serial rescue copy and
+6.600–8.461 s with a concurrent copy. The latter overlapped the final
+sweep by at least 356–403 ms. The controller rejected corruption
+during the copy. Killing the spare as well left the owner staged.
+None of these results qualify physical host failure, cross-ISA
+migration or an interrupted committed writer. See
+[commands and limits](receiver.md#storage-service-loss).

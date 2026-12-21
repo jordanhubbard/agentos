@@ -418,5 +418,13 @@ pub(super) fn reserved(mode: &str) -> bool {
 }
 
 pub(super) fn parallel_spare(mode: &str) -> bool {
-    matches!(mode, "replace-parallel" | "replace-parallel-damage")
+    matches!(mode, "replace-parallel" | "replace-parallel-damage") || storage_loss(mode)
+}
+
+pub(super) fn storage_loss(mode: &str) -> bool {
+    matches!(mode, "replace-storage" | "replace-storage-lost") || concurrent_rescue(mode)
+}
+
+pub(super) fn concurrent_rescue(mode: &str) -> bool {
+    matches!(mode, "replace-storage-overlap" | "replace-storage-corrupt")
 }

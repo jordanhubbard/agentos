@@ -15,13 +15,13 @@ pub(super) struct Ownership {
     dispatched: bool,
 }
 
-fn digest(v: &Value) -> Result<&str> {
+pub(super) fn digest(v: &Value) -> Result<&str> {
     v.as_str()
         .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
         .context("invalid migration digest")
 }
 
-fn pid(v: &Value) -> Result<u64> {
+pub(super) fn pid(v: &Value) -> Result<u64> {
     v.as_u64()
         .filter(|n| (2..=i32::MAX as u64).contains(n))
         .context("bad migration PID")

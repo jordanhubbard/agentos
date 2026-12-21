@@ -2547,30 +2547,68 @@ fn export_guest(
             max_span = 2 << 20;
         }
         let rebuild = receiver.seed.as_ref().is_some_and(precopy::Seed::rebuild);
-        let result = precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?;
+        let scan = std::env::var("AOS_FP_TARGET_SCAN").ok();
+        let concurrent = scan.as_deref().is_some_and(backing::concurrent_rescue);
+        let capture = |file: &File| -> Result<_> {
+            let start = Instant::now();
+            let (pin, _) = backing::capture(
+                file,
+                &extents,
+                &dir.join("rescue.bin"),
+                id.as_bytes(),
+                512 << 20,
+                scan.as_deref() == Some("replace-storage-corrupt"),
+            )?;
+            File::open(dir)?.sync_all()?;
+            Ok((pin, start.elapsed().as_micros()))
+        };
+        let mut sweep = |src: &mut Node| {
+            precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)
+        };
+        let (result, early) = if concurrent {
+            ensure!(el0 && src.status()? == "paused", "running rescue source");
+            let (file, mode) = src.source_ram.as_ref().context("no source backing")?;
+            ensure!(mode == "file", "invalid concurrent rescue backing");
+            // Both readers use positioned I/O on the same frozen inode.
+            // Only the controller may operate on the VMM and receiver.
+            let retained = file.try_clone()?;
+            std::thread::scope(|scope| -> Result<_> {
+                let begin = Instant::now();
+                let worker =
+                    std::thread::Builder::new().spawn_scoped(scope, || capture(&retained))?;
+                let start = Instant::now();
+                let result = sweep(src);
+                let sweep_us = start.elapsed().as_micros();
+                let copy = worker
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("rescue capture panicked"))??;
+                Ok((result?, Some((copy, sweep_us, begin.elapsed().as_micros()))))
+            })?
+        } else {
+            (sweep(src)?, None)
+        };
         if let Some((_retained, mode)) = src.source_ram.take() {
-            if let Ok(profile) = std::env::var("AOS_FP_TARGET_SCAN") {
-                if backing::protected(&profile) || backing::replace(&profile) {
+            if let Some(profile) = scan.as_deref() {
+                if backing::protected(profile) || backing::replace(profile) {
                     ensure!(
                         el0 && mode == "file" && src.status()? == "paused",
                         "invalid rescue source"
                     );
-                    let begin = Instant::now();
-                    let (pin, _) = backing::capture(
-                        &_retained,
-                        &extents,
-                        &dir.join("rescue.bin"),
-                        id.as_bytes(),
-                        512 << 20,
-                        false,
-                    )?;
-                    File::open(dir)?.sync_all()?;
+                    let mut event = json!({"phase":"rescue-ready","mode":profile,"bytes":512<<20});
+                    let (pin, capture_us) = if let Some((copy, sweep, total)) = early {
+                        event["sweep_us"] = json!(sweep);
+                        event["total_us"] = json!(total);
+                        copy
+                    } else {
+                        capture(&_retained)?
+                    };
                     ensure!(
                         pin == result.0 && src.status()? == "paused",
                         "rescue copy changed"
                     );
-                    run.event(json!({"phase":"rescue-ready","sha256":pin,"mode":profile,
-                        "bytes":512<<20,"capture_us":begin.elapsed().as_micros()}))?;
+                    event["sha256"] = json!(pin);
+                    event["capture_us"] = json!(capture_us);
+                    run.event(event)?;
                 }
             }
             if mode == "compare" || rebuild {

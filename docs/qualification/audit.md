@@ -685,3 +685,20 @@ events and trace loss is observable. Sustained hostile query rates,
 external retention and timestamp correlation remain open. Require
 bounded service latency under hostile calls and authenticated draining
 before using the mechanism outside the diagnostic image.
+
+### Receiver storage failure while paused
+
+High severity and high confidence in the local v7 experiment. The old
+receiver-first test retired QEMU before its disk service. A lost NBD
+connection can leave a live board with in-memory guest state. Do not
+use service death as an ownership fence. The [new control](receiver.md#storage-service-loss)
+requires a withheld write, provider death, a failed read on the paused
+board, unchanged disk and separate process retirement. Replacement
+still requires the staged owner, a private peer, a reserved spare,
+matched frozen bytes and both independent destination reads.
+Without the spare the controller must withhold commit and dispatch.
+This increases recovery capacity and diagnostic cost. Ordinary failure
+detection outside the injection path, external fencing, lost-controller
+reconciliation and meeting the five-second deadline remain open for
+this case. A third board in this experiment is a separate local QEMU
+process. No claim of three independent physical failure domains follows.

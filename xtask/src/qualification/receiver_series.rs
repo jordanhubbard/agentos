@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 
 mod context;
 mod job;
+mod loss;
 mod ownership;
+pub use loss::check_fp_loss;
 mod transactions;
 const LIMIT_US: u64 = 5_000_000;
 
@@ -599,7 +601,23 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         !parallel_spare || reserved,
         "parallel scan requires a reserved receiver"
     );
-    let mode_name = if parallel_spare {
+    let storage_first = replacement.is_some_and(|r| r.get("storage_first").is_some());
+    let concurrent = replacement.is_some_and(|r| r.get("concurrent_rescue").is_some());
+    ensure!(
+        !concurrent || (storage_first && e["replacement"]["concurrent_rescue"] == true),
+        "invalid concurrent rescue profile"
+    );
+    let mode_name = if storage_first {
+        ensure!(
+            parallel_spare && e["replacement"]["storage_first"] == true,
+            "storage loss requires reserved parallel recovery"
+        );
+        if concurrent {
+            "replace-storage-overlap"
+        } else {
+            "replace-storage"
+        }
+    } else if parallel_spare {
         "replace-parallel"
     } else if reserved {
         "replace-ready"
@@ -765,6 +783,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         if parallel_spare {
             expected.insert(i + 7, "fp-stage");
         }
+        if storage_first {
+            expected.insert(i + 2, "receiver-storage-lost");
+        }
     }
     let selected = |phase: &str| {
         if phase == "standby-paused" && reserved {
@@ -836,6 +857,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     .into_iter()
     .filter(|stage| replacing || *stage != "target-lost");
     let mut old_reaped = false;
+    let mut timeline = loss::Timeline::default();
+    let mut network = None;
     let mut providers = ownership::Providers::default();
     let mut rounds = 0;
     let mut txns = transactions::Window::new(reserved);
@@ -904,9 +927,17 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        if storage_first {
+            timeline.observe(phase, &entry)?;
+            if phase == "relay" {
+                ensure!(network.is_none(), "duplicate recovery relay");
+                network = Some(loss::relay(e, v)?);
+            }
+        }
         if matches!(
             phase,
             "rescue-ready"
+                | "receiver-storage-lost"
                 | "receiver-lost"
                 | "receiver-replaced"
                 | "replacement-refused"
@@ -997,6 +1028,18 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     && v["recovery_readback"] == false
                     && v["ready_us"].as_u64().is_some_and(|t| t > 0)
             }
+            "receiver-storage-lost" => {
+                let r = replacement.context("missing storage replacement")?;
+                old_reaped
+                    && v["pid"] == r["old_pid"]
+                    && v["provider"] == r["old_provider"]
+                    && v["disk"] == e["disk_sha256"]
+                    && v["cut"] == cut
+                    && v["paused"] == true
+                    && v["read_errno"] == "EIO"
+                    && v["offset"] == 1048576
+                    && v["bytes"] == 4096
+            }
             "receiver-lost" => {
                 txns.begin_fence()?;
                 let r = replacement.context("missing replacement")?;
@@ -1013,6 +1056,25 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             }
             "fp-verified" => v["accepted"] == true,
             "rescue-ready" => {
+                if concurrent {
+                    let times = paired_times(v, true, "capture_us", "sweep_us")?;
+                    ensure!(
+                        times["overlap_min_us"].as_u64().unwrap_or_default() > 0
+                            && times["sweep_us"].as_u64()
+                                >= Some(
+                                    row["frozen_sweep_us"]
+                                        .as_u64()
+                                        .context("missing frozen sweep")?
+                                ),
+                        "invalid rescue overlap"
+                    );
+                    row["rescue_times"] = times;
+                } else {
+                    ensure!(
+                        v.get("sweep_us").is_none() && v.get("total_us").is_none(),
+                        "undeclared concurrent rescue"
+                    );
+                }
                 row["rescue_us"] = v["capture_us"].clone();
                 (if replacing {
                     v["mode"] == mode_name
@@ -1215,6 +1277,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         };
         ensure!(ok, "invalid transfer event {phase}");
     }
+    if storage_first {
+        row["recovery_timing"] = timeline.report()?;
+        row["recovery_network"] = network.context("missing recovery relay")?;
+    }
     ensure!(!reserved || slot.finished(), "missing spare release");
     ensure!(
         profile.is_some() && sequence.next().is_none() && (!replacing || providers.finished()),
@@ -1296,6 +1362,9 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                 first["receiver_scan"]["mode"] == row["receiver_scan"]["mode"]
                     && first.get("replacement").is_some() == row.get("replacement").is_some()
                     && first["replacement"]["reserved"] == row["replacement"]["reserved"]
+                    && first["replacement"]["storage_first"] == row["replacement"]["storage_first"]
+                    && first["replacement"]["concurrent_rescue"]
+                        == row["replacement"]["concurrent_rescue"]
                     && first["repair"]["mode"] == row["repair"]["mode"],
                 "mixed receiver scan modes"
             );

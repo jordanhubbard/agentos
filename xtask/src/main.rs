@@ -30,6 +30,9 @@ enum Cmd {
     /// Verify a cancelled direct transfer with a held disk write.
     #[cfg(target_os = "linux")]
     CheckFpCancel { run: std::path::PathBuf },
+    /// Verify a staged transfer stopped after losing storage and both receivers.
+    #[cfg(target_os = "linux")]
+    CheckFpLoss { run: std::path::PathBuf },
     /// Check direct v7 transfer receipts and enforce the application deadline.
     #[cfg(target_os = "linux")]
     CheckFpSeries {
@@ -149,6 +152,8 @@ fn main() -> anyhow::Result<()> {
         Cmd::CheckRamPressure { runs } => cmd_test::qualification::check_ram_pressure(&runs),
         #[cfg(target_os = "linux")]
         Cmd::CheckFpCancel { run } => cmd_test::qualification::check_fp_cancel(&run),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckFpLoss { run } => cmd_test::qualification::check_fp_loss(&run),
         #[cfg(target_os = "linux")]
         Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs),
         #[cfg(target_os = "linux")]
