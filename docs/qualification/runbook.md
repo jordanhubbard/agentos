@@ -2009,3 +2009,39 @@ does not establish disk identity. Keep suspect disks offline and keep
 the original source image for comparison. The lab tests open writable
 disks so unintended writes can be observed. See the [results and
 limitations](dec21/cold-efi/README.md).
+
+### Local Arm execution admission
+
+Use the Linux x86-64 ARM diagnostic build host with clang, LLD,
+aarch64-linux-gnu GCC, U-Boot build prerequisites, mtools, dosfstools,
+sfdisk and QEMU 10.2.1. Start from a local checkout with dependencies
+available offline. ARM_INPUTS can be omitted to fetch the pinned inputs.
+The older kit provides build dependencies only.
+
+```sh
+set -eu
+export TMPDIR=/var/tmp
+export ARM_INPUTS="$PWD/_build/evidence/desktop-kit-XD1SPa/pi-inputs"
+timeout -k 15 820 make qualification-arm-admission
+timeout -k 15 820 make qualification-arm
+cargo test --offline -p xtask
+make qualification-desktop-write
+make test-host policy-check
+timeout -k 30 1800 make gate
+```
+
+For the new suite require result.json passed and check SHA256SUMS in
+the printed arm-admission directory. Review node.serial, exposed.serial
+and node-fat.serial using [the criteria](acceptance.md#local-arm-execution-admission).
+The negative case intentionally prints a fault and premature execution
+failure. Any such line in the ordinary boot fails qualification. The
+node-fat.raw disk uses the QEMU payload with virtboot.bin. Only
+agentos-pi5b.raw contains the BCM2712 payload. Neither is a cluster
+installer. Keep them separate from the standard diagnostic pair and
+its automatic writer. Do not put the negative control on removable
+media. No writes to a physical device are part of this procedure.
+
+For recovery, quit the emulator, discard the disposable workload state
+and boot a fresh verified instance in isolation. Local epochs restart.
+A replacement needs external fencing before it can assume ownership
+of any existing external resource. No such promotion is supported.

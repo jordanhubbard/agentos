@@ -3065,3 +3065,18 @@ header, a sparse gap and the last PC99 byte. Require distinct header
 and body failures and a full scan for the last-byte case. Require both
 host hashes to match their pins before, after and following reversal of
 the injected errors. Never infer physical persistence from this test.
+
+### Local Arm execution admission
+
+Use Microkit debug on a single emulated Cortex-A57. Require all markers
+in order exactly once within five seconds on both direct and verified
+FAT boots. Check empty startup, malformed and wide child ID refusal,
+controller-only access, three advancing samples from a busy first worker,
+a second admission refused at capacity, wrong epoch and wrong owner
+evictions rejected, suspension before handoff and permanent retirement.
+Require the second child to fault on a write to the first page, then
+4096 status replies with no owner, two retired workers and unchanged
+progress. A QEMU-only build omitting the initial second suspension must
+expose premature execution before any resume. Reject outstanding reply
+warnings. Retain the three missing or corrupt FAT controls. Build the
+Pi 5B image separately and compare its FAT files without executing it.

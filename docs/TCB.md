@@ -2706,3 +2706,26 @@ protocol. Store ACLs alone cannot force a holder of owner write access
 to submit the required comparisons. File locks are advisory. A hostile
 host account, arbitrary firmware changes, physical device assignment
 and host loss remain outside the experiment. No PD authority changes.
+
+### Arm local admission image
+
+Only [admission.system](../boards/rpi5/admission.system) defines this
+standalone Microkit debug configuration. No PD receives an IRQ, device
+frame, guest RAM, external credential or DMA grant. Trust the build
+host, firmware, loader, kernel, CapDL initializer, monitor, manager,
+controller and their runtimes. The manager has child TCB authority,
+fault endpoints and read-only progress mappings. Its initial suspension
+relies on single-CPU startup ordering and highest application priority.
+It can stop either child and can lie about state. The controller alone
+can command it over an endpoint. Controller failure can strand a running
+worker. No timer or distributed fencing backs this admission.
+
+The child programs own different writable pages. Counters are untrusted
+telemetry and authorize nothing. Each child has a protected call channel
+to the manager for denial tests. There is no upper bound demonstrated
+on manager time consumed by a malicious PPC flood. Debug output is
+shared and untrusted. A worker can forge a serial marker. Treat the
+qualification transcript as evidence for these known programs only.
+Suspension retains memory and capabilities. The manager permanently
+retires each used slot until reboot and never resets a worker context
+for another tenant. No verification result is claimed for this build.

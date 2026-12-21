@@ -26,7 +26,9 @@ define configure_loader
 	for opt in CMD_HASH SHA256 HASH_VERIFY ENV_IS_NOWHERE; do grep -Fx "CONFIG_$$opt=y" .config; done; \
 	grep -Fx '# CONFIG_USE_PREBOOT is not set' .config
 endef
-.PHONY: all
+.DEFAULT_GOAL := all
+.PHONY: all admission
+admission: all
 all:
 	mkdir fw
 ifdef ARM_INPUTS
@@ -41,7 +43,7 @@ endif
 	tar xf sdk.tar.gz
 	tar xf boot.tar.gz
 	@set -e; for t in rpi5b_2gb qemu_virt_aarch64; do \
-	  $(MAKE) -f $(here)probe.mk SDK=$(CURDIR)/microkit-sdk-2.3.1 TARGET=$$t OUT=$(CURDIR)/$$t; \
+	  $(MAKE) -f $(here)$(if $(filter admission,$(MAKECMDGOALS)),admission,probe).mk SDK=$(CURDIR)/microkit-sdk-2.3.1 TARGET=$$t OUT=$(CURDIR)/$$t; \
 	done
 	$(MAKE) -C u-boot-2024.07 rpi_arm64_defconfig
 	$(call configure_loader,u-boot-2024.07,rpi5b_2gb,mmc,0x10000000,,2)

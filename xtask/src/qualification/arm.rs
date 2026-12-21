@@ -60,8 +60,21 @@ pub(super) fn launch(
     if name == "pressure" {
         markers.insert(3, "agentOS ARM collector observed sample=0");
     }
+    if matches!(name, "node" | "node-fat") {
+        markers = vec![
+            "AOS node admission ready",
+            "AOS node resumed=1",
+            "AOS node eviction complete",
+            "AOS node resumed=2",
+            "AOS node cross-write fault retired=2",
+            "AOS node PASS capacity=1 progress=3 retired=2 stable=4096",
+        ];
+    }
     let expected_read;
-    if matches!(name, "fat" | "missing" | "changed" | "extended") {
+    if matches!(
+        name,
+        "fat" | "node-fat" | "missing" | "changed" | "extended"
+    ) {
         cmd.arg("-bios")
             .arg(run.dir.join("virtboot.bin"))
             .arg("-drive")
@@ -76,7 +89,7 @@ pub(super) fn launch(
             .args(["-device", "virtio-blk-pci,drive=media"]);
         let size = fs::metadata(run.dir.join("diagnostic.img"))?.len();
         expected_read = format!("\n{} bytes read in ", size + u64::from(name == "extended"));
-        if name == "fat" {
+        if matches!(name, "fat" | "node-fat") {
             markers.splice(
                 0..0,
                 [
@@ -212,7 +225,13 @@ pub(super) fn launch(
         ));
     }
     if let Some(failure) = overgrant {
-        if name == "audit-denied" {
+        if name == "exposed" {
+            markers = vec![
+                "AOS node admission ready",
+                "AOS node unexpected fault FAILED",
+                failure,
+            ];
+        } else if name == "audit-denied" {
             markers.truncate(7);
             markers.push(failure);
         } else {
@@ -232,6 +251,14 @@ pub(super) fn launch(
     loop {
         let bytes = fs::read(&serial)?;
         let log = String::from_utf8_lossy(&bytes);
+        if matches!(name, "node" | "node-fat" | "exposed") {
+            ensure!(
+                !log.contains("unexecuted reply")
+                    && !log.contains("escalation FAILED")
+                    && (name != "exposed" || !log.contains("AOS node resumed=")),
+                "bad admission trace"
+            );
+        }
         if name == "cost" {
             timing.observe(&log, start.elapsed())?;
         }
@@ -322,7 +349,7 @@ pub(super) fn launch(
                 *previous = ticks;
             }
         } else if markers.iter().all(|m| log.contains(m)) {
-            if name == "fat" {
+            if matches!(name, "fat" | "node-fat") {
                 // Loader reports the current EL at entry and during MMU setup.
                 let (_, body) = log
                     .split_once("## Starting application")
@@ -350,7 +377,10 @@ pub(super) fn launch(
                         .1;
                 }
             }
-            if matches!(name, "diagnostic" | "fat" | "pressure") {
+            if matches!(
+                name,
+                "diagnostic" | "fat" | "pressure" | "node" | "node-fat" | "exposed"
+            ) {
                 ensure!(start.elapsed() < Duration::from_secs(5), "late worker");
                 if name == "pressure" {
                     run.event(json!({"pressure_ms":start.elapsed().as_millis()}))?;
@@ -370,12 +400,12 @@ pub(super) fn launch(
     Ok((child, q, sockets))
 }
 
-fn firmware_boot(run: &Run) -> Result<()> {
+fn firmware_boot(run: &Run, name: &str) -> Result<()> {
     let original = run.dir.join("agentos-pi5b.raw");
     let before = sha256_file(&original)?;
     let payload = run.dir.join("diagnostic.img");
     let missing = run.dir.join("missing.raw");
-    let fat = run.dir.join("fat.raw");
+    let fat = run.dir.join(format!("{name}.raw"));
     fs::copy(&original, &missing)?;
     run.step(
         "remove-payload",
@@ -390,6 +420,9 @@ fn firmware_boot(run: &Run) -> Result<()> {
     run.step(
         "install-virt",
         Command::new("mcopy")
+            // Match the board media build for FAT creation and modification times.
+            .env("SOURCE_DATE_EPOCH", "1720396800")
+            .env("TZ", "UTC")
             .args(["-i", &volume])
             .arg(&payload)
             .arg("::agentos.img"),
@@ -407,7 +440,7 @@ fn firmware_boot(run: &Run) -> Result<()> {
         sha256_file(&readback)? == sha256_file(&payload)?,
         "virt payload mismatch"
     );
-    boot(run, "fat", None)?;
+    boot(run, name, None)?;
     boot(run, "missing", None)?;
     for name in ["changed", "extended"] {
         let mut data = fs::read(&payload)?;
@@ -435,6 +468,56 @@ fn firmware_boot(run: &Run) -> Result<()> {
     }
     ensure!(before == sha256_file(&original)?, "changed Pi image");
     run.event(json!({"pi_unchanged":before,"virt_firmware":sha256_file(&run.dir.join("virtboot.bin"))?,"virt_payload":sha256_file(&payload)?}))
+}
+
+pub(super) fn admission(run: &Run) -> Result<Value> {
+    let stage = private_dir().tempdir()?;
+    let dir = stage.path();
+    run.step(
+        "prepare",
+        Command::new("make")
+            .arg("-C")
+            .arg(dir)
+            .arg("-f")
+            .arg(run.root.join("boards/rpi5/media.mk"))
+            .arg("admission"),
+        1800,
+    )?;
+    run.step(
+        "expose",
+        Command::new("make")
+            .arg("-f")
+            .arg(run.root.join("boards/rpi5/admission.mk"))
+            .args(["exposed", "TARGET=qemu_virt_aarch64"])
+            .arg(format!("SDK={}/microkit-sdk-2.3.1", dir.display()))
+            .arg(format!("OUT={}/exposed", dir.display())),
+        60,
+    )?;
+    for (from, to) in [
+        ("qemu_virt_aarch64/agentos.img", "node.img"),
+        ("qemu_virt_aarch64/agentos.img", "diagnostic.img"),
+        ("qemu_virt_aarch64/report.txt", "node-report.txt"),
+        ("rpi5b_2gb/report.txt", "pi5b-report.txt"),
+        ("inputs-built.sha256", "inputs-built.sha256"),
+        ("pi.raw", "agentos-pi5b.raw"),
+        ("virtboot/u-boot.bin", "virtboot.bin"),
+        ("exposed/agentos.img", "exposed.img"),
+    ] {
+        fs::copy(dir.join(from), run.dir.join(to))?;
+    }
+    boot(run, "node", None)?;
+    boot(run, "exposed", Some("AOS node premature execution FAILED"))?;
+    firmware_boot(run, "node-fat")?;
+    let mut hashes = File::create_new(run.dir.join("SHA256SUMS"))?;
+    for file in [
+        "node.img",
+        "virtboot.bin",
+        "node-fat.raw",
+        "agentos-pi5b.raw",
+    ] {
+        writeln!(hashes, "{}  {file}", sha256_file(&run.dir.join(file))?)?;
+    }
+    Ok(json!({"local_slots":1,"qemu_workers":2,"network_membership":false,"pi_boot":false}))
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {
@@ -480,7 +563,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::copy(stage.path().join(src), run.dir.join(dst))?;
     }
     boot(run, "diagnostic", None)?;
-    firmware_boot(run)?;
+    firmware_boot(run, "fat")?;
     sd::test(run, stage.path())?;
     // Recompose only the QEMU binaries. Keep all controls off the FAT.
     let original = fs::read_to_string(run.root.join("boards/rpi5/probe.system"))?;
