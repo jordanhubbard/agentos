@@ -299,3 +299,15 @@ cancellation. The [stock trial](receiver.md#stock-application-stream-across-a-di
 needs BusyBox, procfs and the existing shell. A malicious guest can
 forge console responses. These observations provide no attestation
 and cannot authorize a transfer.
+
+### M6 monotonic clock evidence
+
+A backward step between uptime probes could break guest deadlines.
+High impact, high confidence in this observation gap, M6 priority.
+The [Linux sampler](receiver.md#linux-monotonic-clock-during-direct-transfer)
+checks the guest syscall interface on both owners and counts observed
+regressions. Its control page is inside guest memory. Trust the test
+guest and controller for these measurements only. Sub-sample excursions,
+real-time clock adjustments, suspend time, SMP skew and host downtime
+remain outside this check. The new profile adds CPU load. Compare the
+original network gate separately before making performance claims.

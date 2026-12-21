@@ -427,6 +427,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         .transpose()?;
     row["parallel_seed"] = json!(seed);
     let stream = e["stock_stream"] == true;
+    let clock = e
+        .get("clock_sampled")
+        .map(|v| v.as_bool().context("invalid clock mode"))
+        .transpose()?
+        .unwrap_or(false);
+    ensure!(
+        !clock || (!stream && !dirty && seed.is_none()),
+        "mixed clock profile"
+    );
+    row["clock_sampled"] = json!(clock);
     row["stock_stream"] = json!(stream);
     let mut cpu = None;
     let mut reader = None;
@@ -446,6 +456,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "fp-stock",
         "stream-open",
         "fp-armed",
+        "clock-start",
         "ram-pass",
         "ram-pass",
         "ram-online-progress",
@@ -466,11 +477,15 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "application-receipt",
         "fp-stock",
         "stream-close",
+        "clock-finish",
         "fp-result",
         "destination-revoked",
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if matches!(phase, "clock-start" | "clock-finish") {
+            return clock;
+        }
         if matches!(
             phase,
             "stock-network" | "fp-stock" | "stream-open" | "stream-close"
@@ -529,6 +544,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 | "stream-open"
                 | "stream-close"
                 | "fp-armed"
+                | "clock-start"
+                | "clock-finish"
                 | "fp-result"
         ) {
             ensure!(selected(phase), "mixed guest workloads");
@@ -611,6 +628,15 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 v["elapsed_ms"]
                     == row["application_us"].as_u64().context("missing callback")? / 1000
             }
+            "clock-start" => {
+                row["clock_start"] = v["stats"].clone();
+                true
+            }
+            "clock-finish" => {
+                guest_clock::validate(&row["clock_start"], &v["stats"])?;
+                row["clock_finish"] = v["stats"].clone();
+                true
+            }
             "fp-result" => {
                 v["matched"] == true && v["expected"].is_string() && v["expected"] == v["observed"]
             }
@@ -665,7 +691,8 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         );
         if let Some(first) = rows.first() {
             ensure!(
-                first["stock_stream"] == row["stock_stream"],
+                first["stock_stream"] == row["stock_stream"]
+                    && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
             );
             ensure!(

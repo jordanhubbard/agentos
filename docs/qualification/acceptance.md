@@ -2222,3 +2222,13 @@ digest independently, CPU progress, three RAM passes on success,
 FP bank readback, continued TCP and disk writes, fencing and release.
 Keep the five-second callback deadline. Reject incompatible inputs
 before launch and refuse missing or altered stream evidence on replay.
+
+### M6 guest monotonic sampling
+
+On three independent direct file-backed transfers, require the same
+runnable Linux FP process to sample CLOCK_MONOTONIC at least 256 times
+before online copy and advance its sample count and time on the receiver.
+Reject syscall errors, malformed or missing readings, regressing counters
+and any observed backward step. Preserve the largest sample interval and
+the existing five-second host callback test separately. Replay must reject
+mixed profiles and missing or inconsistent samples.

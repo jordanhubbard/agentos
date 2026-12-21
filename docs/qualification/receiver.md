@@ -1835,3 +1835,31 @@ RAM readback, ownership checks, storage denials and final release.
 The checker rejects a series mixing the stock and uploaded workloads.
 The trusted host can forge events. These checks test continuity under
 the lab assumptions and do not establish remote identity.
+
+### Linux monotonic clock during direct transfer
+
+Run this command three times in fresh qualification runs.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock
+```
+
+The optional AArch64 FP workload issues Linux clock_gettime syscalls
+using CLOCK_MONOTONIC, interleaved with a fixed EL0 decrement loop.
+It publishes a snapshot after 256 readings in its own control page.
+The controller reads that snapshot before pre-copy. The process keeps
+sampling until the destination signals it, takes another 256 samples,
+publishes final statistics and returns the FP bank. Each snapshot
+contains five 16-digit hexadecimal fields in order, first and latest
+timestamps in ns, sample count, largest forward gap in ns and number
+of backward steps. The controller waits for exit before the second
+read. An unsuccessful syscall exits the workload with status 2.
+
+The maximum gap covers the whole observation window, including normal
+guest scheduling. A stopped virtual clock can hide host elapsed time.
+The guest cannot locate the exact cut from these readings. The series
+gate separately checks the host callback against five seconds.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/guest-clock/direct/checkpoint-*)" make qualification-check-fp-series
+```

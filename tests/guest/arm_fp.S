@@ -36,6 +36,8 @@ _start:
     mov w2, #'R'
 #ifdef AOS_DIRTY_PAGES
     b allocate_pages
+#elif defined(AOS_CLOCK_SAMPLE)
+    b clock_start
 #else
     stlrb w2, [x9]
     b spin
@@ -133,4 +135,83 @@ check_page:
     cmp x14, #4096
     b.ne check_page
     b done
+#endif
+#ifdef AOS_CLOCK_SAMPLE
+clock_start:
+    mov x25, #0                 // post-signal samples remaining
+    sub sp, sp, #16
+    mov x12, #0                 // first timestamp
+    mov x13, #0                 // most recent timestamp
+    mov x14, #0                 // sample count
+    mov x15, #0                 // largest forward interval
+    mov x16, #0                 // regressions
+    movz x7, #0xca00
+    movk x7, #0x3b9a, lsl #16  // nanoseconds per second
+sample_clock:
+    mov x0, #1                  // CLOCK_MONOTONIC
+    mov x1, sp
+    mov x8, #113                // clock_gettime
+    svc #0
+    cbnz x0, fail
+    ldp x5, x6, [sp]
+    madd x5, x5, x7, x6
+    cbnz x14, interval
+    mov x12, x5
+    mov x13, x5
+interval:
+    subs x6, x5, x13
+    cinc x16, x16, lo
+    csel x6, x6, xzr, hs
+    cmp x6, x15
+    csel x15, x6, x15, hi
+    mov x13, x5
+    add x14, x14, #1
+    cmp x14, #256
+    b.lo delay
+    b.ne poll_clock
+    bl publish_clock
+    stlrb w2, [x9]
+delay:
+    mov x6, #8192
+1:  subs x6, x6, #1
+    b.ne 1b
+    b sample_clock
+poll_clock:
+    cbnz x25, drain_clock
+    ldarb w1, [x9]
+    cmp w1, w2
+    b.eq delay
+    mov w26, w1
+    mov x25, #256
+    b delay
+drain_clock:
+    subs x25, x25, #1
+    b.ne delay
+    mov w1, w26
+    bl publish_clock
+    b done
+
+// Immutable from ready until the host signals completion. The host
+// waits for exit before reading the replacement snapshot.
+publish_clock:
+    add x17, x9, #640
+    stp x12, x13, [x17]
+    stp x14, x15, [x17, #16]
+    str x16, [x17, #32]
+    add x19, x9, #1024
+    mov x20, #5
+2:  ldr x21, [x17], #8
+    mov x22, #16
+3:  ror x21, x21, #60
+    and w23, w21, #15
+    cmp w23, #10
+    add w23, w23, #48
+    add w24, w23, #39
+    csel w23, w24, w23, hs
+    strb w23, [x19], #1
+    subs x22, x22, #1
+    b.ne 3b
+    subs x20, x20, #1
+    b.ne 2b
+    ret
 #endif

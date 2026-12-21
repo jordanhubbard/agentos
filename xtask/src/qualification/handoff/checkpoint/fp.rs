@@ -160,6 +160,9 @@ pub(super) fn start(
     let elf = run.dir.join("arm-fp");
     let mut compiler = Command::new("clang");
     let dirty = std::env::var_os("AOS_FP_DIRTY").is_some();
+    if guest_clock::enabled() {
+        compiler.arg("-DAOS_CLOCK_SAMPLE=1");
+    }
     if dirty {
         compiler.arg("-DAOS_DIRTY_PAGES=1");
     }
@@ -250,7 +253,11 @@ pub(super) fn start(
     )?;
     fs::write(run.dir.join("fp-start.console"), &setup)?;
     let (pid, born) = armed_identity(&setup)?;
-    run.event(json!({"phase":"fp-armed","nice":nice,"pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))
+    run.event(json!({"phase":"fp-armed","nice":nice,"pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))?;
+    if guest_clock::enabled() {
+        sample_clock(run, node, cc, profile, "clock-start")?;
+    }
+    Ok(())
 }
 
 // The controlled comm is exactly "(fp)" without spaces. Field 22 of
@@ -491,6 +498,9 @@ pub(super) fn finish(
         wake.lines().any(|l| l.trim() == "exit-0 probe-stopped"),
         "FP process failed, see fp-stop.console"
     );
+    if guest_clock::enabled() {
+        sample_clock(run, node, cc, profile, "clock-finish")?;
+    }
     let output = node.challenge(
         cc,
         profile,
@@ -1058,4 +1068,25 @@ fn io_delay_preserves_non_storage_backoff() {
         assert_eq!(plan.delay_ms(attempt, true), (69 * attempt).min(411));
         assert_eq!(plan.delay_ms(attempt, false), 137 * attempt.min(3));
     }
+}
+
+fn sample_clock(
+    run: &Run,
+    node: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+    phase: &str,
+) -> Result<()> {
+    let text=node.challenge(cc,profile,
+        "printf '\\nclo%s-' ck; dd if=/tmp/ctrl bs=1 skip=1024 count=80 2>/dev/null; printf '\\ntime-%s\\n' sampled",
+        "time-sampled")?;
+    fs::write(run.dir.join(format!("{phase}.console")), &text)?;
+    let stats = guest_clock::parse(&text)?;
+    run.event(json!({"phase":phase,"stats":stats}))?;
+    if phase == "clock-finish" {
+        let initial =
+            guest_clock::parse(&fs::read_to_string(run.dir.join("clock-start.console"))?)?;
+        guest_clock::validate(&initial, &stats)?;
+    }
+    Ok(())
 }

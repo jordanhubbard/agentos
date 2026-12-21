@@ -133,7 +133,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let stream = match std::env::var_os("AOS_FP_WORKLOAD").as_deref() {
         None => false,
         Some(mode)
-            if mode == "stream"
+            if (mode == "stream" || (mode == "clock" && storage.as_deref() == Some("transfer")))
                 && !custody
                 && !retain_online
                 && precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
@@ -152,9 +152,9 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 .iter()
                 .all(|key| std::env::var_os(key).is_none()) =>
         {
-            true
+            mode == "stream"
         }
-        _ => bail!("AOS_FP_WORKLOAD requires stream on an independent direct file pre-copy"),
+        _ => bail!("AOS_FP_WORKLOAD requires stream or clock (transfer only) on an independent direct file pre-copy"),
     };
     if let Some(dirty) = std::env::var_os("AOS_FP_DIRTY") {
         ensure!(

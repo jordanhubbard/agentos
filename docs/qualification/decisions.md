@@ -976,3 +976,12 @@ RAM readback. Neither process participates in the migration protocol.
 Both are test workloads started by a trusted console controller. The
 [procedure](receiver.md#stock-application-stream-across-a-direct-cut)
 uses the unchanged storage handoff, cancellation and timing gates.
+
+### Sample monotonic time in the migrated process
+
+Retain the uptime and host callback checks. A pair of shell commands
+can miss backward steps between observations. Use cumulative syscall
+statistics from the existing FP test process, with one stable snapshot
+on either side. This avoids a live host memory reader and extra VMM
+authority. Sampling adds syscall load and changes the instruction mix,
+so isolate these trials from plain, dirty-page and stock workloads.

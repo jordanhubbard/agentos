@@ -1,0 +1,3 @@
+021cb74354d21787169dff8f5a7820473cdb15eb368681332462da7de1f14bcf  tests/guest/arm_fp.S
+4fab8f10baee1de8ec1f277f6f855e292c2efd31fec82eb98764e1189b0a383c  xtask/src/qualification/guest_clock.rs
+da4a0f4cb2b6563e71870a3616ea5f7a086e20fae9934b3c3892a1e4f53cc83e  xtask/src/qualification/receiver_series.rs

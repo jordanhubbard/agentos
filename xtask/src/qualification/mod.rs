@@ -17,6 +17,7 @@ mod arm;
 mod cleanup;
 #[cfg(target_os = "linux")]
 pub use cleanup::{guard, inner};
+mod guest_clock;
 mod handoff;
 mod replica;
 pub use replica::receive;

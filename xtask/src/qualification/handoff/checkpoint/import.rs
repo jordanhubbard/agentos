@@ -1418,6 +1418,9 @@ pub(super) fn import_stopped(
                 fp::owner(run, id, &cpu, &export["fp_sha256"])?;
             }
             fp::finish(run, &mut dst, &mut cc, live.profile, id, false)?;
+            if guest_clock::enabled() {
+                receipt["clock_sampled"] = json!(true);
+            }
         }
         // Avoid command substitutions while the background HTTP job
         // exits. Keep the delay and require both independent guest tokens.

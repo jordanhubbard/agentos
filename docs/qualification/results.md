@@ -5032,3 +5032,42 @@ separately invoked SATA write case. make test-host policy-check passed
 with optional remoteos-sdl absent. The host-only change did not rerun
 the full board gate. The MAC login tunnel remained unavailable.
 These trials provide no physical or cross-ISA migration evidence.
+
+### December 21 · Linux monotonic clock across direct pre-copy
+
+[Procedure](receiver.md#linux-monotonic-clock-during-direct-transfer)
+· [series](dec21/guest-clock/series.json)
+· [per-run receipts](dec21/guest-clock/direct)
+· [host test sources](dec21/guest-clock/source.sha256)
+
+On madmax, three concurrent isolated trials used QEMU 10.2.1 TCG,
+virt-10.2 Cortex-A57, one CPU per board, seL4 source and fresh
+receiver with Buildroot Linux, 512 MiB guest RAM and private storage.
+All three passed functional transfer, FP digest, clock, TCP, write
+and release checks. No sampled backward steps occurred. All missed
+the exclusive five-second application deadline. Series replay reported
+functional true and returned a deadline error.
+
+| Run | Samples | Largest guest gap (ms) | Host dispatch (ms) | Host callback (ms) |
+|---|---:|---:|---:|---:|
+| utbYvq | 33806 | 647.638048 | 3741 | 5425.372 |
+| Q4zWXY | 55062 | 574.995136 | 4804 | 6664.577 |
+| bnHc3m | 46837 | 686.794400 | 4560 | 6924.473 |
+
+The [pilot](dec21/guest-clock/pilot) preceded the post-signal
+256-sample requirement and is excluded. Relative to the source
+manifest the [pilot overrides](dec21/guest-clock/v5-overrides.sha256)
+identify that earlier build. The [three measured builds](dec21/guest-clock/v6-overrides.sha256)
+differ from the host suite only by the later addition of a unit test.
+Rust 1.98.0 and Clang 23.0.0git built the controller and workload.
+The source manifests cover the overlay on the existing qualification
+trees. Compact events omit private paths and full console logs.
+
+Offline xtask tests passed 307 unit and two integration checks. The
+ignored identical_sata_write test passed separately. Make test-host
+and policy-check succeeded with optional remoteos-sdl absent. Clock
+with busy storage and an unknown workload were refused before boot.
+Replay rejected a missing clock-start, backwards set to one and a
+mixed stock/clock series. The retained stock series still passed
+functional checks and missed its deadline. No new board gate or
+physical qualification was run. M6 remains open.
