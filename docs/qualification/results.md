@@ -5945,3 +5945,34 @@ via make qualification-desktop-write. These were host tooling changes
 and no OS gate rerun was performed for this increment. The MAC tunnel
 failed during staged task creation and ready lookup. Reconcile with
 task_a718430d799a40059215d54000fcb8c6 when the hub is accessible.
+
+### Split storage and CPU retry counters · 21 December
+
+[Evidence](dec21/split-clock/README.md) and [series replay](dec21/split-clock/timing.jsonl).
+Eleven direct v7 transfers passed guest, storage and ownership replay.
+Only two callbacks arrived under five seconds. All three timing series
+failed. The split option remains experimental.
+
+|Group|Completed|Callback range ms|Under limit|Retry coverage|
+|---|---:|---:|---:|---|
+|Original context waits|4|5089–6162|0|Passed|
+|Split, ordinary disk|4|4683–6811|2|Failed, no changed wait|
+|Split, held then released|3|6654–7941|0|Passed|
+
+Two released runs hit seven busy refusals before the first refused CPU
+context. Both waited 23 ms on that CPU refusal. The prior schedule would
+have requested 411 ms on attempt eight. This comparison holds the observed
+sequence fixed. The ordinary split cohort never hit a busy refusal and
+cannot establish a scheduling benefit.
+
+A separate permanent hold forced twelve refusals and resumes, with
+3501 ms requested waits. The original guest progressed, completed 17
+records and retained its FP state. The controller cancelled the standby,
+denied a stale grant, verified completion of the held write, revoked
+storage after source exit and released the reservation. The cancellation
+checker rejected six independently modified histories. Three series
+controls were also rejected. Host and policy tests passed, including
+326 xtask unit tests, two integration tests and the separately run
+ignored disk case. This host-only change did not rerun the OS gate.
+MAC task creation and ready lookup failed at the login tunnel. Reconcile
+with task_a718430d799a40059215d54000fcb8c6 when available.

@@ -146,10 +146,11 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         std::env::var("AOS_FP_STAGE").as_deref(),
         Ok("fence" | "fence-damage" | "stop-read" | "stop-reseed" | "stop-witness" | "stop-sealed")
     );
+    let held_clock = storage.as_deref() == Some("busy") && job::direct_clock();
     let stream = match std::env::var_os("AOS_FP_WORKLOAD").as_deref() {
         None => false,
         Some(mode)
-            if (mode == "stream" || (mode == "clock" && storage.as_deref() == Some("transfer")))
+            if (mode == "stream" || (mode == "clock" && (storage.as_deref() == Some("transfer") || held_clock)))
                 && (std::env::var_os("AOS_FP_STAGE").is_none() || (mode == "clock" && fence_stage))
                 && !custody
                 && !retain_online
@@ -170,7 +171,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         {
             mode == "stream"
         }
-        _ => bail!("AOS_FP_WORKLOAD requires stream or clock (transfer only) on an independent direct file pre-copy"),
+        _ => bail!("AOS_FP_WORKLOAD requires stream or clock (transfer or controlled busy trial) on an independent direct file pre-copy"),
     };
     if let Some(dirty) = std::env::var_os("AOS_FP_DIRTY") {
         ensure!(
@@ -251,7 +252,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 Some("parallel-damage") => import::SeedStage::Damage,
                 Some("fence") => import::SeedStage::Fence,
                 Some("stop-read" | "stop-reseed" | "stop-witness" | "stop-sealed")
-                    if storage.as_deref() == Some("transfer") =>
+                    if storage.as_deref() == Some("transfer") || held_clock =>
                 {
                     import::SeedStage::Fence
                 }
@@ -289,7 +290,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust),
             online_v7 && !custody && matches!(storage.as_deref(), Some("busy" | "busy-cancel")),
             matches!(seed_stage, Some(import::SeedStage::Fence))
-                && storage.as_deref() == Some("transfer"),
+                && (storage.as_deref() == Some("transfer") || held_clock),
         )?,
         online_v7,
         retain_online,
@@ -729,7 +730,8 @@ pub(super) fn test(
     }
     if let Some(policy) = plan.context {
         run.event(
-            json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced}),
+            json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced,
+                "split":policy==fp::ContextWait::Split}),
         )?;
     }
     let ram_limited = ram_outcome != precopy::Online::Ready;
@@ -760,6 +762,7 @@ pub(super) fn test(
         && std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
     let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
+    let mut refusals = fp::Refusals::default();
     #[cfg(target_os = "linux")]
     let hold = src
         .storage
@@ -873,7 +876,7 @@ pub(super) fn test(
         let delay = if last {
             0
         } else {
-            plan.delay_ms(attempt, busy, w(511))
+            refusals.delay(&plan, attempt, busy, w(511))
         };
         if fp_retry || measure_move {
             run.event(
@@ -1433,6 +1436,7 @@ pub(super) fn test(
         if let Some(policy) = plan.context {
             result["context_attempts"] = json!(attempt);
             result["context_paced"] = json!(policy == fp::ContextWait::Paced);
+            result["context_split"] = json!(policy == fp::ContextWait::Split);
         }
         if let Some(manifest) = retained {
             ensure!(result["cut"] == manifest["cut"], "transfer cut changed");

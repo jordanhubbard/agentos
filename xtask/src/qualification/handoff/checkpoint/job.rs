@@ -5,7 +5,10 @@ use super::*;
 pub(in super::super) fn direct_clock() -> bool {
     std::env::var("AOS_FP_WORKLOAD").as_deref() == Ok("clock")
         && std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-read")
-        && std::env::var("AOS_FP_BACKOFF").as_deref() == Ok("context")
+        && matches!(
+            std::env::var("AOS_FP_BACKOFF").as_deref(),
+            Ok("context" | "split")
+        )
         && std::env::var_os("AOS_FP_GATEWAY").is_none()
         && std::env::var_os("AOS_FP_PREBOOT").is_none()
 }

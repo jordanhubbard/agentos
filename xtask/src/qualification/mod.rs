@@ -21,6 +21,8 @@ mod guest_clock;
 mod handoff;
 mod replica;
 pub use replica::receive;
+#[cfg(target_os = "linux")]
+mod fp_cancel;
 mod media;
 pub(super) mod media_load;
 mod placement;
@@ -28,6 +30,8 @@ mod provision;
 mod quorum;
 #[cfg(target_os = "linux")]
 mod receiver_series;
+#[cfg(target_os = "linux")]
+pub use fp_cancel::check_fp_cancel;
 pub use quorum::controller;
 #[cfg(target_os = "linux")]
 pub use quorum::membership::gateway::recovery::serve as recovery_client;

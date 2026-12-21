@@ -2237,7 +2237,7 @@ witness changes priority, from nice 0 to nice +10. The command still
 checks its process identity and priority after restore. The guest
 kernel and migration protocol are unchanged. The shell can run without
 instrumentation by omitting AOS_FP_JOB. The direct profile also supports
-background-plain with context retries only. Keep gateway recovery separate.
+background-plain with context or split retries. Keep gateway recovery separate.
 
 Read guest_job.digest and guest_job.callback in the series JSON.
 Entries one through four are shell user and system ticks followed by
@@ -2292,3 +2292,45 @@ can still be timed with ownership_replayed=false. Keep them in a separate
 series. The verifier trusts the local record producer. An operator able
 to replace the complete history could fabricate internally consistent
 records. This test grants no tenant inspection authority.
+
+### Direct clock retries by refusal reason
+
+Use separate private Linux build trees as above. The optional split
+policy changes waits only. A busy disk advances a storage counter and
+waits 69, 138, 207, 276, 345 and then 411 ms. FP-context refusals count
+independently and wait 23, 46, 69, 137, 274 and then 411 ms. Virtual timer
+refusals keep the original overall attempt schedule. Every refusal
+requires a successful source resume. Attempt twelve has no further wait.
+Neither the capture predicate nor the five-second callback limit changes.
+
+```sh
+export TMPDIR=/var/tmp AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD=seven
+export AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel
+unset AOS_FP_JOB AOS_FP_WORKLOAD AOS_FP_STAGE
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=busy-cancel AOS_FP_BACKOFF=split
+export AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=transfer AOS_FP_BACKOFF=context
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=transfer AOS_FP_BACKOFF=split
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=busy AOS_FP_BACKOFF=split
+```
+
+Use at least three fresh full transfers per group. For independent
+replay use these commands from the repository root. Check exit status
+and the JSON fields functional, retry_coverage and all_callbacks_under_limit
+separately. The cancelled trial has no destination callback.
+
+```sh
+proof=docs/qualification/dec21/split-clock
+make qualification-check-fp-cancel FP_CANCEL_RUN="$proof/cancel"
+FP_RUNS="$(echo "$proof"/base/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo "$proof"/split/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo "$proof"/release/checkpoint-*)" make qualification-check-fp-series
+```
+
+The replay checker derives waits from observed causes, including mixed
+sequences. same_sequence_context_ms applies the original schedule to
+that fixed sequence. Different waits can change the sequence itself.
+Do not treat that difference as measured downtime saved. The held trial
+also checks that the source writer completed the blocked operation before
+revocation. Run busy-cancel to test persistent pressure, rollback and
+source progress. Neither case establishes remote hardware fencing.

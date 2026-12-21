@@ -55,6 +55,29 @@ fn only_busy_block_is_retryable_on_an_invalid_page() {
 pub(super) enum ContextWait {
     Early,
     Paced,
+    Split,
+}
+
+#[derive(Default)]
+pub(super) struct Refusals {
+    block: u64,
+    context: u64,
+}
+
+impl Refusals {
+    pub fn delay(&mut self, plan: &CutPlan, attempt: u64, busy: bool, code: u64) -> u64 {
+        if plan.context == Some(ContextWait::Split) {
+            if busy {
+                self.block += 1;
+                return (69 * self.block).min(411);
+            }
+            if code == 11 {
+                self.context += 1;
+                return plan.delay_ms(self.context, false, code);
+            }
+        }
+        plan.delay_ms(attempt, busy, code)
+    }
 }
 
 pub(super) struct CutPlan {
@@ -78,6 +101,19 @@ impl CutPlan {
         let context = match backoff.as_deref() {
             Some(x) if direct_fence && x == "context" => Some(ContextWait::Early),
             Some(x) if direct_fence && x == "paced" => Some(ContextWait::Paced),
+            Some(x)
+                if busy_trial
+                    && x == "split"
+                    && std::env::var("AOS_FP_STORAGE").as_deref() == Ok("busy-cancel")
+                    && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
+                    && std::env::var_os("AOS_FP_WORKLOAD").is_none()
+                    && std::env::var_os("AOS_FP_STAGE").is_none() =>
+            {
+                Some(ContextWait::Split)
+            }
+            Some(x) if direct_fence && x == "split" && job::direct_clock() => {
+                Some(ContextWait::Split)
+            }
             _ => None,
         };
         let (short, busy_only) = match backoff.as_deref() {
@@ -87,7 +123,7 @@ impl CutPlan {
             Some(x) if busy_trial && x == "io" => (false, true),
             Some(_) if context.is_some() => (false,false),
             _ => bail!(
-                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, or context or paced on a fenced direct transfer"
+                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, split on a direct stop-read clock transfer or file-backed busy-cancel, or context or paced on a fenced direct transfer"
             ),
         };
         Ok(Self {
@@ -1143,5 +1179,37 @@ fn context_backoff_preserves_other_waits() {
             assert_eq!(paced.delay_ms(attempt, busy, code), 137 * attempt.min(3));
             assert_eq!(plan.delay_ms(attempt, busy, code), 137 * attempt.min(3));
         }
+    }
+}
+
+#[test]
+fn storage_pressure_does_not_age_cpu_retries() {
+    let plan = CutPlan {
+        earliest: 2,
+        short: false,
+        busy_only: false,
+        context: Some(ContextWait::Split),
+    };
+    let mut refused = Refusals::default();
+    for (i, (code, expected)) in [
+        (5, 69),
+        (5, 138),
+        (5, 207),
+        (5, 276),
+        (11, 23),
+        (12, 411),
+        (11, 46),
+        (5, 345),
+        (11, 69),
+        (5, 411),
+        (11, 137),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(
+            refused.delay(&plan, i as u64 + 1, code == 5, code),
+            expected
+        );
     }
 }

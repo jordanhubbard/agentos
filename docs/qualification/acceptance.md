@@ -2524,3 +2524,32 @@ coordinated changes on both sides without a new cut, bad counter offsets,
 missing image observations on labelled runs, reused or changed dispatch
 identity and out-of-order intent. Identify older incomplete evidence
 explicitly. Do not award ownership reconstruction from partial receipts.
+
+### Direct v7 retry counts by refusal reason
+
+Compare split and context waits using the direct stop-read clock workload,
+nice +10 without shell counters, seven service periods profile and IPC
+pressure. Count block-busy and FP-context refusals separately across the
+same twelve attempts. Keep virtual timer waits, source resume before
+sleep, final cut eligibility and cancellation unchanged. Exercise at
+least three fresh migrations and one changed wait. Score the original
+exclusive five-second callback limit independently of restore success.
+Replay must reject mixed policies, changed delays and missing declarations.
+Require an incompatible configuration to fail before cluster launch.
+
+For split with busy-cancel, withhold a live disk write across twelve
+refused cuts. Require each source resume, zero wait on the final refusal,
+a verified live original guest and disk, cancellation before transfer,
+revocation after source exit and no receiver commit or dispatch.
+
+Replay the held failure independently with qualification-check-fp-cancel.
+Validate the refusal, resume, wait and quorum sequence, including the
+denied stale target grant and release after provider revocation. Require
+rejection after deleting a resume, changing a delay, introducing a commit
+or changing the outcome of a denied grant.
+
+For a recoverable hold, use busy storage with the same clock and
+stop-read profile. Release the blocked operation on the first refusal.
+Require a guest resume, durable completion, the full migration checks
+and independent verification of both hold and retry sequences. Score
+the held series separately from ordinary runs.

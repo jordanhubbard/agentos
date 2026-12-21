@@ -6,6 +6,11 @@ use super::*;
 pub(super) struct Trace {
     started: bool,
     paced: Option<bool>,
+    split: Option<bool>,
+    storage: Option<String>,
+    busy_count: u64,
+    context_count: u64,
+    original_ms: u64,
     changed: u64,
     rejected_min_us: u64,
     rejected_max_us: u64,
@@ -32,13 +37,28 @@ impl Trace {
             );
         }
         match phase {
-            "source-storage" => ensure!(v["mode"] == "transfer", "unexpected context storage"),
+            "source-storage" => {
+                let mode = v["mode"].as_str().context("missing storage mode")?;
+                ensure!(
+                    !self.started && self.storage.is_none() && matches!(mode, "transfer" | "busy"),
+                    "unexpected context storage"
+                );
+                self.storage = Some(mode.to_owned());
+            }
             "context-backoff" => {
                 ensure!(!self.started && v["limit"] == 12, "invalid context policy");
                 self.paced = v
                     .get("paced")
                     .map(|flag| flag.as_bool().context("invalid pacing flag"))
                     .transpose()?;
+                self.split = v
+                    .get("split")
+                    .map(|flag| flag.as_bool().context("invalid split flag"))
+                    .transpose()?;
+                ensure!(
+                    self.split != Some(true) || self.paced == Some(false),
+                    "conflicting retry policies"
+                );
                 self.started = true;
             }
             "export-refusal" => {
@@ -103,7 +123,13 @@ impl Trace {
                 } else {
                     137 * next.min(3)
                 };
-                let wait = if self.paced == Some(true) && reason == "fp-context" {
+                self.busy_count += u64::from(busy);
+                self.context_count += u64::from(reason == "fp-context");
+                let wait = if self.split == Some(true) && busy {
+                    [69, 138, 207, 276, 345, 411][self.busy_count.min(6) as usize - 1]
+                } else if self.split == Some(true) && reason == "fp-context" {
+                    [23, 46, 69, 137, 274, 411][self.context_count.min(6) as usize - 1]
+                } else if self.paced == Some(true) && reason == "fp-context" {
                     [23, 46, 69, 69, 69, 69, 69, 69, 137, 274, 411][next as usize - 1]
                 } else {
                     early
@@ -131,6 +157,7 @@ impl Trace {
                 self.rejected_min_us += (resume - suspended).saturating_sub(1);
                 self.rejected_max_us += running - request + 1;
                 self.waits += wait;
+                self.original_ms += early;
                 self.changed += u64::from(wait != early);
                 self.shortened += u64::from(wait < 137 * next.min(3));
                 self.attempts = next;
@@ -144,8 +171,21 @@ impl Trace {
     }
 
     pub fn finish(self, e: &Value) -> Result<Value> {
+        if self.split.is_some() {
+            ensure!(self.storage.is_some(), "missing context storage");
+        }
+        if self.storage.as_deref() == Some("busy") {
+            ensure!(
+                self.split.is_some()
+                    && e["clock_sampled"] == true
+                    && e["stop_read"] == true
+                    && self.busy_count > 0,
+                "incompatible held trial"
+            );
+        }
         ensure!(
-            e.get("context_paced") == self.paced.map(Value::Bool).as_ref(),
+            e.get("context_paced") == self.paced.map(Value::Bool).as_ref()
+                && e.get("context_split") == self.split.map(Value::Bool).as_ref(),
             "context policy differs from receipt"
         );
         ensure!(
@@ -159,6 +199,8 @@ impl Trace {
         Ok(
             json!({"shortened":self.shortened,"wait_ms":self.waits,"attempts":self.attempts+1,
             "rejected_min_us":self.rejected_min_us,"rejected_max_us":self.rejected_max_us,
+            "split":self.split.unwrap_or(false),"busy_count":self.busy_count,
+            "context_count":self.context_count,"same_sequence_context_ms":self.original_ms,
             "paced":self.paced.unwrap_or(false),"changed_waits":self.changed}),
         )
     }
@@ -230,5 +272,55 @@ fn fourth_retry_must_match_the_declared_policy() -> Result<()> {
     assert!(trial(69, true, 207023).is_err());
     assert!(trial(69, false, 207024).is_err());
     assert!(trial(137, true, 275024).is_err());
+    Ok(())
+}
+
+#[test]
+fn split_replay_requires_distinct_counts_and_matched_receipt() -> Result<()> {
+    let replay = |cpu_wait: u64, split: bool| -> Result<Value> {
+        let mut trace = Trace::default();
+        trace.observe("source-storage", &json!({"mode":"transfer"}))?;
+        trace.observe(
+            "context-backoff",
+            &json!({"limit":12,"paced":false,"split":true}),
+        )?;
+        let mut at = 0;
+        for (i, wait) in [69, cpu_wait, 138].into_iter().enumerate() {
+            let attempt = i + 1;
+            let busy = i != 1;
+            trace.observe(
+                "export-refusal",
+                &json!({"attempt":attempt,"reason":if busy {"block-busy"} else {"fp-context"}}),
+            )?;
+            if busy {
+                trace.observe("busy-source-resumed", &json!({"attempt":attempt}))?;
+            } else {
+                trace.observe(
+                    "fp-cut",
+                    &json!({"attempt":attempt,"mode":5,"pc":4,"occupied":0,
+                    "eligible":false,"timer_asserted":false,"state":11}),
+                )?;
+            }
+            trace.observe("fp-retry",&json!({"attempt":attempt,"busy":busy,
+                "busy_only":false,"short":false,"eligible":false,"withheld":false,
+                "request_us":at,"suspended_us":at+1,"resume_us":at+2,"running_us":at+3,"delay_ms":wait}))?;
+            at += 3 + wait * 1000;
+        }
+        trace.observe(
+            "fp-cut",
+            &json!({"attempt":4,"mode":0,"pc":4,"occupied":0,
+            "eligible":true,"timer_asserted":false,"state":1}),
+        )?;
+        trace.finish(
+            &json!({"context_attempts":4,"context_split":split,"context_paced":false,
+            "final_stop":{"request_us":at}}),
+        )
+    };
+    let r = replay(23, true)?;
+    assert_eq!(r["wait_ms"], 230);
+    assert_eq!(r["changed_waits"], 3);
+    assert_eq!(r["same_sequence_context_ms"], 594);
+    assert!(replay(46, true).is_err());
+    assert!(replay(23, false).is_err());
     Ok(())
 }

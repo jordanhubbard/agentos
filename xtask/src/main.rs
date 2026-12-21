@@ -27,6 +27,9 @@ enum Cmd {
         #[arg(required = true, num_args = 3)]
         runs: Vec<std::path::PathBuf>,
     },
+    /// Verify a cancelled direct transfer with a held disk write.
+    #[cfg(target_os = "linux")]
+    CheckFpCancel { run: std::path::PathBuf },
     /// Check direct v7 transfer receipts and enforce the application deadline.
     #[cfg(target_os = "linux")]
     CheckFpSeries {
@@ -144,6 +147,8 @@ fn main() -> anyhow::Result<()> {
         Cmd::Qualify(a) => cmd_test::qualification::run(a),
         #[cfg(target_os = "linux")]
         Cmd::CheckRamPressure { runs } => cmd_test::qualification::check_ram_pressure(&runs),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckFpCancel { run } => cmd_test::qualification::check_fp_cancel(&run),
         #[cfg(target_os = "linux")]
         Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs),
         #[cfg(target_os = "linux")]

@@ -524,3 +524,17 @@ A replay failure invalidates the measurement. It cannot stop a previously
 activated guest. The quorum, storage fence, controller and raw evidence
 remain in the trust boundary. Require a separately authenticated audit
 store before relying on this history across administrative domains.
+
+### M6 coupled retry delays
+
+High confidence in observed delay, P1 for application availability.
+Under the previous context policy, seven busy disk refusals could
+push the first otherwise short CPU retry to 411 ms. The direct
+[split experiment](receiver.md#direct-clock-retries-by-refusal-reason)
+separates counters while preserving the cap, eligibility checks and
+fence. The released-write trials reached dispatch but exceeded the
+callback limit. Repeated short waits may also consume the attempt
+budget before a slow backend drains. Keep the original default.
+A readiness notification could reduce polling, but would need to
+distinguish a backend completion from guest queue retirement and
+would still require a fresh suspended-state check.

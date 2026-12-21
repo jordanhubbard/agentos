@@ -114,6 +114,10 @@ qualification-cleanup:
 qualification-check-ram-pressure:
 	@set -f; cargo xtask check-ram-pressure -- $$RAM_RUNS
 
+.PHONY: qualification-check-fp-cancel
+qualification-check-fp-cancel:
+	@cargo xtask check-fp-cancel -- "$$FP_CANCEL_RUN"
+
 .PHONY: qualification-check-fp-series
 qualification-check-fp-series:
 	@set -f; cargo xtask check-fp-series -- $$FP_RUNS

@@ -154,6 +154,8 @@ fn deadline_is_strict_and_uses_guest_callback() {
 // each refused cut before it may revoke storage.
 #[derive(Default)]
 struct BusyTrace {
+    contextual: bool,
+    verified: Option<u64>,
     injected: bool,
     accepted: bool,
     held: bool,
@@ -235,7 +237,14 @@ impl BusyTrace {
                         && self.policy.is_none_or(|p| p == io),
                     "inconsistent busy retry"
                 );
-                let delay = if io && self.refused {
+                // For the combined profile context::Trace independently
+                // reconstructs each wait from the cause sequence.
+                let delay = if self.contextual {
+                    v["delay_ms"]
+                        .as_u64()
+                        .filter(|d| *d <= 411)
+                        .context("invalid combined wait")?
+                } else if io && self.refused {
                     (69 * next).min(411)
                 } else {
                     137 * next.min(3)
@@ -264,7 +273,22 @@ impl BusyTrace {
                 self.refused = false;
                 self.resumed = false;
             }
-            "storage-revoked" => self.revoked = true,
+            "held-write-verified" if self.contextual => {
+                ensure!(
+                    self.held && self.accepted && self.verified.is_none() && !self.revoked,
+                    "unexpected held write completion"
+                );
+                self.verified = Some(v["pid"].as_u64().context("missing held writer")?);
+            }
+            "storage-revoked" => {
+                if self.contextual && self.held {
+                    ensure!(
+                        self.verified.is_some() && self.verified == v["source_pid"].as_u64(),
+                        "unverified held write"
+                    );
+                }
+                self.revoked = true;
+            }
             _ => {}
         }
         Ok(())
@@ -543,7 +567,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let mut prior_digest = None;
     let context_mode = e.get("context_attempts").is_some();
     ensure!(
-        context_mode || e.get("context_paced").is_none(),
+        context_mode || (e.get("context_paced").is_none() && e.get("context_split").is_none()),
         "undeclared pacing"
     );
     ensure!(!context_mode || fence, "context policy outside fence");
@@ -559,6 +583,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "mixed clock profile"
     );
     row["clock_sampled"] = json!(clock);
+    ensure!(
+        e["context_split"] != true || (clock && stop_read),
+        "split retries outside direct clock transfer"
+    );
     let counters = e.get("guest_job").is_some();
     let mode = job::mode(e)?;
     ensure!(
@@ -669,7 +697,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let mut denials = ["source-revoked", "target-early", "target-revoked"].into_iter();
     let mut rounds = 0;
     let mut txns = transactions::Window::default();
-    let mut busy = BusyTrace::default();
+    let mut busy = BusyTrace {
+        contextual: context_mode,
+        ..Default::default()
+    };
     let mut source = None;
     let mut ownership = ownership::Ownership::default();
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
@@ -1002,6 +1033,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                     && first["seal_required"] == row["seal_required"]
                     && first["context_mode"] == row["context_mode"]
                     && first["context_retry"]["paced"] == row["context_retry"]["paced"]
+                    && first["context_retry"]["split"] == row["context_retry"]["split"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
             );
@@ -1037,7 +1069,8 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         || rows
             .iter()
             .any(|r| r["context_retry"]["shortened"].as_u64().unwrap_or(0) > 0);
-    let paced = rows[0]["context_retry"]["paced"] != true
+    let changed = (rows[0]["context_retry"]["paced"] != true
+        && rows[0]["context_retry"]["split"] != true)
         || rows
             .iter()
             .any(|r| r["context_retry"]["changed_waits"].as_u64().unwrap_or(0) > 0);
@@ -1045,11 +1078,11 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
     println!(
         "{}",
         json!({"functional":true,"limit_us_exclusive":LIMIT_US,
-        "retry_coverage":shortened && paced,
+        "retry_coverage":shortened && changed,
         "all_callbacks_under_limit":met,"trials":rows})
     );
     ensure!(shortened, "no shortened context retry exercised");
-    ensure!(paced, "no paced context wait exercised");
+    ensure!(changed, "no changed retry wait exercised");
     ensure!(met, "application deadline missed");
     Ok(())
 }
