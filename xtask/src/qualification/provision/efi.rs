@@ -267,12 +267,14 @@ fn launch(
             "private drives only"
         );
         let mut source = file.display().to_string();
-        if matches!(name, "cut" | "cut-read") {
+        if matches!(name, "cut" | "cut-read" | "cut-gap") {
             let rule = file.with_extension("rules");
             // Arm after body writes. Restrict the operation explicitly
             // because enrollment is reread before the final write.
             let op = if name == "cut" { "write" } else { "read" };
-            fs::write(&rule,format!("[inject-error]\nevent = \"write_aio\"\nsector = \"0\"\niotype = \"{op}\"\nerrno = \"5\"\nimmediately = \"on\"\n"))?;
+            // LBA 128 is in the zero gap between the GPT and ESP.
+            let sector = if name == "cut-gap" { 128 } else { 0 };
+            fs::write(&rule,format!("[inject-error]\nevent = \"write_aio\"\nsector = \"{sector}\"\niotype = \"{op}\"\nerrno = \"5\"\nimmediately = \"on\"\n"))?;
             source = format!("blkdebug:{}:{source}", rule.display());
         }
         let mode = if name == "readonly" { "on" } else { "off" };
@@ -328,7 +330,10 @@ fn launch(
         }
     }
     ensure!(
-        log.contains(want) && log.contains(" committed") == want.ends_with(" committed"),
+        log.contains("AOS flushed body verified")
+            == (want.ends_with(" committed") || matches!(name, "cut" | "cut-read"))
+            && log.contains(want)
+            && log.contains(" committed") == want.ends_with(" committed"),
         "missing {want} in {name}"
     );
     run.event(json!({"firmware":base,"case":name,"observed":want}))
@@ -353,6 +358,7 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
         ("readonly", &pc, layout.pc, "AOS read-only target"),
         ("ambiguous", &pi, layout.pi, "AOS ambiguous target"),
         ("occupied", &pc, layout.pc, "AOS nonempty target"),
+        ("cut-gap", &pc, layout.pc, "AOS body verification failed"),
         ("cut-read", &pc, layout.pc, "AOS enrollment changed"),
         ("cut", &pc, layout.pc, "AOS header failed"),
     ] {
@@ -373,7 +379,7 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
             targets.push(&other);
         }
         launch(run, image, name == "ambiguous", name, &targets, reason)?;
-        if matches!(name, "cut" | "cut-read") {
+        if matches!(name, "cut" | "cut-read" | "cut-gap") {
             let mut first = [0; 4096];
             File::open(&target)?.read_exact(&mut first)?;
             let mut original = [0; 4096];

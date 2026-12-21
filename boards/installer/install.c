@@ -41,6 +41,31 @@ static int write_record(Target t, UINTN off)
            read_at(t, pos, len) && equal(expected, (const UINT8 *)buffer, len);
 }
 
+// Check the flushed image, including gaps that were never written. A later
+// record may have damaged a page whose immediate readback already passed.
+// Records are sorted, page-aligned and validated before any writes.
+static int verify_body(Target t, UINTN length)
+{
+    UINTN off = RECORD;
+    for (UINT64 pos = PAGE; pos < t.size;) {
+        UINTN len = t.size - pos < CHUNK ? t.size - pos : CHUNK;
+        if (!read_at(t, pos, len)) return 0;
+        for (UINTN i = 0; i < len; i += PAGE) {
+            UINTN n = len - i < PAGE ? len - i : PAGE;
+            const UINT64 *actual = buffer + i / 8;
+            if (off < length && *(const UINT64 *)(t.data + off) == pos + i) {
+                if (!equal(t.data + off + 8, (const UINT8 *)actual, n)) return 0;
+                off += RECORD;
+            } else {
+                for (UINTN j = 0; j < n / 8; j++)
+                    if (actual[j]) return 0;
+            }
+        }
+        pos += len;
+    }
+    return off == length;
+}
+
 static CHAR16 *install(void)
 {
     EFI_GUID guid = EFI_BLOCK_IO_PROTOCOL_GUID;
@@ -100,6 +125,8 @@ static CHAR16 *install(void)
     for (UINTN off = RECORD; off < length; off += RECORD)
         if (!write_record(t, off)) return L"AOS body failed";
     if (t.io->FlushBlocks(t.io)) return L"AOS flush failed";
+    if (!verify_body(t, length)) return L"AOS body verification failed";
+    sys->ConOut->OutputString(sys->ConOut, L"AOS flushed body verified\r\n");
     if (!read_at(t, 0, PAGE) || !equal(t.tag, (const UINT8 *)buffer, PAGE))
         return L"AOS enrollment changed";
     if (!write_record(t, 0) || t.io->FlushBlocks(t.io)) return L"AOS header failed";

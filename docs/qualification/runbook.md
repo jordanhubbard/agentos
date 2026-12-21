@@ -1665,3 +1665,42 @@ new identities, so check its own receipts. The fixed installer test above
 uses the retained reviewed archive. **Keep writer/install.img off physical
 machines.** It can overwrite enrolled targets automatically. The separate
 inventory program has no writer. Neither image installs cluster services.
+
+### Verified body before boot header
+
+Use the private **QEMU-only** rehearsal media at
+`_build/evidence/uefi-verified-lU8qcn`. Keep the automatic writer off
+physical machines. It has no interactive confirmation. The same 64 MiB
+writer image has both UEFI architectures. It installs the HwWYu0 PC99
+and Pi 5 diagnostic disks according to the exact enrollment and disk
+geometry. The separate inventory image contains no writer.
+
+Verify the private bundle, then use the [HwWYu0 commands](#arm-worker-turnover-kit-hwwyu0)
+for QEMU. The older retained writer checksum belongs to the original
+build. Use the following manifest for the new writer. For the host
+comparison test use a private directory and the pinned GNU-EFI headers.
+
+```sh
+set -eu
+proof="$PWD/docs/qualification/dec21/efi-body"
+lab="$PWD/_build/evidence/uefi-verified-lU8qcn"
+(cd "$lab" && sha256sum --strict -c "$proof/media.sha256")
+work=$(mktemp -d /var/tmp/body.XXXXXX)
+tar -xzf "$lab/deps/gnu-efi_4.0.0.orig.tar.gz" --strip-components=1 -C "$work"
+GNU_EFI_INC="$work/inc" make qualification-efi-body
+export GNU_EFI_SOURCE="$lab/deps/gnu-efi_4.0.0.orig.tar.gz"
+dpkg-deb -x "$lab/deps/qemu-efi-aarch64_2025.11-3ubuntu7.4_all.deb" "$work/dep"
+(cd "$work" && sha256sum --strict -c "$proof/../installer/firmware.sha256")
+export AAVMF_DIR="$work/dep/usr/share/AAVMF" TMPDIR=/var/tmp
+kit="$PWD/_build/evidence/desktop-kit-HwWYu0"
+unset PAIR_INPUT BOOT_KIT BOOT_KIT_SHA256 BOOT_KIT_EXPORT PC99_BYTES PI5B_BYTES
+timeout -k 20 300 make qualification-efi-inventory
+PAIR_INPUT="$kit/pair" PC99_BYTES=101187072 PI5B_BYTES=108004864 timeout -k 20 1600 make qualification-efi-sized
+BOOT_KIT="$kit/boot-kit" BOOT_KIT_SHA256=99c8fa4b211c39fa7dc3cd455a84b056d3a6bb30148d6fc2e15011fb0174dd48 timeout -k 20 1600 make qualification-efi-install
+```
+
+The expected cut-gap result is a body verification failure before header
+commit. The retry must report a nonempty target and leave it unchanged.
+Preserve the failed evidence and discard the lab scratch disks through
+the guardian. Never interpret partial body contents as resumable media.
+See [measurements](dec21/efi-body/README.md).

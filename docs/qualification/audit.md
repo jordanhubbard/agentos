@@ -640,3 +640,19 @@ map and imported guest digest before issuing a storage grant. Exercise
 the early write probe to fail. Keep the serial comparison available to
 separate timing regressions from data errors. External host fencing
 remains a separate requirement.
+
+### UEFI writer could commit after late disk damage
+
+High severity and confidence, P1 for deployment. In
+[install.c](../../boards/installer/install.c) immediate per-page readback
+left a window for later writes to corrupt earlier records or zero gaps.
+The host hash caught damage only after firmware had replaced enrollment
+with a boot header. Retain both checks and add a full body comparison
+after the firmware flush. This costs one extra sequential read per
+installation. [The gap fault](dec21/efi-body/README.md) must exclude
+commit and reboot must refuse the partial disk.
+
+A hostile firmware or lying cache can still return stale data. Successful
+EFI flush calls on emulated USB corresponded to zero QMP flush operations.
+Require independent persistence testing, target identification and a
+power-loss recovery plan before any physical writer approval.

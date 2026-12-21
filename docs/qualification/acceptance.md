@@ -2632,3 +2632,15 @@ must match each other and the admitted digest. Change one spare RAM
 byte before final scans and require rejection, no dispatch and staged
 ownership. Reject absent or inconsistent durations, a substituted
 stage PID and mixing serial and parallel histories.
+
+### Post-flush UEFI disk body verification
+
+Before replacing the 4096-byte enrollment page, reread the entire
+flushed disk body and compare all records and implicit zero regions.
+Inject a real QEMU read error in the gap after the primary GPT, armed
+only after writing begins. Require one failed read, no failed writes,
+the original enrollment page, refusal on restart and an unchanged
+partial disk. Regress both architectures, internal disk sentinels,
+all earlier fault cases, exact installed hashes and diagnostic boots.
+Use private regular files exclusively. Keep this automatic writer off
+physical machines.

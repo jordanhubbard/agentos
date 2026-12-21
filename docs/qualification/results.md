@@ -6142,3 +6142,20 @@ four integration tests, the separate SATA test and host and policy
 targets. This host harness change did not repeat the full OS gate.
 The MAC tunnel failure still leaves task_a718430d799a40059215d54000fcb8c6
 to reconcile.
+
+### UEFI diagnostic media after body verification, 21 December 2026
+
+[Reproduction, versions and receipts](dec21/efi-body/README.md).
+The read-only inventory, two partial-page installations, two full-size
+HwWYu0 rehearsals and one XD1SPa compatibility rehearsal passed. Every
+writer trial included a QEMU read error in the gap after body writes,
+unchanged enrollment and a write-free restart refusal. The current fixed
+writer reproduced byte for byte. QMP showed no backend USB flushes.
+Power-loss durability and bare-metal boot remain open. No cluster
+service was installed. The Pi payload was read and hashed only.
+
+334 unit tests, four integration tests, the independent SATA and C
+comparison tests, host and policy checks passed. No generic OS gate ran
+for this pre-OS writer change. MAC ready and staged follow-up failed at
+the SSH login tunnel. Reconcile the persistence follow-up against
+task_a718430d799a40059215d54000fcb8c6.

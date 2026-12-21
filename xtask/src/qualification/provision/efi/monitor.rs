@@ -79,7 +79,9 @@ pub(super) fn observe(
         );
         let stats = &row(&counters, &id)?["stats"];
         run.event(json!({"case":name,"drive":id,"stats":stats}))?;
-        if id == "t0" && (name.starts_with("write-") || matches!(name, "cut" | "cut-read")) {
+        if id == "t0"
+            && (name.starts_with("write-") || matches!(name, "cut" | "cut-read" | "cut-gap"))
+        {
             ensure!(
                 stats["wr_bytes"].as_u64().is_some_and(|n| n > 0)
                     && stats["wr_operations"].as_u64().is_some_and(|n| n > 0),
@@ -87,12 +89,50 @@ pub(super) fn observe(
             );
             ensure!(
                 stats["failed_wr_operations"] == u64::from(name == "cut")
-                    && stats["failed_rd_operations"] == u64::from(name == "cut-read"),
+                    && stats["failed_rd_operations"]
+                        == u64::from(matches!(name, "cut-read" | "cut-gap")),
                 "wrong I/O fault counts"
             );
+            if name.starts_with("write-") {
+                let bytes = device["image"]["virtual-size"]
+                    .as_u64()
+                    .context("missing target size")?;
+                verify_read_volume(bytes, stats)?;
+                run.event(json!({"case":name,"target_bytes":bytes,"body_checked":true}))?;
+            }
         } else {
             media::desktop::read_only_stats(&id, stats)?;
         }
     }
     run.event(json!({"case":name,"shutdown":true,"elapsed_ms":start.elapsed().as_millis()}))
+}
+
+// Lower bound only. Firmware probes can add reads. Final host hashes
+// independently cover every byte including the boot record.
+fn verify_read_volume(bytes: u64, stats: &Value) -> Result<()> {
+    let body = bytes.checked_sub(4096).context("short target")?;
+    let writes = stats["wr_bytes"].as_u64().context("no write count")?;
+    let minimum = body
+        .checked_mul(2)
+        .and_then(|v| v.checked_add(writes))
+        .context("invalid read budget")?;
+    ensure!(
+        body > 0
+            && bytes % 512 == 0
+            && writes >= 4096
+            && writes <= bytes
+            && stats["rd_bytes"].as_u64().is_some_and(|n| n >= minimum),
+        "missing full disk readback"
+    );
+    Ok(())
+}
+
+#[test]
+fn full_scan_cannot_be_replaced_by_record_reads() {
+    let counters = json!({"wr_bytes":8192,"rd_bytes":32768});
+    assert!(verify_read_volume(16384, &counters).is_ok());
+    for bytes in [0, 4096, 16385, 16896, u64::MAX] {
+        assert!(verify_read_volume(bytes, &counters).is_err());
+    }
+    assert!(verify_read_volume(16384, &json!({"wr_bytes":8192,"rd_bytes":20480})).is_err());
 }

@@ -252,3 +252,10 @@ qualification-efi-sized:
 .PHONY: qualification-efi-inventory
 qualification-efi-inventory:
 	BOOT_KIT_EXPORT=inventory cargo xtask qualify rehearse
+
+.PHONY: qualification-efi-body
+qualification-efi-body:
+	@test -f "$$GNU_EFI_INC/efi.h" || { echo "set GNU_EFI_INC to GNU-EFI 4.0.0 inc/"; exit 1; }
+	@set -eu; work=$$(mktemp -d); trap 'rm -f "$$work/body"; rmdir "$$work"' EXIT; \
+	clang -std=c11 -O2 -Wall -Werror -fshort-wchar -I"$$GNU_EFI_INC" -I"$$GNU_EFI_INC/x86_64" \
+	    tests/platform/test_efi_body.c -o "$$work/body"; "$$work/body"
