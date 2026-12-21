@@ -1454,7 +1454,7 @@ revocation supplies a usable source digest and a sealed disk.
 The existing final checks cover FP, register, interrupt and device
 state, the original frame maps, complete RAM readback from the new
 board, both storage providers and exclusive quorum activation. The
-guest executes the FP workload after the online passes. This is a
+guest starts the FP workload before the online RAM passes. This is a
 local experiment with a final stop, without a durable restart image.
 
 ### Bound the v7 refresh
@@ -1482,3 +1482,21 @@ Busy-cancel must hold storage across twelve refusals, resume the
 source and verify the original journal. Both cancellation paths
 require replica-cancelled with sealed=false and source progress.
 The lab terminates the surviving guest after collecting evidence.
+
+### Validate the online FP workload
+
+Use the pre-copy and refresh commands above. Require fp-armed before
+ram-layout, then the online passes and ram-online-progress. An admitted
+move requires a final frozen pass matching the exported and imported
+RAM digest, followed by a matching fp-result on the destination.
+Check fp-result on the original source after cancellation. The FP
+workload is a guest user process. This test neither changes the guest
+kernel nor establishes compatibility with arbitrary vCPU states.
+
+To check invalid configuration run each separately and expect nonzero
+exit, zero children and no replica update or dispatch.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_MAX_REFRESH_PAGES=0
+make qualification-checkpoint-fp-precopy AOS_FP_PRECOPY=reject AOS_FP_MAX_REFRESH_PAGES=1
+```

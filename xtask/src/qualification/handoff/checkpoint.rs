@@ -445,42 +445,6 @@ pub(super) fn test(
             }
         }
     }
-    let mut ram_limited = false;
-    if online_ram {
-        if online_v7 {
-            ensure!(
-                fp::compatible(
-                    run,
-                    dir,
-                    &mut src,
-                    standby.as_mut().context("missing RAM receiver")?,
-                    7
-                )?,
-                "wrong online receiver ABI"
-            );
-        }
-        ram_limited = precopy::online(
-            run,
-            dir,
-            &mut src,
-            &mut cc,
-            standby.as_mut().context("no memory standby")?,
-            id,
-            reject,
-            online_v7,
-            refresh_limit,
-        )?;
-    }
-    if slow || disconnected || reject || ram_limited {
-        service
-            .take()
-            .context("no replica")?
-            .cancel(run, disconnected)?;
-        ensure!(
-            !dest.try_exists()? && src.status()? == "running",
-            "partial transfer visible"
-        );
-    }
     if fp_retry {
         ensure!(
             fp::compatible(
@@ -504,18 +468,14 @@ pub(super) fn test(
     } else {
         false
     };
-    ensure!(!fp_retry || !mismatch, "incompatible FP primary");
+    ensure!(
+        !(fp_retry || online_v7) || !mismatch,
+        "incompatible FP primary"
+    );
     ensure!(
         !matches!(suite, Suite::CheckpointFpMismatch) || mismatch,
         "accepted incompatible ABI"
     );
-    let cancel = mismatch
-        || ram_limited
-        || limited
-        || slow
-        || disconnected
-        || reject
-        || matches!(suite, Suite::CheckpointWarmAbort);
     let relocated = matches!(suite, Suite::CheckpointFpAbort);
     let mut witnessed = false;
     let el0 = fp::el0(suite);
@@ -546,6 +506,39 @@ pub(super) fn test(
     } else {
         None
     };
+    // Exercise the same FP workload during the online passes and at
+    // the final cut. No new guest setup after the refresh decision.
+    let mut ram_limited = false;
+    if online_ram {
+        ram_limited = precopy::online(
+            run,
+            dir,
+            &mut src,
+            &mut cc,
+            standby.as_mut().context("no memory standby")?,
+            id,
+            reject,
+            online_v7,
+            refresh_limit,
+        )?;
+    }
+    if slow || disconnected || reject || ram_limited {
+        service
+            .take()
+            .context("no replica")?
+            .cancel(run, disconnected)?;
+        ensure!(
+            !dest.try_exists()? && src.status()? == "running",
+            "partial transfer visible"
+        );
+    }
+    let cancel = mismatch
+        || ram_limited
+        || limited
+        || slow
+        || disconnected
+        || reject
+        || matches!(suite, Suite::CheckpointWarmAbort);
     if !cancel {
         if let Some(store) = &cluster {
             store.barrier(run, quorum::supervisor::Phase::Running, dir)?;

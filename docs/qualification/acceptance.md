@@ -1750,3 +1750,10 @@ Force twelve busy refusals with an unsealed online replica. Require
 an explicit incomplete-binding acknowledgment, no seal and no final
 cut. Release the held request only after the source resumes and
 confirm guest progress before revoking storage and releasing the slot.
+
+For the v7 workload timing repeat, arm the FP loop before the online
+RAM seed and retain its identity across both sweeps. Require the FP
+result to match on the destination or surviving source. Verify this
+ordering in events, include cancellation and keep the original guest
+writer, HTTP, storage and state checks. Compare frozen delta counts
+and report full elapsed time separately from dispatch.

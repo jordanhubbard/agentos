@@ -3415,3 +3415,32 @@ verified 19 records and missed the application limit by 4579 µs.
 All ten guardian receipts recorded zero children and scratch removal.
 The final host run passed 276 xtask unit tests, two integration tests,
 test-host and policy-check with remoteos-sdl absent.
+
+### FP workload active during RAM pre-copy
+
+[Procedure](receiver.md#validate-the-online-fp-workload) ·
+[Receipts](dec21/onlinefp.jsonl) · [Tools](dec21/onlinefp.txt) ·
+[Hashes](dec21/onlinefp.sha256)
+
+Moving FP startup before the seed removes a guest setup step between
+the last online pass and the final cut. The guest process identity and
+start ticks were checked at completion. The two page counts below
+exclude the 131072-page seed. All transfers read the full RAM on every
+pass. Fewer destination writes do not imply less QMP traffic.
+
+|Case|Refresh / frozen pages|Dispatch ms|Application µs|Journal records|
+|---|---:|---:|---:|---:|
+|Default v7|231 / 234|4040|5749584|26|
+|Seven services, 16384-page limit|251 / 63|3851|5233927|22|
+|Busy, seven services, native IPC|268 / 209|6618|8774344|23|
+|Original v5 control|241 / 136|2708|4272075|19|
+
+All four moved with exact readback, no observed HTTP retry and
+verified release. Only the v5 control met the application deadline.
+The busy run completed at least 1968 native IPC rounds. The one-page
+limit, 12 forced busy refusals and altered RAM cancelled with 17, 16
+and 15 verified source records respectively. Each retained the FP
+witness and cancelled the replica. A mismatched storage receipt stopped
+promotion. A zero page budget and a conflicting rejection mode both
+failed before replication but took 39434 and 39687 ms because the
+controller had already booted a source. All ten runs cleaned up.
