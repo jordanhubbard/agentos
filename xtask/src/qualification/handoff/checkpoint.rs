@@ -268,6 +268,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         cut: fp::CutPlan::read(
             matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust),
             online_v7 && !custody && matches!(storage.as_deref(), Some("busy" | "busy-cancel")),
+            matches!(seed_stage, Some(import::SeedStage::Fence))
+                && storage.as_deref() == Some("transfer"),
         )?,
         online_v7,
         retain_online,
@@ -702,6 +704,9 @@ pub(super) fn test(
             convergence,
         )?;
     }
+    if plan.context {
+        run.event(json!({"phase":"context-backoff","limit":12}))?;
+    }
     let ram_limited = ram_outcome != precopy::Online::Ready;
     if slow || disconnected || reject || ram_limited {
         service
@@ -843,7 +848,7 @@ pub(super) fn test(
         let delay = if last {
             0
         } else {
-            plan.delay_ms(attempt, busy)
+            plan.delay_ms(attempt, busy, w(511))
         };
         if fp_retry || measure_move {
             run.event(
@@ -1366,6 +1371,9 @@ pub(super) fn test(
             None
         };
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
+        if plan.context {
+            result["context_attempts"] = json!(attempt);
+        }
         if let Some(manifest) = retained {
             ensure!(result["cut"] == manifest["cut"], "transfer cut changed");
             result["manifest_sha256"] = json!(match published {

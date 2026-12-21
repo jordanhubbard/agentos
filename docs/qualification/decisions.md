@@ -996,3 +996,13 @@ Leave disk staging, CPU import and activation ordered behind both
 results. A staged record can survive failed verification, so no failure
 may infer a released slot or permission to restart the previous owner.
 Keep the original path available by omitting AOS_FP_STAGE.
+
+### Retry FP-context refusals sooner without relaxing capture
+
+In fQgqr9 the controller waited 2055 ms across six FP-context
+refusals before accepting an aligned EL0 cut. Reuse the spare
+trial's shorter initial waits and then increase the interval to the
+existing ceiling. Limit this option to direct transfer with concurrent
+fence readback. Avoid changing the busy-storage and timer schedules.
+A rejected context is never sufficient evidence to activate or
+transfer the guest. See the [replay and cancellation procedure](receiver.md#bounded-early-fp-context-retry).

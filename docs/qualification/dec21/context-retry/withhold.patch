@@ -1,0 +1,11 @@
+--- a/xtask/src/qualification/handoff/checkpoint.rs
++++ b/xtask/src/qualification/handoff/checkpoint.rs
+@@ -797,7 +797,7 @@
+                 .release(run, dir)?;
+         }
+         let occupied = (401..405).filter(|i| w(*i) != 0).count();
+-        let rehearsal = independent && !online_ram && attempt < plan.earliest;
++        let rehearsal = plan.context || (independent && !online_ram && attempt < plan.earliest);
+         run.event(
+             json!({"cut_attempt":attempt,"occupied_lrs":occupied,"rehearsal":rehearsal,
+                          "elapsed_ms":start.elapsed().as_millis()}),

@@ -1901,3 +1901,39 @@ The conservative overlap in microseconds is the sum of the quorum and
 RAM intervals less their enclosing duration and one rounding unit,
 clamped to zero. It measures concurrent elapsed time, including waits.
 It cannot predict savings across different host loads.
+
+### Bounded early FP-context retry
+
+Run at least three fresh trials using the concurrent fence setup.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=fence AOS_FP_BACKOFF=context
+```
+
+Each attempt first suspends the vCPU. The VMM still requires aligned
+EL0t execution, empty list registers, admissible virtual timer state
+and quiescent devices. The controller still verifies the full cut.
+Only the explicit FP-context refusal selects the early wait, after
+a confirmed source resume. The wait by attempt number is 23, 46,
+69, 137, 274 then 411 ms. Timer and block refusals keep 137, 274
+then 411 ms. The twelfth refusal resumes the source and cancels
+without another sleep. All attempts count toward callback latency.
+
+Replay the compact evidence with
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/context-retry/direct/checkpoint-*)" make qualification-check-fp-series
+```
+
+Demand at least one shortened wait across the series. A cohort of
+first-attempt successes cannot establish retry behavior. The replay
+checker independently reconstructs refusal, saved mode, pending
+interrupts, resume and earliest next request. Its timing checks
+assume an honest local controller and recorded monotonic timestamps.
+
+For a cancellation test, use a disposable tree and apply
+`git apply docs/qualification/dec21/context-retry/withhold.patch`.
+Repeat the transfer command. This fault withholds even eligible cuts
+at the controller. Expect a nonzero exit after 12 resumes, a source
+challenge and the cancellation path. Require no storage handoff,
+commit or dispatch. Keep these results outside performance series.

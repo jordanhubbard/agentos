@@ -2242,3 +2242,14 @@ frame map and file, disconnected NIC and independent VMM re-export.
 Reject damaged RAM with zero running writers and staged ownership.
 Require three fresh clock trials with measured overlap and unchanged
 callback deadline. Reject mixed or incomplete event histories.
+
+### M6 bounded context retries
+
+Qualify an opt-in early retry after the v7 source VMM explicitly refuses
+the FP context. Preserve the actual pause checks, twelve-attempt cap,
+full guest resume between attempts, storage and timer delays, final
+readback and original callback timer. Require three fresh clock transfers,
+at least one observed shortened wait for the series to exercise the
+change, and replay rejection of missing or altered retry evidence.
+Keep the five-second application deadline separate from functional
+success. Retain exhausted attempts and all timing misses.

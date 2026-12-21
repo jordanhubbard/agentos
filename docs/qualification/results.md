@@ -5114,3 +5114,53 @@ Offline xtask passed 307 unit and two integration tests. The ignored
 SATA write test passed separately. Make test-host and policy-check
 succeeded with remoteos-sdl unavailable. No target code changed or
 physical hardware ran. The full board gate was not repeated. M6 is open.
+
+### December 21 · bounded context retry under IPC load
+
+[Command and fault procedure](receiver.md#bounded-early-fp-context-retry)
+· [three trials](dec21/context-retry/direct)
+· [series](dec21/context-retry/series.json)
+· [source overlay](dec21/context-retry/source.sha256)
+
+Three concurrent fresh QEMU AArch64 Buildroot transfers on madmax
+used the same single-vCPU seL4 topology, clock workload, 512 MiB
+pre-copy and concurrent quorum staging as the previous series.
+All three passed the functional checks and dispatched within five
+seconds. All three missed the application deadline. No sampled
+backward clock steps occurred.
+
+| Run | FP refusals | Scheduled waits (ms) | Dispatch (ms) | Application (ms) |
+|---|---:|---:|---:|---:|
+| o7Wms5 | 1 | 23 | 3656 | 5037.754 |
+| nzRKbl | 6 | 960 | 4608 | 5823.824 |
+| 3lhP6H | 0 | 0 | 3454 | 5125.421 |
+
+The six-refusal path requested 1095 ms less sleep than the previous
+policy would request for six FP refusals. Scheduling changes can
+alter the sequence itself. The first-attempt success also missed
+the deadline. Actual callback performance still depends on the
+rest of the transfer and guest execution. A separate
+[pilot](dec21/context-retry/pilot) with the same controller before
+the replay changes used 549 ms of scheduled waits over five refusals
+and took 5879.234 ms to callback
+([pilot overlay](dec21/context-retry/pilot.sha256)).
+
+The [withholding run](dec21/context-retry/held) exited nonzero after
+ten real FP-context refusals and two controller-withheld eligible
+cuts. All twelve attempts resumed the source. It passed the disk,
+FP and clock checks and the writer advanced from 21 to 23 records.
+The quorum cancelled the reservation, denied the stale target claim
+and released the reservation. The harness revoked source storage
+during cleanup after source exit. No destination storage grant,
+commit or dispatch occurred. Scratch was removed and zero children
+remained. The disposable patch was reversed and hashes rechecked.
+
+Replay refused missing retry, wrong reason, altered delay, early
+suspension, asserted timer on acceptance, wrong attempt count,
+duplicate and mixed-policy inputs. The previous fence, clock and
+parallel seed series retained functional success and timing misses.
+The new option with no fence, damage mode or busy storage was denied
+before boot. Offline xtask passed 309 unit and two integration tests.
+The ignored SATA write test passed separately. Make test-host and
+policy-check passed with optional remoteos-sdl unavailable. No new
+board gate or hardware qualification ran. M6 remains open.

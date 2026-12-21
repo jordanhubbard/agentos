@@ -3,6 +3,7 @@
 use super::*;
 use std::collections::BTreeSet;
 
+mod context;
 const LIMIT_US: u64 = 5_000_000;
 
 fn timings(e: &Value) -> Result<Value> {
@@ -446,6 +447,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "mixed fence read"
     );
     row["fence_read"] = json!(fence);
+    let context_mode = e.get("context_attempts").is_some();
+    ensure!(!context_mode || fence, "context policy outside fence");
+    let mut retry = context::Trace::default();
+    row["context_mode"] = json!(context_mode);
     let clock = e
         .get("clock_sampled")
         .map(|v| v.as_bool().context("invalid clock mode"))
@@ -479,6 +484,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "ram-pass",
         "ram-pass",
         "ram-online-progress",
+        "context-backoff",
         "storage-revoked",
         "qemu-write-denied",
         "ram-pass",
@@ -504,6 +510,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if phase == "context-backoff" {
+            return context_mode;
+        }
         if matches!(phase, "source-reaped" | "fence-read") {
             return fence;
         }
@@ -564,6 +573,11 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        if context_mode {
+            retry.observe(phase, v)?;
+        } else {
+            ensure!(phase != "context-backoff", "undeclared context policy");
+        }
         if matches!(
             phase,
             "stock-network"
@@ -689,6 +703,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "incomplete transfer events"
     );
     busy.finish(&mut row, e)?;
+    if context_mode {
+        row["context_retry"] = retry.finish(e)?;
+    }
     if source.is_some() || !e["final_stop"].is_null() {
         row["final_stop"] = check_stop(
             &e["final_stop"],
@@ -730,6 +747,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             ensure!(
                 first["stock_stream"] == row["stock_stream"]
                     && first["fence_read"] == row["fence_read"]
+                    && first["context_mode"] == row["context_mode"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
             );
@@ -749,6 +767,13 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         }
         rows.push(row);
     }
+    ensure!(
+        rows[0]["context_mode"] != true
+            || rows
+                .iter()
+                .any(|r| r["context_retry"]["shortened"].as_u64().unwrap_or(0) > 0),
+        "no shortened context retry exercised"
+    );
     let met = rows.iter().all(|row| row["under_limit"] == true);
     println!(
         "{}",

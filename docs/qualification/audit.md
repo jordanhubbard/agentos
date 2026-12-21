@@ -325,3 +325,16 @@ These measures detect accidental changes under a trusted controller.
 A malicious emulator or controller could forge both observations.
 Leaving the original serial path enabled by default avoids depending
 on overlap where the host cannot schedule both operations.
+
+### M6 retry pressure
+
+Short waits may repeatedly suspend a guest before it has time to
+leave the kernel or drain outstanding work. High impact on availability,
+medium confidence in frequency, M6 priority. The controller requires
+a resume acknowledgement and limits suspensions to twelve. Revert to
+the default schedule by omitting AOS_FP_BACKOFF. Check the
+[cancellation path](receiver.md#bounded-early-fp-context-retry)
+for preserved source FP state, clock progression, disk challenge,
+released reservation and absence of destination execution. The
+injected withholding test exercises controller exhaustion. It cannot
+estimate how often the VMM itself will reject twelve real cuts.
