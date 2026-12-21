@@ -35,6 +35,9 @@ enum Cmd {
     QualificationInner(cmd_test::qualification::Args),
     #[command(hide = true)]
     QualificationController,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationReconcile,
     #[command(hide = true)]
     QualificationReplica,
     #[command(hide = true)]
@@ -137,6 +140,8 @@ fn main() -> anyhow::Result<()> {
         #[cfg(target_os = "linux")]
         Cmd::QualificationInner(a) => cmd_test::qualification::inner(a),
         Cmd::QualificationController => cmd_test::qualification::controller(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationReconcile => cmd_test::qualification::reconcile(),
         Cmd::QualificationReplica => cmd_test::qualification::receive(),
         Cmd::QualificationSupervisor => cmd_test::qualification::worker(),
         #[cfg(target_os = "linux")]

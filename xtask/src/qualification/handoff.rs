@@ -856,7 +856,11 @@ pub(super) fn supervise(
                 match resident_mode {
                     Some(resident::Mode::StaleReserve) => Some("reserved-1"),
                     Some(resident::Mode::StaleCommit) => Some("target-2"),
-                    Some(resident::Mode::StaleRelease) => Some("released"),
+                    Some(
+                        resident::Mode::StaleRelease
+                        | resident::Mode::Reconcile
+                        | resident::Mode::ReconcileRace,
+                    ) => Some("released"),
                     _ => None,
                 },
             )?;
@@ -920,6 +924,19 @@ pub(super) fn supervise(
             run.event(json!({"allocated_percent":[0,50],"reverse":false}))?;
         }
     }
+    #[cfg(target_os = "linux")]
+    let reaped_source = if matches!(
+        resident_mode,
+        Some(resident::Mode::Reconcile | resident::Mode::ReconcileRace)
+    ) {
+        ensure!(
+            src.vm.0.try_wait()?.is_some_and(|s| s.success()),
+            "source still active"
+        );
+        Some(src.vm.0.id())
+    } else {
+        None
+    };
     let (active, mut remote) = if interrupted {
         (&mut src, cc)
     } else {
@@ -966,8 +983,29 @@ pub(super) fn supervise(
     let (pid, t) = witness(&before, &format!("before-{id}"))?;
     let (pid2, t2) = witness(&after, &format!("after-{id}"))?;
     ensure!(pid == pid2 && t2 >= t, "shell or clock discontinuity");
-    if let Some(board) = resident {
-        board.finish(run, &profile, &id)?;
+    let retired = resident
+        .map(|board| board.finish(run, &profile, &id))
+        .transpose()?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = retired;
+    #[cfg(target_os = "linux")]
+    if let Some(source) = reaped_source {
+        let store = cluster.as_mut().context("missing quorum")?;
+        store.probe_live_release(run)?;
+        ensure!(active.status()? == "running", "target lost before exit");
+        active.quit()?;
+        store.retire_pair(
+            run,
+            [
+                source,
+                retired.context("no resident exit")?,
+                active.vm.0.id(),
+            ],
+            matches!(resident_mode, Some(resident::Mode::ReconcileRace)),
+        )?;
+        return Ok(
+            json!({"scope":"local pair release after voter restart","id":id,"shell":pid,"time":[t,t2],"transfer":timing}),
+        );
     }
     if matches!(suite, Suite::ClusterRestart) {
         let store = cluster.as_mut().context("missing control store")?;

@@ -32,6 +32,8 @@ pub use quorum::controller;
 pub use quorum::membership::gateway::serve as gateway;
 #[cfg(target_os = "linux")]
 pub use quorum::notifications::broker;
+#[cfg(target_os = "linux")]
+pub use quorum::reconcile::reconcile;
 pub use quorum::supervisor::worker;
 #[cfg(target_os = "linux")]
 pub use receiver_series::check_fp_series;

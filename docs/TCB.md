@@ -2404,3 +2404,14 @@ reject competing updates between observations and decisions. A client
 authorized to write arbitrary store keys can still forge records.
 Admission cannot exclude allocations outside the store or a resident
 failure that no writer reports. No independent resident lease exists.
+
+In the pair release experiment the supervisor waits on its original
+source, resident and receiver process handles. The logged PIDs are
+diagnostic only. The supervisor certifies exit in the disposable
+quorum. A fresh xtask process receives the local endpoint, controller
+credentials directory, workload identity and reply fault setting via
+bounded stdin. It reconstructs both revisions from the store and has
+no QMP role. Its code path only attempts release. It shares the trusted
+Linux account and controller credentials, so this separation does
+not enforce least privilege against a malicious release process. The
+lab cannot tolerate a forged exit record from a privileged store writer.

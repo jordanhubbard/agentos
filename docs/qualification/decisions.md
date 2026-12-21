@@ -757,3 +757,23 @@ ambiguous result. It has no automated reconciliation or inventory reuse
 across runs. One global vector would serialize unrelated host pairs in
 a fleet. A larger deployment needs independent versioned host records
 and transactions over all affected hosts.
+
+### Reclaim the paired reservation only after proven exit
+
+Do not clear a retained charge on timeout or blindly retry the old
+release. Keep the QEMU process handles under the supervisor. Record
+their successful retirement under a new per-instance fence key after
+checking both the current owner revision and the retained reservation.
+The release process reads the record back from quorum after restart.
+The release transaction requires the same owner, charge, target audit,
+cooldown and immutable exit record, and the absence of a release audit.
+Write the zero charge and audit with owner deletion. A subsequent
+process can observe the committed audit even if the first caller lost
+its response. Denial alone cannot identify a prior successful release.
+
+A durable local PID list cannot establish remote retirement or exclude
+PID reuse. A competing inventory write after certification invalidates
+this release even if the values match. The lab conservatively retains
+the charge in that case. The initial recovery profile also requires
+the original cooldown to remain present. Longer outages and supervisor
+loss before certification need independent evidence and remain open.

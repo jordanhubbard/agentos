@@ -2,7 +2,19 @@
 // together so capacity readers never combine rows from different moves.
 use super::*;
 
-const KEY: &str = "capacity/pair";
+pub(super) const KEY: &str = "capacity/pair";
+
+#[derive(Debug)]
+pub(super) struct Retained {
+    pub(super) owner: u64,
+    pub(super) inventory: u64,
+}
+impl std::fmt::Display for Retained {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("stale capacity at released")
+    }
+}
+impl std::error::Error for Retained {}
 
 #[derive(Clone, Copy)]
 pub(super) struct Pin {
@@ -23,12 +35,12 @@ fn vector(phase: &str) -> Result<&'static str> {
     })
 }
 
-fn row(id: &str, phase: &str) -> Result<String> {
+pub(super) fn row(id: &str, phase: &str) -> Result<String> {
     Ok(format!("v1:{id}:{phase}:{}", vector(phase)?))
 }
 
 impl Cluster {
-    fn checked_key(&self, key: &str, value: Option<&str>) -> Result<u64> {
+    pub(super) fn checked_key(&self, key: &str, value: Option<&str>) -> Result<u64> {
         let raw =
             output(
                 self.ctl("controller")
@@ -160,6 +172,13 @@ impl Cluster {
                 self.checked_key(&cooldown, None)?;
             }
             run.event(json!({"phase":"inventory-rewrite-denied","attempt":new,"owner":old,"owner_revision":pin.owner,"old_revision":pin.inventory,"new_revision":changed,"audit":false,"cooldown":new=="released"}))?;
+            if new == "released" {
+                return Err(Retained {
+                    owner: pin.owner,
+                    inventory: changed,
+                }
+                .into());
+            }
             bail!("stale capacity at {new}");
         }
         let revision = self.checked_key(KEY, Some(&next))?;

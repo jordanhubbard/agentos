@@ -11,6 +11,8 @@ pub(super) enum Mode {
     StaleReserve,
     StaleCommit,
     StaleRelease,
+    Reconcile,
+    ReconcileRace,
 }
 
 pub(super) fn mode(suite: Suite) -> Result<Option<Mode>> {
@@ -29,6 +31,8 @@ pub(super) fn mode(suite: Suite) -> Result<Option<Mode>> {
         Some("stale-reserve") => Mode::StaleReserve,
         Some("stale-commit") => Mode::StaleCommit,
         Some("stale-release") => Mode::StaleRelease,
+        Some("reconcile") => Mode::Reconcile,
+        Some("reconcile-race") => Mode::ReconcileRace,
         _ => bail!("unknown resident assignment"),
     }))
 }
@@ -130,7 +134,7 @@ impl Resident {
         Ok(observed)
     }
 
-    pub(super) fn finish(mut self, run: &Run, profile: &HostProfilePlan, id: &str) -> Result<()> {
+    pub(super) fn finish(mut self, run: &Run, profile: &HostProfilePlan, id: &str) -> Result<u32> {
         let text=self.vm.challenge(&mut self.cc,profile,"test \"$r\" = \"$(cat /tmp/resident)\" && test ! -e /tmp/w && ping -c 2 -W 5 10.0.2.2 && read t x </proc/uptime && printf 'end-%s %s %s END-%s\\n' $r $$ $t intact","END-intact")?;
         fs::write(run.dir.join("resident/after.console"), &text)?;
         let (shell, t) = witness(&text, &format!("end-resident-{id}"))?;
@@ -139,6 +143,8 @@ impl Resident {
             "resident discontinuity"
         );
         self.vm.quit()?;
-        run.event(json!({"phase":"resident-intact","shell":shell,"uptime":t}))
+        let pid = self.vm.vm.0.id();
+        run.event(json!({"phase":"resident-intact","shell":shell,"uptime":t,"reaped":pid}))?;
+        Ok(pid)
     }
 }

@@ -4318,3 +4318,38 @@ These tests exercised whole-board QEMU transfers without persistent disks.
 The offline harness passed 288 unit tests and two integration tests.
 Host tests and policy passed with the optional remoteos-sdl check skipped.
 No full OS gate ran for this host-only change.
+
+### Certified local exit and release reconciliation
+
+[Commands and expected refusals](runbook.md#reclaiming-a-retained-pair-reservation)
+· [five timed receipts](dec21/reconcile.jsonl)
+· [host tests](dec21/reconcile.txt)
+· [source inputs](dec21/reconcile.sha256)
+
+After a 1974 ms whole-board QEMU pause and a checked payload at
+3570 ms from request, a fresh release process refused while the
+receiver ran. The supervisor waited for the last board to exit. The
+first release failed on the changed RAM inventory. Revision 9 bound
+the three local exits to owner revision 7 and inventory revision 8.
+The two remaining voters died and a quorum read failed. All three
+restarted with the original ten records unchanged in term 4.
+
+The next process committed the release and died by SIGKILL before
+replying. A third process could not repeat it. At revision 10 the
+release audit and zero RAM vector matched, the owner was absent and
+the cooldown still had revision 7. Exit certification to final readback
+took 6032.941 ms including the intentional store outage. This interval
+occurred after workload termination and measures capacity recovery.
+
+The competing rewrite advanced inventory to revision 10 after restart.
+Release failed with the target still recorded and both 2048 MiB
+charges intact. The original stale-release test also exited nonzero
+as required. Normal paired migration and the separate seven-record
+voter restart passed. All five guardians removed scratch and left no
+children. The offline harness passed 289 unit and two integration
+tests. Host and policy checks passed with optional remoteos-sdl
+absent. This host-only change did not run the full OS gate.
+
+The same privileged supervisor survived throughout. These results
+exclude supervisor loss, cooldown expiry, arbitrary inventory changes,
+physical host retirement and guest restart after failure.

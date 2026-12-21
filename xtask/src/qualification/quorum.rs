@@ -12,6 +12,8 @@ pub(super) mod membership;
 pub(super) mod notifications;
 #[cfg(target_os = "linux")]
 pub(super) mod persist;
+#[cfg(target_os = "linux")]
+pub(super) mod reconcile;
 pub(super) mod roles;
 pub(super) mod supervisor;
 mod transport;
@@ -942,6 +944,12 @@ value("fence/{id}/source-1") = "{pin}""#
         Ok(())
     }
 
+    fn pair_inventory(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return self.capacity.is_some();
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
     fn records(&self, run: &Run, label: &str, volume: bool) -> Result<Value> {
         let mut read = run.launch_query(
             self.ctl(if volume { "root" } else { "controller" }).args([
@@ -962,7 +970,15 @@ value("fence/{id}/source-1") = "{pin}""#
             .as_array()
             .context("missing store records")?;
         ensure!(
-            keys.len() == (if volume { 13 } else { 7 })
+            // The resident trial adds inventory, its audit and the exit record.
+            keys.len()
+                == (if volume {
+                    13
+                } else if self.pair_inventory() {
+                    10
+                } else {
+                    7
+                })
                 && keys
                     .iter()
                     .filter(|k| k["lease"].as_u64().unwrap_or(0) > 0)
@@ -1048,8 +1064,13 @@ value("fence/{id}/source-1") = "{pin}""#
             self.records(run, "post-crash", volume)? == before,
             "store changed after restart"
         );
-        self.require_fenced(run)?;
-        self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
+        if self.pair_inventory() {
+            // Only the independent reconciler can consume a certified exit.
+            self.confirm(run, "target-2")?;
+        } else {
+            self.require_fenced(run)?;
+            self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
+        }
         ensure!(
             self.records(run, "post-replay", volume)? == before,
             "replay changed store"

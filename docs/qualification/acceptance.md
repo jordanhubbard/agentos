@@ -2005,3 +2005,20 @@ Also change the inventory after both boards exit. A stale release must
 retain the target ownership record and charge, leave the existing
 cooldown in place and publish no release audit. This exercises a
 conservative capacity leak until reconciliation.
+
+### Reconcile a stale pair release
+
+Run the real equal-host transfer. A separate release process must
+deny reclamation while the receiver lives. After successful wait
+on all three QEMU processes force a stale release and bind an exit
+record to the retained owner and current inventory revisions. Kill
+the surviving voters, require a failed linearizable read and restore
+all three from their original stores. Compare durable records before
+and after restart. Discard the controller's capacity pin. Require a
+new process to release the charge only once. Kill it after the
+transaction before acknowledgement, then verify an independent
+retry cannot repeat the write. Check the zero charge, absent owner,
+release audit and existing cooldown. Rewrite identical inventory
+bytes after exit certification in a second run and require denial
+with the entire charge intact. Repeat the original stale-release and
+successful controls. These tests cannot certify remote fencing.

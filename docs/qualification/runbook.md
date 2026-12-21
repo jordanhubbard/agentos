@@ -1051,3 +1051,38 @@ store outcome. If the quorum result is unclear, keep execution stopped,
 preserve the receipt and check ownership, inventory, transition audit
 and the local process fence before reuse. The harness destroys its
 disposable store at exit. Reproduce with a fresh instance.
+
+### Reclaiming a retained pair reservation
+
+Use the Linux setup from [capacity revision faults](#capacity-revision-faults).
+Each case has its own private voters, QEMU boards and workload. The
+original stale-release case must still refuse automatic reclamation
+without a certified exit.
+
+```sh
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=reconcile
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=reconcile-race
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=stale-release
+timeout 420 make qualification-cluster AOS_CLUSTER_RESIDENT=source
+timeout 420 make qualification-cluster-restart
+```
+
+For reconcile require live-denied before receiver shutdown, then
+boards-gone listing the source, resident and receiver PIDs in order.
+Require store-down, a new election and store-restored with ten
+unchanged records. Inspect pre-crash.log and post-crash.log under the
+printed evidence directory. The first post-restart process dies by
+SIGKILL without publishing a reply. Require release-lost, replay-denied
+and reconciled with zero RAM charged and no owner. Check the retained
+cooldown revision against the committed target revision.
+
+The race control must exit nonzero with "inventory changed after
+certified exit". Inspect changed-denied and retained-after-race. This
+time there must be no release audit. Expect the original stale-release
+control to exit nonzero with "stale capacity at released". Require
+zero children remaining and scratch cleanup in all five receipts.
+
+If any comparison fails, retain the charge. Never issue a standalone
+owner deletion or free capacity based on a stale PID or an expired
+lease. This exercise uses local process custody and a disposable store.
+It provides no authority to reclaim an unreachable physical host.
