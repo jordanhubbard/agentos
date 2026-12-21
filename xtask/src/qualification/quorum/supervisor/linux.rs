@@ -1,4 +1,5 @@
 use super::*;
+pub(super) mod replacement;
 pub(super) mod takeover;
 use std::os::fd::AsRawFd;
 use std::os::unix::{
@@ -104,8 +105,13 @@ fn revision(store: &Cluster, key: &str) -> Result<u64> {
 }
 
 fn inspect(req: &Request, store: &Cluster, pid: u32, tmp: &Path) -> Result<Fence> {
+    let receipt = if req.replacement.is_some() {
+        "replacement/paused.json"
+    } else {
+        "worker/paused.json"
+    };
     let (phase, dir): (Phase, PathBuf) =
-        serde_json::from_reader(File::open(req.evidence.join("worker/paused.json"))?)?;
+        serde_json::from_reader(File::open(req.evidence.join(receipt))?)?;
     ensure!(
         phase == req.phase && dir.canonicalize()?.parent() == Some(tmp),
         "wrong barrier directory"
@@ -378,6 +384,15 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         );
     }
     let loss = std::env::var_os("AOS_CUSTODY_LOSS");
+    if let Some(point) = std::env::var_os("AOS_RESTORE_TAKEOVER") {
+        ensure!(
+            phase == Phase::Restore
+                && matches!(point.to_str(), Some("commit" | "writing" | "damage"))
+                && loss.is_none()
+                && std::env::var_os("AOS_RESTORE_LOSS").is_none(),
+            "AOS_RESTORE_TAKEOVER requires restore and commit, writing or damage without other loss modes"
+        );
+    }
     let store = if loss.is_some() {
         roles::start_custody(run, &id, spare)?
     } else {
@@ -387,6 +402,7 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
     let tmp = scratch.path();
     let req = Request {
         job: None,
+        replacement: None,
         instance: id.clone(),
         endpoint: store.endpoints[store.index].clone(),
         credentials: store.private.path().to_owned(),
@@ -557,15 +573,33 @@ fn exercise(
             .sealed_cut
             .as_deref()
             .context("missing recovery cut")?;
-        handoff::restore_sealed(
-            run,
-            &proof.directory.join("sealed"),
-            &pin.context("missing pin")?,
-            &mut store,
-            cut,
-            (epoch, proof.slot_revision),
-            start,
-        )?
+        let pin = pin.context("missing pin")?;
+        if let Some(point) = std::env::var_os("AOS_RESTORE_TAKEOVER") {
+            let job = replacement::Job {
+                input: proof.directory.join("sealed"),
+                pin,
+                cut: cut.to_owned(),
+                admission: (epoch, proof.slot_revision),
+            };
+            req.phase = if point == "commit" {
+                Phase::Committed
+            } else {
+                Phase::Writing
+            };
+            req.fence = None;
+            replacement::trial(run, &mut store, req, tmp, job)?
+        } else {
+            handoff::restore_sealed(
+                run,
+                &run.dir.join("worker"),
+                &proof.directory.join("sealed"),
+                &pin,
+                &mut store,
+                cut,
+                (epoch, proof.slot_revision),
+                start,
+            )?
+        }
     } else if let Some(pin) = pin {
         let _media = custody(&req, &proof)?;
         store.confirm(run, "inspecting-1")?;

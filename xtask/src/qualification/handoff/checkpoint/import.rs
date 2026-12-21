@@ -1261,33 +1261,15 @@ pub(super) fn import_stopped(
         let payload = if reconnect {
             // The old switch and half-completed download died with the
             // supervisor. Use a distinct path, output file and payload.
-            super::super::super::super::cc_send_console_line(&mut cc,0,
-                format!("(wget -q -O /tmp/new-data http://10.0.2.100/restore-{id} && touch /tmp/new-done) &").as_bytes())?;
-            let mut request = Vec::new();
-            let deadline = Instant::now() + Duration::from_secs(15);
-            while !request.ends_with(b"\r\n\r\n") {
-                ensure!(
-                    request.len() < 4096 && Instant::now() < deadline,
-                    "replacement request deadline"
-                );
-                let mut byte = [0];
-                live.peer.read_exact(&mut byte)?;
-                request.push(byte[0]);
-            }
-            ensure!(
-                request.starts_with(format!("GET /restore-{id} HTTP/").as_bytes()),
-                "wrong recovery request"
-            );
-            fs::write(run.dir.join("replacement.http"), &request)?;
-            write!(
-                live.peer,
-                "HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n",
-                body.len()
-            )?;
-            live.peer.write_all(body.as_bytes())?;
-            dst.challenge(&mut cc,live.profile,
-                "while ! test -e /tmp/new-done; do sleep 1; done; sha256sum /tmp/new-data && printf 'transfer-%s\\n' done",
-                "transfer-done")?
+            fresh_request(
+                run,
+                &mut dst,
+                &mut cc,
+                live.profile,
+                &mut live.peer,
+                &format!("restore-{id}"),
+                &body,
+            )?
         } else {
             dst.challenge(&mut cc,live.profile,
             "while ! test -e /tmp/fetched; do sleep 1; done; sha256sum /tmp/data && printf 'transfer-%s\\n' done",
@@ -1691,6 +1673,7 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
 #[cfg(target_os = "linux")]
 pub(in super::super::super) fn restore_sealed(
     run: &Run,
+    worker: &Path,
     input: &Path,
     pin: &str,
     store: &mut quorum::Cluster,
@@ -1712,7 +1695,6 @@ pub(in super::super::super) fn restore_sealed(
         "sealed execution image changed"
     );
     let hash = m["disk_sha256"].as_str().context("missing disk digest")?;
-    let worker = run.dir.join("worker");
     let (pid, uptime) = witness(
         &fs::read_to_string(worker.join("before.console"))?,
         &format!("before-{id}"),

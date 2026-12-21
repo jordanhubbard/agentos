@@ -52,6 +52,11 @@ impl Cluster {
     pub(in super::super) fn sealed_barrier(&self) -> bool {
         self.barrier.is_some_and(Phase::sealed)
     }
+    pub(in super::super) fn save_cold_boot(&self) -> bool {
+        self.recovering()
+            || (self.barrier == Some(Phase::Restore)
+                && std::env::var_os("AOS_RESTORE_TAKEOVER").is_some())
+    }
     pub(in super::super) fn writing_barrier(&self) -> bool {
         matches!(self.barrier, Some(Phase::Writing | Phase::Recovering))
     }
@@ -85,6 +90,8 @@ impl Cluster {
 struct Request {
     #[cfg(target_os = "linux")]
     job: Option<linux::takeover::Job>,
+    #[cfg(target_os = "linux")]
+    replacement: Option<linux::replacement::Job>,
     instance: String,
     endpoint: String,
     credentials: PathBuf,
@@ -180,6 +187,10 @@ pub fn worker() -> Result<()> {
         barrier: Some(request.phase),
         private,
     };
+    #[cfg(target_os = "linux")]
+    if let Some(job) = request.replacement {
+        return linux::replacement::worker(&request.evidence, job, store);
+    }
     #[cfg(target_os = "linux")]
     if request.job.is_some() {
         return linux::takeover::worker(request, store);

@@ -1200,3 +1200,18 @@ increasing guest uptime, verified memory, continued synchronized
 records, whole disk comparison and guest exit before release. Exercise
 lost authorization and post-dispatch loss. Require no competing writer
 or rollback. Report host recovery intervals separately from guest time.
+
+### Surviving a second controller loss
+
+In the three-slot ARM restore drill, keep the quorum and disk custody
+outside the replacement process. Kill the replacement controller at
+commit before dispatch, and separately after its guest acknowledges
+new synchronized records and completes a new HTTP exchange. Require
+independent process and inode inventory, death of the controller, VM
+and switch, exclusive locks, unchanged source digest and a target
+matching the complete expected volume. Reject live custody, competing
+locks, stale epochs, wrong slot and replay. Recover only the newest
+volume under epoch three. Verify a cold boot, missing volatile markers,
+guest readback through the last durable record, new network traffic
+and one synchronized write. Release only after exit and full disk
+verification. A damaged active volume must prevent restart.

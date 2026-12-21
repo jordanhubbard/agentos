@@ -2414,3 +2414,43 @@ tests. `make test-host policy-check` passed with optional remoteos-sdl
 absent. No full OS gate rerun for the host controller changes. Local
 receipts and consoles are in `_build/evidence/<run>` using the full
 run names in the selected events.
+
+### Second controller loss on ARM, December 20
+
+[Procedure](supervisor.md#cold-recovery-after-a-second-controller-dies)
+· [Selected events](dec20/second-loss.jsonl)
+· [Source and local evidence digests](dec20/second-loss.sha256)
+
+Base 1a8a792325 with the indicated changes. Linux subreaper, QEMU
+10.2.1 TCG AArch64 virt-10.2, Buildroot ABI 7 source, 64 MiB private
+disk, three reserved board slots and a local three-member etcd 3.5.16
+mTLS cluster. Concurrent labs shared a host. M6 and M7 remain partial.
+
+|Final run|Second kill point|Reap ms|Cold service ms|Observation|
+|---|---|---:|---:|---|
+|lw43cr|Committed before attachment|40|31,231|All seven source records. Disk matched the sealed source.|
+|dRf1bi|Writing after new HTTP transfer|51|32,178|Seven source records, 21 acknowledged and recovered. Disk differed from the source.|
+|kahE7X|Writing, then one byte changed at 4 MiB|Unmeasured|Unavailable|Whole image check rejected the volume before recovery admission. No cold boot.|
+|LBmnNw|Existing recovering control|Single controller loss|Separate scenario|Three-slot cold restart and verified release passed in 31,926 ms from the first kill.|
+
+Reap and service intervals start at the second SIGKILL in the new
+scenarios. They include a forced minority interval before epoch three.
+Both positive runs read the last durable record from a fresh guest,
+synchronized a marker, verified new HTTP content, exited and passed
+full disk comparison. Neither volatile execution nor TCP survived
+the second crash. There is no host loss test. The verified write
+is on a disposable copy. The follow-up task_d11c612af3354df8b0ef85ebea9722f4
+tracks persistence across lab teardown.
+
+Earlier trials used a shared event file for two process clocks. Use
+the final runs for separate timestamp streams. In 0aE5oC the original
+eight records grew to 22 acknowledged and 23 complete records. The
+cold guest read index 22 and verified its new write. That initial run
+used ping. H4EAK1 and FKp6b1 added cold HTTP and recovered 20 and
+eight records respectively. NL3yFV rejected the damaged volume.
+All eight guardians removed scratch and recorded zero children left.
+Private logs are under `_build/evidence/checkpoint-supervisor-<suffix>`.
+
+Final `cargo test --offline -p xtask` passed 247 unit and two integration
+tests. `make test-host policy-check` passed with optional remoteos-sdl
+absent. The full OS gate was not rerun for these host controller changes.

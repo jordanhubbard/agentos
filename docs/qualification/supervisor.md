@@ -310,3 +310,100 @@ jq -es --arg point "$POINT" '
     == ["FAILURE","FAILURE","FAILURE","SUCCESS","FAILURE"])
 ' "$F/events.jsonl"
 ```
+
+## Cold recovery after a second controller dies
+
+Use the Linux restore setup above. Use separate disposable checkouts
+or run sequentially. Leave `AOS_RESTORE_LOSS` and `AOS_CUSTODY_LOSS`
+unset. The three board slots stay reserved through recovery.
+
+```sh
+export TMPDIR=/var/tmp
+unset AOS_RESTORE_LOSS AOS_CUSTODY_LOSS AOS_RECEIVER_PERIOD AOS_RECEIVER_IPC AOS_KEEP_CHECKPOINT AOS_FP_RELOAD
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=restore AOS_RESTORE_TAKEOVER=commit
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=restore AOS_RESTORE_TAKEOVER=writing
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=restore AOS_RESTORE_TAKEOVER=damage
+```
+
+The [second controller](../../xtask/src/qualification/quorum/supervisor/linux/replacement.rs)
+inherits a pinned sealed input and the reloading reservation over an
+anonymous file. The lab parent retains the three-member mTLS store
+with two live voters, ownership of private scratch and Linux subreaper
+custody. The controller owns the new QMP sockets and private switch.
+The initial supervisor and replacement have separate event clocks in
+`worker/` and `replacement/`. Correlate by instance and cut. Use the
+parent's elapsed intervals for the two process losses.
+
+|Mode|Controller kill point|Required result|
+|---|---|---|
+|commit|After target ownership, before NIC attachment|Cold guest reads the exact source record prefix and an empty target marker.|
+|writing|After a new HTTP transfer and at least two additional synced records|Cold guest reads the newest complete disk, including any complete record after the last acknowledgement.|
+|damage|Same as writing, then one byte at 4 MiB is flipped on the exclusively locked private disk|Failed scenario with `unexpected recovered sector`, no epoch three or cold boot.|
+
+The parent matches the stopped controller's children to the open disk
+inode and switch. The VM can still write until reaped. The parent
+requires SIGKILL exit for all three processes, disconnected switch,
+unchanged source disk hash and exclusive file locks. It independently
+reconstructs every byte of the 64 MiB target. Unexplained writes,
+including a torn tail, prevent admission. The negative case leaves
+the record log intact.
+
+```text
+source-1 -> staged-1 -> reloading-1 -> target-2
+                                           |
+                        replacement killed and children reaped
+                        verify exact disk and wait for majority
+                                           |
+                     volume fence + recovered-3 + audit (one txn)
+                                           |
+                     cold boot on copy -> read -> write -> exit
+                                           |
+                     check full disk delta -> release slot and owner
+```
+
+The recovery transaction checks the source fence, supervisor and
+reload audit revisions, slot identity and revision, target owner and
+its original target audit. It rejects stale revisions and replay. An
+obsolete target release must also fail. The cold guest uses saved
+source boot files and a private copy of the verified disk. Require
+absence of previous volatile markers, readback of the last record,
+a synchronized marker at 3 MiB, ping and a new `/cold-<instance>`
+HTTP response with matching digest. The guest and TCP session are
+new. Loss-to-service includes a deliberate minority timeout. Never
+resume the sealed guest after acknowledging newer target writes.
+
+The local account, lab parent, QEMU, store and private directories
+remain trusted. The lab assumes cooperative controllers and exclusive
+local custody. Losing the parent, losing the machine or accessing a
+shared volume from another machine requires independent fencing.
+No physical recovery or durable distributed storage claim follows.
+
+Set `F` to the printed evidence directory. For either positive case
+check the custodian's readback and release sequence as follows.
+
+```sh
+jq -e '.passed and .cleanup.scratch_removed and .cleanup.children_remaining==0 and
+  (.evidence.recovery | .cold.epoch==3 and .cold.running_writers==0 and
+   .volatile_state_preserved==false and .connection_preserved==false and
+   (if .second_loss=="writing" then
+      .records.target >= .records.acknowledged and
+      .records.acknowledged >= (.records.source+2) and .cold.durable_disk!=.cold.cut_disk
+    else .second_loss=="committed" and .cold.durable_disk==.cold.cut_disk end))' "$F/result.json"
+jq -es 'map(.event) |
+  any(.[]; .replacement_reaped and .live_denied and .conflict_denied) and
+  any(.[]; .minority_read_refused=="replacement-minority") and
+  ([.[] | select(.from=="target-2" and .to=="recovered-3") | .result] ==
+    ["FAILURE","FAILURE","SUCCESS","FAILURE"]) and
+  ([.[] | select(.phase | IN("cold-readback","cold-http","cold-released")) | .phase] ==
+    ["cold-readback","cold-http","cold-released"])' "$F/events.jsonl"
+```
+
+For the deliberately damaged case require the failed receipt instead.
+
+```sh
+jq -e '.passed==false and .error=="unexpected recovered sector" and
+  .cleanup.children_remaining==0 and .cleanup.scratch_removed' "$F/result.json"
+jq -es 'any(.[]; .event.replacement_damage==4194304) and
+  all(.[]; .event.to!="recovered-3")' "$F/events.jsonl"
+test ! -e "$F/cold"
+```

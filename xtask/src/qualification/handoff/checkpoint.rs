@@ -18,6 +18,10 @@ pub(super) use import::load;
 #[cfg(target_os = "linux")]
 pub(in super::super) use import::{load_sealed, restore_sealed};
 pub(in super::super) use writes::fenced_records;
+#[cfg(target_os = "linux")]
+pub(in super::super) fn frozen_records(path: &Path, id: &str) -> Result<usize> {
+    writes::records(&File::open(path)?, id)
+}
 
 // Caller holds the board stopped. The worker can only stage a private
 // copy. Join it even on export failure, then publish after both checks.
@@ -195,7 +199,7 @@ pub(super) fn test(
             fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),
             "execution requires active hvc0"
         );
-        if cluster.as_ref().is_some_and(|s| s.recovering()) {
+        if cluster.as_ref().is_some_and(|s| s.save_cold_boot()) {
             let boot = RecoveryBoot::save(&run.root, dir)?;
             run.event(json!({"recovery_boot":boot.hashes}))?;
             serde_json::to_writer(File::create_new(run.dir.join("boot.json"))?, &boot.hashes)?;
@@ -1332,6 +1336,8 @@ fn reject_replaced_recovery_images() -> Result<()> {
 pub(in super::super) enum Restart {
     Normal,
     AlreadyAdmitted,
+    FrozenAdmitted,
+    ActiveAdmitted,
     DeferRelease,
 }
 
@@ -1346,6 +1352,48 @@ struct RecoveryDisks<'a> {
     stale: &'a Path,
     digest: &'a str,
     old: &'a str,
+}
+
+fn fresh_request(
+    run: &Run,
+    dst: &mut Node,
+    cc: &mut CcClient,
+    profile: &HostProfilePlan,
+    peer: &mut UnixStream,
+    path: &str,
+    body: &str,
+) -> Result<String> {
+    super::super::super::cc_send_console_line(
+        cc,
+        0,
+        format!("(wget -q -O /tmp/new-data http://10.0.2.100/{path} && touch /tmp/new-done) &")
+            .as_bytes(),
+    )?;
+    let mut request = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !request.ends_with(b"\r\n\r\n") {
+        ensure!(
+            request.len() < 4096 && Instant::now() < deadline,
+            "replacement request deadline"
+        );
+        let mut byte = [0];
+        peer.read_exact(&mut byte)?;
+        request.push(byte[0]);
+    }
+    ensure!(
+        request.starts_with(format!("GET /{path} HTTP/").as_bytes()),
+        "wrong recovery request"
+    );
+    fs::write(run.dir.join("replacement.http"), &request)?;
+    write!(
+        peer,
+        "HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    )?;
+    peer.write_all(body.as_bytes())?;
+    dst.challenge(cc,profile,
+                "while ! test -e /tmp/new-done; do sleep 1; done; sha256sum /tmp/new-data && printf 'transfer-%s\\n' done",
+                "transfer-done")
 }
 
 fn recover(
@@ -1385,13 +1433,18 @@ fn recover(
     } else {
         run.root.clone()
     };
-    let frozen = matches!(admission, Admission::Frozen(_));
+    let frozen = matches!(
+        admission,
+        Admission::Frozen(_) | Admission::Active(Some(Restart::FrozenAdmitted))
+    );
     match admission {
         Admission::Frozen(cut) => {
             ensure!(old == digest && writer.is_some(), "invalid frozen recovery");
             store.admit_frozen(run, cut, digest)?;
         }
-        Admission::Active(Some(Restart::AlreadyAdmitted)) => {} // one-use takeover transaction checked owner and digest
+        Admission::Active(Some(
+            Restart::AlreadyAdmitted | Restart::FrozenAdmitted | Restart::ActiveAdmitted,
+        )) => {} // one-use takeover transaction checked owner and digest
         Admission::Active(Some(_)) => store.admit_fenced(run, old, digest)?,
         Admission::Active(None) => store.recover_volume(run, old, digest)?,
     }
@@ -1402,7 +1455,7 @@ fn recover(
         dir,
         start: run.start,
     };
-    let (_gateway, _peer) = network(&reboot, fresh.path())?;
+    let (_gateway, mut _peer) = network(&reboot, fresh.path())?;
     let mut cold = Node::start(&reboot, fresh.path(), Boot::Source, Some(&disk))?;
     ensure!(cold.capacity()? == 2048, "unexpected recovery capacity");
     let mut cc = cold.connect()?;
@@ -1463,6 +1516,22 @@ fn recover(
         ),
         &format!("durable-{id}"),
     )?;
+    if matches!(
+        admission,
+        Admission::Active(Some(Restart::ActiveAdmitted | Restart::FrozenAdmitted))
+    ) {
+        let path = format!("cold-{id}");
+        let body = path.repeat(1024);
+        let payload = fresh_request(
+            &reboot, &mut cold, &mut cc, profile, &mut _peer, &path, &body,
+        )?;
+        let digest = format!("{:x}", Sha256::digest(body.as_bytes()));
+        ensure!(payload.contains(&digest), "cold HTTP payload mismatch");
+        fs::write(reboot.dir.join("payload.console"), payload)?;
+        run.event(
+            json!({"phase":"cold-http","digest":digest,"elapsed_ms":lost_at.elapsed().as_millis()}),
+        )?;
+    }
     let elapsed = lost_at.elapsed();
     fs::write(run.dir.join("recovered.console"), report)?;
     cold.quit()?;
@@ -1908,21 +1977,7 @@ pub(in super::super) fn restart_fenced(
     boot.check()?;
     let source = dir.join("source.raw");
     let target = dir.join("standby.raw");
-    let expected = dir.join("recovery-expected.raw");
-    let file = File::create_new(&expected)?;
-    file.set_len(64 << 20)?;
-    for offset in [1 << 20, 2 << 20] {
-        file.write_all_at(format!("{id}\n").as_bytes(), offset)?;
-    }
-    file.write_all_at(id.repeat(16384).as_bytes(), 4 << 20)?;
-    for n in 0..count {
-        file.write_all_at(format!("{id}-{n}\n").as_bytes(), (8 << 20) + 512 * n as u64)?;
-    }
-    let digest = sha256_file(&expected)?;
-    ensure!(
-        sha256_file(&target)? == digest,
-        "unexpected recovered sector"
-    );
+    let digest = verify_replacement(dir, id, count, restart)?;
     let old = sha256_file(&source)?;
     let profile = buildroot_profile(run)?;
     recover(
@@ -1940,4 +1995,31 @@ pub(in super::super) fn restart_fenced(
         lost,
         Some((&boot, count)),
     )
+}
+
+pub(in super::super) fn verify_replacement(
+    dir: &Path,
+    id: &str,
+    count: usize,
+    restart: Restart,
+) -> Result<String> {
+    ensure!((1..64).contains(&count), "invalid record count");
+    let target = dir.join("standby.raw");
+    let expected = tempfile::NamedTempFile::new_in(dir)?;
+    let file = expected.as_file();
+    file.set_len(64 << 20)?;
+    file.write_all_at(format!("{id}\n").as_bytes(), 1 << 20)?;
+    if restart != Restart::FrozenAdmitted {
+        file.write_all_at(format!("{id}\n").as_bytes(), 2 << 20)?;
+        file.write_all_at(id.repeat(16384).as_bytes(), 4 << 20)?;
+    }
+    for n in 0..count {
+        file.write_all_at(format!("{id}-{n}\n").as_bytes(), (8 << 20) + 512 * n as u64)?;
+    }
+    let digest = sha256_file(expected.path())?;
+    ensure!(
+        sha256_file(&target)? == digest,
+        "unexpected recovered sector"
+    );
+    Ok(digest)
 }
