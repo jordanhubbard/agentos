@@ -1,0 +1,380 @@
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":80545,"error":null,"evidence":{"cold":true,"destination":{"admission":"quorum and NBD","cold_boot":true,"http_sha256":"87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77","read_generation":3,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"839e62ab3dd7330f165b90986eddc68db6f8f030e2652aa3d1b6f369cb9c083b","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"e1e2117a5af55b97d0466fc4516dfcfe6f36cf438835202474c70b886b38ff95","parent":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","records":7}},"released":true,"remote_fence":false,"source_head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","source_reaped":220912,"storage_ack":"ff230467d518baa5b3e96d3f71b98ef5dac5eccdb4e006cf95b8ac4561a3583e"},"passed":true,"schema":1,"suite":"checkpoint-storage-epoch","trial":"pilot","id":"checkpoint-storage-epoch-87VnB7"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":9365030,"trial":"pilot","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":9396493,"trial":"pilot","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":11270207,"trial":"pilot","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":16351804,"trial":"pilot","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":17718116,"trial":"pilot","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":17754551,"trial":"pilot","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":17818535,"trial":"pilot","stage":"."}
+{"event":{"blocked_writer":220912,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"2fbe86383771092625c2097a2cc960775aad6f1e601885aa028c263b8041ebb2","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":42186568,"trial":"pilot","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":42213981,"trial":"pilot","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":42246687,"trial":"pilot","stage":"."}
+{"event":{"storage_boundary":"before"},"us":42255550,"trial":"pilot","stage":"."}
+{"event":{"storage_boundary":"after"},"us":42275446,"trial":"pilot","stage":"."}
+{"event":{"disk_unchanged":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","fenced_guest":220912},"us":42316101,"trial":"pilot","stage":"."}
+{"event":{"reaped_source":220912},"us":42330706,"trial":"pilot","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":42652871,"trial":"pilot","stage":"."}
+{"event":{"complete_tail":0,"durable_records":2,"journal_sha256":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1","manifest":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","provider_ack":2},"us":42658311,"trial":"pilot","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-9"},"us":42704482,"trial":"pilot","stage":"."}
+{"event":{"minority_read_refused":"storage-minority","owner":"staged-1"},"us":47808028,"trial":"pilot","stage":"."}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-10"},"us":49164132,"trial":"pilot","stage":"."}
+{"event":{"discarded_commit_reply":"txn-11","instance":"18f32f46b6fd287b"},"us":49272281,"trial":"pilot","stage":"."}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-12"},"us":49336611,"trial":"pilot","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reverse-3","transaction":"txn-13"},"us":49379559,"trial":"pilot","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"target-2","transaction":"txn-14"},"us":49519994,"trial":"pilot","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"rollback-1","transaction":"txn-15"},"us":49556258,"trial":"pilot","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-16"},"us":49608538,"trial":"pilot","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-ack","transaction":"txn-17"},"us":49634488,"trial":"pilot","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-18"},"us":49692452,"trial":"pilot","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-active","transaction":"txn-19"},"us":49728883,"trial":"pilot","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-20"},"us":49760195,"trial":"pilot","stage":"."}
+{"event":{"generation":3,"storage_permit":"ff230467d518baa5b3e96d3f71b98ef5dac5eccdb4e006cf95b8ac4561a3583e"},"us":49765301,"trial":"pilot","stage":"."}
+{"event":{"digest":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1","generation":3,"guest_journal":2},"us":78410740,"trial":"pilot","stage":"."}
+{"event":{"storage_provider_reaped":220376},"us":79929314,"trial":"pilot","stage":"."}
+{"event":{"guest_sector_bytes":512,"nbd_writer":281015,"synced_offset":5242880,"transfer_bytes":4096},"us":79934829,"trial":"pilot","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"839e62ab3dd7330f165b90986eddc68db6f8f030e2652aa3d1b6f369cb9c083b","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"e1e2117a5af55b97d0466fc4516dfcfe6f36cf438835202474c70b886b38ff95","parent":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","records":7}},"us":80248578,"trial":"pilot","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":null,"transaction":"txn-21"},"us":80288988,"trial":"pilot","stage":"."}
+{"trial":"pilot","log":"storage-readback.log","line":"successor read generation 3 and records 1-2, flushed, old export refused"}
+{"trial":"pilot","log":"provider-guest.log","line":"synced peer=220912 offset=5242880 count=4096"}
+{"trial":"pilot","log":"provider-guest.log","line":"synced peer=220912 offset=6291456 count=4096"}
+{"trial":"pilot","log":"provider-guest.log","line":"synced peer=220912 offset=6291456 count=4096"}
+{"trial":"pilot","log":"provider-guest.log","line":"fenced peer=220912 offset=6299648 count=4096"}
+{"trial":"pilot","log":"provider-guest.log","line":"synced peer=281015 offset=5242880 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[213713,213726,240084,240085,240089],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"error":"scenario terminated without receipt","passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"cut-before","id":"checkpoint-storage-epoch-PWJCeV"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":7908710,"trial":"cut-before","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":7961441,"trial":"cut-before","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":9442774,"trial":"cut-before","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":14519230,"trial":"cut-before","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15781029,"trial":"cut-before","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":15812069,"trial":"cut-before","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":15844933,"trial":"cut-before","stage":"."}
+{"event":{"blocked_writer":240089,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"2079cd706bfb7a5cf3faac9304d2ecac5bbd605b704d8f970215b2b19f2b0a6e","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":39343282,"trial":"cut-before","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":39369615,"trial":"cut-before","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":39395471,"trial":"cut-before","stage":"."}
+{"event":{"storage_boundary":"before"},"us":39399983,"trial":"cut-before","stage":"."}
+{"trial":"cut-before","log":"provider-guest.log","line":"synced peer=240089 offset=5242880 count=4096"}
+{"trial":"cut-before","log":"provider-guest.log","line":"synced peer=240089 offset=6291456 count=4096"}
+{"trial":"cut-before","log":"provider-guest.log","line":"synced peer=240089 offset=6291456 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[214283,214302,239516,239515,239520],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"error":"scenario terminated without receipt","passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"cut-after","id":"checkpoint-storage-epoch-FrcWnH"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":7520416,"trial":"cut-after","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":7552577,"trial":"cut-after","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":8823797,"trial":"cut-after","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":13900539,"trial":"cut-after","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15156888,"trial":"cut-after","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":15198447,"trial":"cut-after","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":15236298,"trial":"cut-after","stage":"."}
+{"event":{"blocked_writer":239520,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"ead9db377266a72a4f2673be1158dfb97c461c37d3ad52e12499ee17809e5141","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":37304138,"trial":"cut-after","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":37335354,"trial":"cut-after","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":37366250,"trial":"cut-after","stage":"."}
+{"event":{"storage_boundary":"before"},"us":37375190,"trial":"cut-after","stage":"."}
+{"event":{"storage_boundary":"after"},"us":37390552,"trial":"cut-after","stage":"."}
+{"trial":"cut-after","log":"provider-guest.log","line":"synced peer=239520 offset=5242880 count=4096"}
+{"trial":"cut-after","log":"provider-guest.log","line":"synced peer=239520 offset=6291456 count=4096"}
+{"trial":"cut-after","log":"provider-guest.log","line":"synced peer=239520 offset=6291456 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":38012,"error":"quarantined after storage read failure","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"io-error","id":"checkpoint-storage-epoch-QqGWDc"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8993550,"trial":"io-error","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":9042018,"trial":"io-error","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":10272525,"trial":"io-error","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":15350968,"trial":"io-error","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15403714,"trial":"io-error","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":15434665,"trial":"io-error","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":15465933,"trial":"io-error","stage":"."}
+{"event":{"blocked_writer":336298,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"23fa95fb7f0bea1ef71858b6f03bdf161061bc748f2a9f54287045048412734b","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":37778165,"trial":"io-error","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":37804267,"trial":"io-error","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":37837300,"trial":"io-error","stage":"."}
+{"event":{"storage_boundary":"before"},"us":37842636,"trial":"io-error","stage":"."}
+{"event":{"storage_boundary":"after"},"us":37858328,"trial":"io-error","stage":"."}
+{"event":{"disk_unchanged":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","fenced_guest":336298},"us":37908095,"trial":"io-error","stage":"."}
+{"event":{"reaped_source":336298},"us":37923075,"trial":"io-error","stage":"."}
+{"trial":"io-error","log":"storage-readback.log","line":"storage read denied"}
+{"trial":"io-error","log":"provider-guest.log","line":"synced peer=336298 offset=5242880 count=4096"}
+{"trial":"io-error","log":"provider-guest.log","line":"synced peer=336298 offset=6291456 count=4096"}
+{"trial":"io-error","log":"provider-guest.log","line":"synced peer=336298 offset=6291456 count=4096"}
+{"trial":"io-error","log":"provider-guest.log","line":"fenced peer=336298 offset=6299648 count=4096"}
+{"trial":"io-error","log":"provider-guest.log","line":"nbdkit: aos-epoch[2]: error: injected storage read error"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":37919,"error":"quarantined after storage provider death","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"death","id":"checkpoint-storage-epoch-eZXish"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":7961838,"trial":"death","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":7992981,"trial":"death","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":9637912,"trial":"death","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":14724042,"trial":"death","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":14773980,"trial":"death","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":14799917,"trial":"death","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":14830714,"trial":"death","stage":"."}
+{"event":{"blocked_writer":335709,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"59e6c2321e390cd0433e395e39bb2e011e4e93ce612c2b934a0772dcf902cc41","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":37741905,"trial":"death","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":37774195,"trial":"death","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":37822095,"trial":"death","stage":"."}
+{"event":{"storage_boundary":"before"},"us":37827848,"trial":"death","stage":"."}
+{"event":{"storage_boundary":"after"},"us":37842503,"trial":"death","stage":"."}
+{"event":{"storage_provider_reaped":335701},"us":37848318,"trial":"death","stage":"."}
+{"trial":"death","log":"provider-guest.log","line":"synced peer=335709 offset=5242880 count=4096"}
+{"trial":"death","log":"provider-guest.log","line":"synced peer=335709 offset=6291456 count=4096"}
+{"trial":"death","log":"provider-guest.log","line":"synced peer=335709 offset=6291456 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":73226,"error":null,"evidence":{"cold":true,"destination":{"admission":"quorum and NBD","cold_boot":true,"http_sha256":"87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77","read_generation":3,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"839e62ab3dd7330f165b90986eddc68db6f8f030e2652aa3d1b6f369cb9c083b","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"e1e2117a5af55b97d0466fc4516dfcfe6f36cf438835202474c70b886b38ff95","parent":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","records":7}},"released":true,"remote_fence":false,"source_head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","source_reaped":439445,"storage_ack":"99f3eb41c60bb8fff76d7c2718167e83c0c50e47bc2e8710c4d704ee91923172"},"passed":true,"schema":1,"suite":"checkpoint-storage-epoch","trial":"live","id":"checkpoint-storage-epoch-jxoIiH"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":9577114,"trial":"live","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":9610933,"trial":"live","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":11006779,"trial":"live","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":16087197,"trial":"live","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":16191047,"trial":"live","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":16266672,"trial":"live","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":16346508,"trial":"live","stage":"."}
+{"event":{"blocked_writer":439445,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"7df058e8c162835a7cd5c628c954e69b4a6229c5809dded0087c36f4f4bd519f","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":40540999,"trial":"live","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":40572185,"trial":"live","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":40609803,"trial":"live","stage":"."}
+{"event":{"storage_boundary":"before"},"us":40615124,"trial":"live","stage":"."}
+{"event":{"storage_boundary":"after"},"us":40629616,"trial":"live","stage":"."}
+{"event":{"disk_unchanged":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","fenced_guest":439445},"us":40672707,"trial":"live","stage":"."}
+{"event":{"reaped_source":439445},"us":40688455,"trial":"live","stage":"."}
+{"event":{"receipt":"99f3eb41c60bb8fff76d7c2718167e83c0c50e47bc2e8710c4d704ee91923172","storage_readback":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4"},"us":40759949,"trial":"live","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":41168729,"trial":"live","stage":"."}
+{"event":{"complete_tail":0,"durable_records":2,"journal_sha256":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1","manifest":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","provider_ack":2},"us":41174192,"trial":"live","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-9"},"us":41213109,"trial":"live","stage":"."}
+{"event":{"minority_read_refused":"storage-minority","owner":"staged-1"},"us":46309867,"trial":"live","stage":"."}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-10"},"us":46413361,"trial":"live","stage":"."}
+{"event":{"discarded_commit_reply":"txn-11","instance":"18f32f46b6fd287b"},"us":46481825,"trial":"live","stage":"."}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-12"},"us":46527729,"trial":"live","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reverse-3","transaction":"txn-13"},"us":46558979,"trial":"live","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"target-2","transaction":"txn-14"},"us":46668952,"trial":"live","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"rollback-1","transaction":"txn-15"},"us":46715926,"trial":"live","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-16"},"us":46773311,"trial":"live","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-ack","transaction":"txn-17"},"us":46804165,"trial":"live","stage":"."}
+{"event":{"storage_boundary":"acknowledged"},"us":46808691,"trial":"live","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-18"},"us":46839475,"trial":"live","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-active","transaction":"txn-19"},"us":46881029,"trial":"live","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-20"},"us":46906687,"trial":"live","stage":"."}
+{"event":{"generation":3,"storage_permit":"99f3eb41c60bb8fff76d7c2718167e83c0c50e47bc2e8710c4d704ee91923172"},"us":46911254,"trial":"live","stage":"."}
+{"event":{"digest":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1","generation":3,"guest_journal":2},"us":71853338,"trial":"live","stage":"."}
+{"event":{"storage_provider_reaped":439309},"us":72607282,"trial":"live","stage":"."}
+{"event":{"guest_sector_bytes":512,"nbd_writer":503875,"synced_offset":5242880,"transfer_bytes":4096},"us":72611897,"trial":"live","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"839e62ab3dd7330f165b90986eddc68db6f8f030e2652aa3d1b6f369cb9c083b","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"e1e2117a5af55b97d0466fc4516dfcfe6f36cf438835202474c70b886b38ff95","parent":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","records":7}},"us":72947440,"trial":"live","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":null,"transaction":"txn-21"},"us":72986966,"trial":"live","stage":"."}
+{"trial":"live","log":"storage-readback.log","line":"nbd-sha256=d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4"}
+{"trial":"live","log":"storage-readback.log","line":"successor read generation 3 and records 1-2, flushed, old export refused"}
+{"trial":"live","log":"provider-guest.log","line":"synced peer=439445 offset=5242880 count=4096"}
+{"trial":"live","log":"provider-guest.log","line":"synced peer=439445 offset=6291456 count=4096"}
+{"trial":"live","log":"provider-guest.log","line":"synced peer=439445 offset=6291456 count=4096"}
+{"trial":"live","log":"provider-guest.log","line":"fenced peer=439445 offset=6299648 count=4096"}
+{"trial":"live","log":"provider-guest.log","line":"synced peer=503875 offset=5242880 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":41231,"error":"different successor NBD bytes","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"other-byte","id":"checkpoint-storage-epoch-c61Kyt"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":9070663,"trial":"other-byte","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":9097928,"trial":"other-byte","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":10446150,"trial":"other-byte","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":15527211,"trial":"other-byte","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15587718,"trial":"other-byte","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":15618996,"trial":"other-byte","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":15670320,"trial":"other-byte","stage":"."}
+{"event":{"blocked_writer":441844,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"3b82dded416e4efde1d47db8ee555741cbbaad07a7bc69e7a49069bc17dc40d6","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":41006351,"trial":"other-byte","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":41037315,"trial":"other-byte","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":41063485,"trial":"other-byte","stage":"."}
+{"event":{"storage_boundary":"before"},"us":41068966,"trial":"other-byte","stage":"."}
+{"event":{"storage_boundary":"after"},"us":41083383,"trial":"other-byte","stage":"."}
+{"event":{"disk_unchanged":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","fenced_guest":441844},"us":41124661,"trial":"other-byte","stage":"."}
+{"event":{"reaped_source":441844},"us":41141285,"trial":"other-byte","stage":"."}
+{"event":{"corrupt_private_offset":12582912},"us":41151216,"trial":"other-byte","stage":"."}
+{"trial":"other-byte","log":"storage-readback.log","line":"nbd-sha256=3c22abf4cba0decb1c396660c1160000fc65b5e630c4c3aa50c4333c93704f1a"}
+{"trial":"other-byte","log":"storage-readback.log","line":"successor read generation 3 and records 1-2, flushed, old export refused"}
+{"trial":"other-byte","log":"provider-guest.log","line":"synced peer=441844 offset=5242880 count=4096"}
+{"trial":"other-byte","log":"provider-guest.log","line":"synced peer=441844 offset=6291456 count=4096"}
+{"trial":"other-byte","log":"provider-guest.log","line":"synced peer=441844 offset=6291456 count=4096"}
+{"trial":"other-byte","log":"provider-guest.log","line":"fenced peer=441844 offset=6299648 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":50321,"error":"quarantined after minority timeout","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"quorum","id":"checkpoint-storage-epoch-1eDH44"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":10472245,"trial":"quorum","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":10499041,"trial":"quorum","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":12942465,"trial":"quorum","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":18021916,"trial":"quorum","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":19448198,"trial":"quorum","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":19479353,"trial":"quorum","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":19505379,"trial":"quorum","stage":"."}
+{"event":{"blocked_writer":449001,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"8865c63d8bd8ba5c796180633d16df13af332dc318d2da5295de5f1aaad10bb5","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":44523982,"trial":"quorum","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":44554601,"trial":"quorum","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":44586644,"trial":"quorum","stage":"."}
+{"event":{"storage_boundary":"before"},"us":44592122,"trial":"quorum","stage":"."}
+{"event":{"storage_boundary":"after"},"us":44606270,"trial":"quorum","stage":"."}
+{"event":{"disk_unchanged":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","fenced_guest":449001},"us":44646911,"trial":"quorum","stage":"."}
+{"event":{"reaped_source":449001},"us":44666386,"trial":"quorum","stage":"."}
+{"event":{"receipt":"e992b181cb038c24e803380b241b004f6421d80379a4418113de09ba9e896811","storage_readback":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4"},"us":44727101,"trial":"quorum","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":45125679,"trial":"quorum","stage":"."}
+{"event":{"complete_tail":0,"durable_records":2,"journal_sha256":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1","manifest":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","provider_ack":2},"us":45131042,"trial":"quorum","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-9"},"us":45174371,"trial":"quorum","stage":"."}
+{"event":{"minority_read_refused":"storage-minority","owner":"staged-1"},"us":50277958,"trial":"quorum","stage":"."}
+{"trial":"quorum","log":"storage-readback.log","line":"nbd-sha256=d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4"}
+{"trial":"quorum","log":"storage-readback.log","line":"successor read generation 3 and records 1-2, flushed, old export refused"}
+{"trial":"quorum","log":"provider-guest.log","line":"synced peer=449001 offset=5242880 count=4096"}
+{"trial":"quorum","log":"provider-guest.log","line":"synced peer=449001 offset=6291456 count=4096"}
+{"trial":"quorum","log":"provider-guest.log","line":"synced peer=449001 offset=6291456 count=4096"}
+{"trial":"quorum","log":"provider-guest.log","line":"fenced peer=449001 offset=6299648 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[452415,452427,485222,485259],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"error":"scenario terminated without receipt","passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"cut-ack","id":"checkpoint-storage-epoch-q8Am2T"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":9133111,"trial":"cut-ack","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":9159248,"trial":"cut-ack","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":10484984,"trial":"cut-ack","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":15568987,"trial":"cut-ack","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":17241711,"trial":"cut-ack","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":17278760,"trial":"cut-ack","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":17304971,"trial":"cut-ack","stage":"."}
+{"event":{"blocked_writer":485534,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"336cb1ddf54cd7ece174d64b59c287e57c492006158af8e6524e29115388eff9","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":40287694,"trial":"cut-ack","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":40320189,"trial":"cut-ack","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":40361259,"trial":"cut-ack","stage":"."}
+{"event":{"storage_boundary":"before"},"us":40366031,"trial":"cut-ack","stage":"."}
+{"event":{"storage_boundary":"after"},"us":40381926,"trial":"cut-ack","stage":"."}
+{"event":{"disk_unchanged":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","fenced_guest":485534},"us":40423862,"trial":"cut-ack","stage":"."}
+{"event":{"reaped_source":485534},"us":40445612,"trial":"cut-ack","stage":"."}
+{"event":{"receipt":"9f7f8cc364f22adae4ba688a8965e5b17f87d8e76459d92b5b18c78d8ff8e916","storage_readback":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4"},"us":40524349,"trial":"cut-ack","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":40833394,"trial":"cut-ack","stage":"."}
+{"event":{"complete_tail":0,"durable_records":2,"journal_sha256":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1","manifest":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","provider_ack":2},"us":40837882,"trial":"cut-ack","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-9"},"us":40884301,"trial":"cut-ack","stage":"."}
+{"event":{"minority_read_refused":"storage-minority","owner":"staged-1"},"us":45981793,"trial":"cut-ack","stage":"."}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-10"},"us":46066278,"trial":"cut-ack","stage":"."}
+{"event":{"discarded_commit_reply":"txn-11","instance":"18f32f46b6fd287b"},"us":46128801,"trial":"cut-ack","stage":"."}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-12"},"us":46239062,"trial":"cut-ack","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reverse-3","transaction":"txn-13"},"us":46282823,"trial":"cut-ack","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"target-2","transaction":"txn-14"},"us":46454655,"trial":"cut-ack","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"rollback-1","transaction":"txn-15"},"us":46480623,"trial":"cut-ack","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-16"},"us":46559419,"trial":"cut-ack","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-ack","transaction":"txn-17"},"us":46601559,"trial":"cut-ack","stage":"."}
+{"event":{"storage_boundary":"acknowledged"},"us":46611838,"trial":"cut-ack","stage":"."}
+{"trial":"cut-ack","log":"storage-readback.log","line":"nbd-sha256=d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4"}
+{"trial":"cut-ack","log":"storage-readback.log","line":"successor read generation 3 and records 1-2, flushed, old export refused"}
+{"trial":"cut-ack","log":"provider-guest.log","line":"synced peer=485534 offset=5242880 count=4096"}
+{"trial":"cut-ack","log":"provider-guest.log","line":"synced peer=485534 offset=6291456 count=4096"}
+{"trial":"cut-ack","log":"provider-guest.log","line":"synced peer=485534 offset=6291456 count=4096"}
+{"trial":"cut-ack","log":"provider-guest.log","line":"fenced peer=485534 offset=6299648 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":54603,"error":null,"evidence":{"backend":"private unix NBD","guest":{"admission":"local NBD grant and directory lock","cold_boot":true,"http_sha256":"c79394eddfd0acb028814d0578a2edd0730946cdffe026366c952289e18be615","read_generation":2,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"input_verified":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","reboot":{"admission":"local directory lock","cold_boot":true,"http_sha256":"87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77","read_generation":3,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea","parent":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","records":7}},"remote_fence":false},"passed":true,"schema":1,"suite":"checkpoint-storage-epoch","trial":"legacy","id":"checkpoint-storage-epoch-fsfC5G"}
+{"event":{"disk_sha256":"5cdd5ad58710993914e456842a8e52d31154c8274b31d531ad256e4f43a08418","journal":0,"storage_phase":"invalid"},"us":1181854,"trial":"legacy","stage":"."}
+{"event":{"storage_provider_reaped":452373},"us":1189976,"trial":"legacy","stage":"."}
+{"event":{"old_writer":452599,"previous_epoch_replay":false,"storage_epoch":2,"successor":452783},"us":1311037,"trial":"legacy","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"rotate"},"us":1380449,"trial":"legacy","stage":"."}
+{"event":{"storage_provider_reaped":452552},"us":1386481,"trial":"legacy","stage":"."}
+{"event":{"disk_sha256":"ecf27107b75b827a10e13c69395200d99b5ccbf97d6a969005fb36eb4e20a58a","journal":4,"storage_phase":"fault"},"us":1485979,"trial":"legacy","stage":"."}
+{"event":{"storage_provider_reaped":452980},"us":1492085,"trial":"legacy","stage":"."}
+{"event":{"disk_sha256":"51a25d1d8242e11205e066a4ec319dadb20ef47fe3f93a3ac20f7c68f4b62f3c","journal":5,"storage_phase":"restart"},"us":1596708,"trial":"legacy","stage":"."}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":2,"guest_journal":5},"us":26296254,"trial":"legacy","stage":"."}
+{"event":{"storage_provider_reaped":453114},"us":27030069,"trial":"legacy","stage":"."}
+{"event":{"guest_sector_bytes":512,"nbd_writer":453525,"synced_offset":5242880,"transfer_bytes":4096},"us":27034646,"trial":"legacy","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":27357720,"trial":"legacy","stage":"."}
+{"trial":"legacy","log":"provider-fault.log","line":"nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor"}
+{"trial":"legacy","log":"provider-restart.log","line":"synced peer=453151 offset=6293504 count=512"}
+{"trial":"legacy","log":"provider-restart.log","line":"synced peer=453525 offset=5242880 count=4096"}
+{"trial":"legacy","log":"provider-rotate.log","line":"synced peer=452599 offset=6291456 count=512"}
+{"trial":"legacy","log":"provider-rotate.log","line":"synced peer=452599 offset=6291968 count=512"}
+{"trial":"legacy","log":"provider-rotate.log","line":"synced peer=452783 offset=6292480 count=512"}
+{"trial":"legacy","log":"provider-rotate.log","line":"synced peer=452783 offset=6292992 count=512"}
+{"trial":"legacy","log":"client-fault.log","line":"fault: backing write failed"}
+{"trial":"legacy","log":"client-invalid.log","line":"invalid: both grants refused"}
+{"trial":"legacy","log":"client-restart.log","line":"restart: old grant refused, successor committed"}
+{"trial":"legacy","log":"client-rotate.log","line":"rotation: buffered write, late write, flush, read and reconnect refused"}
+{"trial":"legacy","log":"client-successor.log","line":"successor: committed before and after stale requests"}
+{"event":{"digest":"90a2eee553d57fee9bc18090b1f602c990fd9a687bf73dd06ce37b9ad7947eed","generation":3,"guest_journal":5},"us":52369061,"trial":"legacy","stage":"reboot"}
+{"event":{"volume_published":{"disk_sha256":"0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea","parent":"8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec","records":7}},"us":54234258,"trial":"legacy","stage":"reboot"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[543107,543115,568204,568211,568197],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"error":"scenario terminated without receipt","passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"before","id":"checkpoint-storage-epoch-NFJLKB"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8207547,"trial":"before","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":8234429,"trial":"before","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":9657105,"trial":"before","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":14734196,"trial":"before","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":14824585,"trial":"before","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":14850569,"trial":"before","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":14876461,"trial":"before","stage":"."}
+{"event":{"blocked_writer":568211,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"4347c56c3751413a356f0a65f51c6537680d5c6edf72f2a2f5b7e84ab5dbf9b5","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":38055524,"trial":"before","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":38086993,"trial":"before","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":38117861,"trial":"before","stage":"."}
+{"event":{"storage_boundary":"before"},"us":38122456,"trial":"before","stage":"."}
+{"trial":"before","log":"provider-guest.log","line":"synced peer=568211 offset=5242880 count=4096"}
+{"trial":"before","log":"provider-guest.log","line":"synced peer=568211 offset=6291456 count=4096"}
+{"trial":"before","log":"provider-guest.log","line":"synced peer=568211 offset=6291456 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[543723,543759,570594,570597,570601],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"error":"scenario terminated without receipt","passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"after","id":"checkpoint-storage-epoch-0gegS4"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":9066229,"trial":"after","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":9092043,"trial":"after","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":10336970,"trial":"after","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":15416640,"trial":"after","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15465714,"trial":"after","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":15496603,"trial":"after","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":15539281,"trial":"after","stage":"."}
+{"event":{"blocked_writer":570601,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"9100333c1e6a929f34b6a5e3abfb6c753b40ce30a01b787326f250ffbeb90cc9","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":39085600,"trial":"after","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":39111718,"trial":"after","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":39148674,"trial":"after","stage":"."}
+{"event":{"storage_boundary":"before"},"us":39154262,"trial":"after","stage":"."}
+{"event":{"storage_boundary":"after"},"us":39169036,"trial":"after","stage":"."}
+{"trial":"after","log":"provider-guest.log","line":"synced peer=570601 offset=5242880 count=4096"}
+{"trial":"after","log":"provider-guest.log","line":"synced peer=570601 offset=6291456 count=4096"}
+{"trial":"after","log":"provider-guest.log","line":"synced peer=570601 offset=6291456 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":40740,"error":"quarantined after storage provider death","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"crash","id":"checkpoint-storage-epoch-wG1CTM"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":9379375,"trial":"crash","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":9417700,"trial":"crash","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":10539822,"trial":"crash","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":15615982,"trial":"crash","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":16876682,"trial":"crash","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":16914151,"trial":"crash","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":16940428,"trial":"crash","stage":"."}
+{"event":{"blocked_writer":608213,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"f8286a1d8a986d117550ce2ea50c5f020b60bbd1b9fc536d13d8df84b1634e94","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":40544565,"trial":"crash","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":40586356,"trial":"crash","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":40617911,"trial":"crash","stage":"."}
+{"event":{"storage_boundary":"before"},"us":40622584,"trial":"crash","stage":"."}
+{"event":{"storage_boundary":"after"},"us":40651947,"trial":"crash","stage":"."}
+{"event":{"storage_provider_reaped":608208},"us":40657760,"trial":"crash","stage":"."}
+{"trial":"crash","log":"provider-guest.log","line":"synced peer=608213 offset=5242880 count=4096"}
+{"trial":"crash","log":"provider-guest.log","line":"synced peer=608213 offset=6291456 count=4096"}
+{"trial":"crash","log":"provider-guest.log","line":"synced peer=608213 offset=6291456 count=4096"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":42789,"error":"quarantined after storage read failure","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-storage-epoch","trial":"error","id":"checkpoint-storage-epoch-cV9paf"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8872342,"trial":"error","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":8921428,"trial":"error","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":10187169,"trial":"error","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":15265519,"trial":"error","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":17007801,"trial":"error","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":17038950,"trial":"error","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":17070036,"trial":"error","stage":"."}
+{"event":{"blocked_writer":609085,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"9c9515a0122e53140d9e4c8d3c990770157e22ff236946a9c95534c28d933899","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":42513193,"trial":"error","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":42539720,"trial":"error","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":42582354,"trial":"error","stage":"."}
+{"event":{"storage_boundary":"before"},"us":42587611,"trial":"error","stage":"."}
+{"event":{"storage_boundary":"after"},"us":42606634,"trial":"error","stage":"."}
+{"event":{"disk_unchanged":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","fenced_guest":609085},"us":42658125,"trial":"error","stage":"."}
+{"event":{"reaped_source":609085},"us":42685557,"trial":"error","stage":"."}
+{"trial":"error","log":"storage-readback.log","line":"storage read denied"}
+{"trial":"error","log":"provider-guest.log","line":"synced peer=609085 offset=5242880 count=4096"}
+{"trial":"error","log":"provider-guest.log","line":"synced peer=609085 offset=6291456 count=4096"}
+{"trial":"error","log":"provider-guest.log","line":"synced peer=609085 offset=6291456 count=4096"}
+{"trial":"error","log":"provider-guest.log","line":"fenced peer=609085 offset=6299648 count=4096"}
+{"trial":"error","log":"provider-guest.log","line":"nbdkit: aos-epoch[2]: error: injected storage read error"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":76176,"error":null,"evidence":{"cold":true,"destination":{"admission":"quorum and NBD","cold_boot":true,"http_sha256":"87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77","read_generation":3,"records_sha256":"a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1","running_writers":0,"volume":{"disk_sha256":"839e62ab3dd7330f165b90986eddc68db6f8f030e2652aa3d1b6f369cb9c083b","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"e1e2117a5af55b97d0466fc4516dfcfe6f36cf438835202474c70b886b38ff95","parent":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","records":7}},"released":true,"remote_fence":false,"source_head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","source_reaped":606577,"storage_ack":"f49dc9527bdf0d1bbf67b9efa41632605a6fbc0e87d063c7f1aa34dc052518a7"},"passed":true,"schema":1,"suite":"checkpoint-storage-epoch","trial":"confirmation","id":"checkpoint-storage-epoch-gTtAKg"}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8273944,"trial":"confirmation","stage":"."}
+{"event":{"from":null,"instance":"18f32f46b6fd287b","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":8299861,"trial":"confirmation","stage":"."}
+{"event":{"from":"source-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":9869003,"trial":"confirmation","stage":"."}
+{"event":{"minority_read_refused":"minority","owner":"running-1"},"us":14961485,"trial":"confirmation","stage":"."}
+{"event":{"from":"running-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":16541806,"trial":"confirmation","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":16573006,"trial":"confirmation","stage":"."}
+{"event":{"from":"admitted-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":16611776,"trial":"confirmation","stage":"."}
+{"event":{"blocked_writer":606577,"head":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","intent":"c0598a31b2016a87802b2125a0e17fda1bfcca8d14a8f5cca65e2e008a7ad9e6","journal":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1"},"us":40522288,"trial":"confirmation","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-intent","transaction":"txn-7"},"us":40548646,"trial":"confirmation","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-intent","transaction":"txn-8"},"us":40579701,"trial":"confirmation","stage":"."}
+{"event":{"storage_boundary":"before"},"us":40584270,"trial":"confirmation","stage":"."}
+{"event":{"storage_boundary":"after"},"us":40599963,"trial":"confirmation","stage":"."}
+{"event":{"disk_unchanged":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","fenced_guest":606577},"us":40640377,"trial":"confirmation","stage":"."}
+{"event":{"reaped_source":606577},"us":40657471,"trial":"confirmation","stage":"."}
+{"event":{"receipt":"f49dc9527bdf0d1bbf67b9efa41632605a6fbc0e87d063c7f1aa34dc052518a7","storage_readback":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4"},"us":40729473,"trial":"confirmation","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4","generation":3,"instance":"18f32f46b6fd287b","manifest_sha256":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","parent":"767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33","records":7}},"us":41053436,"trial":"confirmation","stage":"."}
+{"event":{"complete_tail":0,"durable_records":2,"journal_sha256":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1","manifest":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","provider_ack":2},"us":41063355,"trial":"confirmation","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"staged-1","transaction":"txn-9"},"us":41103127,"trial":"confirmation","stage":"."}
+{"event":{"minority_read_refused":"storage-minority","owner":"staged-1"},"us":46204798,"trial":"confirmation","stage":"."}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-10"},"us":46326965,"trial":"confirmation","stage":"."}
+{"event":{"discarded_commit_reply":"txn-11","instance":"18f32f46b6fd287b"},"us":46392751,"trial":"confirmation","stage":"."}
+{"event":{"from":"staged-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"target-2","transaction":"txn-12"},"us":46457816,"trial":"confirmation","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"reverse-3","transaction":"txn-13"},"us":46483773,"trial":"confirmation","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"target-2","transaction":"txn-14"},"us":46662293,"trial":"confirmation","stage":"."}
+{"event":{"from":"reserved-1","instance":"18f32f46b6fd287b","result":"FAILURE","to":"rollback-1","transaction":"txn-15"},"us":46695598,"trial":"confirmation","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-16"},"us":46744035,"trial":"confirmation","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-ack","transaction":"txn-17"},"us":46785650,"trial":"confirmation","stage":"."}
+{"event":{"storage_boundary":"acknowledged"},"us":46791098,"trial":"confirmation","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-18"},"us":46816855,"trial":"confirmation","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":"storage-active","transaction":"txn-19"},"us":46863810,"trial":"confirmation","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"FAILURE","to":"storage-active","transaction":"txn-20"},"us":46894844,"trial":"confirmation","stage":"."}
+{"event":{"generation":3,"storage_permit":"f49dc9527bdf0d1bbf67b9efa41632605a6fbc0e87d063c7f1aa34dc052518a7"},"us":46899406,"trial":"confirmation","stage":"."}
+{"event":{"digest":"e61b88c0d94300b8a4de07b1aa8fa7db6a5bf9ef30db2104aa209a07dce1d9d1","generation":3,"guest_journal":2},"us":73995524,"trial":"confirmation","stage":"."}
+{"event":{"storage_provider_reaped":606569},"us":75518940,"trial":"confirmation","stage":"."}
+{"event":{"guest_sector_bytes":512,"nbd_writer":663856,"synced_offset":5242880,"transfer_bytes":4096},"us":75524506,"trial":"confirmation","stage":"."}
+{"event":{"volume_published":{"disk_sha256":"839e62ab3dd7330f165b90986eddc68db6f8f030e2652aa3d1b6f369cb9c083b","generation":4,"instance":"18f32f46b6fd287b","manifest_sha256":"e1e2117a5af55b97d0466fc4516dfcfe6f36cf438835202474c70b886b38ff95","parent":"84a9bbc72576f87620d4ad1ed69356d04e8d1efa2f1b1e3187d40bcfb8e47150","records":7}},"us":75849095,"trial":"confirmation","stage":"."}
+{"event":{"from":"target-2","instance":"18f32f46b6fd287b","result":"SUCCESS","to":null,"transaction":"txn-21"},"us":75909566,"trial":"confirmation","stage":"."}
+{"trial":"confirmation","log":"storage-readback.log","line":"nbd-sha256=d401dd7927c0b5659fdc060eb12d0cd799661c10d045bbcca572bc1f9a9639b4"}
+{"trial":"confirmation","log":"storage-readback.log","line":"successor read generation 3 and records 1-2, flushed, old export refused"}
+{"trial":"confirmation","log":"provider-guest.log","line":"synced peer=606577 offset=5242880 count=4096"}
+{"trial":"confirmation","log":"provider-guest.log","line":"synced peer=606577 offset=6291456 count=4096"}
+{"trial":"confirmation","log":"provider-guest.log","line":"synced peer=606577 offset=6291456 count=4096"}
+{"trial":"confirmation","log":"provider-guest.log","line":"fenced peer=606577 offset=6299648 count=4096"}
+{"trial":"confirmation","log":"provider-guest.log","line":"synced peer=663856 offset=5242880 count=4096"}

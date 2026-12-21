@@ -1308,3 +1308,110 @@ reported zero remaining children and removed scratch.
 Clean clone cargo test --offline -p xtask passed 260 unit and two
 integration tests. make test-host policy-check passed with optional
 remoteos-sdl absent. These host-only changes did not rerun the OS gate.
+
+## Revoke an active guest storage grant
+
+Use the same private generation-two input, trusted pin and NBD
+dependencies as [storage-side revocation](#exercise-storage-side-revocation).
+Also prepare the [local three-voter prerequisites](runbook.md).
+The original store is locked for the trial and only a private TLS
+copy is modified. No host disk device, KVM or network bridge is used.
+
+```sh
+make qualification-storage-epoch AOS_VOLUME_PIN="$pin" AOS_STORAGE_HANDOFF=transfer
+```
+
+The [handoff controller](../../xtask/src/qualification/handoff/checkpoint/volume/epoch/handoff.rs)
+reserves capacity under the source identity. The ARM Buildroot guest
+syncs a generation marker and two journal records over virtio-blk.
+The provider holds the next 4096-byte request at offset 6299648
+outside the file lock. The controller checks the provider PID log
+and disk, then records a single intent in etcd binding the workload,
+original manifest, current disk and successor grant. Only then can
+the controller rotate the provider owner under the lock.
+
+The provider releases the held request to its authority check. The
+test requires a refusal attributed to the still-running QEMU PID
+and the same disk digest. After killing and waiting for the source,
+a separate libnbd process checks refusal of the old grant, reads
+the generation and journal via the new grant, flushes and hashes
+all 64 MiB through NBD. The controller requires that digest to match
+the pre-rotation disk. It verifies the complete guest delta against
+the pinned predecessor and publishes generation three locally.
+
+Two voters become unavailable during a linearizable owner read.
+The successful path waits for restored quorum. It discards the commit
+reply and confirms the owner, audit and fence in a fresh transaction.
+A separate single-use activation transaction requires those ownership
+and fence conditions plus the original intent and the corresponding
+storage acknowledgment. Missing acknowledgment, wrong digest and
+replay must all fail. The replacement cold boots on the same NBD
+provider under the successor grant, reads the two records, checks
+HTTP, syncs generation four and exits. Only then can the controller
+release the reservation.
+
+For each failure drill use the same command with a different
+AOS_STORAGE_HANDOFF. Require nonzero exit, zero remaining children,
+scratch removal and no top-level source launch. The original board
+logs are under origin. The replacement uses the top-level source
+label because it is a fresh boot.
+
+|Setting|Injected event|
+|---|---|
+|before, after|Kill controller immediately before or after the owner switch|
+|crash|Kill provider with the old guest write held|
+|error|Return EIO on the successor read|
+|corrupt|Flip one byte at 12 MiB outside the journal on the private copy|
+|minority|Abort after the minority read times out, even after the stopped voter resumes|
+|acknowledged|Kill controller after recording storage acknowledgment and before activation|
+
+Quarantine here means no replacement gets launched and the guardian
+collects the private processes and scratch. It does not restore this
+disposable quorum after controller loss. The storage client and
+controller are trusted lab processes on the same host. The controller
+records the readback digest in etcd. The provider has no independent
+quorum credentials. This path deliberately loses guest CPU state,
+memory, connections and the denied write. It exercises a cold restart
+with a controlled fault, without a live migration or remote fencing
+claim.
+
+### Active writer evidence · December 20, 2026 Pacific
+
+[Receipts and selected events](dec20/storage-handoff.jsonl) ·
+[Source and evidence hashes](dec20/storage-handoff.sha256).
+Pilot, cut-before and cut-after preceded whole-disk NBD readback.
+Io-error and death preceded the explicit source transfer-size and
+PID assertion. The other runs used the listed implementation. The
+label live identifies a running writer during revocation. Both
+successful boards in that run were fresh boots.
+
+|Run|Observed behavior|
+|---|---|
+|before, after|Controller SIGKILL on either side of rotation. Guardian collected five children in each case.|
+|cut-ack|Controller SIGKILL after acknowledgment. Guardian collected four children.|
+|crash, error|Provider SIGKILL or failed read prevented staging.|
+|other-byte|Different successor digest after changing a single byte at offset 12582912.|
+|quorum|The linearizable read timed out in the minority. Restoring quorum did not authorize a replacement in this negative run.|
+|legacy|Original storage epoch test and independent reboot passed in 54.603 s.|
+
+All negative runs checked for absence of a replacement launch and a
+storage permit. The provider and guest logs are kept separately from
+the source controller events. The NBD client hashes the entire disk
+before publication. The trusted controller computes the receipt from
+the intent, returned digest and guest journal hash.
+
+Live and confirmation completed in 73.226 s and 76.176 s. The interval
+from observing the denied source write to checking the journal in
+the replacement was 31.181 s and 33.355 s respectively. It includes
+the deliberate minority timeout and cold boot. It does not measure
+transparent migration downtime. Both runs denied missing and wrong
+acknowledgments, accepted exactly one activation and refused replay.
+The generation-four disk hashes matched. All 15 guardians reported
+zero remaining children and removed scratch. Independent SHA-256
+checks of each original input copy passed.
+
+Clean clone cargo test --offline -p xtask passed 260 unit and two
+integration tests. make test-host policy-check passed with optional
+remoteos-sdl absent. No full OS gate or physical test ran for these
+host-only changes. Task task_04b4f5f913bd44f2a2c28f9d1944aad3 covers
+binding storage revocation to retained guest execution state.

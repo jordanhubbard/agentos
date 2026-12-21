@@ -1421,3 +1421,25 @@ verify unchanged disk, reject malformed authority and stale credentials.
 Boot the ARM guest with only the new export, check the journal and HTTP
 response and require a synced guest write through NBD. Reboot from the
 published successor and verify the original input remains unchanged.
+
+### Quorum and guest storage handoff
+
+Stage a private copy of a pinned ARM generation-two disk under a
+real three-voter quorum. Require two guest journal writes, the new
+generation sector, and a further guest write held at the provider.
+Bind the intended epoch change to this exact disk. Revoke while the
+writer process is alive, observe denial of its held I/O, and require
+unchanged disk bytes and separate NBD readback and flush with the
+successor credential. Require source process death, quorum agreement
+on the storage receipt and single-use activation before a fresh board
+starts on the new export. Verify the successor journal, HTTP and
+synced disk marker. Refuse wrong or missing receipt and replay.
+Inject controller loss on each side of rotation, provider error,
+provider death and minority unavailability. No ambiguous path may
+start the successor or change the original store.
+
+Also require exact provider PID and transfer offsets for the source.
+Corrupt a private byte outside the journal and generation sectors
+after the source dies and require full NBD digest rejection. Kill
+the controller after a successful quorum storage acknowledgment
+but before activation and require zero replacement launches.

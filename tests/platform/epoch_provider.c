@@ -20,13 +20,17 @@
 #define CAPACITY (64u << 20)
 #define KEY 64
 static int root = -1;
-static bool fault;
+static bool fault, guest;
 struct client {
   int gate, disk;
   char grant[KEY];
 };
 
 static int config(const char *key, const char *value) {
+  if (!strcmp(key, "guest") && !strcmp(value, "yes")) {
+    guest = true;
+    return 0;
+  }
   if (!strcmp(key, "fault") && !strcmp(value, "readonly")) {
     fault = true;
     return 0;
@@ -115,6 +119,10 @@ static int read_block(void *handle, void *data, uint32_t count, uint64_t offset,
   struct client *c = handle;
   if (enter(c))
     return -1;
+  if (guest && !faccessat(root, "fail-read", F_OK, 0)) {
+    nbdkit_error("injected storage read error");
+    return leave(c, false);
+  }
   return leave(c, !flags && offset <= CAPACITY && count <= CAPACITY - offset &&
                       pread(c->disk, data, count, offset) == count);
 }
@@ -122,23 +130,29 @@ static int write_block(void *handle, const void *data, uint32_t count,
                        uint64_t offset, uint32_t flags) {
   struct client *c = handle;
   // Deterministic pre-lock cut for one old request in this lab only.
-  if (offset == (6u << 20) + 1024 && count == 512 &&
-      ((const uint8_t *)data)[0] == 0xff) {
+  bool held = guest && offset == (6u << 20) + 8192 && count == 4096;
+  if (held || (!guest && offset == (6u << 20) + 1024 && count == 512 &&
+               ((const uint8_t *)data)[0] == 0xff)) {
     int fd =
         openat(root, "queued", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
     if (fd < 0)
       return -1;
     close(fd);
     for (int i = 0; faccessat(root, "release", F_OK, 0); i++) {
-      if (i >= 1000) {
+      if (i >= (guest ? 4500 : 1000)) {
         nbdkit_set_error(EIO);
         return -1;
       }
       usleep(10000);
     }
   }
-  if (enter(c))
+  if (enter(c)) {
+    if (held)
+      fprintf(stderr,
+              "fenced peer=%" PRId64 " offset=%" PRIu64 " count=%" PRIu32 "\n",
+              nbdkit_peer_pid(), offset, count);
     return -1;
+  }
   bool ok = !(flags & ~NBDKIT_FLAG_FUA) && offset <= CAPACITY &&
             count <= CAPACITY - offset &&
             pwrite(c->disk, data, count, offset) == count &&

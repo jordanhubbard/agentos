@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <libnbd.h>
+#include <openssl/evp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,7 +91,43 @@ int main(int argc, char **argv) {
   } else {
     struct nbd_handle *next = connect_epoch("next", 1);
     connect_epoch("first", 0);
-    if (!strcmp(mode, "fault")) {
+    if (!strcmp(mode, "ack") || !strcmp(mode, "failed-ack")) {
+      char data[1024];
+      if (!strcmp(mode, "failed-ack")) {
+        CHECK(nbd_pread(next, data, sizeof data, JOURNAL, 0) == -1 &&
+              nbd_get_errno() == EIO);
+        puts("storage read denied");
+      } else {
+        char expected[1024] = {0};
+        for (int n = 1; n <= 2; n++)
+          snprintf(expected + 512 * (n - 1), 512, "%s-log-%d\n", instance, n);
+        CHECK(nbd_pread(next, data, sizeof data, JOURNAL, 0) == 0 &&
+              !memcmp(data, expected, sizeof data));
+        memset(expected, 0, sizeof expected);
+        snprintf(expected, 512, "%s-3\n", instance);
+        CHECK(nbd_pread(next, data, 512, 5u << 20, 0) == 0 &&
+              !memcmp(data, expected, 512));
+        CHECK(nbd_flush(next, 0) == 0);
+        EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+        CHECK(ctx && EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) == 1);
+        unsigned char *chunk = malloc(1u << 20), digest[EVP_MAX_MD_SIZE];
+        unsigned int len = 0;
+        CHECK(chunk);
+        for (unsigned i = 0; i < 64; i++) {
+          CHECK(nbd_pread(next, chunk, 1u << 20, i << 20, 0) == 0);
+          CHECK(EVP_DigestUpdate(ctx, chunk, 1u << 20) == 1);
+        }
+        free(chunk);
+        CHECK(EVP_DigestFinal_ex(ctx, digest, &len) == 1 && len == 32);
+        EVP_MD_CTX_free(ctx);
+        printf("nbd-sha256=");
+        for (unsigned i = 0; i < len; i++)
+          printf("%02x", digest[i]);
+        puts("");
+        puts("successor read generation 3 and records 1-2, flushed, old export "
+             "refused");
+      }
+    } else if (!strcmp(mode, "fault")) {
       CHECK(nbd_pwrite(next, poison, 512, JOURNAL, 0) == -1 &&
             nbd_get_errno() == EIO);
       puts("fault: backing write failed");

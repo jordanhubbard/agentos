@@ -284,15 +284,33 @@ enum WriteMode {
 }
 
 fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result<Value> {
+    boot_backend(run, store, pin, mode, None)
+}
+
+fn boot_backend(
+    run: &Run,
+    store: &Store,
+    pin: String,
+    mode: WriteMode,
+    external: Option<(epoch::Provider, PathBuf)>,
+) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
     let mut m = store.stage(&pin, dir)?;
     let id = &m.instance;
     let n = m.generation;
     let next = n.checked_add(1).context("volume generation overflow")?;
-    let disk = dir.join("work.raw");
+    let mut disk = dir.join("work.raw");
     let expected = dir.join("expected.raw");
-    let mut provider = if mode == WriteMode::Epoch {
+    let handed = external.is_some();
+    let mut provider = if let Some((server, path)) = external {
+        ensure!(
+            mode == WriteMode::Publish && sha256_file(&path)? == m.disk_sha256,
+            "provider differs from published volume"
+        );
+        disk = path;
+        Some(server)
+    } else if mode == WriteMode::Epoch {
         ensure!(m.journal.is_none(), "epoch trial requires unused journal");
         let provider = epoch::exercise(run, dir, &m)?;
         m.journal = Some(5);
@@ -470,9 +488,13 @@ fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result
         // The full-image comparison below still permits only one sector delta.
         let sync = format!("synced peer={pid} offset={} count=4096", 5 << 20);
         ensure!(
-            fs::read_to_string(run.dir.join("provider-restart.log"))?
-                .lines()
-                .any(|line| line == sync),
+            fs::read_to_string(run.dir.join(if handed {
+                "provider-guest.log"
+            } else {
+                "provider-restart.log"
+            }))?
+            .lines()
+            .any(|line| line == sync),
             "missing NBD write from guest board"
         );
         run.event(json!({"nbd_writer":pid,"synced_offset":5<<20,"transfer_bytes":4096,"guest_sector_bytes":512}))?;
@@ -497,7 +519,7 @@ fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result
     )?;
     Ok(
         json!({"volume":receipt,"read_generation":n,"records_sha256":prefix_hash,"http_sha256":http,
-        "running_writers":0,"admission":if mode==WriteMode::Epoch {"local NBD grant and directory lock"}else{"local directory lock"},"cold_boot":true}),
+        "running_writers":0,"admission":if handed {"quorum and NBD"}else if mode==WriteMode::Epoch {"local NBD grant and directory lock"}else{"local directory lock"},"cold_boot":true}),
     )
 }
 

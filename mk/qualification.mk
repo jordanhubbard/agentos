@@ -134,5 +134,5 @@ qualification-witness-series:
 qualification-storage-epoch:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o $(BUILD_TMP_DIR)/epoch-provider.so
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/platform/epoch_probe.c -lnbd -o $(BUILD_TMP_DIR)/epoch-probe
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/platform/epoch_probe.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/epoch-probe
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify checkpoint-storage-epoch

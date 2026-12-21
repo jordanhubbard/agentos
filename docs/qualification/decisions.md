@@ -308,3 +308,20 @@ The provider, controller and host credential store join the lab trust
 boundary. Production placement still needs a quorum-bound storage
 grant, inaccessible backing storage, a rollback-resistant owner record
 and tested fencing at every writable path.
+
+### Order storage rotation and cold replacement admission
+
+The [active guest trial](volume.md#revoke-an-active-guest-storage-grant)
+makes changing the storage owner and admitting the new board separate
+operations. A quorum intent binds the predecessor manifest, disk digest,
+workload and new credential before revocation. Only a fresh readback
+through the successor export and a verified source exit allow staging
+the new disk generation. The final launch comparison requires the
+committed owner, fence, intent, storage receipt and unused activation.
+
+This order trades availability for exclusive admission. A failure
+between rotation and launch can strand an otherwise consistent disk.
+The disposable trial never reverts an uncertain change. A distributed
+controller still needs durable recovery of the transaction and an
+independent storage principal. A local NBD readback by a trusted
+helper does not cover an untrusted host or a second storage path.

@@ -3,6 +3,7 @@
 use super::*;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt};
 
+mod handoff;
 fn grant() -> Result<String> {
     let mut key = [0u8; 32];
     openssl::rand::rand_bytes(&mut key)?;
@@ -66,6 +67,9 @@ impl Provider {
             .arg(&socket)
             .arg(tools.join("epoch-provider.so"))
             .arg(format!("root={}", dir.display()));
+        if phase == "guest" {
+            cmd.arg("guest=yes");
+        }
         if phase == "fault" {
             cmd.arg("fault=readonly");
         }
@@ -201,6 +205,16 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
         quorum::credentials(run, keys.path(), role)?;
     }
     move_lab::transfer(keys.path(), &input, &store, 2, &pin, false)?;
+    if let Some(mode) = std::env::var_os("AOS_STORAGE_HANDOFF") {
+        let result = handoff::exercise(
+            run,
+            &store,
+            &pin,
+            mode.to_str().context("invalid handoff mode")?,
+        )?;
+        move_lab::verify_chain(&input, 2, &pin)?;
+        return Ok(result);
+    }
     let guest = boot_volume(run, &store, pin.clone(), WriteMode::Epoch)?;
     let next = guest["volume"]["manifest_sha256"]
         .as_str()
