@@ -2985,3 +2985,14 @@ power-of-two capacity adjustment in a private overlay, check the
 reported size and block counters, and compare the entire backing
 file again before publishing either disk. Reject an untrusted DTB,
 unpaired profiles and missing pins. No Pi 5 execution claim.
+
+### Managed disk release after recovery
+
+Boot installed PC99 and ARM virt media in QEMU. Both a lost gateway reply
+and a killed supervisor must permit a fresh Linux guest to read its parent's
+record and publish its own verified disk exactly once. Require one etcd
+revision for the parent release and disk, another for child issuance and
+attachment. Compare those revisions and exact identities through release.
+After guest I/O and fencing, change a digest or delete and reinsert an
+identical attachment. Require failed publication, original slot and claim
+still held, no new disk or release, explicit failure and clean teardown.

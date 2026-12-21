@@ -52,3 +52,12 @@ a replacement image fails before staging. The runner retains internal
 controller, gateway, recovery and guardian commands and one Buildroot
 capacity query. Run the kit only as a trusted local user. The command
 restrictions do not isolate a hostile operator.
+
+For two additional failure tests, keep the managed profile and repeat
+cluster-guest-recover with AOS_CLUSTER_GUEST_DAMAGE=parent-digest and
+then with AOS_CLUSTER_GUEST_DAMAGE=parent-attachment. Each must return
+failure with "changed recovery lineage, slot retained" and record
+parent_damage, retained and published=false in events.jsonl. Reject
+timeouts, unrelated failures and incomplete cleanup. The latter test
+deletes the attachment and puts back the identical value at version
+one. The controller detects its changed etcd revision.

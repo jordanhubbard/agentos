@@ -1,0 +1,12 @@
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"de0526834e45ad3f517265bbadc76e83"},"us":35657892}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"1e8574f67545bcad92a6676138b937df0cfa6a1d08dc7ac3b0fa2ebff4b1ed4a","verified_disk":"de0526834e45ad3f517265bbadc76e83"},"us":58055196}
+{"event":{"actor":"controller","from":"de0526834e45ad3f517265bbadc76e83","instance":"node-test","launch_to_reap_us":37409,"result":"SUCCESS","to":"released","transaction":"txn-15","wait":"pidfd"},"us":58099511}
+{"event":{"actor":"controller","from":"de0526834e45ad3f517265bbadc76e83","instance":"node-test","launch_to_reap_us":27848,"result":"FAILURE","to":"released","transaction":"txn-16","wait":"pidfd"},"us":58132999}
+{"event":{"attempt":"b9c9357b0df3886030bb6d28022b50fc","digest":"1e8574f67545bcad92a6676138b937df0cfa6a1d08dc7ac3b0fa2ebff4b1ed4a","parent":"de0526834e45ad3f517265bbadc76e83"},"us":64644739}
+{"event":{"claim_revision":26,"issued_revision":25,"replay_denied":true,"supervised_create":"b9c9357b0df3886030bb6d28022b50fc"},"us":64765558}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"f91b9c006e7346af33d3a842a0215f2bd9b6129b5078c70fa451dbc961eba4fb","verified_disk":"b9c9357b0df3886030bb6d28022b50fc"},"us":95857968}
+{"event":{"actor":"controller","from":"de0526834e45ad3f517265bbadc76e83","instance":"node-test","launch_to_reap_us":26836,"result":"SUCCESS","to":"drop-link","transaction":"txn-33","wait":"pidfd"},"us":95891487}
+{"event":{"actor":"controller","from":"de0526834e45ad3f517265bbadc76e83","instance":"node-test","launch_to_reap_us":30612,"result":"SUCCESS","to":"reinsert-link","transaction":"txn-34","wait":"pidfd"},"us":95929813}
+{"event":{"actor":"controller","from":"de0526834e45ad3f517265bbadc76e83","instance":"node-test","launch_to_reap_us":25120,"result":"FAILURE","to":"reject-release","transaction":"txn-35","wait":"pidfd"},"us":95960637}
+{"event":{"actor":"controller","from":"de0526834e45ad3f517265bbadc76e83","instance":"node-test","launch_to_reap_us":37710,"result":"SUCCESS","to":"retain-claim","transaction":"txn-36","wait":"pidfd"},"us":96008044}
+{"event":{"parent":"de0526834e45ad3f517265bbadc76e83","parent_damage":"parent-attachment","published":false,"retained":"488823c77a8918e4cbcfd91dd7a60889cacbae4005ef7e1f4f077b6d1dd12586-2-d2cc513452d065eba417fcc8e126667d-b9c9357b0df3886030bb6d28022b50fc"},"us":96013616}

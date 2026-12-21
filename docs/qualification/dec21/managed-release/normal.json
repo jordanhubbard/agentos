@@ -1,0 +1,67 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 104944,
+  "error": null,
+  "evidence": {
+    "completed": {
+      "busy_denied": true,
+      "disk": "08ce0a09b565bc9c4a7920361c17f86da8b364bb3af82182bf2018acf2351b85",
+      "guest": [
+        {
+          "created": "595331eb3952db592c147470044f19ca",
+          "handle": 1,
+          "inherited_sector": "0b085a99e317ba78e753946dbe233a12f5aef4efc3e31109c9b0ee5a88c95628",
+          "kib": 485596,
+          "parent": "172c54679da68b435d983cf02f7edf99",
+          "pid": 136,
+          "sha256": "69c23c08ad36c2f7a7cf4399d099b16528839d725638fcd30aefac4918c84bd5",
+          "uptime": 23.28
+        },
+        {
+          "destroyed": "595331eb3952db592c147470044f19ca",
+          "handle": 1,
+          "kib": 485596,
+          "pid": 136,
+          "sha256": "69c23c08ad36c2f7a7cf4399d099b16528839d725638fcd30aefac4918c84bd5",
+          "stale_denials": 3,
+          "uptime": 28.11
+        }
+      ],
+      "lost_create_reply": false,
+      "slot_released": true,
+      "workload": "595331eb3952db592c147470044f19ca"
+    },
+    "installed_disks": true,
+    "interrupted": {
+      "busy_denied": true,
+      "disk": "c7d8647dcb8436aecaecd66f00545e3c595d8667310fd8e09e944255673dafb8",
+      "guest": [
+        {
+          "created": "172c54679da68b435d983cf02f7edf99",
+          "handle": 1,
+          "inherited_sector": null,
+          "kib": 485596,
+          "parent": null,
+          "pid": 137,
+          "sha256": "2532d36a86b3e9298fb14179e41e6fff87e582fc6b6d9fc742e3a48e6d4d5bbf",
+          "uptime": 20.4
+        }
+      ],
+      "lost_create_reply": true,
+      "slot_released": true,
+      "workload": "172c54679da68b435d983cf02f7edf99"
+    },
+    "migration": false,
+    "physical": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-guest-recover",
+  "run": "cluster-guest-recover-5hMeec"
+}

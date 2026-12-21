@@ -1,0 +1,28 @@
+value("nodes/armvirt/state") = "retired-4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-2-cc03175e7a8e88c0d01511b2634f64ae"
+value("nodes/armvirt/slot") = "4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-2-cc03175e7a8e88c0d01511b2634f64ae-e3785137fd97067cf44c9be965a5df26"
+value("nodes/issued/e3785137fd97067cf44c9be965a5df26") = "4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-2-cc03175e7a8e88c0d01511b2634f64ae"
+value("nodes/consumed/e3785137fd97067cf44c9be965a5df26") = "4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-2-cc03175e7a8e88c0d01511b2634f64ae-e3785137fd97067cf44c9be965a5df26"
+mod("nodes/consumed/e3785137fd97067cf44c9be965a5df26") = "26"
+version("nodes/cancelled/e3785137fd97067cf44c9be965a5df26") = "0"
+version("nodes/quarantine/e3785137fd97067cf44c9be965a5df26") = "0"
+version("nodes/released/e3785137fd97067cf44c9be965a5df26") = "0"
+version("nodes/disk/e3785137fd97067cf44c9be965a5df26") = "0"
+version("nodes/armvirt/gateway/permit") = "0"
+value("nodes/released/bddc46c03f72ed8d3a29a93411599787") = "4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-1-624b97b45bc79dbc292281a8655ce025"
+mod("nodes/released/bddc46c03f72ed8d3a29a93411599787") = "15"
+mod("nodes/disk/bddc46c03f72ed8d3a29a93411599787") = "15"
+version("nodes/disk/bddc46c03f72ed8d3a29a93411599787") = "1"
+value("nodes/issued/bddc46c03f72ed8d3a29a93411599787") = "4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-1-624b97b45bc79dbc292281a8655ce025"
+value("nodes/consumed/bddc46c03f72ed8d3a29a93411599787") = "4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-1-624b97b45bc79dbc292281a8655ce025-bddc46c03f72ed8d3a29a93411599787"
+version("nodes/cancelled/bddc46c03f72ed8d3a29a93411599787") = "0"
+version("nodes/quarantine/bddc46c03f72ed8d3a29a93411599787") = "0"
+value("nodes/disk/bddc46c03f72ed8d3a29a93411599787") = "32ca7ad2cba0fa7e69c7f8cff2a9e070b2847b0d3b405e89b973050ec2648119"
+mod("nodes/issued/e3785137fd97067cf44c9be965a5df26") = "25"
+value("nodes/attached/bddc46c03f72ed8d3a29a93411599787") = "4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-2-cc03175e7a8e88c0d01511b2634f64ae-e3785137fd97067cf44c9be965a5df26"
+mod("nodes/attached/bddc46c03f72ed8d3a29a93411599787") = "25"
+
+del nodes/armvirt/slot
+put nodes/released/e3785137fd97067cf44c9be965a5df26 4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-2-cc03175e7a8e88c0d01511b2634f64ae
+put nodes/disk/e3785137fd97067cf44c9be965a5df26 856e174ee38258b86157a72b6782ac6d10125090bdd49d4f086aa0ae711e0f81
+
+get owner

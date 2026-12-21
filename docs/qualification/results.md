@@ -6395,3 +6395,12 @@ were read and Pi U-Boot refused the emulated Pi 4B. The AMD QEMU
 desktop profile passed the full HD marker and survivor checks.
 Both disks passed independent hash verification after archive
 extraction and replay. Neither physical target is qualified.
+
+### Installed guest disk publication
+
+[Five runs](dec21/managed-release/README.md) exercised cold recovery
+and release with both boards booting pinned disks. The new revision
+checks denied publication after parent digest replacement and after
+attachment recreation with identical contents. Both negative runs
+retained the claim and recorded explicit failure. A Linux host still
+operates the controller, board processes and voters.

@@ -2,6 +2,7 @@
 //! does not authorize its execution. Reserve first, then issue once.
 use super::*;
 mod io;
+mod lineage;
 mod loss;
 use crate::cmd_test::{
     cc_log_stream_reply, cc_send_console_line, cmd_guest_profile, destroy_guest_via_cc, rd32,
@@ -340,10 +341,13 @@ version("nodes/issued/{id}") = "0""#
     let mut op = format!(
         "put {PERMIT} {permit}\nput nodes/issued/{id} {token}\ndel nodes/armvirt/gateway/request"
     );
+    let mut lineage = String::new();
     if let Some(parent) = &node.recovery {
         let prior = &parent.id;
         ensure!(prior != &id, "attempt reused");
-        issue.push_str(&format!("\nvalue(\"nodes/released/{prior}\") = \"{}\"\nversion(\"nodes/attached/{prior}\") = \"0\"",parent.token));
+        lineage = lineage::parent(store, parent)?;
+        issue.push_str(&lineage);
+        issue.push_str(&format!("\nversion(\"nodes/attached/{prior}\") = \"0\""));
         op.push_str(&format!("\nput nodes/attached/{prior} {value}"));
         let pin = |digest: &str| format!("\nvalue(\"nodes/disk/{prior}\") = \"{digest}\"");
         store.transition(
@@ -354,13 +358,17 @@ version("nodes/issued/{id}") = "0""#
             &format!("{issue}{}", pin(&"0".repeat(64))),
             &op,
         )?;
+        lineage.push_str(&pin(&parent.digest));
         issue.push_str(&pin(&parent.digest));
     }
     for expected in [true, false] {
         store.transition(run, Some(&id), Some("create"), expected, &issue, &op)?;
     }
+    let issued = lineage::revision(store, &format!("nodes/issued/{id}"))?;
+    lineage.push_str(&format!("\nmod(\"nodes/issued/{id}\") = \"{issued}\""));
     if let Some(parent) = &node.recovery {
         let prior = &parent.id;
+        lineage.push_str(&format!("\nvalue(\"nodes/attached/{prior}\") = \"{value}\"\nmod(\"nodes/attached/{prior}\") = \"{issued}\""));
         store.transition(
             run,
             Some(prior),
@@ -388,15 +396,7 @@ value("nodes/issued/{id}") = "{token}"
 version("nodes/cancelled/{id}") = "0"
 version("nodes/consumed/{id}") = "0""#
     );
-    if let Some(prior) = &node.recovery {
-        consume.push_str(&format!(
-            r#"
-value("nodes/attached/{}") = "{value}"
-value("nodes/disk/{}") = "{}"
-value("nodes/released/{}") = "{}""#,
-            prior.id, prior.id, prior.digest, prior.id, prior.token
-        ));
-    }
+    consume.push_str(&lineage);
     let claim = format!("put nodes/consumed/{id} {value}");
     for permitted in [true, false] {
         store.transition(
@@ -408,7 +408,8 @@ value("nodes/released/{}") = "{}""#,
             &claim,
         )?;
     }
-    run.event(json!({"supervised_create":id,"replay_denied":true}))?;
+    let claimed = lineage::revision(store, &format!("nodes/consumed/{id}"))?;
+    run.event(json!({"supervised_create":id,"replay_denied":true,"issued_revision":issued,"claim_revision":claimed}))?;
     let fault = loss::Fault::prepare(node, peer, store, &id)?;
     if let Some(f) = &fault {
         f.cut("claimed")?;
@@ -476,6 +477,9 @@ value("nodes/released/{}") = "{}""#,
 value("{SLOT}") = "{value}"
 value("nodes/issued/{id}") = "{token}"
 value("nodes/consumed/{id}") = "{value}"
+mod("nodes/consumed/{id}") = "{claimed}"
+version("nodes/cancelled/{id}") = "0"
+version("nodes/quarantine/{id}") = "0"
 version("nodes/released/{id}") = "0"
 version("nodes/disk/{id}") = "0"
 version("{PERMIT}") = "0""#
@@ -501,7 +505,20 @@ version("{PERMIT}") = "0""#
             }
         }
     }
-    store.transition(run, Some(&id), Some("released"), true, &release, &commit)?;
+    let guarded = format!("{release}{lineage}");
+    if let Some(parent) = &node.recovery {
+        lineage::inject(run, store, parent, &value, &release, &guarded, &commit)?;
+    }
+    for expected in [true, false] {
+        store.transition(
+            run,
+            Some(&id),
+            Some("released"),
+            expected,
+            &guarded,
+            &commit,
+        )?;
+    }
     Ok(
         json!({"workload":id,"disk":disk,"guest":rows,"lost_create_reply":lose,"slot_released":true,"busy_denied":true}),
     )
@@ -560,8 +577,12 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
     }
     if let Some(mode) = std::env::var_os("AOS_CLUSTER_GUEST_DAMAGE") {
         ensure!(
-            (io && mode == "disk") || (recover && mode == "source"),
-            "use disk with I/O or source with recovery"
+            (io && mode == "disk")
+                || (recover
+                    && (mode == "source"
+                        || mode == "parent-digest"
+                        || mode == "parent-attachment")),
+            "use disk with I/O or source, parent-digest or parent-attachment with recovery"
         );
     }
     // A nested supervisor borrows the observer's verified private media.

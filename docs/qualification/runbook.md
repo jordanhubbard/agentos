@@ -1846,3 +1846,24 @@ saved by make qualification-arm. AOS_SD_DTB is an emulator input. The
 Pi image retains its own BCM2712 device tree. See the
 [scope and evidence](dec21/export-sd/README.md). Physical geometry,
 authorization and recovery preparation remain separate steps.
+
+### Recovery publication under concurrent metadata changes
+
+Use the pinned [disk lab](../../boards/qemu-aarch64/LAB.md) on private
+storage. For the checkout path, use the same extracted pc99.raw, PC99
+digest and absolute managed ARMVIRT_BOOT_DIR. Unset AOS_PORTABLE_LAB.
+
+```sh
+timeout -k 20 660 make qualification-installed-guest-recover
+AOS_CLUSTER_GUEST_LOSS=restore timeout -k 20 660 make qualification-installed-guest-io
+AOS_CLUSTER_GUEST_DAMAGE=parent-digest timeout -k 20 660 make qualification-installed-guest-recover
+AOS_CLUSTER_GUEST_DAMAGE=parent-attachment timeout -k 20 660 make qualification-installed-guest-recover
+```
+
+The last two must fail after verification of both guest disks. Require
+reject-release FAILURE followed by retain-claim SUCCESS, then the
+matching parent_damage event and complete cleanup. Preserve the
+transaction inputs alongside events.jsonl. An ambiguous publication
+requires holding the slot until an independent quorum read reconciles
+the exact claim and durable disk. Never force-delete a reservation to
+recover capacity. This lab tears down the store on exit.
