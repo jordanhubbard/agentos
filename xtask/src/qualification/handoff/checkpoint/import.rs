@@ -1,5 +1,31 @@
 use super::*;
 
+// Irreversible before the first possible receiver execution. Never
+// infer non-execution from an absent event or a dead controller.
+#[cfg(target_os = "linux")]
+fn target_dispatch(
+    run: &Run,
+    store: &mut quorum::Cluster,
+    cut: &str,
+    pid: u32,
+    recovered: bool,
+) -> Result<()> {
+    let id = &store.instance;
+    let (owner, epoch) = if recovered {
+        ("recovered-3", 3)
+    } else {
+        ("target-2", 2)
+    };
+    let record = format!("activation/{id}/{owner}");
+    let guard=format!("value(\"owner\") = \"{id}-{owner}\"\nvalue(\"fence/{id}/destination-{epoch}\") = \"{pid}-{cut}\"\nversion(\"fence/{id}/retired-{epoch}\") = \"0\"\nversion(\"{record}\") = \"0\"");
+    let op = format!("put {record} {pid}-{cut}");
+    store.transition(run, Some(owner), Some("dispatch"), true, &guard, &op)?;
+    if recovered || store.storage_trial() {
+        store.transition(run, Some(owner), Some("dispatch"), false, &guard, &op)?;
+    }
+    run.event(json!({"phase":"dispatch-intent","epoch":epoch,"pid":pid,"cut":cut}))
+}
+
 pub(super) enum Reload {
     Disabled,
     Sealed(tempfile::TempDir, String),
@@ -1017,6 +1043,10 @@ pub(super) fn import_stopped(
         receipt["switch_connected"] = json!(false);
     }
     if let Some(mut live) = live {
+        #[cfg(target_os = "linux")]
+        let recovered = live.admission.is_some() && dst.destination.is_some();
+        #[cfg(not(target_os = "linux"))]
+        let recovered = false;
         let network_dir = match &live.reload {
             Reload::Admitted(path) => path.as_path(),
             Reload::Disabled => dir,
@@ -1047,6 +1077,12 @@ pub(super) fn import_stopped(
                 receipt["controller"] = store.replace_controller(run, &digest, trial)?;
                 warm::require_idle(port.as_ref().context("missing private NIC")?)?;
                 ensure!(sha256_file(&disk)? == hash, "paused receiver disk changed");
+            } else if recovered {
+                store.confirm_recovery(
+                    run,
+                    &digest,
+                    live.admission.context("missing storage admission")?,
+                )?;
             } else {
                 store.commit_cut(
                     run,
@@ -1056,7 +1092,7 @@ pub(super) fn import_stopped(
                 )?;
             }
             ensure!(dst.status()? == "paused", "receiver ran during commit");
-            run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
+            run.event(json!({"phase":"commit","epoch":if recovered {3}else{2},"cut":digest,"activated":false}))?;
             store.barrier(run, quorum::supervisor::Phase::Committed, dir)?;
             restore_loss(run, live.admission.is_some(), "commit")?;
             receipt["cut"] = json!(digest);
@@ -1064,6 +1100,7 @@ pub(super) fn import_stopped(
             #[cfg(target_os = "linux")]
             if let Some(target) = &dst.destination {
                 target.boundary(run, "committed")?;
+                store.storage_stop(run, dir, "committed")?;
                 if target.damage() {
                     warm::damage(volume.as_ref().context("missing standby disk")?, &disk)?;
                     run.event(json!({"phase":"destination-damaged"}))?;
@@ -1130,8 +1167,11 @@ pub(super) fn import_stopped(
             }
             #[cfg(target_os = "linux")]
             if let Some(target) = &mut dst.destination {
-                target.admit(run, id, &digest, hash, dst.vm.0.id(), store)?;
+                target.admit(run, id, &digest, hash, dst.vm.0.id(), store, recovered)?;
                 ensure!(dst.status()? == "paused", "receiver ran during grant");
+                store.storage_stop(run, dir, "granted")?;
+                target_dispatch(run, store, &digest, dst.vm.0.id(), recovered)?;
+                store.storage_stop(run, dir, "intent")?;
             }
             if live.loss || matches!(live.controller, Some(quorum::Trial::LostPermit)) {
                 dst.crash()?;
@@ -1196,6 +1236,9 @@ pub(super) fn import_stopped(
                 "min_us":activation-suspended,"max_us":activated-request});
         }
         run.event(json!({"phase":"dispatched","elapsed_ms":dispatch}))?;
+        if let Some(store) = &live.cluster {
+            store.storage_stop(run, dir, "dispatched")?;
+        }
         restore_loss(run, live.admission.is_some(), "dispatch")?;
         let reconnect = live.admission.is_some();
         let body = if reconnect {
@@ -1473,7 +1516,11 @@ pub(super) fn import_stopped(
                     json!("cold restart after independent guest execution and active writer loss");
             } else {
                 store.barrier(run, quorum::supervisor::Phase::Exited, dir)?;
-                store.release(run)?;
+                if recovered {
+                    store.release_recovery(run)?;
+                } else {
+                    store.release(run)?;
+                }
             }
             receipt["released"] = json!(true);
         }

@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <libnbd.h>
 #include <openssl/evp.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,8 +73,11 @@ int main(int argc, char **argv) {
   const char *mode = argv[3];
   unsigned char poison[512];
   memset(poison, 0xab, sizeof poison);
-  if (!strcmp(mode, "readback")) {
-    struct nbd_handle *h = connect_epoch("first", 1);
+  if (!strcmp(mode, "readback") || !strcmp(mode, "retired")) {
+    bool retired = !strcmp(mode, "retired");
+    if (retired)
+      connect_epoch("first", 0);
+    struct nbd_handle *h = connect_epoch(retired ? "owner" : "first", 1);
     CHECK(nbd_pwrite(h, poison, sizeof poison, 1 << 20, 0) == -1 &&
           nbd_get_errno() == EPERM);
     disk_digest(h);

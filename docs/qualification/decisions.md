@@ -394,3 +394,33 @@ file or failed sync aborts before staging. This permits the output
 digest to overlap the copy. It does not assume an fsync proves media
 survival or that a successful hash authorizes dispatch. The receiver
 still uses QMP for its entire independent RAM readback.
+
+### ARM destination dispatch and controller loss
+
+For the two-provider ARM lab, reserve a single activation record in
+the same etcd quorum that owns the guest. Require the current owner,
+the PID and cut recorded by the writer transaction, an unused dispatch
+key and no retirement record. Do this before linking the guest or
+making its first runnable transition. A lost response can waste a
+valid migration. Allowing a second activation after an ambiguous
+response risks diverging volatile state and repeated external effects.
+
+The Linux storage supervisor keeps the voters and a copy of the
+sealed checkpoint outside the lifetime of the killed controller.
+It accepts a previously committed receiver only after local process
+custody, storage revocation, a matching provider receipt sequence
+and an atomic retirement transaction. Retirement checks the original
+owner and slot revisions, source fences, prior writer decision and
+absence of activation. Retirement and activation guard against each
+other. If activation was recorded, retain the committed owner and
+refuse a volatile retry even if the receiver never ran.
+
+On the permitted path, verify the seal and every component, import
+into a new paused receiver and check full readback before changing
+ownership to recovered-3. The new writer and dispatch are separately
+single use. Reconnection replaces the old private HTTP connection.
+This experiment trusts the single host, controllers, scratch, etcd
+credentials, kernel process accounting and provider. Controlled loss
+of one controller leaves those dependencies intact. It cannot prove
+safety under host loss, external storage partitions, privileged host
+tampering or a malicious controller.

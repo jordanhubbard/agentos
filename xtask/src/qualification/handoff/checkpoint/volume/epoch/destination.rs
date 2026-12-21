@@ -93,20 +93,26 @@ impl Target {
         hash: &str,
         pid: u32,
         store: &mut quorum::Cluster,
+        recovered: bool,
     ) -> Result<()> {
         self.readback(run, id, "committed", hash)?;
         ensure!(
             store.instance == id && pid > 0 && self.retained.is_none(),
             "wrong destination"
         );
-        let record = format!("fence/{id}/destination-2");
+        let (owner, epoch) = if recovered {
+            ("recovered-3", 3)
+        } else {
+            ("target-2", 2)
+        };
+        let record = format!("fence/{id}/destination-{epoch}");
         let guard=format!(
-            "value(\"owner\") = \"{id}-target-2\"\nvalue(\"fence/{id}/source-1\") = \"nbd-v1-{digest}\"\nvalue(\"fence/{id}/storage-1\") = \"{digest}\"\nversion(\"{record}\") = \"0\""
+            "value(\"owner\") = \"{id}-{owner}\"\nvalue(\"fence/{id}/source-1\") = \"nbd-v1-{digest}\"\nvalue(\"fence/{id}/storage-1\") = \"{digest}\"\nversion(\"{record}\") = \"0\"\nversion(\"fence/{id}/retired-{epoch}\") = \"0\""
         );
         for expected in [true, false] {
             store.transition(
                 run,
-                Some("target-2"),
+                Some(owner),
                 Some("destination-writer"),
                 expected,
                 &guard,

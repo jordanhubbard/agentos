@@ -1501,3 +1501,17 @@ and all disk, authority, register, TCP and cleanup checks. Exercise the
 file path with ordinary and seven-period native IPC workloads, and
 with a busy disk. Compare elapsed times including sync and readback.
 The application target remains below 5000000 microseconds.
+
+### Controller loss after a fenced v7 commit
+
+Use a surviving Linux subreaper and three real etcd members. Stop and
+kill the controller after ownership commit, after writer publication,
+after durable dispatch intent and after dispatch. Require exact child
+custody, reaping, independent provider revocation, stale NBD rejection,
+sealed component validation and matching owner and slot revisions.
+Only the first two points may import into a new board. Require an
+exclusive new writer, no duplicate admission or dispatch, matching
+register and RAM readback, continued guest process and journal, fresh
+HTTP connection and final release. Deny a missing receipt and a damaged
+seal. Never infer lack of execution from missing log lines. The complete
+outcome must include guardian cleanup.

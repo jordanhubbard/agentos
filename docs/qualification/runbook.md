@@ -1,4 +1,5 @@
 # Qualification runbook
+See [fenced ARM controller recovery](volume.md#fenced-arm-controller-recovery) for loss before or after a storage grant and refusal after dispatch intent.
 See [active ARM writer revocation](volume.md#revoke-an-active-guest-storage-grant) for the quorum, NBD and guest failure matrix.
 See [storage-side revocation](volume.md#exercise-storage-side-revocation) for the ARM guest and stale NBD writer gate.
 See [the single-command guardian recovery series](volume.md#run-the-guardian-recovery-series) for a disposable end-to-end ARM recovery test.

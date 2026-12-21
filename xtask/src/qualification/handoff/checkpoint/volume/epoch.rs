@@ -110,7 +110,7 @@ impl Provider {
             .arg(&socket)
             .arg(tools.join("epoch-provider.so"))
             .arg(format!("root={}", dir.display()));
-        if phase == "destination" {
+        if matches!(phase, "destination" | "retired") {
             cmd.arg("destination=yes");
         }
         if phase == "fp" {
@@ -304,4 +304,46 @@ fn owner_compare_exchange_survives_local_reopen() -> Result<()> {
     assert!(advance(dir, "second", "third").is_err());
     assert_eq!(fs::read(dir.join("owner"))?, b"second");
     Ok(())
+}
+
+// Called by the custodian only after reaping the original provider,
+// probe and QEMU. The original guest connection must not be reusable.
+pub(in super::super::super::super) fn retire(run: &Run, dir: &Path, id: &str) -> Result<String> {
+    let old = fs::read_to_string(dir.join("first"))?;
+    let next = grant()?;
+    ensure!(
+        old.len() == 64 && old != next && advance(dir, &old, &next)? && !advance(dir, &old, &next)?,
+        "ambiguous provider owner"
+    );
+    if dir.join("writer").try_exists()? {
+        fs::remove_file(dir.join("writer"))?;
+        File::open(dir)?.sync_all()?;
+    }
+    let socket = dir.join("disk.sock");
+    if socket.try_exists()? {
+        ensure!(
+            socket.symlink_metadata()?.file_type().is_socket(),
+            "wrong socket"
+        );
+        fs::remove_file(socket)?;
+    }
+    let tools =
+        PathBuf::from(std::env::var_os("AOS_EPOCH_TOOLS").context("missing provider tools")?);
+    let provider = Provider::start(run, &tools, dir, "retired", &next)?;
+    run.step(
+        "retired",
+        &mut Command::new(tools.join("epoch-probe"))
+            .arg(dir)
+            .arg(id)
+            .arg("retired"),
+        12,
+    )?;
+    provider.stop(run)?;
+    let hash = sha256_file(&dir.join("work.raw"))?;
+    ensure!(
+        fs::read_to_string(run.dir.join("retired.log"))?.trim() == format!("nbd-sha256={hash}"),
+        "retired NBD readback mismatch"
+    );
+    run.event(json!({"phase":"provider-retired","disk":hash,"old_connection_denied":true,"write_denied":true}))?;
+    Ok(hash)
 }

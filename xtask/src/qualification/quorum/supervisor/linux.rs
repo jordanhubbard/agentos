@@ -3,6 +3,7 @@ pub(super) mod grant;
 pub(super) mod jail;
 pub(super) mod link;
 pub(super) mod replacement;
+mod storage;
 pub(super) mod takeover;
 pub(super) mod volume;
 use std::os::fd::AsRawFd;
@@ -79,17 +80,22 @@ fn wait_stop(child: &mut Process) -> Result<()> {
 }
 
 fn reap(pid: i32) -> Result<()> {
+    let status = wait_adopted(pid)?;
+    ensure!(
+        libc::WIFSIGNALED(status) && libc::WTERMSIG(status) == libc::SIGKILL,
+        "unexpected child exit"
+    );
+    Ok(())
+}
+
+fn wait_adopted(pid: i32) -> Result<i32> {
     ensure!(pid > 1, "invalid adopted child");
     let start = Instant::now();
     loop {
         let mut status = 0;
         let n = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
         if n == pid {
-            ensure!(
-                libc::WIFSIGNALED(status) && libc::WTERMSIG(status) == libc::SIGKILL,
-                "unexpected child exit"
-            );
-            return Ok(());
+            return Ok(status);
         }
         ensure!(
             n == 0 && start.elapsed() < Duration::from_secs(10),
@@ -423,6 +429,9 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         );
         let loss = serde_json::from_value(json!(value.to_str().context("invalid loss point")?))?;
         return takeover::trial(run, store, req, tmp, loss);
+    }
+    if phase == Phase::Storage {
+        return storage::trial(run, store, req, tmp);
     }
     exercise(run, store, req, tmp, None)
 }

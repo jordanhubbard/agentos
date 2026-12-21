@@ -1469,7 +1469,8 @@ holds half the response, so the measured receipt interval is specific
 to this workload. The single trusted UID can open the raw files and
 control the boards and store. NBD grants protect protocol operations
 only. A second provider gates writes to the private receiver copy.
-The controller still gates execution. Controller death aborts this lab.
+The controller gates execution. Its death aborts the ordinary move.
+The [supervised variant](#fenced-arm-controller-recovery) runs separately.
 No multi-host storage exclusion, recovery of the paused VM, live disk
 precopy or cross-ISA execution is established.
 
@@ -1570,3 +1571,54 @@ shell, FP state, disk and writer progress. Revoke the source after its
 exit. For busy-loss require SIGKILL before releasing the request. Never
 dispatch after loss. Check zero remaining children and scratch removal
 on every run. No physical storage recovery is implied.
+
+## Fenced ARM controller recovery
+
+Use the [fenced move prerequisites](#arm-v7-fenced-move). Leave
+AOS_KEEP_CHECKPOINT, AOS_FP_RELOAD, AOS_RESTORE_LOSS, AOS_CUSTODY_LOSS
+and AOS_RESTORE_TAKEOVER unset. Use an isolated Linux account and
+private scratch with room for the original, sealed and replacement
+copies. The recovery harness reserves a third slot. Each command starts
+its own three-member mTLS etcd cluster with disposable credentials.
+
+```sh
+make qualification-fp-recovery AOS_FP_RECOVER=committed
+make qualification-fp-recovery AOS_FP_RECOVER=granted
+make qualification-fp-recovery AOS_FP_RECOVER=intent
+make qualification-fp-recovery AOS_FP_RECOVER=dispatched
+make qualification-fp-recovery AOS_FP_RECOVER=missing
+make qualification-fp-recovery AOS_FP_RECOVER=damage
+```
+
+The first two cases require an independently admitted epoch 3
+replacement. Intent and dispatched must return a successful refusal
+with ambiguous_dispatch_denied and no replacement execution. Missing
+withholds provider evidence from the validator. Damage truncates a
+private sealed RAM copy. Both must exit nonzero before authorizing
+epoch 3. Never retry these failures by deleting ownership records.
+
+Inspect worker/events.jsonl for the original guest and events.jsonl
+for the surviving custodian. Correlate on the instance, cut digest
+and provider receipt. The custodian keeps its own voter processes
+and observes the controlled failure point before killing the worker.
+After reaping the old QEMU processes, NBD provider and any retained
+probe, it rotates the old export and removes the old writer. An
+independent NBD client must fail to reconnect with the previous grant,
+then read the full disk and fail to write with the new read-only access.
+A matching operator log alone cannot authorize another execution.
+
+For this suite, activated refers to the replacement. A dispatched
+original receiver may have executed even when activated is false.
+Treat the activation key as irreversible. The owner retained in an
+ambiguous trial describes the decision just before the disposable
+cluster is destroyed. In a persistent deployment the guest would
+remain unavailable pending a separately proven recovery protocol.
+
+The recovery clock starts immediately before killing the stopped
+controller. Dispatch includes reaping, storage retirement, new board
+boot, validation, quorum and activation. Fresh HTTP includes the
+guest challenge and a new connection. Full recovery_ms includes
+subsequent workload checks, orderly shutdown and release. None of
+these intervals includes controller failure detection or time already
+spent moving the original workload. Do not compare them directly with
+the five-second planned move target.

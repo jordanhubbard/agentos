@@ -2802,3 +2802,53 @@ removal and zero remaining children. The host suite and policy check
 passed with remoteos-sdl skipped. Cargo passed 265 unit and two
 integration tests. This change is confined to host qualification.
 No new full OS gate, hardware or cross-host result is claimed.
+
+### ARM controller loss after storage commit, December 21
+
+[Scenario commands and clock definitions](volume.md#fenced-arm-controller-recovery) ·
+[Receipts](dec21/recovery.jsonl) · [Hashes](dec21/recovery.sha256) ·
+[Toolchain and host tests](dec21/recovery.txt).
+
+On one Linux host, three surviving etcd voters and a supervisor
+surrounded two successive AArch64 virt-10.2 QEMU TCG receivers.
+The guest was the single-vCPU Buildroot v7 workload. No whole-board
+stream was used. The failure injection pauses the controller before
+the custodian observes its children and sends SIGKILL. This does
+not test an unannounced crash, custodian failure or loss of a host.
+
+The first six storage scenarios (unsuffixed committed, granted,
+intent, dispatched, damage and missing) failed at unexpected child
+exit. The existing reaper required SIGKILL from every child. The
+new storage path records each wait status. On rerun nbdkit exited
+with status zero after parent death. Both QEMU processes still had
+to exit via SIGKILL. The older supervisor retains its original check.
+All 18 receipts, including failed development runs, reported zero
+children remaining and scratch removal.
+
+The four successful replacements matched the complete v7 export
+and receiver readback, resumed the guest process and journal, checked
+a fresh HTTP response, rejected stale owner and slot revisions and
+denied duplicate admission, writer and dispatch transactions.
+The old connection was lost. Times below are milliseconds since the
+kill request. Custody includes the provider rotation and NBD probes.
+Release includes stopping the test workload. The last two runs by
+revision (suffix 3) also checked that slot 3 was absent after release.
+
+|Loss point|Custody|Dispatch|Fresh HTTP|Release|Source records|Final records|
+|---|---:|---:|---:|---:|---:|---:|
+|committed2|269|9581|26791|32345|7|19|
+|committed3|265|9345|25328|31400|7|20|
+|granted2|266|9775|26919|33007|8|22|
+|granted3|264|9476|30780|36865|7|21|
+
+Both intent and dispatched repeats refused retirement by quorum
+and retained the original owner without admitting a replacement.
+Missing2 rejected absent provider evidence. Damage2 rejected a
+truncated sealed ram.bin. Neither reached replacement readiness.
+Normal passed the fenced move with an HTTP receipt at 6287 ms,
+still above the five-second target. Legacy passed the earlier
+three-slot restore scenario. The final host test and policy check
+passed with remoteos-sdl skipped. Cargo passed 266 unit and two
+integration tests. No new target OS gate or physical trial was run.
+Raw logs are local under _build/evidence. The checked-in extracts
+distinguish worker and custodian clocks. Each starts separately.

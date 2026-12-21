@@ -1000,7 +1000,11 @@ pub(super) fn test(
         let mut published = None;
         let retain_fp =
             retain && matches!(suite, Suite::CheckpointFpMove | Suite::CheckpointFpExhaust);
-        let retained = if retain_fp || reload {
+        let custody = live
+            .as_ref()
+            .and_then(|l| l.cluster.as_deref())
+            .is_some_and(quorum::Cluster::storage_trial);
+        let retained = if retain_fp || reload || custody {
             let image = &live.as_ref().context("missing FP receiver")?.image;
             let cut = import::cut_id(id, image, &export, &hash);
             let fence: Value = serde_json::from_reader(File::open(run.dir.join("fence.json"))?)?;
@@ -1010,7 +1014,12 @@ pub(super) fn test(
             );
             let manifest = json!({"instance":id,"disk_sha256":hash,"guest":export,
                         "execution_image":image,"cut":cut});
-            if reload {
+            if custody {
+                let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest)?;
+                fs::rename(private.path(), dir.join("sealed"))?;
+                File::open(dir)?.sync_all()?;
+                run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin}))?;
+            } else if reload {
                 let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest)?;
                 run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin,
                     "elapsed_ms":start.elapsed().as_millis()}))?;
