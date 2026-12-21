@@ -17,25 +17,9 @@ struct Init {
     other_endpoint: String,
     secret: PathBuf,
     keys: PathBuf,
-    console: Option<i32>,
     managed: bool,
     io: bool,
     parent: Option<String>,
-}
-
-fn inherited(fd: i32) -> Result<UnixStream> {
-    ensure!(fd > 2, "invalid stream descriptor");
-    // SAFETY: only the gateway's descriptors explicitly inherited on exec.
-    // Mark close-on-exec again before running even the first client tool.
-    ensure!(
-        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } == 0,
-        "missing stream"
-    );
-    let stream = unsafe { UnixStream::from_raw_fd(fd) };
-    stream.peer_addr()?;
-    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(10)))?;
-    Ok(stream)
 }
 
 fn byte(link: &mut UnixStream) -> Result<u8> {
@@ -65,18 +49,13 @@ pub fn serve() -> Result<()> {
     let fd = unsafe { libc::fcntl(0, libc::F_DUPFD_CLOEXEC, 3) };
     ensure!(fd >= 3, "missing guardian link");
     let mut link = unsafe { UnixStream::from_raw_fd(fd) };
-    link.set_read_timeout(Some(Duration::from_secs(120)))?;
+    link.set_read_timeout(Some(Duration::from_secs(300)))?;
     link.set_write_timeout(Some(Duration::from_secs(10)))?;
     let mut size = [0; 2];
     link.read_exact(&mut size)?;
     let mut buf = vec![0; u16::from_be_bytes(size) as usize];
     link.read_exact(&mut buf)?;
     let init: Init = serde_json::from_slice(&buf)?;
-    ensure!(init.console != Some(fd), "aliased descriptor");
-    let mut cc = init
-        .console
-        .map(|n| inherited(n).map(|s| CcClient { stream: Some(s) }))
-        .transpose()?;
     let addr: std::net::SocketAddr = init
         .endpoint
         .strip_prefix("https://")
@@ -85,15 +64,9 @@ pub fn serve() -> Result<()> {
     ensure!(
         addr.ip().is_loopback()
             && matches!(init.node.as_str(), PC | ARM)
-            && (init.node == ARM) == cc.is_some(),
+            && (!init.managed || init.node == ARM),
         "wrong gateway"
     );
-    let workload = if init.managed {
-        ensure!(init.node == ARM, "wrong workload node");
-        Some(guest::profile()?)
-    } else {
-        None
-    };
     let mut sockets = Vec::new();
     for file in fs::read_dir("/proc/self/fd")? {
         let file = file?;
@@ -105,10 +78,7 @@ pub fn serve() -> Result<()> {
         }
     }
     sockets.sort_unstable();
-    let mut expected = vec![0, fd];
-    expected.extend(init.console);
-    expected.sort_unstable();
-    ensure!(sockets == expected, "foreign inherited socket");
+    ensure!(sockets == [0, fd], "foreign inherited socket");
     supervisor::gateway_jail(&init.secret, &init.keys, addr.port())?;
     network::install()?;
     let other_addr: std::net::SocketAddr = init
@@ -156,36 +126,36 @@ pub fn serve() -> Result<()> {
         Ok(value)
     };
     let mut used = false;
-    progress(&mut cc)?;
     link.write_all(b"R")?;
     loop {
         let response = match byte(&mut link)? {
-            op @ (b'B' | b'F') if !used && workload.is_some() => {
+            op @ (b'B' | b'F') if !used && init.managed => {
                 let permit = permit()?;
-                if let Some(id) = guest::authorized(
+                if guest::authorized(
                     &permit,
                     &guest::scope(&init.token, init.parent.as_deref()),
                     init.io,
-                ) {
+                )
+                .is_some()
+                {
                     used = true;
-                    guest::execute(
-                        cc.as_mut().context("missing CC")?,
-                        workload.as_ref().context("missing profile")?,
-                        &mut link,
-                        id,
-                        op == b'F',
-                        init.io,
-                        init.parent.as_deref(),
-                    )?;
+                    link.write_all(b"A")?;
+                    ensure!(byte(&mut link)? == b'H', "missing supervisor witness");
+                    if op == b'F' {
+                        // SAFETY: terminate only this gateway before acknowledging creation.
+                        unsafe {
+                            libc::raise(libc::SIGKILL);
+                        }
+                        bail!("gateway survived injected crash")
+                    }
+                    link.write_all(b"H")?;
+                    ensure!(byte(&mut link)? == b'C', "missing completion");
                     b'D'
                 } else {
                     b'N'
                 }
             }
-            b'?' => {
-                progress(&mut cc)?;
-                b'R'
-            }
+            b'?' => b'R',
             b'P' if !used => {
                 ensure!(
                     output(ctl().args(["put", &format!("{base}/request"), &init.token]))? == "OK",
@@ -214,7 +184,6 @@ pub fn serve() -> Result<()> {
                     }
                     link.write_all(b"S")?;
                     ensure!(byte(&mut link)? == b'C', "resume confirmation absent");
-                    progress(&mut cc)?;
                     b'R'
                 }
             }
@@ -235,6 +204,7 @@ struct Managed {
     recovery: Option<Recovery>,
     qemu: Process,
     monitor: Monitor,
+    cc: Option<CcClient>,
     gateway: Process,
     link: UnixStream,
     node: &'static str,
@@ -324,7 +294,6 @@ impl Managed {
             other_endpoint: store.endpoints[(store.index + 1) % 3].clone(),
             secret: store.private.path().to_owned(),
             keys: keys.path().to_owned(),
-            console: cc.as_ref().map(AsRawFd::as_raw_fd),
             managed: pins.is_some(),
             io: pins.as_ref().is_some_and(|(_, io, _)| *io),
             parent: pins
@@ -336,50 +305,45 @@ impl Managed {
         link.set_write_timeout(Some(Duration::from_secs(10)))?;
         let mut cmd = command(std::env::current_exe()?.to_str().context("xtask path")?);
         cmd.arg("qualification-gateway");
-        let monitor = q.0.get_ref().as_raw_fd();
-        // SAFETY: F_GETFD only reads the flags of our live descriptor.
-        let flags = unsafe { libc::fcntl(monitor, libc::F_GETFD) };
-        ensure!(
-            flags >= 0 && flags & libc::FD_CLOEXEC != 0,
-            "monitor can survive exec"
-        );
-        let socket = fs::read_link(format!("/proc/self/fd/{monitor}"))?;
-        ensure!(
-            socket.to_string_lossy().starts_with("socket:"),
-            "invalid supervisor monitor"
-        );
-        let console = init.console;
-        // SAFETY: fcntl is async-signal-safe. Only the forked process
-        // changes descriptor flags. Parent owns both until spawn returns.
-        unsafe {
-            cmd.pre_exec(move || {
-                if let Some(fd) = console {
-                    if libc::fcntl(fd, libc::F_SETFD, 0) != 0 {
-                        return Err(std::io::Error::last_os_error());
-                    }
-                }
-                Ok(())
-            });
+        let mut private = Vec::new();
+        for fd in
+            std::iter::once(q.0.get_ref().as_raw_fd()).chain(cc.as_ref().map(AsRawFd::as_raw_fd))
+        {
+            // SAFETY: read flags on a live supervisor descriptor.
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            ensure!(
+                flags >= 0 && flags & libc::FD_CLOEXEC != 0,
+                "control socket can survive exec"
+            );
+            let socket = fs::read_link(format!("/proc/self/fd/{fd}"))?;
+            ensure!(
+                socket.to_string_lossy().starts_with("socket:"),
+                "invalid control socket"
+            );
+            private.push(socket);
         }
         let gateway = run.launch_input(&mut cmd, &label, Stdio::from(OwnedFd::from(rx)), true)?;
-        drop((cmd, cc));
+        drop(cmd);
+        let mut cc = cc.map(|s| CcClient { stream: Some(s) });
         let data = serde_json::to_vec(&init)?;
         link.write_all(&u16::try_from(data.len())?.to_be_bytes())?;
         link.write_all(&data)?;
         ensure!(byte(&mut link)? == b'R', "gateway not ready");
         for entry in fs::read_dir(format!("/proc/{}/fd", gateway.0.id()))? {
             ensure!(
-                fs::read_link(entry?.path())? != socket,
-                "gateway retained QMP"
+                !private.contains(&fs::read_link(entry?.path())?),
+                "gateway retained supervisor socket"
             );
         }
         running(&mut q)?;
-        run.event(json!({"phase":"monitor-retained","user":user,"gateway_pid":gateway.0.id(),"gateway_qmp":false,"gateway_cc":init.console.is_some()}))?;
+        progress(&mut cc)?;
+        run.event(json!({"phase":"monitor-retained","user":user,"gateway_pid":gateway.0.id(),"gateway_qmp":false,"gateway_cc":false,"private_sockets":private.len()}))?;
         let token = board.incarnation;
         run.event(json!({"gateway":user,"pid":gateway.0.id(),"qemu":qemu.0.id(),"state":state,"token":token,"key_denials":6,"new_unix_udp_and_other_voter_denied":true,"store_denials":2,"arm_list":node==ARM}))?;
         Ok(Self {
             qemu,
             monitor: q,
+            cc,
             gateway,
             link,
             node,
@@ -395,7 +359,8 @@ impl Managed {
     fn check(&mut self, op: u8, expected: u8) -> Result<()> {
         self.link.write_all(&[op])?;
         ensure!(byte(&mut self.link)? == expected, "wrong gateway response");
-        if op == b'?' {
+        if op == b'?' || (op == b'C' && expected == b'R') {
+            progress(&mut self.cc)?;
             running(&mut self.monitor)?;
         }
         Ok(())

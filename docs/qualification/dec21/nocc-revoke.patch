@@ -1,0 +1,10 @@
+--- a/xtask/src/qualification/quorum/membership/gateway/guest.rs
++++ b/xtask/src/qualification/quorum/membership/gateway/guest.rs
+@@ -378,6 +378,7 @@
+     };
+     node.link.write_all(if lose { b"F" } else { b"B" })?;
+     ensure!(byte(&mut node.link)? == b'A', "missing create approval");
++    ensure!(output(store.ctl("root").args(["del", PERMIT]))? == "1", "permit removal failed");
+     let mut consume = format!(
+         r#"value("nodes/armvirt/state") = "{token}"
+ value("nodes/armvirt/model") = "{required}"

@@ -4456,3 +4456,41 @@ confined to the host harness and the full OS gate was not rerun.
 The tests used PC99 and ARM virt QEMU on one Linux machine. They
 establish no Pi boot, physical fence or isolation from a compromised
 supervisor. The ARM CC operator grant remains privileged.
+
+### Supervisor-only ARM guest control
+
+[Runbook and fault patches](runbook.md#test-supervisor-console-custody)
+· [timed receipts](dec21/nocc.jsonl)
+· [host checks](dec21/nocc.txt)
+· [source overlay](dec21/nocc.sha256)
+
+On one Linux host with QEMU 10.2.1 and etcd 3.5.16, the PC99 and
+ARM virt gateways passed in 29557 ms and membership in 48194 ms.
+Managed Buildroot placement, network and disk I/O, and cold recovery
+passed in 62906, 67851 and 69285 ms including setup and teardown.
+The four gateway and nine managed worker launches excluded both
+control sockets. All six guest attempts consumed a grant exactly
+once and refused replay. Each first ARM gateway died after a witnessed
+create. Each replacement completed suspend, resume, file verification,
+destruction and three stale handle denials. In the recovery case the
+guest read the expected sector. Independently hashing the old attempt
+ID, hyphen, prefix digest, newline and 414 zero bytes reproduced
+e84c35a37d1fe0b407bfb864394f7946402e0fcf0f9e21da4f63bcecef9f9d69.
+
+Leaking CC caused the ARM child to reject a foreign socket before
+readiness. Withdrawing the create permit after A failed txn-10
+before a job file appeared. The supervisor now knows whether CC
+responded even when the worker dies. This covers loss of gateway
+confirmation only. Cold replacement does not preserve execution state.
+
+Offline xtask passed 291 unit and two integration tests. Host tests
+and policy passed with optional remoteos-sdl absent. This host change
+did not rerun the full OS gate. The lab assumes a trusted supervisor
+and Linux host. No physical cluster or new kernel proof is implied.
+
+All three storage fault commands failed as required. Corrupting the
+source produced a digest mismatch before replacement admission. Both
+fresh and recovered destination disks rejected a changed last byte
+in chunk 1023. Each recorded one prior release and retained the
+affected slot. All ten runs reported zero surviving children and
+scratch removal. Fault receipts deliberately retain passed=false.

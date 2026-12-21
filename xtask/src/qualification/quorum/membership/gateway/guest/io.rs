@@ -66,6 +66,12 @@ pub(super) fn read_parent(
     );
     Ok(expected)
 }
+pub(super) fn launch(cc: &mut CcClient, h: u32, id: &str) -> Result<()> {
+    // Restrict the write probe even if the expected device was not attached.
+    let launch=format!("test \"$(cat /sys/block/vda/size)\" = 131072 && ifconfig eth0 10.0.2.15 up && (wget -q -O /tmp/body http://10.0.2.100/{id} && touch /tmp/fetched) &");
+    cc_send_console_line(cc, h, launch.as_bytes())?;
+    Ok(())
+}
 pub(super) fn transfer(
     cc: &mut CcClient,
     p: &HostProfilePlan,
@@ -74,11 +80,6 @@ pub(super) fn transfer(
     complete: bool,
     restored: bool,
 ) -> Result<()> {
-    if !complete {
-        // Restrict the write probe even if the expected device was not attached.
-        let launch=format!("test \"$(cat /sys/block/vda/size)\" = 131072 && ifconfig eth0 10.0.2.15 up && (wget -q -O /tmp/body http://10.0.2.100/{id} && touch /tmp/fetched) &");
-        cc_send_console_line(cc, h, launch.as_bytes())?;
-    }
     let wait = if complete {
         "test -e /tmp/fetched"
     } else {

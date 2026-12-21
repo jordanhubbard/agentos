@@ -185,25 +185,21 @@ remote fencing. QMP running status establishes emulator state only.
 [The gateway trial](../../xtask/src/qualification/quorum/membership/gateway.rs)
 adds a Linux process per active board to the emulator membership lab.
 The supervisor owns boot, stable identities, membership and retirement.
-The supervisor keeps the connected QMP descriptor and unlinks its
-listener. Only ARM gateways inherit an authenticated CC stream. The
-supervisor closes its copy of that stream and removes the listener.
-The child checks its exact socket inventory before readiness. After
-readiness the supervisor compares the live monitor socket identity
-against every child descriptor. Both QEMU and the supervisor remain
-trusted. A compromised ARM gateway retains development operator powers
-over its own board through CC.
+The supervisor keeps the QMP and ARM operator sockets and removes
+their listeners. Each child must see only the guardian socket on
+standard input and its duplicate. At readiness the supervisor checks
+every child descriptor against the live control socket identities.
+QEMU and the supervisor remain trusted.
 
 |Principal|Authority and lifetime|
 |---|---|
 |pc99, armvirt|Membership proposals only as in the original lab, retained by the trusted supervisor|
 |pc-1, pc-2, arm-1, arm-2|Generation-specific mTLS identity, write own gateway request, read own permit, no direct decision writes|
-|Controller|Compare active state, request and unused issue record. Atomically publish permit, consume request and record issue. Claim the pause once before issuing QMP stop|
+|Controller|Compare active state, request and unused issue record. Atomically publish permit, consume request and record issue. Claim each pause or guest lifecycle once before execution|
 |Bootstrap root|Issue credentials, grant and revoke each generation. Holds copies for denial probes|
-|ARM gateway|One CC connection using the image's development operator handshake. Trusted with that operator authority|
+|Supervisor|One ARM CC connection using the image's development operator handshake. Trusted with that operator authority|
 
-The worker verifies its complete inherited socket set and marks any
-CC stream close-on-exec before starting etcdctl. Its
+The worker verifies inherited sockets before starting etcdctl. Its
 [Landlock policy](../../xtask/src/qualification/quorum/supervisor/linux/storage/isolate.rs)
 permits reads of its own credential directory, runtime libraries and
 task directory, execution of etcdctl, and access to /dev/null. It
@@ -225,7 +221,7 @@ and creates nodes/consumed/TOKEN only if absent. Only after that
 transaction succeeds does it stop the board, check paused status and
 send T. For S the gateway replies S. The supervisor resumes the board,
 checks running status and sends C. A question mark asks for gateway
-progress including the ARM CC guest list. The supervisor checks QMP
+progress. The supervisor checks QMP and the ARM CC guest list
 independently. Q exits the gateway before supervisor shutdown of QEMU.
 X injects death on T before sending a receipt. The supervisor must
 see EOF, SIGKILL and a still-paused emulator. The local log corroborates the
@@ -251,12 +247,19 @@ exact reservation can be cancelled. To issue, compare membership,
 the ARM model, reservation and authenticated gateway request and
 require no cancellation, prior issue or permit. Record issue and
 consume the request atomically. The local gateway accepts one exact
-create permit per boot and uses its own CC connection. The permit
+create permit per boot. After A, the supervisor compares the current
+board, model, reservation, issue, permit and absence of cancellation.
+For recovery it checks the exact parent attachment, release and digest.
+The same transaction claims nodes/consumed/ID once. The supervisor
+checks replay denial before calling CC with its own parameters.
+It sends H after the guest challenge (and suspension on the normal
+path). F kills the gateway at H. B echoes H and waits for C after
+verified teardown before returning D. The permit
 covers the fixed test lifecycle only. Workload IDs are 32 hexadecimal
 characters. Never use a shell PID or CC handle alone for identity.
 
 The first worker dies after a successful guest challenge before
-returning a creation response. Its local receipt is diagnostic.
+returning a creation response. The supervisor records its own evidence in job-USER.jsonl.
 The remaining board can still run. Deny overlapping claims and
 cancellation, fence the original QEMU process, revoke the worker
 and retire membership before releasing capacity. The second boot

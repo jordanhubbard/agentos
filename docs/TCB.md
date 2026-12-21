@@ -2434,14 +2434,14 @@ filesystem, QEMU, UEFI firmware and verification utilities remain trusted.
 ### Linux board gateway monitor ownership
 
 The [membership gateway](../xtask/src/qualification/quorum/membership/gateway.rs)
-has a per-incarnation client identity and a private control link. Only
-the ARM gateway also inherits a CC stream with development operator
-authority. The local supervisor holds both QEMU monitors, verifies
+has a per-incarnation client identity and a private control link. The
+local supervisor keeps the ARM development operator connection and
+both QEMU monitors. It enforces one-shot guest admission, verifies
 socket separation and controls board start, pause, continuation,
 fencing and shutdown. A gateway response cannot convey arbitrary
 monitor commands or choose a board. The supervisor and QEMU remain
 trusted for the entire emulated machine. Kernel descriptor handling,
 procfs visibility and the process filters are host assumptions. Gateway
 failure can stall the operation or cause retirement of its own board.
-A malicious ARM gateway can still misuse its CC authority. No physical
+The supervisor can act as guest root through CC. No physical
 management or cross-host isolation follows from this test.

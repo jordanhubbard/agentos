@@ -851,7 +851,7 @@ PAIR_INPUT="$PWD/_build/evidence/pair-RQ8QH6" TMPDIR=/var/tmp \
 
 Inspect managed.log and events.jsonl for the image hashes and
 transactions. For each arm-N-race pair require one SUCCESS and one
-FAILURE. Match the winning job ID to the gateway log and release.
+FAILURE. Match the winning job ID to job-arm-N.jsonl and release.
 The first guest must produce a creation witness and die with its board
 after its gateway disappears. For the replacement check both guest
 witnesses, the suspended and resuming lifecycle markers and private
@@ -876,7 +876,7 @@ Expect the second command to fail with unexpected disk change in
 chunk 1023. Require a successful retained transaction, one release
 only and zero children remaining. In the ordinary run match each
 verified_disk SHA-256 to a nodes/disk put in the same successful
-transaction as slot deletion. Inspect the HTTP request files, gateway
+transaction as slot deletion. Inspect the HTTP request files, supervisor job
 logs, events and serial receipts. The first connection ends with its
 board. The second must finish one response across suspension.
 
@@ -896,7 +896,7 @@ Only the first command should succeed. Match the released source
 digest to gw-arm-2/events.jsonl restored_disk, the parent comparison
 in the successful create transaction and the final source_unchanged
 event. Require failed bad-parent and attach-replay transactions.
-Compare gw-arm-2.log inherited_sector to a SHA-256 of the old ID,
+Compare job-arm-2.jsonl inherited_sector to a SHA-256 of the old ID,
 a hyphen, the prefix digest, newline and 414 zero bytes. Check the
 three records on the replacement and both release receipts. Source
 damage must stop before a second board boots. Destination damage must
@@ -1166,14 +1166,14 @@ timeout 660 make qualification-cluster-guest-recover
 ```
 
 In the gateway trial require four monitor-retained events with
-gateway_qmp false. Only ARM receives CC. For each token require
+gateway_qmp and gateway_cc false. For each token require
 consume outcomes FAILURE, SUCCESS, FAILURE in that order and one
 supervised-pause with paused status. Verify two missing confirmations,
 two peer checks, two normal resumptions and four revocations. A missing
 transaction reply is ambiguous. Keep the affected board fenced and
 never reissue that pause.
 
-Run each fault separately in a fresh disposable copy of this revision
+Run each historical QMP fault in a fresh disposable copy of f8218912bf
 with the same trusted test inputs. Apply one patch using git apply,
 then repeat the gateway command. Never ship the resulting binary.
 
@@ -1186,3 +1186,20 @@ then repeat the gateway command. Never ship the resulting binary.
   no supervised-pause. Check txn inputs and results by operation name.
 
 Both must exit nonzero with zero remaining children and scratch removed.
+
+### Test supervisor console custody
+
+Run the five commands above. Require private_sockets 2 for ARM and
+1 for PC99 in monitor-retained events. For each managed launch
+require consume-create SUCCESS then FAILURE, one supervised_create
+and the matching job-arm-1.jsonl or job-arm-2.jsonl. The first file
+contains only creation. The second includes destruction.
+
+Apply each fault with git apply in a separate disposable copy, using
+the same inputs. Both commands must fail and clean up their children.
+
+* [Leak CC](dec21/nocc-leak.patch) and run the gateways command.
+  Require foreign inherited socket in gw-arm-1.stderr before ARM readiness.
+* [Withdraw create](dec21/nocc-revoke.patch) and run the guest command.
+  Require failed consume-create after issue, no supervised_create and
+  no job receipt. Keep quorum and board logs for diagnosis.

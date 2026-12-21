@@ -811,9 +811,23 @@ full control of its QEMU instance despite the one-byte command filter.
 Filtering QMP strings in a proxy would require parsing a second
 general-purpose protocol. Instead keep all monitor operations in
 the existing supervisor and use the gateway only for the scoped permit
-check and the existing CC operations. Compare the active incarnation,
+check. Compare the active incarnation,
 issued operation and permit together before creating a durable consume
 record. A revoked grant cannot pass that comparison. Once consumed,
 a lost pause confirmation requires retirement, even if the action
 might never have executed. Removal after consumption is too late to
 cancel that decision. There is no exactly-once execution guarantee.
+
+### Retain ARM operator authority alongside QMP
+
+CC can create and destroy guests and run commands as guest root.
+A fixed guest profile in the gateway cannot constrain callers that
+already hold this stream. Keep CC in the trusted supervisor until a
+target service enforces narrower authority. Launch the guest HTTP
+client in the background and serve its request before collecting
+the first witness. This preserves the split transfer without giving
+another process the console. The gateway can withhold a response
+but cannot choose a handle, profile or command. Consumption commits
+the whole fixed lifecycle. Failure after that point requires fencing.
+The supervisor now knows the result even when the gateway dies.
+This fault tests missing gateway confirmation, not supervisor loss.

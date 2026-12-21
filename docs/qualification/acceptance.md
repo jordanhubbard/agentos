@@ -2060,3 +2060,13 @@ consumption. Confirm actual paused and running states directly,
 including gateway loss after pause. Repeat managed guest placement,
 network, disk and cold recovery cases. Preserve failures and verify
 guardian cleanup.
+
+### Supervisor-only guest control
+
+Require both gateways to inherit only the guardian link and its duplicate.
+Validate CC and QMP exclusion independently in the parent. Require fresh
+one-use quorum consumption covering model, live board, reservation, permit,
+issue and any parent attachment before CC create. Reject revoked grants
+after gateway acknowledgement and deliberately inherited CC in fault builds.
+Keep gateway death after a witnessed create, guest I/O during suspend,
+cold recovery and peer progress checks. Capture receipts in the supervisor.

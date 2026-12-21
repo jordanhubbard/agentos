@@ -133,15 +133,15 @@ fn witness(cc: &mut CcClient, p: &HostProfilePlan, h: u32, id: &str, first: bool
     })
 }
 
-pub(super) fn execute(
+fn create(
     cc: &mut CcClient,
     p: &HostProfilePlan,
-    link: &mut UnixStream,
+    run: &Run,
+    stream: Option<&mut UnixStream>,
     id: &str,
-    lose: bool,
-    io: bool,
     parent: Option<&str>,
-) -> Result<()> {
+    log: &mut File,
+) -> Result<(u32, Proof)> {
     ensure!(
         cc.call(MSG_CC_GUEST_STATUS, 0, 0, 0, &[])?.mr[0] == CC_ERR_BAD_HANDLE,
         "automatic guest"
@@ -157,26 +157,31 @@ pub(super) fn execute(
     let inherited = parent
         .map(|old| io::read_parent(cc, p, h, old))
         .transpose()?;
-    if io {
+    if let Some(s) = stream {
+        io::launch(cc, h, id)?;
+        io::send_prefix(run, s, id)?;
         io::transfer(cc, p, h, id, false, parent.is_some())?;
     }
     let first = witness(cc, p, h, id, true)?;
-    println!(
+    writeln!(
+        log,
         "{}",
         json!({"created":id,"parent":parent,"inherited_sector":inherited,"handle":h,"pid":first.pid,"uptime":first.uptime,"kib":first.kib,"sha256":first.hash})
-    );
-    std::io::stdout().flush()?;
-    if lose {
-        // SAFETY: kill this gateway only. No create acknowledgement.
-        unsafe {
-            libc::raise(libc::SIGKILL);
-        }
-        bail!("survived injected crash")
-    }
-    ensure!(suspend_guest_via_cc(cc, h)? == 5, "suspend refused");
-    state(cc, h, 5)?;
-    link.write_all(b"H")?;
-    ensure!(byte(link)? == b'C', "missing resume");
+    )?;
+    log.flush()?;
+    Ok((h, first))
+}
+
+fn finish(
+    cc: &mut CcClient,
+    p: &HostProfilePlan,
+    h: u32,
+    id: &str,
+    first: Proof,
+    parent: Option<&str>,
+    io: bool,
+    log: &mut File,
+) -> Result<()> {
     ensure!(resume_guest_via_cc(cc, h)? == 4, "resume refused");
     state(cc, h, 4)?;
     sleep(Duration::from_millis(300));
@@ -203,11 +208,12 @@ pub(super) fn execute(
         cc.call(MSG_CC_LIST_GUESTS, 64, 0, 0, &[])?.mr[0] == 0,
         "residual guest"
     );
-    println!(
+    writeln!(
+        log,
         "{}",
         json!({"destroyed":id,"handle":h,"pid":second.pid,"uptime":second.uptime,"kib":second.kib,"sha256":second.hash,"stale_denials":3})
-    );
-    std::io::stdout().flush()?;
+    )?;
+    log.flush()?;
     Ok(())
 }
 
@@ -371,9 +377,48 @@ version("nodes/issued/{id}") = "0""#
         None
     };
     node.link.write_all(if lose { b"F" } else { b"B" })?;
-    if let Some(s) = stream.as_mut() {
-        io::send_prefix(run, s, &id)?;
+    ensure!(byte(&mut node.link)? == b'A', "missing create approval");
+    let mut consume = format!(
+        r#"value("nodes/armvirt/state") = "{token}"
+value("nodes/armvirt/model") = "{required}"
+value("{SLOT}") = "{value}"
+value("{PERMIT}") = "{permit}"
+value("nodes/issued/{id}") = "{token}"
+version("nodes/cancelled/{id}") = "0"
+version("nodes/consumed/{id}") = "0""#
+    );
+    if let Some(prior) = &node.recovery {
+        consume.push_str(&format!(
+            r#"
+value("nodes/attached/{}") = "{value}"
+value("nodes/disk/{}") = "{}"
+value("nodes/released/{}") = "{}""#,
+            prior.id, prior.id, prior.digest, prior.id, prior.token
+        ));
     }
+    let claim = format!("put nodes/consumed/{id} {value}");
+    for permitted in [true, false] {
+        store.transition(
+            run,
+            Some(&id),
+            Some("consume-create"),
+            permitted,
+            &consume,
+            &claim,
+        )?;
+    }
+    run.event(json!({"supervised_create":id,"replay_denied":true}))?;
+    let path = run.dir.join(format!("job-{}.jsonl", node.user));
+    let mut log = File::options().write(true).create_new(true).open(&path)?;
+    let p = profile()?;
+    let parent = node.recovery.as_ref().map(|r| r.id.as_str());
+    let cc = node.cc.as_mut().context("missing supervisor CC")?;
+    let (h, first) = create(cc, &p, run, stream.as_mut(), &id, parent, &mut log)?;
+    if !lose {
+        ensure!(suspend_guest_via_cc(cc, h)? == 5, "suspend refused");
+        state(cc, h, 5)?;
+    }
+    node.link.write_all(b"H")?;
     if lose {
         ensure!(
             node.link.read(&mut [0])? == 0
@@ -399,11 +444,12 @@ version("nodes/issued/{id}") = "0""#
         if let Some(s) = stream.as_mut() {
             io::send_tail(run, s, &id)?;
         }
+        finish(cc, &p, h, &id, first, parent, node.io, &mut log)?;
         node.check(b'C', b'D')?;
         run.event(json!({"guest_destroyed":id}))?;
         node.check(b'B', b'N')?;
     }
-    let log = fs::read_to_string(run.dir.join(format!("gw-{}.log", node.user)))?;
+    let log = fs::read_to_string(path)?;
     let rows = log
         .lines()
         .map(serde_json::from_str::<Value>)
@@ -419,6 +465,7 @@ version("nodes/issued/{id}") = "0""#
         r#"value("nodes/armvirt/state") = "retired-{token}"
 value("{SLOT}") = "{value}"
 value("nodes/issued/{id}") = "{token}"
+value("nodes/consumed/{id}") = "{value}"
 version("nodes/released/{id}") = "0"
 version("nodes/disk/{id}") = "0"
 version("{PERMIT}") = "0""#
