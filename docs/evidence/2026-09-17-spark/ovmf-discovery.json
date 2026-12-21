@@ -1,7 +1,6 @@
 {
   "qualification": "OVMF absent-device and timer discovery continuation",
   "date": "2026-09-17",
-  "task": "task_1e9f1c0e87d944aaad837710037c0b06",
   "firmware_sha256": "101afad5f520753224b60b9555df60add435cf50c7a82b781d7d7d8c60db7eb5",
   "firmware_provenance": "ovmf-reset.json",
   "intel": {

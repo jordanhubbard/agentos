@@ -19,8 +19,7 @@ is implied. Test machines are emulated until dedicated equipment is assigned.
 |M8|24 h mixed traffic, ten upgrade/rollback cycles, storage-full, trace overflow, interrupted publication, restart, leak and invalid compatibility tests. Retain identities, raw evidence and operator recovery steps.|No silent loss, authorization widening, orphan process, leaked reservation or unplanned disk mutation. No release when a required row lacks evidence.|
 
 Sequence M0 → M1 emulator → M2/M3 and M4 → M5 → M6 → M7 → M8.
-Physical rows can run later without waiving them. MAC task
-`task_ddf70373ed324f12be4aa201ccbe9f03` tracks the campaign.
+Physical rows can run later without waiving them.
 
 ## December extension
 

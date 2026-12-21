@@ -84,46 +84,37 @@ platform: <short description>
 
 <why>
 
-Refs: <mac-task-id>
+Refs: #<issue-number>
 ```
 
 ---
 
-## Issue tracking — mac, not beads
+## Issue tracking
 
-This project uses the **MAC hub task ledger**. Do not run `bd`. Beads/dolt
-is retired (the Dolt remote could not merge). Canonical store: `mac task`.
-
-Project name: `agentos`. Dispatch is **paused** — do not activate it so a
-fleet agent rewrites seL4 code unsupervised. Interactive sessions file,
-claim, and close tasks themselves.
+Use [GitHub Issues](https://github.com/jordanhubbard/agentos/issues) for
+tasks, sub-issues, acceptance criteria, dependencies and ownership.
+Use [GitHub Projects](https://github.com/jordanhubbard/agentos/projects)
+for planning, priority and status. Check existing issues before filing.
+Keep technical evidence in the repository and link it from the issue.
+Do not maintain a second task queue in local files.
 
 ```bash
-mac task list --project agentos
-mac task ready --project agentos --limit 10
-mac task show <id>
-mac task create "title" --project agentos --description-file=desc.txt --no-dispatch
-mac task close <id> --reason="..."
-mac admin memory remember <key> "<content>" --project=agentos
+gh issue list --state open
+gh issue view NUMBER
+gh issue create --title "Title" --body-file description.txt
+gh issue edit NUMBER --add-assignee @me
+gh issue edit NUMBER --add-project "PROJECT_TITLE"
 ```
 
-- `--no-dispatch` stages work: it is hidden from `task ready` until
-  `mac task release <id>`. Keep it while dispatch is paused.
-- Multi-line / shell-hostile text: `--description-file` (or `-` for stdin).
-- `.tickets/` is a local mirror. Do not commit it.
-- Do not use TodoWrite, TaskCreate, or markdown TODO lists as the tracker.
+Select the actual linked project and use the issue number in commit
+trailers. If project access is unavailable, report the missing access
+and continue with the issue. Do not invent issue numbers or project names.
 
-## Session Completion
+## Session completion
 
-Work is not complete until `git push` succeeds.
-
-1. File follow-up via `mac task create --project agentos`
-2. Quality gates if code changed (`make test-host`; OS claims need `make gate`)
-3. `mac task close <id> --reason="..."`
-4. ```
-   git pull --rebase
-   git push
-   git status   # up to date with origin
-   ```
-5. Clean stashes / leftover branches
-6. Hand off: next ready task is `mac task ready --project agentos`
+1. Record outstanding work in GitHub Issues and update the project.
+2. Run `make test-host` for code changes and `make gate` for OS claims.
+3. Run `git pull --rebase`, `git push` and `git status -sb`. Verify remote parity.
+4. Link the pushed changes and checks. Close only issues whose acceptance
+   criteria are met. Use `gh issue close NUMBER --reason completed`.
+5. Hand off remaining work through open GitHub issues and project status.

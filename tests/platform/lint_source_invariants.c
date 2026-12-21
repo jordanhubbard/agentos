@@ -678,8 +678,8 @@ int main(void)
     }
 
     /* ── TCB.md museum: the default image excludes museum PDs.
-     *    The non-TCB service PDs dropped by MAC
-     *    task_f95d118416a24fa484c2c43f0d955b56 must not creep back into the
+     *    The non-TCB service PDs removed earlier
+     *    must not creep back into the
      *    descriptor (event_bus is test-image-only). ─────────────────────── */
     {
         static const char *const dropped[] = {

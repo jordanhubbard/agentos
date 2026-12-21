@@ -33,8 +33,7 @@ for the subsequently rebased v0.4 implementation.
 
 These checks use local package fixtures, not remote repository downloads.
 FreeBSD's writable live package state is ephemeral. Its transcript records
-one lost initial ICMP packet out of three; investigation is tracked in
-`task_d14f86b7a6894fedaed4e3f1b06607a8`. See the
+one lost initial ICMP packet out of three. The cause remains unresolved. See the
 [acceptance contract](../../guest-session-acceptance.md) for scope and limits.
 
 The first integrated Debian/FreeBSD cold run at `7388ed4c` passed FreeBSD's

@@ -36,6 +36,5 @@
   "host_checks": "CPU/config/APIC Make tests PASS; exact clock reconstruction and admission bounds, PIC probe/readback with unchanged state, fixed IPI destination/priority/EOI and per-instance isolation, rejected delivery modes, SVR reserved-bit rejection",
   "sanitizers": "make test-x86-cpu-host test-x86-apic-host test-x86-config-host CC='cc -fsanitize=address,undefined -fno-omit-frame-pointer' PASS at7f61656; log /tmp/agentos-x86-clock-apic-sanitizers.log",
   "source": "https://github.com/torvalds/linux/blob/v7.0/arch/x86/kernel/apic/apic.c",
-  "limitations": ["No Linux userspace", "No dedicated guest IPI/handler or syscall-isolation proof", "Generated ACPI and I/O APIC are not integrated", "PIT is not emulated and periodic requests remain rejected", "The exit limit and failure criteria are unchanged"],
-  "mac_task": "task_75911bb6a76445858108b916d8192b73"
+  "limitations": ["No Linux userspace", "No dedicated guest IPI/handler or syscall-isolation proof", "Generated ACPI and I/O APIC are not integrated", "PIT is not emulated and periodic requests remain rejected", "The exit limit and failure criteria are unchanged"]
 }

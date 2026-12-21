@@ -169,13 +169,10 @@ Host tests qualify retained queue backpressure; this live proof qualifies
 normal guest consumption of server-generated releases. Abrupt socket loss,
 paused-guest backpressure on target, and reconnect cleanup remain unqualified.
 
-MAC accepted the signed executor evidence, but automatic review
-`review_0cc5a8f915024408aa9c9083deee3e61` could not run `make test-host`:
+Automatic review of the signed evidence could not run `make test-host`:
 its verifier image lacks Cargo. The rejected image digest was
 `sha256:1d4c5eb635c5fc53737b89949e22e04246870d57fa92f6b29547395716ea745d`.
-The repository contract now explicitly requires Cargo, rustc and rustfmt.
-The verifier-runtime repair is tracked by
-`task_c66efe1c0eb44ee5926250ebcd38e5e3`; declaring prerequisites does not install
+The verifier needs Cargo, rustc and rustfmt. Declaring prerequisites does not install
 them or turn that rejected review into a pass. Policy and profile checks remain
 part of the unchanged `make test-host` contract.
 
@@ -209,8 +206,7 @@ The retained local archive
 `/home/jkh/.local/share/agentos-evidence/2026-09-19-input-backpressure/bc785e9-pass.tar.gz`
 has SHA-256 `b81056be9586233aae64ee5d514c01570c23dfec6fbc7f262e4d587b2b49d5a8`.
 The prior early exit did not recur, but no cause or fix is established for it.
-Debian baseline task `task_26e8b1157ffe449483d2fe1c44f2a8be` retains that
-reliability concern. Abrupt socket loss remains unqualified.
+Abrupt socket loss remains unqualified.
 
 ### Integrated input qualification
 

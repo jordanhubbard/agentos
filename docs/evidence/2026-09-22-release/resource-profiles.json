@@ -1,5 +1,4 @@
 {
-  "task": "task_5a7af19b3d99497a8c13b1f7ac57b230",
   "memory": {
     "status": "passed two-GiB managed recreation with measured Linux memory in both generations",
     "source_revision": "030915a37e351546bdc81ecfee512c56d5e5d958",

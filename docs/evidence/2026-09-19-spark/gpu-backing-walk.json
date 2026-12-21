@@ -2,7 +2,6 @@
   "schema_version": 1,
   "date": "2026-09-19",
   "status": "clean_revision_gate_and_graphics_input_pass",
-  "task": "task_00ba79d8c6024e43a5cb3d7dffff9696",
   "base_revision": "b781265",
   "source_state": "Gate ran on the uncommitted optimization subsequently committed with this receipt; source hash below binds the changed target file. This is not final clean-revision release qualification.",
   "source_file": "libvmm/src/virtio/gpu_2d.c",

@@ -136,7 +136,7 @@ records future work and must not substitute for the implemented design.
 - QEMU virtio passthrough as architecture
 - Cloud / LLM SDKs in PDs
 
-If you find a forbidden file: do not extend it. File a mac task.
+If you find a forbidden file: do not extend it. File a GitHub issue.
 
 ---
 
@@ -152,39 +152,9 @@ If you find a forbidden file: do not extend it. File a mac task.
 
 ---
 
-## Issue tracking
+## Issue tracking and session completion
 
-Use **mac**, not beads. See the mac block below.
-
-## MAC task ledger
-
-Canonical tracker: `mac task` on the MAC hub (https://github.com/jordanhubbard/mac).
-Do not run `bd`. Do not use Dolt. Project: `agentos`. Dispatch is paused.
-
-```bash
-mac task list --project agentos
-mac task ready --project agentos --limit 10
-mac task show <id>
-mac task create "title" --project agentos --description-file=desc.txt --no-dispatch
-mac task close <id> --reason="..."
-mac admin memory remember <key> "<content>" --project=agentos
-```
-
-`--no-dispatch` hides tasks from `ready`. Do not `mac task release` or
-`mac project activate agentos` while you are doing the work yourself.
-
-`.tickets/` is a gitignored local mirror. Never commit it.
-
-## Session Completion
-
-Work is not complete until `git push` succeeds.
-
-1. File follow-up with `mac task create --project agentos`
-2. Quality gates if code changed
-3. `mac task close <id> --reason="..."`
-4. ```
-   git pull --rebase
-   git push
-   git status
-   ```
-5. Hand off the next `mac task ready --project agentos` item
+Use GitHub Issues for tasks and GitHub Projects for planning and status.
+Follow [AGENTS.md](AGENTS.md#issue-tracking) for issue references,
+quality gates, push verification and handoff. Work is complete only
+after a successful push and verification of the applicable acceptance criteria.

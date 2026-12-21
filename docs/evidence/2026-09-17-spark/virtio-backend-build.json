@@ -1,7 +1,6 @@
 {
   "qualification": "Shared virtio backend architecture build boundary",
   "date": "2026-09-17",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "runtime_revision": "b4e60aa711a3428a32db1e48f0814a00e3ce9842",
   "host": "sparky",
   "host_architecture": "aarch64",

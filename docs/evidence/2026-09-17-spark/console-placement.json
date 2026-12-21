@@ -2,7 +2,6 @@
   "qualification": "Architecture-selected console MMIO binding and shared backend regression",
   "runtime_revision": "b06840f38d710062fd75fee9f4eb095f550264de",
   "host": "sparky aarch64 Linux",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "tests": [
     {
       "command": "make test-x86-console-host test-virtio-backends-build SEL4_SDK_VERSION=2.1.0",

@@ -110,5 +110,3 @@ After the graphics, input and display checks pass, the harness prints
 Close that client before pressing Enter in the harness to stop QEMU. Only one
 consumer should drive this CC transport at a time. This handoff does not add
 a viewer or a browser bridge to agentOS.
-
-Refs: `task_cefc0f77327d4245ab9feb132cd1eb57`.

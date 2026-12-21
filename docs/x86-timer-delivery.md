@@ -63,5 +63,3 @@ the current expiry stop. Retain exact image/revision/log identities and
 timer-rate/control diagnostics. Host tests must assert APIC state and
 countdown outputs, including priority, masking, duplicate expiry and EOI.
 Spark's full OS gate remains necessary for shared-code regressions.
-
-MAC: `task_aeec2ea4e28b4f1aa68657a1fce11218`.

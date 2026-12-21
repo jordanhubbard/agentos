@@ -88,6 +88,5 @@
     "x86 Linux userspace and canonical virtio net/block/console paths",
     "Dedicated timer handler-payload and interrupt-window proofs",
     "Persistence, resource profiles and teardown reclamation"
-  ],
-  "mac_task": "task_75911bb6a76445858108b916d8192b73"
+  ]
 }

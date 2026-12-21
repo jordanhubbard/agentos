@@ -1,6 +1,5 @@
 {
   "schema": "agentos.x86_two_gib_managed.v1",
-  "task": "task_0348a8c136ec474cacaac48481988013",
   "accepted_for_v04_release": false,
   "revision": "a882bc47d2bdf47e4bfa9a13577fd38530d3287d",
   "command": "make gate-x86_64-cc-linux SEL4_SDK_VERSION=2.3.0 X86_BOOT_PROFILE=debian-amd64-2g.toml X86_ROOT_DISK=/tmp/agentos-debian-amd64/recreate-3ea3554.raw X86_SSH_KEY=/tmp/agentos-debian-amd64/ssh-seed-19/identity X86_SSH_PORT=12224 X86_SSH_KNOWN_HOSTS=/tmp/agentos-v04-intel-discovery/build/tmp/agentos-qemu-LxAV1n.known_hosts X86_FIRMWARE_IMAGE=/tmp/agentos-ovmf-2024.02-2ubuntu0.9.fd X86_FIRMWARE_SHA256=101afad5f520753224b60b9555df60add435cf50c7a82b781d7d7d8c60db7eb5 QEMU_TEST_TIMEOUT=600",

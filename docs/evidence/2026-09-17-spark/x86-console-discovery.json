@@ -1,7 +1,6 @@
 {
   "qualification": "Intel guest ACPI virtio-console discovery and Linux hvc0 binding",
   "runtime_revision": "f5eb008a7b765baf03144139b40ac33950453354",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "intel": {
     "host": "madmax Intel Linux nested KVM",
     "command": "make gate-x86_64-userspace SEL4_SDK_VERSION=2.3.0 with firmware/kernel pins retained in x86-virtio-firmware.json and the initrd pin below",

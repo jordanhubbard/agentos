@@ -28,6 +28,6 @@
     "Interactive QEMU uses snapshot=on; key persistence was checked across service restart, not VM reboot",
     "Host endpoint keyscan returned no key; guest eth0 was DOWN with no address or route",
     "No SSH login, forwarded-endpoint reachability, or authentication-policy change is claimed",
-    "Interactive network provisioning is tracked by task_e49d0dda1dfe4585b39dcc02d4c76c21"
+    "Interactive network provisioning remains separate work"
   ]
 }

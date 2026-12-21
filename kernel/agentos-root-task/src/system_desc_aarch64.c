@@ -12,11 +12,10 @@
  * Makefile-appended variants (guest_vmm_secondary, fault_inject,
  * test_runner + event_bus); a bundle entry with no row here is never started,
  * and a row here with no bundle entry fails at ELF load.  Museum PDs
- * (docs/TCB.md) are intentionally absent from both
- * (MAC task_56eae59d9aa94d2d9d047f03fc9d22ad), and the non-TCB service PDs
+ * (docs/TCB.md) are intentionally absent from both, and the non-TCB service PDs
  * that used to ride along (controller, event_bus, init_agent, agentfs,
- * vfs_server, net_server, framebuffer_pd, usb_pd) were dropped by MAC
- * task_f95d118416a24fa484c2c43f0d955b56. CC now calls vm_manager directly.
+ * vfs_server, net_server, framebuffer_pd, usb_pd) were dropped.
+ * CC now calls vm_manager directly.
  * The native operator session is a bounded read-only serial client.
  *
  * ── Priority DAG ──────────────────────────────────────────────────────────────

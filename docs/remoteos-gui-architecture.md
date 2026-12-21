@@ -129,5 +129,4 @@ The repository currently proves protocol-v2 request framing, bounded parsing,
 binary surface upload, error handling and interoperability with a live
 headless RemoteOS-SDL service. Those checks do not prove CC frame forwarding,
 RemoteOS event forwarding, graphical guest operation, audio, physical display
-hardware or a released integrated `agentos_gui` build. Those remain tracked by
-MAC task `task_e935516782f647c2891ad93c2aa7e48e`.
+hardware or a released integrated `agentos_gui` build.

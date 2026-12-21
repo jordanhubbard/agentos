@@ -59,5 +59,3 @@ UIP, read-to-clear flags, read-only writes, independent instances and rejection.
 `make test-x86-config-host` checks the port adapter. These host checks do not
 prove complete OVMF boot; the Intel firmware gate and retained runtime evidence
 are separate requirements.
-
-MAC: `task_dce9e2bb5f494c0081a811520b478fd9`.

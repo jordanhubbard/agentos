@@ -107,7 +107,7 @@ retain phase order, including earlier trials. [Changed code hashes](dec20/standb
 identify the final migration variant relative to 78089e4f4b. The local
 archive is under `_build/evidence/dec20-standby`. Commands 29 and 33
 ran ring validation, xtask (184 passing), host and policy checks.
-MAC task_6d0b4524d16e490c9a3c91ebf136737a remains open for independent
+Further work requires independent
 host fencing and recovery.
 
 ## Regression after Intel profile changes
@@ -232,8 +232,8 @@ replacement trials. Eliminating an intermediate file saved a 512 MiB
 write per receiver. The timing results do not establish a reliable latency
 improvement from that change alone.
 
-Keep the service target open under task_9b041bdde2ad45a4b311a23395127528.
-Task task_70830a21dfe2421494514e99970f1f46 covers [supervisor failure](supervisor.md) and
+Keep the service target open.
+Follow-up work covers [supervisor failure](supervisor.md) and
 reconciliation of reserved capacity. A durable key alone cannot stop a
 running process or prove the old supervisor lost access.
 
@@ -316,8 +316,7 @@ All six candidate dispatches were below five seconds. The service
 criterion failed for both inventories. In FsFnlh the dispatch took
 2646 ms, the receipt 10459 ms and the upper write interval 5189 ms.
 That leaves 7813 ms between dispatch and receipt. The evidence does
-not identify where the delay occurred. Task
-task_23aa2039ce4d4dd5838059fe039bd183 tracks the missing measurements.
+not identify where the delay occurred. The measurements remain outstanding.
 
 The separate two-slot retry after staged loss took 9051 ms to dispatch
 and 10735 ms to application receipt. Loss after ownership commit left
@@ -442,7 +441,7 @@ The host receipt in its ordinary run took 5673 ms. Both this run and
 relayclockf1 saw two inbound callback data frames with over 4.5 seconds
 from first response data until outgoing FIN. The recorded guest
 callback intervals were 5.67 and 5.76 guest seconds respectively.
-Task task_0dcb692ebaca4294a7e39b2b93f3d4ec follows RX delivery and
+Investigate RX delivery and
 virtual interrupt timing inside the receiver.
 
 Across the 14 observed ordinary and spare trials, seven saw two
@@ -621,7 +620,7 @@ It reduced observed shell waits to 6124–6792 ms from 7822–8399 ms in
 the concurrent default cohort. Every one still exceeded five seconds.
 Extra scheduling context storage, interference and performance under
 saturation need separate qualification. The shipped scheduling policy
-is unchanged. Follow task_06968ef7a8ea4250a1c28aa755e146a3.
+is unchanged.
 
 ### Stop ordering and failure controls
 
@@ -797,8 +796,7 @@ run spent 922892 µs between first and last submitted data observations
 and 1391175 µs between last data and the callback SYN. The first
 data-to-ACK interval of 615346 µs overlaps the data span. The relay
 saw 172 µs from request to reply. These timestamps alone do not
-distinguish CPU delay, queueing and guest scheduling. See
-task_38c97faff1aa4d60b4f206cbc618d5b8 for that investigation.
+distinguish CPU delay, queueing and guest scheduling.
 
 ### Host CPU observations during receiver activation
 

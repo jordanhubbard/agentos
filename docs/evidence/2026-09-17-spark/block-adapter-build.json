@@ -1,7 +1,6 @@
 {
   "qualification": "Production block queue adapter SDK portability",
   "runtime_revision": "df6c499f1a1132baea08dc81419448e7ccf87923",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "sdk21": {
     "command": "make test-virtio-backends-build SEL4_SDK_VERSION=2.1.0",
     "result": "PASS exit 0; ARM64 and x86_64 production adapter objects",

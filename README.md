@@ -315,8 +315,7 @@ Use [`docs/demo.md`](docs/demo.md) for current commands.
 - Do not extend museum PDs (`docs/TCB.md`). Do not pass QEMU devices through
   to guests. Do not add guest drivers for a class that has a virtualizer.
 - Run `make test-host` before pushing; OS-level claims need `make gate`.
-- Tasks are tracked with `mac task` (project `agentos`), not GitHub issues or
-  TODO lists. See `AGENTS.md`.
+- Track work in [GitHub Issues](https://github.com/jordanhubbard/agentos/issues) and [GitHub Projects](https://github.com/jordanhubbard/agentos/projects). See [AGENTS.md](AGENTS.md#issue-tracking).
 - Developer guide: [`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md).
 
 <!-- ai-template:narrative:start -->

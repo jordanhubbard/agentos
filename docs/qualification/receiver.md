@@ -740,7 +740,7 @@ The controller must observe exactly that change, refuse ownership
 transfer and confirm staged-1. This leaves the workload unavailable.
 The controller is trusted and can read the entire machine through QMP.
 
-Follow-up task_20facfc220a44a51a214528ec166f45f covers arbitrary
+Follow-up work covers arbitrary
 instruction boundaries and guest-independent validation. Never use
 this positive control as an admission rule for general workloads.
 
@@ -841,7 +841,7 @@ does not establish that debug state, caches or device state are clean.
 
 ### Diagnosing ambiguous probe exits
 
-MAC task_ab4e91d949c34445b135d5dd002dd189 follows the ZkQrac and
+Investigate the ZkQrac and
 Cor1aL failures. The opt-in setting below is for the disposable
 single-probe board and v7 move scenarios only. The normal path still
 requires the PID, runnable identity, wait status and exact register

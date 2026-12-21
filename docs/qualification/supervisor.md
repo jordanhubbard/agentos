@@ -110,8 +110,7 @@ additional tests. No kernel, PD or guest source changed in this increment.
 
 Control checkpoint-warm-writes-spare-LF5XCE completed in 77,893 ms
 with 15 synchronized records on disk. Application receipt took 5,574 ms,
-missing the 5,000 ms target. See the separate cold restart trial
-under task_48e47453ce964f0f89567eb1e83f731c.
+missing the 5,000 ms target. See the separate cold restart trial below.
 
 ## Cold restart after supervisor loss
 

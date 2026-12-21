@@ -11,7 +11,7 @@ script has been removed.
 
 agentOS uses Semantic Versioning and annotated `vMAJOR.MINOR.PATCH` tags.
 `CHANGELOG.md` is the release-note authority. `docs/ROADMAP.md` records planned
-release outcomes; MAC records work state and dependencies.
+release outcomes; GitHub Issues and Projects record work state and dependencies.
 `DESIGN.md` is the authoritative current architecture and must be reviewed
 and updated for every release. `docs/TCB.md` remains the binding resource
 ownership and qualification inventory. Keep these documents consistent.
@@ -104,7 +104,7 @@ The Rust plan and checked receipt together record:
 - exact source commit and branch;
 - clean/dirty status;
 - canonical remote;
-- release milestone and open MAC work scoped to it;
+- release milestone and open GitHub issues scoped to it;
 - declared changelog and version paths;
 - exact Make gate commands;
 - expected annotated tag;

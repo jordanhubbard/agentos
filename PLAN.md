@@ -1,8 +1,8 @@
 # agentOS — Platform Plan
 
 **Status:** Active
-**Last updated:** 2026-12-05
-**Epic:** mac `task_a2c5cdc55f994af8bc9fc48b13c54d5a` (project `agentos`)
+**Last updated:** 2026-12-21
+**Tracking** · [GitHub Issues](https://github.com/jordanhubbard/agentos/issues) · [Projects](https://github.com/jordanhubbard/agentos/projects)
 
 QEMU is a hardware emulator so we can prototype quickly. agentOS is the
 platform that will run on bare metal. Guests (Linux, FreeBSD) consume
@@ -12,8 +12,7 @@ the same virtualizers without a guest OS.
 This file sequences the active platform implementation. Release outcomes and
 cross-release dependencies, including the network desktop proof, canonical
 display path, x86 VMM, and stable qualification, live in
-[`docs/ROADMAP.md`](docs/ROADMAP.md). Release state and ownership remain in
-MAC; roadmap prose is not a substitute for task state.
+[`docs/ROADMAP.md`](docs/ROADMAP.md). GitHub Issues and Projects record release state and ownership.
 The authoritative current architecture is [DESIGN.md](DESIGN.md), reviewed
 and updated with every release.
 
@@ -22,24 +21,22 @@ binding) described the wrong I/O model. It is superseded by this document.
 
 ## Priority order (do not skip)
 
-| Step | mac task | Status | Work |
-|------|----------|--------|------|
-| 1 | (done) | done | TCB page + constitution rewrite |
-| 2 | (done) | done (host-tested) | sDDF net under VMM (`virtio_mmio_net_init`), not QEMU passthrough |
-| 2b | `task_0d44a94246554eeabc8d5bc8e36ab6d7` | done | `make test-guest-net`: boot buildroot, enumerate IPA `0x0A010000`, pump one frame |
-| 3 | `task_892273845b0949ce8be59f70c02bf644` | done | `make test-guest-blk`: boot buildroot, enumerate IPA `0x0A020000`, pump one request |
-| 4 | `task_9218737eb11a438b89552c599c25d012` (historical; retired in MAC) | implemented; PR #138 | Separate `serial_virt` PD, isolated client pages and bidirectional virtio-console; `serial_pd` owns the UART |
-| 5 | `task_7f6653b7dcc840b9ab7fa092685c9d57` | implemented; dual-guest proof retained | Versioned profiles drive artifact acquisition, lifecycle type, boot, devices, the receive loop, bounded console state machines, and host launch tooling |
-| 6 | `task_c03b1c0527de416fbcfcdfcb77787559` (historical; retired in MAC) | implemented for Linux and FreeBSD guest RAM | Bounds-checked GPA translation into disjoint VMM memory windows; guest resource reclamation remains separate work |
-| 7 | (done) | done (quarantine by docs) | Quarantine PD museum (no deletes this pass) |
-| 8 | (done) | done | Text-only skills + Rust helper tools |
-| 9 | `task_ec992e5743354a538d1c3235a2e2c0da` | implemented; PR #140; target proof retained | Native Rust execution and isolated raw-network virtualizer client |
+| Step | Status | Work |
+|------|--------|------|
+| 1 | done | TCB page + constitution rewrite |
+| 2 | done (host-tested) | sDDF net under VMM (`virtio_mmio_net_init`), not QEMU passthrough |
+| 2b | done | `make test-guest-net`: boot buildroot, enumerate IPA `0x0A010000`, pump one frame |
+| 3 | done | `make test-guest-blk`: boot buildroot, enumerate IPA `0x0A020000`, pump one request |
+| 4 | implemented; PR #138 | Separate `serial_virt` PD, isolated client pages and bidirectional virtio-console; `serial_pd` owns the UART |
+| 5 | implemented; dual-guest proof retained | Versioned profiles drive artifact acquisition, lifecycle type, boot, devices, the receive loop, bounded console state machines, and host launch tooling |
+| 6 | implemented for Linux and FreeBSD guest RAM | Bounds-checked GPA translation into disjoint VMM memory windows; guest resource reclamation remains separate work |
+| 7 | done (quarantine by docs) | Quarantine PD museum (no deletes this pass) |
+| 8 | done | Text-only skills + Rust helper tools |
+| 9 | implemented; PR #140; target proof retained | Native Rust execution and isolated raw-network virtualizer client |
 
 PR #138 merged as `e1d4ba611d2ae84c168096f58268a1774d7dcd5b`.
 Its retained dual-guest qualification and remaining lifecycle limits are
-documented in [`docs/TCB.md`](docs/TCB.md). Historical task retirement does
-not qualify new features. Native runtime task
-`task_3d190486ab18c12663a2d724bb602778` covers agentOS Rust PD execution and
+documented in [`docs/TCB.md`](docs/TCB.md). The native runtime work covers agentOS Rust PD execution and
 integrated virtualizer networking; the migrated external RCC service-port
 requirement was removed following the user's scope correction. No TokenHub or
 SquirrelBus port is part of this plan.
@@ -51,15 +48,12 @@ fault probes. The retained live-Ubuntu image at `39c4f8bb` passed authenticated
 SSH and three fresh native ARP batches interleaved with guest network probes.
 The runtime provides bounded allocation, cooperative execution and raw Ethernet
 queues; a bidirectional application service bridge and a native TCP/IP stack
-are not established by that proof. MAC retains the publication evidence;
-normal task closure is currently rejected while the tasks remain open and
-fleet dispatch stays paused.
+are not established by that proof.
 
 ## Proof policy (unchanged)
 
 VNET v2 shipped in v0.8.0 through PRs #315 and #316. Earlier boot-only and
-RAM-only v1 tasks are superseded by the durable implementation in task
-`task_fdfd9b2acf77468eb2b6891b759fe96a`. See the authoritative current
+RAM-only v1 tasks are superseded by the durable implementation. See the authoritative current
 [design](DESIGN.md) and [VNET operator guide](docs/VNET.md).
 `make test-vnet-control` covers real seL4 CRUD, authorization and revisions;
 it does not replace two-guest routing acceptance. V2 provides explicit VRF,
@@ -70,8 +64,7 @@ next hops, source rejection, overlapping VRFs, guest carrier, NIC detach and
 reattach, route CRUD with unchanged guest NICs, guest reconstruction with
 unchanged routing intent, managed boot quarantine and reconciliation over a complete target
 restart. Receipts retain the exact image, source identity and console output.
-DHCP/DNS follow-up: `task_25816b53224e4329bbc6de942a3ac05e`.
-ACL follow-up: `task_ae6a0d8024ce4b299f19ece3f5438712`.
+DHCP/DNS and ACLs require separate qualification.
 IPv6, overlays, BGP, load balancing and HA remain outside this increment.
 
 Host-only tests (`make test-host`) are a pre-filter. They are **not** proof of
@@ -104,18 +97,16 @@ and not `term_server`. Start with a read-only snapshot of memory, threads,
 and hardware (`platform/include/platform/inspect.h`). Host tests are a
 pre-filter. They are not a live seL4 query.
 
-| Step | mac task | Status | Work |
-|------|----------|--------|------|
-| A | `task_72e781c303084d638b732e48d0e9132d` | open | Epic: inspect, then Hermes client |
-| A1 | `task_a80ae509b10540c7932b03d95df2e74b` | open | Packed inspect snapshot + structured report |
-| A2 | `task_0981068853cc4881886a6483f1583733` | waiting on A1 | Line protocol on `serial_virt` |
-| A3 | `task_1ab2cbb61c374bd99b43bbfbebf05bdc` | waiting on A1 | Guest/external Hermes; user API key; never in-tree |
+| Step | Status | Work |
+|------|--------|------|
+| A | open | Epic: inspect, then Hermes client |
+| A1 | landed in #146 | Packed inspect snapshot + structured report |
+| A2 | landed in #147 | Line protocol on `serial_virt` |
+| A3 | depends on A1 | Guest/external Hermes; user API key; never in-tree |
 
-A1 landed in PR #146 with target report and read-only mapping proofs. Its
-ledger closure remains blocked by the paused-dispatch state transition.
+A1 landed in PR #146 with target report and read-only mapping proofs.
 A2 landed in PR #147 as `0ba7b3bd5bf8c3583460e9d892c7a5aedda1a2f4`;
 target round-trip, seven operator fault probes and all hosted checks passed.
-Normal ledger closure is still rejected while its state remains waiting.
 The snapshot describes boot facts; it does not expose live scheduler state.
 
 Session context: `skills/hermes-session/SKILL.md`. Compose/mutate of
@@ -160,8 +151,7 @@ services is out of scope until inspect and serial attach exist.
    Persistent notifications wake queue consumers. `serial_pd` is the sole
    post-bootstrap UART owner. PR #149 merged root-provisioned generic log
    rings, immutable identities and nonblocking wakeups as
-   `915afd6356cb01aca1bf78d75cc268c67c456cd9`, under
-   `task_d41eae5495924820bc2defa15750d4e8`. Its recorded qualification covers
+   `915afd6356cb01aca1bf78d75cc268c67c456cd9`. Its recorded qualification covers
    the full gate, native UART output, three access-fault probes and the native
    Rust runtime/NIC proof. These are revision-specific results; a new release
    still requires its own integration qualification.

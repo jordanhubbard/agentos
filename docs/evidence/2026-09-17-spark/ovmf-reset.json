@@ -1,7 +1,6 @@
 {
   "qualification": "OVMF reset to protected-mode execution",
   "date": "2026-09-17",
-  "task": "task_a562ac606c7f44c0a62db899543d83bb",
   "firmware": {
     "package": "Ubuntu ovmf 2024.02-2ubuntu0.9",
     "path": "/usr/share/ovmf/OVMF.fd",

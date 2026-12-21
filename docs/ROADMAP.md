@@ -1,8 +1,8 @@
 # agentOS Release Roadmap
 
 This roadmap records product direction, dependency order, and release
-acceptance. MAC is the execution authority: task state, ownership, and
-dependencies live in `mac task`. Releases are integration boundaries, not date
+acceptance. GitHub Issues and Projects record task state, ownership and
+dependencies. Releases are integration boundaries, not date
 promises, and close only when their runtime evidence matches their claims.
 
 The current release line is `v0.8.x`. New work lands on the default branch
@@ -29,31 +29,28 @@ of `uname -s`. It did not qualify PTY allocation, login-shell startup, ordinary
 filesystem/process operations, or package installation. Those historical
 receipts must not be presented as evidence of a fully usable guest session.
 
-| Order | MAC task | Required outcome |
-| --- | --- | --- |
-| 1 | `task_e49d2ed2bb3c49339cfb4f6657cf0a62` | Reproduce remote-exec versus interactive-login behavior; replace SSH-only acceptance with bounded sessions asserting identity, terminal, filesystem, process, network and package operations; retain transcripts and prove negative cases fail. |
-| 2 | `task_dfc0f3dc0b8e4275b36cfe4e74e92fcc` | Repair Ubuntu live runtime mounts and shell startup; pass the functional session proof through agentOS devices. |
-| 3 | `task_3086b8c0ea594264a8fea160d57fcef7` | Provide writable FreeBSD package state and installation destinations; prove install, execution and removal; explicitly distinguish ephemeral live storage from persistent installation. |
+| Order | Required outcome |
+| --- | --- |
+| 1 | Reproduce remote-exec versus interactive-login behavior; replace SSH-only acceptance with bounded sessions asserting identity, terminal, filesystem, process, network and package operations; retain transcripts and prove negative cases fail. |
+| 2 | Repair Ubuntu live runtime mounts and shell startup; pass the functional session proof through agentOS devices. |
+| 3 | Provide writable FreeBSD package state and installation destinations; prove install, execution and removal; explicitly distinguish ephemeral live storage from persistent installation. |
 
 These are prerequisites for guest usability claims on every supported profile,
 including Debian. A listening daemon, authentication, or a kernel-name command
 alone is insufficient. The generic OS/device gate remains required in addition
 to these guest-level checks.
 
-Follow-up `task_d14f86b7a6894fedaed4e3f1b06607a8` investigates intermittent
+Investigate intermittent
 initial FreeBSD ICMP loss observed during qualification. The session requires
 a successful three-probe ping and retains packet-loss output; its cause is
 not yet established.
 
-Integration prerequisite `task_8017b95c612b44108c6fa705ffc86f09` restores
+Integration requires restoring
 macOS host-gate tool lookup and linker flags after the v0.4 merge, so this
 machine can qualify the integrated guest fixes.
 
 The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 [functional-session receipt](evidence/2026-09-25-guest-sessions/README.md).
-MAC closure was attempted, but the ledger rejects `open` to `completed` for
-these unclaimed, dispatch-held tasks. Their descriptions record the published
-implementation and evidence; dispatch remains paused.
 
 ## Release map
 
@@ -187,7 +184,7 @@ added after T3 shipped: it does not extend the design, it corrects an
 assumption T3 made — that a single compiled-in vendor key is the only trust
 anchor — which no board in hand can satisfy without blocking development.
 
-| Order | MAC task | Corrective action | Proof |
+| Order | Release status | Corrective action | Proof |
 | --- | --- | --- | --- |
 | T1 | shipped v0.6.0 | Bound the `cc_pd` control plane to a build-defined operator authority envelope. `handle_connect` currently records a caller-supplied `client_badge` (`cc_pd.c`) with no check, so socket possession is total authority. Because the operator is untrusted and a build-supplied credential is readable by them, the credential selects an envelope rather than authenticating a principal; operations outside it require vendor-signed authorization. Fix `reap_oldest_session`, which lets an unauthenticated peer evict an established session by exhausting the table | A target test in which an in-envelope operation succeeds, an out-of-envelope one is refused even with a valid credential, and a session-exhaustion attempt fails to evict a live session |
 | T2 | shipped v0.6.0 | Replace the `entropy_svc.c` stub with a real entropy PD. No nonce, key, or challenge can be generated on target today | A target test drawing from the service and asserting the driver's source, not a statistical randomness claim |
@@ -215,35 +212,30 @@ Design: [`trust-delegation-design`](superpowers/specs/2026-10-03-trust-delegatio
 ## Trust baseline — corrective actions from the 2026-09-10 audit
 
 These make existing claims truthful. Items 1 through 10 ship as release 0.3
-("Trust baseline and virtualizer tier"); items 11 and 12 follow. Each is a MAC
-task in project `agentos`; this list records ordering only.
+("Trust baseline and virtualizer tier"); items 11 and 12 follow. This list records ordering only.
 
-| Order | MAC task | Corrective action | Proof |
-| --- | --- | --- | --- |
-| 1 | `task_1421a495334a4d94a21c0ad0e33720dd` | CI hygiene: drop the vestigial Python setup from `validate-topology`; decide whether cargo-test jobs install `qemu-utils` | ci.yml has no `setup-python`; `cargo test --workspace` green |
-| 2 | `task_4896bf7d46fc4fc9ad372fa998e46384` | Move the two-hour Casper live proof to a scheduled workflow; keep the 30-minute initramfs proof per push | `ubuntu-live-nightly.yml` runs it; `ci.yml` does not |
-| 3 | `task_04ea7ea3cec743609d45a01a6f09c6c9` | `make gate` includes `test-guest-net`, `test-guest-blk`, `test-guest-console`; CI has one `os-claim-summary` job that needs boot + all guest proofs | `make gate` output names guest I/O; CI job graph |
-| 4 | `task_596d6578cd3d4b72a6a7cf33f124e314` | ubuntu-live overlay replaces casper-bottom `ORDER` so the agentOS console hook runs before the stalling stock scripts (depends on PR #117) | nightly `test-ubuntu-live` passes well inside 7200 s |
-| 5 | `task_f79b23354fce40b0a988bf845ee9f604` | PR #118 removed unused trees; PR #144 moved 57 PD implementation/support sources out of `kernel/agentos-root-task/src` and removed the obsolete passthrough examples. The compiled SMC adapter and active SDK/simulator workspace crates remain. | PR #144 records the full gate after relocation; final release qualification must still run on the release revision |
-| 6 | `task_56eae59d9aa94d2d9d047f03fc9d22ad` | Trim `agentos.toml` to TCB PDs plus what `demo-test` needs; rewrite `docs/TCB.md` to name `cc_pd` and describe the real I/O path (virtualizer library in `guest_vmm`, IPC to driver PDs) with the PD split marked as target | booted PD list matches TCB.md; `make gate` and `make demo-test` green |
-| 7 | `task_b5a2798062024bd2b34632b1cbc1b664` | Replace source-grep assertions in `tests/platform` with behavioral tests or delete them | no `grep`-style source assertions remain |
-| 8 | `task_4fccd3eabf844e8f8a244aaacea87a6a` | PR #117 review items: remove `guest_vmm\|DIAG` printfs, `read_only` follows `media.writable`, reconcile `fault.c` per-tick reads with its comment, FreeBSD boot evidence for the vgic change | PR #117 checks green plus FreeBSD console log |
-| 9 | `task_2895878a309f431da2d082d75c93e20d` | Build `net_virt` and `blk_virt` as real PDs owning the sDDF queue regions; remove per-frame IPC to `net_pd`/`block_pd` | `test-guest-net`/`blk` pass through the new PD boundary; TCB.md diagram and manifest agree |
-| 10 | `task_f95d118416a24fa484c2c43f0d955b56` | The default descriptor boots the TCB services and native operator client; CC emits `agentOS boot complete`. PR #144 retired `linux_vmm_test.system` and passthrough `ubuntu-overlay.dts`, and relocated non-root-task PD sources. | `make gate` and `make demo-test` must qualify the final release descriptor |
-| 11 | `task_c2558424db0541b18c486fc7960013fe` | `serial_virt` as a real PD following the `net_virt`/`blk_virt` pattern; `cc_pd` becomes its client for guest consoles | `test-guest-console` and `test-ubuntu-virtio` pass through the new PD boundary; TCB.md invariant 2 held for console |
-| 12 | `task_d41eae5495924820bc2defa15750d4e8` | PR #149 provisioned isolated generic log rings, read-only identity/configuration pages and persistent notification wakeups; configuration no longer overlaps `0x10005000`. | Recorded full gate, real UART output, three access-fault probes, native runtime/NIC proof and host byte-level tests; requalify at release |
+| Order | Corrective action | Proof |
+| --- | --- | --- |
+| 1 | CI hygiene: drop the vestigial Python setup from `validate-topology`; decide whether cargo-test jobs install `qemu-utils` | ci.yml has no `setup-python`; `cargo test --workspace` green |
+| 2 | Move the two-hour Casper live proof to a scheduled workflow; keep the 30-minute initramfs proof per push | `ubuntu-live-nightly.yml` runs it; `ci.yml` does not |
+| 3 | `make gate` includes `test-guest-net`, `test-guest-blk`, `test-guest-console`; CI has one `os-claim-summary` job that needs boot + all guest proofs | `make gate` output names guest I/O; CI job graph |
+| 4 | ubuntu-live overlay replaces casper-bottom `ORDER` so the agentOS console hook runs before the stalling stock scripts (depends on PR #117) | nightly `test-ubuntu-live` passes well inside 7200 s |
+| 5 | PR #118 removed unused trees; PR #144 moved 57 PD implementation/support sources out of `kernel/agentos-root-task/src` and removed the obsolete passthrough examples. The compiled SMC adapter and active SDK/simulator workspace crates remain. | PR #144 records the full gate after relocation; final release qualification must still run on the release revision |
+| 6 | Trim `agentos.toml` to TCB PDs plus what `demo-test` needs; rewrite `docs/TCB.md` to name `cc_pd` and describe the real I/O path (virtualizer library in `guest_vmm`, IPC to driver PDs) with the PD split marked as target | booted PD list matches TCB.md; `make gate` and `make demo-test` green |
+| 7 | Replace source-grep assertions in `tests/platform` with behavioral tests or delete them | no `grep`-style source assertions remain |
+| 8 | PR #117 review items: remove `guest_vmm\|DIAG` printfs, `read_only` follows `media.writable`, reconcile `fault.c` per-tick reads with its comment, FreeBSD boot evidence for the vgic change | PR #117 checks green plus FreeBSD console log |
+| 9 | Build `net_virt` and `blk_virt` as real PDs owning the sDDF queue regions; remove per-frame IPC to `net_pd`/`block_pd` | `test-guest-net`/`blk` pass through the new PD boundary; TCB.md diagram and manifest agree |
+| 10 | The default descriptor boots the TCB services and native operator client; CC emits `agentOS boot complete`. PR #144 retired `linux_vmm_test.system` and passthrough `ubuntu-overlay.dts`, and relocated non-root-task PD sources. | `make gate` and `make demo-test` must qualify the final release descriptor |
+| 11 | `serial_virt` as a real PD following the `net_virt`/`blk_virt` pattern; `cc_pd` becomes its client for guest consoles | `test-guest-console` and `test-ubuntu-virtio` pass through the new PD boundary; TCB.md invariant 2 held for console |
+| 12 | PR #149 provisioned isolated generic log rings, read-only identity/configuration pages and persistent notification wakeups; configuration no longer overlaps `0x10005000`. | Recorded full gate, real UART output, three access-fault probes, native runtime/NIC proof and host byte-level tests; requalify at release |
 
-Implementation and ledger completion are distinct. PR #144 merged as
+PR #144 merged as
 `3f08ed106e13d90ee49d9815f4e7ed87c94e2ac7`; PR #149 merged as
-`915afd6356cb01aca1bf78d75cc268c67c456cd9`. Their MAC entries remain open as
-of 2026-09-16 and require reconciliation through the authorized ledger
-workflow. The merged changes must not be implemented a second time merely
-because those task states are stale.
+`915afd6356cb01aca1bf78d75cc268c67c456cd9`.
 
 ## 0.2 — Network desktop proof and release discipline
 
-**Historical scope change:** MAC cancelled `task_c5135a55f029480a800796e2b4fe33df`
-with disposition `deferred` on 2026-09-09 because Ubuntu systemd stalled before
+**Historical scope change:** Desktop qualification was deferred on 2026-09-09 because Ubuntu systemd stalled before
 login under QEMU TCG. The published v0.2 release excludes desktop qualification;
 that work moves to the pinned Debian guest path. The release workflow and
 systems/security narrative tasks are completed. The desktop acceptance design
@@ -266,17 +258,17 @@ Acceptance evidence:
 - The guest package set, RAM requirement, writable-state requirement, ports,
   credentials policy, and cleanup path are documented.
 
-MAC work:
+### Work in scope
 
-- `task_73b8e18d4e71424fb8223d7e555b1831` — finish the dual-guest authenticated
+- finish the dual-guest authenticated
   SSH prerequisite.
-- `task_c0cd7e7648c348e3a72fd9d66dadc121` — sustain bidirectional virtio-net
+- sustain bidirectional virtio-net
   traffic beyond one host RX descriptor cycle and shared-ring window.
-- `task_745e6c09bb5f4415ba8707c3d39192d0` — verify a bounded raw RFB frame
+- verify a bounded raw RFB frame
   without adding a viewer.
-- `task_c5135a55f029480a800796e2b4fe33df` — prove the network desktop session.
-- `task_30b9bcb838654949b26fd30595c26c3e` — implement the release workflow.
-- `task_f74e7395155a44019774e20ece7390b2` — publish the original,
+- prove the network desktop session.
+- implement the release workflow.
+- publish the original,
   evidence-backed systems/security narrative after the proof and release gate
   are true.
 
@@ -287,8 +279,7 @@ guest I/O, an image that boots only the 13 PDs the root task spawns, `net_virt`
 and `blk_virt` as real protection domains (TCB invariant 2 held for net and
 block), the never-compiled code removed, and a TCB page that describes what
 boots. Remaining virtualizer work (`serial_virt`) is item 11. The former 0.3
-outcomes below moved to 0.4 when this release was scoped; their MAC tasks are
-titled `v0.4:`.
+outcomes below moved to 0.4 when this release was scoped.
 
 ## 0.4 — Reproducible Linux and guest graphics
 
@@ -333,13 +324,13 @@ Linux baseline acceptance evidence:
 - the same Debian release and provisioning contract extend to amd64 when the
   v0.4 x86 VMM is ready.
 
-MAC work:
+### Work in scope
 
-- `task_7f6653b7dcc840b9ab7fa092685c9d57` - collapse Linux and FreeBSD onto
+- collapse Linux and FreeBSD onto
   one flavor-driven VMM implementation.
-- `task_a1d4e9d734e246c4a3807d614c2a6dc7` - compile declarative guest source
+- compile declarative guest source
   profiles into a guest-neutral runtime manifest and host-side test recipes.
-- `task_26e8b1157ffe449483d2fe1c44f2a8be` - replace Ubuntu live media with the
+- replace Ubuntu live media with the
   pinned Debian integration guest after parity is proven.
 
 ### Guest graphics foundation
@@ -383,13 +374,13 @@ throughput, not an interactive display latency result. Physical device
 ownership, target peer input isolation, guest resource reclamation/recreation,
 and final release integration remain unproven.
 
-MAC work:
+### Work in scope
 
-- `task_9cc7b9d4fbd14601b6b0851de4d300b8` — target-test the canonical
+- target-test the canonical
   framebuffer.
-- `task_cefc0f77327d4245ab9feb132cd1eb57` — implement guest virtio-gpu and
+- implement guest virtio-gpu and
   virtio-input.
-- `task_93ddbd0f497e4209a162e0f5527fc7cf` — maintain an evidence ledger for
+- maintain an evidence ledger for
   official Omarchy architecture, artifacts, repositories, and requirements;
   the maintained snapshot is `docs/omarchy-compatibility.md`.
 
@@ -427,15 +418,15 @@ Acceptance evidence:
 - Negative tests prove invalid GPA and capability use cannot escape the guest
   domain.
 
-MAC work:
+### Work in scope
 
-- `task_ede60b058fc745d296bad77044a57420` — implement VMX guest execution.
-- `task_5870ef2f51974ffe95099c3032d0f077` — implement UEFI and ACPI guest
+- implement VMX guest execution.
+- implement UEFI and ACPI guest
   boot.
-- `task_3a5da27d553a475092d35a9fa1cb90e9` — port canonical guest devices.
-- `task_5a7af19b3d99497a8c13b1f7ac57b230` — add desktop-class resource
+- port canonical guest devices.
+- add desktop-class resource
   profiles.
-- `task_4090f05598f74a9cafbb571a6271b6e5` — provide persistent writable guest
+- provide persistent writable guest
   storage.
 
 ## 0.5 — Persistent x86 desktop platform
@@ -455,11 +446,11 @@ Acceptance evidence:
 - a non-empty frame captured through `framebuffer_pd`;
 - explicit artifact and package-set provenance records.
 
-MAC work:
+### Work in scope
 
-- `task_0d6640b7822d4203b4f099fc66ad5aa9` — boot persistent Arch Linux to
+- boot persistent Arch Linux to
   authenticated SSH.
-- `task_c683669084ad40078995b500d1934a59` — qualify x86 DRM, input, and a
+- qualify x86 DRM, input, and a
   Hyprland-class compositor.
 
 ## 0.6 — Official Omarchy qualification
@@ -484,19 +475,19 @@ Acceptance evidence:
   non-uniform compositor frame, compared with the pinned Ubuntu desktop proof;
 - exact guest release identity recorded in release evidence.
 
-MAC work:
+### Work in scope
 
-- `task_67e3fd4664c84a97a41531b1644339cd` — qualify an official reproducible
+- qualify an official reproducible
   Omarchy artifact.
-- `task_a2fa1b6bafa34b3293c27279a359e864` — install to encrypted persistent
+- install to encrypted persistent
   storage and reboot to SSH.
-- `task_656b748000c94294aaf2ddba22666a96` — prove the official Hyprland desktop.
-- `task_3c0aaeeeec54412f86dd69273755feef` — qualify update, rollback, and
+- prove the official Hyprland desktop.
+- qualify update, rollback, and
   recovery.
 
 ## 1.0 — Dual-architecture qualification
 
-`task_9b6e2ee0bc5249cab64a402b3cb1ae60` owns the stable release decision. The
+Maintainers own the stable release decision. The
 release must bind its version, source revision, contracts, gate results,
 artifact checksums, limitations, release notes, and presentation edition. A
 missing proof is a stated limitation or a release blocker; it is never inferred
@@ -683,7 +674,7 @@ its own merits; it should not be on the critical path for any agentOS release.
 - Review and update the authoritative `DESIGN.md` for every release, including
   patches, and reconcile overview and implementation guidance with it.
 - Human maintainers choose when a minor or major release is scheduled.
-- MAC tasks own execution. This file records ordering and product boundaries,
+- GitHub Issues and Projects track execution. This file records ordering and product boundaries,
   not live completion state.
 - Every release outcome names the command and retained artifact that prove it.
 - Current behavior, current limitation, near-term investment, and long-term

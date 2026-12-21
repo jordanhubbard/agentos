@@ -200,8 +200,7 @@
     "later_process_exit": {
       "code": 137,
       "cause": "unresolved SIGKILL after captures and guest-console diagnosis",
-      "kernel_and_user_oom_log_entries": false,
-      "followup_task": "task_3bea4cc3256d495da091d83eda0d004a"
+      "kernel_and_user_oom_log_entries": false
     }
   }
 }

@@ -1,7 +1,6 @@
 {
   "qualification": "Microkit 2.1.0 and 2.3.0 userspace API compatibility",
   "date": "2026-09-17",
-  "task": "task_6551c1925f654bdb9a8518943accb74c",
   "default_sdk": "2.1.0",
   "candidate_sdk": "2.3.0",
   "candidate_archives": {

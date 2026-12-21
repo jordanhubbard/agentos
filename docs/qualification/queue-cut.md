@@ -106,4 +106,4 @@ checkouts. The 268 hashed files in `_build/evidence/dec20-queues/`
 include command logs, serial output, failures and
 receipts. The two private bundles were removed after checking their
 manifest pins and every payload digest. The remaining activation work
-stays under MAC task_6d0b4524d16e490c9a3c91ebf136737a.
+remains open.

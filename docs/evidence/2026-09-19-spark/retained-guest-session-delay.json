@@ -2,7 +2,6 @@
   "schema_version": 1,
   "date": "2026-09-19",
   "status": "failed_guest_retained",
-  "task": "task_00ba79d8c6024e43a5cb3d7dffff9696",
   "runtime_revision": "b16bfe214f9dbc04fdde6265bd343bd058135563",
   "host_cli_revision": "eb60715",
   "host_cli_note": "Rebuilt during boot for console data_hex diagnostics; input submission behavior unchanged.",

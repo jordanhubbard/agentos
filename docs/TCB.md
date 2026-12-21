@@ -1182,8 +1182,7 @@ the host drain until the backend was full with a pending descriptor, then
 recovered all 262,144 position-dependent bytes exactly. Payload SHA-256:
 `3d01ad5a6b80788d4152bd2e9bcd2cd86b6a340ace5d8d3f9a00e57a2b56deda`.
 This qualifies that bounded sustained-output case; it does not qualify
-dual-guest lifecycle behavior. MAC `task_f0be9d2f86204aa6bf06c34f6464fc0c`
-retains the target and full-gate evidence.
+dual-guest lifecycle behavior.
 The production available/used-ring handler also has host coverage for deferred
 and exact-once completion, retained heads, cursor wrap and invalid availability.
 
@@ -1521,11 +1520,10 @@ image: `nameserver`, `log_drain`, `serial_pd`, `virtio_blk`,
 `guest_vmm_secondary`, `fault_inject`,
 and `test_runner` + `event_bus` are added only to the image variants that use
 them), and
-`agentos.toml` lists that same set and nothing else (MAC
-`task_56eae59d9aa94d2d9d047f03fc9d22ad` trimmed the manifest from 39 ELFs;
-MAC `task_f95d118416a24fa484c2c43f0d955b56` then dropped `controller`,
+`agentos.toml` lists that same set and nothing else. The manifest shrank
+from 39 ELFs. The descriptor also dropped `controller`,
 `event_bus`, `init_agent`, `agentfs`, `vfs_server`, `net_server`,
-`framebuffer_pd`, and `usb_pd` from the descriptor). The riscv64 descriptor
+`framebuffer_pd`, and `usb_pd`. The riscv64 descriptor
 had kept its own copy of that era — `event_bus`, `irq_pd`, `timer_pd`,
 `controller`, `init_agent`, `agentfs`, `vibe_engine`, `vfs_server`,
 `net_server`, `framebuffer_pd` — because it never tracked the aarch64

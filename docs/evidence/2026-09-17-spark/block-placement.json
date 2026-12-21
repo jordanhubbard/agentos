@@ -1,7 +1,6 @@
 {
   "qualification": "Explicit block adapter placement and rebind preservation",
   "runtime_revision": "85103199b752516b1f872c14620b626a14245c47",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "focused": {
     "command": "make test-x86-block-host test-virtio-backends-build SEL4_SDK_VERSION=2.3.0",
     "result": "PASS exit 0",

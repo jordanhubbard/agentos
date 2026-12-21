@@ -66,6 +66,5 @@
     "Guest ACPI and canonical x86 virtio I/O remain outstanding",
     "128MiB fixed composition is not desktop-profile admission or capability reclamation",
     "The exit limit and failure outcome are unchanged"
-  ],
-  "mac_task": "task_75911bb6a76445858108b916d8192b73"
+  ]
 }

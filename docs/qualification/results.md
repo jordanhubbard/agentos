@@ -117,17 +117,16 @@ Use an empty build directory. Retain the output path and exact options.
 
 ## Dependency and handoff ledger
 
-MAC umbrella `task_ddf70373ed324f12be4aa201ccbe9f03` stays open.
-Dispatch is paused. The acceptance table supplies the completion oracles.
+GitHub Issues and Projects track outstanding work. The acceptance table defines each gate.
 
-|Order|Held MAC task|Required output and dependency|
-|---|---|---|
-|M1/M4|task_3579972616fc2eb5fd759bcfd8e53502|Dedicated PC99 model, approved removable media procedure, serial, reset and DMA evidence before device enablement.|
-|M2/M3|task_3dbf18c08d8b12a27835099518448d88|Supervised lifetime and peer deadline tests, protected events and collector failure before tenant access.|
-|M4|task_395e7c3665d5e6d8e5c0165f4f92a759|Verified stock image fitting transport and sustained mixed guest workload after isolation gates.|
-|M5|task_dbf7b60651cb65b9d9e29467d3bf419e|Dedicated nodes, quorum, durable identity and external storage/network fences after hardware qualification.|
-|M6|task_e305298d793c1be94e1945b35b2b3668|Versioned per-VM state, atomic volume cut and connection probes after M5.|
-|M7/M8|task_5513f5184a711294d9136673c66fc980|Multi-host pressure, loss, recovery, upgrade and soak after M6.|
+|Order|Required output and dependency|
+|---|---|
+|M1/M4|Dedicated PC99 model, approved removable media procedure, serial, reset and DMA evidence before device enablement.|
+|M2/M3|Supervised lifetime and peer deadline tests, protected events and collector failure before tenant access.|
+|M4|Verified stock image fitting transport and sustained mixed guest workload after isolation gates.|
+|M5|Dedicated nodes, quorum, durable identity and external storage/network fences after hardware qualification.|
+|M6|Versioned per-VM state, atomic volume cut and connection probes after M5.|
+|M7/M8|Multi-host pressure, loss, recovery, upgrade and soak after M6.|
 
 ## Handoff measurements
 
@@ -232,22 +231,20 @@ include an `EVIDENCE_SHA256` index. Check with `sha256sum -c EVIDENCE_SHA256`
 and separately `sha256sum -c SHA256SUMS`. The indexes establish local file
 consistency only.
 
-## Reconciliation with open MAC tasks, December 20
+## Implementation evidence, December 20
 
 The following implementations already exist in the ancestry of
 origin/main 5f075df625. Local gates exercised the qualification branch.
-A MAC close attempt on the observer returned an admin scope error.
-Dispatch remained paused. No administrative override or ledger closure
-is implied here. See the private `_build/evidence/dec20-pci/pci-gate.log`
+See the private `_build/evidence/dec20-pci/pci-gate.log`
 and reproduce with the individual Make targets below.
 
-|Task|Source and local evidence|
+|Area|Source and local evidence|
 |---|---|
-|task_2a9c2e6eb18443bbab8e0aeab63b647a|cf26468dc0, `make test-authority`. Boot descriptor counts, repeated reads, CC and agentctl agreement, valid page read then root-observed write fault. No live capability enumeration.|
-|task_27fd1a8bc5e54bdca6ced4fe7e3413f0|0f748fdf3b, [library](../../kernel/agentos-root-task/include/cap_lend.h), `make test-cap-lending`. Verified borrowed pattern, live subdelegation, descendant revocation and fault on later access. Previously copied data survives.|
-|task_c2ea19b82ed3439a9d11c707a53fdd4a|876c24c140, [root fault installer](../../kernel/agentos-root-task/src/main.c), `make test-child-spawn`. The parent submits a TCB via a separate endpoint. Root installs the badged handler directly and observed the withheld read fault. The parent still chooses the TCB. T5 already used direct root installation.|
-|task_98c215065bd248cfb6c6bb4ae6fbdb73|fff9ab125b, [ring initialization](../../services/fault-handler/fault_handler.c), `make test-fault-handler test-authority`. AArch64 IPC loop, ring boundary round trips and one private ring frame verified.|
-|task_329767866854441f9d38eacf6c99b311|41e6305a5c and [CI gate](../../.github/workflows/ci.yml). Local `make test-riscv64` verified the signed manifest, 9 of 9 PD starts, boot completion and zero reported faults. No hosted Actions result inferred.|
+|Authority|cf26468dc0, `make test-authority`. Boot descriptor counts, repeated reads, CC and agentctl agreement, valid page read then root-observed write fault. No live capability enumeration.|
+|Capability lending|0f748fdf3b, [library](../../kernel/agentos-root-task/include/cap_lend.h), `make test-cap-lending`. Verified borrowed pattern, live subdelegation, descendant revocation and fault on later access. Previously copied data survives.|
+|Fault handling|876c24c140, [root fault installer](../../kernel/agentos-root-task/src/main.c), `make test-child-spawn`. The parent submits a TCB via a separate endpoint. Root installs the badged handler directly and observed the withheld read fault. The parent still chooses the TCB. T5 already used direct root installation.|
+|Fault ring|fff9ab125b, [ring initialization](../../services/fault-handler/fault_handler.c), `make test-fault-handler test-authority`. AArch64 IPC loop, ring boundary round trips and one private ring frame verified.|
+|RISC-V|41e6305a5c and [CI gate](../../.github/workflows/ci.yml). Local `make test-riscv64` verified the signed manifest, 9 of 9 PD starts, boot completion and zero reported faults. No hosted Actions result inferred.|
 
 ## December 20 campaign
 
@@ -291,9 +288,7 @@ when the local bundle was copied back to
 outputs. To regenerate them use `make qualification-pair`. Use the new
 bundle's own checksum file since build paths and packaging can differ.
 
-MAC also denied closure of task_0a88cd6e034e4219808e367dd961ccc2 with
-an admin scope error after the [PCI reruns](pci.md#failed-state-and-rerun).
-The ledger remains authoritative for administrative state.
+See the [PCI reruns](pci.md#failed-state-and-rerun).
 
 ### Load and recovery receipts
 
@@ -564,8 +559,7 @@ The HP panel, Pi boot and a deployable cluster installer remain open.
 
 See the [concurrent copy trials](writer.md#concurrent-copy-evidence)
 for eight checkpoint scenarios and the [changed worker](dec20/frozen-source.sha256).
-MAC task `task_9b041bdde2ad45a4b311a23395127528` tracks the unresolved
-service gap. The running 24-hour soak uses the earlier
+The service gap remains unresolved. The running 24-hour soak uses the earlier
 [soak sources](dec20/soak-source.sha256) and cannot qualify these changes.
 
 The combined host tree passed `cargo test -p xtask` (197 unit and two
@@ -629,8 +623,7 @@ reached the private gateway. Both were shut down and released after
 validation. These timings include the deliberate loss of quorum and
 measure cold boot with lost connections. They give no availability
 bound for a fleet or a general guest. The outer process and its disks
-remained available. Loss of that process is tracked separately under
-task_df931493339a4468ba5c320cea3fbfad.
+remained available. Loss of that process remains a separate risk.
 
 The final host suite passed with the optional remoteos-sdl binary
 absent. The xtask run passed 201 library and two additional tests.
@@ -767,8 +760,7 @@ A pilot under the original suite name is excluded. During extraction
 of the dedicated target a missing Rust error propagation operator
 blocked compilation. Fixed before all four runs. Private logs under
 `_build/evidence/notifications-1220/failover/` include these failures.
-Physical fencing and controller recovery remain open under
-task_dbf7b60651cb65b9d9e29467d3bf419e.
+Physical fencing and controller recovery remain open.
 
 Host regression passed with the optional remoteos-sdl binary unavailable.
 The xtask suite passed 202 library and two integration tests.
@@ -839,7 +831,7 @@ umasks 077 and 022 in different checkouts. The local handoff at that revision wa
 the updated diagnostic revision. Older sets including pair-VdOWZE predate
 the U-Boot digest check. The new images provide no installer, persistent
 store, local cluster service, or AMD guest support. Physical follow-up
-is task_194ad7737e184afbadc9f47dc2db2575. The soak started before these
+remains open. The soak started before these
 changes. Its results cannot qualify this revision.
 
 `make gate` exited successfully on the [earlier probe tree](dec20/spinner-source.sha256).
@@ -1001,7 +993,7 @@ and verified the Pi digest. NDU3qR truncated the reader firmware to
 1 MiB. The installer rejected it and published no disk pair.
 The W5VHU6 archive was also unpacked to fresh sparse files. Both raw
 hashes, sgdisk verification and sfdisk verification passed. Physical
-readback is tracked under task_6e38d5259f7b41aea1ea594974671225.
+readback remains unverified.
 
 ## Voter transport regression
 
@@ -1057,7 +1049,7 @@ make qualification-custody-notifications
   Local receipts are under `_build/evidence/voter-transport/`.
 * The 420 s bounded repeat E37DK7 completed in 51.198 s with cached
   assets. The 216730512-byte QEMU transfer took 1917 ms from stop to
-  running. Follow task_aba71317c41f4ba0a0491f5df8bc6e7a for cleanup
+  running. Verify cleanup
   after an external timeout.
 * Independent checkpoint eQdZWr denied the wrong cut and duplicate
   claim. The replacement obtained a permit at revision 8. Guest records
@@ -1105,8 +1097,7 @@ loss to receipt. All five successful guarded controls exited without
 adopted children. Host policy, make test-host, 218 xtask unit tests
 and two integration tests passed. The optional remoteos-sdl binary
 was unavailable. No hardware or remote fencing claim follows.
-Whole-host or independent guardian loss remains open under
-task_003fc97b502d4303a5b4ebc34ddff078.
+Whole-host or independent guardian loss remains open.
 
 ### Receiver period and IPC experiments
 
@@ -1255,8 +1246,7 @@ decode checks. Both checksum lists passed against the local files.
 Only archives, checksum lists and selected logs were copied to the shared
 workspace. [Rechecking](runbook.md#check-transported-media-and-returned-captures)
 the shared copies took 7.436 s for 8 GB PC99 and 14.574 s for 16 GB Pi.
-These are emulated capacities. Physical writes and boots remain open
-under task_6e38d5259f7b41aea1ea594974671225.
+These are emulated capacities. Physical writes and boots remain open.
 
 The [controls](dec20/readback.jsonl) include two successful raw captures
 from provision-YjS9Um. On separate copies overwrite one byte with 0x51
@@ -1292,9 +1282,9 @@ the manifest and the manifest matched the export event. The disposable
 checkpoint was removed. Repeat the private export to reproduce the
 load. The ordinary and spare activations verified 14 and 13 acknowledged
 records respectively. A corrupt staged cut still requires recovery
-from a separately verified copy. Task task_a7f5f3e5f50e4479a16c9dcc34eebbed
-tracks that case. Queue saturation and attribution inside the board
-remain open under task_38c97faff1aa4d60b4f206cbc618d5b8.
+from a separately verified copy.
+Queue saturation and attribution inside the board
+remain open.
 
 ### Replica and board regression coverage
 
@@ -1356,8 +1346,7 @@ or unrelated process failure is inconclusive. Never target a device.
 `make test-host policy-check` returned zero with the optional
 remoteos-sdl binary absent. Only host qualification code changed.
 The board gate was not rerun for this increment. Cold recovery from
-the committed but unused volume remains under
-task_57312476374b4930971004406783b0ed.
+the committed but unused volume remains open.
 
 ### Recovery from an unused committed disk
 
@@ -1425,7 +1414,7 @@ guardians reported zero remaining children.
 The host gate passed with the optional remoteos-sdl binary absent.
 Rust passed 227 unit and two integration tests. Board code was unchanged
 and the board gate was not repeated. Replicated storage and throughput
-limits remain open under task_964ae04a6bae4997853da756b31d0781.
+limits remain open.
 
 ### Block receiver and durable seal
 
@@ -1523,8 +1512,7 @@ PQcNng detected the corrupted seed, cancelled before final suspension
 and finished with 12 source records. PK945A detected the post-fence
 fault before import and kept staged-1 ownership with zero writers.
 Neither activated the receiver. These results apply to private
-same-host emulation only. Full hardware FP/SIMD state remains open
-under task_e6a6eb78a4d94dc6bcfcf9c9b5b675a1.
+same-host emulation only. Full hardware FP/SIMD state remains open.
 
 The final full-copy control kqCTK9 reported a 3.591524 s callback,
 write gap below 3.844 s and 14 records. FfFRrk killed the source
@@ -1699,8 +1687,8 @@ Supplying the tracked pair-109xgP.sha256 resolved that build error.
 with carriage returns and subsequent job notifications removed.
 [Intermediate tests](dec20/el0-wake.jsonl) include 6ExCsN and 2eMPK3.
 The second process was active at both cuts. Thus both orders were
-observed across the series. MAC task_ab4e91d949c34445b135d5dd002dd189
-tracks the unresolved intermittent symptom. The parent task remains
+observed across the series.
+The intermittent symptom remains unresolved. Qualification remains
 open for arbitrary kernel cuts, pending faults and lazy ownership.
 The test operator and single guest remain trusted. No change to the
 kernel, formal proof scope or hardware support follows from these runs.
@@ -1966,7 +1954,7 @@ a failed FP completion check and quarantined itself. The controller
 timed out reading the suspend reply. This failed before the intended
 cancellation and cannot count as a successful rollback. The original
 diagnostic cannot distinguish the missing marker from a bad PC.
-Track this in task_2524bf014277439bac4a60586bfef988. There is no
+There is no
 established causal link to the shorter waits.
 
 The same capped build passed stopped v5 import sppPRS, stock
@@ -2373,7 +2361,7 @@ All five guardians reported scratch removal and no remaining children.
 The negative runs retain failed scenario verdicts. Local logs are under
 `_build/evidence/checkpoint-supervisor-<suffix>`. No connection or
 application resumed after the kill. Recovery with a new writer epoch
-remains open under task_adb07209c14549049e5f8afe2d43fab6.
+remains open.
 
 Final source passed `cargo test --offline -p xtask` (247 unit and two
 integration tests) and `make test-host policy-check` with the optional
@@ -2420,7 +2408,7 @@ The two crash injections ran before a comment relocation. The planned
 control used `make qualification-checkpoint-fp-exhaust AOS_FP_RELOAD=1`.
 All executing cases missed the five-second dispatch target. M6 and M7
 remain partial. Loss of the outer custodian still destroys the lab
-store. Follow-up task_4238f822d1c54ee9ac1290a5d7013809 covers surviving
+store. Follow-up work covers surviving
 quorum and recovery of the newest writable volume.
 
 `cargo test --offline -p xtask` passed 247 unit and two integration
@@ -2453,8 +2441,7 @@ Both positive runs read the last durable record from a fresh guest,
 synchronized a marker, verified new HTTP content, exited and passed
 full disk comparison. Neither volatile execution nor TCP survived
 the second crash. There is no host loss test. The verified write
-is on a disposable copy. The follow-up task_d11c612af3354df8b0ef85ebea9722f4
-tracks persistence across lab teardown.
+is on a disposable copy. Verify persistence across lab teardown.
 
 Earlier trials used a shared event file for two process clocks. Use
 the final runs for separate timestamp streams. In 0aE5oC the original
@@ -2510,7 +2497,7 @@ under `_build/evidence/`.
 `cargo test --offline -p xtask` passed 249 unit and two integration
 tests. `make test-host policy-check` passed with optional remoteos-sdl
 absent. The full OS gate was not rerun for these host changes. M6–M8
-remain partial. Task `task_7266739f47734f7eb3d79e57e03abfd1` covers
+remain partial. Further work covers
 transfer and exclusive admission across separate storage roots.
 
 ### ARM v7 source storage fence, December 20
@@ -2551,7 +2538,7 @@ Clean clone cargo test --offline -p xtask passed 260 unit and two
 integration tests. make test-host policy-check passed with the optional
 remoteos-sdl check skipped. No new kernel or target image change,
 full OS gate or physical acceptance was claimed. Destination provider
-enforcement remains open under task_2845c9a2c53546989ec21f1679897492.
+enforcement remains open.
 
 ### ARM v7 destination storage enforcement, December 20–21
 
@@ -2592,8 +2579,7 @@ CPU and I/O. These are observations, not an isolated benchmark.
   labels. The 40-second host deadline remains.
 * Default stopped at invalid source cut before grant rotation.
   The ABI check combines several conditions. This evidence does not
-  identify which failed. Keep that refusal and investigate under
-  task_a2b0ef40f0774bb5a689fc11e0529fa1.
+  identify which failed. Keep that refusal and investigate.
 
 Retry, load and raw all recorded an echoed line starting with
 `4 5 6;` and failed the sequence parser. Success, stressed and
@@ -2618,9 +2604,8 @@ RAM, CPU, interrupts, virtual timer state, devices and FP. They
 preserved the split HTTP response and reported no HTTP retry. Both
 ends denied the actual QEMU writes outside their grant. There is
 no guarantee of uninterrupted service. The application target of
-less than 5000 ms was missed. See task_34b95a55447c44fab76a17ff08e1020f.
-Recovery across controller death before first dispatch remains open
-under task_87cea2763afc4ccd9346562b7fc605b2.
+less than 5000 ms was missed.
+Recovery across controller death before first dispatch remains open.
 
 The final source manifest applies to success, baseline, stressed and
 confirmation. The earlier failure cuts preceded the polling change,
@@ -3058,7 +3043,7 @@ were unchanged. No new make gate or physical run is claimed.
 
 ## Observer-mediated recovery
 
-MAC task_46476a65d6284b19aaaed5a77e333387. Reproduce with
+Reproduce with
 [the dual trial commands](volume.md#sequential-arm-process-failures)
 and the [forced cancellation](volume.md#cancellation-before-the-source-fence). See the [trial extracts](dec21/recoveryauth.jsonl),
 [versions and host checks](dec21/recoveryauth.txt) and
@@ -3108,7 +3093,7 @@ or independent fencing result is claimed.
 
 ## Two supervised emulator nodes
 
-MAC task_bd79f63db480478fb2d1f4a3e0b54b60. See the
+See the
 [runbook](runbook.md#two-supervised-emulator-nodes),
 [authority model](roles.md#membership-across-pc99-and-arm-virt-restarts),
 [event extracts](dec21/nodes.jsonl), [input pins and versions](dec21/nodes.txt)
@@ -3153,12 +3138,12 @@ binary missing. Offline xtask passed 274 unit and two integration
 tests. This host-only change makes no new target gate or verification
 claim. The two boards run on one machine. Data-plane continuity,
 independent host authentication, Pi execution and Ryzen compatibility
-remain open. MAC task_ee666c10891d4b58a0e8832c6811cba0 tracks gateway
+remain open. Remaining work includes gateway
 isolation and in-system progress.
 
 ## Confined gateway results
 
-MAC task_ee666c10891d4b58a0e8832c6811cba0.
+
 [Reproduction](runbook.md#exercise-gateway-failures),
 [trust model](roles.md#confined-per-board-gateways),
 [events](dec21/gateways.jsonl), [commands and versions](dec21/gateways.txt)
@@ -3198,11 +3183,11 @@ removed scratch. Offline xtask passed 274 unit and two integration
 tests. Make test-host policy-check passed with remoteos-sdl skipped
 because the external binary was absent. No new target gate, physical
 cluster, formal assurance or live migration result is claimed.
-Guest placement is tracked under task_8a48db4b09f743acb6b80e946e43b2e1.
+Guest placement requires separate qualification.
 
 ## Guest placement through a gateway
 
-MAC task_8a48db4b09f743acb6b80e946e43b2e1. See
+See
 [reproduction](runbook.md#place-a-managed-arm-guest),
 [authority](roles.md#managed-buildroot-admission),
 [trial events](dec21/guestjobs.jsonl), [input hashes and toolchain](dec21/guestjobs.txt)
@@ -3234,7 +3219,7 @@ workload wrote its own 32-byte ID and 1048576 zero bytes in /tmp.
 An independent host sha256sum matched the guest reports for all
 six jobs. Each replacement preserved its file and advanced uptime
 across suspension. No disk durability, remote placement or migration
-claim follows. The next I/O task is task_0b54b2c573b444aabd434e196668e23d.
+claim follows.
 
 The original cluster-nodes-PvSZuW and cluster-gateways-S1Aldf
 regressions passed. All five receipts recorded cleanup with zero
@@ -3331,7 +3316,7 @@ The repeat ran after those tests exited. Host load was uncontrolled.
 All three missed the five-second application target. The busy case
 also missed dispatch. The interval from dispatch to application
 receipt ranged from 1.287 to 2.182 seconds. Keep timing qualification
-open under task_34b95a55447c44fab76a17ff08e1020f.
+open.
 
 All three had matching export and readback, continued the original
 HTTP request without observed retry, verified 23, 23 and 24 journal
@@ -3743,7 +3728,7 @@ the intended rejection. Each positive suite independently booted
 a damaged nameserver bundle and verified refusal. The allocator is
 boot-only, serialization is implicit, the caller test code is trusted,
 and missed reports can stall boot until the external watchdog fires.
-Follow task_9177e6aea51a4f63a7daf28661fcdcbd for supervisor recovery,
+Verify supervisor recovery,
 partial launch rollback and live generation accounting. M2 remains open.
 
 #### Media and control plane regression
@@ -4871,8 +4856,8 @@ On the trial overlay, `make gate QEMU_TEST_TIMEOUT=420` exited zero
 with [45 board checks](dec21/source-block/gate.txt), including
 two-guest routing and durable reconciliation. This gate used the
 same target code as final replay. The dedicated migration runs above
-exercise the opt-in source image. The MAC task hub login tunnel was
-unavailable. Keep M6 open under the existing qualification parent.
+exercise the opt-in source image.
+M6 remains open.
 
 ### December 21 · direct pre-copy disk staging and seed verification
 
@@ -4930,7 +4915,7 @@ children and scratch removal. No automatic rollback is inferred.
 A separate ordinary transfer C7l8RZ with AOS_FP_STORAGE=transfer,
 AOS_FP_STAGE=parallel and no source period override passed through
 release. Its callback took 6585962 µs. This run is outside both busy
-series. The MAC task hub SSH tunnel failed during follow-up creation.
+series.
 
 ### December 21 · bounded guest RAM refresh
 
@@ -4984,7 +4969,7 @@ their timing failures. Host tests passed 304 unit and two integration
 tests plus the separately invoked SATA write case. make test-host
 policy-check passed with optional remoteos-sdl absent. These changes
 affect the host harness and guest workload. The OS gate was not rerun.
-The MAC hub tunnel failed during follow-up creation. Physical link
+Physical link
 saturation, general workload migration and M6 remain unqualified.
 
 ### December 21 · stock applications under fenced pre-copy
@@ -5030,7 +5015,7 @@ passed through release at 5971456 µs. Both missed the callback target.
 The host suite passed 306 unit and two integration tests plus the
 separately invoked SATA write case. make test-host policy-check passed
 with optional remoteos-sdl absent. The host-only change did not rerun
-the full board gate. The MAC login tunnel remained unavailable.
+the full board gate.
 These trials provide no physical or cross-ISA migration evidence.
 
 ### December 21 · Linux monotonic clock across direct pre-copy
@@ -5446,8 +5431,7 @@ positive parser input separately. The real qualification runs above
 check actual disks. Final offline xtask ran 312 unit tests and two
 integration tests successfully. The ignored identical SATA write test
 passed through make qualification-desktop-write. Make test-host and
-policy-check passed. The MAC follow-up could not be confirmed because
-the SSH tunnel did not become ready.
+policy-check passed.
 
 [Host versions and tests](dec21/pi-board/host.txt) record the
 incremental base. Local builds overlaid the listed files on that
@@ -5598,8 +5582,7 @@ reconciliation. Existing warnings included unused declarations,
 VMM macro redefinitions and possible truncation of a test diagnostic.
 The [shared export rerun](dec21/native-disk/shared.json) also passed
 five boots and two replacements in 140942 ms reading pc99.raw directly
-from the retained shared path before staging. The MAC SSH tunnel
-failed to open for follow-up creation and queue inspection.
+from the retained shared path before staging.
 
 ### December 21 · portable disk lab and supervisor loss
 
@@ -5696,9 +5679,7 @@ disk. The latter retained the slot. All five guardians cleaned up.
 The [final gate](dec21/portable/gate.txt) exited zero with
 `make gate QEMU_TEST_TIMEOUT=300`. It recorded 25 AArch64, ten x86
 and ten RISC-V passes, including [71 two-guest network checks](dec21/portable/network.txt).
-The MAC login tunnel failed to open for queue inspection and follow-up
-creation. Track the default deadline misses and repeated costs under
-task_a718430d799a40059215d54000fcb8c6 when the hub is available.
+Track default deadline misses and repeated costs.
 
 ### December 21 · UEFI installation
 
@@ -5754,7 +5735,7 @@ programs and host harness used their own end-to-end tests above.
 Final make test-host policy-check passed with optional remoteos-sdl
 absent. Cargo test --offline -p xtask passed 312 unit tests and two
 integration tests. Make qualification-desktop-write passed the ignored
-test separately. The MAC login tunnel failed during follow-up creation.
+test separately.
 
 The writer installs diagnostic media only. Physical boot, onboard
 network and storage drivers, production authority and cluster enrollment
@@ -5906,9 +5887,7 @@ ignored disk test passed separately via make qualification-desktop-write.
 exited zero with 45 board passes and 71 two-guest VNET markers.
 This run used the initial host overlay before pin updates. Its target
 code matches the final diagnostic. The standalone ARM test exercises
-the new diagnostic separately from the native OS gate. MAC task creation
-and ready lookup failed at the client login tunnel. Reconcile the
-turnover evidence with task_a718430d799a40059215d54000fcb8c6 when available.
+the new diagnostic separately from the native OS gate.
 
 ### Direct clock comparison and independent ownership replay · 21 December
 
@@ -5942,9 +5921,7 @@ failures. No default change is justified by these samples.
 The final host checks passed make test-host policy-check, 324 xtask
 unit tests and two integration tests. The ignored SATA case passed
 via make qualification-desktop-write. These were host tooling changes
-and no OS gate rerun was performed for this increment. The MAC tunnel
-failed during staged task creation and ready lookup. Reconcile with
-task_a718430d799a40059215d54000fcb8c6 when the hub is accessible.
+and no OS gate rerun was performed for this increment.
 
 ### Split storage and CPU retry counters · 21 December
 
@@ -5974,8 +5951,6 @@ checker rejected six independently modified histories. Three series
 controls were also rejected. Host and policy tests passed, including
 326 xtask unit tests, two integration tests and the separately run
 ignored disk case. This host-only change did not rerun the OS gate.
-MAC task creation and ready lookup failed at the login tunnel. Reconcile
-with task_a718430d799a40059215d54000fcb8c6 when available.
 
 ### VMM block drain generation, 21 December 2026
 
@@ -6007,8 +5982,6 @@ corrected delay cap passed replay and the new CLI regression tests.
 Five altered cancellation histories and four invalid series controls
 were refused. Host and policy checks passed with 328 xtask unit tests,
 four integration tests and the ignored disk test run separately.
-MAC task lookup failed at the login tunnel. Reconcile creation and
-follow-up with task_a718430d799a40059215d54000fcb8c6 when available.
 
 The OS gate passed on the gate overlay with 45 board passes and 71
 VNET markers. The specialized v7 tests above exercised the new code
@@ -6036,8 +6009,7 @@ provider and QEMU denied writes. No restart was attempted. The series
 checker rejected seven altered or mixed histories. Final host tests
 passed with 329 xtask unit tests, four integration tests and one disk
 test separately, plus test-host and policy-check. This controller-only
-change did not rerun the generic OS gate. MAC task lookup still failed
-at the login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+change did not rerun the generic OS gate.
 
 The final file-only repeat also passed three of three, with 4.046–4.646
 second callbacks and final stop bounds spanning 2.762 to 3.160 seconds.
@@ -6073,8 +6045,7 @@ passed. The prior held-write group still failed its deadline.
 The Rust suite passed 330 unit tests, four integration tests and the
 separately selected disk test. Host and policy checks passed. Only the
 host controller changed. These QEMU runs did not rerun the generic OS
-gate. MAC ready lookup failed at the SSH tunnel. Reconcile the follow-up
-under task_a718430d799a40059215d54000fcb8c6 when available.
+gate.
 
 ### Receiver loss after import, 21 December 2026
 
@@ -6103,8 +6074,7 @@ Final checks passed 331 xtask unit tests, four integration tests, the
 separate ignored disk test and host and policy checks. Both prior
 file-only series still passed and both protected groups retained their
 deadline failures. The host-only changes did not rerun the generic
-OS gate. MAC ready lookup failed at the SSH tunnel. Reconcile follow-up
-with task_a718430d799a40059215d54000fcb8c6.
+OS gate.
 
 ### Reserved destination after imported receiver loss, 21 December 2026
 
@@ -6119,8 +6089,7 @@ ended with verified staged ownership and neither destination active.
 The checker rejected ten altered or mixed histories. Final host
 validation passed 332 unit and four integration tests, the separately
 enabled SATA test and Make host and policy checks. No new generic OS
-gate or physical trial ran. MAC ready and follow-up creation failed at
-the login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+gate or physical trial ran.
 Next profile the second RAM import and clock restore against the same
 three-run deadline with both fences and the double-loss control.
 
@@ -6140,8 +6109,6 @@ rejected. Prior cold and reserved series retained their deadline misses
 and two earlier file series passed. Host checks passed 333 unit tests,
 four integration tests, the separate SATA test and host and policy
 targets. This host harness change did not repeat the full OS gate.
-The MAC tunnel failure still leaves task_a718430d799a40059215d54000fcb8c6
-to reconcile.
 
 ### UEFI diagnostic media after body verification, 21 December 2026
 
@@ -6156,9 +6123,7 @@ service was installed. The Pi payload was read and hashed only.
 
 334 unit tests, four integration tests, the independent SATA and C
 comparison tests, host and policy checks passed. No generic OS gate ran
-for this pre-OS writer change. MAC ready and staged follow-up failed at
-the SSH login tunnel. Reconcile the persistence follow-up against
-task_a718430d799a40059215d54000fcb8c6.
+for this pre-OS writer change.
 
 ### Interim 24-hour soak through cycle 79
 
@@ -6183,8 +6148,7 @@ No real devices or cluster services were installed.
 
 The host run passed 335 unit tests, four integration tests, separate
 SATA and C checks, test-host and policy-check. No new generic OS gate
-ran for this pre-OS change. MAC ready and staged follow-up creation
-failed at the login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+ran for this pre-OS change.
 
 ### December 21 · ARM audit reader and paired diagnostics
 
@@ -6240,8 +6204,6 @@ sealed reload and altered-record tests passed locally. No new guest
 or physical target is qualified. Keep M5 and M6 open. Next inject
 a quorum outage during post-commit readback,
 then verify decision reconciliation and single writer admission.
-The MAC login tunnel failed before follow-up creation. Reconcile
-with task_a718430d799a40059215d54000fcb8c6.
 
 The retained 5we5mi desktop archive, inner manifest and compressed
 images passed verification again. Streaming each image through
@@ -6260,9 +6222,8 @@ timeouts with a paused destination were followed by a successful
 replacement race. The last readback outage took 21.295 s and the
 guest awake marker arrived at 27.674 s. This misses the service
 deadline. The first lost-permit failure is retained. No new physical
-or guest qualification follows. MAC ready and follow-up creation failed
-at the SSH login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6
-and test durable retirement across supervisor loss before attempting
+or guest qualification follows.
+Test durable retirement across supervisor loss before attempting
 recovery with external fencing.
 
 ### 2026-12-21 · Activation across local supervisor death
@@ -6273,8 +6234,7 @@ the cleanup reply. All four ended with zero writers, no relaunch and
 replay denied. Verified release took 5.649–6.162 s including faults.
 No remote fencing or service recovery is established. Next exercise
 loss of the outer custodian with independently witnessed disk, switch
-and process fencing. MAC ready and follow-up creation failed at the
-login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+and process fencing.
 
 ### 2026-12-21 · Reservation release after custodian loss
 
@@ -6285,8 +6245,6 @@ probes. Neither three-slot cleanup process returned a reply. Both
 releases were confirmed in the original private quorum. No new writer
 started. The surviving-custodian and separate cold recovery controls
 passed. Pre-publication loss and host-independent fencing remain open.
-MAC ready and follow-up creation failed at the login tunnel. Reconcile
-with task_a718430d799a40059215d54000fcb8c6.
 
 ### 2026-12-21 · Independent witness before publication
 
@@ -6298,8 +6256,7 @@ verified release and denied replay. Elapsed cleanup time was
 trial received the release reply. The original publication path also
 passed. The witness still requires uninterrupted observation at the
 stopped barrier. Loss of all observers and host-independent fencing
-remain open. MAC ready and follow-up creation failed at SSH tunnel
-setup. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+remain open.
 
 ### December 21 · ARM audit reader scheduling and paired disk rehearsal
 
@@ -6317,7 +6274,6 @@ guest I/O and recovery of a sector after a lost reply. This is local
 host orchestration with a PC99 disk and ARM virt, separate from Pi
 firmware execution. M1 physical, M3 general resource isolation, M5
 physical membership and M6 transparent migration remain open.
-The MAC task hub SSH tunnel failed during follow-up creation.
 
 ### December 21 · Dedicated portable runner and voter allocation
 
@@ -6334,7 +6290,6 @@ and accepts only the documented suites and their helper roles.
 The latest host tests and [runbook](runbook.md#disk-lab-without-a-checkout)
 cover one local QEMU lab. The preceding board gate applied to the ARM
 collector change. This host-only increment did not repeat make gate.
-The MAC task creation attempt failed at SSH tunnel establishment.
 
 ### December 21 · M8 soak failure after 86 complete pairs
 

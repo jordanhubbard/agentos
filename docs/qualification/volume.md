@@ -186,8 +186,7 @@ three retired sources and all three pending destinations before launch.
 Only published had a named destination with generation four. The
 success path also rejected a separate restart at the retired origin.
 All 13 guardians reported scratch removal and zero children remaining.
-Surviving-quorum reconciliation is tracked in
-task_e934bec1c0004356bdb924760ab3a88c.
+Surviving-quorum reconciliation remains open.
 
 ## Continue under the original quorum
 
@@ -262,8 +261,7 @@ and the unacknowledged one.
 Host regression used cargo test --offline -p xtask (251 unit and two
 integration tests) and make test-host policy-check. The optional
 remoteos-sdl check was skipped because its external binary was absent.
-No target code changed. Loss during active guest writes remains open
-under task_2d98e7fe4f4441659ab33e884764db34.
+No target code changed. Loss during active guest writes remains open.
 
 The publish-ok worker rejected rollback, read the acknowledged
 generation four and wrote five. The disk and manifest hashes at four
@@ -365,8 +363,7 @@ Repeat, extra and the final host suite used the source in the checksum
 file. The clean host run passed cargo test --offline -p xtask (252 unit
 and two integration tests) and make test-host policy-check. The optional
 remoteos-sdl test lacked its external binary and was skipped. Only the
-Linux qualification harness changed. Follow-up
-task_b633ef3f3aca4f97bf960cca3bd9eba6 tracks preservation of guest writes.
+Linux qualification harness changed. Further work requires preservation of guest writes.
 
 Both writing trials read generation three on the replacement,
 confirmed a zero scratch sector from the guest and advanced to four.
@@ -596,8 +593,7 @@ test seven records survived and the same shell (PID 136) responded
 with advancing guest uptime while offline and again after recovery.
 The store restoration probe took 7.928 s in that test. These local
 measurements do not establish cross-host recovery latency.
-Host process isolation is tracked under
-task_1a370c5792704c118b3adb67ddd0e699.
+Host process isolation remains open.
 
 The final six workers recorded 109 explicit permission denials.
 Checkpoint's first worker had one additional denied read because it
@@ -683,8 +679,7 @@ remaining children and removed scratch. The clean clone passed
 cargo test --offline -p xtask (254 unit and two integration tests)
 and make test-host policy-check. The optional remoteos-sdl binary was
 absent. The earlier OS gate and ongoing soak use other revisions.
-The remaining shared network is tracked as
-task_ad7c54e578a54f6488a0c2e0cbb28a76.
+The remaining shared network remains open.
 
 ## Private volume worker network
 
@@ -762,7 +757,7 @@ at term 6. The replacement guest independently read six records with
 the recovered journal digest after a five-record acknowledgement.
 This measures cold recovery. Live migration pause and physical
 network continuity remain unmeasured. Relay interruption testing
-is tracked under task_d6b107f32f964018920096f10cc40295.
+remains open.
 
 ## Remove voter access before guest launch
 
@@ -835,8 +830,7 @@ remote supervisor can prove host death from a timeout. The optional
 external remoteos-sdl test was unavailable. The clean host checkout
 passed cargo test --offline -p xtask (256 unit and two integration
 tests) and make test-host policy-check. Recovery from an unused grant
-under a surviving custodian is tracked as
-task_4f60c93582374bb183faae5a9b00cc39.
+under a surviving custodian remains open.
 
 Across all variants, four recovery and reboot pairs passed. The
 damaged tail rejected record six. Twelve retired sources and eight
@@ -917,7 +911,7 @@ and disk files for generations one through three. Neither ordinary
 source nor pending target startup was permitted. Crash left no
 scenario receipt. The independent guardian recorded SIGKILL and
 collected both remaining voters. Persistent control state after full
-lab teardown is tracked as task_8b025da7245443b1aa0f5afae8648e92.
+lab teardown remains open.
 
 All five independent reboots passed and advanced the generation.
 All ten retired sources and five pending destinations refused startup.
@@ -1023,8 +1017,7 @@ These are elapsed scenario times. No planned migration pause was measured.
 Clean clone cargo test --offline -p xtask passed 258 unit and two
 integration tests. make test-host policy-check passed with optional
 remoteos-sdl skipped. No new OS gate or hardware test was run for
-the host harness. Independent post-claim fencing remains open under
-task_73fab9012b964042beaca8d941ad67ff.
+the host harness. Independent post-claim fencing remains open.
 
 ## Recover a witnessed controller loss
 
@@ -1126,7 +1119,7 @@ and matching pin into the late lab failed the original park comparison.
 Clean clone cargo test --offline -p xtask passed 258 unit and two
 integration tests. make test-host policy-check passed with optional
 remoteos-sdl absent. Host harness only, no OS gate or physical claims.
-Task task_4822d4cea14b4586a2f286c3dda70cfb tracks a single-command gate.
+A single-command gate remains open.
 
 ## Run the guardian recovery series
 
@@ -1181,7 +1174,7 @@ The clean build passed 259 Rust unit tests and two integration tests
 with cargo test --offline -p xtask. make test-host policy-check passed
 with optional remoteos-sdl absent. The host-only series did not rerun
 the OS gate. Storage-side revocation of an already connected writer
-remains open under task_b89bcb2a649f4a09a1d2615c493c68d8.
+remains open.
 
 Confirm completed all eleven steps in 177.373 s. The cold recovery
 command took 35.648 s, the read-only release audit 8.562 s and the
@@ -1413,7 +1406,7 @@ checks of each original input copy passed.
 Clean clone cargo test --offline -p xtask passed 260 unit and two
 integration tests. make test-host policy-check passed with optional
 remoteos-sdl absent. No full OS gate or physical test ran for these
-host-only changes. Task task_04b4f5f913bd44f2a2c28f9d1944aad3 covers
+host-only changes. Follow-up work covers
 binding storage revocation to retained guest execution state.
 
 ## ARM v7 fenced move

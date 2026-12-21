@@ -1,7 +1,6 @@
 {
   "qualification": "Require explicit guest RAM translation for virtio",
   "date": "2026-09-17",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "runtime_revision": "b5a5a79a2f1634c50222b1e0233d734959cd9057",
   "host": "sparky",
   "host_architecture": "aarch64",

@@ -1,6 +1,5 @@
 {
   "schema": "agentos.x86_cpu_profile.v1",
-  "task": "task_824221947c2f48f2b6c82f0efbcbf1fb",
   "accepted_for_v04_release": false,
   "runtime_revision": "42833d57eaedf12faf852cc4c3d4577987416b91",
   "policy": {

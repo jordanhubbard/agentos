@@ -26,8 +26,7 @@ composition still needs faulting guest MMIO regions, guest discovery, IOAPIC
 delivery and the existing serial/net/block virtualizer queues and caps.
 Physical hardware must remain owned by the driver PDs. The initramfs
 userspace proof and its CPUID completion trap do not satisfy these device
-requirements. Canonical device work is tracked by
-`task_3a5da27d553a475092d35a9fa1cb90e9`.
+requirements.
 
 The full Spark gate passed at `5d3a438`, including live guest console, network
 and block through the shared implementation. The core also compiled against

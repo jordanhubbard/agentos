@@ -48,6 +48,5 @@
     "No persistent disk, desktop resource-profile, or concurrent guest isolation claim",
     "Wrong-PID negative control tests assertion failure; not a dedicated ring-0 spoofing test",
     "Required GitHub checks remain queued; this receipt is not release acceptance"
-  ],
-  "mac_task": "task_6b493c61f2be47ab8ea782332d79addf"
+  ]
 }

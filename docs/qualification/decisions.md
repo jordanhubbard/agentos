@@ -256,8 +256,7 @@ received an old-key update after its reader role was withdrawn. A role
 removal is insufficient to end streaming access. Fence stale publishers
 and move future data to a disjoint prefix with different identities.
 Keep raw watches out of tenant access. A broker must enforce any
-downstream disconnect and sequence boundary. Task
-task_744c36770a0b469491afc2c5b4f7fb03 tracks that remaining gate.
+downstream disconnect and sequence boundary.
 
 ### Close reader sessions at a durable generation change
 
@@ -269,8 +268,7 @@ subscriber credit to one event. Prefer an explicit missing interval to
 an unbounded queue or payload history. Use a separate notification store
 so that its reader, publisher and broker do not need placement credentials.
 The observer can lag the placement decision. It cannot be used as a fence.
-Overlapping brokers require additional leadership and fencing controls
-under task_d04bb67bd55a429eae8c1331726388cd.
+Overlapping brokers require additional leadership and fencing controls.
 
 ### Separate process cleanup from authority to reuse a volume
 

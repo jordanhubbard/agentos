@@ -26,6 +26,5 @@
     "image_sha256": "08bdc33ea46a7f905442919b9d781235a0a1de2e3c38d8654bb424fdea667c6e",
     "gate_log_sha256": "5c43c1f10c3ef8fe28d4a85f760a101aa62a1a24a5b5cbb94f757cacba5f567e"
   },
-  "limitations": ["No Linux userspace proof", "Earlier EFI loader or payload return status remains unknown", "Spark gate does not qualify the Intel EFI path"],
-  "mac_task": "task_75911bb6a76445858108b916d8192b73"
+  "limitations": ["No Linux userspace proof", "Earlier EFI loader or payload return status remains unknown", "Spark gate does not qualify the Intel EFI path"]
 }

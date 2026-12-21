@@ -298,8 +298,7 @@ the earlier campaign. Use the exact Make targets above to generate new ones.
 |[Handoff](dec20/handoff-zf0Psx.json), [interruption](dec20/interrupted-Uli2mW.json), [gateway loss](dec20/partition-sAfXV8.json), [cold recovery](dec20/recovery-ltA1RP.json), [receipt full](dec20/storage-yEORs0.json)|Baseline no-disk regressions passed, including a receiver reaped on receipt ENOSPC.|Volatile restart loses state. No durable quorum or shared-volume claim.|
 |[Large initrd](dec20/large-initrd-OKJDQp.json), [serial excerpt](dec20/large-initrd.txt), [NixOS](dec20/nixos-JV2flN.json), [Rocky](dec20/rocky-Qe4b7t.json)|Control and NixOS passed. Rocky failed.|Intel nested VMX only.|
 
-MAC task `task_6d0b4524d16e490c9a3c91ebf136737a` holds follow-up without
-dispatch. The [later idle tests](followup.md) passed with a QEMU wakeup workaround. Require unassisted resume before deployment.
+The [later idle tests](followup.md) passed with a QEMU wakeup workaround. Require unassisted resume before deployment.
 Then implement an atomic per-guest cut, version admission and fresh-object
 restore with complete interrupt, timer, vCPU and device state. Test
 non-replayable ownership transfer with durable fencing before moving to

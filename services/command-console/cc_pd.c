@@ -1320,7 +1320,7 @@ static void handle_list_devices(const cc_req_wire_t *req, cc_reply_wire_t *rep)
  * with no relay there is no observed load, and the moment wiring lands the
  * live busy count flows through unchanged.
  */
-/* MAC task_f95d118416a24fa484c2c43f0d955b56: the controller (monitor) PD is
+/* The controller (monitor) PD is
  * no longer in the boot image, so cc_pd holds no controller endpoint
  * (system_desc_aarch64.c: cc_pd init_eps).  Calling an endpoint with no
  * server would block cc_pd forever, so the relay is gone and the reply is

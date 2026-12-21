@@ -1,7 +1,6 @@
 {
   "qualification": "Partial OVMF configuration I/O bring-up",
   "date": "2026-09-17",
-  "task": "task_8d1e0b3ff6774aa6a74e6adcada28ab8",
   "firmware_sha256": "101afad5f520753224b60b9555df60add435cf50c7a82b781d7d7d8c60db7eb5",
   "firmware_provenance": "ovmf-reset.json",
   "intel": {
