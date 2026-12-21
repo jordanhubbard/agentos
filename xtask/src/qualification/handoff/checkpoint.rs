@@ -112,6 +112,7 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 
 pub(super) struct CopyPlan {
     pub stream: bool,
+    stop_read: bool,
     seed_stage: Option<import::SeedStage>,
     pub source_block: bool,
     cut: fp::CutPlan,
@@ -130,9 +131,11 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
+    let stop_read = std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-read");
+    ensure!(!stop_read || online_v7, "stop-read requires v7 pre-copy");
     let fence_stage = matches!(
         std::env::var("AOS_FP_STAGE").as_deref(),
-        Ok("fence" | "fence-damage")
+        Ok("fence" | "fence-damage" | "stop-read")
     );
     let stream = match std::env::var_os("AOS_FP_WORKLOAD").as_deref() {
         None => false,
@@ -238,6 +241,9 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 Some("parallel") => import::SeedStage::Parallel,
                 Some("parallel-damage") => import::SeedStage::Damage,
                 Some("fence") => import::SeedStage::Fence,
+                Some("stop-read") if storage.as_deref() == Some("transfer") => {
+                    import::SeedStage::Fence
+                }
                 Some("fence-damage") => import::SeedStage::FenceDamage,
                 _ => bail!("unknown seed staging mode"),
             });
@@ -262,6 +268,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     };
     Ok(CopyPlan {
         stream,
+        stop_read,
         convergence,
         seed_stage,
         source_block,
@@ -353,6 +360,7 @@ pub(super) fn test(
         };
     let CopyPlan {
         stream,
+        stop_read,
         convergence,
         mut seed_stage,
         source_block,
@@ -976,42 +984,56 @@ pub(super) fn test(
              "writer":writer,"source_records":rows}),
         );
     };
-    let serial = run.dir.join("source.serial");
-    let resets = || -> Result<usize> {
-        Ok(fs::read_to_string(&serial)?
-            .matches("[cc_pd] VirtIO serial ready")
-            .count())
-    };
-    let prior = resets()?;
-    drop(cc);
-    while resets()? == prior {
-        ensure!(
-            start.elapsed() < Duration::from_secs(10),
-            "CC disconnect not processed"
-        );
-        sleep(Duration::from_millis(25));
-    }
-    src.monitor.call("stop", json!({}))?;
-    ensure!(src.status()? == "paused", "not frozen");
-    let last_write = watch.map(writes::Observer::finish).transpose()?;
-    run.event(json!({"suspended_state":state,"handle":0}))?;
     let check = |path: &Path, offset: u64| -> Result<()> {
         let mut buf = vec![0; id.len()];
         File::open(path)?.read_exact_at(&mut buf, offset)?;
         ensure!(buf == id.as_bytes(), "guest write missing at {offset}");
         Ok(())
     };
-    check(&source, 1 << 20)?;
-    #[cfg(target_os = "linux")]
-    let frozen = src
-        .storage
-        .take()
-        .map(|s| s.freeze(run, dir, src.vm.0.id()))
-        .transpose()?;
-    #[cfg(target_os = "linux")]
-    if frozen.is_some() {
-        volume::epoch::denied_write(run, &mut src, &source, "source-revoked")?;
-    }
+    let stop = || -> Result<_> {
+        let serial = run.dir.join("source.serial");
+        let resets = || -> Result<usize> {
+            Ok(fs::read_to_string(&serial)?
+                .matches("[cc_pd] VirtIO serial ready")
+                .count())
+        };
+        let prior = resets()?;
+        drop(cc);
+        while resets()? == prior {
+            ensure!(
+                start.elapsed() < Duration::from_secs(10),
+                "CC disconnect not processed"
+            );
+            sleep(Duration::from_millis(25));
+        }
+        src.monitor.call("stop", json!({}))?;
+        ensure!(src.status()? == "paused", "not frozen");
+        let last_write = watch.map(writes::Observer::finish).transpose()?;
+        run.event(json!({"suspended_state":state,"handle":0}))?;
+        check(&source, 1 << 20)?;
+        #[cfg(target_os = "linux")]
+        let frozen = src
+            .storage
+            .take()
+            .map(|s| s.freeze(run, dir, src.vm.0.id()))
+            .transpose()?;
+        #[cfg(target_os = "linux")]
+        if frozen.is_some() {
+            volume::epoch::denied_write(run, &mut src, &source, "source-revoked")?;
+        }
+        #[cfg(not(target_os = "linux"))]
+        let frozen = ();
+        Ok((last_write, frozen))
+    };
+    let (last_write, frozen) = if stop_read {
+        precopy::during_stop(
+            run,
+            standby.as_mut().context("missing stop receiver")?,
+            stop,
+        )?
+    } else {
+        stop()?
+    };
     let cut = Instant::now();
     let interrupt = matches!(suite, Suite::CheckpointRamLoss);
     let cut_result = frozen_copy(dir, id, service.map(|s| (run, s)), || {
@@ -1371,6 +1393,9 @@ pub(super) fn test(
             None
         };
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
+        if stop_read {
+            result["stop_read"] = json!(true);
+        }
         if plan.context {
             result["context_attempts"] = json!(attempt);
         }

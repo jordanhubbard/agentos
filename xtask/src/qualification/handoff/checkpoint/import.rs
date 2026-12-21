@@ -454,7 +454,7 @@ fn stage_ram(
 
 // Only the caller owns QMP, disk, quorum and the run log. The RAM
 // worker is joined even on controller failure. No submission can race a write.
-fn stage_pair(
+pub(super) fn stage_pair(
     parallel: bool,
     disk: impl FnOnce() -> Result<()>,
     ram: impl FnOnce() -> Result<()> + Send,
@@ -2508,7 +2508,7 @@ pub(super) struct FenceRead {
     file: (u64, u64),
 }
 
-fn file_id(file: &File) -> Result<(u64, u64)> {
+pub(super) fn file_id(file: &File) -> Result<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
     let meta = file.metadata()?;
     Ok((meta.dev(), meta.ino()))

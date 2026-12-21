@@ -1,0 +1,16 @@
+--- a/xtask/src/qualification/handoff/checkpoint/precopy.rs
++++ b/xtask/src/qualification/handoff/checkpoint/precopy.rs
+@@ -819,6 +819,13 @@
+             && import::receiver_frames(mem, standby.page)? == seed.receiver,
+         "wrong receiver before stop"
+     );
++    // Disposable damage to the previously verified online seed.
++    let offset = seed.receiver.1[0] + 4095;
++    let mut byte = [0];
++    mem.read_exact_at(&mut byte, offset)?;
++    byte[0] ^= 1;
++    mem.write_all_at(&byte, offset)?;
++    run.event(json!({"phase":"stop-seed-damaged"}))?;
+     let mut stopped = None;
+     let start = Instant::now();
+     let (stop_us, ram_us) = import::stage_pair(

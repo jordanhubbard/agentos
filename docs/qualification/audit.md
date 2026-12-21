@@ -338,3 +338,17 @@ for preserved source FP state, clock progression, disk challenge,
 released reservation and absence of destination execution. The
 injected withholding test exercises controller exhaustion. It cannot
 estimate how often the VMM itself will reject twelve real cuts.
+
+### M6 source stop concurrent with receiver verification
+
+A failed receiver check can coincide with successfully revoking the
+only writer. High impact, high confidence, M6 priority. Keep the
+receiver isolated and join the reader before returning either
+failure. Require an unchanged file identity and frame map and
+independently compare all final bytes after the delta. A privileged
+host can still change a frame after its read. An obsolete difference
+can be repaired by the delta, while a persistent discrepancy must
+fail the complete frozen digest or subsequent VMM export check.
+The [damage test](receiver.md#read-the-previous-ram-pass-during-source-stop)
+covers an earlier corruption. It makes no claim of automatic recovery
+from loss of the only current source. Preserve the serial option.

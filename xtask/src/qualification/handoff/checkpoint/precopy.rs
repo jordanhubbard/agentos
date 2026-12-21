@@ -52,6 +52,7 @@ fn frame_map(raw: &[u8], page: u64, running_v7: bool) -> Result<Vec<(u64, u64)>>
 }
 
 pub(super) struct Seed {
+    stop_file: Option<(u64, u64)>,
     layout: Vec<(u64, u64)>,
     receiver: (u64, Vec<u64>),
     digest: String,
@@ -343,7 +344,14 @@ pub(super) fn sweep(
             pin.layout == extents && pin.receiver == receiver,
             "changed pre-copy frame map"
         );
-        readback(&standby.mem, &receiver.1, &pin.digest)?;
+        if let Some(file) = pin.stop_file {
+            ensure!(
+                frozen && import::file_id(&standby.mem)? == file,
+                "changed stop readback binding"
+            );
+        } else {
+            readback(&standby.mem, &receiver.1, &pin.digest)?;
+        }
     }
     let mem = &standby.mem;
     let direct_mode = src.source_ram.is_some();
@@ -433,6 +441,7 @@ pub(super) fn sweep(
         "sha256":digest,"elapsed_us":start.elapsed().as_micros()}),
     )?;
     standby.seed = Some(Seed {
+        stop_file: None,
         layout: extents.to_vec(),
         receiver,
         digest: digest.clone(),
@@ -758,6 +767,7 @@ mod tests {
         let offsets = vec![FRAME as u64, 0];
         let digest = format!("{:x}", Sha256::digest([changed, zero].concat()));
         let mut seed = Seed {
+            stop_file: None,
             receiver: (42, offsets.clone()),
             passes: 3,
             frozen: true,
@@ -785,4 +795,48 @@ mod tests {
             .is::<import::RamMismatch>());
         Ok(())
     }
+}
+
+// The prior image remains private to this paused board. No transfer,
+// QMP operations on the receiver or frame writes until both sides join.
+pub(super) fn during_stop<T>(
+    run: &Run,
+    standby: &mut warm::Standby,
+    stop: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    ensure!(
+        standby.node.status()? == "paused",
+        "receiver running before stop"
+    );
+    warm::require_idle(&standby.port)?;
+    let seed = standby.seed.as_mut().context("missing previous RAM pass")?;
+    let mem = &standby.mem;
+    let file = import::file_id(mem)?;
+    ensure!(
+        !seed.frozen
+            && seed.passes == 2
+            && seed.stop_file.is_none()
+            && import::receiver_frames(mem, standby.page)? == seed.receiver,
+        "wrong receiver before stop"
+    );
+    let mut stopped = None;
+    let start = Instant::now();
+    let (stop_us, ram_us) = import::stage_pair(
+        true,
+        || {
+            stopped = Some(stop()?);
+            Ok(())
+        },
+        || readback(mem, &seed.receiver.1, &seed.digest),
+    )?;
+    let total_us = start.elapsed().as_micros();
+    ensure!(
+        standby.node.status()? == "paused",
+        "receiver resumed during stop"
+    );
+    warm::require_idle(&standby.port)?;
+    run.event(json!({"phase":"stop-read","sha256":seed.digest,
+        "stop_us":stop_us,"ram_us":ram_us,"total_us":total_us}))?;
+    seed.stop_file = Some(file);
+    stopped.context("missing source stop result")
 }

@@ -1937,3 +1937,43 @@ Repeat the transfer command. This fault withholds even eligible cuts
 at the controller. Expect a nonzero exit after 12 resumes, a source
 challenge and the cancellation path. Require no storage handoff,
 commit or dispatch. Keep these results outside performance series.
+
+### Read the previous RAM pass during source stop
+
+Repeat the following on the trusted Linux QEMU host with the v7 direct
+pre-copy dependencies. Retain every result including timing misses.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context
+```
+
+After the controller accepts a suspended cut, a scoped worker reads
+the paused receiver's second pass in guest frame order and verifies
+its complete SHA-256. The controller disconnects the console, stops
+the source board, checks the write witness, revokes storage and tests
+the denial. It joins the worker on both success and error. Only after
+both succeed may the controller apply differences from the frozen
+source. It requires the original memory descriptor identity and frame
+map, a stopped receiver, an idle link and the expected disk image.
+The ordinary final source and destination hashes and the later
+concurrent quorum staging checks remain in effect.
+
+For the corruption test apply
+`git apply docs/qualification/dec21/stop-read/damage.patch` in a
+disposable checkout and repeat the command. Expect a nonzero exit with
+a guest RAM digest mismatch. Check for two running passes, the damage
+event, source write denial, no frozen pass and no ownership transfer.
+The source can already be fenced at failure. Never infer authority
+to restart a writer from a missing destination acknowledgement.
+
+Replay the measured cohort with the same application deadline and
+context retry evidence requirements.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/stop-read/direct/checkpoint-*)" make qualification-check-fp-series
+```
+
+The stop and quorum timings describe separate operations. Each
+overlap lower bound uses independently timed components inside one
+outer interval. Both include scheduling waits. The stop-read option
+does not change the start of the callback timer.

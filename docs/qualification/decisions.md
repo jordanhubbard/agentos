@@ -1006,3 +1006,15 @@ existing ceiling. Limit this option to direct transfer with concurrent
 fence readback. Avoid changing the busy-storage and timer schedules.
 A rejected context is never sufficient evidence to activate or
 transfer the guest. See the [replay and cancellation procedure](receiver.md#bounded-early-fp-context-retry).
+
+### Read the second RAM image during source stop
+
+The third sweep previously repeated the complete receiver hash
+after source disk revocation. The second image already exists on
+an isolated, paused board at cut acceptance. A read-only operation
+on that board can overlap console disconnect and storage revocation.
+Use a scoped worker and bind success to that seed and its open file.
+Keep the complete digest check ahead of the first frozen write.
+Checking only changed pages would miss damage to the old image.
+The [opt-in profile](receiver.md#read-the-previous-ram-pass-during-source-stop)
+retains the default serial path by omission of AOS_FP_STAGE.

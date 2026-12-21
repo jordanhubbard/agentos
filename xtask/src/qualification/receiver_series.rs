@@ -361,6 +361,12 @@ fn seed_overlap_requires_consistent_windows() {
     assert_eq!(times["stage_us"], 200);
     assert_eq!(times["overlap_min_us"], 169);
     assert!(seed_times(&fence, true).is_err());
+    let stop = json!({"stop_us":180,"ram_us":220,"total_us":240});
+    assert_eq!(
+        stage_times(&stop, true, "stop_us").unwrap()["overlap_min_us"],
+        159
+    );
+    assert!(stage_times(&stop, true, "stage_us").is_err());
     let mut event = json!({"disk_us":200,"ram_us":400,"total_us":430});
     assert_eq!(seed_times(&event, true).unwrap()["overlap_min_us"], 169);
     assert!(seed_times(&event, false).is_err());
@@ -447,6 +453,13 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "mixed fence read"
     );
     row["fence_read"] = json!(fence);
+    let stop_read = match e.get("stop_read") {
+        None => false,
+        Some(Value::Bool(true)) if fence => true,
+        _ => bail!("invalid stop read mode"),
+    };
+    row["stop_read"] = json!(stop_read);
+    let mut prior_digest = None;
     let context_mode = e.get("context_attempts").is_some();
     ensure!(!context_mode || fence, "context policy outside fence");
     let mut retry = context::Trace::default();
@@ -487,6 +500,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "context-backoff",
         "storage-revoked",
         "qemu-write-denied",
+        "stop-read",
         "ram-pass",
         "source-reaped",
         "storage-ack",
@@ -510,6 +524,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if phase == "stop-read" {
+            return stop_read;
+        }
         if phase == "context-backoff" {
             return context_mode;
         }
@@ -573,6 +590,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        ensure!(
+            phase != "stop-read" || stop_read,
+            "undeclared stop readback"
+        );
         if context_mode {
             retry.observe(phase, v)?;
         } else {
@@ -637,6 +658,18 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     && v["instance"] == e["instance"]
                     && v["sha256"] == digest
             }
+            "stop-read" => {
+                let times = stage_times(v, true, "stop_us")?;
+                ensure!(
+                    times["overlap_min_us"].as_u64().unwrap_or(0) > 0,
+                    "no source stop overlap"
+                );
+                row["stop_times"] = times;
+                v["sha256"]
+                    == prior_digest
+                        .as_deref()
+                        .context("missing prior pass digest")?
+            }
             "source-reaped" => v["board_stream"] == false,
             "fence-read" => {
                 let times = stage_times(v, true, "stage_us")?;
@@ -657,6 +690,15 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "direct-ram-verified" => v["sha256"] == hash && v["ram_file"] == false,
             "ram-pass" => {
                 rounds += 1;
+                if stop_read && rounds == 2 {
+                    prior_digest = Some(
+                        v["sha256"]
+                            .as_str()
+                            .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                            .context("invalid prior digest")?
+                            .to_owned(),
+                    );
+                }
                 v["round"] == rounds
                     && v["frozen"] == (rounds == 3)
                     && v["direct"] == true
@@ -747,6 +789,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             ensure!(
                 first["stock_stream"] == row["stock_stream"]
                     && first["fence_read"] == row["fence_read"]
+                    && first["stop_read"] == row["stop_read"]
                     && first["context_mode"] == row["context_mode"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"

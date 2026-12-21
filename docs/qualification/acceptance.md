@@ -2253,3 +2253,14 @@ at least one observed shortened wait for the series to exercise the
 change, and replay rejection of missing or altered retry evidence.
 Keep the five-second application deadline separate from functional
 success. Retain exhausted attempts and all timing misses.
+
+### M6 read the previous receiver image during source stop
+
+On three independent v7 clock transfers, overlap complete validation
+of the second RAM pass with stopping the already suspended source and
+revoking disk access. Require both operations to succeed before the
+first frozen delta write. Check receiver identity, frame map and paused
+status. Preserve independent final readbacks, the original attempt
+timer, all storage denials and the five-second callback gate. Damage
+the prior seed and require rejection before the frozen pass publishes.
+Replay must reject mismatched digests and inconsistent timing.

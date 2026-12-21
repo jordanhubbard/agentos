@@ -5164,3 +5164,47 @@ before boot. Offline xtask passed 309 unit and two integration tests.
 The ignored SATA write test passed separately. Make test-host and
 policy-check passed with optional remoteos-sdl unavailable. No new
 board gate or hardware qualification ran. M6 remains open.
+
+### December 21 · verify previous RAM during source stop
+
+[Reproduction](receiver.md#read-the-previous-ram-pass-during-source-stop)
+· [compact transfers](dec21/stop-read/direct)
+· [series](dec21/stop-read/series.json)
+· [source overlay](dec21/stop-read/source.sha256)
+
+Three concurrent independent QEMU transfers on madmax used the
+same AArch64 seL4 topology, 512 MiB Buildroot guest, clock workload,
+IPC load, direct pre-copy, local quorum and context retry policy as
+the previous series. All passed functional checks including complete
+frozen RAM comparison, FP state, disk fencing, TCP continuation and
+release. All dispatched in under five seconds. Only O3v4UY met the
+exclusive application deadline. The series command returned nonzero.
+
+| Run | Minimum stop overlap (ms) | Dispatch (ms) | Callback (ms) | Max observed disk visibility gap (ms, rounded) |
+|---|---:|---:|---:|---:|
+| O3v4UY | 186.627 | 3482 | 4638.472 | 5236 |
+| v120N9 | 203.809 | 3572 | 5116.485 | 6033 |
+| S0nGGu | 200.116 | 3985 | 5440.057 | 6517 |
+
+No sampled clock regression occurred. The largest interval was
+1032.308144 ms of guest time. The visibility gaps include writer
+scheduling and sampling. Even the fastest callback does not establish
+a five-second disk guarantee. A separate [pilot](dec21/stop-read/pilot)
+recorded 5203.615 ms before the admission and replay edits
+([overlay differences](dec21/stop-read/pilot-overrides.sha256)).
+
+[One byte of damage](dec21/stop-read/damage) produced a guest RAM
+digest mismatch. The test observed source write denial and just two
+online passes. No frozen pass, ownership stage or commit appeared.
+Cleanup removed scratch and reported no children. The injection was
+reversed and input hashes rechecked. A real loss here could still
+require recovery from a previously durable copy.
+
+Replay denied a missing read, changed prior digest, zero overlap,
+duplicate workload and mixed modes. Existing context, fence and
+clock series retained their functional and deadline results. Busy,
+comparison and stock stream combinations were rejected before boot.
+Offline xtask passed 309 unit tests and two integration tests. The
+ignored SATA write test passed separately. Make test-host and
+policy-check succeeded with remoteos-sdl absent. The board gate was
+not repeated. No physical tests ran. M6 remains open.
