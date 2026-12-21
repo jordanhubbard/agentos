@@ -6,6 +6,8 @@ use std::os::unix::fs::FileExt;
 mod import;
 mod relay;
 mod rx;
+#[cfg(target_os = "linux")]
+mod scheduling;
 mod warm;
 mod writes;
 use import::import_stopped;

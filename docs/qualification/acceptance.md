@@ -755,3 +755,15 @@ Provisioning must publish the raw and compressed pair together only after
 bounded decoding returns each original size and whole-disk digest. Retain
 both checksum lists and per-board receipts. Force a compression failure
 and check that no boot-disks directory becomes visible.
+
+## Receiver scheduling attribution
+
+Keep destination scheduling and guest contracts unchanged. Require QMP
+to identify exactly one CPU and sample only that task under the owned
+QEMU process on Linux. Bracket readings on the relay clock, bound
+retention and reject invalid identity, truncation, counter reversal and
+missing coverage. Require existing TCP digest, source fencing, write
+prefix, shell and native IPC checks. Compare identical CPU masks with
+sampling disabled and enabled and a narrower mask. Report observer CPU
+cost and sampling uncertainty. No host metric establishes seL4 budget
+consumption or queue starvation.

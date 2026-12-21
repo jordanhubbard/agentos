@@ -1524,7 +1524,7 @@ $(BUILD_DIR)/rust_pd_network.o: $(REPO_ROOT)/libs/rust-pd/runtime/network.c $(GU
 	$(CC) -c $(CFLAGS) $< -o $@
 
 $(BUILD_DIR)/native_rust_probe.elf: FORCE $(BUILD_DIR)/rust_pd_ipc.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o $(BUILD_DIR)/rust_pd_network.o
-	cd $(REPO_ROOT) && cargo build -p agentos-native-rust-probe --release --target aarch64-unknown-none $(if $(filter receiver,$(NATIVE_RUST_TEST)),--features ipc-only)
+	cd $(REPO_ROOT) && cargo build -p agentos-native-rust-probe --target-dir $(REPO_ROOT)/_build/cargo --release --target aarch64-unknown-none $(if $(filter receiver,$(NATIVE_RUST_TEST)),--features ipc-only)
 	$(LD) --gc-sections $(LDFLAGS) $(filter-out FORCE,$^) $(REPO_ROOT)/_build/cargo/aarch64-unknown-none/release/libagentos_native_rust_probe.a $(LIBS) -o $@
 
 $(BUILD_DIR)/native_rust_client.o: $(REPO_ROOT)/tests/native-rust/client.c

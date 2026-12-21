@@ -799,3 +799,110 @@ data-to-ACK interval of 615346 µs overlaps the data span. The relay
 saw 172 µs from request to reply. These timestamps alone do not
 distinguish CPU delay, queueing and guest scheduling. See
 task_38c97faff1aa4d60b4f206cbc618d5b8 for that investigation.
+
+### Host CPU observations during receiver activation
+
+On Linux, a diagnostic operator may set `AOS_RECEIVER_CPU=1` for the
+ordinary, retry or prebooted spare warm writes test. Keep the prerequisites
+above and one active build per checkout. Choose CPU numbers inside the
+test account's allowed set. The mask applies to the whole lab including
+the quorum and build. No CPU is reserved. Repeat with the variable unset
+at the same mask and retain every failed trial.
+
+```sh
+export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+taskset -c 6,8,10,12 make qualification-checkpoint-warm-writes
+AOS_RECEIVER_CPU=1 taskset -c 6,8,10,12 make qualification-checkpoint-warm-writes
+AOS_RECEIVER_CPU=1 taskset -c 14,16,18,20 make qualification-checkpoint-warm-writes-spare
+AOS_RECEIVER_CPU=1 taskset -c 22 make qualification-checkpoint-warm-writes
+taskset -c 22 make qualification-checkpoint-warm-writes
+```
+
+The [sampler](../../xtask/src/qualification/handoff/checkpoint/scheduling.rs)
+uses the top-level host thread ID for the sole CPU in
+[QMP query-cpus-fast](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html#command-QMP-target.query-cpus-fast).
+The controller opens that thread's
+[Linux schedstat](https://docs.kernel.org/scheduler/sched-stats.html)
+under the destination child PID while it is paused. It keeps the same
+descriptor throughout. An exited task cannot be replaced by reopening
+a reused numeric ID. Only the lab operator may inspect these traces,
+which expose process IDs, CPU affinity and workload timing. The host,
+procfs, QMP and the controller are trusted. The experiment grants no
+additional capability to a guest, agent or target service.
+
+The first observation precedes destination activation. A separate
+thread reads approximately every 5 ms and takes one final reading
+after the application callback. The limit is 4096 readings. An error
+or overflow fails attribution. No sampler thread survives the trial.
+On successful collection `receiver-cpu.json` records the monotonic
+microseconds before and after each read, CPU nanoseconds, run queue
+wait nanoseconds and timeslice count. On early failure the in-memory
+samples can be lost. The measured thread CPU time excludes setup on
+the controller, the initial synchronous read, joining and serialization.
+
+Each `receiver_cpu` interval uses the last read completed by its start
+and the first read begun at or after its end. Include `early_us` and
+`late_us` when interpreting the deltas. Counter updates may lag. The
+reported spans overlap. Do not sum them or infer blocked time by
+subtraction. `data_ack` measures first data to first observed ACK,
+`data_span` first to last data, `last_syn` last data to callback SYN and
+`syn_callback` SYN to host receipt. Missing relay coverage prevents a
+successful measured receipt. Host vCPU time includes execution of
+the emulated kernel and all PDs. It cannot isolate a guest scheduler,
+a particular MCS budget, device emulation on other threads or packet
+queue occupancy. These counters cover only the tail of the transfer.
+
+#### CPU affinity trials on December 20
+
+[Results](dec20/hostcpu.jsonl) and [counter samples](dec20/hostcpu-samples.jsonl)
+cover a shared 32-logical-CPU Linux 7.0.0-48 host, QEMU 10.2.1 TCG,
+one A57 vCPU, Buildroot ARM64, a 512 MiB guest, 64 MiB disk and the
+local three-voter mTLS lab. The seven-service receiver ran native IPC
+throughout. The mixed soak and other builds ran concurrently. Affinity
+constrains available CPUs without fixing contention. Some trials were
+concurrent on separate masks. Timing comparisons are descriptive.
+
+All times below are ms. Gap is the upper bound from the two disk
+observers. Shell includes a one-second guest sleep. CPU and wait cover
+submission through callback, with bracketing uncertainty in the receipt.
+Cost is the sampler thread CPU reading. IPC is the minimum completed
+rounds after activation. Each included four malformed denials and a
+network refusal.
+
+|Run|Allowed CPUs|Path|Dispatch|Callback|Gap|Shell|CPU|Wait|Cost|IPC|
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|HHisiY|6,8,10,12|ordinary control|2879|3651.879|3789|6367|—|—|—|1296|
+|WFwkoV|6,8,10,12|ordinary|2513|3270.350|3521|5970|150.639|0.396|2.986|1280|
+|09Oun0|14,16,18,20|ordinary pilot|3068|4678.086|4306|7592|368.520|2.971|10.117|1008|
+|ZVOcVU|14,16,18,20|spare|3225|5097.595|4529|7804|281.578|5.602|11.861|1040|
+|K3kzia|22|ordinary control|6902|8791.651|9297|11543|—|—|—|784|
+|rXDM1R|22|ordinary pilot|7876|10843.237|12093|16105|307.216|260.669|12.643|768|
+
+All six passed the guest checks and released ownership. Three missed
+the five-second callback target. Single-CPU dispatch alone exceeded
+that target both times. In ZVOcVU, the 1269.137 ms last-data to SYN
+window included 235.267 ms CPU and 5.397 ms recorded run queue wait
+with 2.452 ms total sampling margins. Waiting to run on the host
+does not account for most of that interval. Other emulator threads,
+guest scheduling, virtual timer delivery and queue starvation remain
+open. The widest observed sample gap was 10.384 ms. No stable overhead
+percentage or causal attribution follows from these pairs.
+
+The [observer source](dec20/hostcpu-source.sha256) predates the
+single-pass RAM staging change. HHisiY used the uninstrumented build.
+09Oun0 and rXDM1R preceded automatic affinity capture and the earlier
+option validation. Their masks come from taskset. The initial aTfZ7v
+control failed before activation because the host Cargo directory
+override redirected the Rust probe build away from its linker input.
+The control retry used the checkout default. WFwkoV used an alternate
+host Cargo path with the fixed target archive path. uhr5Pn rejected
+an invalid observer setting. The observer remains opt-in.
+
+[Fault controls](dec20/hostcpu-faults.jsonl) used the seven-service
+IPC configuration without the observer. Abort EAE7Kd kept the source
+running. Loss u3qpZA after 32 MiB of RAM left zero running writers and
+refused a false commit. Death 1NVElU after commit retained target-2
+ownership without activation. Recovery H45Ra9 booted cold at epoch 3
+with a fresh network session and recovered 12 acknowledged records
+in 26.574 s from loss to service. This is local crash recovery.
+020hk5 rejected the observer option for the unsupported loss scenario.

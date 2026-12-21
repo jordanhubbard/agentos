@@ -560,6 +560,10 @@ pub(super) fn import_stopped(
         let pressure = ipc_pressure()?;
         let read_rounds = || ipc_rounds(&fs::read_to_string(run.dir.join("target.serial"))?);
         let initial = if pressure { read_rounds()? } else { 0 };
+        #[cfg(target_os = "linux")]
+        let cpu_probe = std::env::var_os("AOS_RECEIVER_CPU")
+            .map(|_| scheduling::Probe::start(&mut dst, live.start))
+            .transpose()?;
         mem.write_all_at(&9u64.to_le_bytes(), page + 48)?;
         dst.monitor.call("cont", json!({}))?;
         stop_at(&mut dst, 10)?;
@@ -600,6 +604,8 @@ pub(super) fn import_stopped(
             receipt["application_ms"] = json!(elapsed);
             run.event(json!({"phase":"application-receipt","elapsed_ms":elapsed}))?;
         }
+        #[cfg(target_os = "linux")]
+        let cpu_trace = cpu_probe.map(|p| p.finish(run)).transpose()?;
         let mut cc = dst.connect()?;
         run.event(json!({"phase":"target-cc","elapsed_ms":live.start.elapsed().as_millis()}))?;
         // Avoid command substitutions while the background HTTP job
@@ -713,6 +719,17 @@ pub(super) fn import_stopped(
         }
         if live.application_receipt {
             receipt["relay"] = collect(link.context("missing private relay")?)?;
+            #[cfg(target_os = "linux")]
+            if let Some(trace) = cpu_trace {
+                receipt["receiver_cpu"] = trace.report(
+                    submit,
+                    receipt["application_us"]
+                        .as_u64()
+                        .context("no callback timestamp")?
+                        .into(),
+                    &receipt["relay"]["intervals_us"],
+                )?;
+            }
         }
         let expected = dir.join("expected.raw");
         fs::copy(dir.join("source.raw"), &expected)?;

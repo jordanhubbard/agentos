@@ -388,6 +388,12 @@ pub(super) fn supervise(
         | Suite::CheckpointControllerLoss => (suite, true),
         other => (other, false),
     };
+    if let Some(value) = std::env::var_os("AOS_RECEIVER_CPU") {
+        ensure!(
+            cfg!(target_os = "linux") && value == "1" && measure_application(suite, writes),
+            "AOS_RECEIVER_CPU requires 1 and a Linux application receipt trial"
+        );
+    }
     let checkpoint = matches!(
         suite,
         Suite::Checkpoint
