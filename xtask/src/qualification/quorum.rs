@@ -834,21 +834,27 @@ value("fence/{id}/source-1") = "{pin}""#
         Ok(())
     }
 
-    fn records(&self, run: &Run, label: &str) -> Result<Value> {
+    fn records(&self, run: &Run, label: &str, volume: bool) -> Result<Value> {
         let mut read = run.launch_query(
-            self.ctl("controller")
-                .args(["get", "", "--prefix", "--consistency=l", "-w", "json"]),
+            self.ctl(if volume { "root" } else { "controller" }).args([
+                "get",
+                "",
+                "--prefix",
+                "--consistency=l",
+                "-w",
+                "json",
+            ]),
             label,
         )?;
         read.finish(9)?;
         let mut response: Value =
             serde_json::from_slice(&fs::read(run.dir.join(format!("{label}.log")))?)?;
-        // One owner, one leased cooldown and five transition records.
+        // A durable volume adds staged audit, source fence and four move keys.
         let keys = response["kvs"]
             .as_array()
             .context("missing store records")?;
         ensure!(
-            keys.len() == 7
+            keys.len() == (if volume { 13 } else { 7 })
                 && keys
                     .iter()
                     .filter(|k| k["lease"].as_u64().unwrap_or(0) > 0)
@@ -860,7 +866,10 @@ value("fence/{id}/source-1") = "{pin}""#
     }
 
     pub(super) fn crash_store(&mut self, run: &Run) -> Result<Value> {
-        let before = self.records(run, "pre-crash")?;
+        self.stop_voters(run, false)
+    }
+    fn stop_voters(&mut self, run: &Run, volume: bool) -> Result<Value> {
+        let before = self.records(run, "pre-crash", volume)?;
         let mut killed = 0;
         for member in &mut self.members {
             if member.0.try_wait()?.is_none() {
@@ -887,6 +896,14 @@ value("fence/{id}/source-1") = "{pin}""#
     }
 
     pub(super) fn restart_store(&mut self, run: &Run, before: Value) -> Result<()> {
+        self.restore_voters(run, before, false)
+    }
+    #[cfg(target_os = "linux")]
+    pub(super) fn restart_volume(&mut self, run: &Run) -> Result<()> {
+        let snapshot = self.stop_voters(run, true)?;
+        self.restore_voters(run, snapshot, true)
+    }
+    fn restore_voters(&mut self, run: &Run, before: Value, volume: bool) -> Result<()> {
         for (i, cmd) in self.commands.iter_mut().enumerate() {
             self.members[i] = run.launch(cmd, &format!("restart-n{i}"))?;
         }
@@ -917,16 +934,16 @@ value("fence/{id}/source-1") = "{pin}""#
             }
         }
         ensure!(
-            self.records(run, "post-crash")? == before,
+            self.records(run, "post-crash", volume)? == before,
             "store changed after restart"
         );
         self.require_fenced(run)?;
         self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
         ensure!(
-            self.records(run, "post-replay")? == before,
+            self.records(run, "post-replay", volume)? == before,
             "replay changed store"
         );
-        run.event(json!({"phase":"store-restored","term":term,"unchanged_keys":7}))
+        run.event(json!({"phase":"store-restored","term":term,"unchanged_keys":before.as_array().unwrap().len()}))
     }
 
     // Observe a real expiry without granting the workload a time-based lease.

@@ -1,6 +1,7 @@
 //! Inject worker failure before dispatch, while writing or after guest exit.
 //! The custodian retains the parent directory lock and the original quorum.
 use super::*;
+use quorum::roles::volume::Access;
 use std::os::unix::process::ExitStatusExt;
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -40,6 +41,13 @@ impl Point {
         Ok(Some(serde_json::from_value(json!(value
             .to_str()
             .context("invalid point")?))?))
+    }
+    pub(super) fn access(self) -> Access {
+        if self.named() {
+            Access::Initial
+        } else {
+            Access::Checkpoint
+        }
     }
     fn named(self) -> bool {
         matches!(
@@ -170,7 +178,7 @@ fn dispatch(run: &Run, cluster: &mut quorum::Cluster, job: &Job, head: &str) -> 
                 &op,
             )?;
             run.event(json!({"quarantined_unconfirmed":head}))?;
-            bail!("missing volume acknowledgement");
+            bail!("quorum did not acknowledge latest destination generation");
         }
         cluster.transition(
             run,
@@ -187,7 +195,7 @@ fn dispatch(run: &Run, cluster: &mut quorum::Cluster, job: &Job, head: &str) -> 
 pub(in super::super::super::super::super) fn worker(
     mut run: Run,
     job: Job,
-    mut cluster: quorum::Cluster,
+    cluster: quorum::Cluster,
 ) -> Result<()> {
     run.dir.set_file_name(if job.replacement {
         "replacement-volume"
@@ -230,17 +238,14 @@ pub(in super::super::super::super::super) fn worker(
         "recovery chain diverged"
     );
     verify_chain(&store, current, &head)?;
-    if !job.replacement {
-        cluster.stage_cut(&run, origin)?;
-        job.stop(&run, Point::Staged)?;
-    }
-    if !job.replacement || job.point == Point::Staged {
-        cluster.require_staged(&run)?;
-        cluster.commit_volume_worker(&run, origin)?;
-        job.stop(&run, Point::Commit)?;
-    }
-    cluster.require_fenced(&run)?;
-    dispatch(&run, &mut cluster, &job, &head)?;
+    let access = if job.replacement {
+        Access::Replacement
+    } else {
+        job.point.access()
+    };
+    access.verify(&run, &cluster, &head)?;
+    job.stop(&run, Point::Staged)?;
+    job.stop(&run, Point::Commit)?;
     if !named {
         let parent = directory(job.target.parent().context("missing destination parent")?)?;
         ensure!(
@@ -280,6 +285,57 @@ pub(in super::super::super::super::super) fn worker(
         "replacement integrity"
     );
     job.stop(&run, Point::Unconfirmed)?;
+    serde_json::to_writer(File::create_new(run.dir.join("receipt.json"))?, &after)?;
+    if !job.replacement {
+        ensure!(
+            job.point == Point::Published,
+            "unexpected first worker exit"
+        );
+        drop(store);
+        run.event(json!({"worker_loss":Point::Published}))?;
+        unsafe {
+            libc::raise(libc::SIGSTOP);
+        }
+        bail!("published worker resumed");
+    }
+    Ok(())
+}
+
+fn acknowledge(run: &Run, cluster: &mut quorum::Cluster, job: &Job, after: &Value) -> Result<()> {
+    let store = pending(&job.target)?;
+    let current = pin(after)?;
+    let manifest = store.stage(current, private_dir().tempdir()?.path())?;
+    let head = manifest.parent.as_deref().context("missing predecessor")?;
+    // A self-consistent digest supplied by the child is insufficient.
+    // Recompute the sole permitted change from the dispatched disk.
+    let tmp = private_dir().tempdir()?;
+    let prior = store.stage_generation(head, tmp.path(), manifest.generation - 1)?;
+    let path = tmp.path().join("work.raw");
+    let line = format!("{}-{}\n", cluster.instance, manifest.generation);
+    let mut sector = [0; 512];
+    sector[..line.len()].copy_from_slice(line.as_bytes());
+    File::options()
+        .write(true)
+        .open(&path)?
+        .write_all_at(&sector, 5 << 20)?;
+    ensure!(
+        sha256_file(&path)? == manifest.disk_sha256
+            && prior.boot == manifest.boot
+            && prior.records == manifest.records
+            && prior.instance == manifest.instance
+            && prior.journal == manifest.journal,
+        "unauthorized successor change"
+    );
+    ensure!(
+        after["volume"]["generation"] == manifest.generation
+            && after["volume"]["disk_sha256"] == manifest.disk_sha256
+            && manifest.instance == cluster.instance
+            && after["volume"]["parent"] == head
+            && after["records_sha256"] == job.source["records_sha256"]
+            && after["running_writers"] == 0,
+        "bad worker result"
+    );
+    let id = &cluster.instance;
     let (slot, ack) = if job.replacement {
         ("replacement", "done")
     } else {
@@ -288,20 +344,20 @@ pub(in super::super::super::super::super) fn worker(
     let compare = format!(
         r#"value("owner") = "{id}-target-2"
 value("move/{id}/{slot}") = "{head}"
-version("move/{id}/{ack}") = "0""#
+value("fence/{id}/source-1") = "{}"
+version("move/{id}/{ack}") = "0""#,
+        pin(&job.source)?
     );
-    let op = format!("put move/{id}/{ack} {}", pin(&after)?);
+    run.event(json!({"verified_successor":current,"prior":head,"slot":slot}))?;
+    let op = format!("put move/{id}/{ack} {current}");
     cluster.transition(
-        &run,
+        run,
         Some("target-2"),
         Some("acknowledged"),
         true,
         &compare,
         &op,
-    )?;
-    job.stop(&run, Point::Published)?;
-    serde_json::to_writer(File::create_new(run.dir.join("receipt.json"))?, &after)?;
-    Ok(())
+    )
 }
 
 pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> Result<Value> {
@@ -313,8 +369,26 @@ pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> 
             "missing writer subreaper"
         );
     }
-    let mut first =
-        quorum::supervisor::volume_process(run, cluster, tmp.path(), job.clone(), "move-first")?;
+    let origin = pin(&job.source)?;
+    cluster.stage_cut(run, origin)?;
+    if job.point != Point::Staged {
+        cluster.require_staged(run)?;
+        cluster.commit_volume_worker(run, origin)?;
+        cluster.require_fenced(run)?;
+        if job.point.named() {
+            dispatch(run, cluster, &job, origin)?;
+        }
+    }
+    let access = job.point.access();
+    let initial = access.grant(run, cluster)?;
+    let mut first = quorum::supervisor::volume_process(
+        run,
+        cluster,
+        tmp.path(),
+        job.clone(),
+        initial.path(),
+        "move-first",
+    )?;
     let pid = first.0.id();
     if live {
         job.replacement = true;
@@ -372,6 +446,13 @@ version("move/{id}/replacement") = "0""#
             }
         }
     } else {
+        if job.point == Point::Published {
+            quorum::supervisor::wait_stop(&mut first)?;
+            let receipt: Value =
+                serde_json::from_reader(File::open(run.dir.join("first-volume/receipt.json"))?)?;
+            acknowledge(run, cluster, &job, &receipt)?;
+            first.0.kill()?;
+        }
         ensure!(
             first.finish(130).is_err()
                 && first.0.try_wait()?.and_then(|s| s.signal()) == Some(libc::SIGKILL),
@@ -389,6 +470,8 @@ version("move/{id}/replacement") = "0""#
         Store::lock(job.path()).is_err_and(|e| e.to_string() == "volume pending admission"),
         "restart enabled before admission"
     );
+    access.revoke(run, cluster)?;
+    drop(initial);
     let phase = if job.point == Point::Staged {
         "staged-1"
     } else {
@@ -396,35 +479,46 @@ version("move/{id}/replacement") = "0""#
     };
     run.event(json!({"reaped_move_worker":pid,"point":job.point,"owner":phase}))?;
     cluster.minority_read(run, "recovery-minority", phase)?;
-    let mut next =
-        quorum::supervisor::volume_process(run, cluster, tmp.path(), job.clone(), "move-next")?;
-    run.event(json!({"replacement_worker":next.0.id()}))?;
-    let result = next.finish(130);
-    if job.point == Point::Unconfirmed {
-        let logs = run.dir.join("replacement-volume");
-        let trace = fs::read_to_string(logs.join("events.jsonl"))?;
-        let last: Value = serde_json::from_str(trace.lines().last().context("missing denial")?)?;
-        ensure!(
-            result.is_err()
-                && next.0.try_wait()?.is_some()
-                && last["event"]["quarantined_unconfirmed"].is_string()
-                && !logs.join("destination").try_exists()?,
-            "unconfirmed disk not quarantined"
-        );
-        bail!("quorum did not acknowledge latest destination generation");
+    if job.point == Point::Durable {
+        cluster.restart_volume(run)?;
+        access.denied(run, cluster)?;
     }
-    result?;
+    if job.point == Point::Staged {
+        cluster.require_staged(run)?;
+        cluster.commit_volume_worker(run, origin)?;
+    }
+    cluster.require_fenced(run)?;
+    let head = {
+        let store = pending(job.path())?;
+        let n = store.latest()?;
+        let d = directory(&store.path().join(format!("gen-{n}")))?;
+        let mut data = Vec::new();
+        import::input_file(&d, "manifest.json", 4096)?
+            .take(4097)
+            .read_to_end(&mut data)?;
+        let head = format!("{:x}", Sha256::digest(&data));
+        store.stage(&head, private_dir().tempdir()?.path())?;
+        head
+    };
+    dispatch(run, cluster, &job, &head)?;
+    let next_files = Access::Replacement.grant(run, cluster)?;
+    let mut next = quorum::supervisor::volume_process(
+        run,
+        cluster,
+        tmp.path(),
+        job.clone(),
+        next_files.path(),
+        "move-next",
+    )?;
+    run.event(json!({"replacement_worker":next.0.id()}))?;
+    next.finish(130)?;
+    Access::Replacement.revoke(run, cluster)?;
+    drop(next_files);
     let after: Value =
         serde_json::from_reader(File::open(run.dir.join("replacement-volume/receipt.json"))?)?;
+    acknowledge(run, cluster, &job, &after)?;
     let store = pending(&job.target)?;
     let current = pin(&after)?;
-    let manifest = store.stage(current, private_dir().tempdir()?.path())?;
-    ensure!(
-        manifest.instance == cluster.instance
-            && after["records_sha256"] == job.source["records_sha256"]
-            && after["running_writers"] == 0,
-        "bad worker result"
-    );
     let id = &cluster.instance;
     let compare = format!(
         r#"value("owner") = "{id}-target-2"

@@ -208,9 +208,10 @@ origin and a destination still pending admission. Keep both offline.
 
 The [custodian and worker protocol](../../xtask/src/qualification/handoff/checkpoint/volume/move_lab/recovery.rs)
 keeps the parent directory locked across worker changes. After transfer
-and origin retirement, a separate process stages ownership in the
-original etcd cluster. For these four cases it dies at a recorded barrier when no guest
-writer remains. The custodian checks the wait status and barrier,
+and origin retirement, the custodian stages ownership in the original
+etcd cluster. A separate worker verifies the pending disk and its
+phase-specific authorization. For these four cases it dies at a
+recorded barrier when no guest writer remains. The custodian checks the wait status and barrier,
 tests that a minority cannot serve the owner read, restores majority
 and starts a fresh worker. It never rebuilds the cluster from disk
 metadata. The injected point selects a candidate recovery operation.
@@ -223,18 +224,19 @@ A wrong choice must fail its disk or quorum checks.
 | published | First guest exited, successor digest acknowledged | Claim the next boot from that exact successor |
 | unconfirmed | Guest exited and wrote a successor without acknowledgement | Refuse activation |
 
-The worker independently hashes the pending manifest, walks the chain,
-validates disk records and boot assets, and requires a transaction
-matching owner, audit history, source digest, preceding dispatch state
-and an unused replacement slot. The slot stays consumed. After another
+The custodian checks the pending head and claims a single-use slot
+in a transaction matching owner, audit history, source digest and
+preceding dispatch state. The worker independently hashes the pending
+manifest, walks the chain, validates disk records and boot assets and
+requires a matching read from its assigned key. The slot stays consumed. After another
 guest exit the custodian checks the final disk and quorum digest before
 release and only then removes the admission marker. Each process keeps
 its own events.jsonl with a relative monotonic clock. Use the worker
 PID and manifest hashes to correlate the custodian, first-volume and
 replacement-volume traces.
 
-These workers run under the same trusted Linux account with controller
-credentials. The lab assumes a surviving custodian and cooperative
+Workers now have separate read-only etcd identities under the same
+trusted Linux account. The lab assumes a surviving custodian and cooperative
 filesystem clients. It does not handle arbitrary worker death while
 a guest runs, custodian death, a compromised controller or power loss.
 
@@ -491,9 +493,9 @@ quorum decisions and recovery. The Linux host suite passed 253 unit
 and two integration tests plus make test-host policy-check, with the
 external remoteos-sdl binary absent and that optional check skipped.
 
-The custodian and workers still share the controller identity for
-these trials. Restricting those rights and qualifying voter restart
-are tracked under task_9199bc0ee66f436cabe66c6e71fbf0e7.
+These historical trials shared the controller identity. See the
+[worker authority trials](#volume-worker-authority) for the newer
+configuration and voter restart coverage.
 
 Replacement and independent reboot guest digests matched the published
 journal in all three positive persistent trials. On the second move,
@@ -510,3 +512,98 @@ writers and the same seven original workload records in the separate
 8 MiB region. The 23 negative results comprise preflight refusal,
 six injected failures, ten retired-source attempts and six pending
 destination attempts.
+
+## Volume worker authority
+
+Follow [the durable writer procedure](#preserve-synchronized-destination-writes)
+on Linux. Use a new generation-two copy per run. The ordinary
+`AOS_MOVE_RESUME=durable` scenario now includes a full voter restart.
+All AOS_MOVE_RESUME cases use the
+[worker roles](../../xtask/src/qualification/quorum/roles/volume.rs).
+The whole-controller AOS_MOVE_LOSS drill has no replacement worker
+and retains the original single-controller path.
+
+| Client certificate | Allowed application operations |
+|---|---|
+| root | Configure users, grant and revoke roles, read full voter snapshots |
+| controller | Read and write owner, instance cooldown, and that instance's audit, fence and move keys |
+| volume-first-ID at staged or commit | Read fence/ID/source-1, verify the disk and die without a boot |
+| volume-first-ID at other barriers | Read move/ID/initial |
+| volume-next-ID | Read move/ID/replacement |
+
+ID is the workload instance. Each phase receives a private directory
+with a server trust certificate and only its own client key pair.
+The shared supervisor loader uses fixed filenames. The child checks
+the actual certificate common name against the expected workload and
+phase before probing. The read returns the exact authorized manifest
+hash. Test writes try to forge the prefix, claim reaping, grant a
+dispatch, acknowledge a disk, mark it done, rewrite the source fence,
+release ownership or modify another workload. The worker also attempts
+unauthorized reads. Only the specific etcd permission error counts.
+A second authorized read must still return the original pin.
+
+The parent verifies denial before granting each role. On the successful
+path it revokes the first grant and checks the original key again
+before authorizing a replacement. It revokes replacement access before
+accepting the result. A worker with only a read grant cannot commit a
+move, certify its own death, publish an acknowledgement in etcd or
+release ownership. The custodian derives the allowed one-sector change
+from the predecessor and compares the entire successor digest, boot
+hashes, journal count and record count before acknowledging a normal
+worker exit. The active-writer SIGKILL path uses the independent
+journal check described above.
+
+During durable recovery the custodian kills the two remaining voters
+after the earlier leader-loss test, checks that a linearizable read
+fails, then restarts all three with the original data directories.
+It requires the original cluster and member IDs, a higher election term,
+identical application records including revisions and lease IDs, and
+denial of stale operations. It probes the revoked initial certificate
+again after restart. Only then does it grant the replacement read.
+
+**Trust boundary.** The parent retains administrative access. Files,
+processes and test certificates share a trusted Linux UID. This
+demonstrates per-credential enforcement by etcd. It cannot contain a
+hostile process that can read other host credentials, replace the
+harness or bypass the file locks. Revocation probes use fresh client
+connections. The experiment does not address existing watches or
+revocation of information already read.
+
+### Worker and voter evidence · December 20, 2026 Pacific
+
+[Selected receipts and events](dec20/volume-authority.jsonl) and
+[checksums](dec20/volume-authority.sha256) use the same private
+generation-two input and Linux ARM QEMU topology as the persistent
+writer series. Use the Make commands above with staged, commit,
+published, unconfirmed, writing and durable recovery. For tail set
+AOS_JOURNAL_FAULT=tail on a fresh durable trial. Run
+`make qualification-cluster-restart` for the separate whole-board
+regression.
+
+Durable, staged, published and unconfirmed exercised the first role
+split. Commit, writing and tail added independent successor checking.
+Those earlier worker denial events use the fixed credential filename
+controller. The volume_principal event identifies the assigned client.
+The final checkpoint (staged), ack (published) and restart (durable)
+runs validate the certificate common name and use it in denial events.
+The final checkout passed cargo test --offline -p xtask (253 unit
+and two integration tests) and make test-host policy-check. The
+optional remoteos-sdl test lacked its external binary and was skipped.
+
+Both durable runs recovered 13 identical application records. The
+new terms were 4 and 5 respectively. In the separate cluster-restart
+test seven records survived and the same shell (PID 136) responded
+with advancing guest uptime while offline and again after recovery.
+The store restoration probe took 7.928 s in that test. These local
+measurements do not establish cross-host recovery latency.
+Host process isolation is tracked under
+task_1a370c5792704c118b3adb67ddd0e699.
+
+The final six workers recorded 109 explicit permission denials.
+Checkpoint's first worker had one additional denied read because it
+could only read the source fence. All eight successful volume trials
+and eight independent reboots verified HTTP, zero writers and the same
+seven-record digest. Unconfirmed and tail refused recovery. Ten retired
+sources and both pending targets rejected ordinary restart. All 31
+guardian results, including cluster-restart, confirmed scratch cleanup
+and zero remaining children.

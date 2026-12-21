@@ -1295,3 +1295,19 @@ Refuse recovery before quorum acknowledgement of the new manifest.
 Require guest digest readback after takeover and another independent
 cold boot. Retain the prior generation. Regress scratch-only recovery.
 This qualifies a local controller crash, not host loss or power loss.
+
+### Volume authority and voter restart
+
+Keep ownership, prefix, fence, dispatch and release transactions in
+the custodian. Separate worker certificates must authorize only the
+exact workload and phase read. From each worker exercise positive
+readback and require typed etcd denials for self-fencing, rollback,
+forged acknowledgement, release, cross-phase and other-instance access.
+Revoke expired principals and verify denial with their original keys.
+With a durable writer reaped and its disk pinned, lose quorum and stop
+every remaining voter before replacement. Restart the same data,
+compare all application records, membership identities and a new term,
+and recheck access before dispatch. Require guest and independent
+reboot verification. Repeat damaged and unconfirmed cases and
+regress existing worker crash barriers. This tests etcd authorization
+within a trusted host, not confinement of a hostile Linux account.

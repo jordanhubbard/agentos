@@ -120,6 +120,7 @@ pub(in super::super) fn volume_process(
     store: &Cluster,
     tmp: &Path,
     job: handoff::volume::move_lab::recovery::Job,
+    credentials: &Path,
     name: &str,
 ) -> Result<Process> {
     Request {
@@ -128,7 +129,7 @@ pub(in super::super) fn volume_process(
         replacement: None,
         instance: store.instance.clone(),
         endpoint: store.endpoints[store.index].clone(),
-        credentials: store.private.path().to_owned(),
+        credentials: credentials.to_owned(),
         evidence: run.dir.clone(),
         phase: Phase::Staged,
         spare: false,
@@ -262,3 +263,5 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
 mod linux;
 #[cfg(target_os = "linux")]
 pub(in super::super) use linux::volume::fence_writer;
+#[cfg(target_os = "linux")]
+pub(in super::super) use linux::wait_stop;

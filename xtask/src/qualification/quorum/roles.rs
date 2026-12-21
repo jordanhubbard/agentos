@@ -1,6 +1,8 @@
 //! Standalone authorization experiment. The older single-workload QEMU
 //! controller remains privileged. No production keys or listeners.
 use super::*;
+#[cfg(target_os = "linux")]
+pub(in super::super) mod volume;
 use std::io::{Seek, Write};
 const USERS: [&str; 7] = [
     "root",

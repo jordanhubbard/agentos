@@ -232,7 +232,10 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
         .checked_add(1)
         .context("generation overflow")?;
     header(n, &initial)?;
-    let mut cluster = quorum::Cluster::start(run, &meta.instance, false)?;
+    let mut cluster = match recovery {
+        Some(point) => quorum::roles::volume::start(run, &meta.instance, point.access())?,
+        None => quorum::Cluster::start(run, &meta.instance, false)?,
+    };
     cluster.reserve(run)?;
     let keys = private_dir().tempdir()?;
     for name in ["sender", "sink"] {

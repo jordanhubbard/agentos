@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [volume worker authority](volume.md#volume-worker-authority) for the separate worker certificates and full voter restart.
 See [persistent ARM writes](volume.md#preserve-synchronized-destination-writes) for the opt-in journal and its durability boundary.
 See [active writer recovery](volume.md#recover-from-loss-during-guest-writes) for the scratch write loss boundary.
 See [worker recovery against surviving quorum](volume.md#continue-under-the-original-quorum) for the subsequent ARM volume trials.

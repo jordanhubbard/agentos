@@ -50,7 +50,7 @@ fn children(pid: u32) -> Result<Vec<i32>> {
     Ok(found)
 }
 
-fn wait_stop(child: &mut Process) -> Result<()> {
+pub(in super::super::super) fn wait_stop(child: &mut Process) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(600);
     loop {
         ensure!(
