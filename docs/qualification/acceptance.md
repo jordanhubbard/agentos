@@ -3051,3 +3051,17 @@ while running. Observe firmware shutdown within 420 seconds, check the
 boot device and internal sentinels and retain the serial fault matrix.
 Require both reduced and desktop capacities. Physical panel readability,
 firmware behavior and power-loss recovery need separate evidence.
+
+### Fresh UEFI disk check
+
+Require a pinned full desktop kit and a separate verifier image. Close
+the writer QEMU process before opening each disk under fresh firmware.
+Check PC99 on x86 OVMF and Pi 5B media on Arm AAVMF. Require full
+read coverage on successful verification, including zero gaps. Check
+an additional PC99 boot without a UART using two matching VGA frames
+eight seconds apart. Require zero writes even on writable targets.
+Reject SATA and multiple candidates. Flip a bit independently in the
+header, a sparse gap and the last PC99 byte. Require distinct header
+and body failures and a full scan for the last-byte case. Require both
+host hashes to match their pins before, after and following reversal of
+the injected errors. Never infer physical persistence from this test.

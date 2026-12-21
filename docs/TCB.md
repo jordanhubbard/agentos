@@ -2586,6 +2586,8 @@ packaged bytes. A hostile device or modified executable can defeat
 these checks. No Secure Boot signature, IOMMU protection or seL4 proof
 is assumed here. Control distribution of the writer separately.
 
+The independent [reader](../boards/installer/verify.c) uses the same trusted USB path parser, embedded reference records and comparison loop as the writer. It has access to firmware Block I/O protocols, including any write authority granted by firmware. Its code calls only the read method. QMP checks for writes to writable targets. The two programs can share bugs. Independent host hashes remain necessary. Read access to an entire capacity-matched disk is sensitive, so attach only dedicated lab media. No snapshots or exclusion locks protect against concurrent changes.
+
 The exported writer accepts only an enrolled whole disk with a PCI
 controller, USB device nodes and an optional logical unit. It refuses
 other transports even when the enrollment matches. Firmware may place

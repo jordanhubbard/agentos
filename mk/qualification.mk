@@ -254,6 +254,10 @@ qualification-portable-kit:
 	  -I 'zstd -T2' -cf kit.partial agentos-lab; \
 	mv kit.partial agentos-lab.tar.zst; sha256sum agentos-lab.tar.zst > archive.sha256; cat archive.sha256
 
+.PHONY: qualification-efi-verify
+qualification-efi-verify:
+	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p BOOT_KIT_EXPORT=verify cargo xtask qualify rehearse
+
 .PHONY: qualification-efi-install
 qualification-efi-install:
 	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p BOOT_KIT_EXPORT=efi cargo xtask qualify rehearse

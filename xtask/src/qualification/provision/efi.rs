@@ -2,6 +2,7 @@
 //! here as private regular files. No external target selector.
 use super::*;
 mod monitor;
+mod verify;
 
 const KIT: &str = "ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b22419c";
 const TURNOVER_KIT: &str = "99c8fa4b211c39fa7dc3cd455a84b056d3a6bb30148d6fc2e15011fb0174dd48";
@@ -77,12 +78,21 @@ fn build(run: &Run, dir: &Path, mode: Option<&Layout>) -> Result<PathBuf> {
             writeln!(a,".balign 8\n.global {name}, {name}_end\n{name}:\n.incbin \"{}/{board}.bin\"\n{name}_end:",dir.display())?;
         }
     }
-    compile(run, dir, mode, false)
+    compile(run, dir, mode, Program::Standard)
 }
 
-fn compile(run: &Run, dir: &Path, mode: Option<&Layout>, pci_fault_test: bool) -> Result<PathBuf> {
+enum Program {
+    Standard,
+    Fault,
+    Verify,
+}
+
+fn compile(run: &Run, dir: &Path, mode: Option<&Layout>, kind: Program) -> Result<PathBuf> {
     let asm = dir.join("payload.s");
-    let program = if mode.is_some() {
+    let pci_fault_test = matches!(kind, Program::Fault);
+    let program = if matches!(kind, Program::Verify) {
+        "verify"
+    } else if mode.is_some() {
         "install"
     } else {
         "inventory"
@@ -269,6 +279,7 @@ fn launch(
         ]);
     let inventory = name.starts_with("inventory-");
     let usb = inventory
+        || name.starts_with("verify-")
         || name.starts_with("write-") && name != "write-virtio"
         || matches!(name, "absent" | "stale" | "size" | "ambiguous" | "occupied");
     let with_sentinels = usb && !arm && (inventory || name.starts_with("write-"));
@@ -350,7 +361,7 @@ immediately = "on"
             .arg(format!(
                 "{},drive=t{i},bootindex={}",
                 match name {
-                    "deny-sata" | "deny-screen" => "ide-hd,bus=ide.0",
+                    "deny-sata" | "deny-screen" | "verify-sata" => "ide-hd,bus=ide.0",
                     "deny-nvme" => "nvme,serial=LABONLY",
                     _ if usb => "usb-storage,bus=xhci.0",
                     _ => "virtio-blk-pci",
@@ -377,6 +388,12 @@ immediately = "on"
     if monitor::no_uart(name) {
         ensure!(!log.contains("AOS "), "unexpected serial output");
         return Ok(());
+    }
+    if name.starts_with("verify-") {
+        ensure!(
+            log.contains(" disk matches") == want.ends_with(" disk matches"),
+            "unexpected verification status"
+        );
     }
     if inventory {
         ensure!(
@@ -532,11 +549,24 @@ fn faults(run: &Run, dir: &Path, release: &Path, fixture: &Path, layout: &Layout
     Ok(())
 }
 
-pub(super) fn test(run: &Run, dir: &Path, receipt: &Value, digest: &str) -> Result<Value> {
+pub(super) fn test(
+    run: &Run,
+    dir: &Path,
+    receipt: &Value,
+    digest: &str,
+    verify_only: bool,
+) -> Result<Value> {
     ensure!(
         matches!(digest, KIT | TURNOVER_KIT | AUDIT_KIT | PRESSURE_KIT),
         "installer requires a reviewed diagnostic kit manifest"
     );
+    if verify_only {
+        ensure!(
+            digest == PRESSURE_KIT,
+            "verifier requires reviewed desktop kit"
+        );
+        return verify::check(run, dir, receipt);
+    }
     qualify(run, dir, receipt)
 }
 
@@ -587,7 +617,7 @@ fn qualify(run: &Run, dir: &Path, receipt: &Value) -> Result<Value> {
     };
     let private = run.child("pci-fixture")?;
     let image = build(run, dir, Some(&layout))?;
-    let fixture = compile(&private, dir, Some(&layout), true)?;
+    let fixture = compile(&private, dir, Some(&layout), Program::Fault)?;
     run.event(
         json!({"usb_writer":sha256_file(&image)?,"private_pci_fixture":sha256_file(&fixture)?}),
     )?;

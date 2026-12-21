@@ -1981,3 +1981,31 @@ t0 counters and before/after SHA-256 logs. The USB result must equal
 the PC99 receipt. A blank screen, missing result or power-off alone
 cannot establish success. Retain the image and logs for diagnosis and
 keep uncertain disks out of service.
+
+### Fresh UEFI disk check
+
+Follow [USB-only UEFI diagnostic writer](#usb-only-uefi-diagnostic-writer)
+through the GNU_EFI_INC export, using the original USB lab for pinned
+dependencies. Use a private sparse-capable filesystem. The new command
+does its own writes to disposable regular files and accepts no physical
+disk path. The separate reader boots after each writer exits.
+
+```sh
+export BOOT_KIT="$kit/boot-kit"
+export BOOT_KIT_SHA256=c41ac2f44a0500533b8e76807a5730c9281905233ad661a18f2070279188c5b6
+timeout -k 20 1600 make qualification-efi-verify
+```
+
+Check the printed evidence directory for result.json, events.jsonl,
+verify-screen.ppm, verify-screen-later.ppm, serial logs and verify.img.
+Require the [acceptance checks](acceptance.md#fresh-uefi-disk-check)
+and compare both loaders against the outer events. The writer events
+are in the writer subdirectory. Never substitute either writer loader.
+Both firmware architectures use the kit's embedded sparse records.
+There is no enrollment on a completed disk. The verifier selects by
+exact capacity and refuses ambiguity. Attach only the verifier and a
+single dedicated lab target, without concurrent writers. A size match
+does not establish disk identity. Keep suspect disks offline and keep
+the original source image for comparison. The lab tests open writable
+disks so unintended writes can be observed. See the [results and
+limitations](dec21/cold-efi/README.md).

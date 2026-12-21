@@ -90,8 +90,8 @@ pub(super) fn rehearse(
     export: Option<&str>,
 ) -> Result<Value> {
     ensure!(
-        matches!(export, None | Some("raw" | "sd" | "efi")),
-        "expected BOOT_KIT_EXPORT=raw, sd or efi"
+        matches!(export, None | Some("raw" | "sd" | "efi" | "verify")),
+        "expected BOOT_KIT_EXPORT=raw, sd, efi or verify"
     );
     ensure!(
         export.is_none() || pin.is_some(),
@@ -118,8 +118,8 @@ pub(super) fn rehearse(
             "0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5",
         )?;
     }
-    if export == Some("efi") {
-        return efi::test(run, dir, &receipt, &digest);
+    if matches!(export, Some("efi" | "verify")) {
+        return efi::test(run, dir, &receipt, &digest, export == Some("verify"));
     }
     if export.is_none() {
         return rehearse_pair(run, dir, &receipt, &bios);
@@ -215,9 +215,14 @@ mod tests {
         fs::write(dir.join("SHA256SUMS"), b"replacement")?;
         for (pin, mode, message) in [
             (None, "raw", "disk export requires BOOT_KIT_SHA256"),
+            (None, "verify", "disk export requires BOOT_KIT_SHA256"),
             (None, "sd", "disk export requires BOOT_KIT_SHA256"),
             (Some(""), "raw", "kit manifest pin mismatch"),
-            (None, "/dev/test", "expected BOOT_KIT_EXPORT=raw, sd or efi"),
+            (
+                None,
+                "/dev/test",
+                "expected BOOT_KIT_EXPORT=raw, sd, efi or verify",
+            ),
         ] {
             assert_eq!(
                 rehearse(&run, dir, pin, Some(mode))
