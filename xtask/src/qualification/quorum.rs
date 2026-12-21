@@ -7,6 +7,8 @@ use std::net::TcpListener;
 mod decision;
 #[cfg(target_os = "linux")]
 pub(super) mod notifications;
+#[cfg(target_os = "linux")]
+pub(super) mod persist;
 pub(super) mod roles;
 pub(super) mod supervisor;
 mod transport;
@@ -79,6 +81,60 @@ pub(super) fn credentials(run: &Run, p: &Path, role: &str) -> Result<()> {
     )
 }
 
+fn member_command(
+    i: usize,
+    id: &str,
+    clients: &[String],
+    peers: &[String],
+    p: &Path,
+    data: &Path,
+    client_ca: &Path,
+) -> Command {
+    let initial = peers
+        .iter()
+        .enumerate()
+        .map(|(i, url)| format!("n{i}={url}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let name = format!("n{i}");
+    let mut cmd = command("etcd");
+    cmd.args([
+        "--name",
+        &name,
+        "--initial-cluster",
+        &initial,
+        "--initial-cluster-token",
+        id,
+        "--listen-client-urls",
+        &clients[i],
+        "--advertise-client-urls",
+        &clients[i],
+        "--listen-peer-urls",
+        &peers[i],
+        "--initial-advertise-peer-urls",
+        &peers[i],
+        "--client-cert-auth",
+        "--peer-client-cert-auth",
+        "--enable-grpc-gateway=false",
+        "--logger",
+        "zap",
+        "--data-dir",
+    ])
+    .arg(data.join(&name));
+    for (prefix, role) in [("", "api"), ("peer-", "peer")] {
+        cmd.arg(format!("--{prefix}cert-file"))
+            .arg(p.join(format!("{role}-{i}.crt")))
+            .arg(format!("--{prefix}key-file"))
+            .arg(p.join(format!("{role}-{i}.key")));
+    }
+    cmd.arg("--trusted-ca-file")
+        .arg(client_ca)
+        .arg("--peer-trusted-ca-file")
+        .arg(p.join("peers.pem"));
+
+    cmd
+}
+
 impl Cluster {
     pub(super) fn start(run: &Run, id: &str, spare: bool) -> Result<Self> {
         let mut this = Self::bootstrap(run, id, spare, &[])?;
@@ -103,51 +159,12 @@ impl Cluster {
             .map(|s| Ok(format!("https://{}", s.local_addr()?)))
             .collect::<std::io::Result<Vec<_>>>()?;
         let (clients, peers) = urls.split_at(3);
-        let initial = peers
-            .iter()
-            .enumerate()
-            .map(|(i, url)| format!("n{i}={url}"))
-            .collect::<Vec<_>>()
-            .join(",");
         drop(listeners);
         let mut members = Vec::new();
         let mut commands = Vec::new();
         for i in 0..3 {
             let name = format!("n{i}");
-            let mut cmd = command("etcd");
-            cmd.args([
-                "--name",
-                &name,
-                "--initial-cluster",
-                &initial,
-                "--initial-cluster-token",
-                id,
-                "--listen-client-urls",
-                &clients[i],
-                "--advertise-client-urls",
-                &clients[i],
-                "--listen-peer-urls",
-                &peers[i],
-                "--initial-advertise-peer-urls",
-                &peers[i],
-                "--client-cert-auth",
-                "--peer-client-cert-auth",
-                "--enable-grpc-gateway=false",
-                "--logger",
-                "zap",
-                "--data-dir",
-            ])
-            .arg(p.join(&name));
-            for (prefix, role) in [("", "api"), ("peer-", "peer")] {
-                cmd.arg(format!("--{prefix}cert-file"))
-                    .arg(p.join(format!("{role}-{i}.crt")))
-                    .arg(format!("--{prefix}key-file"))
-                    .arg(p.join(format!("{role}-{i}.key")));
-            }
-            cmd.arg("--trusted-ca-file")
-                .arg(&client_ca)
-                .arg("--peer-trusted-ca-file")
-                .arg(p.join("peers.pem"));
+            let mut cmd = member_command(i, id, clients, peers, p, p, &client_ca);
             members.push(run.launch(&mut cmd, &name)?);
             commands.push(cmd);
         }
@@ -901,6 +918,9 @@ value("fence/{id}/source-1") = "{pin}""#
     #[cfg(target_os = "linux")]
     pub(super) fn restart_volume(&mut self, run: &Run) -> Result<()> {
         let snapshot = self.stop_voters(run, true)?;
+        if std::env::var("AOS_VOTER_MODE").as_deref() == Ok("park") {
+            persist::capture_previous(self)?;
+        }
         self.restore_voters(run, snapshot, true)
     }
     fn restore_voters(&mut self, run: &Run, before: Value, volume: bool) -> Result<()> {

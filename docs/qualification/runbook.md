@@ -1,4 +1,5 @@
 # Qualification runbook
+See [stopped voter recovery](volume.md#reopen-a-stopped-voter-set) for the ARM volume park, restart and release audit.
 See [revocable notifications](notifications.md) for the broker, direct role regression and QEMU collector failure matrix.
 See [workload authority and watch revocation](roles.md) for scoped recovery and store restart.
 See [custodian replacement](custody.md) for the Linux process-loss and damaged-media trials.

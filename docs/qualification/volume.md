@@ -922,3 +922,106 @@ lab teardown is tracked as task_8b025da7245443b1aa0f5afae8648e92.
 All five independent reboots passed and advanced the generation.
 All ten retired sources and five pending destinations refused startup.
 All 30 guardians removed scratch and reported zero children remaining.
+
+## Reopen a stopped voter set
+
+Use a disposable generation-two copy as in [the cold move](#move-a-cold-volume-in-the-linux-lab).
+Stop **before** its first Make command. Keep the same absolute source
+and destination paths for all three invocations. Reserve a private
+local filesystem with space for scratch, the disks and about 415 MiB
+for the three stopped voters. Keep the six loopback addresses and
+ports free between runs. Use the same etcd build (3.5.16 here).
+Keep the guardian results under separate trusted custody. A hash
+taken from inside the volume or voter root cannot authorize recovery.
+
+```sh
+unset AOS_RELAY_FAULT AOS_JOURNAL_FAULT AOS_UNUSED_FAULT AOS_VOTER_PIN AOS_MOVE_RESUME
+mkdir -m 700 "$LAB/voters"
+make qualification-checkpoint-volume-move AOS_MOVE_RESUME=durable AOS_VOTER_MODE=park
+```
+
+Set P to the printed evidence directory after successful exit.
+In a shell with the original paths still exported, run
+
+```sh
+set -e
+checked_result() {
+    jq -er 'select(.passed and .cleanup.scratch_removed and
+      .cleanup.children_remaining==0 and .cleanup.reaped==[]) | .evidence' "$1/result.json"
+}
+parked=$(checked_result "$P")
+vp=$(printf '%s' "$parked" | jq -er 'select(.released==false and .parked.voters_running==0)|.parked.voter_pin')
+dp=$(printf '%s' "$parked" | jq -er '.parked.volume_pin')
+make qualification-checkpoint-volume-move AOS_VOTER_MODE=open AOS_VOTER_PIN="$vp" AOS_VOLUME_PIN="$dp"
+```
+
+Set R to the new evidence directory. Audit before any direct reboot.
+
+```sh
+released=$(checked_result "$R")
+rp=$(printf '%s' "$released" | jq -er 'select(.released and .voters_running==0)|.release_pin')
+latest=$(printf '%s' "$released" | jq -er '.destination.volume.manifest_sha256')
+make qualification-checkpoint-volume-move AOS_VOTER_MODE=audit AOS_VOTER_PIN="$rp" AOS_VOLUME_PIN="$latest"
+make qualification-checkpoint-volume AOS_VOLUME_ROOT="$AOS_VOLUME_DEST" AOS_VOLUME_PIN="$latest"
+```
+
+The [park protocol](../../xtask/src/qualification/handoff/checkpoint/volume/move_lab/recovery/park.rs)
+records the fenced writer and journal head in the original quorum.
+The [voter store](../../xtask/src/qualification/quorum/persist.rs)
+waits for every process to exit before copying its database, WAL and
+snapshots. The private directory includes retired controller and
+peer keys for negative TLS probes. Treat it as sensitive. Active
+signing and admin keys stay in scratch. The only leased record
+excluded from history comparison is the workload cooldown.
+
+A fresh controller checks pins, root identities, both volume chains,
+the journal and voter inventory before syncing an exclusive claimed
+file. It starts the same members with fresh credentials, requires
+a later election term and compares the persistent records including
+their revisions. Admission checks the owner and fence in the same
+transaction as the single-use opened record. After guest verification
+and release, audit starts temporary copies of the stopped voters,
+checks the absent owner, release audit and final disk digest together,
+then verifies the original inventory again. It launches no guest.
+
+On a separate disposable run add AOS_MOVE_LOSS=opened to the open
+command to kill the controller just after that transaction. Preserve
+both roots, voters and receipts on failure. Never delete claimed,
+clear retirement, promote a pending volume or infer writer death from
+a lease. A consumed restart with no trusted release needs independent
+reconciliation. This lab assumes a trusted Linux host, operator and
+guardian. Rolling back the entire machine and the external pins,
+copying the roots to an independent host, or bypassing advisory
+locks defeats this model. No remote fence, power-loss guarantee,
+guest RAM continuity or network continuity follows from cold restart.
+
+### Stopped voter evidence · December 20, 2026 Pacific
+
+[37 receipts and selected events](dec20/volume-voters.jsonl) ·
+[source and local evidence checksums](dec20/volume-voters.sha256).
+Twenty successes, sixteen expected refusals and one injected SIGKILL.
+All guardians removed scratch and counted zero children remaining.
+The earlier park series preceded release audit, control preceded
+the old WAL test, and rollback added a real earlier stopped set.
+Sealed and frozen include the stricter lease check. The opened
+fault switch was added between their park and open invocations.
+The listed final sources apply to live, verified and crash.
+The trial label live refers to a cold guest restart.
+
+|Trial|Observed result|
+|---|---|
+|sealed|87.811 s to park generation four. An earlier inventory with different WAL bytes was refused.|
+|live|35.110 s for reopen through release. Term 4 to 5, 13 records. Wrong owner denied, correct owner accepted once, replay denied. Guest HTTP and five journal records verified.|
+|verified|8.797 s for private copy audit. Term 5 to 6, 16 records, stale controller denied, release verified and original inventory unchanged.|
+|live-reboot|28.216 s, same journal digest before generation six publication.|
+|bad-pin, stale-disk-pin, missing, old-disk|Wrong voter pin, stale head, removed database and substituted earlier disk denied before voter launch.|
+|bad-release, stale-release|Wrong release pin and subsequent standalone disk advance denied audit.|
+|crash, lost-replay, lost-source, lost-dest|Three adopted voters reaped after SIGKILL. Consumed claim, retired source and pending destination denied further launch.|
+|ordinary, restart, roles|Durable recovery without park, cluster restart and scoped role regression passed.|
+
+These are elapsed scenario times. No planned migration pause was measured.
+Clean clone cargo test --offline -p xtask passed 258 unit and two
+integration tests. make test-host policy-check passed with optional
+remoteos-sdl skipped. No new OS gate or hardware test was run for
+the host harness. Independent post-claim fencing remains open under
+task_73fab9012b964042beaca8d941ad67ff.

@@ -1359,3 +1359,27 @@ report it. The surviving custodian must revoke its role and withhold
 retry. Separately kill the custodian after the replacement dispatch
 commits. Verify guardian collection, no second worker, no destination
 board, identical committed transfer files and refused ordinary startup.
+
+For an opt-in persistent ARM handoff, stop after the durable journal
+is fenced and the voter restart has succeeded. Require an externally
+pinned private three-voter data directory, zero processes remaining,
+a retired source and a pending destination. A separate Make invocation
+must verify all voter files and the pinned generation before launch,
+preserve member IDs and the control history through a new election,
+rotate transport and client identities and reject stale access. Require
+the original owner, fence and acknowledgement in a single-use claim.
+Demonstrate guest HTTP, journal digest and independent successor reboot.
+Reject changed or missing voter data, a mismatched disk, conflicting
+owner, wrong pins and replay. Never treat persisted intent as proof of
+remote host death. Only a clean local park may issue a restart pin.
+
+After a clean release, verify a third invocation can reopen copies of
+the three stopped stores under newly rotated identities. Check the
+original owner key is absent and both the release audit and last
+manifest exactly match. Require zero board launches, unchanged
+original voter files, and refusal of a stale or superseded disk.
+
+Kill the opening custodian after it consumes a valid park and starts
+voters. Require the guardian to reap remaining children, no release
+or replacement launch, replay refusal, and separate direct-start
+denials for both the retired source and pending destination.

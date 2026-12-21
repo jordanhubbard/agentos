@@ -199,7 +199,9 @@ fn barrier(run: &Run, point: &str) -> Result<()> {
 pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
     if let Some(point) = std::env::var_os("AOS_MOVE_LOSS") {
         ensure!(
-            matches!(point.to_str(), Some("staged" | "commit" | "published")),
+            matches!(point.to_str(), Some("staged" | "commit" | "published"))
+                || (point == "opened"
+                    && std::env::var_os("AOS_VOTER_MODE").is_some_and(|m| m == "open")),
             "unknown AOS_MOVE_LOSS"
         );
     }
@@ -208,6 +210,13 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
     let path = PathBuf::from(std::env::var_os("AOS_VOLUME_DEST").context("set AOS_VOLUME_DEST")?);
     let parent = Store::lock(path.parent().context("missing destination parent")?)?;
     let name = path.file_name().context("missing destination name")?;
+    let voters = recovery::park::mode(&path, recovery)?;
+    if let Some(recovery::park::Mode::Audit(root)) = voters {
+        return recovery::park::audit(run, &source, path, root);
+    }
+    if let Some(recovery::park::Mode::Open(root)) = voters {
+        return recovery::park::open(run, &source, path, root);
+    }
     ensure!(
         !parent.path().join(name).try_exists()?,
         "destination exists"
@@ -315,7 +324,14 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
                 replacement: false,
                 source: before.clone(),
             },
+            voters,
         )?;
+        if after.get("voter_pin").is_some() {
+            return Ok(
+                json!({"source":before,"parked":after,"transfer_ms":transfer_ms,"bytes":bytes,
+                "source_retired":true,"released":false,"running_writers":0,"cold":true}),
+            );
+        }
         return Ok(
             json!({"source":before,"destination":after,"transfer_ms":transfer_ms,"bytes":bytes,
             "resumed":point,"source_retired":true,"released":true,"running_writers":0,"cold":true}),

@@ -1,6 +1,7 @@
 //! Inject worker failure before dispatch, while writing or after guest exit.
 //! The custodian retains the parent directory lock and the original quorum.
 use super::*;
+pub(super) mod park;
 mod unused;
 use quorum::roles::volume::Access;
 
@@ -456,7 +457,12 @@ fn reject_indirect_worker_output() -> Result<()> {
     Ok(())
 }
 
-pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> Result<Value> {
+pub(super) fn resume(
+    run: &Run,
+    cluster: &mut quorum::Cluster,
+    mut job: Job,
+    voters: Option<park::Mode>,
+) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let live = matches!(job.point, Point::Writing | Point::Durable);
     ensure!(
@@ -589,6 +595,13 @@ version("move/{id}/replacement") = "0""#
         cluster.commit_volume_worker(run, origin)?;
     }
     cluster.require_fenced(run)?;
+    if let Some(park::Mode::Save(root)) = voters {
+        return park::save(run, cluster, job, root);
+    }
+    replace(run, cluster, job)
+}
+
+fn replace(run: &Run, cluster: &mut quorum::Cluster, job: Job) -> Result<Value> {
     let head = {
         let store = pending(job.path())?;
         let n = store.latest()?;
