@@ -251,7 +251,18 @@ fn custody(req: &Request, proof: &Fence) -> Result<Vec<File>> {
 }
 
 pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
+    release(req, proof, None)
+}
+
+fn release(
+    req: &Request,
+    proof: &Fence,
+    inventory: Option<&takeover::consumed::Pin>,
+) -> Result<()> {
     let _locks = custody(req, proof)?;
+    let _source = inventory
+        .map(|pin| pin.verify(proof, &_locks))
+        .transpose()?;
     let id = &req.instance;
     let old = req.phase.owner();
     let record = format!("audit/{id}/supervisor-fenced");
@@ -273,6 +284,11 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
     );
     let restarting = req.phase == Phase::Recovering;
     let mut action = format!("put {record} {old}-{}", proof.revision);
+    if let Some(pin) = inventory {
+        pin.bind(id, &mut compare, &mut action);
+    } else if req.phase.consumed() {
+        compare.push_str(&format!("\nversion(\"audit/{id}/inventory\") = \"0\""));
+    }
     if req.phase.sealed() {
         let cut = proof
             .sealed_cut
@@ -355,6 +371,10 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
 }
 
 fn decide(req: &Request, run: &Run, tmp: &Path, name: &str, expected: &str) -> Result<()> {
+    decide_pid(req, run, tmp, name, expected).map(|_| ())
+}
+
+fn decide_pid(req: &Request, run: &Run, tmp: &Path, name: &str, expected: &str) -> Result<u32> {
     let mut child = req.spawn(run, name, tmp)?;
     let pid = child.0.id();
     let result = child.finish(15);
@@ -388,7 +408,8 @@ fn decide(req: &Request, run: &Run, tmp: &Path, name: &str, expected: &str) -> R
             "wrong refusal {name}: {reply} {err}"
         );
     }
-    run.event(json!({"reconciler":pid,"probe":name,"observed":expected}))
+    run.event(json!({"reconciler":pid,"probe":name,"observed":expected}))?;
+    Ok(pid)
 }
 
 pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
@@ -420,7 +441,7 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
     }
     let store = if loss.is_some() {
         ensure!(!storage::scope::enabled(), "incompatible custody profiles");
-        roles::start_custody(run, &id, spare)?
+        roles::start_custody(run, &id, spare, phase.consumed())?
     } else if phase == Phase::Storage && storage::scope::enabled() {
         storage::scope::start(run, &id, spare)?
     } else {
@@ -443,11 +464,14 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         fence: None,
     };
     if let Some(value) = loss {
-        ensure!(
-            phase == Phase::Recovering,
-            "custody loss requires recovering"
-        );
         let loss = serde_json::from_value(json!(value.to_str().context("invalid loss point")?))?;
+        if phase.consumed() && loss == takeover::Loss::Consumed {
+            return takeover::consumed::trial(run, store, req, tmp);
+        }
+        ensure!(
+            phase == Phase::Recovering && loss != takeover::Loss::Consumed,
+            "wrong custody loss phase"
+        );
         return takeover::trial(run, store, req, tmp, loss);
     }
     if phase == Phase::Storage {
@@ -587,6 +611,9 @@ fn exercise(
         req.fence.as_mut().unwrap().sealed_cut = Some("0".repeat(64));
         decide(&req, run, tmp, "wrong-cut", "denied")?;
         req.fence = Some(proof.clone());
+    }
+    if loss == Some(takeover::Loss::Consumed) {
+        return takeover::consumed::publish(run, &store, &req, proof);
     }
     decide(
         &req,

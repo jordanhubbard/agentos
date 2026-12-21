@@ -746,3 +746,15 @@ Acceptance requires both consumed dispositions, both slot counts, failed
 downgrade and replay, and readback across a lost cleanup reply. New
 placement after outer custody loss and host-independent revocation
 remain unqualified.
+
+### M5 / M6 · Custodian failure with an outstanding reservation
+
+High impact, high confidence, P1 between supervisor custody and the
+placement authority. Previously, loss of the subreaper after a consumed
+activation left no tested release path. A timer alone cannot prove
+exclusion. The [new path](dec21/custody-claims/README.md) requires an
+anchored inventory, dead publisher, local process and disk exclusion
+and a conditional release by a different principal. It depends on
+the original store and trusted Linux host. Loss before publication,
+unavailable volumes, external device fencing and restart with a new
+owner after a consumed permit remain outside these trials.

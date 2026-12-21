@@ -6275,3 +6275,15 @@ No remote fencing or service recovery is established. Next exercise
 loss of the outer custodian with independently witnessed disk, switch
 and process fencing. MAC ready and follow-up creation failed at the
 login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+
+### 2026-12-21 · Reservation release after custodian loss
+
+The [published inventory trials](dec21/custody-claims/README.md) passed
+all four combinations of consumed activation and slot count. Verified
+release after publisher death took 6.146–6.365 seconds including fault
+probes. Neither three-slot cleanup process returned a reply. Both
+releases were confirmed in the original private quorum. No new writer
+started. The surviving-custodian and separate cold recovery controls
+passed. Pre-publication loss and host-independent fencing remain open.
+MAC ready and follow-up creation failed at the login tunnel. Reconcile
+with task_a718430d799a40059215d54000fcb8c6.

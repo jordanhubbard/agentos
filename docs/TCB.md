@@ -2638,3 +2638,15 @@ and the original voting store. A new process checks these conditions
 and compares the activation in the release transaction. The custodian
 has access to credentials and local storage and must be trusted. This
 test grants no recovery across loss of that custodian, host or store.
+
+### Custody inventory after local subreaper death
+
+The [consumed-slot replacement](qualification/custody.md#consumed-slot-after-custodian-loss)
+still trusts the original publisher to report all children and media,
+the local filesystem and PID namespace, the retained voters, and a
+separate administration process for role rotation and receipt checks.
+The digest binds bytes to the store. It cannot independently attest
+the publisher's statements. The replacement checks inode identity,
+exclusive locks, contents and absence of the recorded processes. Its
+authority covers release and audit writes. Neither a release nor a
+missing claim permits another guest start.

@@ -93,3 +93,44 @@ receipt. Both include test activity. In finished the guest has already
 responded when the custodian dies. Event times in each process use
 independent origins. Use the explicit monotonic durations and the
 transaction sequence when comparing processes.
+
+## Consumed slot after custodian loss
+
+Use the private Linux setup above and run sequentially per checkout.
+
+```sh
+export TMPDIR=/var/tmp
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
+for phase in claimed retired; do
+  for slots in 2 3; do
+    timeout -k 15 405 make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE="$phase" AOS_SUPERVISOR_SLOTS="$slots" AOS_CUSTODY_LOSS=consumed || exit 1
+  done
+done
+```
+
+This mode extends the [activation trials](supervisor.md#consumed-activation-slots).
+After the source, supervisor, paused destination and switch have died,
+the subreaper syncs both volumes and a bounded inventory of their
+identities, hashes, process IDs, activation disposition and revisions.
+The publication transaction checks the cut, owner, slot and activation.
+It records the inventory digest while leaving the reservation charged.
+The publisher drops both locks, then stops. Even free disks must not
+permit a replacement while that process lives.
+
+The test retains a private three-member mTLS store, local directory
+and credential authority. It revokes the original writer role before
+granting the replacement role and kills the original custodian.
+The replacement validates the digest against the store, requires the
+publisher and supervised processes to be gone, checks the switch and
+holds both disk locks. It hashes the open files by descriptor. The
+release transaction checks the inventory, activation, source fence,
+owner and optional spare. It binds the inventory and replacement PID
+to the release via the takeover audit. All three audit writes share
+one revision. A missing reply requires readback and replay refusal.
+
+Keep the reservation fenced on an incomplete inventory, media mismatch,
+lost quorum or uncertain process custody. Preserve the private evidence
+directory and voting store. Do not recreate a volume by name, delete a
+claim or infer a launch permission. Release here ends local placement
+accounting. Cold recovery uses a different authority path. See the
+[results and fault matrix](dec21/custody-claims/README.md).

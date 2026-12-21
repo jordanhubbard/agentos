@@ -435,3 +435,16 @@ successful held-slot comparison. The restore path checks again after
 replacement and retirement. This last check detects a change after the
 fact. It cannot undo a published transition or protect against a hostile
 Linux administrator.
+
+### Release of an already consumed activation
+
+For [consumed custody](custody.md#consumed-slot-after-custodian-loss)
+the initial writer may create the activation record. Its monitor role
+can read it. The replacement receives read access to activation, source
+fence, inventory and promotion audit, plus write access to the takeover,
+activation-fenced and supervisor-fenced audits, owner and any reserved
+third slot. No cooldown or cold-boot grant is required. Tests attempt
+forbidden mutations with both certificates and check fresh requests
+after revocation. A process with write access can still violate the
+protocol on those keys. The implementation trusts the release agent,
+the credential administrator and local file and process custody.

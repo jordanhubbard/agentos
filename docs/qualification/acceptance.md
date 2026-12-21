@@ -2832,3 +2832,19 @@ phase without the claim proof. It must not bypass the guard. With
 three slots, kill the cleanup process after the release transaction
 commits and before its reply. Require no reply, durable audit at the
 same revision, replay refusal, no owner or slot and no guest restart.
+
+### Custodian loss before releasing a consumed slot
+
+In the existing Linux supervisor harness, stop the original custodian
+after board death and durable publication but before reservation release.
+The outer test keeps only the voter processes and scratch lifetime, mTLS
+administration and observation. Require real QEMU, a killed claimant or
+retired slot, process and switch death, both disk identities and hashes,
+a synced inventory anchored to the workload in etcd and a new principal.
+Refuse live takeover, corrupted inventory, altered volume, substituted
+source inode, lost quorum, stale authority and replay. Deny the replacement
+write access to activation and inventory. Preserve the activation and
+bind the takeover and release audits to the inventory in one transaction.
+Exercise two and three slots, including lost release reply. Revoke the
+replacement. No writer may restart. Regress ordinary supervisor cleanup
+and existing cold takeover independently.

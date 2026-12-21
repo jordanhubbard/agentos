@@ -302,7 +302,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
 
 // A dedicated store has a single owner and one optional spare. Restrict
 // every other key to this instance. Enable roles before launching QEMU.
-pub(super) fn start_custody(run: &Run, id: &str, spare: bool) -> Result<Cluster> {
+pub(super) fn start_custody(run: &Run, id: &str, spare: bool, consumed: bool) -> Result<Cluster> {
     let name = format!("restore-{id}");
     let mut store = Cluster::bootstrap(run, id, spare, &["root", "controller", &name])?;
     store.admission(run)?;
@@ -348,33 +348,71 @@ pub(super) fn start_custody(run: &Run, id: &str, spare: bool) -> Result<Cluster>
         "readwrite",
         &format!("cooldown/{id}"),
     ])?;
-    for key in [
-        "inventory",
-        "supervisor-fenced",
-        "takeover",
-        "recovered-3",
-        "released",
-    ] {
-        let mode = if matches!(key, "inventory" | "supervisor-fenced") {
-            "read"
-        } else {
-            "readwrite"
-        };
+    if consumed {
+        let activation = format!("activation/{id}/target-2");
+        for (role, mode) in [
+            ("initial", "readwrite"),
+            ("monitor", "read"),
+            ("recovery", "read"),
+        ] {
+            root(&["role", "grant-permission", role, mode, &activation])?;
+        }
+        for key in [
+            "inventory",
+            "target-2",
+            "takeover",
+            "supervisor-fenced",
+            "activation-fenced",
+        ] {
+            let mode = if matches!(key, "inventory" | "target-2") {
+                "read"
+            } else {
+                "readwrite"
+            };
+            root(&[
+                "role",
+                "grant-permission",
+                "recovery",
+                mode,
+                &format!("{audit}{key}"),
+            ])?;
+        }
         root(&[
             "role",
             "grant-permission",
             "recovery",
-            mode,
-            &format!("{audit}{key}"),
+            "read",
+            &format!("fence/{id}/source-1"),
+        ])?;
+    } else {
+        for key in [
+            "inventory",
+            "supervisor-fenced",
+            "takeover",
+            "recovered-3",
+            "released",
+        ] {
+            let mode = if matches!(key, "inventory" | "supervisor-fenced") {
+                "read"
+            } else {
+                "readwrite"
+            };
+            root(&[
+                "role",
+                "grant-permission",
+                "recovery",
+                mode,
+                &format!("{audit}{key}"),
+            ])?;
+        }
+        root(&[
+            "role",
+            "grant-permission",
+            "recovery",
+            "read",
+            &format!("fence/{id}/target-2"),
         ])?;
     }
-    root(&[
-        "role",
-        "grant-permission",
-        "recovery",
-        "read",
-        &format!("fence/{id}/target-2"),
-    ])?;
     root(&["user", "grant-role", "controller", "initial"])?;
     root(&["auth", "enable"])?;
     deny(run, &store, &name, &["get", "owner"])?;

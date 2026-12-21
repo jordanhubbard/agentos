@@ -3,10 +3,12 @@
 use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Write;
+pub(super) mod consumed;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(in super::super) enum Loss {
+    Consumed,
     Before,
     Admitted,
     Finished,
@@ -151,6 +153,7 @@ pub(super) fn publish(
         .checked_sub(start.elapsed().as_millis() as u64)
         .context("clock error")?;
     let completed = match stage {
+        Loss::Consumed => bail!("consumed activation cannot restart"),
         Loss::Before => None,
         Loss::Admitted => {
             store.admit_fenced(run, &source, &target)?;
@@ -339,7 +342,7 @@ fn resume(run: &Run, store: &mut Cluster, req: &Request, job: Job) -> Result<Val
 
 pub(in super::super) fn worker(mut req: Request, mut store: Cluster) -> Result<()> {
     ensure!(
-        req.phase == Phase::Recovering && req.fence.is_none(),
+        (req.phase == Phase::Recovering || req.phase.consumed()) && req.fence.is_none(),
         "invalid custody request"
     );
     let run = Run {
@@ -351,6 +354,10 @@ pub(in super::super) fn worker(mut req: Request, mut store: Cluster) -> Result<(
     store.seq = 100;
     if let Job::Original(loss) = job {
         ensure!(
+            req.phase.consumed() == (loss == Loss::Consumed),
+            "wrong custodian role"
+        );
+        ensure!(
             unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
             "custodian subreaper unavailable"
         );
@@ -358,6 +365,9 @@ pub(in super::super) fn worker(mut req: Request, mut store: Cluster) -> Result<(
         bail!("missed custodian barrier");
     }
     store.seq = 200;
+    if req.phase.consumed() {
+        return consumed::replace(&req, &store, job);
+    }
     let result = resume(&run, &mut store, &req, job)?;
     // The login helper also writes diagnostics to stdout. Keep the receipt separate.
     let file = File::create_new(run.dir.join("replacement.json"))?;
