@@ -129,6 +129,8 @@ enum Suite {
     CheckpointRamLoss,
     CheckpointWarmWritesLoss,
     CheckpointWarmWritesRecovery,
+    CheckpointClaimTimeout,
+    CheckpointReadbackOutage,
     CheckpointControllerRestart,
     CheckpointControllerLoss,
     CheckpointSupervisor,
@@ -158,6 +160,7 @@ enum Suite {
     Cluster,
     ClusterCooldown,
     ClusterRoles,
+    ClusterClaimRevision,
     ClusterReadback,
     #[cfg(target_os = "linux")]
     ClusterNotifications,
@@ -469,6 +472,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::CheckpointRamLoss => "checkpoint-ram-loss",
         Suite::CheckpointWarmWritesLoss => "checkpoint-warm-writes-loss",
         Suite::CheckpointWarmWritesRecovery => "checkpoint-warm-writes-recovery",
+        Suite::CheckpointClaimTimeout => "checkpoint-claim-timeout",
+        Suite::CheckpointReadbackOutage => "checkpoint-readback-outage",
         Suite::CheckpointControllerRestart => "checkpoint-controller-restart",
         Suite::CheckpointControllerLoss => "checkpoint-controller-loss",
         Suite::CheckpointSupervisor => "checkpoint-supervisor",
@@ -498,6 +503,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Cluster => "cluster",
         Suite::ClusterCooldown => "cluster-cooldown",
         Suite::ClusterRoles => "cluster-roles",
+        Suite::ClusterClaimRevision => "cluster-claim-revision",
         Suite::ClusterReadback => "cluster-readback",
         #[cfg(target_os = "linux")]
         Suite::ClusterNotifications => "cluster-notifications",
@@ -633,6 +639,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             #[cfg(target_os = "linux")]
             Suite::CheckpointStorageEpoch => handoff::volume::epoch::test(&run),
             Suite::ClusterRoles => quorum::roles::test(&run),
+            Suite::ClusterClaimRevision => quorum::decision::claim_revision_test(&run),
             Suite::ClusterReadback => quorum::commit::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterNotifications => quorum::notifications::test(&run),

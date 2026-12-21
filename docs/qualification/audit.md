@@ -718,3 +718,16 @@ etcdctl JSON schema and fails closed on incompatible responses. A failed
 read after commitment requires reconciliation and can extend downtime.
 External fencing, hostile administrators and durable recovery across
 independent hosts remain outside this test.
+
+### M5 / M6 · Ownership changes between validation and activation
+
+High impact, high confidence, P1 at the supervisor to decision worker
+boundary. A later write of identical values could satisfy the old claim
+conditions despite invalidating the earlier snapshot. The claim in
+quorum/decision.rs now compares all three modification revisions. Reading
+again outside the claim transaction would retain the race. A timed-out
+write may also commit after its caller exits. A conditional retirement
+consumes any empty slot without overwriting an earlier claimant. This
+trades availability for single-use authorization. The surviving supervisor,
+private quorum and durable keys are dependencies. See [fault controls](dec21/readback-outage/README.md).
+Physical host fencing and recovery after supervisor failure remain open.

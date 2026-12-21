@@ -2766,3 +2766,48 @@ revision to survive a newer store snapshot. Rewrite only the audit
 value to itself at a different revision. Reject this split, an audit
 bound to the lease, a wrong predecessor, an unleased cooldown and a
 different owner. Require the specific validation error in every case.
+
+### Lost quorum during post-commit readback
+
+Kill the decision worker after its successful owner change. Deny reversal,
+then isolate the remaining controller endpoint from its last available
+voter. Require all three normal snapshot attempts to terminate with a
+quorum timeout and zero reply bytes. Reject any other error as evidence
+of the fault. While still partitioned require a paused receiver, idle
+private network and unchanged target disk. Resume the peer even on a
+failed assertion. Before permitting a replacement, require a fresh
+successful ownership snapshot, unchanged owner revision, correct audit
+and cooldown, and absence of an activation claim. Require one winner
+between two replacements, duplicate and wrong-cut refusal, guest progress,
+disk and network continuity and clean teardown. Retain restart and
+lost-permit regression results. Count the outage against downtime.
+
+Require the replacement's claim transaction itself to compare the
+verified modification revision of owner, cooldown and audit. A worker
+without a verified revision must never claim. Send a stale revision
+with the correct cut before racing the valid workers, require rejection,
+and ensure no owner rewrite occurred. Reject zero or out-of-range
+revisions and inconsistent operation types before launching etcdctl.
+
+In three new private stores, rewrite exactly one of owner, cooldown
+or audit after successful readback. Retain value and lease. Verify
+each changed modification revision directly. Require the original
+verified revision with the correct cut to lose each claim, no activation
+record, and no candidate grant. No caller-supplied endpoints or stores.
+
+### Ambiguous activation claim
+
+Keep the existing deterministic process death after claim separate
+from an actual claim attempted against a minority. For the latter
+require a timeout with no reply, restore the quorum, and atomically
+retire any unused slot. Require exactly one immutable, unleased record
+for the original cut, either the timed-out worker's PID or an explicit
+retirement. Reject stale owner, wrong claimant and duplicate claims.
+Neither outcome authorizes dispatch. Verify zero running writers,
+unchanged disks, disconnected network, reaped receiver and source
+rollback refusal.
+
+Also force the vacant-slot branch independently of timing. In a fourth
+disposable quorum refuse retirement for the wrong digest and stale
+revision, consume the empty slot once, refuse a second retirement, then
+deny a correct late claimant. Validate the durable retirement record.

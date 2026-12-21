@@ -7,7 +7,7 @@ use std::net::TcpListener;
 #[cfg(target_os = "linux")]
 mod capacity;
 pub(super) mod commit;
-mod decision;
+pub(super) mod decision;
 pub(super) mod membership;
 #[cfg(target_os = "linux")]
 pub(super) mod notifications;
@@ -709,7 +709,7 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
     pub(super) fn commit(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("reserved-1"), Some("target-2"), true)?;
         self.cas(run, Some("reserved-1"), Some("target-2"), false)?;
-        self.verify_commit(run, "reserved-1")
+        self.verify_commit(run, "reserved-1").map(|_| ())
     }
     pub(super) fn stage_cut(&mut self, run: &Run, digest: &str) -> Result<()> {
         self.cas_volume(
@@ -909,11 +909,15 @@ value("fence/{id}/source-1") = "{pin}""#
             )?;
         }
         self.verify_commit(run, if reload { "reloading-1" } else { "staged-1" })
+            .map(|_| ())
     }
-    fn verify_commit(&mut self, run: &Run, from: &str) -> Result<()> {
+    fn verify_commit(&mut self, run: &Run, from: &str) -> Result<u64> {
         // A fresh etcdctl process has no in-memory placement policy. It
         // presents the current epoch and a previously unused operation.
         self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
+        self.readback_commit(run, from)
+    }
+    fn readback_commit(&self, run: &Run, from: &str) -> Result<u64> {
         let (snapshot, revision, lease) = commit::read(self, run, from)?;
         let ttl: Value = serde_json::from_str(&output(self.ctl("controller").args([
             "lease",
@@ -926,7 +930,8 @@ value("fence/{id}/source-1") = "{pin}""#
             ttl["id"] == lease && ttl["ttl"].as_u64().unwrap_or_default() >= 300,
             "short cooldown"
         );
-        run.event(json!({"commit_revision":revision,"commit_snapshot":snapshot,"from":from,"cooldown_remaining_s":ttl["ttl"],"reverse_cas":false}))
+        run.event(json!({"commit_revision":revision,"commit_snapshot":snapshot,"from":from,"cooldown_remaining_s":ttl["ttl"],"reverse_cas":false}))?;
+        Ok(revision)
     }
     pub(super) fn require_fenced(&mut self, run: &Run) -> Result<()> {
         // A stale source must fail even though the committed owner died.

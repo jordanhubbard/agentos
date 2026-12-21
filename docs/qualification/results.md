@@ -6248,3 +6248,19 @@ images passed verification again. Streaming each image through
 `zstd -dc` and `sha256sum` reproduced both
 [raw disk hashes](dec21/arm-audit/disks.sha256). This checks the
 diagnostic payloads only. Neither HP firmware nor Pi boot was exercised.
+
+### 2026-12-21 · Claim timeout and post-commit quorum loss
+
+The [local controller series](dec21/readback-outage/README.md) observed
+a timed-out write that committed. Its PID matched the durable claim.
+A second writer was denied. The separate real process-loss case and
+uncertain-disk regression both withheld activation. Three same-value
+rewrites were refused and one vacant slot was retired. Three snapshot
+timeouts with a paused destination were followed by a successful
+replacement race. The last readback outage took 21.295 s and the
+guest awake marker arrived at 27.674 s. This misses the service
+deadline. The first lost-permit failure is retained. No new physical
+or guest qualification follows. MAC ready and follow-up creation failed
+at the SSH login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6
+and test durable retirement across supervisor loss before attempting
+recovery with external fencing.

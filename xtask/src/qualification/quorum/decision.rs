@@ -8,6 +8,8 @@ use std::os::unix::process::ExitStatusExt;
 #[derive(Clone, Copy)]
 pub(in super::super) enum Trial {
     Restart,
+    ReadbackOutage,
+    ClaimTimeout,
     LostPermit,
 }
 
@@ -18,6 +20,7 @@ struct Request {
     credentials: PathBuf,
     instance: String,
     digest: String,
+    claim_revision: Option<u64>,
     crash: Option<String>,
 }
 
@@ -40,9 +43,12 @@ impl Request {
         }
         ensure!(
             self.credentials.is_absolute()
+                && self
+                    .claim_revision
+                    .is_none_or(|r| r > 0 && r <= i64::MAX as u64)
                 && matches!(
-                    self.crash.as_deref(),
-                    None | Some("staged" | "committed" | "claimed")
+                    (self.claim_revision, self.crash.as_deref()),
+                    (_, None) | (None, Some("staged" | "committed")) | (Some(_), Some("claimed"))
                 ),
             "invalid controller request"
         );
@@ -93,7 +99,7 @@ impl Request {
             "{common}\nvalue(\"owner\") = \"{id}-staged-1\"\n\
             version(\"audit/{id}/target-2\") = \"0\"\nversion(\"cooldown/{id}\") = \"0\""
         );
-        if self.transaction(&staged, "get owner")? {
+        if self.claim_revision.is_none() && self.transaction(&staged, "get owner")? {
             self.fault("staged")?;
             let grant: Value = serde_json::from_str(&output(
                 self.ctl().args(["lease", "grant", "330", "-w", "json"]),
@@ -109,12 +115,18 @@ impl Request {
                 self.fault("committed")?;
             }
         }
+        let Some(revision) = self.claim_revision else {
+            return Ok(false);
+        };
         // The claim may be made by a replacement after a lost commit
         // response. It is never leased, erased or reissued on timeout.
         let committed = format!(
             "{common}\nvalue(\"owner\") = \"{id}-target-2\"\n\
             value(\"audit/{id}/target-2\") = \"staged-1\"\n\
-            value(\"cooldown/{id}\") = \"target-2\""
+            value(\"cooldown/{id}\") = \"target-2\"\n\
+            mod(\"owner\") = \"{revision}\"\n\
+            mod(\"audit/{id}/target-2\") = \"{revision}\"\n\
+            mod(\"cooldown/{id}\") = \"{revision}\""
         );
         let permit = self.transaction(
             &committed,
@@ -152,12 +164,14 @@ impl Cluster {
         digest: &str,
         name: &str,
         crash: Option<&str>,
+        claim_revision: Option<u64>,
     ) -> Result<Process> {
         let req = Request {
             endpoint: self.endpoints[self.index].clone(),
             credentials: self.private.path().into(),
             instance: self.instance.clone(),
             digest: digest.into(),
+            claim_revision,
             crash: crash.map(str::to_owned),
         };
         let mut input = tempfile::tempfile()?;
@@ -176,8 +190,9 @@ impl Cluster {
         digest: &str,
         name: &str,
         crash: Option<&str>,
+        claim_revision: Option<u64>,
     ) -> Result<Option<bool>> {
-        let child = self.launch_decision(run, digest, name, crash)?;
+        let child = self.launch_decision(run, digest, name, crash, claim_revision)?;
         self.collect(run, digest, name, crash, child)
     }
 
@@ -227,14 +242,14 @@ impl Cluster {
         Ok(decision)
     }
 
-    fn minority_decision(&self, run: &Run, digest: &str) -> Result<()> {
+    fn minority_decision(&self, run: &Run, digest: &str, committed: Option<u64>) -> Result<u32> {
         // Startup killed one member. Pause the other live peer while
         // preserving the controller's own endpoint and the committed WAL.
         let other = &self.members[(self.index + 1) % 3];
         let pid = other.0.id() as i32;
         ensure!(unsafe { libc::kill(pid, libc::SIGSTOP) } == 0, "pause peer");
-        let result = (|| -> Result<String> {
-            let mut process = self.launch_decision(run, digest, "no-quorum", None)?;
+        let result = (|| -> Result<(String, u32)> {
+            let mut process = self.launch_decision(run, digest, "no-quorum", None, committed)?;
             let status = process.finish(12);
             ensure!(
                 status.is_err()
@@ -243,15 +258,98 @@ impl Cluster {
                 "missing minority rejection"
             );
             let error = fs::read_to_string(run.dir.join("no-quorum.stderr"))?;
-            Ok(quorum_timeout(&error)?.to_owned())
+            Ok((quorum_timeout(&error)?.to_owned(), process.0.id()))
         })();
         ensure!(
             unsafe { libc::kill(pid, libc::SIGCONT) } == 0,
             "resume peer"
         );
-        let rejection = result?;
+        let (rejection, pid) = result?;
         self.confirm(run, "target-2")?;
-        run.event(json!({"minority_decision":rejection,"reply_bytes":0}))
+        run.event(
+            json!({"minority_decision":rejection,"reply_bytes":0,"claim_at":committed,"pid":pid}),
+        )?;
+        Ok(pid)
+    }
+
+    // A timed-out proposal can still win. Never grant on the strength
+    // of a later read. Consume a vacant claim with a non-PID value.
+    fn retire_claim(&self, digest: &str, revision: u64) -> Result<bool> {
+        let req = Request {
+            endpoint: self.endpoints[self.index].clone(),
+            credentials: self.private.path().into(),
+            instance: self.instance.clone(),
+            digest: digest.into(),
+            claim_revision: Some(revision),
+            crash: None,
+        };
+        req.validate()?;
+        let id = &self.instance;
+        req.transaction(
+            &format!(
+                "value(\"fence/{id}/source-1\") = \"{digest}\"\n\
+             value(\"owner\") = \"{id}-target-2\"\n\
+             mod(\"owner\") = \"{revision}\"\n\
+             version(\"activation/{id}/target-2\") = \"0\""
+            ),
+            &format!("put activation/{id}/target-2 {digest}-retired"),
+        )
+    }
+
+    fn interrupt_readback(&self, run: &Run, probe: impl FnOnce() -> Result<()>) -> Result<u64> {
+        let fault = run.child("readback-outage")?;
+        let peer = &self.members[(self.index + 1) % 3];
+        let pid = peer.0.id() as i32;
+        let start = Instant::now();
+        ensure!(
+            unsafe { libc::kill(pid, libc::SIGSTOP) } == 0,
+            "pause readback peer"
+        );
+        let result = (|| -> Result<()> {
+            let error = self
+                .readback_commit(&fault, "staged-1")
+                .err()
+                .context("minority supplied a commit snapshot")?;
+            ensure!(
+                error.to_string() == "commit snapshot unavailable",
+                "unexpected readback error: {error}"
+            );
+            for i in 0..3 {
+                let name = format!("commit-check-{}-{i}", self.seq);
+                let stderr = fs::read_to_string(fault.dir.join(format!("{name}.stderr")))?;
+                ensure!(
+                    fs::metadata(fault.dir.join(format!("{name}.log")))?.len() == 0,
+                    "minority returned bytes"
+                );
+                run.event(json!({"readback_attempt": i+1, "rejection":quorum_timeout(&stderr)?, "reply_bytes":0}))?;
+            }
+            probe()
+        })();
+        ensure!(
+            unsafe { libc::kill(pid, libc::SIGCONT) } == 0,
+            "resume readback peer"
+        );
+        result?;
+        run.event(json!({"readback_peer_resumed":pid,"outage_us":start.elapsed().as_micros()}))?;
+        let committed = self.readback_commit(run, "staged-1")?;
+        let key = format!("activation/{}/target-2", self.instance);
+        let before: Value = serde_json::from_str(&output(
+            self.ctl("controller").args(["get", &key, "-w", "json"]),
+        )?)?;
+        ensure!(
+            before["header"]["revision"]
+                .as_u64()
+                .is_some_and(|r| r >= committed)
+                && before
+                    .get("kvs")
+                    .is_none_or(|a| a.as_array().is_some_and(Vec::is_empty))
+                && before.get("count").is_none_or(|n| n == 0),
+            "claim during readback outage"
+        );
+        run.event(
+            json!({"claim_absent_at":before["header"]["revision"],"owner_revision":committed}),
+        )?;
+        Ok(committed)
     }
 
     pub(in super::super) fn replace_controller(
@@ -259,17 +357,23 @@ impl Cluster {
         run: &Run,
         digest: &str,
         trial: Trial,
+        probe: impl FnOnce() -> Result<()>,
     ) -> Result<Value> {
         let mut wrong = digest.to_string();
         wrong.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });
         ensure!(
-            self.decision(run, &wrong, "wrong-staged", None)? == Some(false),
+            self.decision(run, &wrong, "wrong-staged", None, None)? == Some(false),
             "wrong cut admitted"
         );
-        self.decision(run, digest, "before-commit", Some("staged"))?;
+        self.decision(run, digest, "before-commit", Some("staged"), None)?;
         self.require_staged(run)?;
-        self.decision(run, digest, "after-commit", Some("committed"))?;
-        self.verify_commit(run, "staged-1")?;
+        self.decision(run, digest, "after-commit", Some("committed"), None)?;
+        let restored = if matches!(trial, Trial::ReadbackOutage) {
+            self.cas(run, Some("target-2"), Some("reverse-3"), false)?;
+            self.interrupt_readback(run, probe)?
+        } else {
+            self.verify_commit(run, "staged-1")?
+        };
         let revision = || -> Result<u64> {
             let data: Value = serde_json::from_str(&output(
                 self.ctl("controller").args(["get", "owner", "-w", "json"]),
@@ -280,13 +384,28 @@ impl Cluster {
         };
         let committed = revision()?;
         ensure!(
-            self.decision(run, &wrong, "wrong-committed", None)? == Some(false),
+            restored == committed && committed > 1,
+            "owner changed after readback"
+        );
+        ensure!(
+            self.decision(run, &wrong, "wrong-committed", None, Some(committed))? == Some(false),
             "foreign claim"
         );
+        ensure!(
+            self.decision(run, digest, "unpinned", None, None)? == Some(false),
+            "unpinned claim"
+        );
+        ensure!(
+            self.decision(run, digest, "stale", None, Some(committed - 1))? == Some(false),
+            "stale claim"
+        );
+        let mut retired = false;
         let (granted, claimant) = match trial {
-            Trial::Restart => {
-                let a = self.launch_decision(run, digest, "replacement-a", None)?;
-                let b = self.launch_decision(run, digest, "replacement-b", None)?;
+            Trial::Restart | Trial::ReadbackOutage => {
+                let a =
+                    self.launch_decision(run, digest, "replacement-a", None, Some(committed))?;
+                let b =
+                    self.launch_decision(run, digest, "replacement-b", None, Some(committed))?;
                 let pids = (a.0.id(), b.0.id());
                 let first = self.collect(run, digest, "replacement-a", None, a)?;
                 let second = self.collect(run, digest, "replacement-b", None, b)?;
@@ -297,16 +416,29 @@ impl Cluster {
                 };
                 (true, pid)
             }
+            Trial::ClaimTimeout => {
+                let pid = self.minority_decision(run, digest, Some(committed))?;
+                retired = self.retire_claim(digest, committed)?;
+                ensure!(!self.retire_claim(digest, committed)?, "retired twice");
+                (false, pid)
+            }
             Trial::LostPermit => {
-                self.minority_decision(run, digest)?;
-                let child = self.launch_decision(run, digest, "lost-permit", Some("claimed"))?;
+                // Keep this minority probe read-only on the committed cut.
+                self.minority_decision(run, digest, None)?;
+                let child = self.launch_decision(
+                    run,
+                    digest,
+                    "lost-permit",
+                    Some("claimed"),
+                    Some(committed),
+                )?;
                 let pid = child.0.id();
                 self.collect(run, digest, "lost-permit", Some("claimed"), child)?;
                 (false, pid)
             }
         };
         ensure!(
-            self.decision(run, digest, "duplicate", None)? == Some(false),
+            self.decision(run, digest, "duplicate", None, Some(committed))? == Some(false),
             "duplicate grant"
         );
         let key = format!("activation/{}/target-2", self.instance);
@@ -321,8 +453,14 @@ impl Cluster {
         let created = record["create_revision"]
             .as_u64()
             .context("missing claim")?;
+        let expected = if retired {
+            format!("{digest}-retired")
+        } else {
+            format!("{digest}-{claimant}")
+        };
         ensure!(
-            val == format!("{digest}-{claimant}")
+            val == expected
+                && record["value"] == openssl::base64::encode_block(expected.as_bytes())
                 && created > committed
                 && record["version"] == 1
                 && record["mod_revision"] == created
@@ -331,8 +469,14 @@ impl Cluster {
             "claim or owner mutated"
         );
         self.confirm(run, "target-2")?;
+        if matches!(trial, Trial::ClaimTimeout) {
+            run.event(
+                json!({"claim_timeout_pid":claimant,"retired":retired,"claim_revision":created,
+                "owner_revision":committed,"duplicate_denied":true,"permit_received":false}),
+            )?;
+        }
         Ok(json!({"owner_revision":committed,"claim_revision":created,
-            "claimant_pid":claimant,"permit_received":granted,"duplicate_denied":true,"wrong_cut_denied":true}))
+            "claimant_pid":(!retired).then_some(claimant),"retired":retired,"permit_received":granted,"duplicate_denied":true,"wrong_cut_denied":true}))
     }
 }
 
@@ -362,9 +506,22 @@ fn validate_controller_input() {
         credentials: "/tmp/private".into(),
         instance: "ab".repeat(8),
         digest: "cd".repeat(32),
+        claim_revision: None,
         crash: None,
     };
     assert!(r.validate().is_ok());
+    for bad in [0, u64::MAX] {
+        r.claim_revision = Some(bad);
+        assert!(r.validate().is_err());
+    }
+    r.claim_revision = Some(7);
+    r.crash = Some("committed".into());
+    assert!(r.validate().is_err());
+    r.crash = Some("claimed".into());
+    assert!(r.validate().is_ok());
+    r.claim_revision = None;
+    assert!(r.validate().is_err());
+    r.crash = None;
     let mut bytes = serde_json::to_vec(&r).unwrap();
     assert!(request(bytes.as_slice()).is_ok());
     bytes.resize(4096, b' ');
@@ -378,4 +535,106 @@ fn validate_controller_input() {
     r.digest = "ab".repeat(32);
     r.instance.replace_range(..1, "\"");
     assert!(r.validate().is_err());
+}
+
+// Only disposable local stores. Exercise each comparison independently
+// while leaving the cut, values and lease unchanged.
+pub(in super::super) fn claim_revision_test(run: &Run) -> Result<Value> {
+    let mut denied = Vec::new();
+    for (i, case) in ["owner", "cooldown", "audit"].into_iter().enumerate() {
+        let sub = run.child(case)?;
+        let id = format!("{i:016x}");
+        let cut = "dc".repeat(32);
+        let mut cluster = Cluster::start(&sub, &id, false)?;
+        cluster.reserve(&sub)?;
+        cluster.stage_cut(&sub, &cut)?;
+        ensure!(
+            cluster.decision(&sub, &cut, "promote", None, None)? == Some(false),
+            "promotion granted a permit"
+        );
+        let revision = cluster.verify_commit(&sub, "staged-1")?;
+        let key = match case {
+            "owner" => "owner".to_owned(),
+            "cooldown" => format!("cooldown/{id}"),
+            _ => format!("audit/{id}/target-2"),
+        };
+        let read = |key: &str| -> Result<Value> {
+            Ok(serde_json::from_str(&output(
+                cluster.ctl("controller").args(["get", key, "-w", "json"]),
+            )?)?)
+        };
+        let before = read(&key)?;
+        let old = &before["kvs"][0];
+        ensure!(
+            old["mod_revision"] == revision,
+            "unexpected initial revision"
+        );
+        output(
+            cluster
+                .ctl("controller")
+                .args(["put", &key, "--ignore-value", "--ignore-lease"]),
+        )?;
+        let after = read(&key)?;
+        let new = &after["kvs"][0];
+        let changed = new["mod_revision"].as_u64().context("missing rewrite")?;
+        ensure!(
+            changed > revision
+                && old["value"] == new["value"]
+                && old["lease"] == new["lease"]
+                && old["create_revision"] == new["create_revision"],
+            "rewrite altered identity, value or lease"
+        );
+        ensure!(
+            cluster.decision(&sub, &cut, "stale", None, Some(revision))? == Some(false),
+            "rewritten {case} admitted"
+        );
+        let claim = read(&format!("activation/{id}/target-2"))?;
+        ensure!(
+            claim["header"]["revision"] == changed
+                && claim.get("kvs").is_none()
+                && claim.get("count").is_none_or(|n| n == 0),
+            "unexpected claim after rewrite"
+        );
+        let evidence = json!({"rewritten":case,"verified_revision":revision,"new_revision":changed,"permit":false,"value_and_lease_preserved":true});
+        run.event(evidence.clone())?;
+        denied.push(evidence);
+    }
+    let sub = run.child("vacant")?;
+    let id = "ffffffffffffffff";
+    let cut = "ea".repeat(32);
+    let mut cluster = Cluster::start(&sub, id, false)?;
+    cluster.reserve(&sub)?;
+    cluster.stage_cut(&sub, &cut)?;
+    ensure!(
+        cluster.decision(&sub, &cut, "promote", None, None)? == Some(false),
+        "unexpected permit"
+    );
+    let revision = cluster.verify_commit(&sub, "staged-1")?;
+    ensure!(
+        revision > 1
+            && !cluster.retire_claim(&"bb".repeat(32), revision)?
+            && !cluster.retire_claim(&cut, revision - 1)?
+            && cluster.retire_claim(&cut, revision)?
+            && !cluster.retire_claim(&cut, revision)?,
+        "retirement fence failed"
+    );
+    ensure!(
+        cluster.decision(&sub, &cut, "late", None, Some(revision))? == Some(false),
+        "late claimant bypassed retirement"
+    );
+    let key = format!("activation/{id}/target-2");
+    let response: Value = serde_json::from_str(&output(
+        cluster.ctl("controller").args(["get", &key, "-w", "json"]),
+    )?)?;
+    let record = &response["kvs"][0];
+    ensure!(
+        record["value"] == openssl::base64::encode_block(format!("{cut}-retired").as_bytes())
+            && record["version"] == 1
+            && record.get("lease").is_none_or(|n| n == 0)
+            && record["create_revision"]
+                .as_u64()
+                .is_some_and(|r| r > revision && record["mod_revision"] == r),
+        "missing durable retirement"
+    );
+    Ok(json!({"denied":denied,"vacant_retired_at":record["mod_revision"],"late_denied":true}))
 }

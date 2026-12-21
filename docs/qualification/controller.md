@@ -13,6 +13,9 @@ cargo test -p xtask
 make test-host
 make qualification-checkpoint-controller-restart
 make qualification-checkpoint-controller-loss
+make qualification-checkpoint-readback-outage
+make qualification-checkpoint-claim-timeout
+make qualification-cluster-claim-revision
 ```
 
 ### Decision and authority
@@ -161,3 +164,43 @@ inventory. The default ends after reservation cleanup. The recovering variant re
 The [custody matrix](custody.md) retains quorum outside the failed
 subreaper. Both the decision and the original disk must survive locally.
 The process that hosts the test and owns etcd survives every fault.
+
+### Revision-bound claims
+
+The disposable ownership worker has separate promotion and claim paths.
+A promotion request can change ownership and cannot acquire a permit.
+The supervisor first confirms the owner, transition audit and cooldown
+together and checks lease lifetime. A claim request carries the resulting
+common modification revision. Its write requires all three modification
+revisions to match, in addition to the value, source fence and vacant
+activation checks. The claim key remains durable. The PID is a local
+correlation field. The post-commit readback and these checks are visible
+in the [receipts](dec21/readback-outage/README.md).
+
+The readback-outage scenario stops the second surviving voter after
+promotion and refused reversal. Three snapshot requests must time out
+with zero reply bytes. The board supervisor checks for a paused receiver,
+an idle private NIC and an unchanged volume before continuing the voter.
+The outage duration includes timeout detection and these checks. Only
+a fresh successful readback and an empty activation slot permit the
+replacement race. A failed readback alone gives no permission to run.
+
+### Activation timeout procedure
+
+Keep the switch disconnected and guest paused. A timeout can precede a
+successful write. Preserve the cut and owner revision. With quorum restored,
+conditionally put the cut with the suffix `-retired` in the empty activation
+slot at the same owner revision and fence. A prior successful claim wins
+against this write. Read the resulting record and require the exact cut
+and timed-out PID or the retirement value, one creation, no subsequent
+modification and no lease. Reject duplicate claims and rollback. Reap the
+receiver and check both disks. Do not clear the key, resume the source,
+reissue the permission or infer that writes never happened from the
+timeout. If evidence disagrees, retain the fence for manual reconciliation.
+
+The claim-timeout scenario exercises this path with a real proposal.
+Controller-loss separately probes the committed state without requesting
+activation during the partition. It kills the claimant after a successful
+write once quorum returns. The claim-revision test uses four isolated
+stores without guests to exercise same-value updates and vacant-slot
+retirement deterministically. All stores are private to the harness.

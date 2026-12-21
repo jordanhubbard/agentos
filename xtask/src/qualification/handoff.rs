@@ -546,6 +546,8 @@ pub(super) fn supervise(
         | Suite::CheckpointSpareCorrupt
         | Suite::CheckpointSpareDisk
         | Suite::CheckpointRamLoss
+        | Suite::CheckpointClaimTimeout
+        | Suite::CheckpointReadbackOutage
         | Suite::CheckpointControllerRestart
         | Suite::CheckpointControllerLoss => (suite, true),
         other => (other, false),
@@ -610,6 +612,8 @@ pub(super) fn supervise(
             | Suite::CheckpointReplicaSlow
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
+            | Suite::CheckpointClaimTimeout
+            | Suite::CheckpointReadbackOutage
             | Suite::CheckpointControllerRestart
             | Suite::CheckpointControllerLoss
             | Suite::CheckpointWarmAbort
@@ -690,6 +694,8 @@ pub(super) fn supervise(
             | Suite::CheckpointReplicaSlow
             | Suite::CheckpointDiskAfterCommit
             | Suite::CheckpointWarmWritesRecovery
+            | Suite::CheckpointClaimTimeout
+            | Suite::CheckpointReadbackOutage
             | Suite::CheckpointControllerRestart
             | Suite::CheckpointControllerLoss
             | Suite::CheckpointWarmAbort

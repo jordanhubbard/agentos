@@ -2617,3 +2617,13 @@ cannot prevent an administrator from replacing keys or stopping a lease.
 An ambiguous post-commit failure must withhold dispatch and preserve the
 decision for reconciliation. Never infer permission to restart the source
 from a failed read.
+
+### Activation after controller replacement
+
+The supervisor alone retains local QMP, disk and switch custody. The
+disposable decision worker uses the controller's trusted etcd identity.
+Neither its process boundary nor the operation revision confines a
+malicious builder or administrator. [Activation retirement](qualification/controller.md#activation-timeout-procedure)
+requires this supervisor to survive. A retired slot is permanently
+unusable for its cut. No remote storage fence or independent failure
+domain is inferred from a paused local voter.

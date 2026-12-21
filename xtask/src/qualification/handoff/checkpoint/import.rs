@@ -1575,7 +1575,15 @@ pub(super) fn import_stopped(
                 warm::require_idle(nic)?;
             }
             if let Some(trial) = live.controller {
-                receipt["controller"] = store.replace_controller(run, &digest, trial)?;
+                receipt["controller"] = store.replace_controller(run, &digest, trial, || {
+                    ensure!(dst.status()? == "paused", "receiver ran without readback");
+                    warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+                    ensure!(sha256_file(&disk)? == hash, "disk changed during minority");
+                    run.event(
+                        json!({"phase":"readback-fenced","cut":digest,"disk_sha256":hash,
+                        "receiver_paused":true,"private_nic_idle":true}),
+                    )
+                })?;
                 warm::require_idle(port.as_ref().context("missing private NIC")?)?;
                 ensure!(sha256_file(&disk)? == hash, "paused receiver disk changed");
             } else if recovered {
@@ -1674,14 +1682,21 @@ pub(super) fn import_stopped(
                 target_dispatch(run, store, &digest, dst.vm.0.id(), recovered)?;
                 store.storage_stop(run, dir, "intent")?;
             }
-            if live.loss || matches!(live.controller, Some(quorum::Trial::LostPermit)) {
+            if live.loss
+                || matches!(
+                    live.controller,
+                    Some(quorum::Trial::LostPermit | quorum::Trial::ClaimTimeout)
+                )
+            {
                 dst.crash()?;
                 store.require_fenced(run)?;
                 ensure!(
                     sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
                     "disk changed after receiver loss"
                 );
-                receipt["scope"] = if live.controller.is_some() {
+                receipt["scope"] = if matches!(live.controller, Some(quorum::Trial::ClaimTimeout)) {
+                    json!("claim timed out, receiver fenced without activation")
+                } else if live.controller.is_some() {
                     json!("controller died after claim, receiver fenced without activation")
                 } else {
                     json!("independent receiver loss before activation")

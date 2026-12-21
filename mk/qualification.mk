@@ -48,7 +48,7 @@ CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
     qualification-checkpoint-ram-precopy qualification-checkpoint-ram-reject qualification-checkpoint-ram-late \
     qualification-checkpoint-disk-recovery qualification-checkpoint-disk-uncertain \
     qualification-checkpoint-warm-writes-recovery qualification-checkpoint-warm-writes-spare qualification-checkpoint-spare-corrupt qualification-checkpoint-ram-loss \
-    qualification-checkpoint-volume-move qualification-checkpoint-volume qualification-checkpoint-supervisor qualification-checkpoint-controller-restart qualification-checkpoint-controller-loss \
+    qualification-checkpoint-volume-move qualification-checkpoint-volume qualification-checkpoint-supervisor qualification-checkpoint-controller-restart qualification-checkpoint-readback-outage qualification-checkpoint-claim-timeout qualification-checkpoint-controller-loss \
     qualification-checkpoint-abort qualification-checkpoint-import qualification-checkpoint-execute \
     qualification-checkpoint-execute-quorum qualification-checkpoint-execute-loss \
     qualification-checkpoint-warm-writes-abort qualification-checkpoint-warm-writes-retry qualification-checkpoint-warm-writes-loss \
@@ -67,6 +67,10 @@ qualification-large-initrd qualification-pi5-capture:
 .PHONY: qualification-trace-series
 qualification-trace-series:
 	cargo xtask qualify trace-series
+
+.PHONY: qualification-cluster-claim-revision
+qualification-cluster-claim-revision:
+	cargo xtask qualify cluster-claim-revision
 
 .PHONY: qualification-cluster-readback
 qualification-cluster-readback:

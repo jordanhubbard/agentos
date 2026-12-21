@@ -363,6 +363,8 @@ pub(super) fn test(
             | Suite::CheckpointSpareDisk
             | Suite::CheckpointRamLoss
             | Suite::CheckpointWarmWritesRecovery
+            | Suite::CheckpointClaimTimeout
+            | Suite::CheckpointReadbackOutage
             | Suite::CheckpointControllerRestart
             | Suite::CheckpointControllerLoss
     );
@@ -1365,6 +1367,8 @@ pub(super) fn test(
             held_since: None,
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {
+                Suite::CheckpointClaimTimeout => Some(quorum::Trial::ClaimTimeout),
+                Suite::CheckpointReadbackOutage => Some(quorum::Trial::ReadbackOutage),
                 Suite::CheckpointControllerRestart => Some(quorum::Trial::Restart),
                 Suite::CheckpointControllerLoss | Suite::CheckpointDiskUncertain => {
                     Some(quorum::Trial::LostPermit)
