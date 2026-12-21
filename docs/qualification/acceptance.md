@@ -1176,3 +1176,15 @@ SIGKILL. Require the Linux guardian to reap every process and remove
 scratch, reject the incomplete scenario and leave a loadable pinned
 source cut in evidence. If the publication path is occupied, require
 the existing contents to survive, no activation and no partial copy.
+
+### M6/M7 sealed supervisor loss on Linux
+
+With three reserved lab slots, kill the supervisor at the sealed ABI 7
+cut before any destination can write. Require custody of both standby
+disks and death of all inventoried processes. Withhold admission on
+ambiguous custody, lost majority, stale owner or slot revisions, wrong
+source cut and replay. Keep the reservation through independent stopped
+import. Require the pinned manifest, instance, quorum cut and receiver
+readback to agree before verified retirement. A damaged package must
+fail closed. Keep plaintext in disposable private scratch. This gate
+covers stopped recovery only and grants no right to resume.

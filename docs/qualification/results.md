@@ -2336,3 +2336,32 @@ are relative to `_build/evidence/salvage-1220/`.
 `cargo test -p xtask` passed 247 unit and two integration tests.
 `make test-host policy-check` passed with optional remoteos-sdl
 unavailable. The controller-only change did not rerun the OS gate.
+
+### Sealed supervisor loss on Linux, December 20
+
+[Procedure and boundary](supervisor.md#reimport-after-the-supervisor-dies-with-a-sealed-guest)
+· [Selected events](dec20/sealed-supervisor.jsonl)
+· [Source and local evidence checksums](dec20/sealed-supervisor.sha256)
+
+Base ff15c0be81 with the indicated Rust changes, QEMU 10.2.1 TCG
+virt-10.2 AArch64, Buildroot, three local mTLS etcd voters, Linux
+subreaper. M6 and M7 remain partial.
+
+|Run suffix|Observed result|
+|---|---|
+|RpGTEE|Three slots. SIGKILL to reap 40 ms, to verified retirement 19,581 ms including minority timeout, ten package refusals and a receiver rebuild. Stopped ABI 7 readback matched the sealed cut. Stale retirement and replay failed around one success.|
+|Pj3y0z|Changed bytes 0–3 of the sealed FP bank to 9a b1 52 00 after reap. The inspection reservation was acquired. Import failed on fp.bin before the replacement launch or retirement.|
+|1POvSM|Two slots rejected before supervisor launch.|
+|HhsD4D|Two-slot staged control on the initial patch retired without inspection in 5,407 ms.|
+|yW8yDc|Initial sealed run before the additional retirement epoch and replay checks. Reap 51 ms, verified release 18,304 ms.|
+
+All five guardians reported scratch removal and no remaining children.
+The negative runs retain failed scenario verdicts. Local logs are under
+`_build/evidence/checkpoint-supervisor-<suffix>`. No connection or
+application resumed after the kill. Recovery with a new writer epoch
+remains open under task_adb07209c14549049e5f8afe2d43fab6.
+
+Final source passed `cargo test --offline -p xtask` (247 unit and two
+integration tests) and `make test-host policy-check` with the optional
+remoteos-sdl binary absent. This host controller patch did not rerun
+the full OS gate.

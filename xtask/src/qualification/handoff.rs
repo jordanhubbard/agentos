@@ -8,6 +8,8 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
+#[cfg(target_os = "linux")]
+pub(super) use checkpoint::load_sealed;
 pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
 
 // Keep TCP termination outside both boards. Only private Unix sockets are

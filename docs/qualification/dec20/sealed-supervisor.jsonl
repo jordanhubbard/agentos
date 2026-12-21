@@ -1,0 +1,59 @@
+{"trial":"fault","run":"checkpoint-supervisor-RpGTEE","passed":true,"error":null,"elapsed_ms":112975,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"evidence":{"audit":"staged-1-8","children_reaped":[3306212,3363976,3375750],"instance":"18f32e49d85d2459","kill_to_reap_ms":40,"kill_to_verified_release_ms":19581,"phase":"sealed","records":null,"recovery":{"activated":false,"source_boot":false,"cut":"3065056b7064249d2aadb74004ef9d63c90b0ffd1faff664cd95adebd2bd85ba","manifest_sha256":"be1567c9a7dea5652c58bd3041873d60811feba50e3c2907c967c6ec32fc8cd8","disk_sha256":"23819413907312f9c1a2abec3267743a584ff93610f3827b7e7e41997c554769","readback":{"carrier":1,"counter_hz":62500000,"cpu_sha256":"f3102f0510c3a75f77723deed4fc33c0d54c1dc0b61de90cf45c0b41177a3c35","devices_sha256":"687fc80f1428a351aff9207b186bcbe13b964fa7676dba7944d41cb33ebc18c5","format":"arm64-le-v7-el0","fp_sha256":"d673ad154a18ddf3015de3952a2c5afbed44ceb096948e524ae62a6cb2cdc201","gpa":1073741824,"interrupts_sha256":"12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020","mac":[2,0,0,0,0,1],"net_status_negotiated":1,"occupied_lrs":0,"queued":0,"ram_bytes":536870912,"ram_sha256":"8a13ff26e1bcfd58a150c56db80f26debcfb7aed378b3f89aed27fe7b85c90c3","restorable":false,"user_words":36,"vcpu_words":24,"virtual_ticks":3259889393}},"restarted":false,"running_writers":0,"scope":"local stopped reimport","spare":true,"supervisor":3249229}}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":3417748},"us":93352551,"trial":"fault"}
+{"event":{"kill_to_reap_ms":40,"reaped":[3306212,3363976,3375750]},"us":93397971,"trial":"fault"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":3417961},"us":93414871,"trial":"fault"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":3418071},"us":93430772,"trial":"fault"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":3418210},"us":93446856,"trial":"fault"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":3418230},"us":98523955,"trial":"fault"}
+{"event":{"observed":"denied","probe":"stale","reconciler":3427835},"us":98632839,"trial":"fault"}
+{"event":{"observed":"denied","probe":"stale-slot","reconciler":3428084},"us":98679550,"trial":"fault"}
+{"event":{"observed":"denied","probe":"wrong-cut","reconciler":3428113},"us":98720519,"trial":"fault"}
+{"event":{"observed":"fenced","probe":"cleanup","reconciler":3428141},"us":98783500,"trial":"fault"}
+{"event":{"observed":"denied","probe":"replay","reconciler":3428172},"us":98814434,"trial":"fault"}
+{"event":{"cut":"3065056b7064249d2aadb74004ef9d63c90b0ffd1faff664cd95adebd2bd85ba","inspection_epoch":9,"manifest_sha256":"be1567c9a7dea5652c58bd3041873d60811feba50e3c2907c967c6ec32fc8cd8"},"us":98956198,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"incompatible stopped guest"},"us":99416701,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"inconsistent retained cut"},"us":99421592,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"checkpoint manifest digest mismatch"},"us":99427109,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"bad checkpoint component cpu.bin"},"us":99431612,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"FP symlink"},"us":99437126,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"bad checkpoint component fp.bin"},"us":99441797,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"bad checkpoint component devices.bin"},"us":99447690,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"bad checkpoint component interrupts.bin"},"us":99452881,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"bad checkpoint component disk.raw"},"us":99533728,"trial":"fault"}
+{"event":{"phase":"offline-rejected","reason":"bad checkpoint component ram.bin"},"us":100029960,"trial":"fault"}
+{"event":{"execute":false,"receiver_image":"a650b81a3cc7c4044716e8571d4db253eb881f5f8d5a4fb244b6af280487644a"},"us":104460739,"trial":"fault"}
+{"event":{"inspection_retirement":"stale","result":"FAILURE"},"us":112831880,"trial":"fault"}
+{"event":{"inspection_retirement":"release","result":"SUCCESS"},"us":112853881,"trial":"fault"}
+{"event":{"inspection_retirement":"replay","result":"FAILURE"},"us":112886860,"trial":"fault"}
+{"event":{"image":"a3350002fae34e829b870b9492bb88160feb13157fea6fe438f1d1e43d48928e","instance":"18f32e49d85d2459","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":25953319,"worker":"fault"}
+{"event":{"cut":"3065056b7064249d2aadb74004ef9d63c90b0ffd1faff664cd95adebd2bd85ba","elapsed_ms":1674,"manifest_sha256":"be1567c9a7dea5652c58bd3041873d60811feba50e3c2907c967c6ec32fc8cd8","phase":"fp-sealed"},"us":79794932,"worker":"fault"}
+{"event":{"owner":"staged-1","supervisor_stop":"sealed"},"us":79804678,"worker":"fault"}
+{"trial":"damage","run":"checkpoint-supervisor-Pj3y0z","passed":false,"error":"bad checkpoint component fp.bin","elapsed_ms":76616,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":3445747},"us":71036060,"trial":"damage"}
+{"event":{"kill_to_reap_ms":40,"reaped":[3342263,3393321,3405609]},"us":71082260,"trial":"damage"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":3446108},"us":71098357,"trial":"damage"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":3446158},"us":71114303,"trial":"damage"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":3446166},"us":71130349,"trial":"damage"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":3446168},"us":76206588,"trial":"damage"}
+{"event":{"observed":"denied","probe":"stale","reconciler":3455649},"us":76294044,"trial":"damage"}
+{"event":{"observed":"denied","probe":"stale-slot","reconciler":3455891},"us":76340496,"trial":"damage"}
+{"event":{"observed":"denied","probe":"wrong-cut","reconciler":3455948},"us":76399536,"trial":"damage"}
+{"event":{"observed":"fenced","probe":"cleanup","reconciler":3456005},"us":76442986,"trial":"damage"}
+{"event":{"observed":"denied","probe":"replay","reconciler":3456069},"us":76474762,"trial":"damage"}
+{"event":{"cut":"dc198b1ef11470d416a2e6128ae063c1dafc80230852e173bcc07287d4d0f581","inspection_epoch":9,"manifest_sha256":"cff0b19ccb2bb290ba79c9eeb97db750b6d41c3f52514a3a2cb772cdbdbdd74a"},"us":76572944,"trial":"damage"}
+{"event":{"image":"dd5abc57e85da6d1f396a52bde9211bba17517e17aa880b4c8309f8f56c05168","instance":"18f32e5252ee1b7f","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":3772010,"worker":"damage"}
+{"event":{"cut":"dc198b1ef11470d416a2e6128ae063c1dafc80230852e173bcc07287d4d0f581","elapsed_ms":1603,"manifest_sha256":"cff0b19ccb2bb290ba79c9eeb97db750b6d41c3f52514a3a2cb772cdbdbdd74a","phase":"fp-sealed"},"us":54999873,"worker":"damage"}
+{"event":{"owner":"staged-1","supervisor_stop":"sealed"},"us":55009741,"worker":"damage"}
+{"trial":"slots","run":"checkpoint-supervisor-1POvSM","passed":false,"error":"sealed recovery requires three slots","elapsed_ms":35,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"trial":"control","run":"checkpoint-supervisor-HhsD4D","passed":true,"error":null,"elapsed_ms":89740,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"evidence":{"audit":"staged-1-6","children_reaped":[3143807,3199230],"instance":"18f32e3774da2da2","kill_to_reap_ms":40,"kill_to_verified_release_ms":5407,"phase":"staged","records":null,"recovery":null,"restarted":false,"running_writers":0,"scope":"local fenced retirement","spare":false,"supervisor":3086567}}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":3232378},"us":84300924,"trial":"control"}
+{"event":{"kill_to_reap_ms":40,"reaped":[3143807,3199230]},"us":84347171,"trial":"control"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":3232522},"us":84364474,"trial":"control"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":3232534},"us":84385158,"trial":"control"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":3232536},"us":84400910,"trial":"control"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":3232539},"us":89477110,"trial":"control"}
+{"event":{"observed":"denied","probe":"stale","reconciler":3243342},"us":89560817,"trial":"control"}
+{"event":{"observed":"released","probe":"cleanup","reconciler":3243369},"us":89617412,"trial":"control"}
+{"event":{"observed":"denied","probe":"replay","reconciler":3243397},"us":89648765,"trial":"control"}
+{"event":{"image":"eb5c74e8449b084257cabe7569de0b737e2b4aff19c0356b225b11d1c8cc71b6","instance":"18f32e3774da2da2","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":26350671,"worker":"control"}
+{"event":{"owner":"staged-1","supervisor_stop":"staged"},"us":68532402,"worker":"control"}

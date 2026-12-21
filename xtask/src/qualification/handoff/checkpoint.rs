@@ -15,6 +15,8 @@ mod warm;
 mod writes;
 use import::import_stopped;
 pub(super) use import::load;
+#[cfg(target_os = "linux")]
+pub(in super::super) use import::load_sealed;
 pub(in super::super) use writes::fenced_records;
 
 // Caller holds the board stopped. The worker can only stage a private
@@ -156,11 +158,15 @@ pub(super) fn test(
             | Suite::CheckpointSpareDisk
     );
     let fp_retry = matches!(suite, Suite::CheckpointFpSpare | Suite::CheckpointFpExhaust);
-    let reload = match std::env::var_os("AOS_FP_RELOAD").as_deref() {
-        None => false,
-        Some(value) if value == "1" && matches!(suite, Suite::CheckpointFpExhaust) => true,
-        _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
-    };
+    let sealed = cluster
+        .as_ref()
+        .is_some_and(quorum::Cluster::sealed_barrier);
+    let reload = sealed
+        || match std::env::var_os("AOS_FP_RELOAD").as_deref() {
+            None => false,
+            Some(value) if value == "1" && matches!(suite, Suite::CheckpointFpExhaust) => true,
+            _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
+        };
     let plan = fp::CutPlan::read(fp_retry)?;
     let parallel_verify = match std::env::var_os("AOS_FP_VERIFY").as_deref() {
         None => fp_retry,
@@ -476,8 +482,8 @@ pub(super) fn test(
         }
     }
     let start = Instant::now();
-    let retain =
-        std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
+    let retain = !sealed
+        && std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
     let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
     let mut final_stop = None;
@@ -921,6 +927,15 @@ pub(super) fn test(
                 let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest)?;
                 run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin,
                     "elapsed_ms":start.elapsed().as_millis()}))?;
+                if sealed {
+                    fs::rename(private.path(), dir.join("sealed"))?;
+                    File::open(dir)?.sync_all()?;
+                    live.as_ref()
+                        .and_then(|l| l.cluster.as_ref())
+                        .context("no quorum")?
+                        .barrier(run, quorum::supervisor::Phase::Sealed, dir)?;
+                    bail!("missed sealed barrier");
+                }
                 if retain_fp {
                     let sealed = private.path();
                     let saved =

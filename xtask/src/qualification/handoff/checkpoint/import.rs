@@ -1613,9 +1613,30 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
         PathBuf::from(std::env::var_os("AOS_CHECKPOINT_DIR").context("set AOS_CHECKPOINT_DIR")?);
     let pin = std::env::var("AOS_MANIFEST_SHA256")
         .context("set AOS_MANIFEST_SHA256 from trusted exporter")?;
+    load_from(run, &input, &pin, None)
+}
+
+#[cfg(target_os = "linux")]
+pub(in super::super::super) fn load_sealed(
+    run: &Run,
+    input: &Path,
+    pin: &str,
+    id: &str,
+    cut: &str,
+) -> Result<Value> {
+    load_from(run, input, pin, Some((id, cut)))
+}
+
+fn load_from(run: &Run, input: &Path, pin: &str, expected: Option<(&str, &str)>) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
-    let m = stage_checkpoint(&input, &pin, dir)?;
+    let m = stage_checkpoint(input, pin, dir)?;
+    if let Some((id, cut)) = expected {
+        ensure!(
+            offline_version(&m)? == 7 && m["instance"] == id && m["cut"] == cut,
+            "sealed recovery identity mismatch"
+        );
+    }
     match std::env::var_os("AOS_CHECKPOINT_FAULTS").as_deref() {
         None => (),
         Some(v) if v == "1" => offline_faults(run, dir, &m)?,

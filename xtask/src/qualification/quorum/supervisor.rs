@@ -9,6 +9,7 @@ use std::io::{Read, Seek};
 pub(in super::super) enum Phase {
     Running,
     Staged,
+    Sealed,
     Committed,
     Writing,
     Recovering,
@@ -19,7 +20,7 @@ impl Phase {
     fn owner(self) -> &'static str {
         match self {
             Self::Running => "reserved-1",
-            Self::Staged => "staged-1",
+            Self::Staged | Self::Sealed => "staged-1",
             Self::Committed | Self::Writing | Self::Recovering | Self::Exited => "target-2",
         }
     }
@@ -28,7 +29,7 @@ impl Phase {
         if self == Self::Running {
             disks.push("source.raw");
         }
-        if matches!(self, Self::Running | Self::Staged) {
+        if matches!(self, Self::Running | Self::Staged | Self::Sealed) {
             disks.push("first/standby.raw");
             if spare {
                 disks.push("standby.raw");
@@ -41,6 +42,9 @@ impl Phase {
 }
 
 impl Cluster {
+    pub(in super::super) fn sealed_barrier(&self) -> bool {
+        self.barrier == Some(Phase::Sealed)
+    }
     pub(in super::super) fn writing_barrier(&self) -> bool {
         matches!(self.barrier, Some(Phase::Writing | Phase::Recovering))
     }
@@ -89,6 +93,7 @@ struct Fence {
     disks: Vec<(String, u64, u64)>,
     revision: u64,
     slot_revision: u64,
+    sealed_cut: Option<String>,
 }
 
 impl Request {
@@ -171,7 +176,9 @@ pub fn worker() -> Result<()> {
         return linux::takeover::worker(request, store);
     }
     fs::create_dir(&run.dir)?;
-    let suite = if request.spare {
+    let suite = if request.phase == Phase::Sealed {
+        Suite::CheckpointFpExhaust
+    } else if request.spare {
         Suite::CheckpointWarmWritesSpare
     } else {
         Suite::CheckpointWarmWritesRetry
@@ -192,6 +199,10 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
         ensure!(
             matches!(slots.as_str(), "2" | "3"),
             "expected two or three slots"
+        );
+        ensure!(
+            phase != Phase::Sealed || slots == "3",
+            "sealed recovery requires three slots"
         );
         linux::trial(run, phase, slots == "3")
     }

@@ -174,3 +174,55 @@ The shared receipt timer measures the interval across both deaths.
 The [custodian replacement lab](custody.md) extends this experiment to
 three stops at which the custodian has published a complete inventory.
 Leave AOS_CUSTODY_LOSS unset to reproduce the earlier scenarios.
+
+## Reimport after the supervisor dies with a sealed guest
+
+Run this additional three-slot case with the same prerequisites and a
+short private scratch path. Allow extra space for several copies of
+512 MiB of guest RAM and a 64 MiB raw volume.
+
+```sh
+unset AOS_CUSTODY_LOSS AOS_RECEIVER_PERIOD AOS_RECEIVER_IPC AOS_KEEP_CHECKPOINT AOS_FP_RELOAD
+export TMPDIR=/var/tmp
+make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE=sealed AOS_SUPERVISOR_SLOTS=3 AOS_CHECKPOINT_FAULTS=1
+```
+
+The [ABI 7 source](receiver.md) runs the Linux EL0 FP probe and the
+writer. The supervisor stops after source exit and publication of the
+sealed guest in private scratch. The custodian records the manifest
+digest against the worker event before SIGKILL. Two paused receivers
+and the private switch die with the supervisor. Both original standby
+disks must pass the custody checks. The custodian and worker share
+a trusted host account. The local event log supplies a consistency
+check and has no independent authentication.
+
+```text
+staged-1   + source fence + both standby disks fenced
+    |  compare owner and slot revisions, cut and audit history
+    v
+inspecting-1   (no writer, slot 3 held)
+    |  sealed files -> private staging -> fresh stopped receiver
+    |  require matching instance, manifest, hashes and readback cut
+    |  compare inspection epoch, source fence and spare reservation
+    v
+retired   (owner and slot removed, inspection digest in audit)
+```
+
+The inspection state has no transition to an executing target. The
+receiver build disables execution. Stale and replayed release requests
+must fail. The optional fault sweep damages private copies of each
+component and checks refusal before the clean import. To reproduce
+the separate negative run, use a fresh disposable lab without the
+sweep. During the minority probe after the outer reap event, change
+the first four bytes of the scratch file `sealed/fp.bin` under the
+directory in that run's `worker/paused.json`. Expect a failed result
+with `bad checkpoint component fp.bin`, no outer target launch and
+no inspection retirement. Check cleanup even on a failed result.
+
+On error, treat ownership as unresolved. Preserve the private logs
+and inspect the fence and process inventory. Never use a manifest
+digest to authorize writes. This disposable lab tears down the store
+and scratch even on failure. It cannot recover after host loss or loss
+of the outer custodian. Application connections die with the switch.
+The kill-to-release interval includes fault injection and a receiver
+build and does not measure guest pause or service restoration.

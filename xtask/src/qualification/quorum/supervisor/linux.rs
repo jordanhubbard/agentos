@@ -156,6 +156,12 @@ fn inspect(req: &Request, store: &Cluster, pid: u32, tmp: &Path) -> Result<Fence
         disks.push(("standby.raw".into(), stat.dev(), stat.ino()));
     }
     Ok(Fence {
+        sealed_cut: if phase == Phase::Sealed {
+            let m: Value = serde_json::from_reader(File::open(dir.join("sealed/manifest.json"))?)?;
+            Some(m["cut"].as_str().context("missing sealed cut")?.to_owned())
+        } else {
+            None
+        },
         supervisor: pid,
         children,
         directory: dir,
@@ -241,7 +247,18 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
     );
     let restarting = req.phase == Phase::Recovering;
     let mut action = format!("put {record} {old}-{}", proof.revision);
-    if restarting {
+    if req.phase == Phase::Sealed {
+        let cut = proof
+            .sealed_cut
+            .as_deref()
+            .context("missing recovery cut")?;
+        ensure!(
+            req.spare && cut.len() == 64 && cut.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid sealed cut"
+        );
+        compare.push_str(&format!("\nvalue(\"fence/{id}/source-1\") = \"{cut}\"\nversion(\"audit/{id}/target-2\") = \"0\"\nvalue(\"audit/{id}/staged-1\") = \"reserved-1\""));
+        action.push_str(&format!("\nput owner {id}-inspecting-1"));
+    } else if restarting {
         let key = format!("fence/{id}/target-2");
         _locks[0].sync_all()?;
         let digest = sha256_file(&proof.directory.join("standby.raw"))?;
@@ -255,7 +272,7 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
             "\nvalue(\"slots/3\") = \"{id}\"\nmod(\"slots/3\") = \"{}\"",
             proof.slot_revision
         ));
-        if !restarting {
+        if !restarting && req.phase != Phase::Sealed {
             action.push_str("\ndel slots/3");
         }
     } else {
@@ -291,7 +308,7 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
             }
             bail!("reconciler survived SIGKILL");
         }
-        Some("SUCCESS") if restarting => println!("fenced"),
+        Some("SUCCESS") if restarting || req.phase == Phase::Sealed => println!("fenced"),
         Some("SUCCESS") => println!("released"),
         Some("FAILURE") => println!("denied"),
         _ => bail!("missing transaction result"),
@@ -390,6 +407,25 @@ fn exercise(
     let proof = inspect(&req, &store, pid, tmp)?;
     run.event(json!({"phase":phase,"supervisor":pid,"children":proof.children,"owner_revision":proof.revision,
         "slot_revision":proof.slot_revision,"disks":proof.disks,"slot_count":if spare{3}else{2}}))?;
+    let pin = if phase == Phase::Sealed {
+        let pin = sha256_file(&proof.directory.join("sealed/manifest.json"))?;
+        let log = fs::read_to_string(run.dir.join("worker/events.jsonl"))?;
+        let mut matched = 0;
+        for line in log.lines() {
+            let row: Value = serde_json::from_str(line)?;
+            if row["event"]["phase"] == "fp-sealed" {
+                ensure!(
+                    row["event"]["manifest_sha256"] == pin,
+                    "sealed pin mismatch"
+                );
+                matched += 1;
+            }
+        }
+        ensure!(matched == 1, "missing or ambiguous seal");
+        Some(pin)
+    } else {
+        None
+    };
     req.fence = Some(proof.clone());
     decide(&req, run, tmp, "live", "live or ambiguous PID")?;
     let start = Instant::now();
@@ -458,6 +494,11 @@ fn exercise(
         decide(&req, run, tmp, "stale-slot", "denied")?;
         req.fence = Some(proof.clone());
     }
+    if phase == Phase::Sealed {
+        req.fence.as_mut().unwrap().sealed_cut = Some("0".repeat(64));
+        decide(&req, run, tmp, "wrong-cut", "denied")?;
+        req.fence = Some(proof.clone());
+    }
     decide(
         &req,
         run,
@@ -465,7 +506,7 @@ fn exercise(
         "cleanup",
         if restarting && spare {
             "lost fence reply"
-        } else if restarting {
+        } else if restarting || phase == Phase::Sealed {
             "fenced"
         } else {
             "released"
@@ -487,7 +528,65 @@ fn exercise(
         "missing fence audit"
     );
     run.event(json!({"fence_audit":prior,"reply_lost":restarting && spare}))?;
-    let recovery = if restarting {
+    let recovery = if let Some(pin) = pin {
+        let _media = custody(&req, &proof)?;
+        store.confirm(run, "inspecting-1")?;
+        // Both writes belong to the same transaction. Reject a replacement
+        // owner even when it has been recreated with the same string.
+        let epoch = revision(&store, &audit_key)?;
+        ensure!(
+            epoch == revision(&store, "owner")?
+                && proof.slot_revision == revision(&store, "slots/3")?,
+            "inspection reservation changed"
+        );
+        let cut = proof.sealed_cut.as_deref().context("missing cut")?;
+        run.event(json!({"inspection_epoch":epoch,"cut":cut,"manifest_sha256":pin}))?;
+        let result = handoff::load_sealed(run, &proof.directory.join("sealed"), &pin, &id, cut)?;
+        ensure!(
+            result["activated"] == false && result["cut"] == cut,
+            "unsafe inspection"
+        );
+        let slot = proof.slot_revision;
+        for (attempt, requested, expected) in [
+            ("stale", proof.revision, "FAILURE"),
+            ("release", epoch, "SUCCESS"),
+            ("replay", epoch, "FAILURE"),
+        ] {
+            let mut input = tempfile::tempfile()?;
+            writeln!(
+                input,
+                r#"value("owner") = "{id}-inspecting-1"
+mod("owner") = "{requested}"
+value("slots/3") = "{id}"
+mod("slots/3") = "{slot}"
+value("{audit_key}") = "{prior}"
+mod("{audit_key}") = "{epoch}"
+value("fence/{id}/source-1") = "{cut}"
+version("audit/{id}/inspected") = "0"
+
+put audit/{id}/inspected {cut}
+del owner
+del slots/3
+
+get owner
+"#
+            )?;
+            input.rewind()?;
+            let reply = output(store.ctl("controller").arg("txn").stdin(input))?;
+            ensure!(
+                reply.lines().next() == Some(expected),
+                "unexpected inspection retirement result for {attempt}"
+            );
+            run.event(json!({"inspection_retirement":attempt,"result":expected}))?;
+        }
+        let receipt = output(store.ctl("controller").args([
+            "get",
+            &format!("audit/{id}/inspected"),
+            "--print-value-only",
+        ]))?;
+        ensure!(receipt == cut, "inspection audit missing");
+        result
+    } else if restarting {
         store.confirm(run, "fenced-2")?;
         if spare {
             ensure!(
@@ -530,7 +629,7 @@ fn exercise(
     Ok(
         json!({"phase":phase,"instance":id,"spare":spare,"supervisor":pid,"children_reaped":proof.children,
         "kill_to_reap_ms":fence_ms,"kill_to_verified_release_ms":start.elapsed().as_millis(),"audit":audit,
-        "scope":if restarting {"local cold restart"} else {"local fenced retirement"},
+        "scope":if phase == Phase::Sealed {"local stopped reimport"} else if restarting {"local cold restart"} else {"local fenced retirement"},
         "running_writers":0,"restarted":restarting,"records":records,"recovery":recovery}),
     )
 }
@@ -578,6 +677,11 @@ mod tests {
         assert_eq!(Phase::Running.disks(true).len(), 3);
         assert_eq!(Phase::Staged.disks(false), ["first/standby.raw"]);
         assert_eq!(Phase::Staged.disks(true).len(), 2);
+        assert_eq!(
+            Phase::Sealed.disks(true),
+            ["first/standby.raw", "standby.raw"]
+        );
+        assert_eq!(Phase::Sealed.owner(), "staged-1");
         for spare in [false, true] {
             assert_eq!(Phase::Committed.disks(spare), ["standby.raw"]);
             assert!(Phase::Exited.disks(spare).is_empty());
