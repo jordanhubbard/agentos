@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [worker grant removal](volume.md#remove-voter-access-before-guest-launch) for the replacement startup protocol and relay fault tests.
 See [private network trials](volume.md#private-volume-worker-network) for isolated worker loopback and the scoped voter relay.
 See [Linux volume worker isolation](volume.md#linux-process-boundary-for-volume-recovery) for the host namespace tests and remaining shared authority.
 See [volume worker authority](volume.md#volume-worker-authority) for the separate worker certificates and full voter restart.

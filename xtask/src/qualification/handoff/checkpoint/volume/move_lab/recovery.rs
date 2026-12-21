@@ -16,6 +16,16 @@ pub(super) enum Point {
 
 impl Point {
     pub(super) fn requested() -> Result<Option<Self>> {
+        if let Some(fault) = std::env::var_os("AOS_RELAY_FAULT") {
+            ensure!(
+                matches!(
+                    (fault.to_str(), std::env::var("AOS_MOVE_RESUME").as_deref()),
+                    (Some("before" | "during" | "saturated"), Ok("durable"))
+                        | (Some("next-during"), Ok("published"))
+                ) && std::env::var_os("AOS_JOURNAL_FAULT").is_none(),
+                "invalid relay fault"
+            );
+        }
         if let Some(fault) = std::env::var_os("AOS_JOURNAL_FAULT") {
             ensure!(
                 matches!(fault.to_str(), Some("prefix" | "tail" | "unconfirmed"))
@@ -295,9 +305,7 @@ pub(in super::super::super::super::super) fn worker(
     } else {
         job.point.access()
     };
-    let relay = quorum::supervisor::local_link(&run, &cluster)?;
-    access.verify(&run, &cluster, &head)?;
-    drop(relay);
+    quorum::supervisor::verify_grant(&run, &cluster, access, &head)?;
     job.stop(&run, Point::Staged)?;
     job.stop(&run, Point::Commit)?;
     let mode = match (job.point, job.replacement) {
@@ -438,13 +446,12 @@ pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> 
         }
     }
     let access = job.point.access();
-    let initial = access.grant(run, cluster)?;
-    let (mut first, first_link) = quorum::supervisor::volume_process(
+    let mut first = quorum::supervisor::volume_process(
         run,
         cluster,
         tmp.path(),
         job.clone(),
-        initial.path(),
+        access,
         "move-first",
     )?;
     let pid = first.0.id();
@@ -527,9 +534,6 @@ version("move/{id}/replacement") = "0""#
         Store::lock(job.path()).is_err_and(|e| e.to_string() == "volume pending admission"),
         "restart enabled before admission"
     );
-    drop(first_link);
-    access.revoke(run, cluster)?;
-    drop(initial);
     let phase = if job.point == Point::Staged {
         "staged-1"
     } else {
@@ -559,21 +563,17 @@ version("move/{id}/replacement") = "0""#
         head
     };
     dispatch(run, cluster, &job, &head)?;
-    let next_files = Access::Replacement.grant(run, cluster)?;
     let next_tmp = private_dir().tempdir()?;
-    let (mut next, next_link) = quorum::supervisor::volume_process(
+    let mut next = quorum::supervisor::volume_process(
         run,
         cluster,
         next_tmp.path(),
         job.clone(),
-        next_files.path(),
+        Access::Replacement,
         "move-next",
     )?;
     run.event(json!({"replacement_worker":next.0.id()}))?;
     quorum::supervisor::finish_volume(&mut next, 130, false)?;
-    drop(next_link);
-    Access::Replacement.revoke(run, cluster)?;
-    drop(next_files);
     let after: Value = serde_json::from_reader(output_file(
         &run.dir.join("replacement-volume"),
         "receipt.json",

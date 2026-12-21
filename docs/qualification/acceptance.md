@@ -1327,3 +1327,19 @@ then successfully run the real certificate and permission checks over
 a fixed API relay. Keep QEMU console, guest HTTP and journal readback
 working after removing the local TCP listener. Repeat all six worker
 loss barriers, corrupt tail, stale source and pending target tests.
+
+For every recovery worker require the relay to close, the etcd read
+grant to be revoked and a fresh read denied before guest start. Verify
+the worker sees its Unix relay closed. With AOS_MOVE_RESUME=durable
+inject AOS_RELAY_FAULT=before, during or saturated. Require denial
+before first destination boot, no replacement, intact pending and
+retired disks, and no remaining processes. For during, isolate the
+selected voter from its surviving peer and observe a new outstanding
+Range RPC before disconnect. For saturated, queue abandoned sockets
+and bound relay shutdown. Repeat normal recovery, independent reboot,
+minority denial, voter restart and damaged-tail rejection.
+
+For published loss use AOS_RELAY_FAULT=next-during. Require the first
+guest's acknowledged successor to survive byte-for-byte, no second
+destination board and denied ordinary startup. Each induced relay
+failure must include an etcdctl deadline failure.

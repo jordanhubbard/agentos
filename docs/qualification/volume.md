@@ -709,7 +709,7 @@ namespace inode and connection refusal from the API address and a
 custodian-owned abstract Unix listener. The host probes the API first.
 The worker must then pass both authenticated reads and all negative
 etcd operations through the relay. Drop its local TCP listener before
-guest launch. The Unix socket remains a grant to that one API until
+guest launch. In the original trials at 581e328c3a the Unix socket remained a grant until
 worker exit. The parent stops forwarding before role revocation.
 The harness handles one stream at a time, limits each side to 48
 connections, checks a six-second deadline and a 1 MiB byte threshold
@@ -763,3 +763,82 @@ the recovered journal digest after a five-record acknowledgement.
 This measures cold recovery. Live migration pause and physical
 network continuity remain unmeasured. Relay interruption testing
 is tracked under task_d6b107f32f964018920096f10cc40295.
+
+## Remove voter access before guest launch
+
+The [startup protocol](../../xtask/src/qualification/quorum/supervisor/linux/grant.rs)
+adds a private control socket per worker. The client signals readiness
+(R), waits for permission to check the volume pin (G), runs the existing
+authorized reads and negative probes, closes its TCP listener, removes
+the credential copies and reports verification (V). The custodian ends
+forwarding, revokes the role, confirms a fresh read fails with a
+permission error, removes the exported client directory and signals
+boot permission (B). The client checks that its mounted directory is
+empty and voter.sock is absent before the crash barrier or board launch.
+An error or unexpected byte stops the protocol. T reports an etcdctl
+deadline error. F reports other verification failures. Only T counts
+for a planned relay failure. The protocol is specific to the lab.
+A cooperative supervisor enforces the launch sequence. Previously
+read information cannot be revoked. The custodian and voter hosts are
+trusted and the private sockets grant no remote capabilities.
+
+Use the [volume transfer setup](#volume-worker-authority) with a fresh
+generation-two copy per invocation, a new destination and the trusted
+source pin. Use etcd 3.5.16 and /usr/bin/curl (tested 8.18.0) on Linux.
+The two during-read cases use the voter's mTLS metrics endpoint with
+the private administrator identity and no proxy or curl configuration.
+They briefly stop the other surviving voter by pidfd in the disposable
+lab and resume it on success or error. No other clients should access
+this lab. The counters are per endpoint, not per workload.
+
+```sh
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=durable
+# Each following invocation needs a separate copy and should exit nonzero
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=durable AOS_RELAY_FAULT=before
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=durable AOS_RELAY_FAULT=during
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=durable AOS_RELAY_FAULT=saturated
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=published AOS_RELAY_FAULT=next-during
+```
+
+Require the specific guardian error "relay loss denied worker admission",
+a matching relay_fault_verified event, role revocation, board_absent
+for the affected slot, no unexpected adopted children and removed scratch.
+The initial dispatch transaction can already have committed. Do not
+clear the pending marker, replay a consumed dispatch or start a retired
+source. Verify the destination still matches the last acknowledged
+manifest and disk. Reject ordinary startup on both sides. The remaining
+manual quarantine is intentional until an independent custodian can
+reconcile actual storage, ownership and process death.
+
+### Relay fault results · December 20, 2026 Pacific
+
+[Receipts and selected events](dec20/volume-grant.jsonl) and [source
+and evidence hashes](dec20/volume-grant.sha256) cover the same Linux
+etcd and ARM QEMU setup. Initial compilation caught two byte-slice
+arguments where the gate expected single bytes. During, before,
+saturated and durable tested the initial handshake. Final, staged and
+tail added explicit credential removal. The last five trials use the
+stricter timeout and replacement checks and correspond to the listed
+source hashes.
+
+|Trial|Observation|
+|---|---|
+|early|Closed forwarding in 190 microseconds before the read.|
+|full|48 idle Unix connections open. Shutdown took 19.505 ms. This tests a bounded queue of abandoned clients, not maximum kernel backlog.|
+|interrupt|The voter counted 13 Range RPCs started and 12 handled before the disconnect.|
+|next|The first board published generation four. The voter counted 27 Range calls started and 26 handled. No replacement board launched. Independent manifest and disk hashes still matched the first receipt.|
+|confirmed|Four provider acknowledgements, five journal records read by the replacement, 13 unchanged keys after restart at term 5. The full exercise took 118.124 s including setup. Process collection took 16.455 ms.|
+
+All four final cut cases timed out on the authenticated read. All
+failed slots recorded revocation and no board. No test assumes a
+remote supervisor can prove host death from a timeout. The optional
+external remoteos-sdl test was unavailable. The clean host checkout
+passed cargo test --offline -p xtask (256 unit and two integration
+tests) and make test-host policy-check. Recovery from an unused grant
+under a surviving custodian is tracked as
+task_4f60c93582374bb183faae5a9b00cc39.
+
+Across all variants, four recovery and reboot pairs passed. The
+damaged tail rejected record six. Twelve retired sources and eight
+pending destinations refused startup. All 36 guardians reported empty
+adoption lists, zero remaining children and removed scratch.

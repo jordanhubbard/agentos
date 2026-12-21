@@ -120,30 +120,61 @@ pub(in super::super) fn volume_process(
     store: &Cluster,
     tmp: &Path,
     job: handoff::volume::move_lab::recovery::Job,
-    credentials: &Path,
+    access: roles::volume::Access,
     name: &str,
-) -> Result<(Process, linux::link::Relay)> {
+) -> Result<Process> {
     let mut job = job;
     let (volume, slot) = job.isolate()?;
-    let mut cmd = linux::jail::command(run, store, tmp, credentials, &volume, slot)?;
-    let relay = linux::link::host(&mut cmd, credentials, &store.endpoints[store.index])?;
-    cmd.args(["--chdir", "/repo", "/xtask", "qualification-supervisor"]);
-    let request = Request {
-        volume: Some(job),
-        job: None,
-        replacement: None,
-        instance: store.instance.clone(),
-        endpoint: store.endpoints[store.index].clone(),
-        credentials: "/client".into(),
-        evidence: "/repo/_build/evidence/run".into(),
-        phase: Phase::Staged,
-        spare: false,
-        fence: None,
-    };
-    let mut input = tempfile::tempfile()?;
-    serde_json::to_writer(&input, &request)?;
-    input.rewind()?;
-    Ok((run.launch_input(&mut cmd, name, input.into(), true)?, relay))
+    let files = access.grant(run, store)?;
+    let credentials = files.path();
+    let start = (|| -> Result<_> {
+        let mut cmd = linux::jail::command(run, store, tmp, credentials, &volume, slot)?;
+        let gate = linux::grant::Gate::bind(credentials, &mut cmd, access)?;
+        let relay = linux::link::host(&mut cmd, credentials, &store.endpoints[store.index])?;
+        cmd.args(["--chdir", "/repo", "/xtask", "qualification-supervisor"]);
+        let request = Request {
+            volume: Some(job),
+            job: None,
+            replacement: None,
+            instance: store.instance.clone(),
+            endpoint: store.endpoints[store.index].clone(),
+            credentials: "/client".into(),
+            evidence: "/repo/_build/evidence/run".into(),
+            phase: Phase::Staged,
+            spare: false,
+            fence: None,
+        };
+        let mut input = tempfile::tempfile()?;
+        serde_json::to_writer(&input, &request)?;
+        input.rewind()?;
+        let mut process = run.launch_input(&mut cmd, name, input.into(), true)?;
+        let permission = gate.verify(run, store, &mut process, relay);
+        Ok((process, permission))
+    })();
+    let revoked = access.revoke(run, store);
+    let (mut process, permission) = start?;
+    revoked?;
+    files.close()?;
+    match permission {
+        Ok(mut gate) => {
+            run.event(json!({"worker_grant_closed":name}))?;
+            std::io::Write::write_all(&mut gate, b"B")?;
+            Ok(process)
+        }
+        Err(error) => {
+            let result = linux::jail::finish(&mut process, 12, false);
+            ensure!(
+                result.is_err() && process.0.try_wait()?.is_some_and(|s| s.code() == Some(1)),
+                "unexpected admission failure: {error:#}"
+            );
+            ensure!(
+                !run.dir.join(slot).join("destination").try_exists()?,
+                "board started before admission"
+            );
+            run.event(json!({"worker_refused":name,"board_absent":true}))?;
+            Err(error)
+        }
+    }
 }
 
 impl Request {
@@ -278,8 +309,8 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub(in super::super) use linux::jail::{finish as finish_volume, probe, stopped};
+pub(in super::super) use linux::grant::verify_grant;
 #[cfg(target_os = "linux")]
-pub(in super::super) use linux::link::local as local_link;
+pub(in super::super) use linux::jail::{finish as finish_volume, probe, stopped};
 #[cfg(target_os = "linux")]
 pub(in super::super) use linux::volume::fence_writer;

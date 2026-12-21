@@ -182,19 +182,23 @@ impl Handle {
         })
     }
     pub(in super::super::super::super) fn kill(&self) -> Result<()> {
+        self.signal(libc::SIGKILL)?;
+        self.exited()
+    }
+    pub(super) fn signal(&self, signal: i32) -> Result<()> {
         ensure!(
             unsafe {
                 libc::syscall(
                     libc::SYS_pidfd_send_signal,
                     self.fd.as_raw_fd(),
-                    libc::SIGKILL,
+                    signal,
                     std::ptr::null::<libc::siginfo_t>(),
                     0,
                 )
             } == 0,
-            "worker kill failed"
+            "process signal failed"
         );
-        self.exited()
+        Ok(())
     }
     pub(super) fn exited(&self) -> Result<()> {
         let mut p = libc::pollfd {
