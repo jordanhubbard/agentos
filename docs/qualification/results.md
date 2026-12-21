@@ -3366,3 +3366,26 @@ damaged disk failed after commit without granting a writer. The back
 trial reused the pilot build tree. Both root and manager recompiled
 without the flag. The seven-service marker set remained intact.
 All seven guardians removed scratch and left zero children.
+
+### Fenced ARM v7 pre-copy on 21 December
+
+[Procedure](receiver.md#fenced-arm-v7-pre-copy) ·
+[Trials](dec21/precopy7.jsonl) · [Tools](dec21/precopy7.txt) ·
+[Hashes](dec21/precopy7.sha256)
+
+NCorsu seeded 131072 pages. The running refresh wrote 243 and the
+final stopped pass wrote 449. Disk updates sent 1, 3 and 8 sectors.
+The source journal advanced from 5 to 7 during the RAM copies.
+The receiver matched the original 512 MiB and state digests and
+verified all 26 records without an HTTP retry. Dispatch took 4389 ms
+and application receipt 7649683 µs. The latter missed five seconds.
+
+4bG7mw rejected the altered seed before final suspension, cancelled
+the replica and verified the source with 18 records. PyE48k rejected
+the mismatched storage receipt without promotion. The original v5
+cRwVBa passed with 19 records. Busy trial 8a9d77 failed after twelve
+attempts. Attempts 5–12 still had one occupied interrupt list register
+and the VMM refused the FP context. The source resumed, verified its
+FP witness and revoked storage after exit. No dispatch occurred. The
+trial did not explicitly confirm replica cancellation on exhaustion.
+All five guardian receipts recorded zero remaining children.

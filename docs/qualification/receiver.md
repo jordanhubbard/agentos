@@ -1419,3 +1419,40 @@ in target.serial and exactly one primary scheduling marker only in
 the shorter profile. Repeat seven in a tree previously used for
 seven-vcpu. The guest configuration stamp must invalidate both root
 and VM manager objects. Check the source build lacks the short flag.
+
+### Fenced ARM v7 pre-copy
+
+Use the same Linux and storage dependencies as the two-provider
+timing trial. Leave staging, retention, backing-file and supervisor
+options unset. Each invocation builds its own boards. Use an isolated
+checkout and TMPDIR on private storage.
+
+```sh
+make qualification-checkpoint-fp-precopy
+make qualification-checkpoint-fp-precopy AOS_FP_PRECOPY=reject
+make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=mismatch
+make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=busy AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
+make qualification-checkpoint-ram-precopy
+```
+
+The third command must exit nonzero with staged-1 still owning the
+instance. A cancelled busy run cannot count as a successful transfer.
+Reject deliberately damages the uncommitted RAM seed. Require the
+source shell and journal to advance and the replica to stop unsealed.
+
+The root initializes source frame addresses before starting the VMM.
+Read only the allocation fields from an unpublished v7 page while
+the guest runs. Validate both boards' ABIs before the first copy.
+Keep the receiver paused and its switch port isolated. The trusted
+QMP controller reads the full guest on each pass in physical guest
+order. It writes only changed 4 KiB pages after the seed. There is no
+hardware dirty log. A changed then restored page need not be sent.
+A separate process stages numbered 512-byte sector updates. Running
+passes can be inconsistent. Only the stopped pass after storage
+revocation supplies a usable source digest and a sealed disk.
+
+The existing final checks cover FP, register, interrupt and device
+state, the original frame maps, complete RAM readback from the new
+board, both storage providers and exclusive quorum activation. The
+guest executes the FP workload after the online passes. This is a
+local experiment with a final stop, without a durable restart image.

@@ -7,10 +7,19 @@ const PAGE: usize = 4096;
 const SIZE: u64 = 512 << 20;
 
 pub(super) fn layout(raw: &[u8], page: u64) -> Result<Vec<(u64, u64)>> {
+    frame_map(raw, page, false)
+}
+
+// Root installs the GPA map and distributor address before guest launch.
+// Never consume register or device fields from a running v7 source.
+fn frame_map(raw: &[u8], page: u64, running_v7: bool) -> Result<Vec<(u64, u64)>> {
     ensure!(raw.len() == 4096, "short frame map");
     let w = |i: usize| u64::from_le_bytes(raw[i * 8..i * 8 + 8].try_into().unwrap());
     ensure!(
-        w(0) == 0x414f534558503031 && w(1) == 5 && w(2) == 256 && w(3) == 0x40000000 && w(6) == 1,
+        w(0) == 0x414f534558503031
+            && w(2) == 256
+            && w(3) == 0x40000000
+            && (w(1), w(6)) == if running_v7 { (7, 0) } else { (5, 1) },
         "invalid source RAM ABI"
     );
     let dist = w(399);
@@ -185,20 +194,33 @@ pub(super) fn online(
     standby: &mut warm::Standby,
     id: &str,
     damage: bool,
+    running_v7: bool,
 ) -> Result<()> {
     let pause = Instant::now();
-    ensure!(
-        suspend_guest_via_cc(cc, 0)? == 5,
-        "layout suspension failed"
-    );
+    if !running_v7 {
+        ensure!(
+            suspend_guest_via_cc(cc, 0)? == 5,
+            "layout suspension failed"
+        );
+    }
     let page = control_address(run, "source")?;
     let path = dir.join("online-control");
     src.monitor
         .call("pmemsave", json!({"val":page,"size":4096,"filename":path}))?;
-    let extents = layout(&fs::read(&path)?, page)?;
+    let extents = frame_map(&fs::read(&path)?, page, running_v7)?;
     fs::remove_file(path)?;
-    ensure!(resume_guest_via_cc(cc, 0)? == 4, "layout resume failed");
-    run.event(json!({"phase":"ram-layout","pause_us":pause.elapsed().as_micros()}))?;
+    if running_v7 {
+        ensure!(
+            src.status()? == "running",
+            "source halted during layout read"
+        );
+        run.event(
+            json!({"phase":"ram-layout","online_abi":7,"layout_us":pause.elapsed().as_micros()}),
+        )?;
+    } else {
+        ensure!(resume_guest_via_cc(cc, 0)? == 4, "layout resume failed");
+        run.event(json!({"phase":"ram-layout","pause_us":pause.elapsed().as_micros()}))?;
+    }
     let source = File::open(dir.join("source.raw"))?;
     let before = writes::records(&source, id)?;
     sweep(run, dir, src, standby, id, &extents, false)?;
@@ -262,6 +284,22 @@ mod tests {
             )
         };
         assert_eq!(parse(&words)?, [(0x40000000, SIZE)]);
+        let mut header = words;
+        let online = |w: &[u64]| {
+            frame_map(
+                &w.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>(),
+                0x80000000,
+                true,
+            )
+        };
+        assert!(online(&header).is_err());
+        header[1] = 7;
+        assert!(online(&header).is_err());
+        header[6] = 0;
+        assert_eq!(online(&header)?, parse(&words)?);
+        assert!(parse(&header).is_err());
+        header[7] = header[8];
+        assert!(online(&header).is_err());
         words.swap(7, 8);
         assert_eq!(
             parse(&words)?,

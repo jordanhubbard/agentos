@@ -184,6 +184,18 @@ pub(super) fn test(
     let measure_move =
         matches!(suite, Suite::CheckpointFpMove) && std::env::var_os("AOS_FP_STORAGE").is_some();
     let stage_option = measure_move && std::env::var_os("AOS_FP_STAGE").is_some();
+    let precopy_mode = std::env::var_os("AOS_FP_PRECOPY");
+    let online_v7 = precopy_mode.is_some();
+    if let Some(mode) = precopy_mode.as_deref() {
+        ensure!(
+            measure_move && run_writer && !stage_option && (mode == "copy" || mode == "reject")
+                && ["AOS_FP_SOURCE_RAM", "AOS_KEEP_CHECKPOINT", "AOS_SUPERVISOR_PHASE", "AOS_FP_RECOVER"]
+                    .iter().all(|key| std::env::var_os(key).is_none())
+                && matches!(std::env::var("AOS_FP_STORAGE").as_deref(),Ok("transfer"|"busy"|"mismatch"|"damaged"))
+                && (mode != "reject" || std::env::var("AOS_FP_STORAGE").as_deref()==Ok("transfer")),
+            "pre-copy requires an independent fenced v7 move using anonymous RAM and no sealed recovery"
+        );
+    }
     let parallel_verify = match std::env::var_os("AOS_FP_VERIFY").as_deref() {
         None => fp_retry,
         Some(mode) if (fp_retry || measure_move) && mode == "serial" => false,
@@ -316,8 +328,10 @@ pub(super) fn test(
     let limited = matches!(suite, Suite::CheckpointDiskBudget);
     let slow = matches!(suite, Suite::CheckpointReplicaSlow);
     let disconnected = matches!(suite, Suite::CheckpointReplicaCut);
-    let reject = matches!(suite, Suite::CheckpointRamReject);
-    let online_ram = reject
+    let reject = matches!(suite, Suite::CheckpointRamReject)
+        || precopy_mode.as_deref() == Some(std::ffi::OsStr::new("reject"));
+    let online_ram = online_v7
+        || reject
         || matches!(
             suite,
             Suite::CheckpointRamPrecopy | Suite::CheckpointRamLate
@@ -418,6 +432,18 @@ pub(super) fn test(
         }
     }
     if online_ram {
+        if online_v7 {
+            ensure!(
+                fp::compatible(
+                    run,
+                    dir,
+                    &mut src,
+                    standby.as_mut().context("missing RAM receiver")?,
+                    7
+                )?,
+                "wrong online receiver ABI"
+            );
+        }
         precopy::online(
             run,
             dir,
@@ -426,6 +452,7 @@ pub(super) fn test(
             standby.as_mut().context("no memory standby")?,
             id,
             reject,
+            online_v7,
         )?;
     }
     if slow || disconnected || reject {
@@ -724,6 +751,7 @@ pub(super) fn test(
                 || (later > t
                     && ((relocated && witnessed && attempt == 12)
                         || (busy_cancel && attempt == 12)
+                        || (online_v7 && reject && attempt == 0)
                         || (fp_retry && plan.earliest == 13 && attempt == 12)
                         || (mismatch
                             && matches!(suite, Suite::CheckpointFpMismatch)

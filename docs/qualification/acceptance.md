@@ -1721,3 +1721,17 @@ Run with and without native IPC, include a busy source and require a
 damaged destination to fail before grant. Keep the original five
 second application and dispatch limits, report all misses and verify
 that switching back removes the experimental scheduling profile.
+
+### ARM v7 online RAM and disk copy with two storage providers
+
+Use a running export page only for immutable frame allocation metadata.
+Require the exact v7 source and paused matching receiver before copying.
+Seed 512 MiB in GPA order, refresh changed 4 KiB pages during source
+writes and bound online work to two passes. Neither is a usable cut.
+Require online journal replication and source progress. After stopping
+the guest use the existing full FP, interrupt, clock and device checks,
+storage revocation, final disk seal and independent full RAM comparison.
+Reject a changed frame map, an altered seed or a mismatched storage
+receipt. For seed damage prove the source survives and the destination
+never runs. Preserve the original v5 RAM path and ordinary v7 transfer.
+Record dirty page counts, all stop attempts and application times.
