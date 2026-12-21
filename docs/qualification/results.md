@@ -3919,3 +3919,52 @@ reconstructed each coarse interval exactly. Serialized packet samples
 had only the four allowed fields. Host tests and policy passed, with
 the optional remoteos-sdl check skipped. No kernel, guest image or PD
 changed. This host measurement does not establish physical migration.
+
+### Retained direct v7 pre-copy
+
+[Procedure](receiver.md#archive-a-staged-direct-v7-transfer) ·
+[Receipts](dec21/retainv7.jsonl) · [Commands and hashes](dec21/retainv7.txt) ·
+[Build inputs](dec21/retainv7.sha256)
+
+On one Linux host, QEMU 10.2.1 TCG ran AArch64 virt-10.2 boards
+with one Cortex-A57 CPU each, a 512 MiB Buildroot guest, two 64 MiB
+storage providers and local mTLS quorum. Source a45dae871b plus the
+listed edits used isolated build trees. The production kernel and guest
+code were unchanged. The full board gate was not repeated. The host
+suite and policy passed with the optional remoteos-sdl tool absent.
+Six conflicting configurations failed before launching a board.
+
+|Direct file transfer|Archive µs|Dispatch ms|Callback µs|Journal records|
+|---|---:|---:|---:|---:|
+|Retention off|—|3657|5043790|21|
+|Retention on|726719|4210|5520407|22|
+
+Both completed with matching RAM and FP results, no reported HTTP
+retry and final ownership release. Both missed the five-second target.
+The runs overlapped. The difference in callback times does not estimate
+archive cost. The archive timer covers package assembly, quorum check
+and publication while fenced. There was no sensitive directory on
+the control run.
+
+The sealed package had mode 0700 and seven mode 0600 files. A separate
+build tree loaded it into a fresh stopped receiver. The manifest pin,
+cut, RAM, disk, FP, CPU, device, interrupt and virtual tick values
+matched the live transfer. Ten offline fault checks rejected modified
+inputs. The original file hashes remained unchanged. The plaintext
+test package was removed after verification. This is file cleanup,
+without a media erasure guarantee.
+
+The [copy fault](dec21/retainv7-damage.patch) failed output readback.
+The [storage fault](dec21/retainv7-wrong.patch) reached staged-1 with
+an incorrect storage acknowledgement and failed the read-only
+transaction before publication. Neither produced a retained or partial
+package, committed an owner or dispatched the guest. The source had
+already been reaped. No automatic recovery from these failures was
+demonstrated. This archive is suitable for trusted offline inspection.
+A current authorization and a separately tested recovery path are
+still required to resume execution.
+
+The raw disk regression used `make qualification-checkpoint-fp-exhaust
+AOS_RECEIVER_PERIOD=seven`. Both intentionally damaged register banks
+were rejected under the original unprefixed source fence. Neither
+receiver activated. All six scenarios left zero child processes.

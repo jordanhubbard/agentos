@@ -1456,6 +1456,7 @@ state, the original frame maps, complete RAM readback from the new
 board, both storage providers and exclusive quorum activation. The
 guest starts the FP workload before the online RAM passes. This is a
 local experiment with a final stop, without a durable restart image.
+For optional offline inspection see [staged archival](#archive-a-staged-direct-v7-transfer).
 
 ### Bound the v7 refresh
 
@@ -1553,3 +1554,41 @@ gap is a separate upper bound. The committed examples preserve the
 consumed fields and events only. This is a consistency check on trusted
 local observations. It cannot authenticate the producer or detect
 omitted trials. Keep all runs, including functional failures.
+
+### Archive a staged direct v7 transfer
+
+Use the [file-backed pre-copy setup](#file-backed-v7-pre-copy) on a
+trusted Linux test host. Keep the evidence directory on private storage.
+Allow another 576 MiB plus metadata for the plaintext archive and at
+least 1.3 GiB of additional scratch space for offline fault tests.
+Omit AOS_KEEP_CHECKPOINT to leave the default transfer ephemeral.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file \
+    AOS_FP_VERIFY=parallel AOS_RECEIVER_PERIOD=seven AOS_KEEP_CHECKPOINT=1
+```
+
+Use only ordinary transfer storage, default refresh budget and copy
+mode. Require three completed RAM passes, source removal, storage-ack,
+staged, fp-fence-verified and fp-retained before commit. Check that
+the cut matches the manifest and eventual result. The archive timer
+includes the final fence transaction and publication. Application
+interruption includes the archive. Publication alone says nothing
+about the eventual result of the move.
+
+Use the printed evidence directory as export_run and follow
+[the pinned offline load procedure](#retain-and-inspect-a-complete-v7-guest-cut)
+with AOS_CHECKPOINT_FAULTS=1 in a separate checkout. Recheck all
+seven file digests afterward. Keep a trusted copy of the manifest pin
+separate from the package. Remove the sensitive copy once the test is
+finished. A stopped load cannot authorize a new writer. Never run
+a second copy based on this archive or the absence of a heartbeat.
+
+For negative tests apply one patch per disposable checkout with
+`git apply` and rerun the archive command. The
+[RAM fault](dec21/retainv7-damage.patch) flips the last output byte
+during assembly. The [receipt fault](dec21/retainv7-wrong.patch)
+writes a different storage acknowledgement while keeping the transfer
+profile. Both must exit nonzero with the source fenced and no published
+directory, commit, dispatch or leaked children. Ordinary error cleanup
+must leave no partial package. These faults do not test power loss.

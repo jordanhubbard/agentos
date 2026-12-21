@@ -2336,3 +2336,10 @@ payload length and host-relative time. The controller may inspect the
 entire stream. Keep timing reports and receiver scheduling counters
 operator-only. They confer no access to guest memory or trace readers
 in other domains.
+
+Opt-in direct v7 retention extends the lifetime of the tenant's plaintext
+RAM, register bank, device state and disk past source and receiver
+teardown. Only the trusted host controller assembles the private archive.
+The operator must protect the storage, trusted pin and backups. A crash
+can strand a partial package. Neither a digest nor an offline import
+grants the right to execute the tenant or reconnect storage.

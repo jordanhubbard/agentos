@@ -139,6 +139,41 @@ impl Seed {
     }
 }
 
+// Publish only the guest portion of a fully seeded, disconnected board.
+// Capture checks the instance token and independently hashes the output.
+pub(super) fn archive(
+    standby: &mut warm::Standby,
+    output: &Path,
+    id: &str,
+    expected: &Value,
+) -> Result<()> {
+    standby.check_ready()?;
+    let seed = standby.seed.as_ref().context("no final RAM pass")?;
+    let map = import::receiver_frames(&standby.mem, standby.page)?;
+    ensure!(
+        seed.passes == 3
+            && seed.receiver == map
+            && seed.digest == *expected
+            && !id.is_empty()
+            && id.len() <= 64,
+        "unverified RAM archive source"
+    );
+    let spans: Vec<_> = map
+        .1
+        .iter()
+        .map(|offset| (0x40000000 + offset, FRAME as u64))
+        .collect();
+    let (digest, count) =
+        backing::capture(&standby.mem, &spans, output, id.as_bytes(), SIZE, false)?;
+    ensure!(
+        digest == seed.digest
+            && count == 256
+            && import::receiver_frames(&standby.mem, standby.page)? == map,
+        "pre-copy archive mismatch"
+    );
+    standby.check_ready()
+}
+
 // A guest frame can change during a running read. Hash the exact bytes
 // applied, never a second read of the live source. The worker hashes the
 // receiver independently, in GPA order, only after the writer hands off

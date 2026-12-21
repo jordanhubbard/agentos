@@ -109,6 +109,7 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 
 pub(super) struct CopyPlan {
     online_v7: bool,
+    pub(super) retain_online: bool,
     reject_seed: bool,
     refresh_limit: usize,
 }
@@ -118,6 +119,8 @@ pub(super) struct CopyPlan {
 pub(super) fn copy_plan(suite: Suite, run_writer: bool) -> Result<CopyPlan> {
     let precopy_mode = std::env::var_os("AOS_FP_PRECOPY");
     let online_v7 = precopy_mode.is_some();
+    let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
+    let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
     let refresh_limit = precopy::refresh_limit(
         std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").as_deref(),
@@ -141,11 +144,18 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool) -> Result<CopyPlan> {
                 "invalid v7 pre-copy source or incompatible corruption check"
             );
         }
-        let conflicts = [
-            "AOS_KEEP_CHECKPOINT",
-            "AOS_SUPERVISOR_PHASE",
-            "AOS_FP_RECOVER",
-        ];
+        if retain_online {
+            ensure!(
+                keep.as_deref() == Some(std::ffi::OsStr::new("1"))
+                    && mode == "copy"
+                    && storage.as_deref() == Some("transfer")
+                    && std::env::var_os("AOS_FP_SOURCE_RAM").as_deref()
+                        == Some(std::ffi::OsStr::new("file"))
+                    && std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").is_none(),
+                "online retention requires the ordinary direct file transfer"
+            );
+        }
+        let conflicts = ["AOS_SUPERVISOR_PHASE", "AOS_FP_RECOVER"];
         ensure!(
             matches!(suite, Suite::CheckpointFpMove)
                 && run_writer
@@ -157,6 +167,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool) -> Result<CopyPlan> {
     }
     Ok(CopyPlan {
         online_v7,
+        retain_online,
         reject_seed: precopy_mode.as_deref() == Some(std::ffi::OsStr::new("reject")),
         refresh_limit,
     })
@@ -237,6 +248,7 @@ pub(super) fn test(
         };
     let CopyPlan {
         online_v7,
+        retain_online,
         reject_seed,
         refresh_limit,
     } = plan;
@@ -1105,13 +1117,34 @@ pub(super) fn test(
             );
             let manifest = json!({"instance":id,"disk_sha256":hash,"guest":export,
                         "execution_image":image,"cut":cut});
-            if custody {
-                let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest)?;
+            if retain_online {
+                ensure!(
+                    retain_fp && !custody && !reload,
+                    "conflicting archive owner"
+                );
+                let start = Instant::now();
+                let trial = live.as_mut().context("missing transfer")?;
+                let standby = trial.standby.as_mut().context("missing direct receiver")?;
+                let (private, pin) =
+                    seal_checkpoint(&run.dir, dir, &source, &manifest, Some(standby))?;
+                trial
+                    .cluster
+                    .as_mut()
+                    .context("missing quorum")?
+                    .check_fp_fence(run, &cut)?;
+                published = Some(publish_sealed(run, private, pin.clone())?);
+                run.event(
+                    json!({"phase":"fp-retained","cut":cut,"manifest_sha256":pin,
+                    "owner":"staged-1","running_writers":0,"receiver_frames":256,
+                    "archive_us":start.elapsed().as_micros()}),
+                )?;
+            } else if custody {
+                let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest, None)?;
                 fs::rename(private.path(), dir.join("sealed"))?;
                 File::open(dir)?.sync_all()?;
                 run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin}))?;
             } else if reload {
-                let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest)?;
+                let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest, None)?;
                 run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin,
                     "elapsed_ms":start.elapsed().as_millis()}))?;
                 if sealed {
@@ -1348,9 +1381,17 @@ pub(super) fn test(
 // Explicit opt-in only. Exclude the root's physical map, QMP control
 // page and sockets. Never retain partial dumps after an ordinary error.
 fn publish_checkpoint(run: &Run, dir: &Path, frozen: &Path, manifest: &Value) -> Result<String> {
+    let (private, pin) = seal_checkpoint(&run.dir, dir, frozen, manifest, None)?;
+    publish_sealed(run, private, pin)
+}
+
+fn publish_sealed(
+    run: &Run,
+    private: tempfile::TempDir,
+    manifest_sha256: String,
+) -> Result<String> {
     let published = run.dir.join("sensitive-checkpoint");
     ensure!(!published.try_exists()?, "checkpoint already published");
-    let (private, manifest_sha256) = seal_checkpoint(&run.dir, dir, frozen, manifest)?;
     fs::rename(private.path(), &published)?;
     File::open(&run.dir)?.sync_all()?;
     run.event(json!({"sensitive":published,"manifest_sha256":manifest_sha256}))?;
@@ -1362,6 +1403,7 @@ fn seal_checkpoint(
     dir: &Path,
     frozen: &Path,
     manifest: &Value,
+    standby: Option<&mut warm::Standby>,
 ) -> Result<(tempfile::TempDir, String)> {
     use std::os::unix::fs::PermissionsExt;
     let export = &manifest["guest"];
@@ -1370,8 +1412,23 @@ fn seal_checkpoint(
         ("cpu.bin", "cpu_sha256"),
         ("devices.bin", "devices_sha256"),
         ("interrupts.bin", "interrupts_sha256"),
-        ("ram.bin", "ram_sha256"),
     ];
+    if let Some(receiver) = standby {
+        ensure!(
+            import::offline_version(manifest)? == 7 && !dir.join("ram.bin").try_exists()?,
+            "unexpected pre-copy archive source"
+        );
+        precopy::archive(
+            receiver,
+            &private.path().join("ram.bin"),
+            manifest["instance"]
+                .as_str()
+                .context("missing archive instance")?,
+            &export["ram_sha256"],
+        )?;
+    } else {
+        components.push(("ram.bin", "ram_sha256"));
+    }
     if import::offline_version(manifest)? == 7 {
         components.push(("fp.bin", "fp_sha256"));
     }

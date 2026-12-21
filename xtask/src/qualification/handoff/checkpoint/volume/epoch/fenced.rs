@@ -20,6 +20,7 @@ impl Source {
         dir: &Path,
         id: &str,
         suite: Suite,
+        retain_online: bool,
     ) -> Result<Option<Self>> {
         let Some(mode) = std::env::var_os("AOS_FP_STORAGE") else {
             return Ok(None);
@@ -29,7 +30,8 @@ impl Source {
             .map_err(|_| anyhow::anyhow!("invalid storage mode"))?;
         ensure!(
             matches!(suite, Suite::CheckpointFpMove)
-                && std::env::var_os("AOS_KEEP_CHECKPOINT").is_none()
+                && (std::env::var_os("AOS_KEEP_CHECKPOINT").is_none()
+                    || (retain_online && mode == "transfer"))
                 && matches!(
                     mode.as_str(),
                     "transfer"
@@ -44,7 +46,7 @@ impl Source {
                         | "granted"
                         | "damaged"
                 ),
-            "use the fenced FP move without retention"
+            "fenced FP retention requires admitted direct pre-copy"
         );
         let tools = PathBuf::from(
             std::env::var_os("AOS_EPOCH_TOOLS")

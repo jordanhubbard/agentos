@@ -682,7 +682,8 @@ pub(super) fn supervise(
         File::create_new(&disk)?.set_len(64 << 20)?;
     }
     #[cfg(target_os = "linux")]
-    let storage = volume::epoch::fenced::Source::start(run, sockets.path(), &id, suite)?;
+    let storage =
+        volume::epoch::fenced::Source::start(run, sockets.path(), &id, suite, plan.retain_online)?;
     #[cfg(target_os = "linux")]
     let uri = storage.as_ref().map(|s| s.uri());
     #[cfg(not(target_os = "linux"))]

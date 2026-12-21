@@ -1861,3 +1861,18 @@ samples. Suppress this breakdown on a gap, duplicate or conflicting
 flow. Exercise sequence wrap, malformed and truncated traces and
 verify serialized samples exclude port, sequence and acknowledgement
 numbers. Retain a reference run and repeat with native IPC pressure.
+
+### Retain the direct pre-copy cut
+
+Require explicit retention on the ordinary fenced file-backed v7
+transfer. The default must create no retained guest data. Copy only
+the original guest frames from the paused, disconnected receiver
+after the third pass. Match the frozen digest, storage receipt, source
+fence and staged owner before publishing a private seven-file package.
+Require publication before writer handoff. Confirm the live transfer
+still verifies RAM, FP state, disk, callback and exclusive release.
+Load the original package on a fresh non-executing receiver with the
+trusted pin and the complete offline fault sweep. Reject a corrupted
+archive write before publication or promotion. Reject incompatible
+storage and retention options before boot. Measure publication time
+and full interruption without changing the existing deadline.

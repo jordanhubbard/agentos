@@ -622,3 +622,21 @@ against a separate frozen source dump in compare mode. This approach
 avoids adding a dirty tracking API but still spends work proportional
 to guest size even when only a single page changes. No durable RAM
 artifact or network transport is introduced.
+
+### Preserve a v7 pre-copy cut before promotion
+
+The direct RAM path has no ordinary source dump. On explicit retention
+reconstruct guest RAM from the final, isolated receiver while the
+source is reaped and both writers are fenced. Reuse the ordered backing
+reader and the existing private package format. This adds a full pass
+to the measured pause. Retaining the entire board file would disclose
+other domains. Waiting for dispatch would race the guest's first writes.
+Concurrent mirroring would require independent validation of every
+partially applied delta and cleanup of sensitive intermediate files.
+
+Verify the same staged owner, source fence with its NBD prefix, storage
+acknowledgement and absence of a target audit record together in a
+read-only quorum transaction. Publish by rename, then use the original
+receiver import and ownership transition. The transaction is a check
+at one instant. The archive carries no execution lease. The normal
+commit still compares the cut with the current owner and storage fence.

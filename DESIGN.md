@@ -31,6 +31,7 @@ virtual timer at source capture requires another suspension attempt.
 The [offline loader](docs/qualification/receiver.md#retain-and-inspect-a-complete-v7-guest-cut)
 can also check the original v7 guest cut on a fresh board. It runs a
 bounded register-transfer routine without activating the workload.
+The [direct pre-copy archive](docs/qualification/receiver.md#archive-a-staged-direct-v7-transfer) can also reconstruct that guest-only package from the paused receiver before ownership transfer.
 The snapshot carries no authority to write or run. Kernel-mode cuts,
 untrusted workloads and physical migration remain unqualified.
 The [staged v7 recovery trial](docs/qualification/receiver.md#staged-v7-register-recovery)

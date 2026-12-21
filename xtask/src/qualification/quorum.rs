@@ -725,9 +725,13 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         );
         self.require_staged(run)?;
         let id = &self.instance;
+        let prefix = if self.storage_required { "nbd-v1-" } else { "" };
         let mut compare = format!(
-            "value(\"owner\") = \"{id}-staged-1\"\nvalue(\"fence/{id}/source-1\") = \"{cut}\"\nversion(\"audit/{id}/target-2\") = \"0\""
+            "value(\"owner\") = \"{id}-staged-1\"\nvalue(\"fence/{id}/source-1\") = \"{prefix}{cut}\"\nversion(\"audit/{id}/target-2\") = \"0\""
         );
+        if self.storage_required {
+            compare.push_str(&format!("\nvalue(\"fence/{id}/storage-1\") = \"{cut}\""));
+        }
         if self.spare {
             compare.push_str(&format!("\nvalue(\"slots/3\") = \"{id}\""));
         }
