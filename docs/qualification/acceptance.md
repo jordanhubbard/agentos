@@ -2179,3 +2179,33 @@ and verification, worker join before CPU import, QMP readback and the
 unchanged storage fence and five-second application gate. Reject a
 one-byte error introduced after staging ownership and before RAM
 verification. Fail incompatible combinations before board launch.
+
+### Guest RAM pressure
+
+Use a real ARM64 Buildroot process under the file-backed v7 pre-copy
+path. Allocate 4096 private 4 KiB pages, write a unique instance and
+page index on each and continuously advance a generation counter.
+Observe distinct advancing tags between seed and refresh. With a
+2048-page refresh cap require at least 1024 such pages, refusal before
+suspension, source progress, process and FP integrity, no destination
+writer and released capacity. With 8192 pages permit all 4096 advancing
+tags and require a complete fenced move, frozen RAM digest, guest
+self-check and storage and connection continuity. Preserve timing misses.
+Refuse incompatible profiles before launch. These are fixed copy budgets.
+They do not measure hardware dirty events or physical link throughput.
+
+For an optional convergence threshold below the 8192-page ceiling,
+allow at most three complete running refreshes. Above 2048 changed
+pages on every refresh, discard the receiver and check source survival
+without a final suspend. With a 6144-page target require a full
+transfer if the refresh fits. A refresh is never a frozen seed even
+when the pass number is three. Reject an invalid threshold at admission.
+
+### Replica helper after local executable replacement
+
+In an isolated Linux scratch build, atomically replace the launcher
+path with an identical copy after the controller starts and before
+block-receiver launch. Require the original process image to launch
+the replica, then a real storage transfer or safe pre-cut cancellation
+with verified source state and no remaining children. Retain the
+original failure. This tests one local helper across relinking.

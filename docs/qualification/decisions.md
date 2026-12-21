@@ -939,3 +939,27 @@ or monitor client. Keep serial mode for reproducibility. The
 does not assume a fast readback alone proves a guest can be released.
 Both jobs have to finish before any register import. The final QMP
 digest comparison remains independent.
+
+### Decide RAM convergence before stopping the source
+
+An absolute write cap and a convergence target answer different
+questions. The first bounds changed pages applied during one running
+refresh. The second can reject three consecutive full refreshes even
+when each fits the cap. Keep both optional. Recheck the previous
+receiver digest, board state and frame layout at each pass. A third
+running pass cannot authorize the frozen import. The final pass must
+start on a paused board. The [guest pressure trial](receiver.md#repeated-ram-refresh-under-guest-writes)
+changes process memory through normal Linux execution. The host's
+tag count provides test evidence only. Ignore tags for page copying,
+ownership and scheduling. Shorter scans with a hardware dirty log
+remain an alternative for qualified hardware.
+
+### Keep the replica on its controller version
+
+The Linux qualification controller directly starts its replica with
+/proc/self/exe. Resolving the path and reopening it can launch another
+binary after a rebuild or fail with a deleted pathname. The controller
+still trusts its executable, procfs and local launcher. This decision
+covers the block receiver only. Other helper processes and any
+simultaneous rebuild of the OS images require separate review. Use
+independent build outputs for concurrent qualification runs.

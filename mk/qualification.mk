@@ -110,6 +110,10 @@ qualification-readback:
 qualification-cleanup:
 	cargo xtask qualify cleanup
 
+.PHONY: qualification-check-ram-pressure
+qualification-check-ram-pressure:
+	@set -f; cargo xtask check-ram-pressure -- $$RAM_RUNS
+
 .PHONY: qualification-check-fp-series
 qualification-check-fp-series:
 	@set -f; cargo xtask check-fp-series -- $$FP_RUNS

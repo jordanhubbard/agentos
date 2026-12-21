@@ -118,6 +118,7 @@ pub(super) struct CopyPlan {
     pub(super) retain_online: bool,
     reject_seed: bool,
     refresh_limit: usize,
+    convergence: Option<usize>,
 }
 
 // Admit the request once. Invalid options must not start a board,
@@ -128,11 +129,33 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
+    if let Some(dirty) = std::env::var_os("AOS_FP_DIRTY") {
+        ensure!(
+            dirty == "16m"
+                && !custody
+                && keep.is_none()
+                && precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
+                && storage.as_deref() == Some("transfer")
+                && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
+                && matches!(
+                    std::env::var("AOS_FP_MAX_REFRESH_PAGES").as_deref(),
+                    Ok("2048" | "8192")
+                ),
+            "AOS_FP_DIRTY requires 16m on a direct file transfer with a 2048 or 8192 page cap"
+        );
+    }
     let mut seed_stage = None;
     let refresh_limit = precopy::refresh_limit(
         std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").as_deref(),
         precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
             && storage.as_deref() == Some("transfer"),
+    )?;
+    let convergence = precopy::convergence(
+        std::env::var_os("AOS_FP_CONVERGE_PAGES").as_deref(),
+        refresh_limit == 8192
+            && !custody
+            && !retain_online
+            && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file"),
     )?;
     if let Some(mode) = precopy_mode.as_deref() {
         let allowed = match storage.as_deref() {
@@ -205,6 +228,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         _ => bail!("AOS_FP_SOURCE_PERIOD requires block on direct file busy pre-copy with seven, IPC and default backoff"),
     };
     Ok(CopyPlan {
+        convergence,
         seed_stage,
         source_block,
         cut: fp::CutPlan::read(
@@ -292,6 +316,7 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let CopyPlan {
+        convergence,
         seed_stage,
         source_block,
         cut: plan,
@@ -615,9 +640,9 @@ pub(super) fn test(
     };
     // Exercise the same FP workload during the online passes and at
     // the final cut. No new guest setup after the refresh decision.
-    let mut ram_limited = false;
+    let mut ram_outcome = precopy::Online::Ready;
     if online_ram {
-        ram_limited = precopy::online(
+        ram_outcome = precopy::online(
             run,
             dir,
             &mut src,
@@ -627,8 +652,10 @@ pub(super) fn test(
             reject,
             online_v7,
             refresh_limit,
+            convergence,
         )?;
     }
+    let ram_limited = ram_outcome != precopy::Online::Ready;
     if slow || disconnected || reject || ram_limited {
         service
             .take()
@@ -887,7 +914,9 @@ pub(super) fn test(
         );
         return Ok(
             json!({"scope":"standby cancelled before final suspension","source_survived":true,"fp_cancelled":vectors,"abi_mismatch":mismatch,"attempts":attempt,"disk_budget_exhausted":limited,
-             "nonconvergent":slow,"interrupted_frame":disconnected,"ram_rejected":reject,"refresh_limit_exceeded":ram_limited,
+             "nonconvergent":slow || ram_outcome == precopy::Online::Nonconvergent,
+             "ram_nonconvergent":ram_outcome == precopy::Online::Nonconvergent,
+             "interrupted_frame":disconnected,"ram_rejected":reject,"refresh_limit_exceeded":ram_outcome == precopy::Online::Limited,
              "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
              "writer":writer,"source_records":rows}),
         );

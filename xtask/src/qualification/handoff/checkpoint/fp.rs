@@ -158,9 +158,14 @@ pub(super) fn start(
     let base = if relocated { 0x420000u64 } else { 0x410000 };
     let link = format!("-Wl,-Ttext={base:#x},--build-id=none,-z,max-page-size=4096");
     let elf = run.dir.join("arm-fp");
+    let mut compiler = Command::new("clang");
+    let dirty = std::env::var_os("AOS_FP_DIRTY").is_some();
+    if dirty {
+        compiler.arg("-DAOS_DIRTY_PAGES=1");
+    }
     run.step(
         "fp-build",
-        Command::new("clang")
+        compiler
             .args([
                 "--target=aarch64-linux-gnu",
                 "-nostdlib",
@@ -221,6 +226,14 @@ pub(super) fn start(
     let check = nice
         .map(|n| format!(" && test \"$niceness\" = {n}"))
         .unwrap_or_default();
+    // First touch of 4096 anonymous pages may span several guest time
+    // slices. Wait for the same process without relaunching the writer.
+    let wait_ready = if dirty {
+        "for n in 1 2 3 4 5 6 7 8; do sleep 1; kill -0 $fpid || break; \
+         test \"$(dd if=/tmp/ctrl bs=1 count=1 2>/dev/null)\" = R && break; done"
+    } else {
+        "sleep 1"
+    };
     let setup = node.challenge(
         cc,
         profile,
@@ -228,10 +241,10 @@ pub(super) fn start(
             "if test \"$(sha256sum /tmp/fppkg | cut -c1-64)\" = {pin} && \
          dd if=/tmp/fppkg of=/tmp/fp bs=4096 count=2 && chmod +x /tmp/fp && \
          dd if=/tmp/fppkg of=/tmp/ctrl bs=4096 skip=2 count=1; then \
-         {prefix}/tmp/fp 3<>/tmp/ctrl >/tmp/out & fpid=$!; sleep 1; \
+         {prefix}/tmp/fp 3<>/tmp/ctrl >/tmp/out & fpid=$!; {wait_ready}; \
          if kill -0 $fpid && test \"$(dd if=/tmp/ctrl bs=1 count=1 2>/dev/null)\" = R && \
          read {stat} </proc/$fpid/stat && test \"$p:$comm:$state\" = \"$fpid:(fp):R\"{check}; \
-         then echo armed-$fpid-$born; fi; fi; printf 'probe-%s\\n' ready"
+         then printf 'arm%s-%s-%s\\n' ed \"$fpid\" \"$born\"; fi; fi; printf 'probe-%s\\n' ready"
         ),
         "probe-ready",
     )?;
@@ -262,6 +275,12 @@ fn armed_identity(setup: &str) -> Result<(u32, u64)> {
 #[test]
 fn require_unique_armed_process() -> Result<()> {
     assert_eq!(armed_identity("ready\r\narmed-42-123\r\n")?, (42, 123));
+    assert_eq!(
+        armed_identity(
+            "then printf\r\n 'arm%s-%s-%s\\n' ed \"$fpid\" \"$born\";\r\narmed-42-123\r\n"
+        )?,
+        (42, 123)
+    );
     for bad in [
         "armed-42",
         "armed-1-10",

@@ -1,0 +1,24 @@
+{"event":{"mode":"transfer","phase":"source-storage"},"us":37625817}
+{"event":{"source_period":"default","source_services":[]},"us":61275315}
+{"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"],"short_vcpu":false},"us":90046136}
+{"event":{"elf":"f283ea5797745208744903b40c73418820832d3d8ac1c2e1a877565ad959305f","nice":null,"package_sha256":"fd5ecfd4a6147eae61e5952405986c57ac56b2f1e89792172c7faeb7b3af7de2","phase":"fp-armed","pid":195,"start_ticks":5882},"us":105241274}
+{"event":{"bytes_written":536870912,"direct":true,"elapsed_us":402856,"frozen":false,"pages_written":131072,"phase":"ram-pass","round":1,"sha256":"e7334f90984cbfc077653c30b5eea47d535d041d589d87320719f97e75f1579a","source_bytes":536870912,"spans":256},"us":105658714}
+{"event":{"advancing_indices":4096,"budget":8192,"limited":false,"min_generation_delta":2532,"phase":"guest-page-pressure","round":2},"us":106409840}
+{"event":{"bytes_written":17797120,"direct":true,"elapsed_us":680856,"frozen":false,"pages_written":4345,"phase":"ram-pass","round":2,"sha256":"0921287a973a7d82fd1e89eb0797ad75c8a41cadb8486f27e3fed6d12f0ed9ec","source_bytes":536870912,"spans":256},"us":106416749}
+{"event":{"attempt":1,"goal":2048,"met":false,"pages":4345,"phase":"ram-convergence"},"us":106422247}
+{"event":{"advancing_indices":4096,"budget":8192,"limited":false,"min_generation_delta":2377,"phase":"guest-page-pressure","round":3},"us":107079019}
+{"event":{"bytes_written":17133568,"direct":true,"elapsed_us":658525,"frozen":false,"pages_written":4183,"phase":"ram-pass","round":3,"sha256":"299833f3e080824ee101a7a93722537a1263ca13452f4e931be1aad09afac1e7","source_bytes":536870912,"spans":256},"us":107085350}
+{"event":{"attempt":2,"goal":2048,"met":false,"pages":4183,"phase":"ram-convergence"},"us":107089844}
+{"event":{"advancing_indices":4096,"budget":8192,"limited":false,"min_generation_delta":1849,"phase":"guest-page-pressure","round":4},"us":107734366}
+{"event":{"bytes_written":17715200,"direct":true,"elapsed_us":644546,"frozen":false,"pages_written":4325,"phase":"ram-pass","round":4,"sha256":"abd9c4ee115079b732d818c3c62611140aef8008d206a78f635683ba45df89fe","source_bytes":536870912,"spans":256},"us":107739773}
+{"event":{"attempt":3,"goal":2048,"met":false,"pages":4325,"phase":"ram-convergence"},"us":107745122}
+{"event":{"after":11,"before":9,"phase":"ram-online-progress","seed_rejected":false},"us":107781263}
+{"event":{"phase":"replica-cancelled","reason":"incomplete binding","sealed":false},"us":107791884}
+{"event":{"attempts":0,"phase":"fp-source-resumed","relocated_witness":false},"us":107797018}
+{"event":{"actor":"controller","from":"reserved-1","instance":"18f34ac61a7a07fa","result":"SUCCESS","to":"cancelled-1","transaction":"txn-7"},"us":107887984}
+{"event":{"actor":"controller","from":"reserved-1","instance":"18f34ac61a7a07fa","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":107946688}
+{"event":{"damage":false,"expected":"ce4013a8ee17bb97d93e672898351f52ef4ccec1fe97bd9a6145d5fec35ec5ac","matched":true,"nice":null,"observed":"ce4013a8ee17bb97d93e672898351f52ef4ccec1fe97bd9a6145d5fec35ec5ac","phase":"fp-result"},"us":112555379}
+{"event":{"phase":"writer-stopped","prior":18,"total":20},"us":120330692}
+{"event":{"disk":"e853b11989f039c4b5ff3dd503c0696bfa2d7a2c281a8f3f36a7bacc672f9c54","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":3627415,"writes":21},"us":120531028}
+{"event":{"after_source_exit":true,"phase":"cancelled-storage-revoked"},"us":120582278}
+{"event":{"actor":"controller","from":"cancelled-1","instance":"18f34ac61a7a07fa","result":"SUCCESS","to":null,"transaction":"txn-9"},"us":120620969}

@@ -1723,3 +1723,68 @@ run inside total_us. The conservative overlap is the sum of inner
 durations less total_us and one microsecond for clock truncation,
 clamped at zero. These are elapsed intervals. They include blocking
 and preemption and cannot prove simultaneous CPU execution.
+
+### Repeated RAM refresh under guest writes
+
+Use the direct v7 Linux prerequisites above. The in-guest ARM64
+[FP workload](../../tests/guest/arm_fp.S) allocates 16 MiB of private
+anonymous memory in a normal process. Each sweep changes a 64-bit
+generation on every 4 KiB page. It validates the previous tag, page
+index and generation before overwriting them. The wake signal triggers
+a final full check before the process returns its FP register image.
+The guest kernel, disk and migration interface stay unchanged.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_DIRTY=16m AOS_FP_MAX_REFRESH_PAGES=2048
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_DIRTY=16m AOS_FP_MAX_REFRESH_PAGES=8192 AOS_FP_CONVERGE_PAGES=2048
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_DIRTY=16m AOS_FP_MAX_REFRESH_PAGES=8192 AOS_FP_CONVERGE_PAGES=6144
+```
+
+The first command limits writes per running refresh. It stops before
+writing the first excess page. The host observes all tags in each
+2 MiB frame it reads, including any uncopied suffix of the last frame.
+The second and third commands keep that ceiling at 8192 pages and
+set a separate convergence target. A completed refresh above target
+gets another try, up to three total. If all three exceed the goal,
+the controller discards the standby and verifies the live source.
+If a refresh fits, the final frozen pass still scans the complete
+512 MiB and has no target-based truncation. No page count predicts
+elapsed time or establishes a bandwidth guarantee.
+
+To replay, supply three evidence directories in the order above.
+The retained set can be checked from the repository root.
+
+```sh
+d=docs/qualification/dec21/ram-pressure
+RAM_RUNS="$d/cap $d/persistent $d/move" make qualification-check-ram-pressure
+```
+
+The replay expects the specified fixture, including a single admitted
+refresh on the move path. It checks the release transactions after
+both cancellations and invokes the full v7 transfer checker on the
+move. A missed application deadline returns nonzero after emitting
+functional results. These receipts rely on the local controller.
+
+### Reproduce the replica replacement test
+
+Use a separate disposable Linux build tree. Start the 6144-page
+command above. During its source build, read the worker PID from
+guardian.json in the new evidence directory. In a second shell set
+`pid` to that worker and `bin` to the absolute path of this scratch
+tree's _build/cargo/debug/xtask. Confirm no other builds share it.
+
+```sh
+test "$(readlink /proc/$pid/exe)" = "$bin" || exit 1
+tmp=$(mktemp "$bin.copy.XXXXXX") || exit 1
+cp -p "$bin" "$tmp" && cmp "$bin" "$tmp" && mv -T "$tmp" "$bin" || exit 1
+test "$(readlink /proc/$pid/exe)" = "$bin (deleted)" || exit 1
+stat -Lc '%D %i' "/proc/$pid/exe" "$bin"
+```
+
+Watch events.jsonl for the block-receiver launch. Before it exits,
+find the worker child with argument qualification-replica in
+/proc/$pid/task/$pid/children. Compare the device and inode of that
+child's /proc entry for exe with the worker's. They must agree and
+differ from the replacement. Require a complete release receipt.
+The copy retains the original contents. Do not use this procedure
+on shared builds, installed executables or active deployments.

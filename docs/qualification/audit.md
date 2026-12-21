@@ -273,3 +273,16 @@ the frame map. Reject late seed corruption while retaining staged
 ownership. Serial validation remains available. The experiment needs
 private memory backing and a trusted local controller. Thread overlap
 can add contention. It cannot fence a remote controller or hostile host.
+
+### M6 persistent guest writes
+
+A single refresh below its page cap can still leave a large frozen
+delta. Repeating forever can hold storage reservations. Critical
+impact, high confidence, P0 on the source to standby boundary.
+Bound running refreshes to three when a convergence target is set.
+On repeated excess, verify the source, cancellation and capacity
+release before reporting success. On admission, recheck the full
+frozen memory digest. Exercise both [pressure paths](receiver.md#repeated-ram-refresh-under-guest-writes).
+A page that changes back between reads remains invisible. The controller
+cannot infer link speed, deadline compliance or hardware dirty rates
+from tag observations. These limits cover guest RAM only.

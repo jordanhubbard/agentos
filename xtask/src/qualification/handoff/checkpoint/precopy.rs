@@ -56,6 +56,25 @@ pub(super) struct Seed {
     receiver: (u64, Vec<u64>),
     digest: String,
     passes: u8,
+    frozen: bool,
+    pages: usize,
+}
+
+pub(super) fn convergence(input: Option<&std::ffi::OsStr>, allowed: bool) -> Result<Option<usize>> {
+    let Some(value) = input else { return Ok(None) };
+    let pages = refresh_limit(Some(value), allowed)?;
+    ensure!(
+        pages < 8192,
+        "convergence target must be below the 8192-page ceiling"
+    );
+    Ok(Some(pages))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Online {
+    Ready,
+    Limited,
+    Nonconvergent,
 }
 
 #[derive(Debug)]
@@ -129,7 +148,8 @@ pub(super) fn readback(mem: &File, frames: &[u64], expected: &str) -> Result<()>
 impl Seed {
     pub(super) fn verify(&self, mem: &File, dist: u64, frames: &[u64], hash: &Value) -> Result<()> {
         ensure!(
-            self.passes == 3
+            self.frozen
+                && (3..=5).contains(&self.passes)
                 && self.receiver.0 == dist
                 && self.receiver.1 == frames
                 && *hash == self.digest,
@@ -151,7 +171,8 @@ pub(super) fn archive(
     let seed = standby.seed.as_ref().context("no final RAM pass")?;
     let map = import::receiver_frames(&standby.mem, standby.page)?;
     ensure!(
-        seed.passes == 3
+        seed.frozen
+            && (3..=5).contains(&seed.passes)
             && seed.receiver == map
             && seed.digest == *expected
             && !id.is_empty()
@@ -174,6 +195,32 @@ pub(super) fn archive(
     standby.check_ready()
 }
 
+// Test-only observation of guest activity. Neither the tag nor its
+// generation participates in deciding which pages to copy.
+#[derive(Default)]
+struct Changed {
+    indices: std::collections::BTreeSet<u64>,
+    min_delta: Option<u64>,
+}
+
+impl Changed {
+    fn observe(&mut self, old: &[u8], new: &[u8], id: &[u8]) {
+        for (a, b) in old.chunks_exact(PAGE).zip(new.chunks_exact(PAGE)) {
+            if &a[..16] != id || a[..24] != b[..24] {
+                continue;
+            }
+            let index = u64::from_le_bytes(a[16..24].try_into().unwrap());
+            let before = u64::from_le_bytes(a[24..32].try_into().unwrap());
+            let after = u64::from_le_bytes(b[24..32].try_into().unwrap());
+            if index < 4096 && before > 0 && after > before {
+                self.indices.insert(index);
+                let delta = after - before;
+                self.min_delta = Some(self.min_delta.map_or(delta, |v| v.min(delta)));
+            }
+        }
+    }
+}
+
 // A guest frame can change during a running read. Hash the exact bytes
 // applied, never a second read of the live source. The worker hashes the
 // receiver independently, in GPA order, only after the writer hands off
@@ -187,6 +234,7 @@ fn direct(
     seed: bool,
     budget: usize,
     damage: bool,
+    mut observer: Option<&mut Changed>,
 ) -> Result<(String, usize)> {
     const BASE: u64 = 0x40000000;
     const BOARD: u64 = 2 << 30;
@@ -239,6 +287,9 @@ fn direct(
                     pages += FRAME / PAGE;
                 } else {
                     mem.read_exact_at(&mut old, to)?;
+                    if let Some(sample) = observer.as_deref_mut() {
+                        sample.observe(&old, &next, id);
+                    }
                     pages += patch(mem, to, &old, &next, budget - pages)?;
                 }
                 if damage && i + 1 == frames.len() {
@@ -277,9 +328,10 @@ pub(super) fn sweep(
     let receiver = import::receiver_frames(&standby.mem, standby.page)?;
     let prior = standby.seed.as_ref();
     let round = prior.map_or(1, |p| p.passes + 1);
+    ensure!(!prior.is_some_and(|p| p.frozen), "already frozen");
     let budget = match (round, pass) {
-        (1, Pass::Seed) | (3, Pass::Final) => SIZE as usize / PAGE,
-        (2, Pass::Refresh(limit)) => limit,
+        (1, Pass::Seed) | (3..=5, Pass::Final) => SIZE as usize / PAGE,
+        (2..=4, Pass::Refresh(limit)) => limit,
         _ => bail!("out-of-order RAM pass"),
     };
     if let Some(pin) = prior {
@@ -293,7 +345,9 @@ pub(super) fn sweep(
     let direct_mode = src.source_ram.is_some();
     let (digest, spans, pages) = if let Some((source, mode)) = &src.source_ram {
         ensure!(receiver.1.len() == 256, "wrong direct receiver frame count");
-        let (hash, pages) = direct(
+        let mut sample = (!frozen && round >= 2 && std::env::var_os("AOS_FP_DIRTY").is_some())
+            .then(Changed::default);
+        let result = direct(
             source,
             mem,
             extents,
@@ -302,7 +356,24 @@ pub(super) fn sweep(
             prior.is_none(),
             budget,
             frozen && mode == "damage",
-        )?;
+            sample.as_mut(),
+        );
+        if let Some(sample) = sample {
+            let limited = result.as_ref().is_err_and(|e| e.is::<RefreshLimit>());
+            run.event(
+                json!({"phase":"guest-page-pressure","round":round,"budget":budget,
+                "advancing_indices":sample.indices.len(),"min_generation_delta":sample.min_delta,
+                "limited":limited}),
+            )?;
+            if limited || result.is_ok() {
+                ensure!(
+                    (budget == 2048 && limited && sample.indices.len() >= 1024)
+                        || (budget == 8192 && result.is_ok() && sample.indices.len() == 4096),
+                    "guest memory pressure did not meet the requested scenario"
+                );
+            }
+        }
+        let (hash, pages) = result?;
         (hash, receiver.1.len(), pages)
     } else {
         let mut index = 0;
@@ -362,6 +433,8 @@ pub(super) fn sweep(
         receiver,
         digest: digest.clone(),
         passes: round,
+        frozen,
+        pages,
     });
     Ok((digest, spans))
 }
@@ -376,7 +449,8 @@ pub(super) fn online(
     damage: bool,
     running_v7: bool,
     limit: usize,
-) -> Result<bool> {
+    target: Option<usize>,
+) -> Result<Online> {
     let pause = Instant::now();
     if !running_v7 {
         ensure!(
@@ -425,7 +499,30 @@ pub(super) fn online(
         byte[0] ^= 1;
         standby.mem.write_all_at(&byte, offset)?;
     }
-    let result = sweep(run, dir, src, standby, id, &extents, Pass::Refresh(limit));
+    let mut outcome = Online::Ready;
+    let result = loop {
+        let result = sweep(run, dir, src, standby, id, &extents, Pass::Refresh(limit));
+        let Some(goal) = target else { break result };
+        if result.is_err() {
+            break result;
+        }
+        let seed = standby.seed.as_ref().context("missing refresh")?;
+        let attempt = seed.passes - 1;
+        let met = seed.pages <= goal;
+        run.event(
+            json!({"phase":"ram-convergence","attempt":attempt,"goal":goal,
+            "pages":seed.pages,"met":met}),
+        )?;
+        if met {
+            break result;
+        }
+        if attempt == 3 {
+            standby.check_ready()?;
+            standby.seed = None;
+            outcome = Online::Nonconvergent;
+            break result;
+        }
+    };
     let exhausted = running_v7 && !damage && result.as_ref().is_err_and(|e| e.is::<RefreshLimit>());
     if damage {
         ensure!(
@@ -435,6 +532,7 @@ pub(super) fn online(
         );
         warm::require_idle(&standby.port)?;
     } else if exhausted {
+        outcome = Online::Limited;
         standby.check_ready()?;
         standby.seed = None;
         run.event(json!({"phase":"refresh-limit","pages_written":limit,"first_refused":limit+1}))?;
@@ -449,12 +547,45 @@ pub(super) fn online(
     run.event(
         json!({"phase":"ram-online-progress","before":before,"after":after,"seed_rejected":damage}),
     )?;
-    Ok(exhausted)
+    Ok(outcome)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pressure_requires_distinct_advancing_instance_pages() {
+        let id = b"0123456789abcdef";
+        let page = |index: u64, generation: u64| {
+            let mut p = [0u8; PAGE];
+            p[..16].copy_from_slice(id);
+            p[16..24].copy_from_slice(&index.to_le_bytes());
+            p[24..32].copy_from_slice(&generation.to_le_bytes());
+            p
+        };
+        let mut sample = Changed::default();
+        sample.observe(&page(1, 1), &page(1, 6), id);
+        sample.observe(&page(1, 1), &page(1, 6), id);
+        sample.observe(&page(2, 4), &page(2, 7), id);
+        sample.observe(&page(3, 4), &page(3, 2), id);
+        sample.observe(&page(4, 1), &page(5, 2), id);
+        sample.observe(&page(4096, 1), &page(4096, 2), id);
+        sample.observe(&page(6, 0), &page(6, 2), id);
+        sample.observe(&page(7, 1), &page(7, 2), b"fedcba9876543210");
+        assert_eq!(sample.indices.into_iter().collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(sample.min_delta, Some(3));
+    }
+
+    #[test]
+    fn convergence_requires_a_stricter_goal_than_the_cap() {
+        let parse = |v: &str, allowed| convergence(Some(std::ffi::OsStr::new(v)), allowed);
+        assert_eq!(parse("8191", true).unwrap(), Some(8191));
+        assert!(parse("2048", false).is_err());
+        for v in ["", "8192", "0", "081", "-1", "9216"] {
+            assert!(parse(v, true).is_err());
+        }
+    }
 
     #[test]
     fn direct_sweep_orders_frames_and_rejects_damage() -> Result<()> {
@@ -479,6 +610,7 @@ mod tests {
                 seed,
                 budget,
                 damage,
+                None,
             )
         };
         let total = 2 * FRAME / PAGE;
@@ -513,9 +645,22 @@ mod tests {
             (base, 3 * block),
             (0xc0000000 - block, 2 * block),
         ] {
-            assert!(direct(&source, &dst, &[bad], &frames, b"x", true, total, false).is_err());
+            assert!(direct(
+                &source,
+                &dst,
+                &[bad],
+                &frames,
+                b"x",
+                true,
+                total,
+                false,
+                None
+            )
+            .is_err());
         }
-        assert!(direct(&source, &dst, &spans, &frames, b"missing", true, total, false).is_err());
+        assert!(
+            direct(&source, &dst, &spans, &frames, b"missing", true, total, false, None).is_err()
+        );
         source.set_len(block)?;
         assert!(copy(true, total, false).is_err());
         Ok(())
@@ -611,6 +756,8 @@ mod tests {
         let mut seed = Seed {
             receiver: (42, offsets.clone()),
             passes: 3,
+            frozen: true,
+            pages: 1,
             digest: digest.clone(),
             layout: vec![],
         };
@@ -622,6 +769,11 @@ mod tests {
         seed.passes = 2;
         assert!(seed.verify(&mem, 42, &offsets, &hash).is_err());
         seed.passes = 3;
+        seed.frozen = false;
+        assert!(seed.verify(&mem, 42, &offsets, &hash).is_err());
+        seed.frozen = true;
+        seed.passes = 5;
+        seed.verify(&mem, 42, &offsets, &hash)?;
         mem.write_all_at(&[7], 0)?;
         assert!(seed
             .verify(&mem, 42, &offsets, &hash)

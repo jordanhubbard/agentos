@@ -364,7 +364,7 @@ fn seed_overlap_requires_consistent_windows() {
 
 // Re-evaluate trusted local receipts without starting another board. The
 // transcript is evidence from the controller, not an authenticated log.
-fn fp_trial(dir: &Path) -> Result<Value> {
+pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let result: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
     let e = &result["evidence"];
     let hash = e["export"]["ram_sha256"]
@@ -455,6 +455,10 @@ fn fp_trial(dir: &Path) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        ensure!(
+            dirty || !matches!(phase, "guest-page-pressure" | "ram-convergence"),
+            "use the RAM pressure checker for convergence trials"
+        );
         ensure!(
             phase != "seed-stage" || seed.is_some(),
             "undeclared seed stage"
@@ -547,7 +551,7 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
     let mut cuts = BTreeSet::new();
     let mut rows: Vec<Value> = Vec::new();
     for dir in runs {
-        let row = fp_trial(dir).with_context(|| dir.display().to_string())?;
+        let row = fp_trial(dir, false).with_context(|| dir.display().to_string())?;
         let id = row["instance"].as_str().context("missing instance")?;
         ensure!(
             !id.is_empty()

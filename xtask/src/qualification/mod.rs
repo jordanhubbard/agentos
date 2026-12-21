@@ -39,6 +39,10 @@ pub use quorum::reconcile::reconcile;
 pub use quorum::supervisor::worker;
 #[cfg(target_os = "linux")]
 pub use receiver_series::check_fp_series;
+#[cfg(target_os = "linux")]
+mod ram_pressure;
+#[cfg(target_os = "linux")]
+pub use ram_pressure::check_ram_pressure;
 mod trace_series;
 
 fn private_dir() -> tempfile::Builder<'static, 'static> {

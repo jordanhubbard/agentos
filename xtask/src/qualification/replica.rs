@@ -159,6 +159,12 @@ impl Replica {
         File::open(dir)?.sync_all()?;
         let (channel, other) = UnixStream::pair()?;
         limits(&channel)?;
+        // Run the same image as the controller even if cargo relinks
+        // xtask mid-transfer. A resolved pathname may now refer to a
+        // different version or have a " (deleted)" suffix on Linux.
+        #[cfg(target_os = "linux")]
+        let mut cmd = Command::new("/proc/self/exe");
+        #[cfg(not(target_os = "linux"))]
         let mut cmd = Command::new(std::env::current_exe()?);
         cmd.arg("qualification-replica")
             .env("AOS_REPLICA_ID", id)

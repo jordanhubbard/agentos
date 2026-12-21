@@ -4931,3 +4931,58 @@ A separate ordinary transfer C7l8RZ with AOS_FP_STORAGE=transfer,
 AOS_FP_STAGE=parallel and no source period override passed through
 release. Its callback took 6585962 µs. This run is outside both busy
 series. The MAC task hub SSH tunnel failed during follow-up creation.
+
+### December 21 · bounded guest RAM refresh
+
+[Run and replay](receiver.md#repeated-ram-refresh-under-guest-writes)
+on the Linux host with QEMU 10.2.1 TCG virt-10.2, separate seL4
+source and destination, Buildroot AArch64, 512 MiB guest, private
+64 MiB storage, local three-voter authority and seven receiver services
+under IPC pressure. The [source overlay](dec21/ram-pressure/source.sha256)
+uses the existing qualification worktrees based on 286709131b.
+Host jobs overlapped and the older soak was active.
+
+The [development receipts](dec21/ram-pressure/development.jsonl)
+preserve failures and superseded runs. MzNVku missed the initial
+one-second readiness probe. Bounded polling kept the same PID but
+introduced a line wrap where the echoed command looked like the
+result marker. Five trials rejected that malformed identity. Splitting
+the emitted marker with printf eliminated the ambiguity without
+loosening duplicate checks. While j1Qu1r was running I rebuilt the
+host tool in its scratch tree. The attempted launch resolved to
+xtask (deleted) and failed. I separated the scratch trees and changed
+the Linux replica launcher. An initial formatting gate failed on
+the new regression test and was corrected before the host rerun.
+
+In [YYVNiu](dec21/ram-pressure/move/result.json) I replaced the
+scratch launcher with an identical copy after worker startup.
+[The observed inodes](dec21/ram-pressure/replica-inodes.txt) matched
+between controller and replica and differed from the new pathname.
+The move met its 6144-page goal with 4343 changed pages and 4096
+distinct advancing indices. The final suspension through activation
+was bounded between 3817390 and 4105706 µs. Callback took 5605733 µs
+and the disk visibility gap was at most 6150038089 ns. The full
+challenge took 25548 ms. There were 22 acknowledged records.
+Ownership was released. The five-second callback gate failed.
+
+In [nsMa28](dec21/ram-pressure/cap/result.json) the 2048-page limit
+stopped the refresh before the next write. The frames scanned included
+2273 advancing indices. In [zcxNO3](dec21/ram-pressure/persistent/result.json)
+refreshes changed 4345, 4183 and 4325 pages. All three observed all
+4096 advancing indices and missed the 2048-page goal. Both trials
+cancelled with zero cut attempts, validated the FP process and source
+writer, retained 19 and 20 source records respectively and released
+the cancelled reservation. The ordinary [control](dec21/ram-pressure/control/result.json)
+Z4SqC1 passed through release without guest memory pressure at
+6038649 µs to callback.
+
+Replay reported functional success and failed timing. Altering the
+observed page count, removing a convergence decision, omitting the
+release or adding dispatch to cancellation caused rejection. The
+previous directv7, source-block and parallel seed series retained
+their timing failures. Host tests passed 304 unit and two integration
+tests plus the separately invoked SATA write case. make test-host
+policy-check passed with optional remoteos-sdl absent. These changes
+affect the host harness and guest workload. The OS gate was not rerun.
+The MAC hub tunnel failed during follow-up creation. Physical link
+saturation, general workload migration and M6 remain unqualified.
