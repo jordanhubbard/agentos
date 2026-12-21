@@ -146,6 +146,7 @@ and retains the Pi firmware partition. The build host verifies the
 boot partitions before publishing the pair. Node enrollment, durable
 workload storage and membership remain outside these images.
 The [diagnostic UEFI writer](docs/qualification/runbook.md#verified-body-before-boot-header) holds the enrollment page until it has compared the flushed body with every packed record and every expected zero. A separate host check hashes the entire installed disk.
+The [flush error tests](docs/qualification/runbook.md#firmware-flush-faults) distinguish retained enrollment from an uncertain final header. Even two successful firmware flushes and a matching header read establish only the observed bytes.
 The portable kit bundles the two compressed disks, their receipt and a
 pinned U-Boot reader for ARM virt. It is published only after rehearsal
 from a private copy. The reader loads and checks bytes from the Pi FAT

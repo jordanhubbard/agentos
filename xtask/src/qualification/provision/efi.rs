@@ -178,6 +178,16 @@ fn build(run: &Run, dir: &Path, mode: Option<&Layout>) -> Result<PathBuf> {
     Ok(image)
 }
 
+// Return the number of successful guest flushes before the injected EIO.
+fn flush_cut(name: &str) -> Option<u64> {
+    match name {
+        "flush-body" | "arm-flush-body" => Some(0),
+        "flush-header" | "pc-flush-header" => Some(1),
+        "read-final" => Some(2),
+        _ => None,
+    }
+}
+
 fn launch(
     run: &Run,
     image: &Path,
@@ -267,6 +277,43 @@ fn launch(
             "private drives only"
         );
         let mut source = file.display().to_string();
+        if let Some(before) = flush_cut(name) {
+            // Only arm on the first write. A firmware probe before that
+            // cannot consume the injected error. The last case faults the read after both flushes.
+            let state = 2 + before;
+            let (event, op) = if before == 2 {
+                ("read_aio", "read")
+            } else {
+                ("flush_to_disk", "flush")
+            };
+            let rule = file.with_extension("rules");
+            fs::write(
+                &rule,
+                format!(
+                    r#"[set-state]
+event = "write_aio"
+state = "1"
+new_state = "2"
+[set-state]
+event = "flush_to_disk"
+state = "2"
+new_state = "3"
+[set-state]
+event = "flush_to_disk"
+state = "3"
+new_state = "4"
+[inject-error]
+event = "{event}"
+state = "{state}"
+iotype = "{op}"
+once = "on"
+errno = "5"
+immediately = "on"
+"#
+                ),
+            )?;
+            source = format!("blkdebug:{}:{source}", rule.display());
+        }
         if matches!(name, "cut" | "cut-read" | "cut-gap") {
             let rule = file.with_extension("rules");
             // Arm after body writes. Restrict the operation explicitly
@@ -331,9 +378,13 @@ fn launch(
     }
     ensure!(
         log.contains("AOS flushed body verified")
-            == (want.ends_with(" committed") || matches!(name, "cut" | "cut-read"))
+            == (want.ends_with(" readback passed - persistence unverified")
+                || matches!(name, "cut" | "cut-read")
+                || flush_cut(name).is_some_and(|n| n > 0))
             && log.contains(want)
-            && log.contains(" committed") == want.ends_with(" committed"),
+            && !log.contains(" committed")
+            && log.contains(" readback passed")
+                == want.ends_with(" readback passed - persistence unverified"),
         "missing {want} in {name}"
     );
     run.event(json!({"firmware":base,"case":name,"observed":want}))
@@ -352,6 +403,26 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
     let pi = format!("agentOS blank v1 pi5b {}", layout.pi_sha);
     let stale = format!("agentOS blank v1 pc99 {}", layout.pi_sha);
     for (name, tag, size, reason) in [
+        ("flush-body", pc.as_str(), layout.pc, "AOS flush failed"),
+        (
+            "flush-header",
+            &pi,
+            layout.pi,
+            "AOS header flush failed - disk uncertain",
+        ),
+        ("arm-flush-body", &pi, layout.pi, "AOS flush failed"),
+        (
+            "pc-flush-header",
+            &pc,
+            layout.pc,
+            "AOS header flush failed - disk uncertain",
+        ),
+        (
+            "read-final",
+            &pc,
+            layout.pc,
+            "AOS final header mismatch - disk uncertain",
+        ),
         ("absent", "", layout.pc, "AOS no enrollment"),
         ("stale", &stale, layout.pc, "AOS no enrollment"),
         ("size", &pc, layout.pc - 512, "AOS geometry refused"),
@@ -378,13 +449,25 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
             fresh(&other, &pi, layout.pi)?;
             targets.push(&other);
         }
-        launch(run, image, name == "ambiguous", name, &targets, reason)?;
-        if matches!(name, "cut" | "cut-read" | "cut-gap") {
+        let arm = matches!(name, "ambiguous" | "flush-header" | "arm-flush-body");
+        launch(run, image, arm, name, &targets, reason)?;
+        if matches!(name, "cut" | "cut-read" | "cut-gap") || flush_cut(name).is_some() {
             let mut first = [0; 4096];
             File::open(&target)?.read_exact(&mut first)?;
             let mut original = [0; 4096];
             File::open(&check)?.read_exact(&mut original)?;
-            ensure!(first == original, "cut committed header");
+            if flush_cut(name).is_some_and(|n| n > 0) {
+                let visible = disk_hash(run, &target, name)?;
+                let pin = if arm { &layout.pi_sha } else { &layout.pc_sha };
+                ensure!(
+                    first != original && visible == *pin,
+                    "missing visible unconfirmed header"
+                );
+                run.event(json!({"case":name,"visible_sha256":visible,"commit_confirmed":false}))?;
+            } else {
+                ensure!(first == original, "cut committed header");
+                run.event(json!({"case":name,"enrollment_intact":true}))?;
+            }
             run.step(
                 &format!("{name}-copy"),
                 Command::new("cp")
@@ -396,10 +479,14 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
             launch(
                 run,
                 image,
-                false,
+                arm,
                 &format!("retry-{name}"),
                 &targets,
-                "AOS nonempty target",
+                if flush_cut(name).is_some_and(|n| n > 0) {
+                    "AOS no enrollment"
+                } else {
+                    "AOS nonempty target"
+                },
             )?;
         }
         for (i, disk) in targets.iter().enumerate() {
@@ -471,8 +558,7 @@ fn qualify(run: &Run, dir: &Path, receipt: &Value) -> Result<Value> {
     };
     let image = build(run, dir, Some(&layout))?;
     faults(run, dir, &image, &layout)?;
-    let mut proof =
-        json!({"physical_write":false,"physical_boot_tested":false,"cluster_installer":false});
+    let mut proof = json!({"physical_write":false,"physical_boot_tested":false,"cluster_installer":false,"power_loss_durability_verified":false});
     for (label, board, bytes, arm) in [
         ("pc99", "pc99", pc, false),
         ("pi5b-usb", "pi5b", pi, false),
@@ -487,7 +573,7 @@ fn qualify(run: &Run, dir: &Path, receipt: &Value) -> Result<Value> {
             arm,
             &format!("write-{label}"),
             &[&file],
-            &format!("AOS {board} committed"),
+            &format!("AOS {board} readback passed - persistence unverified"),
         )?;
         let hash = disk_hash(run, &file, label)?;
         ensure!(size == bytes && hash == pin, "installed disk mismatch");

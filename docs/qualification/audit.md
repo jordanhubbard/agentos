@@ -656,3 +656,17 @@ A hostile firmware or lying cache can still return stale data. Successful
 EFI flush calls on emulated USB corresponded to zero QMP flush operations.
 Require independent persistence testing, target identification and a
 power-loss recovery plan before any physical writer approval.
+
+### A visible boot header can survive a failed flush
+
+High severity, high confidence in the emulator. Before this change a
+failed final flush and an unsuccessful header write shared one message.
+A success message could also suggest durability on USB. The writer now
+reports uncertainty for failed header flush or final readback and limits
+the success message to readback. [Both UEFI targets](dec21/efi-flush/README.md)
+showed a complete visible disk after an injected final flush failure.
+Read and write counts alone cannot distinguish that case. Preserve the
+firmware outcome and failed flush count with the digest. Physical cache
+and power-loss behavior remain open. Independent recovery media and a
+separately authorized sacrificial target are prerequisites for testing
+them.

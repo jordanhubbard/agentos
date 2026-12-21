@@ -80,7 +80,9 @@ pub(super) fn observe(
         let stats = &row(&counters, &id)?["stats"];
         run.event(json!({"case":name,"drive":id,"stats":stats}))?;
         if id == "t0"
-            && (name.starts_with("write-") || matches!(name, "cut" | "cut-read" | "cut-gap"))
+            && (name.starts_with("write-")
+                || matches!(name, "cut" | "cut-read" | "cut-gap")
+                || flush_cut(name).is_some())
         {
             ensure!(
                 stats["wr_bytes"].as_u64().is_some_and(|n| n > 0)
@@ -90,9 +92,10 @@ pub(super) fn observe(
             ensure!(
                 stats["failed_wr_operations"] == u64::from(name == "cut")
                     && stats["failed_rd_operations"]
-                        == u64::from(matches!(name, "cut-read" | "cut-gap")),
+                        == u64::from(matches!(name, "cut-read" | "cut-gap" | "read-final")),
                 "wrong I/O fault counts"
             );
+            verify_flush(name, stats)?;
             if name.starts_with("write-") {
                 let bytes = device["image"]["virtual-size"]
                     .as_u64()
@@ -135,4 +138,40 @@ fn full_scan_cannot_be_replaced_by_record_reads() {
         assert!(verify_read_volume(bytes, &counters).is_err());
     }
     assert!(verify_read_volume(16384, &json!({"wr_bytes":8192,"rd_bytes":20480})).is_err());
+}
+
+fn verify_flush(name: &str, stats: &Value) -> Result<()> {
+    let cut = flush_cut(name);
+    ensure!(
+        stats["failed_flush_operations"] == u64::from(cut.is_some_and(|n| n < 2)),
+        "wrong failed flush count"
+    );
+    if let Some(count) = cut.or_else(|| (name == "write-pi5b").then_some(2)) {
+        ensure!(
+            stats["flush_operations"] == count,
+            "wrong completed flush count"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn distinguish_incomplete_flushes() {
+    for (name, completed, failed) in [
+        ("flush-body", 0, 1),
+        ("arm-flush-body", 0, 1),
+        ("pc-flush-header", 1, 1),
+        ("flush-header", 1, 1),
+        ("read-final", 2, 0),
+        ("write-pi5b", 2, 0),
+    ] {
+        let mut stats = json!({"flush_operations":completed,"failed_flush_operations":failed});
+        assert!(verify_flush(name, &stats).is_ok());
+        stats["flush_operations"] = json!(completed + 1);
+        assert!(verify_flush(name, &stats).is_err());
+        stats["flush_operations"] = json!(completed);
+        stats["failed_flush_operations"] = json!(1 - failed);
+        assert!(verify_flush(name, &stats).is_err());
+    }
+    assert!(flush_cut("retry-flush-header").is_none());
 }

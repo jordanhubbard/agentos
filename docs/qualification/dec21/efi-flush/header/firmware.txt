@@ -1,0 +1,50 @@
+[flush-body]
+AOS scanning enrolled disk
+AOS writing body
+AOS flush failed
+[flush-header]
+AOS scanning enrolled disk
+AOS writing body
+AOS flushed body verified
+AOS header flush failed - disk uncertain
+[arm-flush-body]
+AOS scanning enrolled disk
+AOS writing body
+AOS flush failed
+[pc-flush-header]
+AOS scanning enrolled disk
+AOS writing body
+AOS flushed body verified
+AOS header flush failed - disk uncertain
+[read-final]
+AOS scanning enrolled disk
+AOS writing body
+AOS flushed body verified
+AOS final header mismatch - disk uncertain
+[retry-flush-body]
+AOS scanning enrolled disk
+AOS nonempty target
+[retry-flush-header]
+AOS no enrollment
+[retry-arm-flush-body]
+AOS scanning enrolled disk
+AOS nonempty target
+[retry-pc-flush-header]
+AOS no enrollment
+[retry-read-final]
+AOS no enrollment
+[write-pc99]
+AOS scanning enrolled disk
+AOS writing body
+AOS flushed body verified
+AOS pc99 readback passed - persistence unverified
+[write-pi5b]
+AOS scanning enrolled disk
+AOS writing body
+AOS flushed body verified
+AOS pi5b readback passed - persistence unverified
+[write-pi5b-usb]
+AOS scanning enrolled disk
+AOS writing body
+AOS flushed body verified
+AOS pi5b readback passed - persistence unverified

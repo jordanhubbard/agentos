@@ -6159,3 +6159,29 @@ comparison tests, host and policy checks passed. No generic OS gate ran
 for this pre-OS writer change. MAC ready and staged follow-up failed at
 the SSH login tunnel. Reconcile the persistence follow-up against
 task_a718430d799a40059215d54000fcb8c6.
+
+### Interim 24-hour soak through cycle 79
+
+The earlier [soak checkout](dec20/soak-source.sha256) passed all 39
+listed source hashes. Rechecked the first 52 archived records and
+added [cycles 52 through 79](dec21/soak-interim.jsonl) with log hashes.
+All 80 mixed native NIC and Linux guest passes had a subsequent
+volatile whole-board handoff, distinct instance and advancing guest
+uptime. Stop-to-running time ranged from 1630 to 1734 ms with median
+1666.5 ms. Cycle 80 started. This ongoing job does not qualify current
+firmware, per-guest migration or the final duration gate.
+
+### Firmware flush faults on the two diagnostic installers
+
+[Receipts and source mapping](dec21/efi-flush/README.md). The firmware
+writer reported failed body flushes before touching enrollment. A
+failed final flush left all bytes visible. Both OVMF and AAVMF refused
+to write again. The PC final read fault also left the target uncertain
+after two completed flushes. The USB geometry probe stayed byte-identical.
+The updated writer reports persistence unverified on readback success.
+No real devices or cluster services were installed.
+
+The host run passed 335 unit tests, four integration tests, separate
+SATA and C checks, test-host and policy-check. No new generic OS gate
+ran for this pre-OS change. MAC ready and staged follow-up creation
+failed at the login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.

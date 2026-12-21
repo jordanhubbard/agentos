@@ -2569,6 +2569,7 @@ packaged bytes. A hostile device or modified executable can defeat
 these checks. No Secure Boot signature, IOMMU protection or seL4 proof
 is assumed here. Control distribution of the writer separately.
 The writer now rereads all body sectors after EFI FlushBlocks succeeds. It relies on firmware honoring the media ID and returning current data. A successful cached read cannot prove persistence after power loss. The header itself can tear during the final write.
+The final header is reread after the second flush. A failure there or during that flush leaves the target uncertain. The [USB driver investigation](qualification/dec21/efi-flush/README.md#usb-investigation) explains why firmware status alone cannot attest a physical cache flush.
 
 ### Third receiver slot in local migration tests
 

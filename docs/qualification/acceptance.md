@@ -2644,3 +2644,21 @@ partial disk. Regress both architectures, internal disk sentinels,
 all earlier fault cases, exact installed hashes and diagnostic boots.
 Use private regular files exclusively. Keep this automatic writer off
 physical machines.
+
+### UEFI flush failures at both commit boundaries
+
+Use disposable virtio disks and inject a backend flush error at the
+first and second EFI flush separately. Require an observed failed flush,
+no ordinary read or write errors, no commit message, and different
+handling of retained enrollment versus a possibly visible boot header.
+On a fresh firmware launch require no further writes and an unchanged
+image in each case. Regress USB and virtio on the sized and fixed
+diagnostics. Do not infer physical durability from firmware success.
+
+On successful writes require another header read after the last flush.
+Report readback success with persistence unverified. Reject the earlier
+unqualified commit message on every path. Repeat both fault points on
+both firmware architectures and compare the retries and read counters.
+Inject a sector-zero read failure after both successful flushes.
+Require explicit uncertainty, one failed read, zero failed flushes,
+two completed flushes and the same write-free retry behavior.

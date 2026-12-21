@@ -1704,3 +1704,30 @@ commit. The retry must report a nonempty target and leave it unchanged.
 Preserve the failed evidence and discard the lab scratch disks through
 the guardian. Never interpret partial body contents as resumable media.
 See [measurements](dec21/efi-body/README.md).
+
+### Firmware flush faults
+
+The [fault matrix](dec21/efi-flush/README.md) uses private QEMU files
+only. Verify the new bundle separately from the original body-check
+writer. The inventory image stayed byte-identical. **Never boot this
+automatic writer on physical equipment.** The final header may be
+visible even after an error. Neither an EFI success code nor a visible
+boot partition establishes persistence across power loss.
+
+```sh
+set -eu
+proof="$PWD/docs/qualification/dec21/efi-flush"
+lab="$PWD/_build/evidence/uefi-readback-44rumL"
+(cd "$lab" && sha256sum --strict -c "$proof/media.sha256")
+```
+
+Use the [body verification commands](#verified-body-before-boot-header)
+starting at the work directory creation with this proof and lab. The
+new fault cases are automatic in both sized and fixed installation
+tests. No disk selector is accepted. The final message should report
+readback passed with persistence unverified. A header flush failure
+or a final header read failure means the disk is uncertain. Do not boot
+it, edit it or retry on physical hardware. Keep the logs and the prior
+known-good image separate. The harness reopens a private test disk only
+to check that the writer refuses it without further writes. The guardian
+then discards the temporary test files.

@@ -1,0 +1,37 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 109994,
+  "error": null,
+  "evidence": {
+    "cluster_installer": false,
+    "installer_sha256": "49a924c9e91d5f93a8c4d1612c88061bdc8829e33e5a093b37cd3ea4a60c1167",
+    "pc99": {
+      "bytes": 101187072,
+      "fat_sha256": "69927172cb5c4b40f976e51276b713c3f0ff33bc8a5dfd45458f12454b3cb90b",
+      "id": "01B47EBB-2A4B-47A8-9B9F-EEB60DDA432E",
+      "sha256": "2c8fa5299205cc9e18efe4f0e650430621b8f49e12cf8adf5cf9da91cc2433ec"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "bytes": 108004864,
+      "fat_sha256": "90a0ce3c7deff206f4b927adbf7bc18043f544efae62efb82116e727604ee5a4",
+      "id": "0x414f5335",
+      "sha256": "1a58fe3f9b416974400216acaeab1da1a02649c5a6c5eb011b3db9dc8db33524"
+    },
+    "pi5b-usb": {
+      "bytes": 108004864,
+      "sha256": "1a58fe3f9b416974400216acaeab1da1a02649c5a6c5eb011b3db9dc8db33524"
+    },
+    "power_loss_durability_verified": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "provision"
+}

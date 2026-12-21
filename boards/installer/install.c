@@ -129,8 +129,13 @@ static CHAR16 *install(void)
     sys->ConOut->OutputString(sys->ConOut, L"AOS flushed body verified\r\n");
     if (!read_at(t, 0, PAGE) || !equal(t.tag, (const UINT8 *)buffer, PAGE))
         return L"AOS enrollment changed";
-    if (!write_record(t, 0) || t.io->FlushBlocks(t.io)) return L"AOS header failed";
-    return t.tag == pc_tag ? L"AOS pc99 committed" : L"AOS pi5b committed";
+    if (!write_record(t, 0)) return L"AOS header failed";
+    if (t.io->FlushBlocks(t.io)) return L"AOS header flush failed - disk uncertain";
+    // EFI success alone cannot establish stable storage on every transport.
+    if (!read_at(t, 0, PAGE) || !equal(t.data + 8, (const UINT8 *)buffer, PAGE))
+        return L"AOS final header mismatch - disk uncertain";
+    return t.tag == pc_tag ? L"AOS pc99 readback passed - persistence unverified"
+                           : L"AOS pi5b readback passed - persistence unverified";
 }
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st)
