@@ -2287,3 +2287,52 @@ to media.rs, mod.rs and provision.rs. Their final versions were tested
 by the host suite and the separate media runs above. The [local log
 checksums](dec20/pc99-service-logs.sha256) are relative to
 `_build/evidence/pc99-service/`. The ongoing soak uses an older build.
+
+### Retention during reload
+
+[Procedure and faults](receiver.md#retention-during-reload) ·
+[Source hashes](dec20/salvage-source.sha256) ·
+[Selected receipts](dec20/salvage.jsonl)
+
+Linux x86_64, QEMU TCG ARM virt and the private three-voter etcd lab
+used the seven-service receiver profile with native IPC. The baseline
+at 76ed20b776 used the withdrawal fixture. All revised runs included
+the publication change. A host-only unit test was added while the first
+live trials ran. Each stopped loader ran in a separate checkout from its
+exporter. No lab used physical hardware.
+
+|Live run|Result|Independent stopped import|
+|---|---|---|
+|KGOKlT baseline|After withdrawal the application replied and ownership was released. Publication then failed with ENOENT. No retained cut.|Unavailable|
+|MK3NCZ withdrawal|Published before both rejections, activated the recovered guest, released ownership. No loose inputs needed.|6H1l9p|
+|24Dnm1 damaged working FP bank|Rejected the truncated scratch component before admission.|YL7vci|
+|YroxSD lost quorum|The second voter exited and the lease request timed out. No commit.|nUG16r|
+|51OyYj controller killed|After fp-retained the worker died by SIGKILL. The guardian rejected the run, reaped five processes and removed scratch.|8YPID6|
+
+All four stopped imports reproduced the original cut and manifest pin
+with source_boot and activated both false. YL7vci and 8YPID6 also
+rejected ten altered inputs apiece. Each retained directory had mode
+0700 and seven files of mode 0600. After checking file digests and
+completing the offline loads, we removed the four test packages.
+Unlinking does not establish physical erasure.
+
+Across the four publications the interval between fp-sealed and
+fp-retained was 528–571 ms. MK3NCZ dispatched at 13508 ms, received
+the application reply at 14934 ms and observed a write visibility gap
+of 15414–15425 ms. The five-second target remains unmet. These timings
+include concurrent lab activity. A retained package after a live move
+is an earlier disk and RAM generation. Successful stopped import does
+not establish the authority or data freshness needed for restart.
+
+DSMi1S rejected an occupied publication path, preserving the previous
+sentinel as the sole file. No partial directory remained. None of the
+four revised negative runs recorded successful target ownership,
+switch attachment, dispatch or application receipt. The scratch-only
+control 7qjWU4 activated and released the target with no sensitive
+event or retained directory. All eleven runs reported zero remaining
+children and scratch removal. [Local log checksums](dec20/salvage-logs.sha256)
+are relative to `_build/evidence/salvage-1220/`.
+
+`cargo test -p xtask` passed 247 unit and two integration tests.
+`make test-host policy-check` passed with optional remoteos-sdl
+unavailable. The controller-only change did not rerun the OS gate.

@@ -43,6 +43,12 @@ prevents the earlier commit path. The trusted controller verifies
 a private snapshot against the fenced cut and boots a fresh board
 with an isolated NIC. Only matching readback and target-2 ownership
 allow connection and execution. No lease expiry enables a restart.
+When both reload and retention are requested, the controller
+[publishes a second copy](docs/qualification/receiver.md#retention-during-reload)
+of the fenced cut before corrupting the test receivers. The recovery
+copy stays in scratch. The retained copy survives scratch cleanup
+and supports stopped inspection only. Both depend on trusted local
+storage and can be lost together.
 The [import mailbox](docs/qualification/receiver.md#receiver-publication-order)
 can carry the next request as soon as the VMM publishes a response.
 Import and re-export retain their own completion status locally.

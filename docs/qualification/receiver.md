@@ -1267,3 +1267,58 @@ fenced. Preserve the original cut, audit revisions and logs. Establish
 actual board exit and obtain a fresh linearizable ownership read
 before any intervention. There is no supported manual resume command.
 Do not treat a standalone loader receipt as a restart permit.
+
+### Retention during reload
+
+Combining both switches changes when plaintext is saved. Run only
+on a trusted Linux host with private evidence storage. Allow another
+576 MiB plus metadata for the retained copy and additional space for
+the independent stopped load. Use the source and receiver dependencies
+from the v7 trial.
+
+```sh
+AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 \
+make qualification-checkpoint-fp-exhaust AOS_FP_RELOAD=1 AOS_KEEP_CHECKPOINT=1
+```
+
+Require source exit, fencing and staged ownership before fp-sealed.
+The controller then copies the sealed components to a private temporary
+directory in the evidence filesystem, verifies them, syncs the files
+and directory, renames the directory and syncs the parent. The sensitive
+event records the manifest pin. Require fp-retained before either
+receiver rejection. The scratch copy is the live reload input. The
+evidence copy is never used to authorize a writer. The controller
+does not reconstruct a second package after the target starts.
+
+**Even a failed run can now contain an entire guest.** Protect the
+evidence directory, including partial files after abnormal termination.
+Keep an independent trusted log of the pin and fence. Never share the
+plaintext package or accept a new pin from the files after a failure.
+An existing publication is a hard error. Do not overwrite or merge
+generations. Use a fresh run directory. Follow the [stopped import
+procedure](#retain-and-inspect-a-complete-v7-guest-cut) with the
+original event pin. Verify the cut, source_boot=false and activated=false.
+Use the site's secure disposal procedure for temporary guest data.
+
+The live quorum, controller sockets, and application connections are
+outside this package. A later successful activation can make the cut
+stale immediately. Controller death during or after commit still requires
+independent fencing and ownership reconciliation. This lab has no
+automatic restart from retained files.
+
+To reproduce [the failure trials](results.md#retention-during-reload),
+apply exactly one fixture per disposable checkout before the combined
+command above. Keep the loader on a separate clean checkout. Check
+the terminal result and event order even for commands expected to fail.
+
+|Fixture|Expected result|
+|---|---|
+|[Withdraw working files](dec20/reload-withdraw.txt)|The guest completes and releases ownership. The original package still loads stopped.|
+|[Truncate scratch FP state](dec20/reload-tamper.txt)|Reject the working copy before admitting the fresh board. The retained FP bank is intact.|
+|[Lose the second voter](dec20/reload-minority.txt)|Lease failure before ownership commit. No switch connection or dispatch.|
+|[Terminate the worker](dec20/salvage-kill.txt)|SIGKILL after fp-retained. Require an unsuccessful guardian result, scratch removed and no surviving children.|
+|[Occupy the publication path](dec20/salvage-collision.txt)|Reject publication. The previous sentinel survives and no new manifest is published.|
+
+In all four negative trials, require no successful target ownership
+transaction. On a normal control run omit AOS_KEEP_CHECKPOINT entirely
+and check the absence of both the sensitive event and directory.

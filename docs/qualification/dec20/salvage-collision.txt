@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/handoff/checkpoint.rs
++++ b/xtask/src/qualification/handoff/checkpoint.rs
+@@ -1149,2 +1149,3 @@
+     let published = run.dir.join("sensitive-checkpoint");
++    fs::create_dir(&published)?; fs::write(published.join("previous"), b"untouched")?;
+     ensure!(!published.try_exists()?, "checkpoint already published");

@@ -1157,3 +1157,22 @@ for the diagnostic grant and a nonzero unwrapped badge for a disposable
 control adding Grant. The instrumented handler must reject the latter
 and prevent the display signal. The experiment covers the same-endpoint
 unwrapping rule only. Never provision either modified image.
+
+### Retained recoverable source after a failed reload
+
+In the v7 double-rejection experiment, combine AOS_FP_RELOAD=1 and
+AOS_KEEP_CHECKPOINT=1. Require private publication of the complete
+recovery package before the first destructive injection, only after
+source exit, fencing and staging. Require a single manifest pin and
+no publication from loose inputs after activation. Withdraw the seven
+working files and require both recovery and retention. Corrupt the
+scratch copy or lose quorum and require zero activation and a retained
+package that independently passes stopped import. Disable retention
+and require no published package. A retained cut alone must never
+authorize a restart.
+
+Immediately after durable publication kill the controller worker with
+SIGKILL. Require the Linux guardian to reap every process and remove
+scratch, reject the incomplete scenario and leave a loadable pinned
+source cut in evidence. If the publication path is occupied, require
+the existing contents to survive, no activation and no partial copy.

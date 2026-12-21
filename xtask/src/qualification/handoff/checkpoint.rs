@@ -901,8 +901,10 @@ pub(super) fn test(
             uptime: t,
             start,
         });
-        // Only publish a retained cut after all transfer assertions pass.
-        // The live destination may already have written a newer generation.
+        // Reload can consume the last usable working copy. When explicitly
+        // retaining it, publish an independent copy before any injection.
+        // Neither a retained manifest nor a successful import grants ownership.
+        let mut published = None;
         let retain_fp =
             retain && matches!(suite, Suite::CheckpointFpMove | Suite::CheckpointFpExhaust);
         let retained = if retain_fp || reload {
@@ -919,6 +921,15 @@ pub(super) fn test(
                 let (private, pin) = seal_checkpoint(dir, dir, &source, &manifest)?;
                 run.event(json!({"phase":"fp-sealed","cut":cut,"manifest_sha256":pin,
                     "elapsed_ms":start.elapsed().as_millis()}))?;
+                if retain_fp {
+                    let sealed = private.path();
+                    let saved =
+                        publish_checkpoint(run, sealed, &sealed.join("disk.raw"), &manifest)?;
+                    ensure!(saved == pin, "retention pin changed");
+                    run.event(json!({"phase":"fp-retained","cut":cut,"manifest_sha256":saved,
+                        "owner":"staged-1","running_writers":0,"elapsed_ms":start.elapsed().as_millis()}))?;
+                    published = Some(saved);
+                }
                 live.as_mut().context("missing reload controller")?.reload =
                     import::Reload::Sealed(private, pin);
             }
@@ -929,7 +940,10 @@ pub(super) fn test(
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
         if let Some(manifest) = retained {
             ensure!(result["cut"] == manifest["cut"], "transfer cut changed");
-            result["manifest_sha256"] = json!(publish_checkpoint(run, dir, &source, &manifest)?);
+            result["manifest_sha256"] = json!(match published {
+                Some(pin) => pin,
+                None => publish_checkpoint(run, dir, &source, &manifest)?,
+            });
         }
         if disk_fault {
             result["primary_disk_rejected"] = json!(true);
@@ -1132,8 +1146,9 @@ pub(super) fn test(
 // Explicit opt-in only. Exclude the root's physical map, QMP control
 // page and sockets. Never retain partial dumps after an ordinary error.
 fn publish_checkpoint(run: &Run, dir: &Path, frozen: &Path, manifest: &Value) -> Result<String> {
-    let (private, manifest_sha256) = seal_checkpoint(&run.dir, dir, frozen, manifest)?;
     let published = run.dir.join("sensitive-checkpoint");
+    ensure!(!published.try_exists()?, "checkpoint already published");
+    let (private, manifest_sha256) = seal_checkpoint(&run.dir, dir, frozen, manifest)?;
     fs::rename(private.path(), &published)?;
     File::open(&run.dir)?.sync_all()?;
     run.event(json!({"sensitive":published,"manifest_sha256":manifest_sha256}))?;
@@ -1172,11 +1187,14 @@ fn seal_checkpoint(
         sha256_file(&disk)? == manifest["disk_sha256"],
         "retained disk mismatch"
     );
-    fs::write(
-        private.path().join("manifest.json"),
-        serde_json::to_vec_pretty(manifest)?,
-    )?;
-    let manifest_sha256 = sha256_file(&private.path().join("manifest.json"))?;
+    let bytes = serde_json::to_vec_pretty(manifest)?;
+    let manifest_sha256 = format!("{:x}", Sha256::digest(&bytes));
+    let path = private.path().join("manifest.json");
+    fs::write(&path, bytes)?;
+    ensure!(
+        sha256_file(&path)? == manifest_sha256,
+        "retained manifest mismatch"
+    );
     for entry in fs::read_dir(private.path())? {
         let file = File::open(entry?.path())?;
         file.set_permissions(fs::Permissions::from_mode(0o600))?;
@@ -1185,6 +1203,49 @@ fn seal_checkpoint(
     File::open(private.path())?.sync_all()?;
     File::open(parent)?.sync_all()?;
     Ok((private, manifest_sha256))
+}
+
+#[test]
+fn retained_copy_has_independent_bytes_and_a_single_publication() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let base = private_dir().tempdir()?;
+    let dir = base.path();
+    let run = Run {
+        root: dir.to_owned(),
+        dir: dir.join("evidence"),
+        start: Instant::now(),
+    };
+    fs::create_dir(&run.dir)?;
+    let mut guest = json!({"format":"arm64-le-v5"});
+    for part in ["cpu", "devices", "interrupts", "ram"] {
+        let path = dir.join(format!("{part}.bin"));
+        fs::write(&path, part)?;
+        guest[format!("{part}_sha256")] = json!(sha256_file(&path)?);
+    }
+    let disk = dir.join("disk.raw");
+    fs::write(&disk, "original")?;
+    let mut manifest = json!({"guest":guest,"disk_sha256":"incorrect"});
+    assert!(publish_checkpoint(&run, dir, &disk, &manifest).is_err());
+    assert_eq!(fs::read_dir(&run.dir)?.count(), 0);
+    manifest["disk_sha256"] = json!(sha256_file(&disk)?);
+    let pin = publish_checkpoint(&run, dir, &disk, &manifest)?;
+    let saved = run.dir.join("sensitive-checkpoint");
+    assert_eq!(pin, sha256_file(&saved.join("manifest.json"))?);
+    assert_eq!(saved.metadata()?.permissions().mode() & 0o777, 0o700);
+    for file in fs::read_dir(&saved)? {
+        assert_eq!(file?.metadata()?.permissions().mode() & 0o777, 0o600);
+    }
+    fs::write(&disk, "later")?;
+    manifest["disk_sha256"] = json!(sha256_file(&disk)?);
+    assert!(publish_checkpoint(&run, dir, &disk, &manifest).is_err());
+    assert_eq!(fs::read(saved.join("disk.raw"))?, b"original");
+    assert_eq!(
+        fs::read_to_string(run.dir.join("events.jsonl"))?
+            .lines()
+            .count(),
+        1
+    );
+    Ok(())
 }
 
 // Building the importer replaces both boot files in the build directory.
