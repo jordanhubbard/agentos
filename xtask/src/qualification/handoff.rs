@@ -363,7 +363,10 @@ fn measure_application(suite: Suite, writes: bool) -> bool {
     writes
         && matches!(
             suite,
-            Suite::CheckpointWarm | Suite::CheckpointWarmRetry | Suite::CheckpointWarmWritesSpare
+            Suite::CheckpointWarm
+                | Suite::CheckpointWarmRetry
+                | Suite::CheckpointWarmWritesSpare
+                | Suite::CheckpointSpareCorrupt
         )
 }
 
@@ -383,6 +386,7 @@ pub(super) fn supervise(
         Suite::CheckpointWarmWritesLoss => (Suite::CheckpointWarmLoss, true),
         Suite::CheckpointWarmWritesRecovery
         | Suite::CheckpointWarmWritesSpare
+        | Suite::CheckpointSpareCorrupt
         | Suite::CheckpointRamLoss
         | Suite::CheckpointControllerRestart
         | Suite::CheckpointControllerLoss => (suite, true),
@@ -410,6 +414,7 @@ pub(super) fn supervise(
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
+            | Suite::CheckpointSpareCorrupt
             | Suite::CheckpointRamLoss
             | Suite::CheckpointAbort
             | Suite::CheckpointQuorum
@@ -451,6 +456,7 @@ pub(super) fn supervise(
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
+            | Suite::CheckpointSpareCorrupt
             | Suite::CheckpointRamLoss
             | Suite::CheckpointQuorum
             | Suite::CheckpointLoss
@@ -459,7 +465,10 @@ pub(super) fn supervise(
         Some(quorum::Cluster::start(
             run,
             &id,
-            matches!(suite, Suite::CheckpointWarmWritesSpare),
+            matches!(
+                suite,
+                Suite::CheckpointWarmWritesSpare | Suite::CheckpointSpareCorrupt
+            ),
         )?)
     } else {
         None

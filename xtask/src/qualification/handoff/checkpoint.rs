@@ -106,13 +106,18 @@ pub(super) fn test(
             | Suite::CheckpointWarmAbort
             | Suite::CheckpointWarmRetry
             | Suite::CheckpointWarmWritesSpare
+            | Suite::CheckpointSpareCorrupt
             | Suite::CheckpointRamLoss
             | Suite::CheckpointWarmWritesRecovery
             | Suite::CheckpointControllerRestart
             | Suite::CheckpointControllerLoss
     );
-    let extra_slot = matches!(suite, Suite::CheckpointWarmWritesSpare);
+    let extra_slot = matches!(
+        suite,
+        Suite::CheckpointWarmWritesSpare | Suite::CheckpointSpareCorrupt
+    );
     let retry = extra_slot || matches!(suite, Suite::CheckpointWarmRetry);
+    let corrupt = matches!(suite, Suite::CheckpointSpareCorrupt);
     let mut spare = None;
     let mut standby = None;
     let coordinated = preboot
@@ -374,6 +379,23 @@ pub(super) fn test(
                      "disk_stage_ms":disk_ms,"combined_ms":cut.elapsed().as_millis(),
                      "copy_and_export_ms":start.elapsed().as_millis()}))?;
     if independent {
+        let primary = dir.join("ram.bin");
+        let replica = dir.join("ram.replica");
+        if corrupt {
+            let mut out = File::create_new(&replica)?;
+            let mut src_ram = File::open(&primary)?.take((512 << 20) + 1);
+            ensure!(
+                std::io::copy(&mut src_ram, &mut out)? == 512 << 20,
+                "wrong replica size"
+            );
+            out.sync_all()?;
+            File::open(dir)?.sync_all()?;
+            ensure!(
+                sha256_file(&replica)? == export["ram_sha256"],
+                "RAM replica verification failed"
+            );
+            run.event(json!({"phase":"replica-verified","before_source_exit":true}))?;
+        }
         src.quit()?;
         ensure!(src.vm.0.try_wait()?.is_some(), "live source");
         run.event(json!({"phase":"source-reaped","board_stream":false}))?;
@@ -405,8 +427,15 @@ pub(super) fn test(
         if retry {
             let mut failed = standby.take().context("missing first standby")?;
             failed.stage(run, &dest, &hash)?;
+            if corrupt {
+                import::reject_primary(run, dir, &mut failed, &export["ram_sha256"])?;
+            }
             warm::require_idle(&failed.port)?;
             failed.node.crash()?;
+            ensure!(
+                failed.node.vm.0.try_wait()?.is_some(),
+                "primary still alive"
+            );
             for path in [&source, &dest, &failed.path] {
                 ensure!(
                     sha256_file(path)? == hash,
@@ -415,6 +444,15 @@ pub(super) fn test(
             }
             drop(failed);
             cluster.as_mut().context("no quorum")?.require_staged(run)?;
+            if corrupt {
+                ensure!(
+                    sha256_file(&replica)? == export["ram_sha256"],
+                    "staged RAM replica changed"
+                );
+                fs::rename(&replica, &primary)?;
+                File::open(dir)?.sync_all()?;
+                run.event(json!({"phase":"replica-selected","running_writers":0}))?;
+            }
             run.event(json!({"phase":"staged-loss","running_writers":0,
                              "switch_connected":false,"elapsed_ms":start.elapsed().as_millis()}))?;
             standby = Some(if extra_slot {
@@ -455,6 +493,10 @@ pub(super) fn test(
             start,
         });
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
+        if corrupt {
+            result["primary_ram_rejected"] = json!(true);
+            result["replica_used"] = json!(true);
+        }
         if retry {
             result["staged_receiver_replaced"] = json!(true);
             result["prebooted_spare"] = json!(extra_slot);

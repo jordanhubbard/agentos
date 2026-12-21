@@ -1281,3 +1281,22 @@ records respectively. A corrupt staged cut still requires recovery
 from a separately verified copy. Task task_a7f5f3e5f50e4479a16c9dcc34eebbed
 tracks that case. Queue saturation and attribution inside the board
 remain open under task_38c97faff1aa4d60b4f206cbc618d5b8.
+
+### Replica and board regression coverage
+
+[Selected regression output](dec20/receiver-regression.log) and
+[full log hashes](dec20/receiver-regression.sha256) identify three
+successive test builds. Full logs are local to the shared checkout in
+`_build/evidence/receiver-cpu-1220/`. Run each command from the repository
+root using the Linux SDK and guest setup in the runbook.
+
+|Source tested|Command|Observation|
+|---|---|---|
+|6cdbc2d481 code| `make gate QEMU_TEST_TIMEOUT=360` |25 AArch64, ten generic x86 and ten RISC-V board passes. Dual-guest steps reached 71 after the second creation attempt for handle 3.|
+|e72051cd63 code| `make test-native-rust test-native-network-isolation QEMU_TEST_TIMEOUT=360` |Native heap, IPC and all ten network fault probes passed with a separate host Cargo directory.|
+|[Replica source](dec20/replica-source.sha256)| `cargo test -p xtask` and `make test-host policy-check` |225 unit and two integration tests passed. Host targets returned zero. The optional remoteos-sdl binary was absent.|
+
+The board gate covered the target build path change. Later edits were
+confined to host migration experiments and documentation. The board gate
+does not exercise checkpoint restore. Use the [receiver scenarios](receiver.md)
+for those results. The earlier 24-hour soak runs a different revision.

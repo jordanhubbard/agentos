@@ -776,3 +776,14 @@ before writing RAM and before submitting state. Reject wrong digests,
 truncation and trailing bytes, including in the last frame. A partial
 RAM write is confined to a disposable paused receiver that must be
 discarded on failure. Retain independent re-export and all guest checks.
+
+## Corrupted primary and spare
+
+In a dedicated three-board lab require a distinct verified RAM replica
+before source exit. Corrupt the last primary frame after staging, write
+the stream through the actual paused importer and require its specific
+digest failure. Reap the failed destination, require the staged quorum
+record, revalidate the replica against the original export and import
+only into the pre-admitted spare. Require re-export, live TCP, write
+prefix, native progress with pressure enabled and slot release. Refuse
+a modified replica. Local files share the host failure domain.

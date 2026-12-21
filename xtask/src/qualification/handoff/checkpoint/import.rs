@@ -226,6 +226,79 @@ pub(super) fn receiver(
     Ok((dst, mem, page))
 }
 
+fn receiver_frames(mem: &File, page: u64) -> Result<(u64, Vec<u64>)> {
+    const BASE: u64 = 0x40000000;
+    const BLOCK: u64 = 2 << 20;
+    let mut control = [0; 4096];
+    mem.read_exact_at(&mut control, page)?;
+    let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
+    ensure!(
+        word(0) == 0x414f534558503031
+            && word(1) == 5
+            && word(2) == 256
+            && word(3) == BASE
+            && word(6) == 2,
+        "unexpected receiver ABI"
+    );
+    let mut seen = std::collections::HashSet::new();
+    let dist = word(399);
+    ensure!(
+        (BASE..BASE + (2 << 30)).contains(&dist) && dist % 4096 == 0 && dist != page + BASE,
+        "bad receiver distributor"
+    );
+    let mut offsets = Vec::new();
+    for i in 7..263 {
+        let p = word(i);
+        ensure!(
+            (BASE..BASE + (2 << 30)).contains(&p)
+                && p % BLOCK == 0
+                && p / BLOCK != (page + BASE) / BLOCK
+                && p / BLOCK != dist / BLOCK
+                && seen.insert(p),
+            "invalid receiver frame"
+        );
+        offsets.push(p - BASE);
+    }
+    Ok((dist, offsets))
+}
+
+// Only the dedicated corrupt-spare experiment changes its primary input.
+// The gated receiver must reject the same stream as an ordinary import.
+pub(super) fn reject_primary(
+    run: &Run,
+    dir: &Path,
+    primary: &mut warm::Standby,
+    pin: &Value,
+) -> Result<()> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    const END: u64 = (512 << 20) - 1;
+    ensure!(
+        primary.node.status()? == "paused",
+        "primary already running"
+    );
+    let (_, offsets) = receiver_frames(&primary.mem, primary.page)?;
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(dir.join("ram.bin"))?;
+    let meta = file.metadata()?;
+    ensure!(
+        meta.is_file() && meta.nlink() == 1 && meta.len() == END + 1,
+        "unsafe primary RAM fault target"
+    );
+    let mut byte = [0];
+    file.read_exact_at(&mut byte, END)?;
+    byte[0] ^= 1;
+    file.write_all_at(&byte, END)?;
+    let result = stage_ram(file, &primary.mem, &offsets, 2 << 20, pin);
+    ensure!(
+        result.is_err_and(|e| e.is::<RamMismatch>()),
+        "missing primary digest rejection"
+    );
+    ensure!(primary.node.status()? == "paused", "corrupt primary ran");
+    run.event(json!({"phase":"primary-ram-rejected","offset":END,"pid":primary.node.vm.0.id(),"activated":false}))
+}
 fn component(path: &Path, bytes: u64) -> Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
     let file = File::options()
@@ -252,6 +325,14 @@ fn fixed_state<const N: usize>(path: &Path, pin: &Value) -> Result<[u8; N]> {
     Ok(buf)
 }
 
+#[derive(Debug)]
+struct RamMismatch;
+impl std::fmt::Display for RamMismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("modified ram.bin")
+    }
+}
+
 // The caller owns a paused, disposable receiver. Hash exactly the
 // buffers written into its validated frame map. Never resume on error.
 fn stage_ram(
@@ -268,10 +349,10 @@ fn stage_ram(
         digest.update(&buf);
         mem.write_all_at(&buf, offset)?;
     }
-    ensure!(
-        input.read(&mut [0])? == 0 && format!("{:x}", digest.finalize()) == *pin,
-        "modified ram.bin"
-    );
+    ensure!(input.read(&mut [0])? == 0, "excess RAM data");
+    if format!("{:x}", digest.finalize()) != *pin {
+        return Err(anyhow::Error::msg(RamMismatch));
+    }
     Ok(())
 }
 
@@ -316,36 +397,7 @@ pub(super) fn import_stopped(
             (node, mem, page, disk, None, None)
         };
     let stop_at = |dst: &mut Node, expected: u64| wait_state(dst, &mem, page, expected);
-    let mut control = [0; 4096];
-    mem.read_exact_at(&mut control, page)?;
-    let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
-    ensure!(
-        word(0) == 0x414f534558503031
-            && word(1) == 5
-            && word(2) == 256
-            && word(3) == BASE
-            && word(6) == 2,
-        "unexpected receiver ABI"
-    );
-    let mut seen = std::collections::HashSet::new();
-    let dist = word(399);
-    ensure!(
-        (BASE..BASE + (2 << 30)).contains(&dist) && dist % 4096 == 0 && dist != page + BASE,
-        "bad receiver distributor"
-    );
-    let mut offsets = Vec::new();
-    for i in 7..263 {
-        let p = word(i);
-        ensure!(
-            (BASE..BASE + (2 << 30)).contains(&p)
-                && p % BLOCK == 0
-                && p / BLOCK != (page + BASE) / BLOCK
-                && p / BLOCK != dist / BLOCK
-                && seen.insert(p),
-            "invalid receiver frame"
-        );
-        offsets.push(p - BASE);
-    }
+    let (dist, offsets) = receiver_frames(&mem, page)?;
     let cpu = fixed_state::<{ 60 * 8 }>(&dir.join("cpu.bin"), &export["cpu_sha256"])?;
     let devices = fixed_state::<{ 70 * 8 }>(&dir.join("devices.bin"), &export["devices_sha256"])?;
     let interrupts = fixed_state::<{ 4096 + 70 * 8 }>(
@@ -980,7 +1032,8 @@ mod tests {
         for bad in [&b"abcdEFGx"[..], b"abcdEFG", b"abcdEFGHx"] {
             fs::write(&state, bad)?;
             assert!(fixed_state::<8>(&state, &pin).is_err());
-            assert!(stage_ram(bad, &mem, &[8, 0], 4, &pin).is_err());
+            let err = stage_ram(bad, &mem, &[8, 0], 4, &pin).unwrap_err();
+            assert_eq!(err.is::<RamMismatch>(), bad.len() == src.len());
         }
         assert_eq!(&buf, src);
         stage_ram(&src[..], &mem, &[8, 0], 4, &pin)?;

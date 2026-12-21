@@ -312,3 +312,78 @@ Both passed integrity, ongoing write, TCP, IPC and ownership checks.
 The spare missed the callback goal by 512.693 ms. In that trial the
 last data to SYN span was 1461.219 ms with 5.623 ms recorded host
 run queue wait. Neither test supports a guaranteed service bound.
+
+## Replacing a receiver after a bad RAM transfer
+
+The Linux qualification target uses the existing three-slot admission
+protocol, separate paused receivers, native IPC pressure, one in-flight
+TCP transaction and the guest write stream. Allow 512 MiB more private
+scratch than the spare test. Use an idle checkout and the same SDK,
+guest artifacts, etcd and QEMU as the other warm writes trials.
+
+```sh
+AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_RECEIVER_CPU=1 \
+  make qualification-checkpoint-spare-corrupt
+```
+
+The test controller syncs and verifies a second private RAM file before
+reaping the source. A running source and a successful replica check
+alone cannot authorize the spare. The existing quorum transition binds
+the guest state, image, disk and clock to one staged transfer. Only
+then does the fault injector flip the final byte in the primary RAM file.
+It uses a single owned regular-file descriptor and the ordinary 256-frame
+importer against the real paused destination. The test requires a digest
+mismatch. An I/O error, short stream, trailing data or invalid frame map
+cannot count as this refusal.
+
+The controller confirms pause, checks the private switch is idle,
+reaps the failed process and checks all three disk hashes. After a
+stale rollback attempt is denied and quorum confirms staged ownership,
+the controller checks the second file against the original digest
+again and replaces the bad file by rename. The spare uses its own
+frame map and the ordinary importer, including full readback. The
+commit still requires the staged digest. Compare the primary and
+spare process IDs in events.jsonl, then check for one dispatch, the
+guest callback, continued disk prefix, challenge and final release.
+
+To exercise double corruption in a disposable lab, observe
+`replica-verified` in events.jsonl. Change the last byte of the worker's
+private ram.replica before the second verification. Require the primary
+rejection followed by a replica error, no selection or dispatch and
+no remaining descendants. A missed window establishes nothing. Leave
+the record staged on error. A controller cannot infer a new owner
+from the absence of a writer.
+
+This experiment injects one specific failure. It does not enable
+automatic retries in other paths. Both RAM copies depend on the same
+host and filesystem. The controller, owner UID, storage and all QEMU
+instances share the existing lab trust boundary. The disk, device,
+interrupt and CPU state have no new independent redundancy here.
+
+### Replica observations
+
+The [receipt extracts](dec20/spare-replica.jsonl) and
+[host samples](dec20/spare-samples.jsonl) cover the [pilot](dec20/replica-pilot.sha256)
+and [final](dec20/replica-source.sha256) builds. The final injector
+requires one link and uses one descriptor for the mutation and
+import. Only a typed digest error qualifies as the expected rejection.
+
+|Run|Path|Dispatch ms|Callback ms|Write gap upper ms|Shell ms|Records|IPC rounds minimum|
+|---|---|---:|---:|---:|---:|---:|---:|
+|iQwVEW|Pilot primary corruption|3958|5475.178|5969|8212|13|1168|
+|vzaXYS|Final primary corruption|4962|7390.035|7886|10369|13|704|
+|UYY6t8|Final spare without RAM corruption|3068|3911.693|3954|6599|15|1232|
+
+Each activation used the original staged cut, dispatched the recorded
+spare once, preserved the in-flight request and acknowledged prefix,
+and released the third slot. Both primary corruption runs missed the
+five-second callback goal. Their CPU masks and host load differed,
+so these data cannot isolate the cost of copying the replica.
+
+In uBc5Ri and sqD5Gv an external same-UID lab operator changed the
+replica's last byte from zero to one after initial verification.
+Both reported the primary digest rejection and then
+`staged RAM replica changed`. Neither reached replica selection,
+commit or dispatch. Cleanup reported zero remaining children and
+scratch removal. No test exercised independent physical storage,
+survival across host failure or a general controller restart.
