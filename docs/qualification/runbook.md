@@ -1731,3 +1731,48 @@ it, edit it or retry on physical hardware. Keep the logs and the prior
 known-good image separate. The harness reopens a private test disk only
 to check that the writer refuses it without further writes. The guardian
 then discards the temporary test files.
+
+### ARM audit kit 5we5mi
+
+Use a private Linux build directory with local sparse file support.
+The two diagnostic disks and the UEFI images are lab artifacts outside
+Git. Keep the automatic writer off physical machines. It overwrites
+eligible enrolled disks. The separate inventory image only probes
+geometry. Neither provides a cluster installation. Use only the private
+emulated disks created by these targets.
+
+```sh
+set -eu
+proof="$PWD/docs/qualification/dec21/arm-audit"
+kit="$PWD/_build/evidence/desktop-kit-5we5mi"
+lab="$PWD/_build/evidence/uefi-5we5mi"
+export ARM_INPUTS="$kit/pi-inputs" TMPDIR=/var/tmp
+export AOS_PC99_DISPLAY=1080p AOS_PC99_IPC=survive
+unset PAIR_INPUT BOOT_KIT BOOT_KIT_SHA256 BOOT_KIT_EXPORT PC99_BYTES PI5B_BYTES
+(cd "$kit" && sha256sum --strict -c "$proof/archive.sha256")
+(cd "$kit/boot-kit" && sha256sum --strict -c SHA256SUMS)
+(cd "$ARM_INPUTS" && sha256sum --strict -c "$proof/offline.sha256")
+(cd "$lab" && sha256sum --strict -c "$proof/media.sha256")
+(cd _build/evidence/desktop-disks-5we5mi && sha256sum --strict -c "$proof/disks.sha256")
+work=$(mktemp -d /var/tmp/arm-audit.XXXXXX)
+dpkg-deb -x "$lab/deps/qemu-efi-aarch64_2025.11-3ubuntu7.4_all.deb" "$work/dep"
+(cd "$work" && sha256sum --strict -c "$proof/../installer/firmware.sha256")
+export AAVMF_DIR="$work/dep/usr/share/AAVMF"
+export GNU_EFI_SOURCE="$lab/deps/gnu-efi_4.0.0.orig.tar.gz"
+timeout -k 15 820 make qualification-arm
+PC99_BYTES=8000000000 PI5B_BYTES=16000000000 timeout -k 15 900 make qualification-desktop-kit
+timeout -k 20 300 make qualification-efi-inventory
+PAIR_INPUT="$kit/pair" PC99_BYTES=101187072 PI5B_BYTES=108004864 timeout -k 20 1600 make qualification-efi-sized
+export BOOT_KIT="$kit/boot-kit"
+export BOOT_KIT_SHA256=5f600a2dd5ac6321869cd33bc728bbd08340c188f138de9ac50a222cd94c5f41
+BOOT_KIT_EXPORT=raw timeout -k 15 660 make qualification-rehearse
+timeout -k 20 1600 make qualification-efi-install
+```
+
+For a source-only run omit retained-artifact checks, unset ARM_INPUTS
+and run the ARM and desktop kit targets with upstream downloads enabled.
+Fresh kits have new identifiers. Check their own manifest before
+rehearsal. The fixed writer requires a separately reviewed digest.
+The timing comparison uses a dedicated virt image with no collector
+checks. It cannot serve as isolation evidence or replace the ordinary
+diagnostic. Preserve the complete serial and event files for each run.

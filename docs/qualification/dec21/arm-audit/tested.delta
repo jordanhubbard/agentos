@@ -1,0 +1,2 @@
+75b51ec103a6080f0837f0d1d6d06749fd4b7484982afcdcfcff3afabb9519a0  boards/rpi5/probe.mk
+fb24cbe8152400f6c0d375d0cac377e45b3855cf99e8c5ef301a2e1067a37473  xtask/src/qualification/arm.rs

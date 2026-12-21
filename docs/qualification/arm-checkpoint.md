@@ -26,6 +26,7 @@ QEMU virt -> qemu_arm64 U-Boot -> virtio disk -> FAT -> same diagnostic
                               reader and writer --fault--> observer
                               successor --PPC (channel 1)--> observer
                               observer --notify after worker fault--> successor
+                              collector --read PPC (channel 2)--> observer
                               spinner --counter page (RO to observer)--> observer
 ```
 
@@ -116,7 +117,7 @@ Provisioning and rehearsal now require the board-checked image.
 * Both diagnostics use upstream [Microkit 2.3.1](https://github.com/seL4/microkit/releases/tag/2.3.1)
   debug kernels. The [composition](../../boards/rpi5/probe.system) grants
   separate worker and successor call channels at the observer.
-  Priorities are 104 (observer), 99 (worker), 98 (successor). No agentOS
+  Priorities are 104 (observer), 99 (worker), 98 (successor), 97 (collector). No agentOS
   root, guest, assigned device, guest payload, NIC or cluster agent.
   Two negative children test memory permissions. The observer validates
   fault origin, direction and length. A third child consumes CPU.
@@ -367,8 +368,8 @@ operator diagnostic, never a remote attestation.
 
 The [harness](../../xtask/src/qualification/arm.rs) requires the observer
 line, exactly one `agentOS ARM stopped reader=1 writer=2`, worker entry,
-spinner suspension, retirement, worker suspension, successor and success in order. The Pi capture
-check also requires the U-Boot version first. Four controls are generated only
+spinner suspension, retirement, worker suspension, successor, audit and success in order. The Pi capture
+check also requires the U-Boot version first. Five controls are generated only
 for virt, after FAT readback. The read variant maps the private frame,
 the write variant grants write access to the sentinel. Both must report
 the specific unexpected access and fail the worker challenge. Never
@@ -396,3 +397,26 @@ This tests two fixed principals. A stopped caller still owns its static
 endpoint. The observer retains historical instrumentation and clears
 only the service slot. Neither a recycled frame nor a reused CSpace is
 exercised. See the [turnover evidence](dec21/arm-turnover/README.md).
+
+### Diagnostic audit reader
+
+The [protected call contract](../../kernel/agentos-root-task/include/contracts/arm_probe_audit.h)
+returns six words for an exact retained sequence. The observer serializes
+all calls and overwrites its oldest record after 16 events. Only channel 2
+may read. Invalid cursors and malformed requests return no event data.
+There is no client mapping, acknowledgement dependency or destructive read.
+The observer records completed sample and service decisions, fault stops
+and spinner suspension. It skips retry polls and collector queries.
+At sequence exhaustion recording stops. There is no persistence,
+timestamp, integrity protection or scheduler trace in this experiment.
+
+With the collector delayed by priority, the two service clients finish
+their challenges. Each tries to read a valid sequence and must be denied.
+The collector checks malformed, expired and future requests, attempts a
+service mutation and checks every field of records 135 through 150,
+including the worker stop and the successor's denied read. The 134
+overwritten events are separate from the sample buffer's one lost entry.
+A fifth virt control changes the observer endpoint to 3. Require completed
+turnover then explicit audit failure with no success marker. This exercises
+loss of collector access during the probe. A continuously running or
+malicious collector and observer overload remain untested.

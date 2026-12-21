@@ -35,4 +35,11 @@
         <end pd="observer" id="1"/>
         <end pd="successor" id="0" pp="true"/>
     </channel>
+    <protection_domain name="collector" priority="97" budget="1000" period="10000">
+        <program_image path="collector.elf"/>
+    </protection_domain>
+    <channel>
+        <end pd="observer" id="2"/>
+        <end pd="collector" id="0" pp="true"/>
+    </channel>
 </system>

@@ -1,0 +1,100 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 207176,
+  "error": null,
+  "evidence": {
+    "cluster_installer": false,
+    "kit": "boot-kit",
+    "manifest_sha256": "b50911a24dff7598cb2de7ca780810f93ff7185949ecccafeb9c23ca0eb341b7",
+    "pair": {
+      "arm": {
+        "audit": {
+          "first": 135,
+          "last": 150,
+          "overwritten": 134,
+          "unauthorized_channel_refused": true
+        },
+        "fat_refusals": [
+          "missing",
+          "changed",
+          "extended"
+        ],
+        "overgrants_detected": [
+          "read",
+          "write",
+          "cpu",
+          "successor-page"
+        ],
+        "pi5b": "Pi 4B refusal, physical Pi 5B boot pending",
+        "qemu": [
+          "agentos.img with loader.elf",
+          "diagnostic.img",
+          "virt U-Boot FAT boot"
+        ],
+        "sd_refusals": [
+          "board",
+          "missing",
+          "changed",
+          "extended"
+        ],
+        "worker_epochs": [
+          1,
+          2
+        ]
+      },
+      "bundle": "diagnostics",
+      "cluster_installer": false,
+      "pc99": {
+        "disk": "agentos-pc99.raw",
+        "disk_sha256": "6998f28ceb96aa7a5a96f9e951ca5ec5fef9ec9a9f6b8eff13f517e10d17d33c",
+        "image": "agentos-pc99.iso",
+        "recycle": false,
+        "rejected_pd": "nameserver",
+        "scope": "PC99 QEMU UEFI DVD, USB and GPT disk diagnostic",
+        "service_ipc": true,
+        "sha256": "dc686e2d3a3b78b1e4bc7ed3ff08c0c1c7daabcb6efe834afb78f49d1fdf4a8c",
+        "slot_and_write_denial": true,
+        "survivor": true
+      },
+      "physical_boot_tested": false
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "rehearsal": {
+      "amd_usb_marker": true,
+      "cluster_installer": false,
+      "desktop_full_hd": true,
+      "pc99": {
+        "bytes": 8000000000,
+        "disk_id": "75F4ED46-BB3C-4F29-894A-D4A67BD1E9D1",
+        "fat_sha256": "69927172cb5c4b40f976e51276b713c3f0ff33bc8a5dfd45458f12454b3cb90b",
+        "sha256": "c4cca31a6402e5653c8417e76a1ecd2e38892c3f54b348090997a129481931f4",
+        "verified_disk": "pc99"
+      },
+      "pc99_serial": false,
+      "pc99_service_ipc": true,
+      "physical_boot_tested": false,
+      "physical_write": false,
+      "pi5b": {
+        "bytes": 16000000000,
+        "disk_id": "0x414f5335",
+        "fat_sha256": "8900bf121ab60e751f27d48485fde8744a3edfc725839fa901d341bfac945f43",
+        "sha256": "4dbffd3df1a85b83fdc2faab323f9816b59e9f97c9faaf54acd1b0834d88f5ae",
+        "verified_disk": "pi5b"
+      },
+      "pi_payload_executed": false,
+      "pi_payload_sha256": "5de76f644a859b9f8b7d5ff9c457b90a0ad6044c08e9e0b8bddfcebd8811b9a9",
+      "slot_and_write_denial": true,
+      "survivor": true
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "boot-kit"
+}

@@ -1,0 +1,5 @@
+75b51ec103a6080f0837f0d1d6d06749fd4b7484982afcdcfcff3afabb9519a0  boards/rpi5/probe.mk
+fb24cbe8152400f6c0d375d0cac377e45b3855cf99e8c5ef301a2e1067a37473  xtask/src/qualification/arm.rs
+1988a7168ee22f10f634bfae2637e8ad8100bb5f5c0a47d6dc7ec297c48d7a28  xtask/src/qualification/arm/sd.rs
+d7b8347881592f8f784d4566fe34d7cdf42c74157c35b1df8901a99138fc8924  xtask/src/qualification/provision.rs
+2bf4a42bc7ad9585a5b0aab60fe283a58a4016f38c1d27a6c8928e859072640a  xtask/src/qualification/provision/efi.rs

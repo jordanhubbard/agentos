@@ -670,3 +670,18 @@ firmware outcome and failed flush count with the digest. Physical cache
 and power-loss behavior remain open. Independent recovery media and a
 separately authorized sacrificial target are prerequisites for testing
 them.
+
+### ARM observer visibility and retention
+
+**Partial, high confidence, P1.** The diagnostic observer used to expose
+only aggregate loss and printable outcomes. A delayed reader could not
+distinguish a denied replay from a successful handoff. The [bounded
+reader](arm-checkpoint.md#diagnostic-audit-reader) now separates read
+authority from worker and successor service calls. Retaining a private
+copy avoids sharing writable trace pages. The collector joins the TCB
+for metadata confidentiality. Its absence cannot stall publication,
+but observer call processing can still consume budget. Retention is 16
+events and trace loss is observable. Sustained hostile query rates,
+external retention and timestamp correlation remain open. Require
+bounded service latency under hostile calls and authenticated draining
+before using the mechanism outside the diagnostic image.

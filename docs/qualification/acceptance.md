@@ -2662,3 +2662,30 @@ both firmware architectures and compare the retries and read counters.
 Inject a sector-zero read failure after both successful flushes.
 Require explicit uncertainty, one failed read, zero failed flushes,
 two completed flushes and the same write-free retry behavior.
+
+### ARM diagnostic audit authority
+
+Use an isolated collector with only one protected call channel. Record
+ordered, bounded observer metadata for IPC outcomes, scheduling stop and
+fault-driven retirement. Never export register contents, caller payloads
+or a writable trace mapping. Exercise overflow with the collector absent
+from execution until the successor finishes. Require exact loss and the
+last 16 outcomes, including denials and epoch turnover. Deny both tenants
+a valid trace read, refuse collector mutations, malformed reads, expired
+and future cursors. Redirect the collector to a channel with no grant
+and require explicit rejection after successor progress. Regress existing
+fault probes and both QEMU boot paths. Build the Pi disk offline.
+
+### Observer audit cost on virt
+
+Build a separate QEMU-only control. After real fault stops and spinner
+suspension, compare 12 alternating pairs of equal worker SWAP batches
+over protected calls in one boot. Require exact slot values, call counts
+and observer record counts. Report elapsed virtual counter ticks per
+batch with frequency and signed median paired difference. Treat TCG
+measurements as descriptive, with no hardware latency inference.
+
+The preliminary EL0 counter read faulted before returning a value.
+Use host monotonic timestamps at the serial batch boundaries instead.
+Reject coalesced boundaries and retain raw pairs. Do not widen the
+counter permissions or put the benchmark into a deployable image.

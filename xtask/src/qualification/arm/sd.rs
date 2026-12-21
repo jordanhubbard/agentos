@@ -173,13 +173,13 @@ pub(super) fn test(run: &Run, stage: &Path) -> Result<()> {
 
 #[test]
 fn refusal_must_precede_any_jump_and_match_the_case() {
-    let text="U-Boot 2024.07\nRPI 4 Model B (0xb03115)\nMMC:   mmc@7e300000: 0\nHit any key to stop autoboot: 0\n2828660 bytes read in 600 ms\nAOS payload matched\nAOS board refused\nU-Boot> ";
+    let text = &format!("U-Boot 2024.07\nRPI 4 Model B (0xb03115)\nMMC:   mmc@7e300000: 0\nHit any key to stop autoboot: 0\n{} bytes read in 600 ms\nAOS payload matched\nAOS board refused\nU-Boot> ", provision::PI.bytes);
     verify(text, "board", "").unwrap();
     assert!(verify(text, "missing", "").is_err());
     for bad in [
         text.repeat(2),
         text.replace("RPI 4", "RPI 5"),
-        text.replace("2828660", "12828660"),
+        text.replace(" bytes read", "0 bytes read"),
         text.replace("AOS payload matched\n", ""),
         text.replace(
             "600 ms",

@@ -1,6 +1,9 @@
 //! ARM diagnostic media and the separate native agentOS QEMU boot pair.
 use super::*;
+mod cost;
 mod sd;
+const AUDIT: &str =
+    "agentOS ARM audit first=135 last=150 overwritten=134 tenants=denied mutation=denied";
 
 fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let start = Instant::now();
@@ -51,6 +54,7 @@ pub(super) fn launch(
         "agentOS ARM retired epoch=1 replay=denied forge=denied",
         "agentOS ARM worker stopped id=4 write fault",
         "agentOS ARM successor epoch=2 clean=4096 stale=denied replay=denied",
+        AUDIT,
         "agentOS ARM qemu_virt_aarch64 PASS calls=128 denied=2 lost=1",
     ];
     let expected_read;
@@ -205,16 +209,29 @@ pub(super) fn launch(
         ));
     }
     if let Some(failure) = overgrant {
-        markers.truncate(if name == "overfresh" { 5 } else { 1 });
-        markers.extend([failure, "agentOS ARM probe FAILED"]);
+        if name == "audit-denied" {
+            markers.truncate(7);
+            markers.push(failure);
+        } else {
+            markers.truncate(if name == "overfresh" { 5 } else { 1 });
+            markers.extend([failure, "agentOS ARM probe FAILED"]);
+        }
     }
     let start = Instant::now();
     let mut first_tick = None;
+    let mut timing = cost::Timing::default();
+    if name == "cost" {
+        markers.truncate(4);
+        markers.push("audit-cost end");
+    }
     let mut child = run.launch(&mut cmd, name)?;
     let q = Monitor::open(&path, &mut child)?;
     loop {
         let bytes = fs::read(&serial)?;
         let log = String::from_utf8_lossy(&bytes);
+        if name == "cost" {
+            timing.observe(&log, start.elapsed())?;
+        }
         if let Some((_, refusal)) = disk {
             if refusal.is_some() {
                 ensure!(
@@ -247,7 +264,9 @@ pub(super) fn launch(
             .any(|x| log.contains(x))
                 && if overgrant.is_some() {
                     !log.contains(" PASS ")
-                        && if name == "overfresh" {
+                        && if name == "audit-denied" {
+                            !log.contains(AUDIT) && !log.contains("probe FAILED")
+                        } else if name == "overfresh" {
                             !log.contains("worker stopped id=4")
                                 && !log.contains("successor epoch=")
                         } else {
@@ -325,7 +344,10 @@ pub(super) fn launch(
             start.elapsed() < Duration::from_secs(90) && child.0.try_wait()?.is_none(),
             "missing {name} evidence"
         );
-        sleep(Duration::from_millis(100));
+        sleep(Duration::from_millis(if name == "cost" { 1 } else { 100 }));
+    }
+    if name == "cost" {
+        run.event(timing.report()?)?;
     }
     Ok((child, q, sockets))
 }
@@ -441,6 +463,12 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     // Recompose only the QEMU binaries. Keep all controls off the FAT.
     let original = fs::read_to_string(run.root.join("boards/rpi5/probe.system"))?;
     for (name, from, to, failure) in [
+        (
+            "audit-denied",
+            r#"<end pd="observer" id="2"/>"#,
+            r#"<end pd="observer" id="3"/>"#,
+            Some("agentOS ARM audit FAILED"),
+        ),
         ("starvation", r#"budget="2000""#, r#"budget="10000""#, None),
         (
             "overfresh",
@@ -481,6 +509,21 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         )?;
         boot(run, name, failure)?;
     }
+    run.step(
+        "build-cost",
+        Command::new("make")
+            .arg("-f")
+            .arg(run.root.join("boards/rpi5/probe.mk"))
+            .args(["cost", "TARGET=qemu_virt_aarch64"])
+            .arg(format!("SDK={}/microkit-sdk-2.3.1", stage.path().display()))
+            .arg(format!("OUT={}/bench", stage.path().display())),
+        60,
+    )?;
+    fs::copy(
+        stage.path().join("bench/cost.img"),
+        run.dir.join("cost.img"),
+    )?;
+    boot(run, "cost", None)?;
     let mut hashes = File::create_new(run.dir.join("SHA256SUMS"))?;
     for file in [
         "agentos.img",
@@ -491,7 +534,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         writeln!(hashes, "{}  {file}", sha256_file(&run.dir.join(file))?)?;
     }
     Ok(
-        json!({"qemu":["agentos.img with loader.elf","diagnostic.img","virt U-Boot FAT boot"],"fat_refusals":["missing","changed","extended"],"overgrants_detected":["read","write","cpu","successor-page"],"worker_epochs":[1,2],"sd_refusals":["board","missing","changed","extended"],"pi5b":"Pi 4B refusal, physical Pi 5B boot pending"}),
+        json!({"qemu":["agentos.img with loader.elf","diagnostic.img","virt U-Boot FAT boot"],"fat_refusals":["missing","changed","extended"],"overgrants_detected":["read","write","cpu","successor-page"],"worker_epochs":[1,2],"audit":{"first":135,"last":150,"overwritten":134,"unauthorized_channel_refused":true},"sd_refusals":["board","missing","changed","extended"],"pi5b":"Pi 4B refusal, physical Pi 5B boot pending"}),
     )
 }
 
@@ -523,6 +566,7 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
         "agentOS ARM retired epoch=1 replay=denied forge=denied",
         "agentOS ARM worker stopped id=4 write fault",
         "agentOS ARM successor epoch=2 clean=4096 stale=denied replay=denied",
+        AUDIT,
         "agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1",
     ];
     let mut rest = log.as_ref();

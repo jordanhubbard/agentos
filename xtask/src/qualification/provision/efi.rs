@@ -5,6 +5,7 @@ mod monitor;
 
 const KIT: &str = "ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b22419c";
 const TURNOVER_KIT: &str = "99c8fa4b211c39fa7dc3cd455a84b056d3a6bb30148d6fc2e15011fb0174dd48";
+const AUDIT_KIT: &str = "5f600a2dd5ac6321869cd33bc728bbd08340c188f138de9ac50a222cd94c5f41";
 const HEADERS: &str = "b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8";
 struct Layout {
     pc: u64,
@@ -505,8 +506,8 @@ fn faults(run: &Run, dir: &Path, image: &Path, layout: &Layout) -> Result<()> {
 
 pub(super) fn test(run: &Run, dir: &Path, receipt: &Value, digest: &str) -> Result<Value> {
     ensure!(
-        matches!(digest, KIT | TURNOVER_KIT),
-        "installer only accepts XD1SPa or HwWYu0"
+        matches!(digest, KIT | TURNOVER_KIT | AUDIT_KIT),
+        "installer requires a reviewed diagnostic kit manifest"
     );
     qualify(run, dir, receipt)
 }

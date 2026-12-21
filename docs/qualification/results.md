@@ -6185,3 +6185,24 @@ The host run passed 335 unit tests, four integration tests, separate
 SATA and C checks, test-host and policy-check. No new generic OS gate
 ran for this pre-OS change. MAC ready and staged follow-up creation
 failed at the login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
+
+### December 21 · ARM audit reader and paired diagnostics
+
+The [ledger](dec21/arm-audit/README.md) covers seven Microkit domains
+on virt and the corresponding Pi 5B 2 GB build. The collector checked
+all 16 retained entries including denies, worker fault and successor
+claim, with 134 overwritten. Both clients failed to read valid entries.
+Changing the observer's collector channel caused an explicit audit
+failure after successful turnover. The payload contains no transport
+for a remote trace reader. M2 and M3 remain partial. Two timing runs
+showed opposite signs for the median incremental host time per call.
+
+[Kit 5we5mi](runbook.md#arm-audit-kit-5we5mi) paired the revised Pi
+diagnostic with PC99 service IPC and the 1080p USB path. A fresh
+manifest over a mismatched Pi reader and disk failed. The earlier
+HwWYu0 pair passed separately. UEFI inventory took 70.096 s, the
+smaller installer suite 105.499 s and the full private-disk suite
+270.765 s. Times include emulation and verification. The Pi payload
+was checked without execution on a Pi. No physical installation,
+cluster admission, durability or migration result follows from these
+tests.

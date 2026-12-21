@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 56072,
+  "error": "unexpected Pi boot files",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "arm"
+}

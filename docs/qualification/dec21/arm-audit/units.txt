@@ -1,0 +1,9 @@
+test result: ok. 336 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.77s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; finished in 0.86s
+test cmd_test::qualification::arm::sd::refusal_must_precede_any_jump_and_match_the_case ... FAILED
+called `Result::unwrap()` on an `Err` value: unexpected SD refusal
+test result: FAILED. 334 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.80s

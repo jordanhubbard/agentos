@@ -2222,6 +2222,11 @@ The worker has no access to the successor’s 4 KiB page. The observer
 revokes service access by channel and epoch, clears its slot and stops
 child 4 on a validated write fault. The separate successor can call the
 observer on channel 1. Neither endpoint is deleted during turnover.
+The observer owns the only audit ring. A separate collector at priority
+97 has a 1000 us budget per 10000 us and can read the retained events
+on observer channel 2. It is trusted with both callers’ metadata and
+with reporting the test result. It has no operation to change the
+service slot or clear the ring. The observer pays for dispatch and copy.
 No PD in this topology receives a device frame or IRQ. The debug kernel
 output path spans domains. It cannot support untrusted tenant audit.
 The [fault checks](qualification/arm-checkpoint.md#supervised-fault-probes)

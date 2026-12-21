@@ -17,6 +17,13 @@ pub(super) struct PiPin {
 }
 
 pub(super) const PI: PiPin = PiPin {
+    disk: "2a5e416d970c4b4194e4caca75618b63d9c3daaa5d8d9bbf016aa4c929e67499",
+    fat: "8900bf121ab60e751f27d48485fde8744a3edfc725839fa901d341bfac945f43",
+    reader: "c6388652c48ed2303be1f90bd54d5487d5a4b2a4bd9fddea5a5d11bdae484a51",
+    payload: "5de76f644a859b9f8b7d5ff9c457b90a0ad6044c08e9e0b8bddfcebd8811b9a9",
+    bytes: 2843660,
+};
+const TURNOVER: PiPin = PiPin {
     disk: "f35575affcc9f8568a8f7965e1e869328f3c9c11d50fa4062b0682367dc82d82",
     fat: "90a0ce3c7deff206f4b927adbf7bc18043f544efae62efb82116e727604ee5a4",
     reader: "8c96ce7bafbe6876c809ebb6144f227ed292be1f0cc89cdba5cdecf770e39ae9",
@@ -25,6 +32,7 @@ pub(super) const PI: PiPin = PiPin {
 };
 const PI_PINS: &[PiPin] = &[
     PI,
+    TURNOVER,
     PiPin {
         disk: "62abe8532b85806e3981af25ab88fa93e020c1cfefa72d118a6038452d57de87",
         fat: "58654760914f4b1da00aebfe98b4eeec014f6df946d590e7a7bb04b7d67ad9bb",
