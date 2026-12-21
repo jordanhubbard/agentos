@@ -213,7 +213,20 @@ pub(in super::super::super::super) fn test(run: &Run) -> Result<Value> {
         "destination exists"
     );
     let initial = std::env::var("AOS_VOLUME_PIN")?;
-    let meta = source.stage(&initial, private_dir().tempdir()?.path())?;
+    let meta = {
+        let tmp = private_dir().tempdir()?;
+        let meta = source.stage(&initial, tmp.path())?;
+        if recovery == Some(recovery::Point::Durable) {
+            journal::check_space(&tmp.path().join("work.raw"), &meta)?;
+        }
+        if recovery == Some(recovery::Point::Writing) {
+            ensure!(
+                meta.journal.is_none(),
+                "scratch test would overwrite journal"
+            );
+        }
+        meta
+    };
     let n = meta
         .generation
         .checked_add(1)

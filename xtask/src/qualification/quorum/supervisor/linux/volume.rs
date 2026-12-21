@@ -1,6 +1,7 @@
 //! The custodian holds the same file descriptor across the writer crash.
-//! A counter in one scratch sector is the only permitted uncommitted delta.
+//! Scratch mode discards a counter. Durable mode returns the locked disk.
 use super::*;
+use handoff::volume::journal;
 use sha2::{Digest, Sha256};
 
 const OFFSET: u64 = 6 << 20;
@@ -45,7 +46,8 @@ pub(in super::super::super::super) fn fence_writer(
     tmp: &Path,
     source: &Value,
     dispatch: (&str, &str),
-) -> Result<()> {
+    durable: Option<&Path>,
+) -> Result<Option<(File, u32, String)>> {
     wait_stop(worker)?;
     let pid = worker.0.id();
     let root = run.dir.join("first-volume/destination");
@@ -54,7 +56,10 @@ pub(in super::super::super::super) fn fence_writer(
         dir.canonicalize()?.parent() == Some(tmp.canonicalize()?.as_path()),
         "writer outside scratch"
     );
-    let work = disk(&dir.join("work.raw"))?;
+    let work = disk(&durable.map_or_else(
+        || dir.join("work.raw"),
+        |p| p.join(".stage-writer/work.raw"),
+    ))?;
     let meta = work.metadata()?;
     let kids = children(pid)?;
     ensure!(kids.len() == 2, "unexpected writer children");
@@ -85,7 +90,47 @@ pub(in super::super::super::super) fn fence_writer(
         "ambiguous live volume lock"
     );
     let id = cluster.instance.clone();
-    let first = counter(&work, &id)?;
+    let origin = source["volume"]["manifest_sha256"]
+        .as_str()
+        .context("source digest")?;
+    let observe = || {
+        if durable.is_some() {
+            Ok(journal::scan(&work, &id)?.0)
+        } else {
+            counter(&work, &id)
+        }
+    };
+    let (first, acknowledged) = if durable.is_some() {
+        let (count, hash) = journal::scan(&work, &id)?;
+        work.sync_all()?;
+        let mut prefix = vec![0; count as usize * 512];
+        work.read_exact_at(&mut prefix, OFFSET)?;
+        ensure!(
+            format!("{:x}", Sha256::digest(&prefix)) == hash,
+            "prefix changed before acknowledgement"
+        );
+        let guard = format!(
+            r#"value("owner") = "{id}-target-2"
+value("move/{id}/initial") = "{origin}"
+value("fence/{id}/source-1") = "{origin}"
+version("move/{id}/prefix") = "0"
+version("move/{id}/reaped") = "0"
+version("move/{id}/replacement") = "0""#
+        );
+        let op = format!("put move/{id}/prefix {count}-{hash}");
+        cluster.transition(
+            run,
+            Some("target-2"),
+            Some("prefix-synced"),
+            true,
+            &guard,
+            &op,
+        )?;
+        run.event(json!({"provider_ack":count,"prefix_sha256":hash}))?;
+        (count, hash)
+    } else {
+        (observe()?, String::new())
+    };
     cluster.transition(
         run,
         Some("target-2"),
@@ -96,7 +141,7 @@ pub(in super::super::super::super) fn fence_writer(
     )?;
     let start = Instant::now();
     let last = loop {
-        let n = counter(&work, &id)?;
+        let n = observe()?;
         if n > first {
             break n;
         }
@@ -116,6 +161,21 @@ pub(in super::super::super::super) fn fence_writer(
     }
     let elapsed = kill.elapsed().as_micros();
     ensure!(exclusive(&work)?, "writer lock survived");
+    if durable.is_some() {
+        work.sync_all()?;
+        let end = observe()?;
+        ensure!(end >= last, "lost journal tail");
+        run.event(json!({"reaped_writers":kids,"kill_to_reap_us":elapsed,"observed":end,"exclusive":true}))?;
+        if let Some(fault) = std::env::var_os("AOS_JOURNAL_FAULT") {
+            if fault == "prefix" || fault == "tail" {
+                let index = if fault == "prefix" { 0 } else { end - 1 };
+                work.write_all_at(&[0xff], OFFSET + 512 * u64::from(index) + 511)?;
+                work.sync_all()?;
+                run.event(json!({"damaged_record":index+1}))?;
+            }
+        }
+        return Ok(Some((work, first, acknowledged)));
+    }
     let end = counter(&work, &id)?;
     let digest = masked_digest(&work)?;
     run.event(json!({"reaped_writers":kids,"kill_to_reap_us":elapsed,"discarded_counter":end,"masked_sha256":digest,"exclusive":true}))?;
@@ -150,7 +210,7 @@ version("move/{id}/reaped") = "0""#
             &op,
         )?;
     }
-    Ok(())
+    Ok(None)
 }
 
 #[test]

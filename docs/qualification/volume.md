@@ -379,3 +379,134 @@ All six positive receipts recorded the same seven-record digest, HTTP
 checks and zero running writers. All 15 guardians recorded scratch
 removal and zero surviving children, including the nine expected
 negative results.
+
+## Preserve synchronized destination writes
+
+This is an opt-in Linux process-loss scenario for the pinned ARM
+Buildroot volume. Use a fresh copy of the generation-two input from
+the [cold move procedure](#move-a-cold-volume-in-the-linux-lab). Reserve
+256 zero sectors starting at 6 MiB for the exercise. Allow an extra
+64 MiB in the destination root for the pending writer. Never supply a
+production filesystem. The workload is deliberately restricted to this
+record format and generation marker.
+
+```sh
+unset AOS_MOVE_LOSS AOS_MOVE_SCRATCH_FAULT AOS_JOURNAL_FAULT
+timeout -k 20 360 make qualification-checkpoint-volume-move AOS_MOVE_RESUME=durable
+```
+
+After success use the independent restart commands above. Check the
+guest_journal count and digest in replacement-volume/destination/events.jsonl
+and the independent restart events. For fault injection add one
+AOS_JOURNAL_FAULT assignment to the move command per fresh input.
+
+| Fault | Expected boundary |
+|---|---|
+| prefix | Damage padding of the first acknowledged record after reaping. Refuse publication. |
+| tail | Damage the last observed record beyond the recorded prefix. Refuse publication. |
+| unconfirmed | Publish locally and withhold the quorum manifest transaction. Deny dispatch. |
+
+Keep failed roots offline. Preserve .stage-writer/work.raw, the prior
+generation, the pending marker and receipts together. Do not clear
+markers or choose an older generation. Only a fresh input should be
+used to repeat a lab run.
+
+### Block and acknowledgement path
+
+Linux issues writes and synchronization through guest virtio-blk.
+[libvmm](../../libvmm/src/virtio/block.c) advertises FLUSH and enqueues
+BLK_REQ_FLUSH. The [host-media virtualizer](../../platform/blk-virt/blk_virt.c)
+routes flush and barrier to AOS_HOST_BLK_OP_FLUSH. Its RAM-backed
+[pump](../../platform/blk-virt/blk_virt_pump.c) has weaker semantics.
+The [block service](../../services/block-driver/virtio_blk.c) negotiates
+the supported feature mask, submits a VIRTIO_BLK_T_FLUSH chain and
+checks used-index progress and device status. The wrapper maps failure
+to a queue error. The [QEMU board](../../xtask/src/qualification/handoff.rs)
+opens the selected raw image with cache=writethrough and the device
+write cache disabled. QMP counters measure the outer disk during the
+guest exercise. They cannot attribute every internal IPC or establish
+power-loss safety.
+
+The [working disk and journal checks](../../xtask/src/qualification/handoff/checkpoint/volume/journal.rs)
+copy the independently verified disk into a new private directory under
+the destination. Both the file and directories are synced before boot.
+The guest writes a generation sector and sequential, zero-padded
+instance records using dd with conv=sync,fsync followed by sync. Its
+console must report at least two completed iterations. The final
+harness requires at least three outer writes and two flushes during
+this interval and checks for block errors.
+
+With the guest running and the worker stopped, the custodian verifies
+the canonical prefix, syncs the open file and rereads the prefix. It
+records the count and hash in a compare-and-swap under the current
+owner, initial dispatch and source fence. This is the lab provider
+acknowledgement. It is distinct from individual guest I/O completions.
+The same writer must make further progress while concurrent dispatch
+is denied. After reaping, the custodian locks the original inode and
+validates the exact prefix, contiguous tail, generation marker and all
+remaining bytes against the last trusted generation. It publishes the
+unaltered disk through the generation store. The next transaction binds
+the new manifest and fence to the acknowledged prefix. It cannot be
+replayed. Only then can a replacement consume a new dispatch slot.
+A complete, canonical record after the prefix may be retained. Its
+presence does not establish that the application received a reply.
+
+A subsequent cold move may append to this log. Take the new root and
+pin from the independent restart receipt, then use a new private copy
+and fresh destination. The entry check needs at least 16 unused record
+slots and the transfer accepts up to eight generations. The earlier
+scratch-only fault mode must refuse a journal-bearing source before
+retirement. Keep all pending copies private, including after success.
+
+This is local durability across loss of the move process and both QEMU
+children. The provider verifies a synthetic sequential workload under
+one trusted custodian. It cannot protect against loss of the storage
+host or quorum, malicious controller access, rollback of all copies or
+power failure. No general filesystem write guarantee follows.
+
+### Persistent writer trials · December 20, 2026 Pacific
+
+[Selected events and receipts](dec20/volume-durable.jsonl) and
+[source and receipt hashes](dec20/volume-durable.sha256) use Linux,
+QEMU 10.2.1 virt-10.2 TCG Cortex-A57, seL4 with the saved Buildroot
+images and three etcd 3.5.16 processes on one host. The table shows
+individual observations. Flush counts are QMP deltas on hd0.
+
+| Trial | Starting generation | QMP writes / flushes | Prefix recorded before kill | Complete records after reap | Kill to reap |
+|---|---:|---:|---:|---:|---:|
+| durable | 2 | 5 / 4 | 4 | 5 | 10.452 ms |
+| repeat | 2 | 6 / 5 | 5 | 6 | 10.582 ms |
+| again | 6 | 6 / 4 | 10 | 11 | 10.916 ms |
+
+The initial durable, prefix, tail, unconfirmed and scratch trials
+preceded the explicit flush-count gate and second prefix read. Repeat,
+final-tail and final-unconfirmed included those checks. Again,
+final-prefix and preflight used the final append implementation.
+Preflight refused scratch-only recovery of the generation-six journal
+before boot or source retirement. The next move used a separate copy
+of that generation-six root with the trusted durable-reboot pin.
+Its seven-generation TLS copy transferred and checked 1,041,110,595
+file bytes in 1.819 s over loopback. This excludes guest boot,
+quorum decisions and recovery. The Linux host suite passed 253 unit
+and two integration tests plus make test-host policy-check, with the
+external remoteos-sdl binary absent and that optional check skipped.
+
+The custodian and workers still share the controller identity for
+these trials. Restricting those rights and qualifying voter restart
+are tracked under task_9199bc0ee66f436cabe66c6e71fbf0e7.
+
+Replacement and independent reboot guest digests matched the published
+journal in all three positive persistent trials. On the second move,
+generations six and seven reported the original five records. Eight
+and nine reported eleven. Generation eight matched the fenced working
+disk byte for byte. The five original sectors at 6 MiB still matched
+in generation ten. The second move took 108.250 seconds end to end,
+including three boots and the fault tests. Its independent reboot took
+30.213 seconds. No live migration downtime was measured.
+
+All 31 guardian results reported scratch cleanup and zero surviving
+children. The eight positive results verified HTTP, zero remaining
+writers and the same seven original workload records in the separate
+8 MiB region. The 23 negative results comprise preflight refusal,
+six injected failures, ten retired-source attempts and six pending
+destination attempts.

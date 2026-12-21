@@ -8,6 +8,7 @@ use std::os::{
     unix::fs::{MetadataExt, OpenOptionsExt},
 };
 
+pub(in super::super::super) mod journal;
 const BYTES: u64 = 64 << 20;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,6 +20,8 @@ struct Manifest {
     disk_sha256: String,
     boot: [String; 2],
     records: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    journal: Option<u32>,
 }
 
 fn directory(path: &Path) -> Result<File> {
@@ -169,6 +172,7 @@ pub(super) fn initial(
         disk_sha256: hash.into(),
         boot: boot.hashes.clone(),
         records: count,
+        journal: None,
     };
     let receipt = store.publish(
         run,
@@ -232,6 +236,12 @@ impl Store {
             f.metadata()?.len() == BYTES && writes::records(&f, &m.instance)? == m.records,
             "inconsistent volume records"
         );
+        if let Some(count) = m.journal {
+            ensure!(
+                journal::scan(&f, &m.instance)?.0 == count,
+                "journal count mismatch"
+            );
+        }
         let board = tmp.join(RecoveryBoot::BOARD);
         fs::create_dir_all(&board)?;
         for (name, hash) in RecoveryBoot::FILES.iter().zip(&m.boot) {
@@ -267,6 +277,7 @@ enum WriteMode {
     Publish,
     Interrupt,
     Writing,
+    Durable,
     Retry,
 }
 
@@ -300,6 +311,11 @@ fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result
     };
     let profile = buildroot_profile(run)?;
     let (_switch, mut peer) = network(&guest, dir)?;
+    let disk = if mode == WriteMode::Durable {
+        journal::prepare(store, &disk, &m)?
+    } else {
+        disk
+    };
     let mut node = Node::start(&guest, dir, Boot::Source, Some(&disk))?;
     ensure!(node.capacity()? == 2048, "unexpected restart capacity");
     let mut cc = node.connect()?;
@@ -337,6 +353,56 @@ fn boot_volume(run: &Run, store: &Store, pin: String, mode: WriteMode) -> Result
     let http = format!("{:x}", Sha256::digest(body.as_bytes()));
     ensure!(response.contains(&http), "volume restart HTTP mismatch");
     fs::write(run.dir.join("payload.console"), response)?;
+    if let Some(count) = m.journal {
+        let (_, digest) = journal::scan(&File::open(&disk)?, id)?;
+        let reply=node.challenge(&mut cc,&profile,&format!("dd if=/dev/vda bs=512 skip=12288 count={count} 2>/dev/null | sha256sum && printf 'journal-%s\\n' read"),"journal-read")?;
+        ensure!(
+            reply
+                .lines()
+                .any(|l| l.split_whitespace().next() == Some(&digest)),
+            "guest journal mismatch"
+        );
+        fs::write(run.dir.join("journal.console"), reply)?;
+        run.event(json!({"guest_journal":count,"digest":digest,"generation":n}))?;
+    }
+    if mode == WriteMode::Durable {
+        let first = m.journal.unwrap_or(0) + 1;
+        let before = journal::stats(&mut node)?;
+        let command=format!(
+            "echo {id}-{next} | dd of=/dev/vda bs=512 seek=10240 conv=sync && sync || exit 1; \
+             : >/tmp/seq; (n={first}; while test $n -le 256; do \
+             echo {id}-log-$n | dd of=/dev/vda bs=512 seek=$((12287+n)) conv=sync,fsync 2>/dev/null && sync || exit 1; \
+             echo $n >>/tmp/seq; n=$((n+1)); sleep 0.2; done) & \
+             w=$!; while test $(wc -l </tmp/seq) -lt 2 && kill -0 $w; do sleep 1; done; \
+             if kill -0 $w; then echo accepted; else echo rejected; fi; printf 'journal-%s\\n' active");
+        let reply = node.challenge(&mut cc, &profile, &command, "journal-active")?;
+        fs::write(run.dir.join("writing.console"), &reply)?;
+        ensure!(
+            reply.lines().any(|l| l.trim() == "accepted"),
+            "guest journal writer failed"
+        );
+        let after = journal::stats(&mut node)?;
+        let writes = after
+            .0
+            .checked_sub(before.0)
+            .context("write counter reset")?;
+        let flushes = after
+            .1
+            .checked_sub(before.1)
+            .context("flush counter reset")?;
+        run.event(
+            json!({"guest_synced_min":2,"write_operations":writes,"flush_operations":flushes}),
+        )?;
+        ensure!(
+            writes >= 3 && flushes >= 2,
+            "missing guest writes or flushes"
+        );
+        serde_json::to_writer(File::create_new(run.dir.join("writer.json"))?, dir)?;
+        unsafe {
+            libc::raise(libc::SIGSTOP);
+        }
+        bail!("durable writer resumed unexpectedly");
+    }
     if matches!(mode, WriteMode::Writing | WriteMode::Retry) {
         let mut pristine = [0; 512];
         File::open(&disk)?.read_exact_at(&mut pristine, 6 << 20)?;

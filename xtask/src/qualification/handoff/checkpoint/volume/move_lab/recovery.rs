@@ -11,10 +11,18 @@ pub(super) enum Point {
     Published,
     Unconfirmed,
     Writing,
+    Durable,
 }
 
 impl Point {
     pub(super) fn requested() -> Result<Option<Self>> {
+        if let Some(fault) = std::env::var_os("AOS_JOURNAL_FAULT") {
+            ensure!(
+                matches!(fault.to_str(), Some("prefix" | "tail" | "unconfirmed"))
+                    && std::env::var("AOS_MOVE_RESUME").as_deref() == Ok("durable"),
+                "invalid durable recovery fault"
+            );
+        }
         if let Some(fault) = std::env::var_os("AOS_MOVE_SCRATCH_FAULT") {
             ensure!(
                 fault == "extra-sector"
@@ -34,7 +42,10 @@ impl Point {
             .context("invalid point")?))?))
     }
     fn named(self) -> bool {
-        matches!(self, Self::Published | Self::Unconfirmed | Self::Writing)
+        matches!(
+            self,
+            Self::Published | Self::Unconfirmed | Self::Writing | Self::Durable
+        )
     }
 }
 
@@ -99,6 +110,12 @@ fn admission(id: &str, job: &Job, head: &str) -> Result<(String, String, &'stati
             r#"value("{key}/initial") = "{origin}"
 version("{key}/ack") = "0"
 value("{key}/reaped") = "{origin}""#
+        )
+    } else if job.replacement && job.point == Point::Durable {
+        format!(
+            r#"value("{key}/initial") = "{origin}"
+value("{key}/reaped") = "{origin}"
+value("{key}/ack") = "{head}""#
         )
     } else if job.replacement && job.point.named() {
         format!("value(\"{key}/initial\") = \"{origin}\"\nvalue(\"{key}/ack\") = \"{head}\"")
@@ -251,6 +268,7 @@ pub(in super::super::super::super::super) fn worker(
         parent.sync_all()?;
     }
     let mode = match (job.point, job.replacement) {
+        (Point::Durable, false) => WriteMode::Durable,
         (Point::Writing, false) => WriteMode::Writing,
         (Point::Writing, true) => WriteMode::Retry,
         _ => WriteMode::Publish,
@@ -288,7 +306,8 @@ version("move/{id}/{ack}") = "0""#
 
 pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
-    if job.point == Point::Writing {
+    let live = matches!(job.point, Point::Writing | Point::Durable);
+    if live {
         ensure!(
             unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
             "missing writer subreaper"
@@ -297,18 +316,61 @@ pub(super) fn resume(run: &Run, cluster: &mut quorum::Cluster, mut job: Job) -> 
     let mut first =
         quorum::supervisor::volume_process(run, cluster, tmp.path(), job.clone(), "move-first")?;
     let pid = first.0.id();
-    if job.point == Point::Writing {
+    if live {
         job.replacement = true;
         let origin = pin(&job.source)?;
         let (compare, op, _) = admission(&cluster.instance, &job, origin)?;
-        quorum::supervisor::fence_writer(
+        let durable = (job.point == Point::Durable).then_some(job.target.as_path());
+        if let Some((disk, count, hash)) = quorum::supervisor::fence_writer(
             run,
             cluster,
             &mut first,
             tmp.path(),
             &job.source,
             (&compare, &op),
-        )?;
+            durable,
+        )? {
+            let store = pending(&job.target)?;
+            let receipt = journal::publish(run, &store, origin, &disk, count, &hash)?;
+            let digest = receipt["manifest_sha256"]
+                .as_str()
+                .context("missing journal receipt")?;
+            let id = &cluster.instance;
+            let guard = format!(
+                r#"value("owner") = "{id}-target-2"
+value("audit/{id}/target-2") = "staged-1"
+value("fence/{id}/source-1") = "{origin}"
+value("move/{id}/initial") = "{origin}"
+value("move/{id}/prefix") = "{count}-{hash}"
+version("move/{id}/ack") = "0"
+version("move/{id}/reaped") = "0"
+version("move/{id}/replacement") = "0""#
+            );
+            let op = format!("put move/{id}/reaped {origin}\nput move/{id}/ack {digest}");
+            let (compare, dispatch, _) = admission(id, &job, digest)?;
+            cluster.transition(
+                run,
+                Some("target-2"),
+                Some("unconfirmed-dispatch"),
+                false,
+                &compare,
+                &dispatch,
+            )?;
+            ensure!(
+                std::env::var_os("AOS_JOURNAL_FAULT").is_none(),
+                "durable manifest not acknowledged"
+            );
+            for expected in [true, false] {
+                cluster.transition(
+                    run,
+                    Some("target-2"),
+                    Some("writer-reaped"),
+                    expected,
+                    &guard,
+                    &op,
+                )?;
+            }
+        }
     } else {
         ensure!(
             first.finish(130).is_err()

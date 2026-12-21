@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [persistent ARM writes](volume.md#preserve-synchronized-destination-writes) for the opt-in journal and its durability boundary.
 See [active writer recovery](volume.md#recover-from-loss-during-guest-writes) for the scratch write loss boundary.
 See [worker recovery against surviving quorum](volume.md#continue-under-the-original-quorum) for the subsequent ARM volume trials.
 See [cold volume handoff](volume.md#trial-ledger--december-20-2026-pacific) for the authenticated storage transfer and admission failures.

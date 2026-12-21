@@ -1279,3 +1279,19 @@ As a negative control have the guest also sync a second sector in
 scratch. Require the same kill and reap proof, then refuse to record
 the fence or launch a replacement. Both stores must deny ordinary
 restart and the acknowledged input files must remain intact.
+
+### Persistent destination writer
+
+Start with a pinned Buildroot disk. Preserve a separately synced working
+disk beneath the destination before exposing it to the guest. Require
+guest sync, block statistics, a quorum-bound acknowledged prefix before
+failure, and advancing records during denied concurrent dispatch. Kill
+the writer supervisor and reap both children. Hold the disk lock across
+full-image validation and publication. Require an unbroken canonical
+prefix covering all acknowledged records and no other changes except
+the guest generation marker. Preserve complete trailing records, report
+them separately and refuse a damaged tail or damaged acknowledged byte.
+Refuse recovery before quorum acknowledgement of the new manifest.
+Require guest digest readback after takeover and another independent
+cold boot. Retain the prior generation. Regress scratch-only recovery.
+This qualifies a local controller crash, not host loss or power loss.
