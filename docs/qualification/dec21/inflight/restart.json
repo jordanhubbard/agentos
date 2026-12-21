@@ -1,0 +1,21 @@
+{
+  "run": "checkpoint-volume-UC4hHw",
+  "suite": "checkpoint-volume",
+  "elapsed_ms": 24458,
+  "passed": true,
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "volume": {
+    "disk_sha256": "7df36de285397f58d64ada23465a600fdc259fc7dfecaadfa009689afc9bb5c3",
+    "generation": 2,
+    "instance": "18f364447cfe9945",
+    "manifest_sha256": "4c2b4b979915c16db32fdb181d9343887b09d3ae67bd4571045945aa9a339fd6",
+    "parent": "e8874f9913c920f465e3dc8281c4d833e71c152a6fc4457652cbb5ddc1f35983",
+    "records": 23
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "run": "checkpoint-supervisor-jxDFun",
+  "suite": "checkpoint-supervisor",
+  "elapsed_ms": 175355,
+  "passed": true,
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "volume": {
+    "disk_sha256": "92d6ab98a0b531a73b5b55bf2aa1799c2ecbab9e194b574a7fe12a8514915ff7",
+    "generation": 1,
+    "instance": "18f364447cfe9945",
+    "manifest_sha256": "e8874f9913c920f465e3dc8281c4d833e71c152a6fc4457652cbb5ddc1f35983",
+    "parent": null,
+    "records": 23
+  }
+}

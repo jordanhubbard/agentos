@@ -1,0 +1,21 @@
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"59e66b66f5e0629786e5582c688525cd"},"us":26053786}
+{"event":{"reaped_and_revoked":"arm-1"},"us":52602123}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"e78c65e04f1f80dc8b41c6bdae7dafe50a1f75db046629e2ad868765c2ef1a3c","verified_disk":"59e66b66f5e0629786e5582c688525cd"},"us":52868293}
+{"event":{"baseline":0,"client":1911374,"followers_stopped":[1787545,1787568],"handled":0,"leader":1,"outstanding_release":"59e66b66f5e0629786e5582c688525cd","pending":1,"sample_us":18806,"started":1,"term":2},"us":52989047}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[1787545,1787556,1787568,1829592,1808001,1911374],"supervisor":1785109},"us":62613391}
+{"event":{"before":[[2341388863085463446,4832701026847854123],[2341388863085463446,11511324538504619676],[2341388863085463446,12254066754874784036]],"children":[1787545,1787556,1787568,1808001,1829592,1911374],"cut":"pending-release","fenced":1785109,"job":"59e66b66f5e0629786e5582c688525cd"},"us":62620263}
+{"event":{"prior_term":2,"reopened":[[2341388863085463446,4832701026847854123],[2341388863085463446,11511324538504619676],[2341388863085463446,12254066754874784036]],"term":3},"us":65218926}
+{"event":{"claimed":13,"issued":12,"publication_candidate":"59e66b66f5e0629786e5582c688525cd","release_revision":15},"us":65888963}
+{"event":{"job":"59e66b66f5e0629786e5582c688525cd","keys":[["owner","read"],["nodes/pc99/state","readwrite"],["nodes/armvirt/state","readwrite"],["nodes/armvirt/gateway/permit","readwrite"],["nodes/armvirt/model","read"],["nodes/armvirt/slot","read"],["nodes/issued/59e66b66f5e0629786e5582c688525cd","read"],["nodes/consumed/59e66b66f5e0629786e5582c688525cd","read"],["nodes/cancelled/59e66b66f5e0629786e5582c688525cd","read"],["nodes/quarantine/59e66b66f5e0629786e5582c688525cd","readwrite"],["nodes/released/59e66b66f5e0629786e5582c688525cd","read"],["nodes/disk/59e66b66f5e0629786e5582c688525cd","read"]],"recovery_grant":"job-retire"},"us":66303932}
+{"event":{"actor":"job-retire","from":"59e66b66f5e0629786e5582c688525cd","instance":"node-test","launch_to_reap_us":29920,"result":"SUCCESS","to":"quarantine","transaction":"txn-16","wait":"pidfd"},"us":66445186}
+{"event":{"actor":"job-retire","from":"59e66b66f5e0629786e5582c688525cd","instance":"node-test","launch_to_reap_us":41963,"result":"FAILURE","to":"repeat-retirement","transaction":"txn-17","wait":"pidfd"},"us":66497387}
+{"event":{"job":"59e66b66f5e0629786e5582c688525cd","recovery_revoked":"job-retire"},"us":66599681}
+{"event":{"actor":"controller","from":"59e66b66f5e0629786e5582c688525cd","instance":"node-test","launch_to_reap_us":25032,"result":"SUCCESS","to":"confirm-retirement","transaction":"txn-18","wait":"pidfd"},"us":66630383}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"e78c65e04f1f80dc8b41c6bdae7dafe50a1f75db046629e2ad868765c2ef1a3c","verified_disk":"59e66b66f5e0629786e5582c688525cd"},"us":72211451}
+{"event":{"actor":"controller","from":"59e66b66f5e0629786e5582c688525cd","instance":"node-test","launch_to_reap_us":27851,"result":"SUCCESS","to":"confirm-publication","transaction":"txn-19","wait":"pidfd"},"us":72265763}
+{"event":{"actor":"controller","from":"59e66b66f5e0629786e5582c688525cd","instance":"node-test","launch_to_reap_us":51447,"result":"FAILURE","to":"deny-republication","transaction":"txn-20","wait":"pidfd"},"us":72324347}
+{"event":{"already_committed":true,"digest":"e78c65e04f1f80dc8b41c6bdae7dafe50a1f75db046629e2ad868765c2ef1a3c","publication_reconciled":"59e66b66f5e0629786e5582c688525cd","revision":15},"us":72330095}
+{"event":{"claim_revision":27,"issued_revision":26,"replay_denied":true,"supervised_create":"699b63b77e81fdaf59cd2c7742d4242f"},"us":90073741}
+{"event":{"reaped_and_revoked":"arm-2"},"us":123687399}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"8a300194933306003c932ab4d13a6c107c2dd59c28b27ed5db2b3216104378e4","verified_disk":"699b63b77e81fdaf59cd2c7742d4242f"},"us":123909007}
+{"event":{"reaped_and_revoked":"pc-2"},"us":124319219}

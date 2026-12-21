@@ -6371,3 +6371,15 @@ and replacement. The seven-child restore regression passed. All six
 guardians reported scratch removed and no remaining children.
 The observer and storage survived on one Linux host. The result
 covers cold restart at the selected boundaries only.
+
+### Supervisor death with an outstanding release RPC
+
+[Three trials and a standalone repeat](dec21/inflight/README.md)
+observed one pending proposal and an unfinished KV transaction while
+both private followers were stopped. Two original trials recovered a
+committed release. The other trial found an absent release
+and performed one conditional publication. The portable run recovered an
+existing release. All four verified the cold successor disk and reaped
+six children. Pre-send and lost-reply controls passed, and both conflicts
+blocked replacement. The interrupted storage read regression also
+passed with matching record hashes through generation four.

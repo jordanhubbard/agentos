@@ -16,6 +16,8 @@ pub(super) mod persist;
 #[cfg(target_os = "linux")]
 pub(super) mod reconcile;
 pub(super) mod roles;
+#[cfg(target_os = "linux")]
+mod rpc;
 pub(super) mod supervisor;
 mod transport;
 mod txn_wait;

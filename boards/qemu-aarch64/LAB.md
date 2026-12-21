@@ -81,3 +81,21 @@ Repeat with release-claim and release-pin as the loss settings. Require
 failure with "conflicting release evidence, replacement refused" and
 a successful conflict-held comparison. Reject any replacement guest,
 timeout or incomplete cleanup.
+
+## Supervisor death with a pending release
+
+This case also requires /usr/bin/curl with HTTPS support. Keep the
+managed disk settings above. Use only the disposable, private voters.
+No other client can share their transaction counters during the run.
+
+```sh
+AOS_CLUSTER_GUEST_LOSS=pending-release timeout -k 20 660 ./agentos-lab qualify cluster-guest-io
+```
+
+Require outstanding_release with two stopped followers, started equal
+to baseline plus one, handled equal to baseline and pending equal to
+one. Six adopted processes must include the transaction client. The
+reopened voters may report either outcome. If already_committed is
+true, require the same release revision and no job-publish grant.
+Otherwise require one publish-recovered success and one denial.
+Require the replay denial and the cold disk checks in both cases.

@@ -1300,3 +1300,24 @@ local filesystem, adopting every remaining process and fencing both
 boards. It covers the two tested cuts. A power failure, independent
 observer death, remote device ownership and a competing storage writer
 require additional evidence.
+
+### Observe a release request before killing the supervisor
+
+A completed client process with discarded output cannot establish
+that a request was outstanding at failure. In the private Linux lab,
+select the leader by current three-member status. Block replication
+by stopping each directly owned follower and waiting for the kernel
+stop notification. Record the client PID in the synced intent before
+writing to its input pipe. Measure started and handled KV Txns plus
+the pending proposal gauge via the authenticated leader endpoint.
+The counters are endpoint-wide. They require a dedicated idle cluster
+and cannot attribute requests in a shared deployment.
+
+The observation selects a fault window. The durable decision comes
+from the reopened quorum. A proposal pending at the observed instant
+can appear in the elected history or be absent. The [three trials](dec21/inflight/README.md)
+showed both outcomes. Always condition any retry on the original
+claim and exact slot, then verify the disk and release together.
+The observer, local storage, process control, authenticated metrics
+reader and controller credentials remain trusted. No remote client,
+physical power or host failure is inferred.

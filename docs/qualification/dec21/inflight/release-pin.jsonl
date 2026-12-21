@@ -1,0 +1,12 @@
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"58484bc12fe8997d81b45a27f9d85c91"},"us":27457196}
+{"event":{"reaped_and_revoked":"arm-1"},"us":53322380}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"596cf998afbe498cb4d047080aefae5874edf09867958a8ddc825644c043999b","verified_disk":"58484bc12fe8997d81b45a27f9d85c91"},"us":53532885}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[1869896,1827861,1827871,1827879,1843140],"supervisor":1824027},"us":64711683}
+{"event":{"before":[[1516565846719682803,13539207359793223459],[1516565846719682803,10127156212211938645],[1516565846719682803,17476720101902883184]],"children":[1827861,1827871,1827879,1843140,1869896],"cut":"after-release","fenced":1824027,"job":"58484bc12fe8997d81b45a27f9d85c91"},"us":64717413}
+{"event":{"prior_term":2,"reopened":[[1516565846719682803,13539207359793223459],[1516565846719682803,10127156212211938645],[1516565846719682803,17476720101902883184]],"term":3},"us":67242350}
+{"event":{"actor":"controller","from":"58484bc12fe8997d81b45a27f9d85c91","instance":"node-test","launch_to_reap_us":31942,"result":"SUCCESS","to":"change-pin","transaction":"txn-15","wait":"pidfd"},"us":68035959}
+{"event":{"claimed":13,"issued":12,"publication_candidate":"58484bc12fe8997d81b45a27f9d85c91","release_revision":15},"us":68096929}
+{"event":{"job":"58484bc12fe8997d81b45a27f9d85c91","keys":[["owner","read"],["nodes/pc99/state","readwrite"],["nodes/armvirt/state","readwrite"],["nodes/armvirt/gateway/permit","readwrite"],["nodes/armvirt/model","read"],["nodes/armvirt/slot","read"],["nodes/issued/58484bc12fe8997d81b45a27f9d85c91","read"],["nodes/consumed/58484bc12fe8997d81b45a27f9d85c91","read"],["nodes/cancelled/58484bc12fe8997d81b45a27f9d85c91","read"],["nodes/quarantine/58484bc12fe8997d81b45a27f9d85c91","readwrite"],["nodes/released/58484bc12fe8997d81b45a27f9d85c91","read"],["nodes/disk/58484bc12fe8997d81b45a27f9d85c91","read"]],"recovery_grant":"job-retire"},"us":68591616}
+{"event":{"actor":"job-retire","from":"58484bc12fe8997d81b45a27f9d85c91","instance":"node-test","launch_to_reap_us":30446,"result":"FAILURE","to":"quarantine","transaction":"txn-17","wait":"pidfd"},"us":68748216}
+{"event":{"job":"58484bc12fe8997d81b45a27f9d85c91","recovery_revoked":"job-retire"},"us":68874005}
+{"event":{"actor":"controller","from":"58484bc12fe8997d81b45a27f9d85c91","instance":"node-test","launch_to_reap_us":25019,"result":"SUCCESS","to":"conflict-held","transaction":"txn-18","wait":"pidfd"},"us":68904726}

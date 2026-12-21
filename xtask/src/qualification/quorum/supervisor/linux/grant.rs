@@ -136,51 +136,10 @@ impl Gate {
 // Only this isolated lab uses the voter. Count actual Range RPCs on
 // the authenticated metrics endpoint instead of inferring TLS framing.
 fn ranges(metrics: &str) -> Result<(u64, u64)> {
-    let mut started = None;
-    let mut handled = 0u64;
-    for line in metrics.lines() {
-        if !line.contains("grpc_method=\"Range\"")
-            || !line.contains("grpc_service=\"etcdserverpb.KV\"")
-        {
-            continue;
-        }
-        let (name, value) = line.rsplit_once(' ').context("counter format")?;
-        if name.starts_with("grpc_server_started_total{") {
-            ensure!(
-                started.replace(value.parse()?).is_none(),
-                "duplicate started counter"
-            );
-        } else if name.starts_with("grpc_server_handled_total{") {
-            handled = handled
-                .checked_add(value.parse()?)
-                .context("counter overflow")?;
-        }
-    }
-    Ok((started.context("missing Range counters")?, handled))
+    rpc::counts(metrics, "Range")
 }
 fn counts(store: &Cluster) -> Result<(u64, u64)> {
-    let dir = store.private.path();
-    let data = output(
-        command("/usr/bin/curl")
-            .args([
-                "-q",
-                "--silent",
-                "--show-error",
-                "--fail",
-                "--noproxy",
-                "*",
-                "--max-time",
-                "1",
-                "--cacert",
-            ])
-            .arg(dir.join("member.crt"))
-            .arg("--cert")
-            .arg(dir.join("root.crt"))
-            .arg("--key")
-            .arg(dir.join("root.key"))
-            .arg(format!("{}/metrics", store.endpoints[store.index])),
-    )?;
-    ranges(&data)
+    ranges(&rpc::metrics(store, store.index)?)
 }
 
 fn interrupt(run: &Run, store: &Cluster, gate: &mut UnixStream, relay: link::Relay) -> Result<()> {

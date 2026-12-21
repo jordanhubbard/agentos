@@ -133,6 +133,7 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
                 | "firmware"
                 | "boot-disk"
                 | "desktop"
+                | "pending-release"
                 | "before-release"
                 | "after-release"
                 | "release-claim"
@@ -141,13 +142,19 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
         "unknown loss stage"
     );
     let cut = match stage {
-        "claimed" => "claimed",
+        "claimed" | "pending-release" => stage,
         "before-release" | "release-claim" => "before-release",
         "after-release" | "release-pin" => "after-release",
         _ => "written",
     };
     let publication = cut.ends_with("-release");
-    let child_count = if publication { 5 } else { 7 };
+    let child_count = if cut == "pending-release" {
+        6
+    } else if publication {
+        5
+    } else {
+        7
+    };
     let installed = std::env::var_os("PC99_INSTALLED").is_some();
     ensure!(
         installed || std::env::var_os("PC99_INSTALLED_SHA256").is_none(),
@@ -555,7 +562,7 @@ mod("nodes/released/{id}") = "{rev}"{}"#,
             )?;
             run.event(json!({"publication_reconciled":id,"already_committed":committed,"revision":rev,"digest":digest}))?;
             ensure!(
-                committed == (cut == "after-release"),
+                cut == "pending-release" || committed == (cut == "after-release"),
                 "wrong publication outcome"
             );
         }

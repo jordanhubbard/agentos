@@ -1,6 +1,7 @@
-//! The observer must infer the outcome from the reopened quorum. Both
+//! The observer must infer the outcome from the reopened quorum. All
 //! cuts leave the same kind of intent and no transaction response.
 use super::*;
+mod pending;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Intent {
@@ -19,9 +20,13 @@ impl Fault {
         (guard, commit): (&str, &str),
     ) -> Result<()> {
         ensure!(
-            matches!(self.stage.as_str(), "before-release" | "after-release"),
+            matches!(
+                self.stage.as_str(),
+                "before-release" | "after-release" | "pending-release"
+            ),
             "invalid publication cut"
         );
+        let pending = self.stage == "pending-release";
         let submit = self.stage == "after-release";
         self.stage = "publication".into();
         self.seq = store.seq;
@@ -32,6 +37,9 @@ impl Fault {
             claimed,
             digest: digest.into(),
         });
+        if pending {
+            return pending::interrupt(self, run, store, guard, commit);
+        }
         self.persist()?;
         if submit {
             let path = run.dir.join("attempt-release.in");

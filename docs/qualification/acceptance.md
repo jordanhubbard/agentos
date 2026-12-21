@@ -3009,3 +3009,18 @@ retry only for the original held claim. Require one co-written disk and
 release, a denied replay, and a cold replacement reading the old record.
 Recreating the claim with the same value or changing the committed disk
 pin must prevent replacement. Rerun the earlier seven-child restore case.
+
+### Release transaction interrupted at the leader
+
+[Issue 437](https://github.com/jordanhubbard/agentos/issues/437).
+For installed disk recovery stop both private etcd followers, confirm
+their stopped state and submit the actual release to the elected leader.
+Require one additional started KV Txn, unchanged handled count, one
+pending proposal and a live client before supervisor SIGKILL. Match
+the client and five other adopted PIDs. Require the same voters at a
+higher term than the interrupted leader. Use the reopened quorum alone
+to choose conditional publication or validate an existing release.
+Require a denied replay, no second writer, verified inherited record,
+unchanged parent and a three-record replacement disk. Repeat across
+three independent elections. Recheck pre-send, lost reply and both
+conflict paths. Keep all faults within the private QEMU lab.

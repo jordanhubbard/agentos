@@ -1894,3 +1894,32 @@ the exact error in LAB.md. Restore must still reap seven and recover.
 Always check cleanup. The outer process supplies the cut for the test
 oracle and injects conflicts. Its append clock differs from the nested
 process. Match job IDs across the boundary.
+
+### Pending release at supervisor loss
+
+Use the installed PC99 and managed ARM virt settings in the preceding
+section with etcd 3.5.16 and /usr/bin/curl. Use a fresh private store
+each time. No other workload may access its metrics or ports. On Linux
+the supervisor stops only its own two unreaped follower children. It
+exits by SIGKILL with the client still waiting. The observer must adopt
+and reap all remaining children before reopening any voter.
+
+```sh
+set -eu
+for trial in 1 2 3
+do
+    AOS_CLUSTER_GUEST_LOSS=pending-release timeout -k 20 660 make qualification-installed-guest-io
+done
+```
+
+Match the client PID and both stopped follower PIDs from
+outstanding_release against the six reaped PIDs. Require an increase
+of one in started KV Txns, no handled increase and one pending proposal.
+Compare the pre-release leader's term and member identities with the
+reopened cluster. Verify publication_candidate and publication_reconciled
+against the [portable procedure](../../boards/qemu-aarch64/LAB.md).
+A missing observation or unexpected child fails the test. A repeated
+run need not produce the same decision. Each must verify the original
+disk twice, reject publication replay, admit a single successor and
+verify the three-record disk. Repeat the before-release, after-release,
+release-claim and release-pin controls in the preceding section.

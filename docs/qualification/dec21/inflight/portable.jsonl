@@ -1,0 +1,23 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"c8a86ca99ed2965f79e39a0d774561de017ab0c67e3d149d8e0e8d8835b6c901"},"us":14214}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"c8a86ca99ed2965f79e39a0d774561de017ab0c67e3d149d8e0e8d8835b6c901"},"us":13107}
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"6ef1d52634cefa7612a998520af2488e"},"us":24534615}
+{"event":{"reaped_and_revoked":"arm-1"},"us":46204385}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"08a36822caa5f7691903c0abccf1c552cbea3ce66d4ab2445246f8cfe1f0a864","verified_disk":"6ef1d52634cefa7612a998520af2488e"},"us":46362660}
+{"event":{"baseline":0,"client":2148302,"followers_stopped":[2049364,2049421],"handled":0,"leader":1,"outstanding_release":"6ef1d52634cefa7612a998520af2488e","pending":1,"sample_us":14452,"started":1,"term":2},"us":46449944}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[2049364,2049398,2049421,2067260,2087837,2148302],"supervisor":2045898},"us":58457254}
+{"event":{"before":[[9556989376521017524,14261622314443963276],[9556989376521017524,12559026756752628750],[9556989376521017524,3044449169048459046]],"children":[2049364,2049398,2049421,2067260,2087837,2148302],"cut":"pending-release","fenced":2045898,"job":"6ef1d52634cefa7612a998520af2488e"},"us":58463058}
+{"event":{"prior_term":2,"reopened":[[9556989376521017524,14261622314443963276],[9556989376521017524,12559026756752628750],[9556989376521017524,3044449169048459046]],"term":3},"us":60153298}
+{"event":{"claimed":13,"issued":12,"publication_candidate":"6ef1d52634cefa7612a998520af2488e","release_revision":15},"us":60663471}
+{"event":{"job":"6ef1d52634cefa7612a998520af2488e","keys":[["owner","read"],["nodes/pc99/state","readwrite"],["nodes/armvirt/state","readwrite"],["nodes/armvirt/gateway/permit","readwrite"],["nodes/armvirt/model","read"],["nodes/armvirt/slot","read"],["nodes/issued/6ef1d52634cefa7612a998520af2488e","read"],["nodes/consumed/6ef1d52634cefa7612a998520af2488e","read"],["nodes/cancelled/6ef1d52634cefa7612a998520af2488e","read"],["nodes/quarantine/6ef1d52634cefa7612a998520af2488e","readwrite"],["nodes/released/6ef1d52634cefa7612a998520af2488e","read"],["nodes/disk/6ef1d52634cefa7612a998520af2488e","read"]],"recovery_grant":"job-retire"},"us":60983476}
+{"event":{"actor":"job-retire","from":"6ef1d52634cefa7612a998520af2488e","instance":"node-test","launch_to_reap_us":27759,"result":"SUCCESS","to":"quarantine","transaction":"txn-16","wait":"pidfd"},"us":61116030}
+{"event":{"actor":"job-retire","from":"6ef1d52634cefa7612a998520af2488e","instance":"node-test","launch_to_reap_us":54081,"result":"FAILURE","to":"repeat-retirement","transaction":"txn-17","wait":"pidfd"},"us":61182490}
+{"event":{"job":"6ef1d52634cefa7612a998520af2488e","recovery_revoked":"job-retire"},"us":61273022}
+{"event":{"actor":"controller","from":"6ef1d52634cefa7612a998520af2488e","instance":"node-test","launch_to_reap_us":20818,"result":"SUCCESS","to":"confirm-retirement","transaction":"txn-18","wait":"pidfd"},"us":61298552}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"08a36822caa5f7691903c0abccf1c552cbea3ce66d4ab2445246f8cfe1f0a864","verified_disk":"6ef1d52634cefa7612a998520af2488e"},"us":65570492}
+{"event":{"actor":"controller","from":"6ef1d52634cefa7612a998520af2488e","instance":"node-test","launch_to_reap_us":16911,"result":"SUCCESS","to":"confirm-publication","transaction":"txn-19","wait":"pidfd"},"us":65607683}
+{"event":{"actor":"controller","from":"6ef1d52634cefa7612a998520af2488e","instance":"node-test","launch_to_reap_us":21653,"result":"FAILURE","to":"deny-republication","transaction":"txn-20","wait":"pidfd"},"us":65634935}
+{"event":{"already_committed":true,"digest":"08a36822caa5f7691903c0abccf1c552cbea3ce66d4ab2445246f8cfe1f0a864","publication_reconciled":"6ef1d52634cefa7612a998520af2488e","revision":15},"us":65639550}
+{"event":{"claim_revision":27,"issued_revision":26,"replay_denied":true,"supervised_create":"efb6d66d219989aa21ca1a3479990ab4"},"us":78447137}
+{"event":{"reaped_and_revoked":"arm-2"},"us":104409670}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"4cc79fb9d4c1494419b712f612beb47057698421618f2f0f7ae50060042f58c4","verified_disk":"efb6d66d219989aa21ca1a3479990ab4"},"us":104590418}
+{"event":{"reaped_and_revoked":"pc-2"},"us":104948048}
