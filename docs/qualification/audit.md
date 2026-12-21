@@ -731,3 +731,18 @@ consumes any empty slot without overwriting an earlier claimant. This
 trades availability for single-use authorization. The surviving supervisor,
 private quorum and durable keys are dependencies. See [fault controls](dec21/readback-outage/README.md).
 Physical host fencing and recovery after supervisor failure remain open.
+
+### M5 / M6 · Releasing a reservation after the board supervisor dies
+
+High impact, high confidence, P1 at the custody boundary. Treating a
+committed guest with a consumed activation as an ordinary paused guest
+would discard the distinction between a lost claim and an unused grant.
+The [Linux reconciler](../../xtask/src/qualification/quorum/supervisor/linux/activation.rs)
+binds release to the cut, activation value and revision, promotion audit,
+old owner and any spare reservation under local process and disk fences.
+An ordinary committed cleanup requires the activation key to be absent.
+Keeping the reservation indefinitely is safer when custody is uncertain.
+Acceptance requires both consumed dispositions, both slot counts, failed
+downgrade and replay, and readback across a lost cleanup reply. New
+placement after outer custody loss and host-independent revocation
+remain unqualified.

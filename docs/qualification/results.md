@@ -6264,3 +6264,14 @@ or guest qualification follows. MAC ready and follow-up creation failed
 at the SSH login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6
 and test durable retirement across supervisor loss before attempting
 recovery with external fencing.
+
+### 2026-12-21 · Activation across local supervisor death
+
+The [four final ARM trials](dec21/supervisor-claims/README.md) preserved
+claimed and retired activation records. Both three-slot trials lost
+the cleanup reply. All four ended with zero writers, no relaunch and
+replay denied. Verified release took 5.649–6.162 s including faults.
+No remote fencing or service recovery is established. Next exercise
+loss of the outer custodian with independently witnessed disk, switch
+and process fencing. MAC ready and follow-up creation failed at the
+login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.

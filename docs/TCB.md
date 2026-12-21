@@ -2627,3 +2627,14 @@ malicious builder or administrator. [Activation retirement](qualification/contro
 requires this supervisor to survive. A retired slot is permanently
 unusable for its cut. No remote storage fence or independent failure
 domain is inferred from a paused local voter.
+
+### Retaining activation after board supervisor death
+
+The [consumed-slot experiment](qualification/supervisor.md#consumed-activation-slots)
+moves responsibility for release to a surviving trusted Linux subreaper.
+It requires trustworthy process enumeration, parent-death delivery,
+exclusive local disk locks, preserved source evidence, a private switch
+and the original voting store. A new process checks these conditions
+and compares the activation in the release transaction. The custodian
+has access to credentials and local storage and must be trusted. This
+test grants no recovery across loss of that custodian, host or store.

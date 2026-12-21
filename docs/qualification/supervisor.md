@@ -30,11 +30,13 @@ outer result.json and events.jsonl for the termination and audit verdict.
 | running | reserved-1 | Source writing, receivers paused | 2 / 3 |
 | staged | staged-1 | Source reaped, cut persisted before disk population | 1 / 2 |
 | committed | target-2 | Replacement committed before activation | 1 / 1 |
+| claimed | target-2 | Claimant killed after its permit write, receiver paused | 1 / 1 |
+| retired | target-2 | Activation slot retired, receiver paused | 1 / 1 |
 | writing | target-2 | Target acknowledged new synchronized records | 1 / 1 |
 | exited | target-2 | Target exited and disk checked before release | 0 / 0 |
 
 The private network switch adds one emulator in every case. The last
-three cases include loss of the first prepared receiver.
+five cases include loss of the first prepared receiver.
 
 ## Authority and failure handling
 
@@ -411,3 +413,42 @@ jq -es 'any(.[]; .event.replacement_damage==4194304) and
   all(.[]; .event.to!="recovered-3")' "$F/events.jsonl"
 test ! -e "$F/cold"
 ```
+
+## Consumed activation slots
+
+Use the Linux lab setup above. Run the following in a prepared private
+checkout. For independent runs, change the phase and slot count on
+the same Make target.
+
+```sh
+export TMPDIR=/var/tmp
+unset AOS_KEEP_CHECKPOINT GUEST_EXPORT_TEST GUEST_IMPORT_TEST GUEST_EXECUTE_TEST
+for phase in claimed retired; do
+  for slots in 2 3; do
+    timeout -k 15 405 make qualification-checkpoint-supervisor AOS_SUPERVISOR_PHASE="$phase" AOS_SUPERVISOR_SLOTS="$slots" || exit 1
+  done
+done
+```
+
+The worker uses the [existing decision protocol](controller.md#revision-bound-claims)
+before guest activation. In claimed it kills the decision process after
+the successful claim write. In retired it consumes a vacant slot.
+After a duplicate refusal the worker stops. The outer custodian reads
+the activation from etcd and observes the processes and disks. Killing
+the stopped supervisor destroys its live runtime state.
+
+The fresh reconciler checks local custody and conditionally releases
+the reservation. Its transaction compares the exact cut and activation
+suffix, the single activation version and modification revision, and
+the promotion audit at the owner revision. It writes the activation
+audit and supervisor audit together. The ordinary committed path
+requires an unused activation slot. A consumed record must survive.
+Three-slot trials kill the reconciler before it can reply. The custodian
+requires replay refusal, matching audit revisions, an unchanged durable
+activation and absent owner and slot. It grants no new execution.
+
+If reconciliation is inconclusive, retain the disks and store evidence,
+keep the guest offline and investigate outside the failed process.
+Never delete an activation record to make a retry succeed. A new guest
+launch needs an independent recovery decision and proof of fencing.
+See the [test ledger](dec21/supervisor-claims/README.md).

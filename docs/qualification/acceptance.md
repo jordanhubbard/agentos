@@ -2811,3 +2811,24 @@ Also force the vacant-slot branch independently of timing. In a fourth
 disposable quorum refuse retirement for the wrong digest and stale
 revision, consume the empty slot once, refuse a second retirement, then
 deny a correct late claimant. Validate the durable retirement record.
+
+### Supervisor loss with a consumed activation slot
+
+Use real two- and three-board ARM warm transfers, a private switch,
+and a separate three-member mTLS store. After promotion and before
+linking the paused destination, either kill the claimant after its
+durable write or retire the empty slot. Require a denied duplicate.
+Stop and kill the board supervisor. Reap its children. Require fresh
+reconciliation processes to refuse cleanup while a PID, reachable
+switch, disk lock, minority, stale claim revision or wrong disposition
+prevents reliable fencing. Verify the cut and single durable activation
+record in the same transaction that releases ownership and reservations.
+Preserve the consumed record, bind a durable audit entry to its revision,
+and reject replay after release. No new launch or recovery authorization
+follows. Retain ordinary committed-phase regression coverage.
+
+For each consumed disposition, also present the ordinary committed
+phase without the claim proof. It must not bypass the guard. With
+three slots, kill the cleanup process after the release transaction
+commits and before its reply. Require no reply, durable audit at the
+same revision, replay refusal, no owner or slot and no guest restart.

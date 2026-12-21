@@ -1,4 +1,5 @@
 use super::*;
+mod activation;
 pub(super) mod grant;
 pub(super) mod jail;
 pub(super) mod link;
@@ -11,6 +12,10 @@ use std::os::unix::{
     fs::{FileExt, MetadataExt, OpenOptionsExt},
     process::ExitStatusExt,
 };
+
+fn lose_fence_reply(phase: Phase, spare: bool) -> bool {
+    phase == Phase::Restore || (spare && (phase == Phase::Recovering || phase.consumed()))
+}
 
 fn disk(path: &Path) -> Result<File> {
     let file = File::options()
@@ -172,6 +177,11 @@ fn inspect(req: &Request, store: &Cluster, pid: u32, tmp: &Path) -> Result<Fence
         disks.push(("standby.raw".into(), stat.dev(), stat.ino()));
     }
     Ok(Fence {
+        activation: if phase.consumed() {
+            Some(activation::read(store, phase)?)
+        } else {
+            None
+        },
         sealed_cut: if phase.sealed() {
             let m: Value = serde_json::from_reader(File::open(dir.join("sealed/manifest.json"))?)?;
             Some(m["cut"].as_str().context("missing sealed cut")?.to_owned())
@@ -313,6 +323,11 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
             "bad source fence"
         );
         compare.push_str(&format!("\nvalue(\"fence/{id}/source-1\") = \"{digest}\""));
+        if req.phase.consumed() {
+            activation::guard(req, proof, digest, &mut compare, &mut action)?;
+        } else if req.phase == Phase::Committed {
+            compare.push_str(&format!("\nversion(\"activation/{id}/target-2\") = \"0\""));
+        }
     }
     let mut input = tempfile::tempfile()?;
     writeln!(input, "{compare}\n\n{action}\n\nget owner\n")?;
@@ -323,7 +338,7 @@ pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
             .stdin(input),
     )?;
     match reply.lines().next() {
-        Some("SUCCESS") if (restarting && req.spare) || req.phase == Phase::Restore => {
+        Some("SUCCESS") if lose_fence_reply(req.phase, req.spare) => {
             // Lose the fence reply after commit, before returning to the custodian.
             eprintln!("fault after fence");
             unsafe {
@@ -537,6 +552,32 @@ fn exercise(
     req.fence.as_mut().unwrap().revision += 1;
     decide(&req, run, tmp, "stale", "denied")?;
     req.fence = Some(proof.clone());
+    if phase.consumed() {
+        req.phase = Phase::Committed;
+        req.fence.as_mut().unwrap().activation = None;
+        decide(&req, run, tmp, "omitted-claim", "denied")?;
+        req.phase = phase;
+        let mut bad = proof.clone();
+        bad.activation.as_mut().context("missing activation")?.0 += 1;
+        req.fence = Some(bad);
+        decide(&req, run, tmp, "stale-claim", "denied")?;
+        let mut bad = proof.clone();
+        bad.activation.as_mut().context("missing activation")?.1 = if phase == Phase::Claimed {
+            "retired"
+        } else {
+            "203"
+        }
+        .to_owned();
+        req.fence = Some(bad);
+        decide(
+            &req,
+            run,
+            tmp,
+            "wrong-disposition",
+            "wrong activation disposition",
+        )?;
+        req.fence = Some(proof.clone());
+    }
     if spare {
         req.fence.as_mut().unwrap().slot_revision += 1;
         decide(&req, run, tmp, "stale-slot", "denied")?;
@@ -552,7 +593,7 @@ fn exercise(
         run,
         tmp,
         "cleanup",
-        if (restarting && spare) || phase == Phase::Restore {
+        if lose_fence_reply(phase, spare) {
             "lost fence reply"
         } else if restarting || phase == Phase::Sealed {
             "fenced"
@@ -575,9 +616,7 @@ fn exercise(
         prior == format!("{}-{}", phase.owner(), proof.revision),
         "missing fence audit"
     );
-    run.event(
-        json!({"fence_audit":prior,"reply_lost":(restarting && spare) || phase == Phase::Restore}),
-    )?;
+    run.event(json!({"fence_audit":prior,"reply_lost":lose_fence_reply(phase,spare)}))?;
     let recovery = if phase == Phase::Restore {
         let _media = custody(&req, &proof)?;
         store.confirm(run, "reloading-1")?;
@@ -718,6 +757,9 @@ get owner
             .args(["get", &audit_key, "--print-value-only"]),
     )?;
     ensure!(audit == prior, "bad audit");
+    if phase.consumed() {
+        activation::verify(&store, phase, &proof, run, revision(&store, &audit_key)?)?;
+    }
     Ok(
         json!({"phase":phase,"instance":id,"spare":spare,"supervisor":pid,"children_reaped":proof.children,
         "kill_to_reap_ms":fence_ms,"kill_to_verified_release_ms":start.elapsed().as_millis(),"audit":audit,

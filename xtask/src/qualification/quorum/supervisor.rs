@@ -13,12 +13,17 @@ pub(in super::super) enum Phase {
     Restore,
     Storage,
     Committed,
+    Claimed,
+    Retired,
     Writing,
     Recovering,
     Exited,
 }
 
 impl Phase {
+    fn consumed(self) -> bool {
+        matches!(self, Self::Claimed | Self::Retired)
+    }
     fn sealed(self) -> bool {
         matches!(self, Self::Sealed | Self::Restore)
     }
@@ -26,9 +31,13 @@ impl Phase {
         match self {
             Self::Running => "reserved-1",
             Self::Staged | Self::Sealed | Self::Restore => "staged-1",
-            Self::Storage | Self::Committed | Self::Writing | Self::Recovering | Self::Exited => {
-                "target-2"
-            }
+            Self::Storage
+            | Self::Committed
+            | Self::Claimed
+            | Self::Retired
+            | Self::Writing
+            | Self::Recovering
+            | Self::Exited => "target-2",
         }
     }
     fn disks(self, spare: bool) -> Vec<&'static str> {
@@ -44,7 +53,9 @@ impl Phase {
             if spare {
                 disks.push("standby.raw");
             }
-        } else if matches!(self, Self::Committed | Self::Writing | Self::Recovering) {
+        } else if self.consumed()
+            || matches!(self, Self::Committed | Self::Writing | Self::Recovering)
+        {
             disks.push("standby.raw");
         }
         disks
@@ -138,7 +149,20 @@ version("audit/{id}/recovered-3") = "0""#
         self.barrier == Some(Phase::Recovering)
     }
     pub(in super::super) fn barrier(&self, run: &Run, phase: Phase, dir: &Path) -> Result<()> {
-        let phase = if phase == Phase::Sealed && self.barrier == Some(Phase::Restore) {
+        let phase = if phase == Phase::Committed && self.barrier.is_some_and(Phase::consumed) {
+            let point = self.barrier.context("missing activation phase")?;
+            let fence: Value = serde_json::from_reader(File::open(run.dir.join("fence.json"))?)?;
+            ensure!(
+                fence["instance"] == self.instance && fence["source_reaped"] == true,
+                "invalid source fence"
+            );
+            self.consume_activation(
+                run,
+                fence["cut"].as_str().context("missing cut")?,
+                point == Phase::Retired,
+            )?;
+            point
+        } else if phase == Phase::Sealed && self.barrier == Some(Phase::Restore) {
             Phase::Restore
         } else if phase == Phase::Writing && self.recovering() {
             Phase::Recovering
@@ -183,6 +207,7 @@ struct Request {
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Fence {
+    activation: Option<(u64, String)>,
     supervisor: u32,
     children: Vec<i32>,
     directory: PathBuf,

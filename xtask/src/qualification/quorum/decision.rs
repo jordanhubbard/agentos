@@ -296,6 +296,33 @@ impl Cluster {
         )
     }
 
+    pub(super) fn consume_activation(&self, run: &Run, digest: &str, retire: bool) -> Result<()> {
+        let revision = self.readback_commit(&run.child("before-stop")?, "staged-1")?;
+        let suffix = if retire {
+            ensure!(self.retire_claim(digest, revision)?, "slot already taken");
+            "retired".to_owned()
+        } else {
+            let child =
+                self.launch_decision(run, digest, "lost-permit", Some("claimed"), Some(revision))?;
+            let pid = child.0.id();
+            self.collect(run, digest, "lost-permit", Some("claimed"), child)?;
+            pid.to_string()
+        };
+        ensure!(
+            self.decision(run, digest, "duplicate", None, Some(revision))? == Some(false),
+            "second permit"
+        );
+        let key = format!("activation/{}/target-2", self.instance);
+        ensure!(
+            output(
+                self.ctl("controller")
+                    .args(["get", &key, "--print-value-only"])
+            )? == format!("{digest}-{suffix}"),
+            "wrong activation"
+        );
+        run.event(json!({"consumed":suffix,"owner_revision":revision,"duplicate_denied":true,"cut":digest}))
+    }
+
     fn interrupt_readback(&self, run: &Run, probe: impl FnOnce() -> Result<()>) -> Result<u64> {
         let fault = run.child("readback-outage")?;
         let peer = &self.members[(self.index + 1) % 3];
