@@ -3389,3 +3389,29 @@ and the VMM refused the FP context. The source resumed, verified its
 FP witness and revoked storage after exit. No dispatch occurred. The
 trial did not explicitly confirm replica cancellation on exhaustion.
 All five guardian receipts recorded zero remaining children.
+
+### RAM refresh limits and cancellation
+
+[Reproduction](receiver.md#bound-the-v7-refresh) · [Events](dec21/refresh.jsonl) ·
+[Toolchain](dec21/refresh.txt) · [Hashes](dec21/refresh.sha256)
+
+The initial normal, busy and limit trials used the
+[earlier implementation](dec21/refresh-initial.sha256). They measured
+6812680 and 8839652 µs to the application for the first two cases.
+The third stopped before writing page two and verified the original
+17 records. The earlier exhausted trial prompted explicit cancellation
+of the replica even after a successful refresh.
+
+With that fix the one-page cap again refused page two with no
+suspension attempt and 17 records on the original guest. Busy-cancel
+recorded 12 block refusals and 18 records. Damaging the seed also
+cancelled, with 20 records. All three confirmed that the separate
+receiver stopped unsealed. The mismatched receipt denied promotion
+with staged-1 still the owner. The 16384-page repeat completed with
+28 records, dispatch 4002 ms and application 5841689 µs. The busy
+retry with native pressure verified 24 records, at least 1776 IPC
+rounds, dispatch 6772 ms and application 8536568 µs. The v5 control
+verified 19 records and missed the application limit by 4579 µs.
+All ten guardian receipts recorded zero children and scratch removal.
+The final host run passed 276 xtask unit tests, two integration tests,
+test-host and policy-check with remoteos-sdl absent.

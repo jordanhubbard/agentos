@@ -186,13 +186,27 @@ pub(super) fn test(
     let stage_option = measure_move && std::env::var_os("AOS_FP_STAGE").is_some();
     let precopy_mode = std::env::var_os("AOS_FP_PRECOPY");
     let online_v7 = precopy_mode.is_some();
+    let storage = std::env::var("AOS_FP_STORAGE").ok();
+    let refresh_limit = precopy::refresh_limit(
+        std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").as_deref(),
+        precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
+            && storage.as_deref() == Some("transfer"),
+    )?;
     if let Some(mode) = precopy_mode.as_deref() {
+        let allowed = match storage.as_deref() {
+            Some("transfer") => mode == "copy" || mode == "reject",
+            Some("busy" | "busy-cancel" | "mismatch" | "damaged") => mode == "copy",
+            _ => false,
+        };
+        let conflicts = [
+            "AOS_FP_SOURCE_RAM",
+            "AOS_KEEP_CHECKPOINT",
+            "AOS_SUPERVISOR_PHASE",
+            "AOS_FP_RECOVER",
+        ];
         ensure!(
-            measure_move && run_writer && !stage_option && (mode == "copy" || mode == "reject")
-                && ["AOS_FP_SOURCE_RAM", "AOS_KEEP_CHECKPOINT", "AOS_SUPERVISOR_PHASE", "AOS_FP_RECOVER"]
-                    .iter().all(|key| std::env::var_os(key).is_none())
-                && matches!(std::env::var("AOS_FP_STORAGE").as_deref(),Ok("transfer"|"busy"|"mismatch"|"damaged"))
-                && (mode != "reject" || std::env::var("AOS_FP_STORAGE").as_deref()==Ok("transfer")),
+            measure_move && run_writer && !stage_option && allowed
+                && conflicts.iter().all(|key| std::env::var_os(key).is_none()),
             "pre-copy requires an independent fenced v7 move using anonymous RAM and no sealed recovery"
         );
     }
@@ -431,6 +445,7 @@ pub(super) fn test(
             }
         }
     }
+    let mut ram_limited = false;
     if online_ram {
         if online_v7 {
             ensure!(
@@ -444,7 +459,7 @@ pub(super) fn test(
                 "wrong online receiver ABI"
             );
         }
-        precopy::online(
+        ram_limited = precopy::online(
             run,
             dir,
             &mut src,
@@ -453,9 +468,10 @@ pub(super) fn test(
             id,
             reject,
             online_v7,
+            refresh_limit,
         )?;
     }
-    if slow || disconnected || reject {
+    if slow || disconnected || reject || ram_limited {
         service
             .take()
             .context("no replica")?
@@ -494,6 +510,7 @@ pub(super) fn test(
         "accepted incompatible ABI"
     );
     let cancel = mismatch
+        || ram_limited
         || limited
         || slow
         || disconnected
@@ -665,6 +682,12 @@ pub(super) fn test(
         sleep(Duration::from_millis(delay));
     };
     let Some(state) = state else {
+        // Exhaustion after a successful online refresh leaves a replica
+        // waiting for the final frame. Refuse publication and reap it
+        // before releasing the standby reservation.
+        if let Some(replica) = service.take() {
+            replica.cancel(run, false)?;
+        }
         if vectors {
             ensure!(
                 !dest.try_exists()?
@@ -751,7 +774,7 @@ pub(super) fn test(
                 || (later > t
                     && ((relocated && witnessed && attempt == 12)
                         || (busy_cancel && attempt == 12)
-                        || (online_v7 && reject && attempt == 0)
+                        || (online_v7 && (reject || ram_limited) && attempt == 0)
                         || (fp_retry && plan.earliest == 13 && attempt == 12)
                         || (mismatch
                             && matches!(suite, Suite::CheckpointFpMismatch)
@@ -760,7 +783,7 @@ pub(super) fn test(
         );
         return Ok(
             json!({"scope":"standby cancelled before final suspension","source_survived":true,"fp_cancelled":vectors,"abi_mismatch":mismatch,"attempts":attempt,"disk_budget_exhausted":limited,
-             "nonconvergent":slow,"interrupted_frame":disconnected,"ram_rejected":reject,
+             "nonconvergent":slow,"interrupted_frame":disconnected,"ram_rejected":reject,"refresh_limit_exceeded":ram_limited,
              "switch_connected":false,"pid":pid,"uptime":[t,later],"standby_ms":receiver.elapsed_ms,
              "writer":writer,"source_records":rows}),
         );
@@ -2103,7 +2126,7 @@ fn export_guest(
         )?;
         result
     } else if let Snapshot::Delta(receiver) = snapshot {
-        precopy::sweep(run, dir, src, receiver, id, &extents, true)?
+        precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?
     } else {
         read_ram(&extents, output, id.as_bytes(), 512 << 20, |val, size| {
             if !first && matches!(snapshot, Snapshot::Interrupt) {

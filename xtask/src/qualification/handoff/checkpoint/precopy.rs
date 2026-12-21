@@ -58,7 +58,40 @@ pub(super) struct Seed {
     passes: u8,
 }
 
-fn patch(mem: &File, offset: u64, old: &[u8], new: &[u8]) -> Result<usize> {
+#[derive(Debug)]
+struct RefreshLimit;
+impl std::fmt::Display for RefreshLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("online RAM refresh page limit reached")
+    }
+}
+impl std::error::Error for RefreshLimit {}
+
+pub(super) enum Pass {
+    Seed,
+    Refresh(usize),
+    Final,
+}
+
+pub(super) fn refresh_limit(input: Option<&std::ffi::OsStr>, allowed: bool) -> Result<usize> {
+    let total = SIZE as usize / PAGE;
+    let Some(raw) = input else {
+        return Ok(total - 1);
+    };
+    ensure!(
+        allowed,
+        "RAM refresh limit requires a fenced v7 copy without fault injection"
+    );
+    let text = raw.to_str().context("non-UTF8 page limit")?;
+    let pages = text.parse::<usize>()?;
+    ensure!(
+        pages > 0 && pages < total && pages.to_string() == text,
+        "invalid RAM refresh page limit"
+    );
+    Ok(pages)
+}
+
+fn patch(mem: &File, offset: u64, old: &[u8], new: &[u8], remaining: usize) -> Result<usize> {
     ensure!(
         old.len() == new.len() && new.len() % PAGE == 0,
         "invalid RAM delta"
@@ -70,6 +103,9 @@ fn patch(mem: &File, offset: u64, old: &[u8], new: &[u8]) -> Result<usize> {
         .enumerate()
     {
         if a != b {
+            if count == remaining {
+                return Err(RefreshLimit.into());
+            }
             mem.write_all_at(b, offset + (i * PAGE) as u64)?;
             count += 1;
         }
@@ -110,8 +146,9 @@ pub(super) fn sweep(
     standby: &mut warm::Standby,
     id: &str,
     extents: &[(u64, u64)],
-    frozen: bool,
+    pass: Pass,
 ) -> Result<(String, usize)> {
+    let frozen = matches!(pass, Pass::Final);
     let start = Instant::now();
     let state = if frozen { "paused" } else { "running" };
     ensure!(src.status()? == state, "wrong source run state");
@@ -119,10 +156,11 @@ pub(super) fn sweep(
     let receiver = import::receiver_frames(&standby.mem, standby.page)?;
     let prior = standby.seed.as_ref();
     let round = prior.map_or(1, |p| p.passes + 1);
-    ensure!(
-        matches!((round, frozen), (1 | 2, false) | (3, true)),
-        "out-of-order RAM pass"
-    );
+    let budget = match (round, pass) {
+        (1, Pass::Seed) | (3, Pass::Final) => SIZE as usize / PAGE,
+        (2, Pass::Refresh(limit)) => limit,
+        _ => bail!("out-of-order RAM pass"),
+    };
     if let Some(pin) = prior {
         ensure!(
             pin.layout == extents && pin.receiver == receiver,
@@ -154,7 +192,7 @@ pub(super) fn sweep(
                 pages += FRAME / PAGE;
             } else {
                 mem.read_exact_at(&mut old, offset)?;
-                pages += patch(mem, offset, &old, &new)?;
+                pages += patch(mem, offset, &old, &new, budget - pages)?;
             }
             index += 1;
         }
@@ -195,7 +233,8 @@ pub(super) fn online(
     id: &str,
     damage: bool,
     running_v7: bool,
-) -> Result<()> {
+    limit: usize,
+) -> Result<bool> {
     let pause = Instant::now();
     if !running_v7 {
         ensure!(
@@ -223,7 +262,7 @@ pub(super) fn online(
     }
     let source = File::open(dir.join("source.raw"))?;
     let before = writes::records(&source, id)?;
-    sweep(run, dir, src, standby, id, &extents, false)?;
+    sweep(run, dir, src, standby, id, &extents, Pass::Seed)?;
     // A fast seed can finish inside one writer period. Keep the source
     // running until a new sector is visible before starting the next pass.
     let at_seed = writes::records(&source, id)?;
@@ -244,7 +283,8 @@ pub(super) fn online(
         byte[0] ^= 1;
         standby.mem.write_all_at(&byte, offset)?;
     }
-    let result = sweep(run, dir, src, standby, id, &extents, false);
+    let result = sweep(run, dir, src, standby, id, &extents, Pass::Refresh(limit));
+    let exhausted = running_v7 && !damage && result.as_ref().is_err_and(|e| e.is::<RefreshLimit>());
     if damage {
         ensure!(
             result.is_err_and(|e| e.is::<import::RamMismatch>())
@@ -252,6 +292,10 @@ pub(super) fn online(
             "corruption was not rejected"
         );
         warm::require_idle(&standby.port)?;
+    } else if exhausted {
+        standby.check_ready()?;
+        standby.seed = None;
+        run.event(json!({"phase":"refresh-limit","pages_written":limit,"first_refused":limit+1}))?;
     } else {
         result?;
     }
@@ -262,12 +306,39 @@ pub(super) fn online(
     );
     run.event(
         json!({"phase":"ram-online-progress","before":before,"after":after,"seed_rejected":damage}),
-    )
+    )?;
+    Ok(exhausted)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refresh_stops_before_first_excess_page() -> Result<()> {
+        let limit = |s: &str, ok| refresh_limit(Some(std::ffi::OsStr::new(s)), ok);
+        assert_eq!(limit("1", true)?, 1);
+        assert!(limit("1", false).is_err());
+        for text in ["", "0", "01", "-1", "2 ", "131072", "18446744073709551616"] {
+            assert!(limit(text, true).is_err());
+        }
+        let f = tempfile::tempfile()?;
+        f.set_len((3 * PAGE) as u64)?;
+        let first = patch(&f, 0, &[0; PAGE], &[1; PAGE], 1)?;
+        assert_eq!(first, 1);
+        assert!(patch(&f, PAGE as u64, &[0; PAGE], &[2; PAGE], 1 - first)
+            .unwrap_err()
+            .is::<RefreshLimit>());
+        assert!(patch(&f, PAGE as u64, &[0; 2 * PAGE], &[3; 2 * PAGE], 1)
+            .unwrap_err()
+            .is::<RefreshLimit>());
+        let mut bytes = [0; 3 * PAGE];
+        f.read_exact_at(&mut bytes, 0)?;
+        assert_eq!(bytes[..PAGE], [1; PAGE]);
+        assert_eq!(bytes[PAGE..2 * PAGE], [3; PAGE]);
+        assert_eq!(bytes[2 * PAGE..], [0; PAGE]);
+        Ok(())
+    }
 
     #[test]
     fn frame_map_rejects_aliases_and_preserves_guest_order() -> Result<()> {
@@ -325,9 +396,9 @@ mod tests {
         changed[0] = 1;
         changed[PAGE - 1] = 2;
         changed[FRAME - 1] = 3;
-        assert_eq!(patch(&mem, FRAME as u64, &zero, &changed)?, 2);
-        assert_eq!(patch(&mem, 0, &zero, &zero)?, 0);
-        assert!(patch(&mem, 0, &zero, &changed[1..]).is_err());
+        assert_eq!(patch(&mem, FRAME as u64, &zero, &changed, 2)?, 2);
+        assert_eq!(patch(&mem, 0, &zero, &zero, 0)?, 0);
+        assert!(patch(&mem, 0, &zero, &changed[1..], 2).is_err());
         let offsets = vec![FRAME as u64, 0];
         let digest = format!("{:x}", Sha256::digest([changed, zero].concat()));
         let mut seed = Seed {

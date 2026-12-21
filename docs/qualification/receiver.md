@@ -1456,3 +1456,29 @@ state, the original frame maps, complete RAM readback from the new
 board, both storage providers and exclusive quorum activation. The
 guest executes the FP workload after the online passes. This is a
 local experiment with a final stop, without a durable restart image.
+
+### Bound the v7 refresh
+
+On the fenced pre-copy path, AOS_FP_MAX_REFRESH_PAGES is a canonical
+decimal page count from 1 through 131071. Without an explicit limit
+the refresh must still change fewer pages than a complete seed.
+The limit applies only to the second online pass, in 4096-byte pages.
+It bounds guest RAM writes in that pass. It does not bound source
+reads, the first seed, final stopped copy, disk traffic or downtime.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_MAX_REFRESH_PAGES=1
+make qualification-checkpoint-fp-precopy AOS_FP_MAX_REFRESH_PAGES=16384
+make qualification-checkpoint-fp-precopy AOS_FP_STORAGE=busy-cancel
+```
+
+Custom limits require copy mode and ordinary transfer storage. A
+change over budget aborts before writing that page. In the first
+scenario require refresh-limit, no final suspension attempt and no
+switch connection. The larger budget is intended to permit a full
+transfer for this guest. Check activated, released and the state
+digests to establish a move. A safe cancellation can exit zero.
+Busy-cancel must hold storage across twelve refusals, resume the
+source and verify the original journal. Both cancellation paths
+require replica-cancelled with sealed=false and source progress.
+The lab terminates the surviving guest after collecting evidence.

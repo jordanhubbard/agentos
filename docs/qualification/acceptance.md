@@ -1735,3 +1735,18 @@ Reject a changed frame map, an altered seed or a mismatched storage
 receipt. For seed damage prove the source survives and the destination
 never runs. Preserve the original v5 RAM path and ordinary v7 transfer.
 Record dirty page counts, all stop attempts and application times.
+
+### Online refresh write limit
+
+Before final suspension allow an optional positive 4 KiB page limit
+for the second online pass only. Stop before writing the first page
+over budget. For a one-page limit verify that the partial destination
+cannot run, no final replica seal or ownership transfer occurs and the
+source keeps the original PID, FP witness and progressing journal.
+Reject malformed limits and incompatible scenarios. Test equality,
+overflow into the next frame, and a limit large enough for a real move.
+
+Force twelve busy refusals with an unsealed online replica. Require
+an explicit incomplete-binding acknowledgment, no seal and no final
+cut. Release the held request only after the source resumes and
+confirm guest progress before revoking storage and releasing the slot.
