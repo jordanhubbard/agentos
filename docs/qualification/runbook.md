@@ -651,3 +651,11 @@ on the strength of that file alone. A hung kernel wait can exceed the
 deadline. A timeout, process death or local cleanup cannot authorize
 failover or establish remote fencing. The outer disposable test runner,
 other suites and non-Linux hosts lack this guarantee.
+
+## Rehearse the ARM v7 transfer with a revocable source
+
+Follow the [fenced move procedure](volume.md#arm-v7-fenced-move).
+Use a fresh private lab for each command. Keep the reported evidence
+directory on failure. Do not manually resume either board or retry
+a grant against the old socket. Require guardian cleanup before
+recreating the lab. This scenario has no persistent restart authority.

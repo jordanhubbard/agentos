@@ -2512,3 +2512,43 @@ tests. `make test-host policy-check` passed with optional remoteos-sdl
 absent. The full OS gate was not rerun for these host changes. M6–M8
 remain partial. Task `task_7266739f47734f7eb3d79e57e03abfd1` covers
 transfer and exclusive admission across separate storage roots.
+
+### ARM v7 source storage fence, December 20
+
+[Procedure and boundaries](volume.md#arm-v7-fenced-move) ·
+[Receipts and ordered events](dec20/fenced-fp.jsonl) ·
+[Source and local evidence hashes](dec20/fenced-fp.sha256).
+
+Linux, QEMU AArch64 TCG and private local etcd. Both final transfers
+matched all exported and read-back fields including 536870912 RAM
+bytes by digest. The Buildroot shell, memory challenge, FP witness,
+open HTTP exchange and writer continued. No HTTP retry was observed.
+Receipt and dispatch use the existing suspension timing origin.
+The writer interval includes sampling uncertainty and guest pacing.
+Total includes building, booting and post-transfer checks.
+
+|Trial|Dispatch ms|Application receipt ms|Visible write gap s|Frozen records → acknowledged total|Total s|
+|---|---:|---:|---:|---:|---:|
+|move|3411|5770|6.308–6.319|8 → 22|87.963|
+|repeat, Make default|3409|6299|6.244–6.255|7 → 24|90.261|
+
+Both rejected the retained NBD client and stale rotation. Both
+rejected promotion with the ordinary source digest, then with the
+tagged source fence but no receipt. Publication succeeded once.
+Absent and final-mismatch verified the receiver then failed promotion
+with the owner still staged. Final-before and final-after lost the
+worker to SIGKILL on opposite sides of rotation. No negative trial
+dispatched. Ordinary passed without NBD. Reboot passed the independent
+cold transfer in 70.284 s after correcting an invalid outer timeout
+option that prevented the initial invocation from starting.
+
+The two base runs precede the patch at 9314a578b5. One, missing,
+mismatch, before and after exercised the initial implementation before
+persisting the NBD requirement in the source fence. The other eight
+trials used the final source manifest. All 15 removed scratch with
+zero children left. Full logs remain under local _build/evidence by ID.
+Clean clone cargo test --offline -p xtask passed 260 unit and two
+integration tests. make test-host policy-check passed with the optional
+remoteos-sdl check skipped. No new kernel or target image change,
+full OS gate or physical acceptance was claimed. Destination provider
+enforcement remains open under task_2845c9a2c53546989ec21f1679897492.

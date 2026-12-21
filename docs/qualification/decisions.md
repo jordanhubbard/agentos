@@ -325,3 +325,16 @@ The disposable trial never reverts an uncertain change. A distributed
 controller still needs durable recovery of the transaction and an
 independent storage principal. A local NBD readback by a trusted
 helper does not cover an untrusted host or a second storage path.
+
+### Bind a source storage fence to the ARM v7 cut
+
+Use the existing pause, independent export, private disk copy and
+receiver readback. A cold generation advances the disk but discards
+execution state. A board stream would move unrelated services.
+[The fenced move](volume.md#arm-v7-fenced-move) keeps the older raw
+and cold paths as controls. A distinct source fence encoding prevents
+an ordinary promotion compare from matching a storage-constrained cut.
+The controller records the provider result. It remains trusted to
+observe actual revocation and to guard the new private file and QMP.
+Until an independent storage service controls both hosts, prohibit
+automated takeover after controller loss in this configuration.

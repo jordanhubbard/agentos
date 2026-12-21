@@ -1443,3 +1443,14 @@ Corrupt a private byte outside the journal and generation sectors
 after the source dies and require full NBD digest rejection. Kill
 the controller after a successful quorum storage acknowledgment
 but before activation and require zero replacement launches.
+
+### ARM v7 import with a revocable source disk
+
+Keep the ordinary FP move as a control. Require actual source QEMU NBD
+writes, a paused source, provider rotation under the I/O lock and rejection
+of retained read, write, flush and reconnect before copying. Bind the
+unchanged disk and exact guest cut to the quorum promotion transaction.
+Missing or incorrect storage records must block promotion. Kill the
+controller on both sides of rotation and require bounded cleanup without
+activation. Require existing receiver RAM, CPU, FP, write and open TCP
+checks on success. This lab trusts the host and private destination.

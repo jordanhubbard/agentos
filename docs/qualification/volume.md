@@ -1415,3 +1415,60 @@ integration tests. make test-host policy-check passed with optional
 remoteos-sdl absent. No full OS gate or physical test ran for these
 host-only changes. Task task_04b4f5f913bd44f2a2c28f9d1944aad3 covers
 binding storage revocation to retained guest execution state.
+
+## ARM v7 fenced move
+
+On Linux use the ordinary checkpoint-fp-move setup and the nbdkit and
+libnbd development dependencies from the storage epoch test. This test
+creates a new 64 MiB disposable file. No volume generation, retained
+checkpoint or physical disk is required. Leave AOS_KEEP_CHECKPOINT
+unset. The FP test uses an instrumented AArch64 image, Buildroot, one
+guest and two QEMU boards on one host with a private switch and three
+disposable etcd members.
+
+```sh
+make qualification-checkpoint-fp-move
+make qualification-checkpoint-fp-fenced
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=before
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=after
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=missing
+make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=mismatch
+```
+
+The last four commands must exit nonzero. Check the printed evidence
+directory for each. Require scratch_removed and zero children_remaining
+in result.json. In events.jsonl reject any commit or dispatched phase
+in a negative run. For before and after require storage-controller-loss
+at that side of rotation and a killed worker. For missing and mismatch
+require verified-before-activation, then a failed target-2 transaction
+with staged-1 still the owner. An unrelated timeout fails the test.
+
+The [controller](../../xtask/src/qualification/handoff/checkpoint/volume/epoch/fenced.rs)
+holds a second libnbd connection from before source boot. Source QEMU
+uses a private NBD export. After guest suspension and QMP stop, require
+durable writes by that QEMU PID at 1 and 8 MiB. Rotate to an unissued
+grant under the provider lock, reject a second rotation by the old
+owner and require the connected probe to receive EPERM for write,
+flush and read. A fresh connection with its original grant must fail.
+Compare the complete disk before and after denial, across the copy
+and after source reap and provider teardown.
+
+The [cut](../../xtask/src/qualification/handoff/checkpoint/import.rs)
+includes instance, image, disk, ABI, RAM, CPU, device, interrupt and
+FP digests, counter frequency and virtual time. The source fence stores
+nbd-v1- followed by that cut. Before writing the storage receipt try
+both a controller using the ordinary digest and one requiring storage.
+Both promotions must fail. Create fence/INSTANCE/storage-1 once under
+the exact staged owner and source fence. Reject duplicate publication.
+The promotion compares both records atomically after receiver readback.
+The mismatch trial substitutes a different valid-length digest.
+
+This tests stop-and-copy and the existing HTTP and writer witnesses.
+Guest time and network delivery can pause. The host-controlled peer
+holds half the response, so the measured receipt interval is specific
+to this workload. The single trusted UID can open the raw files and
+control the boards and store. NBD grants protect protocol operations
+only. The destination has its own private writable copy and depends on
+the controller to withhold execution. Controller death aborts this lab.
+No multi-host storage exclusion, recovery of the paused VM, live disk
+precopy or cross-ISA execution is established.

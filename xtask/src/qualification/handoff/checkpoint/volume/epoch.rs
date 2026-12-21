@@ -3,6 +3,7 @@
 use super::*;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt};
 
+pub(in super::super::super) mod fenced;
 mod handoff;
 fn grant() -> Result<String> {
     let mut key = [0u8; 32];
@@ -67,6 +68,9 @@ impl Provider {
             .arg(&socket)
             .arg(tools.join("epoch-provider.so"))
             .arg(format!("root={}", dir.display()));
+        if phase == "fp" {
+            cmd.arg("source=yes");
+        }
         if phase == "guest" {
             cmd.arg("guest=yes");
         }

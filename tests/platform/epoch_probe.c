@@ -54,7 +54,23 @@ int main(int argc, char **argv) {
   const char *mode = argv[3];
   unsigned char poison[512];
   memset(poison, 0xab, sizeof poison);
-  if (!strcmp(mode, "rotate")) {
+  if (!strcmp(mode, "retained")) {
+    struct nbd_handle *old = connect_epoch("first", 1);
+    unsigned char data[512];
+    CHECK(nbd_pread(old, data, sizeof data, 1 << 20, 0) == 0);
+    int fd = open("retained-ready", O_CREAT | O_EXCL | O_WRONLY, 0600);
+    CHECK(fd >= 0);
+    close(fd);
+    CHECK(getchar() == '!');
+    CHECK(nbd_pwrite(old, poison, sizeof poison, 1 << 20, 0) == -1 &&
+          nbd_get_errno() == EPERM);
+    CHECK(nbd_flush(old, 0) == -1 && nbd_get_errno() == EPERM);
+    CHECK(nbd_pread(old, data, sizeof data, 1 << 20, 0) == -1 &&
+          nbd_get_errno() == EPERM);
+    connect_epoch("first", 0);
+    nbd_close(old);
+    puts("retained write flush read reconnect denied");
+  } else if (!strcmp(mode, "rotate")) {
     struct nbd_handle *old = connect_epoch("first", 1);
     record(old, 1);
     record(old, 2);

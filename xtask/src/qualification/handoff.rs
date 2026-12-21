@@ -96,6 +96,8 @@ enum Boot {
 }
 
 struct Node {
+    #[cfg(target_os = "linux")]
+    storage: Option<volume::epoch::fenced::Source>,
     vm: Process,
     monitor: Monitor,
     cc: PathBuf,
@@ -212,6 +214,8 @@ impl Node {
         let mut vm = run.launch(&mut cmd, name)?;
         let monitor = Monitor::open(&qmp, &mut vm)?;
         Ok(Self {
+            #[cfg(target_os = "linux")]
+            storage: None,
             vm,
             monitor,
             cc,
@@ -624,12 +628,29 @@ pub(super) fn supervise(
     if checkpoint {
         File::create_new(&disk)?.set_len(64 << 20)?;
     }
-    let mut src = Node::start(
+    #[cfg(target_os = "linux")]
+    let storage = volume::epoch::fenced::Source::start(run, sockets.path(), &id, suite)?;
+    #[cfg(target_os = "linux")]
+    let uri = storage.as_ref().map(|s| s.uri());
+    #[cfg(not(target_os = "linux"))]
+    let uri = {
+        ensure!(
+            std::env::var_os("AOS_FP_STORAGE").is_none(),
+            "storage test requires Linux"
+        );
+        None
+    };
+    let mut src = Node::start_inner(
         run,
         sockets.path(),
         Boot::Source,
         checkpoint.then_some(&disk),
+        uri,
     )?;
+    #[cfg(target_os = "linux")]
+    {
+        src.storage = storage;
+    }
     let mut cc = src.connect()?;
     let login = wait_for_guest_console_login_on_cc(
         &src.cc,

@@ -24,6 +24,7 @@ pub(super) struct Cluster {
     peer_endpoints: Vec<String>,
     index: usize,
     seq: u32,
+    storage_required: bool,
     discard_volume_commit: bool,
     pub(super) instance: String,
     spare: bool,
@@ -177,6 +178,7 @@ impl Cluster {
             peer_endpoints: peers.to_vec(),
             index: 0,
             seq: 0,
+            storage_required: false,
             discard_volume_commit: false,
             instance: id.to_owned(),
             spare,
@@ -387,10 +389,16 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
                 "invalid cut digest"
             );
             let fence = format!("fence/{id}/source-1");
+            // A controller that loses its local policy cannot match a
+            // staged NBD cut using the ordinary raw-disk promotion path.
+            let prefix = if self.storage_required { "nbd-v1-" } else { "" };
+            if self.storage_required && new == Some("target-2") {
+                compare.push_str(&format!("\nvalue(\"fence/{id}/storage-1\") = \"{digest}\""));
+            }
             if new == Some("staged-1") {
                 ensure!(old == Some("reserved-1"), "wrong source epoch");
                 compare.push_str(&format!("\nversion(\"{fence}\") = \"0\""));
-                op.push_str(&format!("\nput {fence} {digest}"));
+                op.push_str(&format!("\nput {fence} {prefix}{digest}"));
             } else {
                 if new == Some("reloading-1") {
                     ensure!(old == Some("staged-1") && self.spare, "invalid reload");
@@ -406,7 +414,7 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
                         ));
                     }
                 }
-                compare.push_str(&format!("\nvalue(\"{fence}\") = \"{digest}\""));
+                compare.push_str(&format!("\nvalue(\"{fence}\") = \"{prefix}{digest}\""));
             }
         }
         if matches!(new, Some("fenced-2" | "recovered-3")) {
@@ -563,11 +571,12 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             .lines()
             .find(|l| matches!(*l, "SUCCESS" | "FAILURE"))
             .context("no transaction result")?;
+        run.event(json!({"transaction":name,"from":old,"to":new,"instance":id,"result":result}))?;
         ensure!(
             (result == "SUCCESS") == expected,
             "unexpected {name} outcome: {response}"
         );
-        run.event(json!({"transaction":name,"from":old,"to":new,"instance":id,"result":result}))
+        Ok(())
     }
     // Exercise contention using the lab controller identity. Only try
     // acquiring an empty third slot or releasing its own reservation.
@@ -644,6 +653,39 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             Some(digest),
         )?;
         self.confirm(run, "staged-1")
+    }
+    #[cfg(target_os = "linux")]
+    pub(super) fn stage_storage(&mut self, run: &Run, digest: &str, mode: &str) -> Result<()> {
+        self.storage_required = true;
+        self.stage_cut(run, digest)?;
+        self.storage_required = false;
+        self.cas_volume(run, Some("staged-1"), Some("target-2"), false, Some(digest))?;
+        self.storage_required = true;
+        self.cas_volume(run, Some("staged-1"), Some("target-2"), false, Some(digest))?;
+        if mode == "missing" {
+            return run.event(json!({"phase":"storage-ack-omitted"}));
+        }
+        let id = &self.instance;
+        let key = format!("fence/{id}/storage-1");
+        let compare=format!(
+            "value(\"owner\") = \"{id}-staged-1\"\nvalue(\"fence/{id}/source-1\") = \"nbd-v1-{digest}\"\nversion(\"{key}\") = \"0\""
+        );
+        let mut value = digest.to_owned();
+        if mode == "mismatch" {
+            value.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });
+        }
+        let op = format!("put {key} {value}");
+        for expected in [true, false] {
+            self.transition(
+                run,
+                Some("staged-1"),
+                Some("storage-fenced"),
+                expected,
+                &compare,
+                &op,
+            )?;
+        }
+        run.event(json!({"phase":"storage-ack","cut":value}))
     }
     pub(super) fn require_staged(&mut self, run: &Run) -> Result<()> {
         self.cas(run, Some("reserved-1"), Some("rollback-1"), false)?;

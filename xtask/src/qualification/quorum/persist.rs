@@ -354,6 +354,7 @@ value("move/{id}/done") = "{head}""#
             peer_endpoints: self.peers,
             index: 0,
             seq: 0,
+            storage_required: false,
             discard_volume_commit: false,
             instance: id.to_owned(),
             spare: false,

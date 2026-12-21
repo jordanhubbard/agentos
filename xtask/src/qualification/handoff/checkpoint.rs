@@ -686,6 +686,12 @@ pub(super) fn test(
         Ok(())
     };
     check(&source, 1 << 20)?;
+    #[cfg(target_os = "linux")]
+    let frozen = src
+        .storage
+        .take()
+        .map(|s| s.freeze(run, dir, src.vm.0.id()))
+        .transpose()?;
     let cut = Instant::now();
     let interrupt = matches!(suite, Suite::CheckpointRamLoss);
     let cut_result = frozen_copy(dir, id, service.map(|s| (run, s)), || {
@@ -781,6 +787,8 @@ pub(super) fn test(
         }
         src.quit()?;
         ensure!(src.vm.0.try_wait()?.is_some(), "live source");
+        #[cfg(target_os = "linux")]
+        let storage_mode = frozen.map(|s| s.finish(run, &source, &hash)).transpose()?;
         run.event(json!({"phase":"source-reaped","board_stream":false}))?;
         if coordinated {
             let digest = import::cut_id(
@@ -796,10 +804,15 @@ pub(super) fn test(
             )?;
             fence.sync_all()?;
             File::open(&run.dir)?.sync_all()?;
-            cluster
-                .as_mut()
-                .context("no quorum")?
-                .stage_cut(run, &digest)?;
+            let store = cluster.as_mut().context("no quorum")?;
+            #[cfg(target_os = "linux")]
+            if let Some(mode) = storage_mode {
+                store.stage_storage(run, &digest, &mode)?;
+            } else {
+                store.stage_cut(run, &digest)?;
+            }
+            #[cfg(not(target_os = "linux"))]
+            store.stage_cut(run, &digest)?;
             run.event(json!({"phase":"staged","cut":digest}))?;
             cluster.as_ref().context("no quorum")?.barrier(
                 run,

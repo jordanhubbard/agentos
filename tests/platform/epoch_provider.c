@@ -20,13 +20,17 @@
 #define CAPACITY (64u << 20)
 #define KEY 64
 static int root = -1;
-static bool fault, guest;
+static bool fault, guest, source;
 struct client {
   int gate, disk;
   char grant[KEY];
 };
 
 static int config(const char *key, const char *value) {
+  if (!strcmp(key, "source") && !strcmp(value, "yes")) {
+    source = true;
+    return 0;
+  }
   if (!strcmp(key, "guest") && !strcmp(value, "yes")) {
     guest = true;
     return 0;
@@ -103,7 +107,8 @@ static void *connect_client(int readonly) {
     return NULL;
   memcpy(c->grant, grant, KEY);
   c->gate = local("gate", O_RDWR, 0);
-  c->disk = local("work.raw", fault ? O_RDONLY : O_RDWR, CAPACITY);
+  c->disk = local(source ? "source.raw" : "work.raw", fault ? O_RDONLY : O_RDWR,
+                  CAPACITY);
   if (c->gate < 0 || c->disk < 0 || enter(c) || leave(c, true)) {
     disconnect_client(c);
     return NULL;
@@ -131,8 +136,8 @@ static int write_block(void *handle, const void *data, uint32_t count,
   struct client *c = handle;
   // Deterministic pre-lock cut for one old request in this lab only.
   bool held = guest && offset == (6u << 20) + 8192 && count == 4096;
-  if (held || (!guest && offset == (6u << 20) + 1024 && count == 512 &&
-               ((const uint8_t *)data)[0] == 0xff)) {
+  if (held || (!guest && !source && offset == (6u << 20) + 1024 &&
+               count == 512 && ((const uint8_t *)data)[0] == 0xff)) {
     int fd =
         openat(root, "queued", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
     if (fd < 0)

@@ -130,9 +130,14 @@ qualification-pc99-ipc:
 qualification-witness-series:
 	cargo xtask qualify witness-series
 
-.PHONY: qualification-storage-epoch
-qualification-storage-epoch:
+.PHONY: qualification-storage-epoch qualification-storage-tools qualification-checkpoint-fp-fenced
+qualification-storage-tools:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o $(BUILD_TMP_DIR)/epoch-provider.so
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/platform/epoch_probe.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/epoch-probe
+
+qualification-checkpoint-fp-fenced: qualification-storage-tools
+	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" AOS_FP_STORAGE="$${AOS_FP_STORAGE:-transfer}" cargo xtask qualify checkpoint-fp-move
+
+qualification-storage-epoch: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify checkpoint-storage-epoch
