@@ -217,3 +217,11 @@ dumps directly into the digest and token check. Retain the source file
 for import and publication. Reading the original write buffer could hide
 an incorrect mapping, so retain an independent QMP fetch of every frame.
 No seL4 or VMM wire format changes are involved.
+
+### Retain local custody across supervisor failure
+
+Use a Linux subreaper outside the QMP supervisor for the [crash
+experiment](supervisor.md). A lease expiry cannot prove loss of disk or
+network access. Requiring child exit status, disk locks and a matching
+store revision sacrifices availability if the custodian dies. Keep that
+failure closed until independent host and storage fencing is available.

@@ -23,6 +23,8 @@ enum Cmd {
     Qualify(cmd_test::qualification::Args),
     #[command(hide = true)]
     QualificationController,
+    #[command(hide = true)]
+    QualificationSupervisor,
     /// Verify a running guest through a functional interactive SSH session.
     GuestSession(xtask::guest_session::GuestSessionArgs),
     /// Compile and run host-side TAP test suites (API + integration)
@@ -109,6 +111,7 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Cmd::Qualify(a) => cmd_test::qualification::run(a),
         Cmd::QualificationController => cmd_test::qualification::controller(),
+        Cmd::QualificationSupervisor => cmd_test::qualification::worker(),
         Cmd::GuestSession(a) => xtask::guest_session::run(&a),
         Cmd::Test(a) => cmd_host_test::run(&a),
         Cmd::QemuTest(a) => cmd_test::run(&a),

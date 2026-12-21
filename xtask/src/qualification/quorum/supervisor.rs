@@ -1,0 +1,185 @@
+//! Local crash lab. Keep process custody and the mTLS store outside the
+//! board supervisor. A separate recovery process can retire a fenced run,
+//! but has no path here to start a guest.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::io::{Read, Seek};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(in super::super) enum Phase {
+    Running,
+    Staged,
+    Committed,
+    Writing,
+    Exited,
+}
+
+impl Phase {
+    fn owner(self) -> &'static str {
+        match self {
+            Self::Running => "reserved-1",
+            Self::Staged => "staged-1",
+            Self::Committed | Self::Writing | Self::Exited => "target-2",
+        }
+    }
+    fn disks(self, spare: bool) -> Vec<&'static str> {
+        let mut disks = Vec::new();
+        if self == Self::Running {
+            disks.push("source.raw");
+        }
+        if matches!(self, Self::Running | Self::Staged) {
+            disks.push("first/standby.raw");
+            if spare {
+                disks.push("standby.raw");
+            }
+        } else if matches!(self, Self::Committed | Self::Writing) {
+            disks.push("standby.raw");
+        }
+        disks
+    }
+}
+
+impl Cluster {
+    pub(in super::super) fn writing_barrier(&self) -> bool {
+        self.barrier == Some(Phase::Writing)
+    }
+    pub(in super::super) fn barrier(&self, run: &Run, phase: Phase, dir: &Path) -> Result<()> {
+        if self.barrier == Some(phase) {
+            run.event(json!({"supervisor_stop":phase,"owner":phase.owner()}))?;
+            let file = File::create_new(run.dir.join("paused.json"))?;
+            serde_json::to_writer(&file, &(phase, dir))?;
+            file.sync_all()?;
+            unsafe {
+                libc::raise(libc::SIGSTOP);
+            }
+            bail!("faulted supervisor resumed");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    instance: String,
+    endpoint: String,
+    credentials: PathBuf,
+    evidence: PathBuf,
+    phase: Phase,
+    spare: bool,
+    fence: Option<Fence>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Fence {
+    supervisor: u32,
+    children: Vec<i32>,
+    directory: PathBuf,
+    disks: Vec<(String, u64, u64)>,
+    revision: u64,
+    slot_revision: u64,
+}
+
+impl Request {
+    fn spawn(&self, run: &Run, name: &str, tmp: &Path) -> Result<Process> {
+        let mut input = tempfile::tempfile()?;
+        serde_json::to_writer(&input, self)?;
+        input.rewind()?;
+        run.launch_input(
+            Command::new(std::env::current_exe()?)
+                .arg("qualification-supervisor")
+                .env("TMPDIR", tmp),
+            name,
+            input.into(),
+            true,
+        )
+    }
+
+    fn validate(&self) -> Result<()> {
+        let endpoint: std::net::SocketAddr = self
+            .endpoint
+            .strip_prefix("https://")
+            .context("HTTPS required")?
+            .parse()?;
+        ensure!(
+            endpoint.ip() == std::net::Ipv4Addr::LOCALHOST
+                && endpoint.port() != 0
+                && self.instance.len() == 16
+                && self.instance.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid lab endpoint or identity"
+        );
+        ensure!(
+            self.credentials.is_absolute()
+                && self.evidence.canonicalize()?.parent()
+                    == Some(
+                        repo_root()?
+                            .join("_build/evidence")
+                            .canonicalize()?
+                            .as_path()
+                    ),
+            "invalid evidence root"
+        );
+        Ok(())
+    }
+}
+
+pub fn worker() -> Result<()> {
+    let request: Request = serde_json::from_reader(std::io::stdin().lock().take(16384))?;
+    request.validate()?;
+    if let Some(fence) = &request.fence {
+        #[cfg(target_os = "linux")]
+        return linux::reconcile(&request, fence);
+        #[cfg(not(target_os = "linux"))]
+        bail!("Linux custody required");
+    }
+    let run = Run {
+        root: repo_root()?,
+        dir: request.evidence.join("worker"),
+        start: Instant::now(),
+    };
+    fs::create_dir(&run.dir)?;
+    let private = private_dir().tempdir()?;
+    for name in ["member.crt", "controller.crt", "controller.key"] {
+        fs::copy(request.credentials.join(name), private.path().join(name))?;
+    }
+    let store = Cluster {
+        members: vec![],
+        commands: vec![],
+        initial_status: Value::Null,
+        endpoints: vec![request.endpoint],
+        index: 0,
+        seq: 0,
+        instance: request.instance,
+        spare: request.spare,
+        barrier: Some(request.phase),
+        private,
+    };
+    let suite = if request.spare {
+        Suite::CheckpointWarmWritesSpare
+    } else {
+        Suite::CheckpointWarmWritesRetry
+    };
+    handoff::supervise(&run, suite, Some(store))?;
+    bail!("supervisor missed crash point")
+}
+
+pub(in super::super) fn test(run: &Run) -> Result<Value> {
+    #[cfg(not(target_os = "linux"))]
+    bail!("Linux child subreaper required");
+    #[cfg(target_os = "linux")]
+    {
+        let phase: Phase = serde_json::from_value(json!(
+            std::env::var("AOS_SUPERVISOR_PHASE").unwrap_or_else(|_| "committed".into())
+        ))?;
+        let slots = std::env::var("AOS_SUPERVISOR_SLOTS").unwrap_or_else(|_| "3".into());
+        ensure!(
+            matches!(slots.as_str(), "2" | "3"),
+            "expected two or three slots"
+        );
+        linux::trial(run, phase, slots == "3")
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux;

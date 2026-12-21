@@ -8,6 +8,7 @@ mod warm;
 mod writes;
 use import::import_stopped;
 pub(super) use import::load;
+pub(in super::super) use writes::fenced_records;
 
 // Caller holds the board stopped. The worker can only stage a private
 // copy. Join it even on export failure, then publish after both checks.
@@ -232,6 +233,9 @@ pub(super) fn test(
              "writer":writer,"source_records":rows}),
         );
     }
+    if let Some(store) = &cluster {
+        store.barrier(run, quorum::supervisor::Phase::Running, dir)?;
+    }
     let start = Instant::now();
     let retain =
         std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
@@ -335,6 +339,11 @@ pub(super) fn test(
                 .context("no quorum")?
                 .stage_cut(run, &digest)?;
             run.event(json!({"phase":"staged","cut":digest}))?;
+            cluster.as_ref().context("no quorum")?.barrier(
+                run,
+                quorum::supervisor::Phase::Staged,
+                dir,
+            )?;
         }
         if retry {
             let mut failed = standby.take().context("missing first standby")?;

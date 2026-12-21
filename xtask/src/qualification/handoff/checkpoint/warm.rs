@@ -190,7 +190,8 @@ mod tests {
         require_idle(&port)?;
         sender.write_all(b"x")?;
         assert!(require_idle(&port).is_err());
-        drop(sender);
+        // Concurrent process launches can temporarily inherit a descriptor before exec.
+        sender.shutdown(std::net::Shutdown::Write)?;
         assert!(require_idle(&port).is_err());
         Ok(())
     }

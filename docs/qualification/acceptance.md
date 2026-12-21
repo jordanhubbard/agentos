@@ -489,3 +489,22 @@ in guest order. Require matching byte count, guest instance token and
 full SHA-256 against the original source, including fragmented extents.
 Exercise short and oversized streams, cross-boundary tokens, stopped
 import, writer retry and spare trials. Preserve all earlier timing misses.
+
+### Supervisor crash and orphaned charges
+
+Use real Linux supervisors, QEMU guests, a private switch and an
+independently owned three-member etcd. Exercise the two-slot writer retry
+and the three-slot spare case at each of four boundaries. Kill the
+supervisor before suspend, after durable staging, after ownership commit
+and after verified target exit before release. Require a matching child
+inventory, confirmed SIGKILL reaping of every expected emulator, loss of
+the switch listener and exclusive access to the original disk inodes.
+Reject ambiguous identity, live disks, stale revisions and duplicate
+cleanup. Withhold cleanup on a minority timeout. Confirm unchanged owner
+before retry, conditional capacity release and durable audit on quorum.
+Do not restart a writer or claim workload recovery.
+
+Also kill the supervisor during active target writes in both inventories.
+Require a post-transfer guest sync report, a live writer, at least two
+new records and complete on-disk readback of the acknowledged prefix
+after process death before releasing the charge.

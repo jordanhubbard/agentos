@@ -1,4 +1,5 @@
 # Qualification runbook
+See [supervisor crash and capacity reconciliation](supervisor.md) for the Linux fault matrix.
 See the [PC99 display trial](results.md#pc99-display-trial) and its
 [implementation hashes](dec20/hp-source.sha256). Earlier receipts identify their own source variants.
 See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.

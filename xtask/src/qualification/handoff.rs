@@ -8,6 +8,7 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
+pub(super) use checkpoint::fenced_records;
 
 // Keep TCP termination outside both boards. Only private Unix sockets are
 // opened. The one-request HTTP peer supplies the second half after fencing.
@@ -353,6 +354,14 @@ fn transfer(
 }
 
 pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
+    supervise(run, suite, None)
+}
+
+pub(super) fn supervise(
+    run: &Run,
+    suite: Suite,
+    attached: Option<quorum::Cluster>,
+) -> Result<Value> {
     if matches!(suite, Suite::CheckpointLoad) {
         return checkpoint::load(run);
     }
@@ -399,14 +408,20 @@ pub(super) fn test(run: &Run, suite: Suite) -> Result<Value> {
     // Allow bounded ARP/link startup. Every subsequent operation still needs live TCP and ICMP.
     profile.console.probe_line = Some("ifconfig eth0 10.0.2.15 up && ping -c 3 -W 5 10.0.2.2 && printf 'agentos-net-%s\\n' roundtrip".into());
     let sockets = private_dir().tempdir()?;
-    let id = format!(
-        "{:x}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_nanos()
-    );
+    let id = if let Some(c) = &attached {
+        c.instance.clone()
+    } else {
+        format!(
+            "{:x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        )
+    };
     run.event(json!({"instance":id,"qemu":output(Command::new("qemu-system-aarch64").arg("--version"))?,"image":sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?}))?;
-    let mut cluster = if matches!(
+    let mut cluster = if attached.is_some() {
+        attached
+    } else if matches!(
         suite,
         Suite::Cluster
             | Suite::ClusterCooldown

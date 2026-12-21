@@ -249,6 +249,19 @@ fn acknowledged(log: &str, before: usize, after: usize) -> Result<Vec<f64>> {
     Ok(times)
 }
 
+pub(in super::super::super) fn fenced_records(
+    source: &File,
+    target: &File,
+    id: &str,
+    log: &str,
+) -> Result<Value> {
+    let before = records(source, id)?;
+    let after = records(target, id)?;
+    ensure!(before >= 3 && after < LIMIT, "invalid fenced counts");
+    let seen = acknowledged(log, before, after)?;
+    Ok(json!({"source":before,"target":after,"acknowledged":seen.len()}))
+}
+
 pub(super) fn verify_source(dir: &Path, id: &str) -> Result<usize> {
     let source = dir.join("source.raw");
     let before = records(&File::open(&source)?, id)?;

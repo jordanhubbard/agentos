@@ -153,3 +153,7 @@ The [second restart](dec20/checkpoint-controller-restart-1PCrJg.json)
 and [events](dec20/checkpoint-controller-restart-1PCrJg.jsonl) show
 one permit, dispatch at 4.130 s, shell response at 8.128 s and a
 5.884–5.895 s write gap. The destination reached fifteen records.
+
+The separate [supervisor crash suite](supervisor.md) kills the QMP
+supervisor while an outer process retains the local store and child
+inventory. It ends after reservation cleanup.

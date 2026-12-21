@@ -336,7 +336,7 @@ impl Cluster {
     }
 }
 
-fn quorum_timeout(error: &str) -> Result<&str> {
+pub(super) fn quorum_timeout(error: &str) -> Result<&str> {
     match error.trim_end().lines().last() {
         Some(
             line @ ("Error: context deadline exceeded" | "Error: etcdserver: request timed out"),

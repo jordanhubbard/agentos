@@ -36,6 +36,7 @@ The optional spare shares this trust boundary. The same controller has
 authority over all three emulators, both HTTP endpoints and the slot key.
 The capacity transaction does not constrain a malicious controller or
 enforce host memory limits. The receipt digest is visible to that host.
+The [supervisor crash experiment](qualification/supervisor.md) adds a trusted Linux subreaper and local reconciliation processes with controller credentials. They can inspect guest disks and release reservations. Their custody evidence is local to one trusted host.
 The [active writer recovery trial](qualification/writer.md#recovery-from-loss-of-a-running-destination)
 also trusts the host to retain the original loader and signed boot image,
 reap the crashed target, keep its backing files private and change quorum

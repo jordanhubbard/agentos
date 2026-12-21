@@ -233,6 +233,6 @@ write per receiver. The timing results do not establish a reliable latency
 improvement from that change alone.
 
 Keep the service target open under task_9b041bdde2ad45a4b311a23395127528.
-Task task_70830a21dfe2421494514e99970f1f46 covers supervisor failure and
+Task task_70830a21dfe2421494514e99970f1f46 covers [supervisor failure](supervisor.md) and
 reconciliation of reserved capacity. A durable key alone cannot stop a
 running process or prove the old supervisor lost access.

@@ -1,0 +1,468 @@
+use super::*;
+use std::os::fd::AsRawFd;
+use std::os::unix::{
+    fs::{FileExt, MetadataExt, OpenOptionsExt},
+    process::ExitStatusExt,
+};
+
+fn disk(path: &Path) -> Result<File> {
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let stat = file.metadata()?;
+    ensure!(
+        stat.is_file() && stat.len() == 64 << 20 && stat.nlink() == 1,
+        "invalid disk"
+    );
+    Ok(file)
+}
+
+fn exclusive(file: &File) -> Result<bool> {
+    let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+    lock.l_type = libc::F_WRLCK as _;
+    lock.l_whence = libc::SEEK_SET as _;
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_OFD_SETLK, &lock) } == 0 {
+        return Ok(true);
+    }
+    let e = std::io::Error::last_os_error();
+    ensure!(
+        matches!(e.raw_os_error(), Some(libc::EAGAIN | libc::EACCES)),
+        "disk lock failed: {e}"
+    );
+    Ok(false)
+}
+
+fn children(pid: u32) -> Result<Vec<i32>> {
+    let mut found = Vec::new();
+    for task in fs::read_dir(format!("/proc/{pid}/task"))? {
+        let list = fs::read_to_string(task?.path().join("children"))?;
+        for s in list.split_whitespace() {
+            let child = s.parse::<i32>()?;
+            ensure!(child > 1 && !found.contains(&child), "ambiguous child PID");
+            found.push(child);
+        }
+    }
+    Ok(found)
+}
+
+fn wait_stop(child: &mut Process) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(600);
+    loop {
+        ensure!(
+            child.0.try_wait()?.is_none(),
+            "supervisor exited before barrier"
+        );
+        let mut state = 0;
+        let pid = child.0.id() as i32;
+        let n = unsafe { libc::waitpid(pid, &mut state, libc::WNOHANG | libc::WUNTRACED) };
+        if n == pid {
+            ensure!(
+                libc::WIFSTOPPED(state) && libc::WSTOPSIG(state) == libc::SIGSTOP,
+                "unexpected supervisor status"
+            );
+            return Ok(());
+        }
+        ensure!(
+            n == 0 && Instant::now() < deadline,
+            "supervisor deadline or wait error"
+        );
+        sleep(Duration::from_millis(50));
+    }
+}
+
+fn reap(pid: i32) -> Result<()> {
+    ensure!(pid > 1, "invalid adopted child");
+    let start = Instant::now();
+    loop {
+        let mut status = 0;
+        let n = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+        if n == pid {
+            ensure!(
+                libc::WIFSIGNALED(status) && libc::WTERMSIG(status) == libc::SIGKILL,
+                "unexpected child exit"
+            );
+            return Ok(());
+        }
+        ensure!(
+            n == 0 && start.elapsed() < Duration::from_secs(10),
+            "missing or live orphan {pid}"
+        );
+        sleep(Duration::from_millis(10));
+    }
+}
+
+fn revision(store: &Cluster, key: &str) -> Result<u64> {
+    let response: Value = serde_json::from_str(&output(
+        store.ctl("controller").args(["get", key, "-w", "json"]),
+    )?)?;
+    response["kvs"][0]["mod_revision"]
+        .as_u64()
+        .context("missing durable reservation")
+}
+
+fn inspect(req: &Request, store: &Cluster, pid: u32, tmp: &Path) -> Result<Fence> {
+    let (phase, dir): (Phase, PathBuf) =
+        serde_json::from_reader(File::open(req.evidence.join("worker/paused.json"))?)?;
+    ensure!(
+        phase == req.phase && dir.canonicalize()?.parent() == Some(tmp),
+        "wrong barrier directory"
+    );
+    let children = children(pid)?;
+    let names = phase.disks(req.spare);
+    ensure!(
+        children.len() == names.len() + 1,
+        "unexpected supervisor children: {children:?}"
+    );
+    let mut boards = Vec::new();
+    let mut switches = 0;
+    for child in &children {
+        let exe = fs::read_link(format!("/proc/{child}/exe"))?;
+        match exe.file_name().and_then(|s| s.to_str()) {
+            Some("qemu-system-x86_64") => switches += 1,
+            Some("qemu-system-aarch64") => boards.push(*child),
+            _ => bail!("unrecognized child {exe:?}"),
+        }
+    }
+    ensure!(switches == 1, "missing switch");
+    let mut disks = vec![];
+    for name in names {
+        let file = disk(&dir.join(name))?;
+        let stat = file.metadata()?;
+        let mut holders = vec![];
+        for board in &boards {
+            for fd in fs::read_dir(format!("/proc/{board}/fd"))? {
+                if let Ok(m) = fs::metadata(fd?.path()) {
+                    if (m.dev(), m.ino()) == (stat.dev(), stat.ino()) {
+                        holders.push(*board);
+                        break;
+                    }
+                }
+            }
+        }
+        ensure!(
+            holders.len() == 1 && !exclusive(&file)?,
+            "ambiguous or unlocked disk {name}"
+        );
+        boards.retain(|p| *p != holders[0]);
+        disks.push((name.to_owned(), stat.dev(), stat.ino()));
+    }
+    ensure!(boards.is_empty(), "unaccounted board");
+    if phase == Phase::Exited {
+        let file = disk(&dir.join("standby.raw"))?;
+        let stat = file.metadata()?;
+        disks.push(("standby.raw".into(), stat.dev(), stat.ino()));
+    }
+    Ok(Fence {
+        supervisor: pid,
+        children,
+        directory: dir,
+        disks,
+        revision: revision(store, "owner")?,
+        slot_revision: if req.spare {
+            revision(store, "slots/3")?
+        } else {
+            0
+        },
+    })
+}
+
+fn custody(req: &Request, proof: &Fence) -> Result<Vec<File>> {
+    let names = req.phase.disks(req.spare);
+    ensure!(
+        proof.supervisor > 1 && proof.children.len() == names.len() + 1,
+        "incomplete inventory"
+    );
+    let mut seen = std::collections::HashSet::new();
+    for pid in std::iter::once(proof.supervisor as i32).chain(proof.children.iter().copied()) {
+        ensure!(
+            pid > 1 && seen.insert(pid) && !PathBuf::from(format!("/proc/{pid}")).try_exists()?,
+            "live or ambiguous PID"
+        );
+    }
+    let err = UnixStream::connect(proof.directory.join("http"))
+        .err()
+        .context("switch still reachable")?;
+    ensure!(
+        matches!(
+            err.kind(),
+            std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound
+        ),
+        "uncertain switch state"
+    );
+    let expected = if req.phase == Phase::Exited {
+        vec!["standby.raw"]
+    } else {
+        names
+    };
+    ensure!(
+        proof.disks.len() == expected.len(),
+        "incomplete disk inventory"
+    );
+    let mut guards = vec![];
+    for ((name, dev, ino), want) in proof.disks.iter().zip(expected) {
+        ensure!(name == want, "wrong disk name");
+        let file = disk(&proof.directory.join(name))?;
+        let stat = file.metadata()?;
+        ensure!(
+            (stat.dev(), stat.ino()) == (*dev, *ino) && exclusive(&file)?,
+            "live or replaced disk"
+        );
+        guards.push(file);
+    }
+    let mut token = [0; 16];
+    disk(&proof.directory.join("source.raw"))?.read_exact_at(&mut token, 1 << 20)?;
+    ensure!(token == req.instance.as_bytes(), "wrong source disk");
+    Ok(guards)
+}
+
+pub(super) fn reconcile(req: &Request, proof: &Fence) -> Result<()> {
+    let _locks = custody(req, proof)?;
+    let id = &req.instance;
+    let old = req.phase.owner();
+    let record = format!("audit/{id}/supervisor-fenced");
+    // A timed-out write may still commit. Test quorum loss on a
+    // linearizable read first. The final transaction repeats all guards.
+    let observed = output(client(&req.endpoint, &req.credentials, "controller").args([
+        "get",
+        "owner",
+        "--consistency=l",
+        "--print-value-only",
+    ]))?;
+    if observed != format!("{id}-{old}") {
+        println!("denied");
+        return Ok(());
+    }
+    let mut compare = format!(
+        "value(\"owner\") = \"{id}-{old}\"\nmod(\"owner\") = \"{}\"\nversion(\"{record}\") = \"0\"",
+        proof.revision
+    );
+    let mut action = format!("put {record} {old}-{}\ndel owner", proof.revision);
+    if req.spare {
+        compare.push_str(&format!(
+            "\nvalue(\"slots/3\") = \"{id}\"\nmod(\"slots/3\") = \"{}\"",
+            proof.slot_revision
+        ));
+        action.push_str("\ndel slots/3");
+    } else {
+        compare.push_str("\nversion(\"slots/3\") = \"0\"");
+    }
+    if req.phase != Phase::Running {
+        let fence: Value =
+            serde_json::from_reader(File::open(req.evidence.join("worker/fence.json"))?)?;
+        let digest = fence["cut"].as_str().context("missing cut")?;
+        ensure!(
+            fence["instance"] == *id
+                && fence["source_reaped"] == true
+                && digest.len() == 64
+                && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "bad source fence"
+        );
+        compare.push_str(&format!("\nvalue(\"fence/{id}/source-1\") = \"{digest}\""));
+    }
+    let mut input = tempfile::tempfile()?;
+    writeln!(input, "{compare}\n\n{action}\n\nget owner\n")?;
+    input.rewind()?;
+    let reply = output(
+        client(&req.endpoint, &req.credentials, "controller")
+            .arg("txn")
+            .stdin(input),
+    )?;
+    match reply.lines().next() {
+        Some("SUCCESS") => println!("released"),
+        Some("FAILURE") => println!("denied"),
+        _ => bail!("missing transaction result"),
+    }
+    Ok(())
+}
+
+fn decide(req: &Request, run: &Run, tmp: &Path, name: &str, expected: &str) -> Result<()> {
+    let mut child = req.spawn(run, name, tmp)?;
+    let pid = child.0.id();
+    let result = child.finish(15);
+    let reply = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
+    let err = fs::read_to_string(run.dir.join(format!("{name}.stderr")))?;
+    let expected = if expected == "quorum timeout" {
+        decision::quorum_timeout(&err)?
+    } else {
+        expected
+    };
+    if matches!(expected, "released" | "denied") {
+        result.with_context(|| format!("{name}: {err}"))?;
+        ensure!(
+            reply.trim() == expected,
+            "unexpected reconciliation response"
+        );
+    } else {
+        ensure!(
+            result.is_err()
+                && child.0.try_wait()?.is_some()
+                && reply.is_empty()
+                && err.trim_end().ends_with(expected),
+            "wrong refusal {name}: {reply} {err}"
+        );
+    }
+    run.event(json!({"reconciler":pid,"probe":name,"observed":expected}))
+}
+
+pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
+    ensure!(
+        unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
+        "subreaper unavailable"
+    );
+    let id = format!(
+        "{:x}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    );
+    let store = Cluster::start(run, &id, spare)?;
+    let scratch = private_dir().tempdir_in("/tmp")?;
+    let tmp = scratch.path();
+    let mut req = Request {
+        instance: id.clone(),
+        endpoint: store.endpoints[store.index].clone(),
+        credentials: store.private.path().to_owned(),
+        evidence: run.dir.clone(),
+        phase,
+        spare,
+        fence: None,
+    };
+    let mut supervisor = req.spawn(run, "supervisor", tmp)?;
+    wait_stop(&mut supervisor)?;
+    let pid = supervisor.0.id();
+    let proof = inspect(&req, &store, pid, tmp)?;
+    run.event(json!({"phase":phase,"supervisor":pid,"children":proof.children,"owner_revision":proof.revision,
+        "slot_revision":proof.slot_revision,"disks":proof.disks,"slot_count":if spare{3}else{2}}))?;
+    req.fence = Some(proof.clone());
+    decide(&req, run, tmp, "live", "live or ambiguous PID")?;
+    let start = Instant::now();
+    supervisor.0.kill()?;
+    ensure!(
+        supervisor.0.wait()?.signal() == Some(libc::SIGKILL),
+        "supervisor survived"
+    );
+    for p in &proof.children {
+        reap(*p)?;
+    }
+    let fence_ms = start.elapsed().as_millis();
+    run.event(json!({"reaped":proof.children,"kill_to_reap_ms":fence_ms}))?;
+    let mut bad = proof.clone();
+    bad.children[0] = std::process::id() as i32;
+    req.fence = Some(bad);
+    decide(&req, run, tmp, "ambiguous", "live or ambiguous PID")?;
+    let listener = std::os::unix::net::UnixListener::bind(tmp.join("http"))?;
+    let mut bad = proof.clone();
+    bad.directory = tmp.to_owned();
+    req.fence = Some(bad);
+    decide(&req, run, tmp, "reachable", "switch still reachable")?;
+    drop(listener);
+    req.fence = Some(proof.clone());
+    // Deliberately retain a conflicting write lock across a fresh recovery attempt.
+    let guard = disk(&proof.directory.join(&proof.disks[0].0))?;
+    ensure!(exclusive(&guard)?, "disk not fenced");
+    let records = if phase == Phase::Writing {
+        let log = fs::read_to_string(run.dir.join("worker/active.console"))?;
+        handoff::fenced_records(
+            &disk(&proof.directory.join("source.raw"))?,
+            &guard,
+            &id,
+            &log,
+        )?
+    } else {
+        Value::Null
+    };
+    decide(&req, run, tmp, "locked", "live or replaced disk")?;
+    drop(guard);
+    let other = &store.members[(store.index + 1) % 3];
+    let peer = other.0.id() as i32;
+    ensure!(
+        unsafe { libc::kill(peer, libc::SIGSTOP) } == 0,
+        "cannot isolate member"
+    );
+    let minority = decide(&req, run, tmp, "minority-cleanup", "quorum timeout");
+    ensure!(
+        unsafe { libc::kill(peer, libc::SIGCONT) } == 0,
+        "cannot resume member"
+    );
+    minority?;
+    store.confirm(run, phase.owner())?;
+    ensure!(
+        revision(&store, "owner")? == proof.revision,
+        "ambiguous ownership after outage"
+    );
+    req.fence.as_mut().unwrap().revision += 1;
+    decide(&req, run, tmp, "stale", "denied")?;
+    req.fence = Some(proof.clone());
+    if spare {
+        req.fence.as_mut().unwrap().slot_revision += 1;
+        decide(&req, run, tmp, "stale-slot", "denied")?;
+        req.fence = Some(proof.clone());
+    }
+    decide(&req, run, tmp, "cleanup", "released")?;
+    decide(&req, run, tmp, "replay", "denied")?;
+    for key in ["owner", "slots/3"] {
+        let result: Value = serde_json::from_str(&output(
+            store.ctl("controller").args(["get", key, "-w", "json"]),
+        )?)?;
+        ensure!(
+            result["header"]["revision"].is_number() && result.get("kvs").is_none(),
+            "retained {key}"
+        );
+    }
+    let audit = output(store.ctl("controller").args([
+        "get",
+        &format!("audit/{id}/supervisor-fenced"),
+        "--print-value-only",
+    ]))?;
+    ensure!(
+        audit == format!("{}-{}", phase.owner(), proof.revision),
+        "bad audit"
+    );
+    Ok(
+        json!({"phase":phase,"instance":id,"spare":spare,"supervisor":pid,"children_reaped":proof.children,
+        "kill_to_reap_ms":fence_ms,"kill_to_verified_release_ms":start.elapsed().as_millis(),"audit":audit,
+        "scope":"local fenced retirement","running_writers":0,"restarted":false,"records":records}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verify_disk_lock_and_alias_refusal() -> Result<()> {
+        let dir = private_dir().tempdir()?;
+        let path = dir.path().join("disk");
+        let first = File::create_new(&path)?;
+        assert!(disk(&path).is_err());
+        first.set_len(64 << 20)?;
+        let second = disk(&path)?;
+        assert!(exclusive(&first)?);
+        assert!(!exclusive(&second)?);
+        drop(first);
+        assert!(exclusive(&second)?);
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&path, &link)?;
+        assert!(disk(&link).is_err());
+        fs::hard_link(&path, dir.path().join("alias"))?;
+        assert!(disk(&path).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn two_slot_retry_only_needs_one_receiver_before_loss() {
+        assert_eq!(
+            Phase::Running.disks(false),
+            ["source.raw", "first/standby.raw"]
+        );
+        assert_eq!(Phase::Running.disks(true).len(), 3);
+        assert_eq!(Phase::Staged.disks(false), ["first/standby.raw"]);
+        assert_eq!(Phase::Staged.disks(true).len(), 2);
+        for spare in [false, true] {
+            assert_eq!(Phase::Committed.disks(spare), ["standby.raw"]);
+            assert!(Phase::Exited.disks(spare).is_empty());
+        }
+    }
+}

@@ -19,6 +19,7 @@ pub(super) mod media_load;
 mod placement;
 mod quorum;
 pub use quorum::controller;
+pub use quorum::supervisor::worker;
 mod trace_series;
 
 fn private_dir() -> tempfile::Builder<'static, 'static> {
@@ -54,6 +55,7 @@ enum Suite {
     CheckpointWarmWritesRecovery,
     CheckpointControllerRestart,
     CheckpointControllerLoss,
+    CheckpointSupervisor,
     CheckpointWarmLoss,
     CheckpointWarmAbort,
     CheckpointWarmRetry,
@@ -320,6 +322,7 @@ pub fn run(args: Args) -> Result<()> {
         Suite::CheckpointWarmWritesRecovery => "checkpoint-warm-writes-recovery",
         Suite::CheckpointControllerRestart => "checkpoint-controller-restart",
         Suite::CheckpointControllerLoss => "checkpoint-controller-loss",
+        Suite::CheckpointSupervisor => "checkpoint-supervisor",
         Suite::CheckpointWarmLoss => "checkpoint-warm-loss",
         Suite::CheckpointWarmRetry => "checkpoint-warm-retry",
         Suite::CheckpointWarmAbort => "checkpoint-warm-abort",
@@ -365,6 +368,7 @@ pub fn run(args: Args) -> Result<()> {
         run.event(json!({"revision":agentos_revision(&run.root)?,"changes":output(Command::new("git").args(["status","--porcelain"]))?,"host":output(Command::new("uname").arg("-smr"))?,"rust":output(Command::new("rustc").arg("-V"))?}))?;
         match args.suite {
             Suite::Pair => pair(&run),
+            Suite::CheckpointSupervisor => quorum::supervisor::test(&run),
             Suite::Arm => arm::test(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),

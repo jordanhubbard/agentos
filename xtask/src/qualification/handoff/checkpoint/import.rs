@@ -412,6 +412,7 @@ pub(super) fn import_stopped(
             }
             ensure!(dst.status()? == "paused", "receiver ran during commit");
             run.event(json!({"phase":"commit","epoch":2,"cut":digest,"activated":false}))?;
+            store.barrier(run, quorum::supervisor::Phase::Committed, dir)?;
             receipt["cut"] = json!(digest);
             if live.loss || matches!(live.controller, Some(quorum::Trial::LostPermit)) {
                 dst.crash()?;
@@ -527,6 +528,18 @@ pub(super) fn import_stopped(
                 &mut live.peer,
             )?;
         } else if let Some(writer) = live.writer {
+            if let Some(store) = live.cluster.as_ref().filter(|s| s.writing_barrier()) {
+                writes::still_running(
+                    run,
+                    &mut dst,
+                    &mut cc,
+                    live.profile,
+                    writer,
+                    &mut live.peer,
+                )?;
+                store.barrier(run, quorum::supervisor::Phase::Writing, dir)?;
+                bail!("missed active writer crash");
+            }
             writes::stop(run, &mut dst, &mut cc, live.profile, writer, &mut live.peer)?;
         }
         let challenge = live.start.elapsed().as_millis();
@@ -600,6 +613,7 @@ pub(super) fn import_stopped(
                 receipt["scope"] =
                     json!("cold restart after independent guest execution and active writer loss");
             } else {
+                store.barrier(run, quorum::supervisor::Phase::Exited, dir)?;
                 store.release(run)?;
             }
             receipt["released"] = json!(true);

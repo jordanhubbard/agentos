@@ -5,6 +5,7 @@ use super::*;
 use std::net::TcpListener;
 
 mod decision;
+pub(super) mod supervisor;
 pub use decision::controller;
 pub(super) use decision::Trial;
 
@@ -15,8 +16,9 @@ pub(super) struct Cluster {
     endpoints: Vec<String>,
     index: usize,
     seq: u32,
-    instance: String,
+    pub(super) instance: String,
     spare: bool,
+    barrier: Option<supervisor::Phase>,
     // Drop private keys after the last server has been reaped.
     private: tempfile::TempDir,
 }
@@ -138,6 +140,7 @@ impl Cluster {
             seq: 0,
             instance: id.to_owned(),
             spare,
+            barrier: None,
             private,
         };
         this.initial_status = this.status(run, "startup")?;

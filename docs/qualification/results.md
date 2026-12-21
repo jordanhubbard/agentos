@@ -579,3 +579,17 @@ and two integration tests) and `make test-host` with the optional
 remoteos-sdl binary missing. The prior OS gate and ongoing long soak
 use earlier source variants. Neither is a regression result for this
 host harness. No physical or cross-host qualification follows.
+
+## Supervisor failure and reservation cleanup
+
+All ten [local crash trials](supervisor.md) passed. Each of five
+barriers ran once with two slots and once with three. Across 85 decisions
+there were ten successful releases. All replay attempts failed. The
+subreaper verified 22 emulator deaths in 10–144 ms per trial. Verified
+release took 5,358–5,513 ms including the intentional quorum timeout.
+Both active targets acknowledged 17 records after a four-record source
+cut. Disk readback found 18 with two slots and 17 with three. The extra
+record was outside the acknowledged prefix. These are single-host
+Buildroot observations with zero remaining writers and no restart.
+See the [receipts](dec20/supervisor-trials.jsonl) and [pilot failures
+and control](supervisor.md#december-20-evidence-and-limitations).
