@@ -17,6 +17,7 @@ pub(super) mod reconcile;
 pub(super) mod roles;
 pub(super) mod supervisor;
 mod transport;
+mod txn_wait;
 pub use decision::controller;
 pub(super) use decision::Trial;
 
@@ -601,9 +602,11 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         let name = format!("txn-{}", self.seq);
         let path = run.dir.join(format!("{name}.in"));
         fs::write(&path, format!("{compare}\n\n{op}\n\nget owner\n\n"))?;
+        let launched = Instant::now();
         let mut child =
             run.launch_input(command.arg("txn"), &name, File::open(path)?.into(), true)?;
-        child.finish(9)?;
+        let wait = txn_wait::finish(&mut child, 9)?;
+        let launch_to_reap_us = launched.elapsed().as_micros();
         if self.discard_volume_commit
             && expected
             && old == Some("staged-1")
@@ -613,14 +616,16 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             // unread. The caller must confirm decision and audit by quorum.
             self.discard_volume_commit = false;
             fs::remove_file(run.dir.join(format!("{name}.log")))?;
-            return run.event(json!({"discarded_commit_reply":name,"instance":id}));
+            return run.event(json!({"discarded_commit_reply":name,"instance":id,
+                "wait":wait,"launch_to_reap_us":launch_to_reap_us}));
         }
         let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
         let result = response
             .lines()
             .find(|l| matches!(*l, "SUCCESS" | "FAILURE"))
             .context("no transaction result")?;
-        run.event(json!({"transaction":name,"from":old,"to":new,"instance":id,"result":result,"actor":principal}))?;
+        run.event(json!({"transaction":name,"from":old,"to":new,"instance":id,
+            "result":result,"actor":principal,"wait":wait,"launch_to_reap_us":launch_to_reap_us}))?;
         ensure!(
             (result == "SUCCESS") == expected,
             "unexpected {name} outcome: {response}"

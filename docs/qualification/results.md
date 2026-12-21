@@ -5825,3 +5825,25 @@ exercised the new waits, so this sample cannot establish an overall
 speedup. All 14 cleanups reported no children and removed scratch.
 Host and xtask checks passed, including the separately executed SATA
 test. No target changes or new OS gate claim.
+
+### M6 transaction wait telemetry · December 21
+
+[Reproduction and traces](dec21/exit-wait/README.md).
+Seven completed guest-only transfers, one polling cancellation.
+All seven passed guest state checks and missed the five-second
+application deadline. The median sum of twelve timed transactions
+was 333.511 ms for polling and 349.305 ms for pidfd. The longest
+pidfd move took eleven cut attempts, dispatched at 6.407 s and
+received the application callback at 7.988 s. Both methods include
+fresh authenticated processes and durable launch events.
+
+The separate qualification-cluster run completed its local volatile
+board transfer in 1867 ms from stop to running. It cannot establish
+the guest-only timing target or physical multi-host operation.
+Host tests, policy, 318 xtask unit tests, two integration tests
+and the separately selected SATA test passed. No target code
+changed. The full OS gate was not rerun.
+
+The [storage mismatch](dec21/exit-wait/mismatch.json) failed transaction
+13 with ownership still staged. No commit or dispatch followed.
+All ten scenarios cleaned up their tracked children and scratch.

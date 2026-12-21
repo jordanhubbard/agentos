@@ -48,6 +48,7 @@ The [RAM copy path](docs/qualification/standby.md#overlapping-frozen-ram-dumps-w
 The [fenced v7 pre-copy lab](docs/qualification/receiver.md#file-backed-v7-pre-copy) can also read guest frames from private Linux host storage while the source runs. Only the final stopped scan can enter admission.
 The [direct sweep](docs/qualification/receiver.md#direct-sweep-timing) overlaps patching with ordered source hashing and a separate paused receiver readback. This optimization runs in the trusted host controller.
 A [paced retry experiment](docs/qualification/receiver.md#paced-fp-context-export-retries) changes only host wait intervals after a resumed FP-context refusal.
+The [quorum timing check](docs/qualification/receiver.md#quorum-transaction-exit-waits) records the local exit wait and validates the direct transfer transaction sequence through dispatch intent.
 Its [private relay](docs/qualification/standby.md#cumulative-download-acknowledgement-and-receiver-scheduling) correlates download acknowledgement and close with callback startup and optional host CPU measurements.
 The [live FP diagnostic](docs/qualification/receiver.md#live-fp-state) exposed
 loss of Q0 through Q31, FPCR and FPSR during independent v5 handoff.

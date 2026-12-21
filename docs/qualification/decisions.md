@@ -1212,3 +1212,20 @@ this tradeoff measurable. Reducing the retry budget cannot resolve
 a missed deadline on a first-attempt success. Measure the quorum
 transactions, receiver activation and post-dispatch network path
 with the same workload before changing defaults.
+
+### Wait for the transaction child to exit on Linux
+
+Use a pidfd on a fresh, unreaped controller child where supported.
+This avoids repeatedly sampling exit status and sleeping up to 80 ms
+on slower transactions. Continue checking the exact child's exit
+status and the returned transaction result. A timeout, unexpected
+readiness or failed child must not grant ownership. An interrupted
+poll recomputes the remaining time. When opening a pidfd is unavailable,
+keep the existing bounded polling path. No new process can signal
+another controller's children through this change.
+
+The [observed ranges](dec21/exit-wait/README.md) overlap. The decision
+rests on waiting for a specific event with a bounded deadline. There
+is no demonstrated end-to-end speedup. Keep the per-command authenticated
+client and separate durable transaction checks. A persistent client
+would need equivalent identity, cancellation and ambiguous-reply tests.

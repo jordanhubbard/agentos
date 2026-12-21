@@ -2445,3 +2445,21 @@ Report cumulative rejected suspension bounds separately from the
 last suspension. Exclude sleeps while running. Include the callback
 measurements in JSON even for a valid cohort missing policy coverage,
 and require the checker to exit unsuccessfully in that case.
+
+### Quorum transaction exit waits
+
+Record launch-to-reap time for real quorum transactions without
+extra synchronous log events. Compare at least three v7 stop-read
+clock moves per wait implementation using the same original context
+policy. Preserve transaction order, credentials, durable logs, stale
+writer denials, failure status, deadlines and child reaping. Exercise
+real child success, failure, timeout and fallback waits. Replay both
+cohorts against the strict callback deadline, report cancelled runs
+and compare transaction durations separately from end-to-end time.
+Inject a storage mismatch and require no commit or dispatch.
+
+For context transfers with transaction telemetry, replay the observed
+window from source storage revocation to dispatch. Reject missing
+transaction times, inconsistent instance or sequence, mixed wait
+implementations and a missing successful ownership grant. Keep the
+earlier transfer receipts readable when no transaction metrics exist.

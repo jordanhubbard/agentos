@@ -2185,3 +2185,35 @@ Each bound includes one microsecond of rounding allowance per interval.
 wait_ms sums the requested delays after resume. Scheduling delays can
 extend elapsed time. These measurements do not establish a bound on
 future runs or absence of interruptions visible to guest applications.
+
+### Quorum transaction exit waits
+
+Use the [direct clock command](#direct-sweep-timing) at least three
+times. Linux attempts pidfd_open on the controller's own etcdctl
+transaction child. Where unavailable, the existing child polling loop
+remains available. Lease operations and standalone reads are unchanged.
+Run these checks on the saved groups with the same replay binary.
+
+```sh
+FP_RUNS="$(echo docs/qualification/dec21/exit-wait/poll/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo docs/qualification/dec21/exit-wait/pidfd/checkpoint-*)" make qualification-check-fp-series
+make qualification-cluster
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=mismatch AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel
+```
+
+The timing checks return failure on any missed application deadline.
+Expect the storage mismatch to fail in staged ownership. Check for
+absence of commit and dispatch. Each successful context move with
+transaction telemetry must preserve the twelve ordered transitions
+from storage revocation through dispatch intent. Include negative
+authority probes and duplicate denials. The transaction sum covers
+the durable launch event, process creation, client authentication,
+server work, reply and exit collection. It excludes preparing the
+input file, parsing the response, writing the transaction event,
+separate leases and standalone reads. Never interpret the sum as
+network latency or time purely inside etcd.
+
+Legacy receipts without transaction telemetry remain readable and
+have no measured transaction sum. A mixed wait implementation cannot
+qualify a timing series. The local replay trusts the controller and
+cannot detect removal of all telemetry from an otherwise valid trace.

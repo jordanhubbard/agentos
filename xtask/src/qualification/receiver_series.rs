@@ -4,6 +4,7 @@ use super::*;
 use std::collections::BTreeSet;
 
 mod context;
+mod transactions;
 const LIMIT_US: u64 = 5_000_000;
 
 fn timings(e: &Value) -> Result<Value> {
@@ -650,11 +651,15 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let mut profile = false;
     let mut denials = ["source-revoked", "target-early", "target-revoked"].into_iter();
     let mut rounds = 0;
+    let mut txns = transactions::Window::default();
     let mut busy = BusyTrace::default();
     let mut source = None;
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let entry: Value = serde_json::from_str(&line?)?;
         let v = &entry["event"];
+        if context_mode {
+            txns.observe(&entry, &e["instance"])?;
+        }
         ensure!(
             !stream || v["launch"] != "fp-build",
             "unexpected probe build"
@@ -906,6 +911,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     busy.finish(&mut row, e)?;
     if context_mode {
         row["context_retry"] = retry.finish(e)?;
+        row["transactions"] = txns.finish()?;
     }
     if source.is_some() || !e["final_stop"].is_null() {
         row["final_stop"] = check_stop(
@@ -945,6 +951,10 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             "duplicate workload or cut"
         );
         if let Some(first) = rows.first() {
+            ensure!(
+                first["transactions"]["wait"] == row["transactions"]["wait"],
+                "mixed transaction wait methods"
+            );
             ensure!(
                 first["source_hash_buffers"] == row["source_hash_buffers"],
                 "mixed RAM hash profiles"
