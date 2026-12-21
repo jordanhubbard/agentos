@@ -3080,3 +3080,25 @@ progress. A QEMU-only build omitting the initial second suspension must
 expose premature execution before any resume. Reject outstanding reply
 warnings. Retain the three missing or corrupt FAT controls. Build the
 Pi 5B image separately and compare its FAT files without executing it.
+
+### Arm admission under IPC load
+
+Extend local Arm admission with two passive private services. Before
+dispatch require both passive transitions and the reviewed CNode layout
+on QEMU and Pi builds. Verify one-word replacement and malformed input
+without slot mutation. Require 4096 completed denials under continuous
+load before eviction. Compare a service counter with the worker count,
+allowing three preflight refusals and at most one additional request
+counted by the service before suspension. Require both counters to stay
+fixed through successor execution and 4096 subsequent snapshots.
+
+Route a worker directly to the manager in a separate QEMU image. The
+CNode comparison and private IPC probe must both detect the change.
+Exercise worker cross-write, a raw status call through its fault slot,
+and a passive service fault during a call after 4096 completed replies.
+Use unchanged manager and second-worker binaries. Require the first
+pair to retire without returning to the injection site, a fresh second
+service, successful successor admission, then a fault on the attempted
+cross-write. Keep all controls off the ordinary FAT images. Require
+each direct and FAT scenario to finish within five seconds of host
+launch through marker observation under TCG. No hard deadline follows.

@@ -5,6 +5,9 @@
 [Build and recovery](../../runbook.md#local-arm-execution-admission) ·
 [Trust](../../../TCB.md#arm-local-admission-image)
 
+This historical result describes commit c287ef8a14. See the
+[private service profile](../arm-flood/README.md) for the current layout.
+
 ## Local authority
 
 The [composition](../../../../boards/rpi5/admission.system) contains

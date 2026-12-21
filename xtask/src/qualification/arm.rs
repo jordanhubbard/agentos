@@ -64,10 +64,40 @@ pub(super) fn launch(
         markers = vec![
             "AOS node admission ready",
             "AOS node resumed=1",
+            "AOS node private IPC flood replies>=4096",
             "AOS node eviction complete",
             "AOS node resumed=2",
             "AOS node cross-write fault retired=2",
-            "AOS node PASS capacity=1 progress=3 retired=2 stable=4096",
+            "AOS node frozen replies=",
+            "AOS node PASS capacity=1 progress>=3 retired=2 stable=4096",
+        ];
+    }
+    if matches!(name, "crash" | "raw" | "service-crash") {
+        let (attempt, outcome) = if name == "crash" {
+            (
+                "AOS node first cross-write attempt",
+                "AOS node cross-write fault retired=1",
+            )
+        } else if name == "service-crash" {
+            (
+                "AOS node service cross-write attempt",
+                "AOS node service fault retired=1",
+            )
+        } else {
+            (
+                "AOS node first raw status attempt",
+                "AOS node fault route status retired=1",
+            )
+        };
+        markers = vec![
+            "AOS node admission ready",
+            "AOS node resumed=1",
+            attempt,
+            outcome,
+            "AOS node resumed=2",
+            "AOS node cross-write fault retired=2",
+            "AOS node frozen replies=4096 denied=4099",
+            "AOS node PASS quarantine=1 successor=2 stable=4096",
         ];
     }
     let expected_read;
@@ -225,7 +255,9 @@ pub(super) fn launch(
         ));
     }
     if let Some(failure) = overgrant {
-        if name == "exposed" {
+        if name == "miswired" {
+            markers = vec!["AOS node admission ready", "AOS node resumed=1", failure];
+        } else if name == "exposed" {
             markers = vec![
                 "AOS node admission ready",
                 "AOS node unexpected fault FAILED",
@@ -251,10 +283,14 @@ pub(super) fn launch(
     loop {
         let bytes = fs::read(&serial)?;
         let log = String::from_utf8_lossy(&bytes);
-        if matches!(name, "node" | "node-fat" | "exposed") {
+        if matches!(
+            name,
+            "node" | "node-fat" | "exposed" | "miswired" | "crash" | "raw" | "service-crash"
+        ) {
             ensure!(
                 !log.contains("unexecuted reply")
                     && !log.contains("escalation FAILED")
+                    && (name != "miswired" || !log.contains("AOS node eviction"))
                     && (name != "exposed" || !log.contains("AOS node resumed=")),
                 "bad admission trace"
             );
@@ -361,6 +397,37 @@ pub(super) fn launch(
                     "unexpected loader privilege"
                 );
             }
+            if matches!(
+                name,
+                "node" | "node-fat" | "crash" | "raw" | "service-crash"
+            ) {
+                let (before, _) = log
+                    .split_once("AOS node resumed=1")
+                    .context("no first admission")?;
+                for service in ["a_service", "b_service"] {
+                    ensure!(
+                        before
+                            .matches(&format!("PD '{service}' is now passive!"))
+                            .count()
+                            == 1,
+                        "missing passive transition"
+                    );
+                }
+                let line = log
+                    .lines()
+                    .find_map(|line| line.strip_prefix("AOS node frozen replies="))
+                    .context("missing counters")?;
+                let (a, b) = line
+                    .split_once(" denied=")
+                    .context("missing denial count")?;
+                let replies = a.parse::<u32>()? as u64;
+                let denied = b.parse::<u32>()? as u64;
+                ensure!(
+                    replies >= 4096 && (replies + 3..=replies + 4).contains(&denied),
+                    "invalid service counters"
+                );
+                run.event(json!({"flood":name,"replies":replies,"denied":denied,"pending":denied-replies-3}))?;
+            }
             if name != "native" || disk.is_some() {
                 let mut tail = log.as_ref();
                 for marker in &markers {
@@ -379,7 +446,16 @@ pub(super) fn launch(
             }
             if matches!(
                 name,
-                "diagnostic" | "fat" | "pressure" | "node" | "node-fat" | "exposed"
+                "diagnostic"
+                    | "fat"
+                    | "pressure"
+                    | "node"
+                    | "node-fat"
+                    | "exposed"
+                    | "miswired"
+                    | "crash"
+                    | "raw"
+                    | "service-crash"
             ) {
                 ensure!(start.elapsed() < Duration::from_secs(5), "late worker");
                 if name == "pressure" {
@@ -470,6 +546,34 @@ fn firmware_boot(run: &Run, name: &str) -> Result<()> {
     run.event(json!({"pi_unchanged":before,"virt_firmware":sha256_file(&run.dir.join("virtboot.bin"))?,"virt_payload":sha256_file(&payload)?}))
 }
 
+// Compare every reported slot, including the raw fault routes. A hostile
+// program need not restrict itself to the channels exposed by libmicrokit.
+fn admission_cnodes(report: &str) -> Result<bool> {
+    const START: &str = "# CNode Details";
+    const END: &str = "# Architecture Specific Details";
+    ensure!(
+        report.matches(START).count() == 1 && report.matches(END).count() == 1,
+        "missing or ambiguous CNode report"
+    );
+    let start = report.find(START).context("no CNodes")?;
+    let end = report.find(END).context("no report boundary")?;
+    ensure!(start < end, "reversed report sections");
+    Ok(report[start..end + END.len()]
+        .lines()
+        .map(str::trim_end)
+        .eq(include_str!("../../../boards/rpi5/admission.caps").lines()))
+}
+
+#[test]
+fn detect_authority_drift() {
+    let caps = include_str!("../../../boards/rpi5/admission.caps");
+    assert!(admission_cnodes(caps).unwrap());
+    assert!(!admission_cnodes(&caps.replace("0x4000000000000001", "0x8000000000000000")).unwrap());
+    assert!(!admission_cnodes(&caps.replace("Write, Grant Reply", "Write, Grant")).unwrap());
+    assert!(admission_cnodes(&caps.repeat(2)).is_err());
+    assert!(admission_cnodes("# CNode Details").is_err());
+}
+
 pub(super) fn admission(run: &Run) -> Result<Value> {
     let stage = private_dir().tempdir()?;
     let dir = stage.path();
@@ -505,7 +609,73 @@ pub(super) fn admission(run: &Run) -> Result<Value> {
     ] {
         fs::copy(dir.join(from), run.dir.join(to))?;
     }
+    // Only the negative image restores a direct worker-to-manager PPC.
+    let system = fs::read_to_string(run.root.join("boards/rpi5/admission.system"))?;
+    let from = r#"<end pd="a_service" id="0"/>"#;
+    ensure!(
+        system.matches(from).count() == 1,
+        "ambiguous private service channel"
+    );
+    let wrong = run.dir.join("miswired.system");
+    fs::write(
+        &wrong,
+        system.replace(from, r#"<end pd="manager" id="1"/>"#),
+    )?;
+    run.step(
+        "compose-miswired",
+        Command::new(dir.join("microkit-sdk-2.3.1/bin/microkit"))
+            .arg(wrong)
+            .arg("--search-path")
+            .arg(dir.join("qemu_virt_aarch64"))
+            .args(["--board", "qemu_virt_aarch64", "--config", "debug", "-o"])
+            .arg(run.dir.join("miswired.img"))
+            .arg("-r")
+            .arg(run.dir.join("miswired.txt")),
+        60,
+    )?;
+    for (file, expected) in [
+        ("node-report.txt", true),
+        ("pi5b-report.txt", true),
+        ("miswired.txt", false),
+    ] {
+        let path = run.dir.join(file);
+        let matched = admission_cnodes(&fs::read_to_string(&path)?)?;
+        ensure!(matched == expected, "unexpected CNode layout for {file}");
+        run.event(json!({"report":file,"reviewed_cnodes":matched,"sha256":sha256_file(&path)?}))?;
+    }
+    for case in ["crash", "raw", "service-crash"] {
+        let out = dir.join(case);
+        run.step(
+            &format!("build-{case}"),
+            Command::new("make")
+                .arg("-f")
+                .arg(run.root.join("boards/rpi5/admission.mk"))
+                .args([case, "TARGET=qemu_virt_aarch64"])
+                .arg(format!("SDK={}/microkit-sdk-2.3.1", dir.display()))
+                .arg(format!("OUT={}", out.display())),
+            60,
+        )?;
+        ensure!(
+            admission_cnodes(&fs::read_to_string(out.join("report.txt"))?)?,
+            "{case} CNode mismatch"
+        );
+        let unchanged = if case == "service-crash" {
+            "first.elf"
+        } else {
+            "service.elf"
+        };
+        for elf in ["manager.elf", unchanged, "second.elf"] {
+            ensure!(
+                sha256_file(&out.join(elf))?
+                    == sha256_file(&dir.join("qemu_virt_aarch64").join(elf))?,
+                "fault test changed {elf}"
+            );
+        }
+        fs::copy(out.join("agentos.img"), run.dir.join(format!("{case}.img")))?;
+        boot(run, case, None)?;
+    }
     boot(run, "node", None)?;
+    boot(run, "miswired", Some("AOS node private IPC FAILED"))?;
     boot(run, "exposed", Some("AOS node premature execution FAILED"))?;
     firmware_boot(run, "node-fat")?;
     let mut hashes = File::create_new(run.dir.join("SHA256SUMS"))?;

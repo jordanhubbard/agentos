@@ -2721,9 +2721,25 @@ can command it over an endpoint. Controller failure can strand a running
 worker. No timer or distributed fencing backs this admission.
 
 The child programs own different writable pages. Counters are untrusted
-telemetry and authorize nothing. Each child has a protected call channel
-to the manager for denial tests. There is no upper bound demonstrated
-on manager time consumed by a malicious PPC flood. Debug output is
+telemetry and authorize nothing. Each worker has a protected call channel
+to a distinct passive service. Each service exchanges a private word
+and writes one denial counter mapped read-only in the manager. They
+have no management PPC. The manager holds all four child TCBs and
+suspends both members of the retiring pair before publishing vacancy.
+A donated scheduling context may be in flight. No attempt is made to
+reclaim or reuse it. Trust service counters only for test reporting.
+
+The [reviewed CNodes](../boards/rpi5/admission.caps) include raw slot 2
+fault caps in the workers and services. Their badges select the fault
+path. They cannot select the controller's PPC badge. Do not rely on a
+fault message as authenticated proof of a hardware exception. A fault from
+the active pair retires only that pair. The payload selects a diagnostic
+message and has no influence on the retirement target. A fault from
+outside the active pair indicates a startup or lifecycle violation and
+disables admission. This is still a denial-of-service risk. Worker notifications to
+their private services are also possible. The continuous flood covers
+protected calls only. No bound on interrupt or notification interference
+is established. Debug output is
 shared and untrusted. A worker can forge a serial marker. Treat the
 qualification transcript as evidence for these known programs only.
 Suspension retains memory and capabilities. The manager permanently

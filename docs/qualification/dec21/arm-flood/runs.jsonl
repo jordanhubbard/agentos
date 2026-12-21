@@ -1,0 +1,7 @@
+{"stage":"first-arm","run":"arm-admission-ZlJxHQ","passed":true,"elapsed_ms":35459}
+{"stage":"first-repeat","run":"arm-admission-zSMsIH","passed":true,"elapsed_ms":37168}
+{"stage":"reviewed-arm","run":"arm-admission-YO9ejI","passed":true,"elapsed_ms":36379}
+{"stage":"fault-arm","run":"arm-admission-wMW0Mp","passed":true,"elapsed_ms":40110}
+{"stage":"final-arm","run":"arm-admission-XZeMt2","passed":true,"elapsed_ms":41694}
+{"stage":"final-repeat","run":"arm-admission-pwP1Q8","passed":true,"elapsed_ms":40839}
+{"stage":"final-regression","run":"arm-Lm1GBF","passed":true,"elapsed_ms":82414}

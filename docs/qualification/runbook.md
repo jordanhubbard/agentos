@@ -2045,3 +2045,35 @@ For recovery, quit the emulator, discard the disposable workload state
 and boot a fresh verified instance in isolation. Local epochs restart.
 A replacement needs external fencing before it can assume ownership
 of any existing external resource. No such promotion is supported.
+
+### Arm private IPC and child fault qualification
+
+Use the [local Arm admission](#local-arm-execution-admission) commands
+with the [current criteria](acceptance.md#arm-admission-under-ipc-load).
+For the current private bundle on madmax, verify files before building.
+
+```sh
+set -eu
+kit="$PWD/_build/evidence/arm-admission-XZeMt2"
+proof="$PWD/docs/qualification/dec21/arm-flood"
+(cd "$kit" && sha256sum --quiet --strict -c "$proof/media.sha256")
+export ARM_INPUTS="$kit/inputs" TMPDIR=/var/tmp
+timeout -k 15 820 make qualification-arm-admission
+```
+
+Keep the full evidence directory. Require both normal reports to
+match boards/rpi5/admission.caps. Compare any CNode change manually,
+including implicit fault and notification slots. Replacing the baseline
+to silence a failure would defeat the authority check. The miswired
+case must differ and fail the private service check. The exposed case
+must report premature execution. Neither can continue to admission.
+The crash, raw and service-crash boots must retire the correct pair
+and complete the independent successor checks. Node and node-fat
+exercise explicit eviction while first is still issuing calls.
+
+The traces include a pending field. It counts extra service denials
+relative to completed worker publications, after subtracting three
+initial refusals. Zero and one are permitted. One does not distinguish
+a delayed reply from a worker stopped before updating the page.
+Do not try to resume a retired worker, service or interrupted call.
+See [results](dec21/arm-flood/README.md) for failures and limits.

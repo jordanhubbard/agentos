@@ -1,0 +1,195 @@
+# CNode Details
+	- CNode: 'cnode_a_service'
+		* Slot: 1
+			-> Object: 'ep_a_service'
+			-> Rights: Read
+			-> Badge: 0x0
+		* Slot: 2
+			-> Object: 'ep_manager'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x4000000000000003
+		* Slot: 3
+			-> Object: 'pud_a_service'
+		* Slot: 4
+			-> Object: 'reply_a_service'
+		* Slot: 5
+			-> Object: 'ep_fault_monitor'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x1
+		* Slot: 10
+			-> Object: 'ntfn_first'
+			-> Rights: Write
+			-> Badge: 0x1
+
+	- CNode: 'cnode_b_service'
+		* Slot: 1
+			-> Object: 'ep_b_service'
+			-> Rights: Read
+			-> Badge: 0x0
+		* Slot: 2
+			-> Object: 'ep_manager'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x4000000000000004
+		* Slot: 3
+			-> Object: 'pud_b_service'
+		* Slot: 4
+			-> Object: 'reply_b_service'
+		* Slot: 5
+			-> Object: 'ep_fault_monitor'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x2
+		* Slot: 10
+			-> Object: 'ntfn_second'
+			-> Rights: Write
+			-> Badge: 0x1
+
+	- CNode: 'cnode_controller'
+		* Slot: 1
+			-> Object: 'ntfn_controller'
+			-> Rights: Read
+			-> Badge: 0x0
+		* Slot: 2
+			-> Object: 'ep_fault_monitor'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x3
+		* Slot: 3
+			-> Object: 'pud_controller'
+		* Slot: 4
+			-> Object: 'reply_controller'
+		* Slot: 10
+			-> Object: 'ntfn_manager'
+			-> Rights: Write
+			-> Badge: 0x1
+		* Slot: 74
+			-> Object: 'ep_manager'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x8000000000000000
+
+	- CNode: 'cnode_first'
+		* Slot: 1
+			-> Object: 'ntfn_first'
+			-> Rights: Read
+			-> Badge: 0x0
+		* Slot: 2
+			-> Object: 'ep_manager'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x4000000000000001
+		* Slot: 3
+			-> Object: 'pud_first'
+		* Slot: 4
+			-> Object: 'reply_first'
+		* Slot: 10
+			-> Object: 'ntfn_a_service'
+			-> Rights: Write
+			-> Badge: 0x1
+		* Slot: 74
+			-> Object: 'ep_a_service'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x8000000000000000
+
+	- CNode: 'cnode_manager'
+		* Slot: 1
+			-> Object: 'ep_manager'
+			-> Rights: Read
+			-> Badge: 0x0
+		* Slot: 2
+			-> Object: 'ep_fault_monitor'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x5
+		* Slot: 3
+			-> Object: 'pud_manager'
+		* Slot: 4
+			-> Object: 'reply_manager'
+		* Slot: 10
+			-> Object: 'ntfn_controller'
+			-> Rights: Write
+			-> Badge: 0x1
+		* Slot: 203
+			-> Object: 'tcb_first'
+		* Slot: 204
+			-> Object: 'tcb_second'
+		* Slot: 205
+			-> Object: 'tcb_a_service'
+		* Slot: 206
+			-> Object: 'tcb_b_service'
+
+	- CNode: 'cnode_monitor'
+		* Slot: 1
+			-> Object: 'ep_fault_monitor'
+			-> Rights: Read
+			-> Badge: 0x0
+		* Slot: 2
+			-> Object: 'reply_monitor'
+		* Slot: 10
+			-> Object: 'tcb_a_service'
+		* Slot: 11
+			-> Object: 'tcb_b_service'
+		* Slot: 12
+			-> Object: 'tcb_controller'
+		* Slot: 13
+			-> Object: 'tcb_first'
+		* Slot: 14
+			-> Object: 'tcb_manager'
+		* Slot: 15
+			-> Object: 'tcb_second'
+		* Slot: 138
+			-> Object: 'sched_context_a_service'
+		* Slot: 139
+			-> Object: 'sched_context_b_service'
+		* Slot: 202
+			-> Object: 'ntfn_a_service'
+			-> Rights:
+			-> Badge: 0x0
+		* Slot: 203
+			-> Object: 'ntfn_b_service'
+			-> Rights:
+			-> Badge: 0x0
+
+	- CNode: 'cnode_second'
+		* Slot: 1
+			-> Object: 'ntfn_second'
+			-> Rights: Read
+			-> Badge: 0x0
+		* Slot: 2
+			-> Object: 'ep_manager'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x4000000000000002
+		* Slot: 3
+			-> Object: 'pud_second'
+		* Slot: 4
+			-> Object: 'reply_second'
+		* Slot: 10
+			-> Object: 'ntfn_b_service'
+			-> Rights: Write
+			-> Badge: 0x1
+		* Slot: 74
+			-> Object: 'ep_b_service'
+			-> Rights: Write, Grant Reply
+			-> Badge: 0x8000000000000000
+
+	- CNode: 'cnode_a_service_root'
+		* Slot: 0
+			-> Object: 'cnode_a_service'
+
+	- CNode: 'cnode_b_service_root'
+		* Slot: 0
+			-> Object: 'cnode_b_service'
+
+	- CNode: 'cnode_controller_root'
+		* Slot: 0
+			-> Object: 'cnode_controller'
+
+	- CNode: 'cnode_first_root'
+		* Slot: 0
+			-> Object: 'cnode_first'
+
+	- CNode: 'cnode_manager_root'
+		* Slot: 0
+			-> Object: 'cnode_manager'
+
+	- CNode: 'cnode_second_root'
+		* Slot: 0
+			-> Object: 'cnode_second'
+
+
+# Architecture Specific Details
