@@ -6046,3 +6046,32 @@ ownership and retry coverage. Both file-only series passed the deadline
 check. QMP and paired comparison series returned failure as expected from
 their measured misses. The six file-only trials do not establish an SLO
 under sustained write pressure or on physical machines.
+
+### Post-fence RAM repair, 21 December 2026
+
+[Evidence and replay](dec21/receiver-repair/README.md) and
+[commands](receiver.md#post-fence-ram-repair). Partial M6 on the
+AArch64 v7 lab path. All three ordinary protected transfers and three
+single-corruption repairs completed with guest continuity and independent
+ownership replay. The replay checker verified 12 transactions from
+storage revocation through dispatch intent on each ordinary transfer
+and 16 on each repair. All six missed the five-second callback target.
+
+|Profile|Private copy time|Repair step|Final guest stop bounds|Application callback|
+|---|---|---|---|---|
+|Protected|463–623 ms|Unused|3.549–4.653 s|5.274–7.961 s|
+|Injected mismatch|551–638 ms|1.467–1.649 s|5.396–5.987 s|6.886–8.502 s|
+
+The final stop bounds use host suspension and activation calls. Callback
+time also includes retries and guest scheduling. The repair interval
+includes both additional fence checks and full rereads. The invalid
+copy and second receiver corruption each prevented commit, denied
+writes and left the owner staged through receiver teardown. Eight
+altered histories were rejected. Both prior file-only groups still
+passed. The prior held-write group still failed its deadline.
+
+The Rust suite passed 330 unit tests, four integration tests and the
+separately selected disk test. Host and policy checks passed. Only the
+host controller changed. These QEMU runs did not rerun the generic OS
+gate. MAC ready lookup failed at the SSH tunnel. Reconcile the follow-up
+under task_a718430d799a40059215d54000fcb8c6 when available.

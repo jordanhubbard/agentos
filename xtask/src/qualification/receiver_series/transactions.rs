@@ -9,6 +9,8 @@ pub(super) struct Window {
     wait: Option<String>,
     last: u64,
     count: usize,
+    fences: usize,
+    pending: bool,
     total: u64,
 }
 
@@ -30,6 +32,29 @@ const EXPECTED: [(&str, &str, bool); 12] = [
 ];
 
 impl Window {
+    pub fn begin_fence(&mut self) -> Result<()> {
+        ensure!(
+            self.active
+                && self.measured
+                && !self.pending
+                && self.fences < 2
+                && self.count == 5 + 2 * self.fences,
+            "misplaced repair fence"
+        );
+        self.pending = true;
+        Ok(())
+    }
+
+    pub fn end_fence(&mut self) -> Result<()> {
+        ensure!(
+            self.pending && self.count == 7 + 2 * self.fences,
+            "incomplete repair fence"
+        );
+        self.pending = false;
+        self.fences += 1;
+        Ok(())
+    }
+
     pub fn observe(&mut self, entry: &Value, instance: &Value) -> Result<()> {
         let v = &entry["event"];
         if v["phase"] == "storage-revoked" {
@@ -52,7 +77,16 @@ impl Window {
                 && self.wait.get_or_insert_with(|| method.to_owned()) == method,
             "inconsistent transaction wait"
         );
-        let (from, to, ok) = *EXPECTED.get(self.count).context("extra transition")?;
+        let index = self.count - 2 * self.fences;
+        let (from, to, ok) = if self.pending {
+            match index {
+                5 => ("reserved-1", "rollback-1", false),
+                6 => ("staged-1", "staged-1", true),
+                _ => bail!("extra transaction during repair fence"),
+            }
+        } else {
+            *EXPECTED.get(index).context("extra transition")?
+        };
         ensure!(
             v["instance"] == *instance
                 && v["transaction"] == format!("txn-{}", self.count + 7)
@@ -85,7 +119,10 @@ impl Window {
             return Ok(Value::Null);
         }
         ensure!(
-            !self.active && self.count == EXPECTED.len(),
+            !self.active
+                && !self.pending
+                && matches!(self.fences, 0 | 2)
+                && self.count == EXPECTED.len() + self.fences * 2,
             "incomplete transfer transactions"
         );
         Ok(json!({"wait":self.wait,"count":self.count,"launch_to_reap_us":self.total}))

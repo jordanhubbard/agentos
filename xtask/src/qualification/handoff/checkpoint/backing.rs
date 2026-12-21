@@ -351,7 +351,7 @@ impl Target<'_> {
                 }),
             "changed receiver frame map"
         );
-        if self.mode == "damage" {
+        if inject(self.mode) {
             let last = self.offsets[255] + FRAME as u64 - 1;
             let mut byte = [0];
             self.mem.read_exact_at(&mut byte, last)?;
@@ -395,4 +395,15 @@ fn changed_receiver_mapping_refuses_even_fault_injection() -> Result<()> {
     mem.set_len(4096)?;
     assert!(target.scan(0x80000000, &raw, b"test").is_err());
     Ok(())
+}
+
+pub(super) fn protected(mode: &str) -> bool {
+    matches!(
+        mode,
+        "protected" | "repair" | "repair-bad" | "repair-repeat"
+    )
+}
+
+pub(super) fn inject(mode: &str) -> bool {
+    mode == "damage" || (protected(mode) && mode != "protected")
 }

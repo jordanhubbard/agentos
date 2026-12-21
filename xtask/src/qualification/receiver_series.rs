@@ -587,6 +587,21 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     );
     row["clock_sampled"] = json!(clock);
     let scan = e["readback"].get("receiver_scan");
+    let repair = e["readback"].get("repair");
+    let protected = repair.is_some() || scan.is_some_and(|s| s["mode"] == "protected");
+    if let Some(r) = repair {
+        ensure!(
+            scan.is_some_and(|s| s["mode"] == "compare")
+                && matches!(r["mode"].as_str(), Some("protected" | "repair"))
+                && r["cut"] == cut
+                && r["sha256"] == hash
+                && r["bytes"] == 512 << 20
+                && r["pid"].as_u64().is_some_and(|p| p > 1)
+                && r["repair_us"].as_u64().is_some_and(|us| us > 0),
+            "invalid receiver repair"
+        );
+        row["repair"] = r.clone();
+    }
     if let Some(v) = scan {
         ensure!(
             clock
@@ -600,7 +615,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 && e["readback"]["ram_sha256"] == hash
                 && v["scan_us"].as_u64().is_some_and(|n| n > 0)
                 && match v["mode"].as_str() {
-                    Some("file") => v.get("qmp_us") == Some(&Value::Null),
+                    Some("file" | "protected") => v.get("qmp_us") == Some(&Value::Null),
                     Some("compare") => v["qmp_us"].as_u64().is_some_and(|n| n > 0),
                     _ => false,
                 },
@@ -652,6 +667,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "stop-read",
         "reseed-required",
         "ram-pass",
+        "rescue-ready",
         "source-exit-confirmed",
         "witness-verified",
         "reseed-reference",
@@ -662,7 +678,11 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "standby-populated",
         "seed-stage",
         "direct-ram-verified",
+        "receiver-mismatch",
+        "fp-fence-verified",
         "receiver-scan",
+        "fp-fence-verified",
+        "receiver-repaired",
         "verified-before-activation",
         "qemu-write-denied",
         "commit",
@@ -679,6 +699,15 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if phase == "rescue-ready" {
+            return protected;
+        }
+        if matches!(
+            phase,
+            "receiver-mismatch" | "fp-fence-verified" | "receiver-repaired"
+        ) {
+            return repair.is_some();
+        }
         if phase == "receiver-scan" {
             return scan.is_some();
         }
@@ -768,6 +797,20 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             continue;
         };
         busy.observe(phase, v)?;
+        if matches!(
+            phase,
+            "rescue-ready"
+                | "receiver-mismatch"
+                | "fp-fence-verified"
+                | "receiver-repaired"
+                | "receiver-scan-rejected"
+                | "rescue-invalid"
+        ) {
+            ensure!(
+                expected.contains(&phase) && selected(phase),
+                "unexpected repair phase"
+            );
+        }
         ensure!(
             phase != "receiver-scan" || scan == Some(v),
             "unmatched receiver scan"
@@ -830,6 +873,28 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "unexpected transfer event {phase}"
         );
         let ok = match phase {
+            "rescue-ready" => {
+                row["rescue_us"] = v["capture_us"].clone();
+                v["mode"] == repair.or(scan).unwrap()["mode"]
+                    && v["sha256"] == hash
+                    && v["bytes"] == 512 << 20
+                    && v["capture_us"].as_u64().is_some_and(|n| n > 0)
+            }
+            "receiver-mismatch" => {
+                txns.begin_fence()?;
+                v["expected"] == hash
+                    && v["mode"] == repair.unwrap()["mode"]
+                    && v["frames"] == 256
+                    && v["sha256"] != hash
+                    && v["sha256"]
+                        .as_str()
+                        .is_some_and(|h| h.len() == 64 && h.bytes().all(|c| c.is_ascii_hexdigit()))
+            }
+            "fp-fence-verified" => {
+                txns.end_fence()?;
+                v["cut"] == cut && v["spare_reserved"] == false
+            }
+            "receiver-repaired" => repair == Some(v),
             "stock-network" => v["probe_forward"] == false,
             "fp-stock" => {
                 let identity = stock_identity(v)?;
@@ -962,9 +1027,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 source_pid = v["source_pid"].as_u64().filter(|p| *p > 1);
                 v["disk"].is_string() && v["disk"] == e["disk_sha256"]
             }
-            "committed-disk-verified" => v["disk_sha256"] == e["disk_sha256"],
+            "committed-disk-verified" => {
+                v["disk_sha256"] == e["disk_sha256"] && repair.is_none_or(|r| r["pid"] == v["pid"])
+            }
             "qemu-write-denied" => v["stage"].as_str() == denials.next(),
-            "receiver-scan" => true,
+            "receiver-scan" => {
+                if repair.is_some() {
+                    txns.begin_fence()?;
+                }
+                true
+            }
             "verified-before-activation" => v["parallel_verify"] == true,
             "storage-ack" | "staged" | "commit" | "destination-writer" => v["cut"] == cut,
             "dispatched" => v["elapsed_ms"] == row["dispatch_ms"],
@@ -1077,7 +1149,8 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                 "mixed FP job priorities"
             );
             ensure!(
-                first["receiver_scan"]["mode"] == row["receiver_scan"]["mode"],
+                first["receiver_scan"]["mode"] == row["receiver_scan"]["mode"]
+                    && first["repair"]["mode"] == row["repair"]["mode"],
                 "mixed receiver scan modes"
             );
             ensure!(

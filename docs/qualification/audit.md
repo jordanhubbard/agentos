@@ -573,3 +573,23 @@ receiver death before failing. P1 availability risk remains until a
 durable recovery image and independent admission survive this point.
 The test-only byte flip requires the isolated controller's full RAM
 access. Never expose it as a tenant operation.
+
+### M6 bounded repair after source exit
+
+High severity, high confidence on the lab path. A guest frame corrupted
+between final seed verification and activation previously forced an
+outage even if the rest of the machine remained intact. The optional
+[protected profile](receiver.md#post-fence-ram-repair) retains a private,
+synced source copy and rewrites RAM only once while the same receiver
+is paused and the controller still owns the staged transfer. Both
+quorum reads must match the original cut. Lost authority, damaged
+control state, a second mismatch or an unreadable copy must preclude
+activation. Test both backup damage and repeated receiver damage.
+
+This adds a full plaintext guest image to local scratch, extends source
+pause and increases storage pressure. Keep it disabled by default.
+Destination storage, the host, QMP, trusted VMM and controller remain
+inside the same failure domain. P1 recovery work still requires
+independently available storage and a verified restart protocol across
+loss of the receiver process or physical host. Restarting from a bare
+RAM image could duplicate a writer or lose device state.

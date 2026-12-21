@@ -1125,7 +1125,7 @@ pub(super) fn import_stopped(
             wanted == 7
                 && job::direct_clock()
                 && matches!(seed_stage, Some(SeedStage::Verified(_)))
-                && matches!(mode, "compare" | "file" | "damage"),
+                && (matches!(mode, "compare" | "file" | "damage") || backing::protected(mode)),
             "invalid final receiver scan"
         );
         Some(backing::Target {
@@ -1141,13 +1141,78 @@ pub(super) fn import_stopped(
     } else {
         None
     };
-    let received = export_guest(
+    let mut received = export_guest(
         run,
         readback.path(),
         &mut dst,
         id,
         Snapshot::Receiver(target),
     );
+    let mut repaired = None;
+    if let Some(mode) = scan_mode.as_deref().filter(|m| backing::protected(m)) {
+        if received.as_ref().is_err_and(|e| e.is::<RamMismatch>()) {
+            let started = Instant::now();
+            let trial = live.as_mut().context("missing rescue trial")?;
+            let cut = cut_id(id, &trial.image, &export, hash);
+            let store = trial.cluster.as_mut().context("missing rescue quorum")?;
+            ensure!(dst.status()? == "paused", "receiver ran before repair");
+            warm::require_idle(port.as_ref().context("missing rescue NIC")?)?;
+            store.check_fp_fence(run, &cut)?;
+            let path = dir.join("rescue.bin");
+            let pin = export["ram_sha256"]
+                .as_str()
+                .context("missing rescue pin")?;
+            if mode == "repair-bad" {
+                use std::os::unix::fs::OpenOptionsExt;
+                let mut byte = [0];
+                component(&path, 512 << 20)?.read_exact_at(&mut byte, 0)?;
+                File::options()
+                    .write(true)
+                    .custom_flags(libc::O_NOFOLLOW)
+                    .open(&path)?
+                    .write_all_at(&[byte[0] ^ 1], 0)?;
+            }
+            let mut input = component(&path, 512 << 20)?;
+            if !rescue_matches(&mut input, pin)? {
+                run.event(json!({"phase":"rescue-invalid","cut":cut}))?;
+            } else {
+                ensure!(mode != "repair-bad", "corrupted rescue accepted");
+                stage_ram(input, &mem, &offsets, BLOCK as usize, &export["ram_sha256"])?;
+                let fresh = private_dir().tempdir_in(dir)?;
+                let retry = backing::Target {
+                    mem: &mem,
+                    page,
+                    dist,
+                    offsets: &offsets,
+                    expected: pin,
+                    mode: if mode == "repair-repeat" {
+                        "damage"
+                    } else {
+                        "compare"
+                    },
+                };
+                received = export_guest(
+                    run,
+                    fresh.path(),
+                    &mut dst,
+                    id,
+                    Snapshot::Receiver(Some(retry)),
+                );
+                if received.is_ok() {
+                    ensure!(
+                        mode != "repair-repeat" && dst.status()? == "paused",
+                        "bad receiver retry"
+                    );
+                    warm::require_idle(port.as_ref().context("missing rescue NIC")?)?;
+                    store.check_fp_fence(run, &cut)?;
+                    let record = json!({"phase":"receiver-repaired","mode":mode,"pid":dst.vm.0.id(),
+                        "cut":cut,"sha256":pin,"bytes":512<<20,"repair_us":started.elapsed().as_micros()});
+                    run.event(record.clone())?;
+                    repaired = Some(record);
+                }
+            }
+        }
+    }
     if received
         .as_ref()
         .is_err_and(|error| error.is::<RamMismatch>())
@@ -1176,7 +1241,10 @@ pub(super) fn import_stopped(
         run.event(json!({"phase":"receiver-scan-rejected","owner":"staged-1","reaped":true}))?;
         bail!("final receiver RAM mismatch, staged owner retained");
     }
-    let received = received?;
+    let mut received = received?;
+    if let Some(record) = repaired {
+        received["repair"] = record;
+    }
     for field in [
         "fp_sha256",
         "format",
@@ -2616,4 +2684,44 @@ pub(super) fn read_during_fence(
     Ok(SeedStage::Verified(FenceRead {
         file: file_id(mem)?,
     }))
+}
+
+// Pin the opened descriptor before writing any guest frame. stage_ram
+// checks the complete input again while restoring the paused receiver.
+fn rescue_matches(input: &mut File, pin: &str) -> Result<bool> {
+    use std::io::Seek;
+    let mut hash = Sha256::new();
+    std::io::copy(input, &mut hash)?;
+    input.rewind()?;
+    Ok(format!("{:x}", hash.finalize()) == pin)
+}
+
+#[test]
+fn rescue_rechecks_the_pinned_descriptor_during_restore() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("rescue.bin");
+    let bytes = b"0123456789abcdef";
+    let pin = format!("{:x}", Sha256::digest(bytes));
+    fs::write(&path, bytes)?;
+    assert!(component(&path, 15).is_err());
+    let link = dir.path().join("link");
+    std::os::unix::fs::symlink(&path, &link)?;
+    assert!(component(&link, 16).is_err());
+    let mut input = component(&path, 16)?;
+    assert!(rescue_matches(&mut input, &pin)?);
+    let mem = tempfile::tempfile()?;
+    stage_ram(&mut input, &mem, &[8, 0], 8, &json!(pin))?;
+    let mut contents = [0; 16];
+    mem.read_exact_at(&mut contents, 0)?;
+    assert_eq!(&contents, b"89abcdef01234567");
+    let mut input = component(&path, 16)?;
+    assert!(rescue_matches(&mut input, &pin)?);
+    File::options()
+        .write(true)
+        .open(&path)?
+        .write_all_at(b"X", 15)?;
+    let error = stage_ram(input, &mem, &[8, 0], 8, &json!(pin)).unwrap_err();
+    assert!(error.is::<RamMismatch>());
+    assert!(!rescue_matches(&mut component(&path, 16)?, &pin)?);
+    Ok(())
 }

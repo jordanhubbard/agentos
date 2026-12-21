@@ -177,8 +177,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         ensure!(
             job::direct_clock()
                 && storage.as_deref() == Some("transfer")
-                && matches!(scan.to_str(), Some("file" | "compare" | "damage")),
-            "AOS_FP_TARGET_SCAN expects file, compare or damage on a direct clock transfer"
+                && scan.to_str().is_some_and(|v| matches!(v, "file" | "compare" | "damage") || backing::protected(v)),
+            "AOS_FP_TARGET_SCAN expects file, compare, damage, protected, repair, repair-bad or repair-repeat on a direct clock transfer"
         );
     }
     if let Some(dirty) = std::env::var_os("AOS_FP_DIRTY") {
@@ -2520,6 +2520,30 @@ fn export_guest(
         let rebuild = receiver.seed.as_ref().is_some_and(precopy::Seed::rebuild);
         let result = precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?;
         if let Some((_retained, mode)) = src.source_ram.take() {
+            if let Ok(profile) = std::env::var("AOS_FP_TARGET_SCAN") {
+                if backing::protected(&profile) {
+                    ensure!(
+                        el0 && mode == "file" && src.status()? == "paused",
+                        "invalid rescue source"
+                    );
+                    let begin = Instant::now();
+                    let (pin, _) = backing::capture(
+                        &_retained,
+                        &extents,
+                        &dir.join("rescue.bin"),
+                        id.as_bytes(),
+                        512 << 20,
+                        false,
+                    )?;
+                    File::open(dir)?.sync_all()?;
+                    ensure!(
+                        pin == result.0 && src.status()? == "paused",
+                        "rescue copy changed"
+                    );
+                    run.event(json!({"phase":"rescue-ready","sha256":pin,"mode":profile,
+                        "bytes":512<<20,"capture_us":begin.elapsed().as_micros()}))?;
+                }
+            }
             if mode == "compare" || rebuild {
                 let mut prefix = Vec::new();
                 let mut failed_read = false;
@@ -2595,14 +2619,14 @@ fn export_guest(
             src.status()? == "paused",
             "receiver resumed during final scan"
         );
-        let record = json!({"phase":"receiver-scan","mode":target.mode,"frames":256,
+        let record = json!({"phase":if backing::protected(target.mode) && digest != target.expected {"receiver-mismatch"}else{"receiver-scan"},"mode":target.mode,"frames":256,
             "sha256":digest,"expected":target.expected,"scan_us":elapsed,"qmp_us":reference});
         run.event(record.clone())?;
         if digest != target.expected {
             return Err(anyhow::Error::msg(import::RamMismatch));
         }
         ensure!(
-            target.mode != "damage",
+            !backing::inject(target.mode),
             "damaged receiver unexpectedly matched"
         );
         scan = Some(record);

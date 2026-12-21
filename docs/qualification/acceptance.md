@@ -2581,3 +2581,18 @@ and require rejection before writer grant or dispatch. Run at least three
 ordinary attempts each with QMP and backing readback. Preserve failures,
 verify ownership and the five-second deadline separately, and reject
 mixed or altered histories. Keep QMP as the default.
+
+### Post-fence receiver RAM repair
+
+Before the v7 source exits, sync and independently verify a private
+512 MiB copy against the frozen digest. Keep the original direct path
+unchanged by default. Exercise a protected clean transfer and three
+post-import RAM corruption transfers. After a mismatch require the same
+paused and isolated receiver, live staged ownership and both fences for
+the exact cut. Permit one full rewrite from the pinned copy only. Check
+the boot map, read the entire result through QMP and the receiver
+backing, revalidate state and fencing and require normal admission,
+writer exclusivity and guest continuity. Reject an invalid rescue copy
+and repeated corruption without commit or activation. Replay events and
+ownership, record the original deadline and separate recovery from
+ordinary transfers. No host or controller survival claim.

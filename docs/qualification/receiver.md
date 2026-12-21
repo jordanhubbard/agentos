@@ -2409,3 +2409,42 @@ Treat a post-fence failure as an availability loss. Do not infer that a
 rollback or restart is safe from a staged owner alone. The private lab
 guardian tears down its ephemeral volume and quorum. See the
 [receipts](dec21/receiver-backing/README.md).
+
+### Post-fence RAM repair
+
+On the direct Linux v7 clock path the protected profile captures the
+stopped source's 512 MiB guest frame set in guest order before source
+exit. Reserve that additional private space per run. The controller
+checks the source and file digests, instance token and byte count and
+syncs the copy and directory. The temporary file lives only for this
+experiment and contains tenant data.
+
+Only a final RAM digest mismatch on an otherwise validated paused
+receiver can start a repair. The controller requires an isolated port
+and checks staged ownership, the source and disk fences and absence of
+a prior target audit record against the original cut. It checks the
+opened file before modifying the receiver, then checks all bytes again
+during the rewrite. The same boot map and same QEMU process remain
+in use. It repeats the VMM export, full backing and QMP reads, and
+quorum check before normal CPU, interrupt, device, timer, volume and
+ownership admission. There is no retry of a second mismatch.
+
+Use the exports in [final receiver backing scan](#final-receiver-backing-scan)
+and fresh private Linux build trees. Run each positive case at least
+three times. Protected performs an ordinary transfer with a repair copy.
+Repair flips the last receiver byte after import. The last two commands
+also change the rescue copy or repeat receiver damage and must fail.
+
+```sh
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=protected
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=repair
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=repair-bad
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=repair-repeat
+```
+
+Check [evidence](dec21/receiver-repair/README.md) separately for
+application timing and functional results. An aborted repair after
+source exit is an outage. Keep ownership fenced if any check fails.
+Never start a second receiver or recreate the source from this file.
+A host crash, controller loss, untrusted VMM or damaged control page
+requires separate recovery machinery.
