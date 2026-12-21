@@ -628,3 +628,15 @@ destinations retained staged ownership until lab cleanup. Accept only
 a matched admission, both ABI checks, the full writer sequence and
 confirmed release. Use cold replacement if the extra capacity cannot
 be dedicated in advance. Neither profile retries a committed writer.
+
+### Spare transfer concurrency
+
+High impact, high confidence in the local test path. Starting a writer
+while a reader is outstanding could validate stale guest bytes. Retain
+the staged owner and disconnected spare through both joins. No worker
+owns a QMP connection. The controller checks the paused state, frame
+map and imported guest digest before issuing a storage grant. Exercise
+[the byte fault](receiver.md#parallel-spare-transfer) and require
+the early write probe to fail. Keep the serial comparison available to
+separate timing regressions from data errors. External host fencing
+remains a separate requirement.

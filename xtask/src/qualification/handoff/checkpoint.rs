@@ -2629,9 +2629,7 @@ fn export_guest(
             "receiver scan requires paused v7"
         );
         max_span = 2 << 20;
-        let digest = target.scan(page, &raw, id.as_bytes())?;
-        let elapsed = started.elapsed().as_micros();
-        let reference = if target.mode == "compare" {
+        let mut reference_scan = || -> Result<(String, u128)> {
             let begin = Instant::now();
             let (hash, _) = read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
                 dump(src, val, size, &tmp)?;
@@ -2639,17 +2637,49 @@ fn export_guest(
                 fs::remove_file(&tmp)?;
                 Ok(extent)
             })?;
-            ensure!(hash == digest, "receiver backing differs from QMP");
-            Some(begin.elapsed().as_micros())
-        } else {
-            None
+            Ok((hash, begin.elapsed().as_micros()))
         };
+        let parallel = target.mode == "compare-parallel";
+        let (digest, elapsed, reference) = if parallel {
+            std::thread::scope(|scope| -> Result<_> {
+                // QMP stays on the controller. Both readers see the same paused board.
+                let worker = std::thread::Builder::new().spawn_scoped(scope, || -> Result<_> {
+                    let start = Instant::now();
+                    Ok((
+                        target.scan(page, &raw, id.as_bytes())?,
+                        start.elapsed().as_micros(),
+                    ))
+                })?;
+                let qmp = reference_scan();
+                let (digest, time) = worker
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("receiver scan panicked"))??;
+                let (hash, qmp_us) = qmp?;
+                ensure!(hash == digest, "receiver backing differs from QMP");
+                Ok((digest, time, Some(qmp_us)))
+            })?
+        } else {
+            let digest = target.scan(page, &raw, id.as_bytes())?;
+            let elapsed = started.elapsed().as_micros();
+            let reference = if target.mode == "compare" {
+                let (hash, time) = reference_scan()?;
+                ensure!(hash == digest, "receiver backing differs from QMP");
+                Some(time)
+            } else {
+                None
+            };
+            (digest, elapsed, reference)
+        };
+        let total = started.elapsed().as_micros();
         ensure!(
             src.status()? == "paused",
             "receiver resumed during final scan"
         );
-        let record = json!({"phase":if backing::protected(target.mode) && digest != target.expected {"receiver-mismatch"}else{"receiver-scan"},"mode":target.mode,"frames":256,
+        let mut record = json!({"phase":if backing::protected(target.mode) && digest != target.expected {"receiver-mismatch"}else{"receiver-scan"},"mode":target.mode,"frames":256,
             "sha256":digest,"expected":target.expected,"scan_us":elapsed,"qmp_us":reference});
+        if parallel {
+            record["total_us"] = json!(total);
+        }
         run.event(record.clone())?;
         if digest != target.expected {
             return Err(anyhow::Error::msg(import::RamMismatch));

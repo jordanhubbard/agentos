@@ -361,6 +361,9 @@ fn seed_times(event: &Value, parallel: bool) -> Result<Value> {
 }
 
 fn stage_times(event: &Value, parallel: bool, field: &str) -> Result<Value> {
+    paired_times(event, parallel, field, "ram_us")
+}
+fn paired_times(event: &Value, parallel: bool, field: &str, second: &str) -> Result<Value> {
     let time = |key: &str| {
         event[key]
             .as_u64()
@@ -368,7 +371,7 @@ fn stage_times(event: &Value, parallel: bool, field: &str) -> Result<Value> {
             .with_context(|| format!("invalid {key}"))
     };
     let disk = time(field)?;
-    let ram = time("ram_us")?;
+    let ram = time(second)?;
     let total = time("total_us")?;
     let work = disk.checked_add(ram).context("stage duration overflow")?;
     ensure!(
@@ -377,7 +380,7 @@ fn stage_times(event: &Value, parallel: bool, field: &str) -> Result<Value> {
     );
     // The outer interval includes join and scheduling overhead. Both
     // inner measurements round down, while total may lose a fraction.
-    Ok(json!({(field):disk,"ram_us":ram,"total_us":total,
+    Ok(json!({(field):disk,(second):ram,"total_us":total,
         "overlap_min_us":work.saturating_sub(total).saturating_sub(1)}))
 }
 
@@ -591,13 +594,24 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let replacement = e.get("replacement");
     let replacing = replacement.is_some();
     let reserved = replacement.is_some_and(|r| r["reserved"] == true);
-    let mode_name = if reserved { "replace-ready" } else { "replace" };
+    let parallel_spare = scan.is_some_and(|s| s["mode"] == "compare-parallel");
+    ensure!(
+        !parallel_spare || reserved,
+        "parallel scan requires a reserved receiver"
+    );
+    let mode_name = if parallel_spare {
+        "replace-parallel"
+    } else if reserved {
+        "replace-ready"
+    } else {
+        "replace"
+    };
     let protected = replacing || repair.is_some() || scan.is_some_and(|s| s["mode"] == "protected");
     if let Some(r) = replacement {
         let mut ids = std::collections::HashSet::new();
         ensure!(
             repair.is_none()
-                && scan.is_some_and(|s| s["mode"] == "compare")
+                && (parallel_spare || scan.is_some_and(|s| s["mode"] == "compare"))
                 && r["cut"] == cut
                 && (if reserved {
                     r.get("boot_us").is_none() && r["handoff_us"].as_u64().is_some_and(|n| n > 0)
@@ -642,6 +656,12 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 && v["scan_us"].as_u64().is_some_and(|n| n > 0)
                 && match v["mode"].as_str() {
                     Some("file" | "protected") => v.get("qmp_us") == Some(&Value::Null),
+                    Some("compare-parallel") => {
+                        let times = paired_times(v, true, "qmp_us", "scan_us")?;
+                        let overlap = times["overlap_min_us"].as_u64().unwrap_or_default();
+                        row["spare_scan"] = times;
+                        overlap > 0
+                    }
                     Some("compare") => v["qmp_us"].as_u64().is_some_and(|n| n > 0),
                     _ => false,
                 },
@@ -742,6 +762,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 "fp-verified",
             ],
         );
+        if parallel_spare {
+            expected.insert(i + 7, "fp-stage");
+        }
     }
     let selected = |phase: &str| {
         if phase == "standby-paused" && reserved {
@@ -945,6 +968,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "use the RAM pressure checker for convergence trials"
         );
         ensure!(
+            phase != "spare-damaged" && (phase != "fp-stage" || parallel_spare),
+            "undeclared spare stage"
+        );
+        ensure!(
             (phase != "seed-stage" || seed.is_some()) && (phase != "fence-read" || fence),
             "undeclared seed stage"
         );
@@ -960,6 +987,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             "unexpected transfer event {phase}"
         );
         let ok = match phase {
+            "fp-stage" => {
+                let times = seed_times(v, true)?;
+                let overlap = times["overlap_min_us"].as_u64().unwrap_or_default();
+                row["spare_stage"] = times;
+                overlap > 0
+                    && v["pid"] == e["replacement"]["pid"]
+                    && v["parallel"] == true
+                    && v["recovery_readback"] == false
+                    && v["ready_us"].as_u64().is_some_and(|t| t > 0)
+            }
             "receiver-lost" => {
                 txns.begin_fence()?;
                 let r = replacement.context("missing replacement")?;
@@ -1387,4 +1424,25 @@ fn witness_requires_a_complete_independent_read() {
         assert!(check_witness(&broken, &prefix, 98, "test").is_err());
     }
     assert!(check_witness(&v, &json!([]), 98, "test").is_err());
+}
+
+#[test]
+fn spare_reads_need_two_measurably_overlapping_intervals() -> Result<()> {
+    let mut v = json!({"scan_us":300,"qmp_us":400,"total_us":500});
+    let read = |v: &Value| paired_times(v, true, "qmp_us", "scan_us");
+    let valid = read(&v)?;
+    assert_eq!(valid["overlap_min_us"], 199);
+    assert_eq!(valid["scan_us"], 300);
+    assert_eq!(valid["qmp_us"], 400);
+    v["total_us"] = json!(699);
+    assert_eq!(read(&v)?["overlap_min_us"], 0);
+    for invalid in [json!(399), Value::Null, json!(0)] {
+        v["total_us"] = invalid;
+        assert!(read(&v).is_err());
+    }
+    v["total_us"] = json!(500);
+    v["scan_us"] = Value::Null;
+    v["ram_us"] = json!(300);
+    assert!(read(&v).is_err());
+    Ok(())
 }

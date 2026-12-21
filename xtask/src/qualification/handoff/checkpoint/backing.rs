@@ -414,5 +414,9 @@ pub(super) fn replace(mode: &str) -> bool {
 }
 
 pub(super) fn reserved(mode: &str) -> bool {
-    matches!(mode, "replace-ready" | "replace-ready-lost")
+    matches!(mode, "replace-ready" | "replace-ready-lost") || parallel_spare(mode)
+}
+
+pub(super) fn parallel_spare(mode: &str) -> bool {
+    matches!(mode, "replace-parallel" | "replace-parallel-damage")
 }

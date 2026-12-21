@@ -1258,9 +1258,26 @@ pub(super) fn import_stopped(
             trial.replacement = Some(record);
             trial.standby = Some(fresh);
             trial.seed_stage = None;
+            if backing::parallel_spare(profile) {
+                trial.fp_stage = Some(true);
+            }
             return import_stopped(run, dir, id, export, hash, Some(trial));
         }
-        scan_mode = Some("compare".to_owned());
+        if profile == "replace-parallel-damage" {
+            let last = offsets[255] + BLOCK - 1;
+            let mut byte = [0];
+            mem.read_exact_at(&mut byte, last)?;
+            mem.write_all_at(&[byte[0] ^ 1], last)?;
+            run.event(json!({"phase":"spare-damaged","pid":dst.vm.0.id()}))?;
+        }
+        scan_mode = Some(
+            if backing::parallel_spare(profile) {
+                "compare-parallel"
+            } else {
+                "compare"
+            }
+            .to_owned(),
+        );
     }
     let readback = private_dir().tempdir_in(dir)?;
     let target = if let Some(mode) = scan_mode.as_deref() {
@@ -1268,7 +1285,8 @@ pub(super) fn import_stopped(
             wanted == 7
                 && job::direct_clock()
                 && (replacing || matches!(seed_stage, Some(SeedStage::Verified(_))))
-                && (matches!(mode, "compare" | "file" | "damage") || backing::protected(mode)),
+                && (matches!(mode, "compare" | "compare-parallel" | "file" | "damage")
+                    || backing::protected(mode)),
             "invalid final receiver scan"
         );
         Some(backing::Target {

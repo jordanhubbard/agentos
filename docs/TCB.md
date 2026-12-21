@@ -2579,3 +2579,10 @@ identities and process handles. Etcd admission accounts for an additional
 interference or a privileged host operator. The controller retains
 plaintext RAM, disk and control over both paused boards. This changes
 no target PD grants or formal assurance boundary.
+
+The [parallel spare profile](qualification/receiver.md#parallel-spare-transfer)
+uses scoped host threads in the controller address space. The RAM
+staging worker writes guest frames and the verification worker reads
+them after import. Only the controller issues QMP and ownership commands.
+Both reads depend on the same QEMU and host memory integrity. Their
+agreement detects some transfer errors but cannot attest a hostile host.

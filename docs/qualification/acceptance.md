@@ -2622,3 +2622,13 @@ fresh import, exclusive writer grant and guest continuity. Run three
 replacements with the original deadline. Kill the spare as well in a
 separate trial and require staged ownership, no activation and no third
 attempt. Regress cold replacement and reject altered admission histories.
+
+### Parallel staging and verification on the reserved receiver
+
+Keep the v7 replacement workload, slot and fence checks and five-second
+application deadline. Require measured overlap for RAM and disk staging
+and for independent QMP and file readback in three trials. Both reads
+must match each other and the admitted digest. Change one spare RAM
+byte before final scans and require rejection, no dispatch and staged
+ownership. Reject absent or inconsistent durations, a substituted
+stage PID and mixing serial and parallel histories.

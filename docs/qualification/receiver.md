@@ -2504,3 +2504,32 @@ import, clock adjustment, storage grant and dispatch all count toward
 application interruption. Failing the spare leaves the cut staged for
 the remainder of the disposable cluster's life. There is no automatic
 restart. See [records](dec21/reserved-receiver/README.md).
+
+### Parallel spare transfer
+
+Use the [same Linux environment](#final-receiver-backing-scan) and
+capacity as the [reserved trial](#reserved-receiver-after-import).
+Collect three unique runs of the first command. The second injects a
+fault and must fail. Keep the third as a separate serial control.
+
+```sh
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-parallel
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-parallel-damage
+timeout -k 15 530 make qualification-checkpoint-fp-precopy AOS_FP_TARGET_SCAN=replace-ready
+```
+
+After retiring the imported primary, stage disk and RAM together on
+the already admitted spare. The RAM worker hashes the rescue input in
+guest order while the controller copies, syncs and verifies the disk.
+Recheck the frame map before register import. After import, hold the
+spare paused for two independent reads of the same 512 MiB. The
+controller reads through QMP and a scoped thread reads the backing
+file. Join before accepting either digest and compare both against
+the source pin. A mismatch blocks activation. The damage control
+flips the last guest byte before either final reader starts.
+
+The two measured overlap lower bounds use the sum of the inner
+durations less the enclosing wall interval and one microsecond of
+rounding allowance, floored at zero. These bounds show concurrent
+intervals. They cannot establish a corresponding reduction in pause
+time. Keep the application deadline independent of both.

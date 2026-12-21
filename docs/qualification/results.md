@@ -6123,3 +6123,22 @@ gate or physical trial ran. MAC ready and follow-up creation failed at
 the login tunnel. Reconcile with task_a718430d799a40059215d54000fcb8c6.
 Next profile the second RAM import and clock restore against the same
 three-run deadline with both fences and the double-loss control.
+
+### Parallel spare staging and readback, 21 December 2026
+
+[Receipts and reproduction](dec21/parallel-spare/README.md). Partial M6.
+Three v7 Buildroot transfers verified both RAM views, disk and guest
+state after forced precommit receiver loss. None retried HTTP. Overlap
+was measurable in both phases. Application gaps of 6.803 to 8.877 s
+straddled the 7.401 s serial control. All missed the five-second target.
+The slowest trial took nine attempts to obtain an eligible guest cut.
+There is no demonstrated end-to-end speedup. Keep this opt-in and
+isolate context retry cost in subsequent measurements.
+
+The byte fault retained staged ownership. Eight replay controls were
+rejected. Prior cold and reserved series retained their deadline misses
+and two earlier file series passed. Host checks passed 333 unit tests,
+four integration tests, the separate SATA test and host and policy
+targets. This host harness change did not repeat the full OS gate.
+The MAC tunnel failure still leaves task_a718430d799a40059215d54000fcb8c6
+to reconcile.
