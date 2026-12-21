@@ -796,3 +796,32 @@ a hyphen, the prefix digest, newline and 414 zero bytes. Check the
 three records on the replacement and both release receipts. Source
 damage must stop before a second board boots. Destination damage must
 retain the second slot. Require zero surviving children for all runs.
+
+### Repeat the large archive and ARM transfer checks
+
+With the pinned Intel VMX firmware and Ubuntu package from this
+runbook, use the directory containing boot and usr as lab. The padded
+archive is generated in private scratch.
+
+```sh
+export X86_FIRMWARE_IMAGE="$lab/usr/share/ovmf/OVMF.fd"
+export X86_FIRMWARE_SHA256=101afad5f520753224b60b9555df60add435cf50c7a82b781d7d7d8c60db7eb5
+export X86_BOOT_KERNEL="$lab/boot/vmlinuz-7.0.0-30-generic"
+export X86_BOOT_KERNEL_SHA256=0ad39b13e289e1a5cf806d14541ac8f221eefe849017f5915e0846917ed67785
+TMPDIR=/var/tmp QEMU_TEST_TIMEOUT=230 timeout -k 15 420 make qualification-large-initrd
+```
+
+In a separate Linux checkout with the [ARM storage prerequisites](volume.md#arm-v7-fenced-move),
+run each command separately. The final one must fail.
+
+```sh
+TMPDIR=/var/tmp timeout -k 15 420 make qualification-checkpoint-fp-fenced
+TMPDIR=/var/tmp timeout -k 15 420 make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=busy
+TMPDIR=/var/tmp timeout -k 15 420 make qualification-checkpoint-fp-fenced AOS_FP_STORAGE=mismatch
+```
+
+Compare export and readback, destination revocation and journal
+records in the receipts. Evaluate application_us and dispatch_ms
+independently of process exit. A clean transfer can miss either
+five-second target. Inspect the last failed promotion on mismatch
+and require no commit or dispatch.

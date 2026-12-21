@@ -3240,7 +3240,7 @@ The original cluster-nodes-PvSZuW and cluster-gateways-S1Aldf
 regressions passed. All five receipts recorded cleanup with zero
 remaining children. Offline xtask passed 275 unit and two integration
 tests. Make test-host policy-check passed with the optional
-remoteos-sdl executable absent. A separate full gate was started.
+remoteos-sdl executable absent. The [full gate](dec21/guestjobs-gate.txt) on c85d590355 exited zero with 25 ARM virt, 10 generic x86 and 10 RISC-V passes, including two-guest VNET. Later I/O and cold replacement harness changes were tested separately.
 
 ### Managed ARM guest I/O on 21 December
 
@@ -3296,3 +3296,48 @@ Rehearsal D28U90 against the ZkqGSY compressed disks passed in 30.432 s.
 The x86 USB diagnostic reached its IPC marker. ARM virt firmware read
 and hashed the Pi payload without executing it. Neither archive installs
 the managed guest or cluster controller. No physical media was written.
+
+### Independent transfer and large archive repeat on 21 December
+
+[Receipts and phases](dec21/transfer-repeat.jsonl) ·
+[Versions and guest log excerpt](dec21/transfer-repeat.txt) ·
+[Hashes](dec21/transfer-repeat.sha256) ·
+[Commands](runbook.md#repeat-the-large-archive-and-arm-transfer-checks)
+
+The Intel VMX control FOKXPk passed in 29.306 s. Linux executed
+the userspace fixture in a padded 228806140-byte initramfs with
+1024 MiB guest RAM, exercised block and network I/O and verified
+teardown and zeroed pool reuse. This does not qualify a stock archive
+of that size, AMD SVM or a Windows installation.
+
+Separate ARM virt TCG boards imported the per-guest v7 state of one
+instrumented Buildroot guest with storage fencing on the same Linux
+host. The compared receipts cover 512 MiB of RAM, integer and FP
+state, devices, virtual counter and interrupts. The manifest alone
+remains marked restorable=false. Import requires the qualified
+receiver protocol. The controller holds back the HTTP response.
+The final stop bounds cover the last successful cut. Dispatch and
+application times include earlier attempts. The journal gap measures
+host visibility between consecutive records across ownership change.
+
+|Trial|Final stop bounds (s)|Dispatch (s)|Application (s)|Journal gap (s)|
+|---|---:|---:|---:|---:|
+|Ordinary concurrent|3.588–3.801|4.083|5.371|6.246–6.257|
+|Held write concurrent|3.585–3.878|6.199|7.918|6.646–6.658|
+|Ordinary repeat|3.493–3.684|3.856|6.038|6.813–6.824|
+
+The first two trials ran alongside the mismatch test and full gate.
+The repeat ran after those tests exited. Host load was uncontrolled.
+All three missed the five-second application target. The busy case
+also missed dispatch. The interval from dispatch to application
+receipt ranged from 1.287 to 2.182 seconds. Keep timing qualification
+open under task_34b95a55447c44fab76a17ff08e1020f.
+
+All three had matching export and readback, continued the original
+HTTP request without observed retry, verified 23, 23 and 24 journal
+records respectively, revoked the destination writer and released
+ownership. The held write caused a block-busy refusal before a later
+cut succeeded. The mismatched storage receipt failed at txn-13 with
+staged-1 still owning the instance and no commit or dispatch. All
+four guardian receipts report scratch removed and zero children.
+This experiment provides no cross-host or cross-ISA guarantee.
