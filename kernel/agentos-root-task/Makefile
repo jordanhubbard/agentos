@@ -165,6 +165,9 @@ ifeq ($(AGENTOS_PC99_MARKER),1)
 endif
 ifeq ($(GUEST_EXPORT_TEST),1)
 CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EXPORT_TEST=1
+ifeq ($(GUEST_FP_TEST),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_FP_TEST=1
+endif
 ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST),qemu_virt_aarch64/1/1)
 # Private receiver experiment. CFLAGS_ROOT_TASK participates in guest_config.stamp.
 ifneq ($(strip $(AOS_RECEIVER_PERIOD)),)

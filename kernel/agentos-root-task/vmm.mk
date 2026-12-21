@@ -75,6 +75,12 @@ $(error GUEST_IMPORT_TEST requires GUEST_EXPORT_TEST=1)
 endif
 VMM_CFLAGS += -DAGENTOS_GUEST_IMPORT_TEST=1
 endif
+ifeq ($(GUEST_FP_TEST),1)
+ifneq ($(AGENTOS_BOARD)/$(VMM_SLOT)/$(GUEST_PLACEMENT)/$(GUEST_EXPORT_TEST),qemu_virt_aarch64/primary/default/1)
+$(error GUEST_FP_TEST requires the single QEMU export diagnostic)
+endif
+VMM_CFLAGS += -DAGENTOS_GUEST_FP_TEST=1
+endif
 ifeq ($(GUEST_EXPORT_TEST),1)
 VMM_CFLAGS += -DAGENTOS_GUEST_EXPORT_TEST=1
 endif

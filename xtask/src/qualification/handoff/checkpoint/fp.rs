@@ -5,7 +5,10 @@ use super::*;
 pub(in super::super) fn enabled(s: Suite) -> bool {
     matches!(
         s,
-        Suite::CheckpointFpBoard | Suite::CheckpointFpDamage | Suite::CheckpointFpGuest
+        Suite::CheckpointFpBoard
+            | Suite::CheckpointFpDamage
+            | Suite::CheckpointFpGuest
+            | Suite::CheckpointFpReject
     )
 }
 
@@ -65,7 +68,12 @@ pub(super) fn start(
         format!("wget -q -O /tmp/fppkg http://10.0.2.100:82/{id}").as_bytes(),
     )?;
     let mut request = Vec::new();
+    let start = Instant::now();
     while !request.ends_with(b"\r\n\r\n") {
+        ensure!(
+            start.elapsed() < Duration::from_secs(15),
+            "FP request timeout"
+        );
         ensure!(request.len() < 4096, "oversize FP request");
         let mut b = [0];
         stream.read_exact(&mut b)?;
@@ -99,7 +107,7 @@ pub(super) fn live(cpu: &[u8], id: &str) -> Result<bool> {
     ensure!(cpu.len() >= 8 * 8 && id.len() == 16, "short FP witness");
     let word = |n: usize| u64::from_le_bytes(cpu[n * 8..n * 8 + 8].try_into().unwrap());
     Ok(matches!(word(0), 0x410100 | 0x410104 | 0x410108)
-        && word(2) & 15 == 0
+        && word(2) & 31 == 0
         && &cpu[48..64] == id.as_bytes())
 }
 
@@ -117,7 +125,7 @@ pub(super) fn finish(
         profile,
         &format!(
             "if kill -0 $fpid && printf {signal} | dd of=/tmp/ctrl bs=1 conv=notrunc; then \
-         sleep 1; wc -c /tmp/out; sha256sum /tmp/out; od -An -tx1 -N16 /tmp/out; \
+         wait $fpid && wc -c /tmp/out && sha256sum /tmp/out; od -An -tx1 -N16 /tmp/out; \
          od -An -tx1 -j496 /tmp/out; fi; printf 'probe-%s\\n' captured"
         ),
         "probe-captured",
@@ -147,5 +155,93 @@ pub(super) fn finish(
     } else {
         ensure!(observed == good, "FP/SIMD continuity failed");
     }
+    Ok(())
+}
+
+pub(super) fn validate(run: &Run, raw: &[u8], id: &str, stage: &str) -> Result<String> {
+    ensure!(
+        raw.len() == 4096 && live(&raw[263 * 8..], id)?,
+        "missing register witness"
+    );
+    let bank = &raw[439 * 8..505 * 8];
+    let digest = format!("{:x}", Sha256::digest(bank));
+    let matched = bank == expected(id)?;
+    run.event(json!({"phase":"fp-bank","stage":stage,"sha256":digest,"matched":matched}))?;
+    ensure!(matched, "unexpected FP bank at {stage}");
+    Ok(digest)
+}
+
+// Convert packed v6 pending IDs back to the original interrupt file layout.
+pub(super) fn normalize(
+    run: &Run,
+    raw: &mut [u8],
+    id: &str,
+    name: &str,
+    dir: &Path,
+) -> Result<Option<String>> {
+    ensure!(raw.len() == 4096, "short control");
+    if raw[8..16] != 6u64.to_le_bytes() {
+        return Ok(None);
+    }
+    let digest = validate(run, raw, id, name)?;
+    fs::write(dir.join("fp.bin"), &raw[439 * 8..505 * 8])?;
+    raw.copy_within(438 * 8..439 * 8, 470 * 8);
+    for i in (0..64).rev() {
+        let pos = 406 * 8 + i * 4;
+        let val = u32::from_le_bytes(raw[pos..pos + 4].try_into()?);
+        raw[(406 + i) * 8..(407 + i) * 8].copy_from_slice(&u64::from(val).to_le_bytes());
+    }
+    raw[8..16].copy_from_slice(&5u64.to_le_bytes());
+    Ok(Some(digest))
+}
+
+#[test]
+fn witness_binds_both_tags_mode_and_instruction() -> Result<()> {
+    let id = "0123456789abcdef";
+    let mut cpu = [0; 64];
+    cpu[48..].copy_from_slice(id.as_bytes());
+    for offset in [0, 4, 8, 12] {
+        cpu[..8].copy_from_slice(&(0x410100u64 + offset).to_le_bytes());
+        assert_eq!(live(&cpu, id)?, offset < 12);
+    }
+    cpu[0] = 0;
+    for mode in [4, 5, 16] {
+        cpu[16] = mode;
+        assert!(!live(&cpu, id)?);
+    }
+    cpu[16] = 0;
+    assert!(live(&cpu, id)?);
+    for byte in [48, 63] {
+        cpu[byte] ^= 1;
+        assert!(!live(&cpu, id)?);
+        cpu[byte] ^= 1;
+    }
+    assert!(live(&cpu[..63], id).is_err());
+    let data = expected(id)?;
+    assert_eq!(data.len(), 528);
+    assert_eq!(
+        data[..512]
+            .chunks_exact(16)
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        32
+    );
+    Ok(())
+}
+
+pub(super) fn require_damage(run: &Run, raw: &[u8], id: &str) -> Result<()> {
+    let mut altered = expected(id)?;
+    altered[496] ^= 1;
+    ensure!(
+        raw.len() == 4096 && raw[8..16] == 6u64.to_le_bytes() && raw[439 * 8..505 * 8] == altered,
+        "wrong FP damage readback"
+    );
+    let err = validate(run, raw, id, "damaged-target")
+        .err()
+        .context("damaged FP readback accepted")?;
+    ensure!(
+        err.to_string() == "unexpected FP bank at damaged-target",
+        "wrong FP rejection"
+    );
     Ok(())
 }

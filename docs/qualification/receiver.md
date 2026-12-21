@@ -668,6 +668,7 @@ export AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1
 make qualification-checkpoint-fp-board
 make qualification-checkpoint-fp-damage
 make qualification-checkpoint-fp-guest
+make qualification-checkpoint-fp-reject
 ```
 
 The private switch serves a static user process to the same Buildroot
@@ -685,3 +686,60 @@ in the TCB. src/arch/arm/object/tcb.c has no architecture transfer
 implementation. Never inspect kernel memory to fill this gap. Restrict
 independent execution to disposable experiments. The whole-board
 control includes the source kernel and its internal state.
+
+#### Decision on the experimental v6 path
+
+Whole-board snapshot can retain the source TCB but requires moving
+every PD and its authority together. A kernel ABI extension would
+require a separately maintained SDK and proof review and is outside
+this repository's kernel policy. Instead, the dedicated fp-guest build
+uses an EL1 register routine in the existing guest address space.
+The source and receiver must agree on the diagnostic version. No
+ordinary release build or retained v5 import dispatches this routine.
+
+The new diagnostic keeps the control page at 4096 bytes. It narrows
+64 pending IRQ identifiers to 32 bits each, retains their range checks,
+moves link state to word 438 and uses words 439 through 504 for the
+register bank. The trusted controller expands pending IDs into the same
+interrupt file format as v5. It hashes the bank separately and binds
+the digest to the ownership transaction. A damaged copy of the bank
+must fail the same file reader before the good copy is staged.
+
+Only a controlled EL0 loop is eligible. With the guest budget detached,
+the VMM saves guest scratch bytes and sets a fixed PC, masked EL1 mode
+and physical addressing. The routine uses only the existing guest TCB,
+stage-two mappings and scheduling context. After a bounded completion
+check, the VMM detaches the budget again, checks the exact stopping
+instruction and restores scratch and control state. The receiver wipes
+the input fields and runs a fresh save before host readback. Neither
+the guest kernel nor initrd requires a migration hook.
+
+This is a TCG-only diagnostic. The guest image and probe are trusted
+test inputs. The procedure assumes exclusive RAM, no DMA, no other
+vCPU, and the emulator's cache behavior. It cannot establish safe
+execution against a hostile guest. No SVE, SME, debug state, PMU,
+passthrough devices or arbitrary-PC restoration is qualified. Discard
+the private boards on failure. Never apply this path to tenant state.
+
+The pending-timer diagnostic isolated a failure before the routine's
+first instruction. Changing only the resume flag still timed out.
+Mask CNTV_CTL for the routine, then restore its saved value. Masking
+DAIF alone did not suffice in the lab. A missing completion marker or
+unexpected PC after unbinding terminates the attempt. On a failed
+source register save the VMM refuses progress, so the controller must
+time out and reap the private environment. There is no automatic
+rollback of that partially changed TCB.
+
+The source publishes retry state 11 if the PC, mode or LR shadow
+prevents capture. The controller retries within its twelve-attempt
+limit. The receiver must refuse the first instruction beyond the loop
+before testing a valid submission. The fp-reject command flips one
+bit in Q31 in the paused receiver after file verification. The VMM
+loads the bytes and exports the modified register contents again.
+The controller must observe exactly that change, refuse ownership
+transfer and confirm staged-1. This leaves the workload unavailable.
+The controller is trusted and can read the entire machine through QMP.
+
+Follow-up task_20facfc220a44a51a214528ec166f45f covers arbitrary
+instruction boundaries and guest-independent validation. Never use
+this positive control as an admission rule for general workloads.

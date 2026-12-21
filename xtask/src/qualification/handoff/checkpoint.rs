@@ -123,6 +123,7 @@ pub(super) fn test(
             | Suite::CheckpointReplicaLost
             | Suite::CheckpointRamPrecopy
             | Suite::CheckpointFpGuest
+            | Suite::CheckpointFpReject
             | Suite::CheckpointRamReject
             | Suite::CheckpointRamLate
             | Suite::CheckpointReplicaSlow
@@ -177,7 +178,11 @@ pub(super) fn test(
         if let Some(boot) = &recovery {
             run.event(json!({"recovery_boot":boot.hashes}))?;
         }
-        let image = import::build_receiver(run, true)?;
+        let image = import::build_receiver(
+            run,
+            true,
+            matches!(suite, Suite::CheckpointFpGuest | Suite::CheckpointFpReject),
+        )?;
         if preboot {
             let first = dir.join("first");
             if retry {
@@ -432,7 +437,10 @@ pub(super) fn test(
         ensure!(raw.len() == 4096, "short source preflight");
         let w = |i: usize| u64::from_le_bytes(raw[i * 8..i * 8 + 8].try_into().unwrap());
         ensure!(
-            w(0) == 0x414f534558503031 && w(1) == 5 && w(6) == 1 && w(400) == 2,
+            w(0) == 0x414f534558503031
+                && w(1) == (if independent && vectors { 6 } else { 5 })
+                && (w(6) == 1 || (independent && vectors && w(6) == 11))
+                && w(400) == 2,
             "invalid source cut"
         );
         let occupied = (401..405).filter(|i| w(*i) != 0).count();
@@ -443,12 +451,15 @@ pub(super) fn test(
         )?;
         let in_loop = if vectors {
             let live = fp::live(&raw[263 * 8..], id)?;
-            run.event(json!({"phase":"fp-cut","pc":w(263),"mode":w(265)&15,"in_loop":live,"attempt":attempt,"occupied":occupied}))?;
+            run.event(json!({"phase":"fp-cut","pc":w(263),"mode":w(265)&31,"state":w(6),"in_loop":live,"attempt":attempt,"occupied":occupied}))?;
             live
         } else {
             true
         };
-        if occupied == 0 && !rehearsal && in_loop {
+        if occupied == 0 && !rehearsal && in_loop && w(6) == 1 {
+            if independent && vectors {
+                fp::validate(run, &raw, id, "source-cut")?;
+            }
             break state;
         }
         ensure!(attempt < if vectors { 12 } else { 4 }, "no clean guest cut");
@@ -664,6 +675,7 @@ pub(super) fn test(
         }
         let live = prepared.map(|(image, recovery)| import::Live {
             vectors,
+            damage_vectors: matches!(suite, Suite::CheckpointFpReject),
             damage_seed: matches!(suite, Suite::CheckpointRamLate),
             application_receipt: measure_application(suite, run_writer),
             controller: match suite {
@@ -1430,7 +1442,8 @@ fn export_guest(
     };
     let control = dir.join("control");
     dump(src, page, 4096, &control)?;
-    let raw = fs::read(&control)?;
+    let mut raw = fs::read(&control)?;
+    let bank = fp::normalize(run, &mut raw, id, name, dir)?;
     let w = |i: usize| u64::from_le_bytes(raw[8 * i..8 * i + 8].try_into().unwrap());
     let (user, sys) = (w(4), w(5));
     ensure!(
@@ -1526,13 +1539,17 @@ fn export_guest(
         json!({"ram_readback":name,"extents":extents.len(),"ram_sha256":ram_sha256,"spans":spans,"max_span":SPAN,
                      "elapsed_ms":started.elapsed().as_millis()}),
     )?;
-    let manifest = json!({"format":"arm64-le-v5","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
+    let mut manifest = json!({"format":"arm64-le-v5","gpa":w(3),"ram_bytes":512<<20,"extents":extents.len(),
         "mac":&link[..6],"carrier":link[6],"net_status_negotiated":link[7],
         "interrupts_sha256":sha256_file(&interrupts)?,"queued":w(405),
         "occupied_lrs":(401..405).filter(|i|w(*i)!=0).count(),
         "counter_hz":w(392),"virtual_ticks":w(393),
         "user_words":user,"vcpu_words":sys,"cpu_sha256":sha256_file(&dir.join("cpu.bin"))?,
         "devices_sha256":sha256_file(&dir.join("devices.bin"))?,"ram_sha256":ram_sha256,"restorable":false});
+    if let Some(pin) = bank {
+        manifest["format"] = json!("arm64-le-v6-fp");
+        manifest["fp_sha256"] = json!(pin);
+    }
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
     run.event(manifest.clone())?;
     Ok(manifest)

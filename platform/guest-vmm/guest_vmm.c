@@ -1109,11 +1109,14 @@ static uint64_t guest_counter_hz(void)
     return hz;
 }
 
+#ifdef AGENTOS_GUEST_FP_TEST
+#include "guest_fp.h"
+#endif
 static void export_suspended_guest(void)
 {
     guest_export_t *out = (void *)EXPORT_VA;
     out->valid = 0;
-    if (out->magic != EXPORT_MAGIC ||
+    if (out->magic != EXPORT_MAGIC || out->version != EXPORT_VERSION ||
         seL4_TCB_ReadRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
             false, 0, SEL4_USER_CONTEXT_SIZE, &out->user) != seL4_NoError)
         return;
@@ -1132,6 +1135,17 @@ static void export_suspended_guest(void)
     if (!g_guest_time_state.paused) return;
     out->counter_hz = guest_counter_hz();
     out->virtual_ticks = g_guest_time_state.host_counter_at_pause - out->sys[seL4_VCPUReg_CNTVOFF];
+#endif
+#ifdef AGENTOS_GUEST_FP_TEST
+    if (!guest_fp_eligible(out)) {
+        __atomic_store_n(&out->valid, EXPORT_RETRY, __ATOMIC_RELEASE);
+        return;
+    }
+    if (!guest_fp_transfer(out, false)) {
+        printf("[fp] save failed, quarantined\n");
+        for (;;) seL4_Yield();
+    }
+    printf("[fp] saved\n");
 #endif
     __atomic_store_n(&out->valid, 1, __ATOMIC_RELEASE);
 }
@@ -1203,6 +1217,9 @@ static bool import_valid(const guest_export_t *in, virtio_device_t **devices)
 {
     /* Single-threaded receiver. Keep the bounded scratch table off-stack. */
     static aos_ring_cut_t cut;
+#ifdef AGENTOS_GUEST_FP_TEST
+    if (!guest_fp_eligible(in)) return false;
+#endif
     cut.count = 0;
     if (in->magic != EXPORT_MAGIC || in->version != EXPORT_VERSION || in->frames != EXPORT_FRAMES ||
         in->counter_hz != guest_counter_hz() ||
@@ -1306,6 +1323,10 @@ static void import_stopped(void)
 #endif
     if (seL4_SchedContext_UnbindObject(AOS_GUEST_SC_CAP_BASE + GUEST_BOOT_VCPU_ID,
             AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) return;
+#ifdef AGENTOS_GUEST_FP_TEST
+    /* Root and VMM must agree before the controller sees READY. */
+    if (in->version != EXPORT_VERSION) return;
+#endif
     __atomic_store_n(&in->valid, IMPORT_READY, __ATOMIC_RELEASE);
     for (;;) {
         while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_SUBMIT)
@@ -1323,6 +1344,10 @@ static void import_stopped(void)
         }
     }
     __atomic_store_n(&in->valid, IMPORT_APPLY, __ATOMIC_RELEASE);
+#ifdef AGENTOS_GUEST_FP_TEST
+    if (!guest_fp_transfer(in, true)) return;
+    printf("[fp] loaded\n");
+#endif
     if (seL4_TCB_WriteRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
             false, 0, SEL4_USER_CONTEXT_SIZE, &in->user) != seL4_NoError) return;
     for (unsigned i = 0; i < seL4_VCPUReg_Num; ++i)

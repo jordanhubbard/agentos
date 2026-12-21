@@ -60,6 +60,13 @@ supervisor still owns QMP, fds for private media, the network relay and
 the only tested dispatch path. The transaction protocol assumes all
 clients follow it. It does not constrain a malicious store administrator
 or isolate processes on the builder.
+The [live FP diagnostic](qualification/receiver.md#live-fp-state) trusts
+the single Buildroot lab workload, exclusive guest RAM and QEMU TCG.
+The VMM temporarily replaces 1 KiB at guest GPA 0x40000000 and runs a
+fixed EL1 routine on the same TCB using the existing scheduling context.
+No kernel memory, new caps or guest-visible mappings are granted.
+A compromised guest or DMA writer could invalidate scratch contents.
+Exclude tenants, physical caches, passthrough, SMP and hardware deployment.
 The [v5 checks](qualification/queue-cut.md) trust the controller to keep
 guest RAM immutable during validation and apply. The local queue checks
 cannot fence another host or prevent a resumed guest rewriting descriptors.

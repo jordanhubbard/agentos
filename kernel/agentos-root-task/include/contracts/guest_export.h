@@ -3,7 +3,13 @@
 #pragma once
 #define EXPORT_VA 0x37500000UL
 #define EXPORT_MAGIC 0x414f534558503031ULL
+#ifdef AGENTOS_GUEST_FP_TEST
+#define EXPORT_VERSION 6u
+/* Suspend acknowledged but PC or IRQ state prevents capture. */
+#define EXPORT_RETRY 11u
+#else
 #define EXPORT_VERSION 5u
+#endif
 #define EXPORT_DIST_VA (EXPORT_VA + 4096UL)
 #define EXPORT_FRAMES 256u
 
@@ -26,9 +32,17 @@ typedef struct {
     uint8_t expected_instance[16]; /* receiver only, hexadecimal lab ID */
     uint64_t dist_phys; /* local only, like phys[] */
     /* IRQ number plus one, zero for an unused entry. No callbacks. */
-    uint64_t gic_version, list[4], queued, pending[64];
+    uint64_t gic_version, list[4], queued;
+#ifdef AGENTOS_GUEST_FP_TEST
+    uint32_t pending[64];
+#else
+    uint64_t pending[64];
+#endif
     /* Guest MAC in wire byte order, carrier and VIRTIO_NET_F_STATUS. */
     uint8_t net_mac[6], net_up, net_status;
+#ifdef AGENTOS_GUEST_FP_TEST
+    uint64_t fp[66]; /* Q0..31, FPCR, FPSR, little endian */
+#endif
 } guest_export_t;
 _Static_assert(sizeof(guest_export_t) <= 4096, "export page overflow");
 _Static_assert(sizeof(seL4_UserContext) == 36 * 8 && seL4_VCPUReg_Num == 24,
@@ -82,5 +96,11 @@ _Static_assert(__builtin_offsetof(guest_export_t, user) == 263 * 8 &&
                __builtin_offsetof(guest_export_t, counter_hz) == 392 * 8 &&
                __builtin_offsetof(guest_export_t, expected_instance) == 397 * 8 &&
                __builtin_offsetof(guest_export_t, dist_phys) == 399 * 8 &&
+#ifdef AGENTOS_GUEST_FP_TEST
+               __builtin_offsetof(guest_export_t, net_mac) == 438 * 8 &&
+               __builtin_offsetof(guest_export_t, fp) == 439 * 8 &&
+               sizeof(guest_export_t) == 505 * 8, "v6 layout");
+#else
                __builtin_offsetof(guest_export_t, net_mac) == 470 * 8 &&
                sizeof(guest_export_t) == 471 * 8, "v5 layout");
+#endif

@@ -866,3 +866,30 @@ Require byte-exact 528-byte output after resume, with a whole-board
 control, deliberate corruption detection and independent receiver trials.
 A saved process context or a shell login cannot satisfy this test.
 Record mismatches as failures and retain the existing non-FP regression.
+
+#### Isolated FP experiment
+
+Only the single-vCPU QEMU diagnostic may run a fixed, masked EL1 routine
+in guest RAM under its existing SC. Back up and restore all scratch bytes.
+Require the same EL0 cut, clear LR shadows, a versioned extension,
+source register match, refusal of corruption, independent readback
+from a wiped buffer and exact post-resume output in two runs. Keep the
+ordinary v5 control. Exclude DMA, physical caches and hostile inputs
+from any assurance claim. Failures must prevent activation.
+
+For post-verification FP corruption, flip bit zero of Q31 in private
+receiver memory immediately before submitting the final candidate.
+Require the exact changed register image after fresh VMM readback,
+a stopped disconnected target, both boards reaped, stale rollback
+denial and quorum confirmation of staged-1. No dispatch is permitted.
+
+Repeat the final guest trial with both the seven-service IPC profile
+and default scheduling without native pressure. Preserve all outcomes,
+report dispatch and HTTP callback separately from the bounded write gap
+and treat any gap exceeding five seconds as a missed service goal.
+
+Use the existing Linux vCPU sampler on the seven-service live FP trial
+under four allowed host CPU IDs. Compare with sampling off on the same
+mask. Require the same register, writer and application checks, a
+monotonic bounded sample stream and intact observer cleanup. One pair
+can reveal gross stalls but cannot establish a causal overhead bound.

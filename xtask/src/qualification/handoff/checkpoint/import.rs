@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) struct Live<'a> {
     pub vectors: bool,
+    pub damage_vectors: bool,
     pub damage_seed: bool,
     pub disk_after_commit: bool,
     pub application_receipt: bool,
@@ -23,7 +24,7 @@ pub(super) struct Live<'a> {
 // Frame addresses and host extent layout are local. Include the guest
 // component digests and frozen counter state in the ownership transaction.
 pub(super) fn cut_id(id: &str, image: &str, guest: &Value, disk: &str) -> String {
-    let fields = json!([
+    let mut fields = json!([
         "independent-v1",
         id,
         image,
@@ -36,6 +37,9 @@ pub(super) fn cut_id(id: &str, image: &str, guest: &Value, disk: &str) -> String
         guest["counter_hz"],
         guest["virtual_ticks"]
     ]);
+    if let Some(pin) = guest.get("fp_sha256") {
+        fields.as_array_mut().unwrap().push(pin.clone());
+    }
     format!("{:x}", Sha256::digest(fields.to_string().as_bytes()))
 }
 
@@ -114,7 +118,7 @@ fn ipc_rounds(serial: &str) -> Result<u32> {
     Ok(rounds)
 }
 
-pub(super) fn build_receiver(run: &Run, execute: bool) -> Result<String> {
+pub(super) fn build_receiver(run: &Run, execute: bool, vectors: bool) -> Result<String> {
     let profile = period_profile()?;
     ensure!(
         execute || profile == "default",
@@ -137,6 +141,9 @@ pub(super) fn build_receiver(run: &Run, execute: bool) -> Result<String> {
     if ipc_pressure()? {
         ensure!(execute, "IPC pressure requires execute receiver");
         args.push("NATIVE_RUST_TEST=receiver");
+    }
+    if vectors {
+        args.push("GUEST_FP_TEST=1");
     }
     run.make("receiver-build", &args)?;
     let image = sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?;
@@ -237,7 +244,7 @@ pub(super) fn receiver_frames(mem: &File, page: u64) -> Result<(u64, Vec<u64>)> 
     let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
     ensure!(
         word(0) == 0x414f534558503031
-            && word(1) == 5
+            && matches!(word(1), 5 | 6)
             && word(2) == 256
             && word(3) == BASE
             && word(6) == 2,
@@ -377,7 +384,7 @@ pub(super) fn import_stopped(
             "prepared receiver changed"
         );
     } else {
-        build_receiver(run, false)?;
+        build_receiver(run, false, false)?;
     }
     let seed = live
         .as_mut()
@@ -406,6 +413,14 @@ pub(super) fn import_stopped(
         };
     let stop_at = |dst: &mut Node, expected: u64| wait_state(dst, &mem, page, expected);
     let (dist, offsets) = receiver_frames(&mem, page)?;
+    let vectors = live.as_ref().is_some_and(|l| l.vectors);
+    let mut version = [0; 8];
+    mem.read_exact_at(&mut version, page + 8)?;
+    ensure!(
+        u64::from_le_bytes(version) == if vectors { 6 } else { 5 }
+            && vectors == export["fp_sha256"].is_string(),
+        "FP version mismatch"
+    );
     let cpu = fixed_state::<{ 60 * 8 }>(&dir.join("cpu.bin"), &export["cpu_sha256"])?;
     let devices = fixed_state::<{ 70 * 8 }>(&dir.join("devices.bin"), &export["devices_sha256"])?;
     let interrupts = fixed_state::<{ 4096 + 70 * 8 }>(
@@ -460,25 +475,53 @@ pub(super) fn import_stopped(
         stage_ram(ram, &mem, &offsets, BLOCK as usize, &export["ram_sha256"])?;
     }
     mem.write_all_at(&interrupts[..4096], dist - BASE)?;
-    mem.write_all_at(&interrupts[4096..], page + 400 * 8)?;
+    if vectors {
+        let bank = fixed_state::<528>(&dir.join("fp.bin"), &export["fp_sha256"])?;
+        let mut damaged = bank;
+        damaged[496] ^= 1;
+        let fault = dir.join("fp-corrupt.bin");
+        fs::write(&fault, damaged)?;
+        let rejected = fixed_state::<528>(&fault, &export["fp_sha256"])
+            .err()
+            .context("FP corruption accepted")?;
+        ensure!(
+            rejected.to_string() == format!("modified {}", fault.display()),
+            "wrong FP refusal"
+        );
+        fs::remove_file(fault)?;
+        run.event(json!({"phase":"fp-corruption-rejected","byte":496}))?;
+        mem.write_all_at(&bank, page + 439 * 8)?;
+        mem.write_all_at(&interrupts[4096..4096 + 48], page + 400 * 8)?;
+        for (i, chunk) in interrupts[4096 + 48..].chunks_exact(8).enumerate() {
+            let code = u32::try_from(u64::from_le_bytes(chunk.try_into()?))?;
+            mem.write_all_at(&code.to_le_bytes(), page + 406 * 8 + i as u64 * 4)?;
+        }
+    } else {
+        mem.write_all_at(&interrupts[4096..], page + 400 * 8)?;
+    }
     ensure!(dst.status()? == "paused", "receiver ran during RAM import");
     run.event(json!({"phase":"import-buffers-verified","ram_bytes":BLOCK*offsets.len() as u64}))?;
     let hz = export["counter_hz"].as_u64().context("missing frequency")?;
     let ticks = export["virtual_ticks"]
         .as_u64()
         .context("missing pause counter")?;
-    let submit = |dst: &mut Node, device_bytes: &[u8], frequency: u64| -> Result<()> {
-        mem.write_all_at(&36u64.to_le_bytes(), page + 32)?;
-        mem.write_all_at(&24u64.to_le_bytes(), page + 40)?;
-        mem.write_all_at(&cpu, page + 263 * 8)?;
-        mem.write_all_at(&device_bytes[..552], page + 323 * 8)?;
-        mem.write_all_at(&device_bytes[552..], page + 470 * 8)?;
-        mem.write_all_at(&frequency.to_le_bytes(), page + 392 * 8)?;
-        mem.write_all_at(&ticks.to_le_bytes(), page + 393 * 8)?;
-        mem.write_all_at(&3u64.to_le_bytes(), page + 48)?;
-        dst.monitor.call("cont", json!({}))?;
-        Ok(())
-    };
+    let submit_cpu =
+        |dst: &mut Node, device_bytes: &[u8], frequency: u64, regs: &[u8; 480]| -> Result<()> {
+            mem.write_all_at(&36u64.to_le_bytes(), page + 32)?;
+            mem.write_all_at(&24u64.to_le_bytes(), page + 40)?;
+            mem.write_all_at(regs, page + 263 * 8)?;
+            mem.write_all_at(&device_bytes[..552], page + 323 * 8)?;
+            mem.write_all_at(
+                &device_bytes[552..],
+                page + (if vectors { 438 } else { 470 }) * 8,
+            )?;
+            mem.write_all_at(&frequency.to_le_bytes(), page + 392 * 8)?;
+            mem.write_all_at(&ticks.to_le_bytes(), page + 393 * 8)?;
+            mem.write_all_at(&3u64.to_le_bytes(), page + 48)?;
+            dst.monitor.call("cont", json!({}))?;
+            Ok(())
+        };
+    let submit = |dst: &mut Node, bytes: &[u8], frequency| submit_cpu(dst, bytes, frequency, &cpu);
     let mut wrong: [u8; 16] = id.as_bytes().try_into().context("bad lab instance ID")?;
     wrong[0] = if wrong[0] == b'0' { b'1' } else { b'0' };
     mem.write_all_at(&wrong, page + 397 * 8)?;
@@ -486,6 +529,13 @@ pub(super) fn import_stopped(
     stop_at(&mut dst, 4)?;
     run.event(json!({"wrong_volume_rejected":true}))?;
     mem.write_all_at(id.as_bytes(), page + 397 * 8)?;
+    if vectors {
+        let mut invalid = cpu;
+        invalid[..8].copy_from_slice(&0x41010cu64.to_le_bytes());
+        submit_cpu(&mut dst, &devices, hz, &invalid)?;
+        stop_at(&mut dst, 4)?;
+        run.event(json!({"phase":"fp-pc-rejected"}))?;
+    }
     mem.write_all_at(&[interrupts[4] ^ 1], dist - BASE + 4)?;
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 4)?;
@@ -581,11 +631,40 @@ pub(super) fn import_stopped(
     submit(&mut dst, &devices, hz + 1)?;
     stop_at(&mut dst, 4)?;
     run.event(json!({"frequency_mismatch_rejected":true}))?;
+    let corrupt_fp = live.as_ref().is_some_and(|l| l.damage_vectors);
+    if corrupt_fp {
+        ensure!(
+            vectors && dst.status()? == "paused",
+            "FP fault requires paused v6"
+        );
+        let offset = page + 439 * 8 + 496;
+        let mut byte = [0];
+        mem.read_exact_at(&mut byte, offset)?;
+        byte[0] ^= 1;
+        mem.write_all_at(&byte, offset)?;
+    }
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 1)?;
+    if corrupt_fp {
+        let mut control = [0u8; 4096];
+        mem.read_exact_at(&mut control, page)?;
+        fp::require_damage(run, &control, id)?;
+        ensure!(dst.status()? == "paused", "damaged receiver ran");
+        warm::require_idle(port.as_ref().context("missing isolated NIC")?)?;
+        dst.crash()?;
+        live.as_mut()
+            .and_then(|l| l.cluster.as_mut())
+            .context("no ownership store")?
+            .require_staged(run)?;
+        run.event(json!({"phase":"fp-readback-rejected","running_writers":0,"owner":"staged-1"}))?;
+        return Ok(
+            json!({"instance":id,"scope":"post-fence FP damage","activated":false,"switch_connected":false,"running_writers":0,"owner":"staged-1"}),
+        );
+    }
     let readback = private_dir().tempdir_in(dir)?;
     let received = export_guest(run, readback.path(), &mut dst, id, Snapshot::Receiver)?;
     for field in [
+        "fp_sha256",
         "format",
         "mac",
         "carrier",
@@ -809,6 +888,10 @@ pub(super) fn import_stopped(
         let cpu_trace = cpu_probe.map(|p| p.finish(run)).transpose()?;
         let mut cc = dst.connect()?;
         run.event(json!({"phase":"target-cc","elapsed_ms":live.start.elapsed().as_millis()}))?;
+        // Collect the register witness even if a later shell check fails.
+        if live.vectors {
+            fp::finish(run, &mut dst, &mut cc, live.profile, id, false)?;
+        }
         // Avoid command substitutions while the background HTTP job
         // exits. Keep the delay and require both independent guest tokens.
         let after = dst.challenge(&mut cc,live.profile,
@@ -832,9 +915,6 @@ pub(super) fn import_stopped(
         );
         let awake = live.start.elapsed().as_millis();
         run.event(json!({"phase":"awake","pid":pid,"uptime":t,"elapsed_ms":awake}))?;
-        if live.vectors {
-            fp::finish(run, &mut dst, &mut cc, live.profile, id, false)?;
-        }
         let pages = id.repeat(16384);
         let pages_digest = format!("{:x}", Sha256::digest(pages.as_bytes()));
         let memory = dst.challenge(&mut cc,live.profile,
@@ -1197,6 +1277,12 @@ mod tests {
             guest[key] = json!(key);
         }
         let digest = cut_id("instance", "image", &guest, "disk");
+        let mut fp = guest.clone();
+        fp["fp_sha256"] = json!("a");
+        let first = cut_id("instance", "image", &fp, "disk");
+        assert_ne!(digest, first);
+        fp["fp_sha256"] = json!("b");
+        assert_ne!(first, cut_id("instance", "image", &fp, "disk"));
         for key in keys {
             let mut altered = guest.clone();
             altered[key] = json!("different");
