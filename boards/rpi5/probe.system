@@ -1,16 +1,22 @@
 <system>
     <memory_region name="private" size="0x1000"/>
     <memory_region name="sentinel" size="0x1000"/>
-    <protection_domain name="observer" priority="102">
+    <memory_region name="progress" size="0x1000"/>
+    <protection_domain name="observer" priority="104">
         <program_image path="observer.elf"/>
         <map mr="private" vaddr="0x4000000" perms="rw"/>
         <map mr="sentinel" vaddr="0x4001000" perms="rw"/>
-        <protection_domain name="reader" priority="101" id="1">
+        <map mr="progress" vaddr="0x4002000" perms="r"/>
+        <protection_domain name="reader" priority="103" id="1">
             <program_image path="reader.elf"/>
         </protection_domain>
-        <protection_domain name="writer" priority="100" id="2">
+        <protection_domain name="writer" priority="102" id="2">
             <program_image path="writer.elf"/>
             <map mr="sentinel" vaddr="0x4001000" perms="r"/>
+        </protection_domain>
+        <protection_domain name="spinner" priority="101" id="3" budget="2000" period="10000">
+            <program_image path="spinner.elf"/>
+            <map mr="progress" vaddr="0x4002000" perms="rw"/>
         </protection_domain>
     </protection_domain>
     <protection_domain name="worker" priority="99">

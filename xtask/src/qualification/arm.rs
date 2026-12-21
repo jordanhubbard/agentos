@@ -30,9 +30,53 @@ fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let mut markers = vec![
         "agentOS ARM observer ready",
         "agentOS ARM stopped reader=1 writer=2",
+        "agentOS ARM worker entered",
+        "agentOS ARM spinner stopped samples=3",
         "agentOS ARM qemu_virt_aarch64 PASS calls=128 denied=2 lost=1",
     ];
-    if name == "native" {
+    let expected_read;
+    if matches!(name, "fat" | "missing" | "changed" | "extended") {
+        cmd.arg("-bios")
+            .arg(run.dir.join("virtboot.bin"))
+            .arg("-drive")
+            .arg(format!(
+                "if=none,id=media,format=raw,readonly=on,file={}",
+                run.dir
+                    .join(format!("{name}.raw"))
+                    .display()
+                    .to_string()
+                    .replace(',', ",,")
+            ))
+            .args(["-device", "virtio-blk-pci,drive=media"]);
+        let size = fs::metadata(run.dir.join("diagnostic.img"))?.len();
+        expected_read = format!("\n{} bytes read in ", size + u64::from(name == "extended"));
+        if name == "fat" {
+            markers.splice(
+                0..0,
+                [
+                    "U-Boot 2024.07",
+                    expected_read.as_str(),
+                    "AOS payload matched",
+                    "## Starting application at 0x70000000",
+                    "LDR|INFO|CPU0: jumping to kernel",
+                ],
+            );
+        } else if name == "missing" {
+            markers = vec![
+                "U-Boot 2024.07",
+                "Failed to load 'agentos.img'",
+                "AOS FAT load refused",
+                "\n=> ",
+            ];
+        } else {
+            let rejection = if name == "changed" {
+                "AOS hash refused"
+            } else {
+                "AOS length refused"
+            };
+            markers = vec!["U-Boot 2024.07", expected_read.as_str(), rejection, "\n=> "];
+        }
+    } else if name == "native" {
         cmd.args([
             "-global",
             "virtio-mmio.force-legacy=off",
@@ -78,6 +122,7 @@ fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
         ];
     }
     let start = Instant::now();
+    let mut first_tick = None;
     let mut child = run.launch(&mut cmd, name)?;
     let mut q = Monitor::open(&path, &mut child)?;
     loop {
@@ -99,7 +144,54 @@ fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
                 },
             "failure on {name}"
         );
-        if markers.iter().all(|m| log.contains(m)) {
+        if matches!(name, "missing" | "changed" | "extended") {
+            ensure!(
+                (name != "missing" || !log.contains("bytes read in"))
+                    && ![
+                        "AOS payload matched",
+                        "Starting application",
+                        "LDR|",
+                        "agentOS ARM"
+                    ]
+                    .iter()
+                    .any(|s| log.contains(s)),
+                "boot after invalid payload: {name}"
+            );
+        }
+        if name == "starvation" {
+            ensure!(
+                !log.contains("worker entered")
+                    && !log.contains(" PASS ")
+                    && !log.contains("spinner stopped")
+                    && start.elapsed() < Duration::from_secs(10),
+                "unexpected full-budget behavior"
+            );
+            let ticks = log.matches("ARM spinner tick").count();
+            if ticks > 0 {
+                ensure!(
+                    log.contains("agentOS ARM stopped reader=1 writer=2"),
+                    "missing faults"
+                );
+                let (since, previous) = first_tick.get_or_insert((Instant::now(), ticks));
+                if since.elapsed() >= Duration::from_secs(2) && ticks > *previous {
+                    run.event(json!({"starved_ms":since.elapsed().as_millis(),"ticks":ticks}))?;
+                    break;
+                }
+                *previous = ticks;
+            }
+        } else if markers.iter().all(|m| log.contains(m)) {
+            if name == "fat" {
+                // Loader reports the current EL at entry and during MMU setup.
+                let (_, body) = log
+                    .split_once("## Starting application")
+                    .context("no jump")?;
+                let (loader, _) = body.split_once("jumping to kernel").context("no kernel")?;
+                ensure!(
+                    loader.matches("CurrentEL=EL2").count() == 2
+                        && loader.matches("CurrentEL=").count() == 2,
+                    "unexpected loader privilege"
+                );
+            }
             if name != "native" {
                 let mut tail = log.as_ref();
                 for marker in &markers {
@@ -109,6 +201,9 @@ fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
                         .context("unexpected diagnostic order")?
                         .1;
                 }
+            }
+            if matches!(name, "diagnostic" | "fat") {
+                ensure!(start.elapsed() < Duration::from_secs(5), "late worker");
             }
             break;
         }
@@ -120,6 +215,73 @@ fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     }
     q.quit(&mut child)?;
     run.event(json!({"boot":name,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))
+}
+
+fn firmware_boot(run: &Run) -> Result<()> {
+    let original = run.dir.join("agentos-pi5b.raw");
+    let before = sha256_file(&original)?;
+    let payload = run.dir.join("diagnostic.img");
+    let missing = run.dir.join("missing.raw");
+    let fat = run.dir.join("fat.raw");
+    fs::copy(&original, &missing)?;
+    run.step(
+        "remove-payload",
+        Command::new("mdel")
+            .arg("-i")
+            .arg(format!("{}@@1048576", missing.display()))
+            .arg("::agentos.img"),
+        30,
+    )?;
+    fs::copy(&missing, &fat)?;
+    let volume = format!("{}@@1048576", fat.display());
+    run.step(
+        "install-virt",
+        Command::new("mcopy")
+            .args(["-i", &volume])
+            .arg(&payload)
+            .arg("::agentos.img"),
+        30,
+    )?;
+    let readback = run.dir.join("virt-readback.img");
+    run.step(
+        "read-virt",
+        Command::new("mcopy")
+            .args(["-i", &volume, "::agentos.img"])
+            .arg(&readback),
+        30,
+    )?;
+    ensure!(
+        sha256_file(&readback)? == sha256_file(&payload)?,
+        "virt payload mismatch"
+    );
+    boot(run, "fat", None)?;
+    boot(run, "missing", None)?;
+    for name in ["changed", "extended"] {
+        let mut data = fs::read(&payload)?;
+        if name == "changed" {
+            let middle = data.len() / 2;
+            data[middle] ^= 1;
+        } else {
+            // The read limit should expose exactly one extra byte.
+            data.extend_from_slice(&[0xaa; 512]);
+        }
+        let path = run.dir.join(format!("{name}.img"));
+        fs::write(&path, data)?;
+        let disk = run.dir.join(format!("{name}.raw"));
+        fs::copy(&missing, &disk)?;
+        run.step(
+            &format!("install-{name}"),
+            Command::new("mcopy")
+                .arg("-i")
+                .arg(format!("{}@@1048576", disk.display()))
+                .arg(path)
+                .arg("::agentos.img"),
+            30,
+        )?;
+        boot(run, name, None)?;
+    }
+    ensure!(before == sha256_file(&original)?, "changed Pi image");
+    run.event(json!({"pi_unchanged":before,"virt_firmware":sha256_file(&run.dir.join("virtboot.bin"))?,"virt_payload":sha256_file(&payload)?}))
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {
@@ -155,25 +317,28 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         ("rpi5b_2gb/report.txt", "pi5b-report.txt"),
         ("inputs-built.sha256", "inputs-built.sha256"),
         ("u-boot-2024.07/.config", "uboot.config"),
+        ("virtboot/.config", "virtboot.config"),
+        ("virtboot/u-boot.bin", "virtboot.bin"),
     ] {
         fs::copy(stage.path().join(src), run.dir.join(dst))?;
     }
     boot(run, "diagnostic", None)?;
-    // Recompose the same QEMU binaries with one excessive grant each.
-    // Never use either negative configuration when constructing the FAT.
+    firmware_boot(run)?;
+    // Recompose only the QEMU binaries. Keep all controls off the FAT.
     let original = fs::read_to_string(run.root.join("boards/rpi5/probe.system"))?;
     for (name, from, to, failure) in [
+        ("starvation", r#"budget="2000""#, r#"budget="10000""#, None),
         (
             "overread",
             r#"<program_image path="reader.elf"/>"#,
             r#"<program_image path="reader.elf"/><map mr="private" vaddr="0x4000000" perms="r"/>"#,
-            "agentOS ARM private read FAILED",
+            Some("agentOS ARM private read FAILED"),
         ),
         (
             "overwrite",
             r#"mr="sentinel" vaddr="0x4001000" perms="r""#,
             r#"mr="sentinel" vaddr="0x4001000" perms="rw""#,
-            "agentOS ARM read-only write FAILED",
+            Some("agentOS ARM read-only write FAILED"),
         ),
     ] {
         ensure!(
@@ -194,7 +359,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
                 .arg(run.dir.join(format!("{name}.txt"))),
             60,
         )?;
-        boot(run, name, Some(failure))?;
+        boot(run, name, failure)?;
     }
     let mut hashes = File::create_new(run.dir.join("SHA256SUMS"))?;
     for file in [
@@ -206,7 +371,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         writeln!(hashes, "{}  {file}", sha256_file(&run.dir.join(file))?)?;
     }
     Ok(
-        json!({"qemu":["agentos.img with loader.elf","diagnostic.img"],"overgrants_detected":["read","write"],"pi5b":"FAT readback only, physical boot pending"}),
+        json!({"qemu":["agentos.img with loader.elf","diagnostic.img","virt U-Boot FAT boot"],"fat_refusals":["missing","changed","extended"],"overgrants_detected":["read","write","cpu"],"pi5b":"FAT readback only, physical boot pending"}),
     )
 }
 
@@ -227,8 +392,12 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
     let log = String::from_utf8_lossy(&data);
     let markers = [
         "U-Boot 2024.07",
+        "AOS payload matched",
+        "## Starting application at 0x10000000",
         "agentOS ARM observer ready",
         "agentOS ARM stopped reader=1 writer=2",
+        "agentOS ARM worker entered",
+        "agentOS ARM spinner stopped samples=3",
         "agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1",
     ];
     let mut rest = log.as_ref();
@@ -241,9 +410,16 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
     }
     let lower = log.to_ascii_lowercase();
     ensure!(
-        !["qemu", "failed", "panic", "exception", "kernel abort"]
-            .iter()
-            .any(|s| lower.contains(s)),
+        ![
+            "qemu",
+            "failed",
+            "panic",
+            "exception",
+            "kernel abort",
+            "refused"
+        ]
+        .iter()
+        .any(|s| lower.contains(s)),
         "emulated or failed boot"
     );
     Ok(json!({"asset":asset,"scope":"offline serial syntax only","sha256":sha256_file(&copy)?}))

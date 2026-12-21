@@ -3,14 +3,23 @@
 #include <microkit.h>
 #include <platform/log_ring.h>
 
-enum { SAMPLE = 1, ACK, DENIED, COUNT = 128 };
+enum { SAMPLE = 1, ACK, DENIED, RETRY, COUNT = 128 };
 void notified(microkit_channel ch) { (void)ch; }
 
 #define PRIVATE_WORD (*(volatile uint64_t *)0x4000000u)
 #define SENTINEL (*(volatile uint64_t *)0x4001000u)
 #define PATTERN UINT64_C(0x153d9429861207ab)
 
-#if defined(role_reader)
+#define PROGRESS ((uint64_t *)0x4002000u)
+#if defined(role_spinner)
+void init(void)
+{
+    for (uint64_t i = 1; ; ++i) {
+        __atomic_store_n(PROGRESS, i, __ATOMIC_RELAXED);
+        if (!(i & 0xffffffu)) microkit_dbg_puts("ARM spinner tick\n");
+    }
+}
+#elif defined(role_reader)
 void init(void)
 {
     (void)PRIVATE_WORD;
@@ -25,6 +34,7 @@ void init(void)
 #elif defined(role_observer)
 static unsigned next;
 static unsigned stopped;
+static uint64_t observed;
 static aos_log_ring_t ring = { .magic = AOS_LOG_MAGIC };
 
 void init(void)
@@ -61,6 +71,20 @@ microkit_msginfo protected(microkit_channel ch, microkit_msginfo m)
         microkit_msginfo_get_count(m) != 1 || next >= COUNT ||
         microkit_mr_get(0) != next)
         return microkit_msginfo_new(DENIED, 0);
+    // The worker has no mapping of the counter. Until suspension, each
+    // of its first three successful calls requires fresh child work.
+    uint64_t progress = __atomic_load_n(PROGRESS, __ATOMIC_RELAXED);
+    if (next < 3) {
+        if (progress == observed) return microkit_msginfo_new(RETRY, 0);
+        if (progress < observed) return microkit_msginfo_new(DENIED, 0);
+        observed = progress;
+        if (next == 2) {
+            microkit_pd_stop(3);
+            microkit_dbg_puts("agentOS ARM spinner stopped samples=3\n");
+        }
+    } else if (progress != observed) {
+        return microkit_msginfo_new(DENIED, 0);
+    }
     // Intentionally never drain. Verify the exact loss boundary.
     uint32_t written = aos_log_ring_write(&ring, "0123456789abcdef0123456789abcdef");
     if (written != (next == COUNT - 1 ? 15u : 32u))
@@ -80,11 +104,16 @@ static int denied(unsigned len)
 
 void init(void)
 {
+    microkit_dbg_puts("agentOS ARM worker entered\n");
     if (!denied(0)) goto fail;
     for (unsigned i = 0; i < COUNT; ++i) {
         if (i == 1 && !denied(1)) goto fail;
-        microkit_mr_set(0, i);
-        microkit_msginfo m = microkit_ppcall(0, microkit_msginfo_new(SAMPLE, 1));
+        microkit_msginfo m;
+        do {
+            microkit_mr_set(0, i);
+            m = microkit_ppcall(0, microkit_msginfo_new(SAMPLE, 1));
+        } while (i < 3 && microkit_msginfo_get_label(m) == RETRY &&
+                 !microkit_msginfo_get_count(m));
         if (microkit_msginfo_get_label(m) != ACK || microkit_msginfo_get_count(m) != 2 ||
             microkit_mr_get(0) != ~(seL4_Word)i || microkit_mr_get(1) != (i == COUNT - 1))
             goto fail;

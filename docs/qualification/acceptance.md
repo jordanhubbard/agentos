@@ -540,3 +540,38 @@ must not boot again. Reject incomplete inventory, changed disk or boot
 bytes, a live custodian, retained lock, minority quorum, stale revisions
 and replay. Record actual loss-to-response and release intervals. No
 remote node loss, power failure or preservation of guest RAM is implied.
+
+### ARM diagnostic CPU contention
+
+On one emulated core, start a higher priority non-yielding child after
+the two memory faults. With 2000 microseconds per 10000, require three
+separate observations of increasing work interleaved with successful
+lower-priority worker IPC, then verified suspension and completion of
+the existing 128 calls and loss checks within five seconds of launch.
+Use identical binaries with only the budget raised to 10000 for a
+starvation control. Require continued child activity across at least
+two seconds with no worker entry or success. Keep this control off
+physical media. Recheck both memory overgrant controls. No physical
+timing or general temporal isolation claim follows.
+
+### ARM removable boot path on virt
+
+Keep the Pi FAT image immutable. On a private copy replace only the
+payload with the virt diagnostic. Require a pinned QEMU U-Boot build to
+read the exact byte count from partition one, jump to 0x70000000 and
+complete the memory, budget and IPC checks via QMP-observed emulation
+without a loader device. Remove the payload on another copy. Require
+explicit firmware refusal and no jump. Confirm the source hash after
+both boots. Keep all alternate media outside the paired handoff.
+
+### Firmware payload integrity
+
+Pin the board-specific payload hash in each U-Boot default command.
+Bound FAT reads to the expected length plus one and verify the actual
+count and digest before jumping. Disable stored environment import.
+Check generated configurations and exercise the virt firmware on an
+intact file, a same-length bit flip and an oversized file with an intact
+prefix. Both mutations must read from FAT and return to the prompt
+without entering the loader. Preserve the missing-file control. No
+secure-boot or rollback resistance claim follows from a digest stored
+on the same untrusted medium.

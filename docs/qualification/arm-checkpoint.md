@@ -20,8 +20,11 @@ a copied ELF cannot safely authorize BCM2712 devices. Ordinary
 QEMU virt -> loader.elf + signed agentos.img -> seL4 -> root -> native PDs
 Pi SD -> firmware + Pi 5B DTB -> U-Boot -> Microkit image at 0x10000000
 QEMU virt -> separate Microkit diagnostic at 0x70000000
-    diagnostic seL4 -> Microkit monitor -> worker --PPC--> passive observer
+QEMU virt -> qemu_arm64 U-Boot -> virtio disk -> FAT -> same diagnostic
+    diagnostic seL4 -> Microkit monitor -> worker --PPC--> active observer
                                              <--reply--   private log ring
+                              reader and writer --fault--> observer
+                              spinner --counter page (RO to observer)--> observer
 ```
 
 Use `make qualification-arm` on Linux x86-64 with the four-board agentOS SDK
@@ -32,6 +35,54 @@ dosfstools. Use an executable temporary filesystem. For offline rebuilds
 set ARM_INPUTS to an absolute directory matching [inputs.sha256](../../boards/rpi5/inputs.sha256).
 [media.mk](../../boards/rpi5/media.mk) pins URLs, verifies bytes before use,
 and builds only regular files. The two builds use different SDKs.
+With relocatable packages, point BISON_PKGDATADIR at the installed
+share/bison directory and M4 at its executable. Use a consistent host
+development toolchain. Mixing an incomplete private libcrypto directory
+with system libraries caused a static link failure in fit_check_sign.
+
+### Loading the diagnostic from a disk
+
+The ordinary ARM and pair targets build two independent configurations
+from the same pinned U-Boot 2024.07 archive. Only rpi_arm64_defconfig
+goes on Pi media. Both default boot commands derive the exact payload
+length and digest from their own Microkit image. The build rejects
+empty or larger than 16 MiB images. It checks the generated command
+and requires ENV_IS_NOWHERE and disabled USE_PREBOOT. This removes the
+saved environment and the default Pi preboot command that enumerated PCI
+and started USB. Firmware and U-Boot can still initialize devices.
+
+[fatload](https://docs.u-boot.org/en/v2024.07/usage/cmd/fatload.html)
+requests at most the expected size plus one byte. A short or oversized
+file must fail the exact length test. A same-length file must pass
+[hash -v](https://github.com/u-boot/u-boot/blob/v2024.07/cmd/hash.c)
+against the compiled SHA-256 before go. The digest and payload reside
+on the same removable medium. This catches mismatched builds or damage
+under trusted firmware. An operator with console access can run other
+commands. Replacing U-Boot or booting old media bypasses this protection.
+
+For virt the harness uses qemu_arm64_defconfig as
+firmware and a private disk derived from the 96 MiB FAT image. It
+removes agentos.img and creates variants with the exact virt payload,
+one bit changed in the middle or 512 bytes appended. It reads back the
+positive copy, then boots QEMU with a read-only virtio PCI disk.
+No QEMU loader injects a kernel for these four boots.
+The firmware scans virtio and uses fatload on device 0,
+partition 1. A successful read must report the expected length and
+jump to 0x70000000. The loader must report EL2 and the worker must
+complete within five host seconds. With the file absent the firmware
+must report refusal and return to its prompt without jumping. The other
+controls require hash and length refusal respectively, with the expected
+read counts and no jump.
+
+Compare the source image hash before and after. The disposable copies
+still contain Pi-specific files, but virt uses the separate firmware
+via -bios. Only the firmware uses the disk. The diagnostic PDs receive
+no hardware access. This checks MBR and FAT loading with a different
+board, transport and load address. Pi firmware selection, MMC, the
+0x10000000 jump, UART, DMA safety and persistent installation remain
+unqualified. There is no hardware root of trust in this experiment.
+
+### Board scope
 
 * Native AArch64 uses the [agentOS SDK](sdk.sha256) release, one Cortex-A57
   under TCG, 2 GiB, EL2, MCS, GICv2, no guest. Use agentos.img and loader.elf
@@ -40,9 +91,11 @@ and builds only regular files. The two builds use different SDKs.
   QMP quit. These files are for QEMU only.
 * Both diagnostics use upstream [Microkit 2.3.1](https://github.com/seL4/microkit/releases/tag/2.3.1)
   debug kernels. The [composition](../../boards/rpi5/probe.system) grants
-  one worker call channel. Observer priority 102, worker 99. No agentOS
+  one worker call channel. Observer priority 104, worker 99. No agentOS
   root, guest, assigned device, guest payload, NIC or cluster agent.
-  Two negative children test memory permissions. The observer validates fault origin, order and length. The worker requires exact replies
+  Two negative children test memory permissions. The observer validates
+  fault origin, direction and length. A third child consumes CPU.
+  The worker requires exact replies
   to 128 calls, rejection of a zero-length request and a replay, and one
   truncated write. Debug output and monitor are trusted. No verification
   result transfers to this configuration.
@@ -73,7 +126,9 @@ obtain authorization. Preserve the known-good card. Use a separate 3.3 V
 debug adapter on the [Pi 5 debug UART](https://www.raspberrypi.com/documentation/computers/configuration.html#configuring-uarts)
 at 115200 8N1. Start capture before applying power. Record board revision,
 RAM, EEPROM version, DTB, card hash, adapter and operator. Verify U-Boot
-loads mmc 0:1 after its two-second countdown. Require observer ready and
+loads mmc 0:1 after its two-second countdown. Require `AOS payload matched`,
+the jump at 0x10000000, observer ready,
+the two memory stops, worker entry, spinner stop and
 `agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1` within 120 s on
 three cold boots. Preserve each log separately.
 
@@ -255,14 +310,26 @@ passed. Local logs are in `_build/evidence/dec20-early`.
 ### Supervised fault probes
 
 The [debug composition](../../boards/rpi5/probe.system) now uses an active
-parent at priority 102. Child 1 at 101 attempts a load at 0x04000000
-without a mapping. Child 2 at 100 first reads the sentinel at 0x04001000,
+parent at priority 104. Child 1 at 103 attempts a load at 0x04000000
+without a mapping. Child 2 at 102 first reads the sentinel at 0x04001000,
 then attempts a store through a read-only mapping. Neither child has a
 worker channel. The [observer](../../boards/rpi5/probe.c) checks the
 Microkit child identifier, VMFault label, length, data access, address
 and ARM write bit before stopping the corresponding child. It withholds
 the fault reply. Both local words must remain intact for every subsequent
 authorized call. The separate priority-99 worker runs after both faults.
+
+Child 3 at priority 101 runs a tight loop with a 2000 µs budget per
+10000 µs period. Both SDK debug kernel configurations enable MCS on
+one core. The child alone writes a dedicated page at 0x04002000.
+The observer samples one aligned relaxed atomic counter. It publishes
+no associated data and the page lives for the whole boot. No other
+probe maps it. The worker retries its first three calls until each
+observes fresh progress. The parent suspends child 3 on the third
+sample and checks the count is unchanged on the remaining 125 calls.
+The test trusts the instrumented child to count loop iterations. It
+does not infer exact charged time from that count or prove long-term
+suspension, resistance to state forgery or multicore interference.
 
 The [Microkit 2.3.1 manual](https://docs.sel4.systems/projects/microkit/manual/2.3.1/)
 describes parent fault delivery. The SDK monitor, initializer, kernel,
@@ -272,10 +339,12 @@ is exercised. Debug print access can spoof text. Serial capture is an
 operator diagnostic, never a remote attestation.
 
 The [harness](../../xtask/src/qualification/arm.rs) requires the observer
-line, exactly one `agentOS ARM stopped reader=1 writer=2` and the original
-board-specific success line in order. The Pi capture check also requires
-the U-Boot version first. The two overgrant images are generated only
+line, exactly one `agentOS ARM stopped reader=1 writer=2`, worker entry,
+spinner suspension and board-specific success in order. The Pi capture
+check also requires the U-Boot version first. Three controls are generated only
 for virt, after FAT readback. The read variant maps the private frame,
 the write variant grants write access to the sentinel. Both must report
 the specific unexpected access and fail the worker challenge. Never
-deploy an overgrant image.
+deploy an overgrant image. The third control gives child 3 the full
+period. QEMU must show repeated heartbeats over two host seconds without
+worker entry. A hung emulator or silent system cannot pass this control.

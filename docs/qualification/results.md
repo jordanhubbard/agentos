@@ -773,3 +773,66 @@ The operational fence still rejects a busy disk immediately. Five
 consecutive xtask runs passed (202 library and two integration tests per
 run). See local `_build/evidence/arm-cpu/spin-host{2,3}.log` for failure
 and reruns.
+
+### ARM budget and removable-media trials · December 20
+
+Run `make qualification-arm` or `make qualification-pair` with the
+[firmware prerequisites](arm-checkpoint.md#loading-the-diagnostic-from-a-disk).
+The [receipts](dec20/arm-media.jsonl) use the [final source delta and
+local Cargo.lock](dec20/arm-media-source.sha256) over 58cfa1fbcb in
+private Linux checkouts. QMP quit is included in each elapsed_ms. Raw
+logs, serial and configurations are under `_build/evidence/arm-cpu/`.
+The two CPUs are emulated in separate runs on one host.
+
+The diagnostic uses a Cortex-A57 on virt with one core, 2 GiB and
+Microkit 2.3.1 debug. Each positive boot observed two directed VM
+faults, three increasing samples from the busy child, 128 completed
+worker calls, two denials and one truncated ring write. The full-budget
+control still emitted heartbeats while denying the worker a turn.
+Neither that control nor the two mapping overgrants go on the card.
+
+The firmware read 2,796,948 bytes for the virt image. The bit flip
+kept the length but failed SHA-256. Appending 512 bytes resulted in
+a bounded read of 2,796,949 bytes and length refusal. The missing file
+failed fatload. All three returned to the prompt before loader entry.
+Capture pi5-capture-kYw5vE rejected the real successful virt transcript
+because the Pi jump address was absent. Reading back the separate Pi
+FAT files confirmed the exact compiled boot command in u-boot.bin,
+the digest of the recovered agentos.img and a read limit one byte
+larger than that file. This verifies packaging only. No SD card, real
+firmware, physical console, deployment or cluster enrollment was tested.
+
+Earlier failures are preserved by run ID. CV1HvG and IOm9Te lacked
+relocated Bison data. yS10Ck and ChhogG linked an incomplete private
+static crypto stack. System development libraries and explicit Bison
+and M4 paths resolved the builds. GQpU1E, cbOsR9 and sQtpfk caught an
+incorrect uniqueness check for CurrentEL, which is reported twice.
+Later b3VwH4, lz2Gkd, KHScKU, tKrGnH, WR4G3n and WAD7uW caught a
+prompt match inside the hash comparison. The parser now checks both
+EL2 reports between the two jumps and anchors the prompt at line start.
+
+The three firmware runs completed in 265–278 ms each including quit.
+Direct diagnostic loads took 165–184 ms. Full-budget controls observed
+82–132 ticks across 2002–2003 ms without worker entry. The [PC99
+checks](dec20/arm-media-pc99.jsonl) include optical, USB, headless, GPT,
+EPYC-Rome-v2 port and display-only boots and rejection of a modified
+nameserver in both sets. The first display-only observations were 1881
+and 1840 ms. These wall times describe QEMU on this build host only.
+
+The [same three hashes](dec20/arm-media.sha256) were verified for both
+umasks 077 and 022 in different checkouts. The local handoff is now
+`_build/evidence/pair-nxP9of/diagnostics/`. Use only this directory for
+the newer diagnostic revision. Older sets including pair-VdOWZE predate
+the U-Boot digest check. The new images provide no installer, persistent
+store, local cluster service, or AMD guest support. Physical follow-up
+is task_194ad7737e184afbadc9f47dc2db2575. The soak started before these
+changes. Its results cannot qualify this revision.
+
+`make gate` exited successfully on the [earlier probe tree](dec20/spinner-source.sha256).
+Its [board pass lines](dec20/spinner-gate.log) cover 25 AArch64, ten
+generic x86-64 and ten RISC-V checks. Local paths were elided. See
+`spin-gate.log` for the full output. The gate does not build Pi media.
+The later firmware recipe, ARM harness and test-only lock regression
+were covered separately on the final tree by the three media runs,
+`make test-host` and `cargo test -p xtask` (202 library and two
+integration passes). Optional remoteos-sdl testing was unavailable.

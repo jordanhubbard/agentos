@@ -4,7 +4,7 @@ platform := $(SDK)/board/$(TARGET)/debug
 .PHONY: all
 all:
 	@mkdir -p "$(OUT)"
-	@set -eu; for name in worker observer reader writer; do \
+	@set -eu; for name in worker observer reader writer spinner; do \
 	  extra=-Drole_$$name; \
 	  clang --target=aarch64-none-elf -ffreestanding -mstrict-align -O2 -Wall -Werror \
 	    -I$(platform)/include -I$(here)../../platform/include -DBOARD_ID='"$(TARGET)"' \

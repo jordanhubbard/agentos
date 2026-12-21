@@ -2161,7 +2161,10 @@ operator. This path cannot demonstrate a working virtio console.
 
 For the separate [Pi 5B and virt diagnostic](../boards/rpi5/probe.system),
 the Microkit monitor and active observer are privileged. The observer
-controls only the two probe children via parent rights. The worker can
+controls three probe children via parent rights. Child 3 has a private
+scheduling context and sole write access to a progress page mapped
+read-only by the observer. Its loop counter is test evidence from
+trusted instrumentation, never an input to admission. The worker can
 call the observer and has no mapping of its test pages. Child 1 has
 neither mapping. Child 2 can read the sentinel page, with no write grant.
 No PD in this topology receives a device frame or IRQ. The debug kernel

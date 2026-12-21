@@ -15,6 +15,8 @@ For ARM media, large initrd and per-guest diagnostic export, see [the lab proced
 For stopped per-guest import, private bundle handling and recovery, see [the v5 procedure](receiver.md).
 For same-host execution without a board stream see [the isolated execution lab](execution.md).
 
+For the latest [paired diagnostic results](results.md#arm-budget-and-removable-media-trials--december-20), match the local bundle against [these checksums](dec20/arm-media.sha256). For Pi boot instructions see [the physical gate](arm-checkpoint.md#physical-gate-still-blocked).
+
 For the proposed HP desktop and Raspberry Pi 5B, prepare both sets of build
 dependencies, then run `make qualification-pair`. In the printed evidence
 directory run `(cd diagnostics && sha256sum -c SHA256SUMS)`. Only this

@@ -41,7 +41,7 @@ component inventory, matching source, notices and firmware review.
 |HP 24-cb1xxx|First intended x86 machine. Ryzen 3 5425U, AMD-V, no verified firmware serial console|[Read-only inventory](followup.md). Native boot unqualified. SVM, AMD IOMMU and USB console support absent from this profile.|
 |x86_64_generic_vtx|PC99, MCS, one node, VTX and IOMMU enabled|Intel KVM nested VMX/EPT Q35 with 4 GiB. Opt-in reset, PCI and NixOS profile.|
 |Intel PC99 physical|First reference class is a dedicated x86-64 Intel development PC with COM1 16550, 8 GiB or more, xAPIC, VT-x/EPT, VT-d with interrupt remapping, ACPI DMAR and removable UEFI boot|No unit assigned. Record exact model, stepping, firmware, MMIO map, clock, APIC and topology before admission. No qualified physical device.|
-|Pi 5B physical|BCM2712, 2 GiB diagnostic profile, debug UART, removable SD|[Two-PD media only](arm-checkpoint.md). No physical result, networking, DMA qualification or cluster placement.|
+|Pi 5B physical|BCM2712, 2 GiB diagnostic profile, debug UART, removable SD|[Five-PD diagnostic media](arm-checkpoint.md). No physical result, networking, DMA qualification or cluster placement.|
 |RISC-V|Nine-PD native probe with the four-board release SDK and separately with 2.1.0|No guest or migration claim. The initial three-board cache omits this target.|
 
 [seL4 hardware list](https://docs.sel4.systems/Hardware/),

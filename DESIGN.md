@@ -35,7 +35,7 @@ Only that diagnostic build lets root paint a fixed startup pattern through
 the firmware framebuffer after manifest verification and five successful
 TCB starts. See the [display test and limits](docs/qualification/runbook.md#pc99-display-check).
 Its three-member control store and whole-board QEMU handoff are host tools.
-The [ARM diagnostic supervisor](docs/qualification/arm-checkpoint.md#supervised-fault-probes) checks two kernel faults before accepting worker calls. The [network rollback suite](docs/qualification/runbook.md#candidate-image-rollback) keeps the host controller fixed while replacing complete AArch64 images.
+The [ARM diagnostic supervisor](docs/qualification/arm-checkpoint.md#supervised-fault-probes) checks two kernel faults, requires progress against a budgeted CPU-bound child and suspends that child during the worker IPC test. The [network rollback suite](docs/qualification/runbook.md#candidate-image-rollback) keeps the host controller fixed while replacing complete AArch64 images.
 The opt-in [Intel early console](docs/qualification/arm-checkpoint.md#intel-early-console-follow-up) mirrors bounded output to the existing guest serial endpoint.
 The [Intel PCI profile](docs/qualification/pci.md) boots the Rocky 9.9 installer and NixOS media with guest-only console, block and network functions. Both have interactive probes. Installed guests and physical hardware remain unqualified.
 The [writer experiment](docs/qualification/writer.md) resumes a periodic guest disk writer across two independent, same-host AArch64 seL4 boards. It requires private host access to both VMMs and disks.
