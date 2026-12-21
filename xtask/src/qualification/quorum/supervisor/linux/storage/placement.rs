@@ -303,6 +303,15 @@ value("cooldown/{id}") = "target-2""#
         run.event(json!({"placement":format!("{step:?}"),"controller":child.0.id(),"cut":cut,"pid":pid,"lost_reply":true,"confirmed":owner,"denied":["malformed","stale","replay"]}))?;
         Ok(cut)
     }
+    pub(super) fn reserve(
+        &self,
+        run: &Run,
+        store: &mut Cluster,
+        child: &mut Process,
+    ) -> Result<()> {
+        self.perform(run, store, child, Step::Reserve, 0, || Ok("0".repeat(64)))?;
+        Ok(())
+    }
     pub(super) fn prepare(
         &self,
         run: &Run,
@@ -310,7 +319,6 @@ value("cooldown/{id}") = "target-2""#
         child: &mut Process,
         worker: &Path,
     ) -> Result<Option<String>> {
-        self.perform(run, store, child, Step::Reserve, 0, || Ok("0".repeat(64)))?;
         let cancelled = race::wait_for(
             child,
             || {

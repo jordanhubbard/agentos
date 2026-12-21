@@ -19,7 +19,9 @@ mod writes;
 use import::import_stopped;
 pub(super) use import::load;
 #[cfg(target_os = "linux")]
-pub(in super::super) use import::{load_sealed, restore_sealed, stage_checkpoint};
+pub(in super::super) use import::{
+    load_sealed, restore_sealed, stage_checkpoint, RecoveryLink, RecoverySpare,
+};
 pub(in super::super) use writes::fenced_records;
 #[cfg(target_os = "linux")]
 pub(in super::super) use writes::verify_journal;

@@ -4119,3 +4119,47 @@ tail validation. Pilot file hashes are recorded in the host results.
 The base was 6b44f3e585. Offline xtask passed 285 unit tests and
 two integration tests. Host tests and policy passed with remoteos-sdl
 absent. No target program changed. The full OS gate was not rerun.
+
+### Observer preboot for retained gateway recovery, 21 December
+
+[Reproduction](volume.md#preboot-a-recovery-spare) ·
+[Trials](dec21/preboot.jsonl) · [Inputs](dec21/preboot.sha256) ·
+[Tools, tests and rejected profiles](dec21/preboot.txt)
+
+One Linux host ran ARM virt-10.2 under TCG, a Cortex-A57 per board,
+Buildroot with 512 MiB guest RAM, private 64 MiB volumes and three
+local mTLS voters. The observer reserved a third 2048 MiB board slot.
+The spare booted while the source was running. The five successful
+transfers used the same surviving gateway within each trial and
+completed the original request without retry.
+
+All times are milliseconds. Boot is preparation of the recovery board.
+It occurs before the first controller loss except in the cold control.
+Hold includes running source time. Dispatch, digest callback and full
+validation through release are relative to first controller loss.
+
+|Loss point|Boot|Hold|Dispatch|Callback|Completion|Journal before / after|
+|---|---:|---:|---:|---:|---:|---:|
+|granted|6430|39152.864|3377|5228.215|37326|9 / 25|
+|committed|9134|40902.165|3715|5637.94|32288|10 / 24|
+|dual-before|9105|41217.43|5117|6655.188|31701|8 / 23|
+|dual-reply|8670|41723.807|4913|6626.879|33074|9 / 24|
+|granted (cold)|6377|46155.926|9672|12586.298|39836|9 / 26|
+
+Three of four prebooted runs dispatched under 5000 ms. Dual-before
+missed by 117 ms. All callbacks exceeded 5000 ms. The runs overlapped
+under load, so these observations establish neither a bound nor a
+statistical speedup. The ledger matches the spare's QEMU PID to the
+epoch 3 dispatch intent and the provider PID to the storage probe.
+Both dual runs retained the same spare process pair through both
+worker revocations.
+
+A changed blank disk, [stale spare revision](dec21/preboot-stale.patch)
+and killed gateway all failed before spare admission with no spare
+link, dispatch or fallback. Four incompatible profiles failed before
+voter startup. Every guardian reported scratch removal and zero
+children. Offline xtask passed 285 unit and two integration tests.
+Host tests and policy passed with remoteos-sdl absent. The base was
+e31fd1c68d. No target code changed. The full OS gate was not rerun.
+Physical hosts, failure of the observer and gateway relocation remain
+outside these results.

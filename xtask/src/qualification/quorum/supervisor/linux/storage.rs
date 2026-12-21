@@ -225,6 +225,59 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
     if let Some(net) = &mut gateway {
         net.begin(run, &mut controller, id, admission::peer)?;
     }
+    if let Some(server) = &placement {
+        server.reserve(run, &mut store, &mut controller)?;
+    }
+    let spare = if std::env::var_os("AOS_FP_PREBOOT").is_some() {
+        let image_log = if dual { &run.dir } else { &worker };
+        let image = race::wait_for(
+            &mut controller,
+            || {
+                let rows = race::complete(&fs::read(image_log.join("events.jsonl"))?)?;
+                Ok(rows
+                    .iter()
+                    .find_map(|e| e["receiver_image"].as_str().map(str::to_owned)))
+            },
+            300,
+        )?;
+        let slot = revision(&store, "slots/3")?;
+        let guard = format!(
+            r#"value("owner") = "{id}-reserved-1"
+value("slots/3") = "{id}"
+mod("slots/3") = "{slot}"
+value("audit/{id}/reserved-1") = "admitted-1"
+version("audit/{id}/staged-1") = "0"
+version("fence/{id}/destination-2") = "0"
+version("fence/{id}/destination-3") = "0""#
+        );
+        store.transition(
+            run,
+            Some("reserved-1"),
+            Some("preboot"),
+            true,
+            &guard,
+            "get owner",
+        )?;
+        let board = handoff::RecoverySpare::prepare(run, image, slot)?;
+        let rows = race::complete(&fs::read(worker.join("events.jsonl"))?)?;
+        ensure!(
+            !rows
+                .iter()
+                .any(|e| e["phase"] == "fp-cut" || e["phase"] == "source-reaped"),
+            "spare missed running source"
+        );
+        store.transition(
+            run,
+            Some("reserved-1"),
+            Some("preboot-ready"),
+            true,
+            &guard,
+            "get owner",
+        )?;
+        Some(board)
+    } else {
+        None
+    };
     let staged = if let Some(server) = &placement {
         match server.prepare(run, &mut store, &mut controller, &worker)? {
             Some(cut) => {
@@ -348,7 +401,10 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
         ensure!(!writer.try_exists()?, "unexpected writer");
     }
     let slot = revision(&store, "slots/3")?;
-    let gateway_pid = gateway.as_ref().map(handoff::gateway::Gateway::pid);
+    let observers = race::Observers {
+        gateway: gateway.as_ref().map(handoff::gateway::Gateway::pid),
+        spare: spare.as_ref().map(|s| s.children),
+    };
     let pins = if racing {
         Some(race::Pins::register(
             run,
@@ -357,7 +413,7 @@ pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path)
             &mut store,
             cut,
             slot,
-            gateway_pid,
+            observers,
         )?)
     } else {
         None
@@ -599,7 +655,7 @@ version("fence/{id}/retired-2") = "0"
             slot,
             pid,
         };
-        if let Some(result) = dual::trial(run, &mut store, req, tmp, job, &mode, gateway_pid)? {
+        if let Some(result) = dual::trial(run, &mut store, req, tmp, job, &mode, observers)? {
             return Ok(result);
         }
     } else {
@@ -628,7 +684,14 @@ version("fence/{id}/retired-2") = "0"
         &mut store,
         cut,
         (epoch, slot),
-        gateway.as_mut().map(|net| net.recover(run)).transpose()?,
+        if let Some(net) = &mut gateway {
+            Some(handoff::RecoveryLink {
+                gateway: net.recover(run)?,
+                spare,
+            })
+        } else {
+            None
+        },
         start,
     )?;
     ensure!(

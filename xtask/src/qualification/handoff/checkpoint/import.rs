@@ -1789,6 +1789,55 @@ pub(in super::super) fn load(run: &Run) -> Result<Value> {
 }
 
 #[cfg(target_os = "linux")]
+pub(in super::super::super) struct RecoveryLink {
+    pub gateway: (PathBuf, UnixStream, Instant),
+    pub spare: Option<RecoverySpare>,
+}
+
+// Keep the observer's blank board outside the failed controller's tree.
+// Its backing directory must outlive its monitor, process and provider.
+#[cfg(target_os = "linux")]
+pub(in super::super::super) struct RecoverySpare {
+    board: warm::Standby,
+    dir: tempfile::TempDir,
+    image: String,
+    slot: u64,
+    pub children: [i32; 2],
+}
+
+#[cfg(target_os = "linux")]
+impl RecoverySpare {
+    pub fn prepare(run: &Run, image: String, slot: u64) -> Result<Self> {
+        let path = run.root.join("_build/qemu_virt_aarch64/agentos.img");
+        ensure!(sha256_file(&path)? == image, "wrong preboot image");
+        let dir = private_dir().tempdir()?;
+        let mut board = warm::Standby::prepare(run, dir.path())?;
+        board.check_ready()?;
+        ensure!(sha256_file(&path)? == image, "preboot image changed");
+        let children = [
+            board.node.vm.0.id() as i32,
+            board
+                .node
+                .destination
+                .as_ref()
+                .context("no spare provider")?
+                .provider_pid() as i32,
+        ];
+        run.event(
+            json!({"phase":"recovery-preboot","slot_revision":slot,"image":image,
+            "children":children,"boot_ms":board.elapsed_ms,"connected":false}),
+        )?;
+        Ok(Self {
+            board,
+            dir,
+            image,
+            slot,
+            children,
+        })
+    }
+}
+
+#[cfg(target_os = "linux")]
 pub(in super::super::super) fn restore_sealed(
     run: &Run,
     worker: &Path,
@@ -1797,10 +1846,21 @@ pub(in super::super::super) fn restore_sealed(
     store: &mut quorum::Cluster,
     cut: &str,
     admission: (u64, u64),
-    gateway: Option<(PathBuf, UnixStream, Instant)>,
+    link: Option<RecoveryLink>,
     start: Instant,
 ) -> Result<Value> {
-    let tmp = private_dir().tempdir()?;
+    let (gateway, spare) = match link {
+        Some(link) => (Some(link.gateway), link.spare),
+        None => (None, None),
+    };
+    let (tmp, prepared) = if let Some(spare) = spare {
+        (
+            spare.dir,
+            Some((spare.board, spare.image, spare.slot, spare.children)),
+        )
+    } else {
+        (private_dir().tempdir()?, None)
+    };
     let dir = tmp.path();
     let m = stage_checkpoint(input, pin, dir)?;
     let id = store.instance.clone();
@@ -1844,7 +1904,26 @@ pub(in super::super::super) fn restore_sealed(
         let (switch, peer) = network(run, dir)?;
         (Some(switch), peer, None)
     };
-    let standby = warm::Standby::prepare(run, dir)?;
+    let standby = if let Some((mut board, expected, slot, children)) = prepared {
+        ensure!(
+            slot == admission.1 && image == expected,
+            "stale preboot binding"
+        );
+        if std::env::var("AOS_FP_PREBOOT").as_deref() == Ok("damage") {
+            warm::damage(&board.volume, &board.path)?;
+            run.event(json!({"phase":"preboot-damaged"}))?;
+        }
+        board.check_ready().context("preboot readiness lost")?;
+        ensure!(
+            board.node.vm.0.try_wait()?.is_none()
+                && !dir.join("destination/writer").try_exists()?,
+            "invalid spare custody"
+        );
+        run.event(json!({"phase":"preboot-reused","children":children,"slot_revision":slot,"cut":cut,"elapsed_us":start.elapsed().as_micros()}))?;
+        board
+    } else {
+        warm::Standby::prepare(run, dir)?
+    };
     run.event(
         json!({"phase":"replacement-ready","cut":cut,"manifest_sha256":pin,
         "admission":admission,"elapsed_ms":start.elapsed().as_millis()}),

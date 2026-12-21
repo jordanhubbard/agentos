@@ -10,6 +10,7 @@ The [local crash experiment](docs/qualification/supervisor.md) separates emulato
 The [direct v7 recovery lab](docs/qualification/volume.md#controller-loss-after-direct-v7-pre-copy) seals the final guest state in supervisor scratch and gates a fresh execution on retirement of the old provider and absence of prior activation intent.
 The [split placement test](docs/qualification/volume.md#split-placement-for-direct-v7-pre-copy) adds a second controller loss. A surviving Linux observer checks the staged fences and private seal before promotion and refuses a further execution after recovery admission.
 The [retained gateway profile](docs/qualification/volume.md#retaining-a-guest-download-across-controller-loss) keeps a private network endpoint under the observer so a recovered guest can finish an existing TCP download.
+The [preboot option](docs/qualification/volume.md#preboot-a-recovery-spare) assigns the reserved third slot to a blank observer-owned receiver while the source still runs.
 The [custodian replacement lab](docs/qualification/custody.md) records a local inventory on quorum and tests a fresh process at three cold recovery boundaries.
 The [quorum authorization lab](docs/qualification/roles.md) scopes each replacement identity and tests reader and publisher rotation.
 The [three-voter Linux lab](docs/qualification/roles.md#voter-transport-separation) gives each voter separate API and peer keys. It tests offline replacement during a full store outage.

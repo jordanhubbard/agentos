@@ -1938,3 +1938,50 @@ body byte from the controller. Require wrong first HTTP half before
 gateway-held, no promotion and clean teardown. For an invalid option
 test use dispatched or dual-admitted with hold, or granted with
 AOS_FP_GATEWAY=unknown. Expect rejection before launching voters.
+
+### Preboot a recovery spare
+
+On the retained gateway setup, budget a third 2048 MiB QEMU slot and
+its own blank 64 MiB export. The observer and both boards already in
+the transfer must fit at once. Use separate private build trees for
+concurrent trials. Never reuse a previous instance.
+
+```sh
+timeout 420 make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_RECOVER=granted AOS_FP_GATEWAY=hold AOS_FP_PREBOOT=1
+timeout 420 make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_RECOVER=granted AOS_FP_GATEWAY=hold
+```
+
+The second command is the cold control. Also run the first with
+committed, dual-before and dual-reply. A custodian that starts
+another receiver would need separate capacity. The harness rejects
+dual-retired and later second losses with preboot. The ordinary cold
+profile remains available for those cases.
+
+Inspect the observer's preboot and preboot-ready transactions. Both
+require reserved-1, the reservation audit, the same instance and
+modification revision on slot 3, no staged audit and no destination
+writer for either epoch. Between the transactions verify the image,
+boot a new blank receiver, require paused state, disk identity and
+hash, and an idle private NIC. Check that the worker has yet to
+record a cut. In dual trials registered and custodian-children must
+include the same gateway and spare pair alongside the live voters.
+The observer retains its own process handles and private directory.
+
+Match recovery-preboot and preboot-reused by slot revision and the
+QEMU and NBD process IDs. Require the same execution image as the
+sealed package. Check the unchanged blank volume, paused receiver,
+idle NIC and absent writer again before staging guest state. Only
+after successful admission and dispatch intent can the gateway link
+and guest run. Keep all original suffix, memory and journal checks.
+Measure dispatch from the first kill. Record preboot time and full
+HTTP prefix hold separately.
+
+For a negative run change AOS_FP_PREBOOT to damage to flip the last
+byte of the open blank disk after fencing. Expect preboot readiness
+lost. In a disposable checkout apply
+[the stale revision patch](dec21/preboot-stale.patch) and use the
+first command. Expect stale preboot binding without altering quorum.
+With an unmodified tree use AOS_FP_GATEWAY=loss and committed to
+kill the gateway before restore. Require original gateway lost.
+In all three cases check for no spare dispatch or fresh boot fallback
+and zero remaining children after guardian cleanup.

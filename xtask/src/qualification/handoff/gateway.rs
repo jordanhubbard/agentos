@@ -12,6 +12,18 @@ pub(in super::super) struct Gateway {
 }
 
 pub(in super::super) fn check(storage: bool) -> Result<()> {
+    if let Some(mode) = std::env::var_os("AOS_FP_PREBOOT") {
+        ensure!(
+            storage
+                && matches!(mode.to_str(), Some("1" | "damage"))
+                && std::env::var_os("AOS_FP_GATEWAY").is_some()
+                && matches!(
+                    std::env::var("AOS_FP_RECOVER").as_deref(),
+                    Ok("granted" | "committed" | "dual-before" | "dual-reply")
+                ),
+            "preboot requires retained gateway and an available third slot"
+        );
+    }
     if let Some(option) = std::env::var_os("AOS_FP_GATEWAY") {
         ensure!(
             storage

@@ -175,7 +175,7 @@ pub(super) fn trial(
     tmp: &Path,
     job: Job,
     mode: &str,
-    gateway: Option<i32>,
+    observers: race::Observers,
 ) -> Result<Option<Value>> {
     let id = req.instance.clone();
     let cut = &job.cut;
@@ -185,8 +185,8 @@ pub(super) fn trial(
     let listener = std::os::unix::net::UnixListener::bind(scratch.path().join("admit"))?;
     let path = run.dir.join("custodian");
     let log = path.join("events.jsonl");
-    let (existing, voters) = race::observer_children(store, None, gateway)?;
-    run.event(json!({"phase":"custodian-children","gateway":gateway,"voters":voters}))?;
+    let (existing, voters) = race::observer_children(store, None, observers)?;
+    run.event(json!({"phase":"custodian-children","gateway":observers.gateway,"spare":observers.spare,"voters":voters}))?;
     req.custody = Some(job.clone());
     let _client = scope::activate(run, store, &mut req, true)?;
     let mut child = req.spawn(run, "custodian", scratch.path())?;

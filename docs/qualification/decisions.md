@@ -685,3 +685,15 @@ Replaying an HTTP request would hide a broken connection. Transferring
 the whole QEMU board would also transfer unrelated tenants. Only permit
 the profile at pre-admission recovery points and fail a lost gateway.
 The observer now has to survive for the full duration of the flow.
+
+### Use the reserved third slot for blank recovery capacity
+
+Booting a standby after controller loss consumed 6668 ms of the
+9894 ms dispatch interval in the [grant trial](dec21/gateway.jsonl)
+named strictgrant. An optional observer-owned spare moves that boot
+into the running source interval. It costs one additional live board
+and provider. Keeping the disk blank and NIC disconnected avoids an
+extra mutable replica and keeps admission dependent on the sealed cut.
+Reusing the failed controller's receiver would undermine the process
+death checks. Reserve capacity before starting the spare. Reject any
+profile that could populate the third slot twice.

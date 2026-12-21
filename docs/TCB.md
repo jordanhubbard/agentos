@@ -2369,3 +2369,11 @@ with the same host authority can still interfere with these paths.
 The observer checks the expected first response before forwarding it
 and retains the suffix until fenced dispatch. These sockets carry no
 quorum credentials. This adds no guest permission or production device.
+
+In the optional preboot experiment the surviving observer also owns
+a blank QEMU board, NBD export and unconnected NIC before the source
+cut. This increases peak host memory and process custody. Reservation
+is logical admission in the private lab. It provides no host memory
+hard limit. The image, process handles and backing files rely on the
+trusted host. Only the original fenced admission path permits guest
+activation.

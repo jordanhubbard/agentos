@@ -78,6 +78,12 @@ pub(super) fn transaction(worker: &Path, key: &str, reply: bool) -> Result<bool>
     Ok(false)
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Observers {
+    pub gateway: Option<i32>,
+    pub spare: Option<[i32; 2]>,
+}
+
 pub(super) struct Pins {
     pub(super) controller: jail::Handle,
     pub(super) registered: Vec<jail::Handle>,
@@ -92,14 +98,15 @@ impl Pins {
         store: &mut Cluster,
         cut: &str,
         slot: u64,
-        gateway: Option<i32>,
+        observers: Observers,
     ) -> Result<Self> {
         let registered = roles
             .values()
             .map(|pid| jail::Handle::open(*pid as u32))
             .collect::<Result<Vec<_>>>()?;
         let handle = jail::Handle::open(controller.0.id())?;
-        let (existing, voters) = observer_children(store, Some(controller.0.id() as i32), gateway)?;
+        let (existing, voters) =
+            observer_children(store, Some(controller.0.id() as i32), observers)?;
         let id = &store.instance;
         let guard = format!(
             r#"value("owner") = "{id}-staged-1"
@@ -120,7 +127,7 @@ version("audit/{id}/target-2") = "0""#
         for pin in &registered {
             pin.signal(0)?;
         }
-        run.event(json!({"phase":"registered","cut":cut,"slot_revision":slot,"pinned":registered.len()+1,"voters":voters,"gateway":gateway}))?;
+        run.event(json!({"phase":"registered","cut":cut,"slot_revision":slot,"pinned":registered.len()+1,"voters":voters,"gateway":observers.gateway,"spare":observers.spare}))?;
         Ok(Self {
             controller: handle,
             registered,
@@ -250,11 +257,11 @@ fn reaped_pidfd_cannot_signal_a_new_process() -> Result<()> {
 }
 
 // Admission reaps one leader. Compare exact PIDs before each loss,
-// including the observer gateway only when this run owns one.
+// including only this run’s retained gateway and reserved spare.
 pub(super) fn observer_children(
     store: &mut Cluster,
     controller: Option<i32>,
-    gateway: Option<i32>,
+    observers: Observers,
 ) -> Result<(Vec<i32>, Vec<i32>)> {
     let mut existing = children(std::process::id())?;
     existing.retain(|p| Some(*p) != controller);
@@ -267,7 +274,10 @@ pub(super) fn observer_children(
     }
     voters.sort_unstable();
     let mut expected = voters.clone();
-    expected.extend(gateway);
+    expected.extend(observers.gateway);
+    if let Some(pair) = observers.spare {
+        expected.extend(pair);
+    }
     expected.sort_unstable();
     ensure!(
         existing == expected && store.members.len() == 3 && voters.len() == 2,

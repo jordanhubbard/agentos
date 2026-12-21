@@ -1931,3 +1931,18 @@ gateway. The second worker must never reach admission. Require both
 credential revocations before the observer can deliver the HTTP suffix.
 Require receiver relay evidence of the complete suffix, cumulative ACK,
 client FIN and digest callback with no new download handshake.
+
+### Observer preboot before a v7 recovery
+
+On the retained gateway profile reserve slot 3 and check its revision
+and original owner before booting one additional blank receiver.
+Require a paused spare with an idle NIC and separate read-only export
+before the first source cut. Reject a different image, stale reservation
+or changed backing bytes. Check exact observer children on dual losses.
+Do not enable early readback by another custodian while the spare
+occupies the third slot. After fencing, use the same spare identity for
+the normal import, storage and activation checks. Require original TCP
+completion, advancing journal, clean release and teardown. Compare
+kill-to-dispatch with 5000 ms and report the full prefix hold and
+recovery times. Keep a cold control and inject spare disk corruption
+and gateway loss without booting a fallback.
