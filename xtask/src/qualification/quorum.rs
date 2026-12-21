@@ -29,6 +29,8 @@ pub(super) struct Cluster {
     pub(super) instance: String,
     spare: bool,
     barrier: Option<supervisor::Phase>,
+    #[cfg(target_os = "linux")]
+    admission_socket: Option<PathBuf>,
     // Drop private keys after the last server has been reaped.
     private: tempfile::TempDir,
 }
@@ -183,6 +185,8 @@ impl Cluster {
             instance: id.to_owned(),
             spare,
             barrier: None,
+            #[cfg(target_os = "linux")]
+            admission_socket: None,
             private,
         };
         this.initial_status = this.status(run, "startup")?;

@@ -2968,3 +2968,43 @@ partition and FAT checks passed on the 8,000,000,000 byte PC99 and
 16,000,000,000 byte Pi files. PC99 IPC and the display marker ran
 under EPYC-Rome-v2 TCG. The ARM virt reader checked the Pi payload
 without executing it. No cluster installation or physical write occurred.
+
+### Scoped ARM recovery credentials, December 21
+
+Repeated the [seven sequential kill points](volume.md#roles-during-sequential-loss)
+and the granted single-controller regression with the revised Linux
+harness. All eight final runs passed. The [selected events](dec21/dualroles.jsonl)
+identify each instance and cut. Check the [versions and test output](dec21/dualroles.txt)
+and [source and artifact checksums](dec21/dualroles.sha256) together.
+Raw logs are local under _build/evidence. The scratch checkouts had
+identical changed sources and individually built, distinct ARM images.
+
+Each dual run recorded 21 observer-side permission denials, including
+revoked-owner replay for both clients. Both worker processes also
+received permission denied on a direct slots/4 mutation and on ten
+private key opens apiece. None found an inherited descriptor pointing
+into the private quorum directory. In each of the last four cases the
+observer verified the custodian's peer identity, denied stale admission,
+granted once and refused the duplicate. The observer and initial
+controller remain privileged as described in the [audit](audit.md).
+
+|Second process loss|Fresh HTTP ms|Through release and checks ms|Outcome|
+|---|---:|---:|---|
+|Before retirement|33925|40269|Recovered|
+|After successful etcd response without worker receipt|29850|35695|Recovered|
+|After retirement and spare readback|37988|44105|Recovered|
+|After admission, writer publication or activation intent|—|—|Three retries refused, journal unchanged at 7 records|
+|First durable write|—|—|Retry refused, 7 to 8 records|
+
+Times start at first process loss. Recovered service used a fresh
+connection. Every guardian reported scratch removal and zero remaining
+children. This is single-host QEMU recovery with a surviving observer
+and two live voters. No physical host, network partition or live
+migration result is implied.
+
+The first integration build failed on an overlapping Rust borrow.
+Moving the instance borrow after delegation fixed it. Development runs
+before final peer checking are excluded. Five offline xtask runs passed
+271 unit and two integration tests each. Make test-host and policy-check
+passed with the optional remoteos-sdl test skipped for lack of a binary.
+The target OS was unchanged and make gate was not rerun.

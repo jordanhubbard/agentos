@@ -1704,3 +1704,27 @@ unexpected trigger window or failed child cleanup invalidates the run.
 Keep failures for analysis. Never manually delete admission or activation
 keys to force recovery. The guardian removes the private lab after each
 trial, including the retained owner of a refused recovery.
+
+### Roles during sequential loss
+
+Use a disposable Linux build account and TMPDIR=/var/tmp. Require
+Landlock ABI 3 and the etcd 3.5 TLS tools. Keep the voter directory
+outside the checkout and build input trees. The dual profiles require
+these checks automatically. Other storage recovery profiles retain
+their original client configuration.
+
+|Actor|Authority during the trial|
+|---|---|
+|Observer|Provisions roles as root, uses a separate observer identity for owner, slot and this instance's audit, activation and fencing records|
+|fp-initial|Placement, staging, cooldown, source and destination 2 fencing. No epoch 2 activation in this kill profile|
+|fp-custodian|Read owner, spare and protected history. Write retirement 2, destination 3 and activation 3. Ask the observer for one guarded admission|
+
+Inspect delegated and revoked events in order. Each worker checks for
+inherited quorum descriptors and tries opening five keys both directly
+and through /proc/self/root. Each also submits an unauthorized slot
+mutation. A timeout or connection failure cannot count as a permission
+denial. Check controller-isolation.json and custodian-isolation.json
+against the instance. For all post-admission deaths require the three
+admission_peer decisions false, true, false in the **observer** log.
+The observer now records the recovery admission transactions. No
+second admission is allowed after an ambiguous response.

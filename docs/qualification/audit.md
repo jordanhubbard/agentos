@@ -159,3 +159,22 @@ CI inputs include `.github/workflows/ci.yml`, `dual-guest-qualification.yml`,
 `sdk-candidate.yml` and `ubuntu-live-nightly.yml`. Local runs do not assert
 hosted CI success. The test mechanism and the admitted composition must
 travel together when reproducing any claim.
+
+### December 21 update to finding 6
+
+[Sequential ARM storage recovery](volume.md#roles-during-sequential-loss)
+uses separate client credentials, exact worker keys and a peer-checked
+admission socket in the Linux test harness. See
+[scope.rs](../../xtask/src/qualification/quorum/supervisor/linux/storage/scope.rs),
+[isolate.rs](../../xtask/src/qualification/quorum/supervisor/linux/storage/isolate.rs)
+and [admission.rs](../../xtask/src/qualification/quorum/supervisor/linux/storage/admission.rs).
+The observer and its bootstrap keys remain privileged. A compromised
+initial controller can still corrupt ownership and capacity during its
+grant. A compromised host process can also modify shared build inputs.
+The impact remains critical with high confidence. Keep the single-host
+qualification boundary and P0 priority. Track initial-phase mediation
+under MAC task_72a5bd21fe714901aa69ccd7246e5ae1. Require denial of
+direct writes by a live initial controller, stale replay rejection and
+the full recovery matrix before removing that authority. Moving these
+writes behind a service adds a failure point between commit and reply.
+Keep independent readback and test a lost reply at every transition.

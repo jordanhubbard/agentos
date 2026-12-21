@@ -475,3 +475,36 @@ The observer, custodian and controller still share trusted host privileges
 and controller credentials. This test models sequential fail-stop loss.
 It does not contain a malicious replacement, survive observer failure
 or demonstrate remote fencing.
+
+### Separate ARM recovery identities and mediate replacement admission
+
+The dual-loss profile now supersedes the shared-client arrangement
+above. The parent holds the provisioning client, voter material and an
+observer client. Issue separate one-day client certificates and use
+[etcd 3.5 roles](https://etcd.io/docs/v3.5/op-guide/authentication/rbac/)
+with exact worker keys. Bootstrap and leader-loss admission still run
+inside the trusted parent before enabling authorization. Keep both
+delegates inactive until needed. Require role revocation and fresh
+client denial after reaping each process.
+
+The custodian needs to atomically update owner and recovery audit.
+A readwrite etcd role would also authorize an arbitrary put. Instead,
+the observer accepts a local stream from the pinned custodian, verifies
+Linux peer credentials and applies the existing guarded transaction.
+The custodian checks the server PID and UID too. The 80-byte request
+is the 64 ASCII bytes of the pinned cut followed by two big-endian
+u64 revisions for owner and slot. Reply bytes 0 and 1 mean denial
+and confirmed grant. The qualification sequence sends stale, current
+and duplicate requests over one connection. A dropped response never
+authorizes dispatch. Reconciliation reads the quorum state.
+
+Use [Linux Landlock](https://docs.kernel.org/userspace-api/landlock.html)
+ABI 3 filesystem rights on workers and descendants. This leaves PID
+numbers stable for pidfd and NBD peer checks. Fail closed on overlapping
+secret roots. Probe private files before any workload launch. The
+controller still has direct write authority on owner and the spare
+slot during initial placement. Both delegates can mutate their own
+writable records outside the intended protocol. They remain trusted.
+Repository writes, broad build input reads, host networking, shared
+UID and signals remain additional attack surfaces. No general host
+sandbox, active-session cancellation or cross-host guarantee follows.

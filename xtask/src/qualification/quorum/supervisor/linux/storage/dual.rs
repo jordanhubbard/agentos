@@ -5,7 +5,7 @@ use super::*;
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(in super::super::super) struct Job {
-    pub(super) sealed: PathBuf,
+    pub(in super::super) sealed: PathBuf,
     pub(super) pin: String,
     pub(super) cut: String,
     pub(super) epoch: u64,
@@ -13,7 +13,7 @@ pub(in super::super::super) struct Job {
     pub(super) pid: i32,
 }
 
-pub(super) fn enabled(mode: &str) -> bool {
+pub(in super::super) fn enabled(mode: &str) -> bool {
     matches!(
         mode,
         "dual-before"
@@ -73,6 +73,7 @@ pub(in super::super::super) fn worker(mut run: Run, job: Job, mut store: Cluster
     run.dir.set_file_name("custodian");
     fs::create_dir(&run.dir)?;
     store.barrier = None;
+    store.admission_socket = Some(std::env::temp_dir().join("admit"));
     ensure!(
         job.pid > 1
             && job.cut.len() == 64
@@ -182,12 +183,14 @@ pub(super) fn trial(
     let id = req.instance.clone();
     let cut = &job.cut;
     let scratch = private_dir().tempdir_in(tmp)?;
+    let listener = std::os::unix::net::UnixListener::bind(scratch.path().join("admit"))?;
     let path = run.dir.join("custodian");
     let log = path.join("events.jsonl");
     let mut existing = children(std::process::id())?;
     existing.sort_unstable();
     ensure!(existing.len() == 2, "unexpected observer children");
     req.custody = Some(job.clone());
+    let _client = scope::activate(run, store, &mut req, true)?;
     let mut child = req.spawn(run, "custodian", scratch.path())?;
     let mut pins = race::Pins {
         controller: jail::Handle::open(child.0.id())?,
@@ -211,6 +214,9 @@ pub(super) fn trial(
         None
     } else {
         let r = register(run, &mut child, scratch.path(), &log, &mut pins)?;
+        if mode != "dual-retired" {
+            admission::serve(run, store, &mut child, listener, cut, job.epoch, job.slot)?;
+        }
         race::wait_for(
             &mut child,
             || {
@@ -239,6 +245,7 @@ pub(super) fn trial(
         "custodian survived"
     );
     pins.check(run)?;
+    scope::revoke(run, store, true)?;
     ensure!(
         !path.join("paused.json").try_exists()?,
         "cooperative second loss"

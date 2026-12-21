@@ -1542,3 +1542,19 @@ owner, slot, retirement, grant and activation. Retry only from a
 still-unadmitted spare and verify fresh HTTP and release. Otherwise
 preserve ownership, fence further dispatch and reject stale admission.
 No inference about power loss or remote fencing follows.
+
+### Storage recovery authority
+
+Repeat every sequential kill with distinct mTLS identities. Before
+launch, require etcd to deny an inactive principal. Limit active
+workers to named keys for one instance and one slot. Require forbidden
+mutations of other instances, slots and earlier audit records to fail.
+Deny access to the voter and provisioning directory, including through
+procfs. Revoke after each death and prove the retired credential can no
+longer read or mutate the owner before authorizing the next stage.
+Keep the same disk, execution, recovery and refusal requirements.
+
+The active custodian must also fail direct owner, recovery audit
+and reservation mutations. Permit just one pinned recovery admission
+over a private local socket. Verify peer PID and UID, reject stale
+revision and duplicate messages and leave no listener after handoff.

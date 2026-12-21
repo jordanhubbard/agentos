@@ -1,8 +1,11 @@
 // Linux-only controller loss with independent QEMU and NBD process custody.
 // The parent owns the voters, and is the only recovery authority.
 use super::*;
+pub(in super::super) mod admission;
 pub(in super::super) mod dual;
+pub(in super::super) mod isolate;
 mod race;
+pub(super) mod scope;
 
 fn one<'a>(events: &'a [Value], phase: &str) -> Result<&'a Value> {
     let mut rows = events.iter().filter(|v| v["phase"] == phase);
@@ -80,7 +83,7 @@ fn validate(
     Ok(())
 }
 
-pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> Result<Value> {
+pub(super) fn trial(run: &Run, mut store: Cluster, mut req: Request, tmp: &Path) -> Result<Value> {
     let mode = std::env::var("AOS_FP_RECOVER")?;
     let dual = dual::enabled(&mode);
     let racing = dual || race::enabled(&mode);
@@ -95,8 +98,13 @@ pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> 
         "invalid recovery profile"
     );
     let granted = !racing && mode != "committed";
-    let id = &req.instance;
     let worker = run.dir.join("worker");
+    let _client = if dual {
+        Some(scope::activate(run, &store, &mut req, false)?)
+    } else {
+        None
+    };
+    let id = &req.instance;
     let mut controller = req.spawn(run, "supervisor", tmp)?;
     let dir = if racing {
         race::sealed(&mut controller, tmp)?
@@ -224,6 +232,9 @@ pub(super) fn trial(run: &Run, mut store: Cluster, req: Request, tmp: &Path) -> 
                 .all(|p| matches!(Path::new(&format!("/proc/{p}")).try_exists(), Ok(false))),
         "receiver still live"
     );
+    if dual {
+        scope::revoke(run, &store, false)?;
+    }
     let epoch = revision(&store, "owner")?;
     let published = writer.try_exists()?;
     if published {

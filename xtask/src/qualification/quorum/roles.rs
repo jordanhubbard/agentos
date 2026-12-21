@@ -40,7 +40,7 @@ fn put(store: &Cluster, user: &str, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-fn deny(run: &Run, store: &Cluster, user: &str, args: &[&str]) -> Result<()> {
+pub(super) fn deny(run: &Run, store: &Cluster, user: &str, args: &[&str]) -> Result<()> {
     let result = store.ctl(user).args(args).output()?;
     let err = String::from_utf8(result.stderr)?;
     ensure!(

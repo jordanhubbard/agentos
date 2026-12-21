@@ -66,6 +66,10 @@ impl Cluster {
                 && cut.bytes().all(|b| b.is_ascii_hexdigit()),
             "bad storage admission"
         );
+        #[cfg(target_os = "linux")]
+        if let Some(socket) = &self.admission_socket {
+            return linux::storage::admission::request(socket, cut, epoch, slot);
+        }
         let id = &self.instance;
         let guard = format!(
             r#"value("owner") = "{id}-target-2"
@@ -156,6 +160,8 @@ struct Request {
     replacement: Option<linux::replacement::Job>,
     #[cfg(target_os = "linux")]
     custody: Option<linux::storage::dual::Job>,
+    #[cfg(target_os = "linux")]
+    hidden: Option<PathBuf>,
     instance: String,
     endpoint: String,
     credentials: PathBuf,
@@ -214,6 +220,7 @@ pub(in super::super) fn volume_process(
             job: None,
             replacement: None,
             custody: None,
+            hidden: None,
             instance: store.instance.clone(),
             endpoint: store.endpoints[store.index].clone(),
             credentials: "/client".into(),
@@ -327,6 +334,10 @@ pub fn worker() -> Result<()> {
         dir: request.evidence.join("worker"),
         start: Instant::now(),
     };
+    #[cfg(target_os = "linux")]
+    if let Some(secret) = &request.hidden {
+        linux::storage::isolate::restrict(&request, secret)?;
+    }
     let private = private_dir().tempdir()?;
     for name in ["member.crt", "controller.crt", "controller.key"] {
         fs::copy(request.credentials.join(name), private.path().join(name))?;
@@ -345,6 +356,8 @@ pub fn worker() -> Result<()> {
         instance: request.instance.clone(),
         spare: request.spare,
         barrier: Some(request.phase),
+        #[cfg(target_os = "linux")]
+        admission_socket: None,
         private,
     };
     #[cfg(target_os = "linux")]

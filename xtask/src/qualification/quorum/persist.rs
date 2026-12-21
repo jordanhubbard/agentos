@@ -359,6 +359,7 @@ value("move/{id}/done") = "{head}""#
             instance: id.to_owned(),
             spare: false,
             barrier: None,
+            admission_socket: None,
             private,
         };
         let now = cluster.status(run, "reopened")?;

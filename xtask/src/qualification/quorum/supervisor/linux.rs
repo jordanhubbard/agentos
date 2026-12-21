@@ -404,7 +404,10 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         );
     }
     let store = if loss.is_some() {
+        ensure!(!storage::scope::enabled(), "incompatible custody profiles");
         roles::start_custody(run, &id, spare)?
+    } else if phase == Phase::Storage && storage::scope::enabled() {
+        storage::scope::start(run, &id, spare)?
     } else {
         Cluster::start(run, &id, spare)?
     };
@@ -415,6 +418,7 @@ pub(super) fn trial(run: &Run, phase: Phase, spare: bool) -> Result<Value> {
         job: None,
         replacement: None,
         custody: None,
+        hidden: None,
         instance: id.clone(),
         endpoint: store.endpoints[store.index].clone(),
         credentials: store.private.path().to_owned(),
