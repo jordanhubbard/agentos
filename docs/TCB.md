@@ -2596,6 +2596,8 @@ build a separate program that accepts a PCI path without USB for
 virtio-blk injection. Only use that fixture inside private QEMU
 scratch. The fixture must never enter the output bundle.
 
+The writer requests twelve one-second firmware stalls after printing the final status. Firmware text output and timing can fail. The message is for the operator and cannot authorize a write or attest durability. The host captures only emulated firmware displays in these tests.
+
 The writer now rereads all body sectors after EFI FlushBlocks succeeds. It relies on firmware honoring the media ID and returning current data. A successful cached read cannot prove persistence after power loss. The header itself can tear during the final write.
 The final header is reread after the second flush. A failure there or during that flush leaves the target uncertain. The [USB driver investigation](qualification/dec21/efi-flush/README.md#usb-investigation) explains why firmware status alone cannot attest a physical cache flush.
 

@@ -236,7 +236,7 @@ fn launch(
         "-monitor",
         "none",
         "-serial",
-        if name == "inventory-screen" {
+        if monitor::no_uart(name) {
             "none"
         } else {
             "stdio"
@@ -350,7 +350,7 @@ immediately = "on"
             .arg(format!(
                 "{},drive=t{i},bootindex={}",
                 match name {
-                    "deny-sata" => "ide-hd,bus=ide.0",
+                    "deny-sata" | "deny-screen" => "ide-hd,bus=ide.0",
                     "deny-nvme" => "nvme,serial=LABONLY",
                     _ if usb => "usb-storage,bus=xhci.0",
                     _ => "virtio-blk-pci",
@@ -374,11 +374,8 @@ immediately = "on"
     }
     let log = fs::read(run.dir.join(format!("{name}.log")))?;
     let log = String::from_utf8_lossy(&log);
-    if name == "inventory-screen" {
-        ensure!(
-            !log.contains("AOS inventory complete"),
-            "unexpected serial output"
-        );
+    if monitor::no_uart(name) {
+        ensure!(!log.contains("AOS "), "unexpected serial output");
         return Ok(());
     }
     if inventory {
@@ -594,6 +591,21 @@ fn qualify(run: &Run, dir: &Path, receipt: &Value) -> Result<Value> {
     run.event(
         json!({"usb_writer":sha256_file(&image)?,"private_pci_fixture":sha256_file(&fixture)?}),
     )?;
+    for name in ["deny-screen", "write-screen"] {
+        let file = dir.join(name);
+        let tag = format!("agentOS blank v1 pc99 {}", layout.pc_sha);
+        fresh(&file, &tag, pc)?;
+        let before = disk_hash(run, &file, name)?;
+        launch(run, &image, false, name, &[&file], "")?;
+        let expected = if name == "deny-screen" {
+            &before
+        } else {
+            &layout.pc_sha
+        };
+        let after = disk_hash(run, &file, &format!("{name}-after"))?;
+        ensure!(after == *expected, "unexpected disk after {name}");
+        run.event(json!({"case":name,"final_sha256":after}))?;
+    }
     faults(run, dir, &image, &fixture, &layout)?;
     let mut proof = json!({"physical_write":false,"physical_boot_tested":false,"cluster_installer":false,"power_loss_durability_verified":false});
     for (label, board, bytes, arm) in [

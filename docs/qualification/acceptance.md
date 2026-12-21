@@ -3038,3 +3038,16 @@ disks. Verify both diagnostic outputs over USB with full readback and
 the existing boot checks. Retain the virtio-only error injection
 matrix on a separate private test build. Never export that build.
 Use only temporary QEMU files. No physical write or deployment.
+
+### Diagnostic writer display without serial
+
+Use the same dual-architecture EFI writer for serial and display runs.
+On x86 Q35 with EPYC-Milan-v2, OVMF, 1920×1080 VGA and no serial
+port, require an enrolled SATA refusal with zero writes and unchanged
+digest. Then require a USB PC99 readback message with explicit
+persistence warning, positive writes and the pinned whole-disk digest.
+Compare independently reviewed full frames at least eight seconds apart
+while running. Observe firmware shutdown within 420 seconds, check the
+boot device and internal sentinels and retain the serial fault matrix.
+Require both reduced and desktop capacities. Physical panel readability,
+firmware behavior and power-loss recovery need separate evidence.

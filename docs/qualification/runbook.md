@@ -1966,3 +1966,18 @@ reported transport refusal, zero writes and unchanged comparison.
 Require all three USB writes, both desktop boots, the Pi FAT reader
 and independent disk digest checks. The positive virtio write and
 the injected I/O errors exercise the private fixture only.
+
+### Diagnostic writer without serial
+
+Use the USB-only procedure above. Inspect deny-screen and write-screen
+in both the sized and install evidence directories. Each pair of PPM
+files (initial and -later) must match its own reviewed hash in
+xtask/src/qualification/provision/efi/monitor.rs. Inspect the complete
+frames before considering any change to these pins. Firmware builds,
+fonts, video modes and resolutions may change the result. The first
+frame must show transport refusal for SATA, the second scenario must
+show PC99 readback with the persistence warning. Check the corresponding
+t0 counters and before/after SHA-256 logs. The USB result must equal
+the PC99 receipt. A blank screen, missing result or power-off alone
+cannot establish success. Retain the image and logs for diagnosis and
+keep uncertain disks out of service.

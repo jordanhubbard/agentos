@@ -186,8 +186,13 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st)
     (void)image;
     sys = st;
     CHAR16 *result = install();
+    st->ConOut->EnableCursor(st->ConOut, FALSE);
+    st->ConOut->ClearScreen(st->ConOut);
+    st->ConOut->OutputString(st->ConOut, L"agentOS diagnostic writer\r\n");
     st->ConOut->OutputString(st->ConOut, result);
-    st->ConOut->OutputString(st->ConOut, L"\r\n");
+    st->ConOut->OutputString(st->ConOut, L"\r\nPower off in 12 seconds.\r\n");
+    for (unsigned i = 0; i < 12; i++)
+        st->BootServices->Stall(1000000);
     st->RuntimeServices->ResetSystem(EfiResetShutdown, EFI_SUCCESS, 0, NULL);
     return EFI_ABORTED;
 }

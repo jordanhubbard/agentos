@@ -1,21 +1,42 @@
 //! Collect final counters while the powered-off VM still owns its drives.
 use super::*;
 
+pub(super) fn no_uart(name: &str) -> bool {
+    matches!(name, "inventory-screen" | "deny-screen" | "write-screen")
+}
+
 fn screen(run: &Run, qmp: &mut Monitor, name: &str) -> Result<()> {
-    // Reviewed OVMF 1920x1080 framebuffer, including both USB capacities,
-    // SATA and NVMe. The display-only probe has no serial port or log cue.
-    const EXPECTED: &str = "c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf";
+    // Reviewed 1920x1080 OVMF frames. No serial or guest cues on display-only runs.
+    let expected = match name {
+        "deny-screen" => "3270956e60cc1cf4ed7ce9ce74284ef7b230be5f2acf3fd9536f6d7120800957",
+        "write-screen" => "e25cf2150d030457d5673dbe91f064915079d5b7fa94d9e1ee125bdfcf6f91ab",
+        "inventory-screen" | "inventory-pc" => {
+            "c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf"
+        }
+        _ => bail!("unknown display scenario {name}"),
+    };
     let screen = run.dir.join(format!("{name}.ppm"));
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(45) {
+    while start.elapsed() < Duration::from_secs(if name == "write-screen" { 380 } else { 45 }) {
         sleep(Duration::from_millis(400));
         qmp.call("screendump", json!({"filename":screen}))?;
-        if sha256_file(&screen)? == EXPECTED {
-            return run
-                .event(json!({"display":name,"ppm_sha256":EXPECTED,"uart":name=="inventory-pc"}));
+        if sha256_file(&screen)? == expected {
+            let first = start.elapsed();
+            sleep(Duration::from_secs(8));
+            ensure!(
+                qmp.call("query-status", json!({}))?["status"] == "running",
+                "{name} powered off too early"
+            );
+            let later = run.dir.join(format!("{name}-later.ppm"));
+            qmp.call("screendump", json!({"filename":later}))?;
+            ensure!(sha256_file(&later)? == expected, "{name} display changed");
+            return run.event(
+                json!({"display":name,"ppm_sha256":expected,"uart":!no_uart(name),
+                "first_ms":first.as_millis(),"interval_ms":(start.elapsed()-first).as_millis()}),
+            );
         }
     }
-    bail!("no matching inventory display")
+    bail!("no matching {name} display")
 }
 
 fn row<'a>(rows: &'a Value, id: &str) -> Result<&'a Value> {
@@ -42,7 +63,7 @@ pub(super) fn observe(
     let path = parent.join(format!("{name}.sock"));
     q.args(["-no-shutdown", "-qmp"])
         .arg(format!("unix:{},server=on,wait=off", path.display()));
-    let display = matches!(name, "inventory-screen" | "inventory-pc");
+    let display = no_uart(name) || name == "inventory-pc";
     if display {
         q.args(["-vga", "none", "-device", "VGA,xres=1920,yres=1080"]);
     }
