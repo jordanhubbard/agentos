@@ -552,10 +552,14 @@ pub(super) fn supervise(
     };
     if checkpoint::job::profile()?.is_some() {
         ensure!(
-            attached
-                .as_ref()
-                .is_some_and(quorum::Cluster::storage_trial),
-            "job profile requires attached supervisor"
+            if checkpoint::job::direct_clock() {
+                attached.is_none() && matches!(suite, Suite::CheckpointFpMove)
+            } else {
+                attached
+                    .as_ref()
+                    .is_some_and(quorum::Cluster::storage_trial)
+            },
+            "job profile requires attached supervisor or independent clock move"
         );
     }
     let plan = checkpoint::copy_plan(

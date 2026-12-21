@@ -2217,3 +2217,34 @@ Legacy receipts without transaction telemetry remain readable and
 have no measured transaction sum. A mixed wait implementation cannot
 qualify a timing series. The local replay trusts the controller and
 cannot detect removal of all telemetry from an otherwise valid trace.
+
+### Guest shell counters on direct migration
+
+Use the [direct timing setup](#direct-sweep-timing) and clock workload.
+Repeat each command with fresh run directories. Use FP_RUNS with
+paths to new receipts or replay the reduced samples below.
+
+```sh
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context AOS_FP_JOB=trace
+make qualification-checkpoint-fp-precopy AOS_FP_SOURCE_RAM=file AOS_FP_STORAGE=transfer AOS_RECEIVER_PERIOD=seven AOS_RECEIVER_IPC=1 AOS_FP_VERIFY=parallel AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read AOS_FP_BACKOFF=context AOS_FP_JOB=background
+FP_RUNS="$(echo docs/qualification/dec21/clock-job/trace/checkpoint-*)" make qualification-check-fp-series
+FP_RUNS="$(echo docs/qualification/dec21/clock-job/background/checkpoint-*)" make qualification-check-fp-series
+```
+
+Both modes sample the guest shell after the retained download, after
+sha256sum and after the HTTP callback. Only the competing floating-point
+witness changes priority, from nice 0 to nice +10. The command still
+checks its process identity and priority after restore. The guest
+kernel and migration protocol are unchanged. The shell can run without
+instrumentation by omitting AOS_FP_JOB. The direct profile rejects
+background-plain or paced retries. Keep gateway recovery separate.
+
+Read guest_job.digest and guest_job.callback in the series JSON.
+Entries one through four are shell user and system ticks followed by
+waited child user and system ticks. With schedstat, entries five to
+seven are shell runtime and run queue delay in ns and timeslices.
+Child run queue delay is unavailable. The host relay's fin_to_syn_us
+spans the observed download close to the HTTP callback SYN. Null
+means no observable interval. Never subtract guest clock readings
+from host timestamps. These measurements include instrumentation
+cost. Treat guest counters as diagnostic data only.

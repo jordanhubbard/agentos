@@ -1520,6 +1520,9 @@ pub(super) fn import_stopped(
             receipt["http_guest_uptime_s"] = json!(times);
             if job::traced()? {
                 let counters = job::collect(&mut dst, &mut cc, live.profile, id)?;
+                if job::direct_clock() {
+                    receipt["fp_nice"] = json!(job::nice()?.context("missing FP priority")?);
+                }
                 run.event(json!({"phase":"guest-job","counters":counters}))?;
                 receipt["guest_job"] = counters;
             }

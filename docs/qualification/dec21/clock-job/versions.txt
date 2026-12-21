@@ -1,0 +1,26 @@
+3926beefc193fc2025b0541187e7dcd548847126
+286709131b2d15fed5b596f61eff1c4a9a7b9257
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+etcdctl version: 3.5.16
+API version: 3.5
+make test-host policy-check
+Diff in xtask/src/qualification/handoff/checkpoint/job.rs:19:
+Diff in xtask/src/qualification/handoff.rs:555:
+make: *** [Makefile:370: policy-check] Error 1
+make format and make test-host policy-check
+[policy-check] repository language and UI policy passed
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+cargo test --offline -p xtask
+test cmd_test::qualification::handoff::checkpoint::job::require_ordered_job_counters ... ok
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ignored, requires NASM, QEMU and SeaBIOS
+test cmd_test::qualification::receiver_series::job::shell_samples_require_matching_order_and_deltas ... ok
+test result: ok. 319 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.66s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+make qualification-desktop-write
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 319 filtered out; finished in 0.53s

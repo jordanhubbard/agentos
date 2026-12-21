@@ -49,6 +49,7 @@ The [fenced v7 pre-copy lab](docs/qualification/receiver.md#file-backed-v7-pre-c
 The [direct sweep](docs/qualification/receiver.md#direct-sweep-timing) overlaps patching with ordered source hashing and a separate paused receiver readback. This optimization runs in the trusted host controller.
 A [paced retry experiment](docs/qualification/receiver.md#paced-fp-context-export-retries) changes only host wait intervals after a resumed FP-context refusal.
 The [quorum timing check](docs/qualification/receiver.md#quorum-transaction-exit-waits) records the local exit wait and validates the direct transfer transaction sequence through dispatch intent.
+Optional [guest shell counters](docs/qualification/receiver.md#guest-shell-counters-on-direct-migration) sample the HTTP job within the controlled Buildroot workload.
 Its [private relay](docs/qualification/standby.md#cumulative-download-acknowledgement-and-receiver-scheduling) correlates download acknowledgement and close with callback startup and optional host CPU measurements.
 The [live FP diagnostic](docs/qualification/receiver.md#live-fp-state) exposed
 loss of Q0 through Q31, FPCR and FPSR during independent v5 handoff.

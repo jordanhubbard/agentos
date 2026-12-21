@@ -1229,3 +1229,14 @@ rests on waiting for a specific event with a bounded deadline. There
 is no demonstrated end-to-end speedup. Keep the per-command authenticated
 client and separate durable transaction checks. A persistent client
 would need equivalent identity, cancellation and ambiguous-reply tests.
+
+### Guest callback scheduling diagnostics
+
+Extend the direct clock test with the same shell counters as the
+retained spare workload. The additional diagnostic permission is
+limited to the test job reading its own guest process statistics.
+The controller already has console and RAM access in this private
+lab. No extra PD, cross-guest inspection path or kernel change is
+needed. Do not use guest-provided counters to grant ownership or
+compute host downtime. Changing the witness priority alters the
+workload. Neither sampled priority replaces the unsampled baseline.

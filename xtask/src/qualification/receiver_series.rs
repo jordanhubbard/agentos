@@ -4,6 +4,7 @@ use super::*;
 use std::collections::BTreeSet;
 
 mod context;
+mod job;
 mod transactions;
 const LIMIT_US: u64 = 5_000_000;
 
@@ -557,6 +558,18 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "mixed clock profile"
     );
     row["clock_sampled"] = json!(clock);
+    let counters = e.get("guest_job").is_some();
+    ensure!(
+        counters == e.get("fp_nice").is_some()
+            && (!counters
+                || (clock
+                    && context_mode
+                    && stop_read
+                    && e["context_paced"] == false
+                    && matches!(e["fp_nice"].as_u64(), Some(0 | 10)))),
+        "invalid direct job profile"
+    );
+    row["fp_nice"] = e["fp_nice"].clone();
     row["stock_stream"] = json!(stream);
     let mut cpu = None;
     let mut reader = None;
@@ -607,10 +620,14 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "stream-close",
         "clock-finish",
         "fp-result",
+        "guest-job",
         "destination-revoked",
         "qemu-write-denied",
     ];
     let selected = |phase: &str| {
+        if phase == "guest-job" {
+            return counters;
+        }
         if matches!(phase, "source-exit-confirmed" | "witness-verified") {
             return used;
         }
@@ -721,6 +738,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 | "clock-start"
                 | "clock-finish"
                 | "fp-result"
+                | "guest-job"
         ) {
             ensure!(selected(phase), "mixed guest workloads");
         }
@@ -894,8 +912,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 row["clock_finish"] = v["stats"].clone();
                 true
             }
+            "fp-armed" => v["nice"] == e["fp_nice"],
             "fp-result" => {
-                v["matched"] == true && v["expected"].is_string() && v["expected"] == v["observed"]
+                v["nice"] == e["fp_nice"]
+                    && v["matched"] == true
+                    && v["expected"].is_string()
+                    && v["expected"] == v["observed"]
+            }
+            "guest-job" => {
+                row["guest_job"] = job::verify(e, &v["counters"])?;
+                true
             }
             "destination-revoked" => {
                 v["total"].is_u64() && v["total"] == e["records"]["acknowledged"]
@@ -970,6 +996,10 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                     && first["context_retry"]["paced"] == row["context_retry"]["paced"]
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
+            );
+            ensure!(
+                first["fp_nice"] == row["fp_nice"],
+                "mixed FP job priorities"
             );
             ensure!(
                 first["parallel_seed"] == row["parallel_seed"],

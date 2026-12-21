@@ -5847,3 +5847,32 @@ changed. The full OS gate was not rerun.
 The [storage mismatch](dec21/exit-wait/mismatch.json) failed transaction
 13 with ownership still staged. No commit or dispatch followed.
 All ten scenarios cleaned up their tracked children and scratch.
+
+### M6 direct guest shell scheduling · December 21
+
+[Reproduce](receiver.md#guest-shell-counters-on-direct-migration)
+and inspect the [receipts](dec21/clock-job/README.md). Eight
+concurrent QEMU transfers passed guest state, clock, storage,
+TCP and ownership checks. All eight missed the five-second callback
+deadline. Two also missed the dispatch deadline. Both priority
+groups exercised retries and returned timing failure from Make.
+
+| FP witness nice | Attempts to obtain a cut | Median shell wait during digest ms | Median host FIN to SYN ms | Callback range ms |
+| --- | --- | ---: | ---: | ---: |
+| 0 | 1, 5, 5, 8 | 299.832 | 1715.381 | 6292–8619 |
+| +10 | 1, 1, 2, 6 | 184.075 | 1533.025 | 6130–7901 |
+
+Attempt counts are sorted. The smallest guest wait was 92.495 ms
+in a first-attempt +10 run. Its callback still took 6129.715 ms.
+The shell counters exclude the run queue delays of its child
+processes. The relay uses a separate time base. These small,
+overlapping groups do not isolate the effect of nice or the cost
+of instrumentation. Retain the unsampled workload as the baseline.
+
+The checker refused mixed priorities and a copy of a trace receipt
+with one ns added to digest wait. Earlier uninstrumented transfers
+still replayed with their original timing failure. Direct
+background-plain and trace with paced backoff were rejected before
+voter launch. The host gate passed after formatting, 319 xtask
+unit and two integration tests passed and the ignored SATA test
+passed separately. No OS gate rerun for this host harness change.

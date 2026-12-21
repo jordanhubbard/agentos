@@ -2,6 +2,14 @@
 // reaped jobs, not the separate, still-running FP witness.
 use super::*;
 
+pub(in super::super) fn direct_clock() -> bool {
+    std::env::var("AOS_FP_WORKLOAD").as_deref() == Ok("clock")
+        && std::env::var("AOS_FP_STAGE").as_deref() == Ok("stop-read")
+        && std::env::var("AOS_FP_BACKOFF").as_deref() == Ok("context")
+        && std::env::var_os("AOS_FP_GATEWAY").is_none()
+        && std::env::var_os("AOS_FP_PREBOOT").is_none()
+}
+
 pub(in super::super) fn profile() -> Result<Option<String>> {
     let Some(raw) = std::env::var_os("AOS_FP_JOB") else {
         return Ok(None);
@@ -10,10 +18,11 @@ pub(in super::super) fn profile() -> Result<Option<String>> {
         .into_string()
         .map_err(|_| anyhow::anyhow!("bad job profile"))?;
     ensure!(
-        matches!(mode.as_str(), "trace" | "background" | "background-plain")
-            && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
-            && std::env::var("AOS_FP_PREBOOT").as_deref() == Ok("direct"),
-        "job measurement requires direct spare and retained flow"
+        (matches!(mode.as_str(), "trace" | "background") && direct_clock())
+            || (matches!(mode.as_str(), "trace" | "background" | "background-plain")
+                && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
+                && std::env::var("AOS_FP_PREBOOT").as_deref() == Ok("direct")),
+        "job measurement requires direct spare and retained flow or traced direct clock move"
     );
     Ok(Some(mode))
 }

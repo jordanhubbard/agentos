@@ -2463,3 +2463,16 @@ window from source storage revocation to dispatch. Reject missing
 transaction times, inconsistent instance or sequence, mixed wait
 implementations and a missing successful ownership grant. Keep the
 earlier transfer receipts readable when no transaction metrics exist.
+
+### Guest shell counters during direct clock transfers
+
+Use the same clock workload, source memory, disk transfer, IPC
+pressure and retained HTTP download for at least three moves with
+shell counters per FP priority. Use nice 0 and +10 only for the
+competing FP witness. Require the same witness at both ends,
+a stable shell identity, three ordered guest counter records and
+the usual guest callback, RAM, FP, storage and dispatch checks.
+Reject mismatched trace and receipt, mixed priority groups and
+unsupported profiles. Compare the host relay interval and guest
+run queue delay separately. Retain missed deadlines, failed moves
+and cancellations. No new prerequisite for ordinary transfers.
