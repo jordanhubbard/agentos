@@ -15,6 +15,7 @@ path = "src/lib.rs"
 
 [features]
 packaged-lab = []
+admission-lab = ["packaged-lab"]
 
 [dependencies]
 clap       = { version = "4", features = ["derive", "env"] }

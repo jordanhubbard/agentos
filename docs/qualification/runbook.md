@@ -2343,3 +2343,29 @@ follow the [disposable USB installation and cold reader tests](dec21/admission-e
 Only the named manifest is enrolled for these admission tests. A rebuilt
 pair with new GPT IDs needs independent review. The private writer is
 automatic and must stay off physical machines.
+
+### Build a portable admission lab
+
+Use a private Linux x86-64 checkout with the offline Cargo cache,
+resolved workspace lockfile, GNU tar, strip and zstd. Use the same
+LAB_MEDIA_ROOT and LAB_ARM_MEDIA as for the previous portable cluster
+kit. This variant replaces the desktop-kit-jDGMGk requirement with the
+reviewed HP and Pi archive. With the retained inputs on madmax, run
+
+```sh
+base=/mnt/ubumeh-sources/Src/madmax/agentos/_build/evidence
+LAB_MEDIA_ROOT="$base" \
+LAB_ARM_MEDIA="$HOME/.cache/agentos/next.ftY9dNpZ/period/preflight/v5/_build/evidence/arm-admission-V8L4LQ" \
+ADMISSION_ARCHIVE="$base/admission-3ekKwy/agentos-hp-pi5b-admission.tar" \
+make qualification-portable-admission
+```
+
+The printed directory contains agentos-lab.tar.zst and its SHA-256.
+For a new local build record this digest independently. For a retained
+build verify against its own trusted receipt before extracting. Use
+a short private directory and follow the bundled
+[LAB.md](../../boards/qemu-aarch64/LAB.md) with 60 GB free. No source
+checkout or Cargo is required at runtime. Keep both archives internal.
+A media mismatch requires restoring the reviewed pair and repeating
+from a fresh extraction. The legacy target remains restricted to the
+earlier desktop. See [trial evidence](dec21/archive-lab/README.md).

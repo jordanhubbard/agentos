@@ -5,7 +5,13 @@ use super::{Args, Suite};
 use anyhow::{bail, ensure, Result};
 use clap::Parser;
 
-const DESKTOP: &str = "03704bb5fb38f25da1fc89b69dde0ed09d52220896b03f57f18f90e8473f01d6";
+const LEGACY: &str = "03704bb5fb38f25da1fc89b69dde0ed09d52220896b03f57f18f90e8473f01d6";
+const ADMISSION: &str = "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131";
+const DESKTOP: &str = if cfg!(feature = "admission-lab") {
+    ADMISSION
+} else {
+    LEGACY
+};
 const CAPACITY: &[&str] = &[
     "--profile",
     "buildroot.toml",
@@ -22,6 +28,8 @@ struct Capacity {
 
 fn scenario(name: &str, mode: Option<&str>, disk: Option<&str>) -> Result<Args> {
     let suite = match name {
+        #[cfg(feature = "admission-lab")]
+        "rehearse" => Suite::Rehearse,
         "arm-authority" => Suite::ArmAuthority,
         "arm-reconcile" => Suite::ArmReconcile,
         "arm-fence" => Suite::ArmFence,
@@ -33,7 +41,9 @@ fn scenario(name: &str, mode: Option<&str>, disk: Option<&str>) -> Result<Args> 
         _ => bail!("unsupported disk lab suite"),
     };
     ensure!(mode == Some("1"), "disk lab mode required");
-    if !super::portable_worker(suite) {
+    if matches!(suite, Suite::Rehearse) {
+        ensure!(disk.is_none(), "unexpected installed disk during expansion");
+    } else if !super::portable_worker(suite) {
         ensure!(disk == Some(DESKTOP), "unapproved desktop identity");
     }
     Ok(Args { suite })
@@ -83,6 +93,9 @@ mod tests {
 
     #[test]
     fn fixed_lab_identity_and_scope() {
+        let admission = cfg!(feature = "admission-lab");
+        assert_eq!(scenario("rehearse", Some("1"), None).is_ok(), admission);
+        assert!(scenario("rehearse", Some("1"), Some(DESKTOP)).is_err());
         for suite in [
             "cluster-nodes",
             "cluster-gateways",
@@ -90,6 +103,12 @@ mod tests {
             "cluster-guest-recover",
         ] {
             assert!(scenario(suite, Some("1"), Some(DESKTOP)).is_ok());
+            assert!(scenario(
+                suite,
+                Some("1"),
+                Some(if admission { LEGACY } else { ADMISSION })
+            )
+            .is_err());
             assert!(scenario(suite, None, Some(DESKTOP)).is_err());
             assert!(scenario(suite, Some("1"), Some(&"0".repeat(64))).is_err());
         }

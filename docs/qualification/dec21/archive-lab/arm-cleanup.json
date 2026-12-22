@@ -1,0 +1,35 @@
+{
+  "elapsed_ms": 9549,
+  "error": null,
+  "evidence": {
+    "sentinel_survived": true,
+    "trials": [
+      {
+        "case": "arm",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": false,
+          "reaped": [
+            105930,
+            105940,
+            105952,
+            121778
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 40,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "etcd",
+          "qemu-system-aar"
+        ],
+        "run": "arm-authority-iiIAMu"
+      }
+    ]
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "arm-cleanup"
+}

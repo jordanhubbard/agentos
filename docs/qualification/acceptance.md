@@ -3358,3 +3358,13 @@ and time, HTTP digest, volatile writes and guardian cleanup. A prefix
 may provide statistics but must never return success. Reject reordered,
 missing or repeated pairs, short histories, altered payloads and cleanup
 failures. Retain failed controls. Check live process state separately.
+
+### Admission archive in the portable cluster lab (#462)
+
+Build separate legacy and admission runners with disjoint desktop pins.
+A new private extraction outside the source tree must expand the
+reviewed HP and Pi disks, verify both hashes and the wrong-board stop,
+then use that same desktop in duplicate membership and managed guest
+trials with the Arm virt peer. Require guardian cleanup. Reject
+altered archive bytes, legacy identity, alternate export and generic
+rehearsal in the old binary. Never run the Pi disk as a virt peer.

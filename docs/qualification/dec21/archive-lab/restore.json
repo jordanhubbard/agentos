@@ -1,0 +1,74 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 114406,
+  "error": null,
+  "evidence": {
+    "cold": true,
+    "completed": {
+      "busy_denied": true,
+      "disk": "31feaeecb063787445e5aeed90f518dbcc1a26ecd70cae162151b4460e27d4d2",
+      "guest": [
+        {
+          "created": "bf6f2868e1d3b05f3449e2974211549f",
+          "handle": 1,
+          "inherited_sector": "8a23618b491612b50660f39ce415eb62d85777cc113855a8d091fe2a0d84ddfd",
+          "kib": 485596,
+          "parent": "75b2139078b9eb9b9a3ce9c9edbcf7c0",
+          "pid": 136,
+          "sha256": "c3e1d5e8d6a042def291adbf21435926b5eb5205b63f4f2fc4cf82b9f3e6a51f",
+          "uptime": 22.34
+        },
+        {
+          "destroyed": "bf6f2868e1d3b05f3449e2974211549f",
+          "handle": 1,
+          "kib": 485596,
+          "pid": 136,
+          "sha256": "c3e1d5e8d6a042def291adbf21435926b5eb5205b63f4f2fc4cf82b9f3e6a51f",
+          "stale_denials": 3,
+          "uptime": 26.71
+        }
+      ],
+      "lost_create_reply": false,
+      "slot_released": true,
+      "workload": "bf6f2868e1d3b05f3449e2974211549f"
+    },
+    "installed_disks": true,
+    "job": "75b2139078b9eb9b9a3ce9c9edbcf7c0",
+    "migration": false,
+    "reaped": [
+      107597,
+      63230,
+      63291,
+      63369,
+      78212,
+      97665,
+      97837
+    ],
+    "source_unchanged": "f675e93be238fdabbebe9cc4f6032771e40fbcf74a493a8e9eff11a7573d668f",
+    "stage": "restore",
+    "supervisor": 61225,
+    "voters": [
+      [
+        11816752095635106528,
+        1171609789875045818
+      ],
+      [
+        11816752095635106528,
+        2329230821967650108
+      ],
+      [
+        11816752095635106528,
+        8776173087615499009
+      ]
+    ]
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-guest-io"
+}

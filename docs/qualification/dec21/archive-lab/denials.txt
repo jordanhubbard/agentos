@@ -1,0 +1,8 @@
+old-id
+Error: unapproved desktop identity
+new-id
+Error: unapproved desktop identity
+old-export
+Error: unsupported disk lab suite
+efi
+Error: portable rehearsal requires the admission archive alone

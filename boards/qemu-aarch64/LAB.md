@@ -20,12 +20,24 @@ containing this file. Stop on any failure.
 set -eu
 sha256sum --strict -c SHA256SUMS
 sha256sum --strict -c MEDIA.sha256
+export TMPDIR=/var/tmp AOS_PORTABLE_LAB=1 AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+if test -f agentos-hp-pi5b-admission.tar; then
+  test ! -e pc99.raw.zst || exit 1
+  ADMISSION_ARCHIVE="$PWD/agentos-hp-pi5b-admission.tar" BOOT_KIT_EXPORT=admission \
+    timeout -k 15 650 ./agentos-lab qualify rehearse > expansion.log
+  cat expansion.log
+  result=$(sed -n 's/^Qualification evidence: //p' expansion.log)
+  test -n "$result" && test -d "$result/raw-disks" || exit 1
+  (cd "$result/raw-disks" && sha256sum --strict -c SHA256SUMS)
+  export PC99_INSTALLED="$result/raw-disks/pc99.raw"
+  export PC99_INSTALLED_SHA256=3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131
+else
 test ! -e pc99.raw && test ! -L pc99.raw || exit 1
 zstd -d --sparse pc99.raw.zst -o pc99.raw
 export PC99_INSTALLED="$PWD/pc99.raw"
 export PC99_INSTALLED_SHA256=03704bb5fb38f25da1fc89b69dde0ed09d52220896b03f57f18f90e8473f01d6
-printf '%s  pc99.raw\n' "$PC99_INSTALLED_SHA256" | sha256sum -c -
-export AOS_PORTABLE_LAB=1 AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+fi
+printf '%s  %s\n' "$PC99_INSTALLED_SHA256" "$PC99_INSTALLED" | sha256sum -c -
 export ARMVIRT_BOOT_DIR="$PWD/empty"
 timeout -k 20 660 ./agentos-lab qualify cluster-nodes
 timeout -k 20 660 ./agentos-lab qualify cluster-gateways
@@ -35,7 +47,14 @@ timeout -k 20 660 ./agentos-lab qualify cluster-guest-recover
 AOS_CLUSTER_GUEST_LOSS=restore timeout -k 20 660 ./agentos-lab qualify cluster-guest-io
 ```
 
-Require successful results under _build/evidence with installed_disks
+The admission variant requires 60 GB of free scratch. It contains a
+reviewed inner archive and an executable pinned to that desktop alone.
+Use a fresh shell without inherited disk selectors. Check the expansion
+receipt for successful guardian cleanup, SD board refusal and zero SD
+writes. Keep pi5b.raw separate from the QEMU virt firmware. Only the
+matching desktop disk participates in the cluster runs.
+
+Require successful cluster results under _build/evidence with installed_disks
 true, no remaining children and scratch removed. The last test requires
 seven adopted children reaped before a fresh election, retirement and
 cold replacement. RAM, CPU and connection state are lost. There is

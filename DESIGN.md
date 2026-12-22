@@ -26,6 +26,8 @@ The [HP and Pi admission kit](docs/qualification/runbook.md#hp-and-pi-admission-
 
 The [reviewed archive path](docs/qualification/runbook.md#expand-the-reviewed-admission-archive) pins the outer tar before extraction and reuses the EFI enrollment digest for the inner kit. Only the host rehearsal reads the bundled Pi 4 test tree. Raw disk publication follows both board checks.
 
+The [portable admission lab](docs/qualification/dec21/archive-lab/README.md) uses that same expanded desktop for host-supervised cluster trials. Its Arm peer boots separate reviewed QEMU virt media. The Pi disk remains outside that cluster.
+
 The [local Arm admission profile](docs/qualification/dec21/arm-flood/README.md) runs six Microkit PDs. The controller alone has the admission call channel. Each worker calls its own passive service. The manager stops the worker and service together before acknowledging eviction. It has no network membership or persistent ownership.
 
 The optional [QEMU Arm admission port](docs/qualification/dec21/arm-port/README.md) adds a PL011 driver and a serial forwarding PD. A local operator controls the same manager through a private socket, bounded sDDF queues and the controller's protected calls. Worker code receives no serial queue or MMIO mapping. This profile requires host supervision through QEMU exit.

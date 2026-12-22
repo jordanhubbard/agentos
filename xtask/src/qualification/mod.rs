@@ -569,6 +569,18 @@ fn portable(suite: Suite) -> Result<bool> {
     let Some(flag) = std::env::var_os("AOS_PORTABLE_LAB") else {
         return Ok(false);
     };
+    #[cfg(all(feature = "admission-lab", target_os = "linux"))]
+    if matches!(suite, Suite::Rehearse) {
+        ensure!(
+            flag == "1"
+                && std::env::var("BOOT_KIT_EXPORT").as_deref() == Ok("admission")
+                && std::env::var_os("ADMISSION_ARCHIVE").is_some()
+                && std::env::var_os("PC99_INSTALLED").is_none()
+                && std::env::var_os("ARMVIRT_BOOT_DIR").is_none(),
+            "portable rehearsal requires the admission archive alone"
+        );
+        return Ok(true);
+    }
     if portable_worker(suite) {
         ensure!(
             flag == "1" && cfg!(target_os = "linux"),

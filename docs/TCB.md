@@ -2573,6 +2573,13 @@ recovery client, guardian and one fixed guest capacity query still run
 inside this trust boundary. Local callers can invoke internal commands
 directly. Command filtering provides no host user isolation.
 
+The admission build also permits the pinned archive rehearsal.
+It trusts GNU tar on a private copy after the compiled outer digest
+matches, then checks the enrolled manifest and bundled SD test tree.
+This build selects one different desktop digest at compile time.
+Neither binary can substitute the other profile through the environment.
+The archive path never authorizes a firmware writer or device target.
+
 ### Offline UEFI tools
 
 The [inventory](../boards/installer/inventory.c) and [writer](../boards/installer/install.c)

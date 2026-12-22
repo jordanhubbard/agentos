@@ -275,17 +275,25 @@ qualification-portable-cluster-kit:
 	@test -n "$$LAB_ARM_MEDIA" || { echo 'Set LAB_ARM_MEDIA to the arm-admission evidence directory' >&2; exit 1; }
 	@$(MAKE) qualification-portable-kit LAB_INCLUDE_ADMISSION=1
 
-qualification-portable-kit:
-	CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --offline -p xtask --features packaged-lab --bin agentos-lab --target-dir _build/cargo
+.PHONY: qualification-portable-admission
+qualification-portable-kit qualification-portable-admission:
+	CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --offline -p xtask --features $(if $(filter qualification-portable-admission,$@),admission-lab,packaged-lab) --bin agentos-lab --target-dir _build/$(if $(filter qualification-portable-admission,$@),admission-cargo,cargo)
 	@set -eu; umask 077; mkdir -p _build/evidence; \
 	out=$$(mktemp -d _build/evidence/portable-XXXXXX); echo "Portable evidence: $$out"; \
 	base=$${LAB_MEDIA_ROOT:-_build/evidence}; kit=$$out/agentos-lab; \
 	mkdir -p "$$kit/guest-profiles" "$$kit/empty" "$$kit/managed"; \
-	install -m 700 _build/cargo/debug/agentos-lab "$$kit/agentos-lab"; strip --strip-debug "$$kit/agentos-lab"; \
+	install -m 700 _build/$(if $(filter qualification-portable-admission,$@),admission-cargo,cargo)/debug/agentos-lab "$$kit/agentos-lab"; strip --strip-debug "$$kit/agentos-lab"; \
 	cp LICENSE boards/qemu-aarch64/LAB.md "$$kit/"; \
 	cp guest-profiles/buildroot.toml guest-profiles/linux-base.toml "$$kit/guest-profiles/"; \
 	copy_media() { test -f "$$1" && test ! -L "$$1" || exit 1; install -m 600 "$$1" "$$2"; }; \
-	copy_media "$$base/desktop-kit-jDGMGk/boot-kit/agentos-pc99.raw.zst" "$$kit/pc99.raw.zst"; \
+	if test "$@" = qualification-portable-admission; then \
+	  copy_media "$$ADMISSION_ARCHIVE" "$$kit/agentos-hp-pi5b-admission.tar"; \
+	  cp docs/qualification/dec21/admission-kit/archive.sha256 "$$kit/MEDIA.sha256"; \
+	  grep -v '  pc99\.raw\.zst$$' boards/qemu-aarch64/lab.sha256 >> "$$kit/MEDIA.sha256"; \
+	else \
+	  copy_media "$$base/desktop-kit-jDGMGk/boot-kit/agentos-pc99.raw.zst" "$$kit/pc99.raw.zst"; \
+	  cp boards/qemu-aarch64/lab.sha256 "$$kit/MEDIA.sha256"; \
+	fi; \
 	copy_media "$$base/armvirt-managed-NBWfvm/boot.tar.gz" "$$kit/boot.tar.gz"; \
 	for profile in managed empty; do \
 	  case $$profile in managed) src=armvirt-managed-NBWfvm;; empty) src=armvirt-zpq2Mm;; esac; \
@@ -293,8 +301,7 @@ qualification-portable-kit:
 	    copy_media "$$base/$$src/$$file" "$$kit/$$profile/$$file"; \
 	  done; \
 	done; \
-	cp boards/qemu-aarch64/lab.sha256 "$$kit/MEDIA.sha256"; \
-	if test "$${LAB_INCLUDE_ADMISSION:-0}" = 1; then \
+	if test "$@" = qualification-portable-admission || test "$${LAB_INCLUDE_ADMISSION:-0}" = 1; then \
 	  test -n "$$LAB_ARM_MEDIA" && test -d "$$LAB_ARM_MEDIA" && test ! -L "$$LAB_ARM_MEDIA" || exit 1; \
 	  mkdir "$$kit/admission"; \
 	  for file in port.raw port-boot.bin; do copy_media "$$LAB_ARM_MEDIA/$$file" "$$kit/admission/$$file"; done; \
