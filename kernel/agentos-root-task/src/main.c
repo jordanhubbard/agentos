@@ -2294,7 +2294,7 @@ static seL4_Error setup_vmm_guest_vcpu(const pd_desc_t *pd,
                    seL4_PageBits <= AOS_GUEST_EXECUTION_POOL_BITS - 2u,
                    "guest execution objects must fit their private pool");
 #ifdef CONFIG_KERNEL_MCS
-    _Static_assert(seL4_MinSchedContextBits <= AOS_GUEST_EXECUTION_POOL_BITS - 2u,
+    _Static_assert(AOS_GUEST_SC_BITS <= AOS_GUEST_EXECUTION_POOL_BITS - 2u,
                    "guest scheduling context must fit its private pool");
 #endif
     if (pd->cnode_size_bits != AOS_GUEST_RAM_CNODE_BITS)
@@ -2375,7 +2375,7 @@ static seL4_Error setup_vmm_guest_vcpu(const pd_desc_t *pd,
     }
 
     err = seL4_Untyped_Retype(execution_pool, seL4_SchedContextObject,
-        seL4_MinSchedContextBits, seL4_CapInitThreadCNode, 0u, 0u,
+        AOS_GUEST_SC_BITS, seL4_CapInitThreadCNode, 0u, 0u,
         guest_sc_slot, 1u);
     if (err != seL4_NoError) {
         dbg_puts("[rt] VMM guest SC alloc err=");
@@ -2389,7 +2389,7 @@ static seL4_Error setup_vmm_guest_vcpu(const pd_desc_t *pd,
               (seL4_SchedContext)guest_sc_slot,
               VMM_SC_BUDGET_US,
               VMM_SC_PERIOD_US,
-              0u,
+              AOS_GUEST_EXTRA_REFILLS,
               0u,
               0u);
     if (err != seL4_NoError) {
@@ -5592,6 +5592,16 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 return;
             }
+#ifdef AGENTOS_RECEIVER_REFILLS
+            _Static_assert(AOS_GUEST_SC_BITS == 10u && VMM_SC_BUDGET_US == 25000u &&
+                           VMM_SC_PERIOD_US == 100000u && VMM_GUEST_PRIORITY == 150u,
+                           "invalid guest refill profile");
+            if (!pd_is_secondary_guest_vmm(pd)) {
+                serial_log_t *log = root_diagnostic_log();
+                if (!log || AOS_GUEST_EXTRA_REFILLS != 56u) return;
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");
+            }
+#endif
 #ifdef AGENTOS_RECEIVER_SHORT_VCPU
             if (!pd_is_secondary_guest_vmm(pd)) {
                 serial_log_t *log = root_diagnostic_log();

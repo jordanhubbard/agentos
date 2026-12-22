@@ -31,7 +31,10 @@ pub(in super::super) fn profile() -> Result<Option<String>> {
         (matches!(mode.as_str(), "trace" | "background" | "background-plain") && direct_clock())
             || (matches!(mode.as_str(), "trace" | "background" | "background-plain")
                 && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
-                && std::env::var("AOS_FP_PREBOOT").as_deref() == Ok("direct")),
+                && (std::env::var("AOS_FP_PREBOOT").as_deref() == Ok("direct")
+                    || (guest_clock::pages()
+                        && mode == "trace"
+                        && std::env::var("AOS_FP_PREBOOT").as_deref() == Ok("1")))),
         "job measurement requires direct spare and retained flow or direct clock move"
     );
     Ok(Some(mode))

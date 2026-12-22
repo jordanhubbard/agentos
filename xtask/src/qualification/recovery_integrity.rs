@@ -504,10 +504,13 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
         );
         let mut armed = worker.iter().filter(|r| r["phase"] == "fp-armed");
         let witness = armed.next().context("missing FP witness")?;
+        let traced = witness["job_profile"] == "trace" && witness["nice"] == 0;
         let background = witness["job_profile"] == "background-plain" && witness["nice"] == 10;
         ensure!(
             armed.next().is_none()
-                && (background || (witness["job_profile"].is_null() && witness["nice"].is_null())),
+                && (traced
+                    || background
+                    || (witness["job_profile"].is_null() && witness["nice"].is_null())),
             "unexpected page witness priority"
         );
         let mut finished = outer.iter().filter(|r| r["phase"] == "fp-result");
@@ -521,6 +524,25 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
         }
         ensure!(finished.next().is_none(), "unexpected page witness result");
         summary["pages"] = json!({"refresh": pages,"advancing":4096,"min_generation_delta":event["min_generation_delta"]});
+        if traced {
+            let mut jobs = outer.iter().filter(|r| r["phase"] == "guest-job");
+            if intact {
+                let counters = &jobs.next().context("missing guest CPU trace")?["counters"];
+                ensure!(
+                    counters["schedstat"] == true
+                        && counters["samples"].as_array().is_some_and(|s| s.len() == 3),
+                    "missing guest scheduler readings"
+                );
+                summary["guest_job"] = counters.clone();
+            }
+            ensure!(jobs.next().is_none(), "unexpected guest CPU trace");
+            summary["pages"]["fp_nice"] = json!(0);
+        } else {
+            ensure!(
+                !outer.iter().any(|r| r["phase"] == "guest-job"),
+                "unreported guest CPU trace"
+            );
+        }
         if background {
             summary["pages"]["fp_nice"] = json!(10);
         }
@@ -679,6 +701,7 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
     let mut schedule = None;
     let mut pressure = None;
     let mut diagnostic_version = None;
+    let mut cpu_profile = None;
     let mut sources = Vec::new();
     ensure!(runs.len() >= 2, "need at least two matrices");
     for root in runs {
@@ -760,15 +783,31 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                 continue;
             }
             let e = &raw["evidence"];
+            let cpu = handoff::replay_cpu(&dir, e)?;
+            ensure!(
+                *cpu_profile.get_or_insert(cpu.is_object()) == cpu.is_object(),
+                "mixed receiver CPU instrumentation"
+            );
+            if timer["pages"].is_object() {
+                ensure!(
+                    timer["guest_job"] == e["guest_job"],
+                    "changed guest CPU trace"
+                );
+            }
             let period = trial["period"].as_str().context("missing period")?;
             ensure!(
-                matches!(period, "seven" | "seven-vmm")
+                matches!(period, "seven" | "seven-vmm" | "seven-refill")
                     && e["instance"] == id
                     && e["export"] == e["readback"]
                     && e["cut"] == trial["cut"]
                     && rows.iter().any(|r| r["receiver_period"] == period
                         && r["short_vcpu"] == false
-                        && r["short_monitor_only"] == (period == "seven-vmm")),
+                        && r["short_monitor_only"] == (period != "seven")
+                        && if period == "seven-refill" {
+                            r["guest_extra_refills"] == 56 && r["extra_sc_bytes"] == 8064
+                        } else {
+                            r["guest_extra_refills"].is_null() || r["guest_extra_refills"] == 0
+                        }),
                 "different guest or period"
             );
             let mode = trial["timing"]["reader"]
@@ -790,6 +829,12 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                 "changed deadline evidence"
             );
             samples.push(json!({"case":case,"instance":id,"child":name,"application_us":actual["application_us"],"timing":observed}));
+            if cpu.is_object() {
+                samples.last_mut().unwrap()["receiver_cpu"] = cpu;
+            }
+            if timer["guest_job"].is_object() {
+                samples.last_mut().unwrap()["guest_job"] = timer["guest_job"].clone();
+            }
             if timer["pages"].is_object() {
                 samples.last_mut().unwrap()["pages"] = timer["pages"].clone();
             }
@@ -902,8 +947,8 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let period = std::env::var("AOS_RECEIVER_PERIOD").unwrap_or_else(|_| "seven".into());
     if reader.is_some() {
         ensure!(
-            matches!(period.as_str(), "seven" | "seven-vmm"),
-            "timed recovery requires seven or seven-vmm"
+            matches!(period.as_str(), "seven" | "seven-vmm" | "seven-refill"),
+            "timed recovery requires seven, seven-vmm or seven-refill"
         );
     }
     let fin_loss = std::env::var_os("AOS_RECOVERY_FIN");
@@ -1021,6 +1066,16 @@ pub(super) fn test(run: &Run) -> Result<Value> {
                 && (timer["pages"]["timer_nice"] == 10) == guest_clock::workers(),
             "missing requested timer pressure"
         );
+        if timer["pages"].is_object() && matches!(case, "direct" | "file") {
+            let cpu = handoff::replay_cpu(&dir, &result["evidence"])?;
+            ensure!(
+                cpu.is_object() == std::env::var_os("AOS_RECEIVER_CPU").is_some()
+                    && timer["guest_job"] == result["evidence"]["guest_job"]
+                    && timer["guest_job"].is_object()
+                        == (std::env::var("AOS_FP_JOB").as_deref() == Ok("trace")),
+                "missing requested scheduling measurements"
+            );
+        }
         if !timer.is_null() {
             row["timer"] = timer;
         }

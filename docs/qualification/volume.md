@@ -2534,3 +2534,50 @@ at nice +10. The harness checks Linux process priority at setup and
 after recovery. No changes to scheduling in seL4 or to the application
 making the callback are required. Linux nice values provide relative
 priority and do not establish a CPU budget.
+
+### Receiver refill experiment
+
+Use the [page writer setup](#supervised-recovery-with-a-16-mib-page-writer)
+on a Linux host with schedstat available. Start these commands in two
+separate checkouts concurrently. Keep AOS_FP_JOB unset.
+
+```sh
+export TMPDIR=/var/tmp AOS_RECOVERY_SCAN=file AOS_RECEIVER_PERIOD=seven-refill
+export AOS_RECEIVER_IPC=1 AOS_RECOVERY_PIPELINE=1 AOS_RECOVERY_IRQ=eoi
+export AOS_RECOVERY_TIMER=250us-pages AOS_RECEIVER_CPU=1
+timeout -k 30 2520 make qualification-recovery-integrity
+```
+
+Keep each complete evidence tree including receiver-cpu.json. From
+one checkout, using the two printed parent paths, run
+
+```sh
+RECOVERY_RUNS="$first $second" make qualification-check-recovery-deadline
+```
+
+The receiver uses the seven-vmm service and monitor periods with
+extra guest vCPU refill capacity. The guest scheduling context grows
+by 896 bytes. The combined increase for the seven services, monitor
+and guest is 8064 bytes over the minimum object sizes. These are
+object sizes within preallocated resources. They exclude alignment.
+The source and default receiver retain the previous guest allocation.
+
+For the host placement control set AOS_RECEIVER_PERIOD=seven-vmm.
+On the recorded i9-14900KF only, prefix the two timeout commands with
+taskset -c 0,4,8,12 and taskset -c 2,6,10,14 respectively. On other
+machines choose disjoint physical cores from lscpu -e=cpu,core,maxmhz.
+These masks constrain the process trees. They reserve no cores.
+
+For guest counters use seven-vmm without taskset and run the following
+separately from deadline replay.
+
+```sh
+AOS_FP_JOB=trace AOS_INTEGRITY_CASE=direct timeout -k 30 540 make qualification-recovery-integrity
+AOS_FP_JOB=trace AOS_INTEGRITY_CASE=file timeout -k 30 540 make qualification-recovery-integrity
+```
+
+The stock guest shell samples its CPU counters around the same
+sha256sum and wget commands. These extra reads can affect timing.
+Receiver CPU windows use bracketing host samples and include sampling
+margins. The affinity string is an observation at startup. Replay
+recomputes the timing deltas and rejects mixed instrumentation.

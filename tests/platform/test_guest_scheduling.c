@@ -23,7 +23,12 @@ seL4_Error seL4_SchedControl_ConfigureFlags(seL4_CPtr control, seL4_CPtr sc,
     assert(live == 7 && !scheduled && !deletes);
     assert(control == AOS_GUEST_SCHED_CONTROL_BASE + client);
     assert(sc == AOS_GUEST_SCHED_SCRATCH_BASE + AOS_GUEST_SCHED_SC);
-    assert(budget == 25000 && period == 100000 && !extra && !badge && !flags);
+    assert(budget == 25000 && period == 100000 && !badge && !flags);
+#ifdef AGENTOS_RECEIVER_REFILLS
+    assert(extra == 56);
+#else
+    assert(!extra);
+#endif
     configured++;
     return fail() ? 1 : seL4_NoError;
 }

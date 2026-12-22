@@ -3413,3 +3413,24 @@ If the FP-only pair misses, test both guest load processes at nice
 +10. Check timer priority in /proc at source and destination. Keep
 the sleep, page, clock and progress requirements. Distinguish these
 trials in replay and retain results for every priority policy.
+
+### Host placement under guest page pressure (#465)
+
+Test two concurrent 250us-pages matrices on disjoint host CPU sets,
+one logical CPU per high-frequency physical core. Keep guest priority,
+all existing recovery checks and the strict five-second limit. Record
+the receiver CPU mask and bracketed host CPU and run queue deltas,
+and measure the guest shell separately. Retain failed trials. Require
+the two complete matrices to pass replay before claiming a timing
+result. Host affinity cannot establish isolation or a worst-case bound.
+
+### Receiver vCPU refill capacity (#465)
+
+In the QEMU ARM execute-import profile only, retain the seven-vmm
+service reservations, guest priority 150 and 25000/100000 µs budget.
+Allocate a 1024-byte guest scheduling context from its existing pool
+and request 56 extra refills. Check configuration and reject missing
+or inconsistent serial evidence. Require two concurrent full page
+matrices, CPU samples, fault refusals and the unchanged five-second
+deadline. Compare with the default-capacity controls. Run make gate
+on the default build. No default or physical platform change.

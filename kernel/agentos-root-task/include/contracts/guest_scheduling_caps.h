@@ -25,6 +25,15 @@
 #define AOS_GUEST_SCHED_SCRATCH_BASE 606u
 #define AOS_GUEST_SCHED_MANAGER_BITS 10u
 #define AOS_GUEST_SCHED_PRIORITY 150u
+/* QEMU execute-import only. Keep allocation and broker configuration
+ * identical on initial creation and reconstruction. */
+#ifdef AGENTOS_RECEIVER_REFILLS
+#define AOS_GUEST_SC_BITS (seL4_MinSchedContextBits + 3u)
+#define AOS_GUEST_EXTRA_REFILLS seL4_MaxExtraRefills(AOS_GUEST_SC_BITS)
+#else
+#define AOS_GUEST_SC_BITS seL4_MinSchedContextBits
+#define AOS_GUEST_EXTRA_REFILLS 0u
+#endif
 #ifdef AGENTOS_RECEIVER_SHORT_VCPU
 /* QEMU execute-import experiment. Keep a quarter of each period. */
 #define AOS_GUEST_SCHED_BUDGET_US 2500u

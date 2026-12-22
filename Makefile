@@ -1308,6 +1308,8 @@ test-guest-execution-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -DCONFIG_KERNEL_MCS -I tests/platform/execution-stubs -I platform/include -I kernel/agentos-root-task/include tests/platform/test_guest_execution.c platform/guest-ram/vmm_guest_execution.c -o $(BUILD_TMP_DIR)/test_guest_execution
 	@$(BUILD_TMP_DIR)/test_guest_execution
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -DCONFIG_KERNEL_MCS -I tests/platform/execution-stubs -I platform/include -I kernel/agentos-root-task/include tests/platform/test_guest_execution.c platform/guest-ram/vmm_guest_execution.c -o $(BUILD_TMP_DIR)/test_guest_execution_refill
+	@$(BUILD_TMP_DIR)/test_guest_execution_refill
 .PHONY: test-net-rx-accounting-host
 test-net-rx-accounting-host:
 	@mkdir -p $(BUILD_TMP_DIR)
@@ -1328,6 +1330,8 @@ test-guest-scheduling-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling
 	@$(BUILD_TMP_DIR)/test_guest_scheduling
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_refill
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_refill
 test-host: test-x86-profile-host
 .PHONY: test-x86-profile-host
 test-x86-profile-host:

@@ -31,7 +31,11 @@ seL4_Error seL4_Untyped_Retype(seL4_CPtr pool, seL4_Word type, seL4_Word bits,
     assert(pool == AOS_GUEST_EXECUTION_POOL_CAP && root == AOS_GUEST_RAM_SELF_CNODE);
     assert(!node && !depth && count == 1 && type >= 1 && type <= 4);
     assert(slot == slots[type] && !allocated[type]);
+#ifdef AGENTOS_RECEIVER_REFILLS
+    assert(bits == (type == seL4_SchedContextObject ? 10u : 0u));
+#else
     assert(bits == (type == seL4_SchedContextObject ? seL4_MinSchedContextBits : 0));
+#endif
     if (fail()) return 1;
     allocated[type] = true;
     return 0;

@@ -108,7 +108,10 @@ pub(super) fn cut_id(id: &str, image: &str, guest: &Value, disk: &str) -> String
 
 pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
     let mut services = Vec::new();
-    let combined = matches!(profile, "seven" | "seven-vcpu" | "seven-vmm" | "eight");
+    let combined = matches!(
+        profile,
+        "seven" | "seven-vcpu" | "seven-vmm" | "seven-refill" | "eight"
+    );
     if combined || profile == "net" {
         services.extend(["net_pd", "net_virt"]);
     }
@@ -133,7 +136,15 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
     let mut cadence = serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
-    let monitor = profile == "seven-vmm";
+    let refill = profile == "seven-refill";
+    let monitor = profile == "seven-vmm" || refill;
+    let mut capacity = serial
+        .lines()
+        .filter_map(|s| s.strip_prefix("[rt] receiver guest extra refills "));
+    ensure!(
+        capacity.next() == refill.then_some("56 25000/100000") && capacity.next().is_none(),
+        "unexpected receiver guest refill capacity"
+    );
     let mut monitors = serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM only "));
@@ -156,7 +167,7 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
         "receiver period mismatch for {profile}: {bound:?}"
     );
     Ok(
-        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"extra_sc_bytes":(bound.len() + usize::from(monitor)) * (1024 - 128)}),
+        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"guest_extra_refills":if refill {56}else{0},"extra_sc_bytes":(bound.len() + usize::from(monitor) + usize::from(refill)) * (1024 - 128)}),
     )
 }
 
@@ -3207,6 +3218,16 @@ mod tests {
             check_period(&monitor, "seven-vmm").unwrap()["extra_sc_bytes"],
             7168
         );
+        let capacity = "[rt] receiver guest extra refills 56 25000/100000\n";
+        let extended = format!("{monitor}{capacity}");
+        assert_eq!(
+            check_period(&extended, "seven-refill").unwrap()["extra_sc_bytes"],
+            8064
+        );
+        assert!(check_period(&extended, "seven-vmm").is_err());
+        assert!(check_period(&monitor, "seven-refill").is_err());
+        assert!(check_period(&format!("{extended}{capacity}"), "seven-refill").is_err());
+        assert!(check_period(&extended.replace("56 ", "55 "), "seven-refill").is_err());
         assert!(check_period(&monitor, "seven").is_err());
         assert!(check_period(&services, "seven-vmm").is_err());
         assert!(check_period(&format!("{monitor}{only}"), "seven-vmm").is_err());

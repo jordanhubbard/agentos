@@ -23,7 +23,7 @@ static inline bool aos_guest_scheduling_configure(unsigned client)
     }
     if (ok) ok = seL4_SchedControl_ConfigureFlags(AOS_GUEST_SCHED_CONTROL_BASE + client,
         AOS_GUEST_SCHED_SCRATCH_BASE + AOS_GUEST_SCHED_SC,
-        AOS_GUEST_SCHED_BUDGET_US, AOS_GUEST_SCHED_PERIOD_US, 0u, 0u, 0u) == seL4_NoError;
+        AOS_GUEST_SCHED_BUDGET_US, AOS_GUEST_SCHED_PERIOD_US, AOS_GUEST_EXTRA_REFILLS, 0u, 0u) == seL4_NoError;
     if (ok) ok = seL4_TCB_SetSchedParams(AOS_GUEST_SCHED_SCRATCH_BASE + AOS_GUEST_SCHED_TCB,
         AOS_GUEST_SCHED_AUTHORITY, AOS_GUEST_SCHED_PRIORITY, AOS_GUEST_SCHED_PRIORITY,
         AOS_GUEST_SCHED_SCRATCH_BASE + AOS_GUEST_SCHED_SC,

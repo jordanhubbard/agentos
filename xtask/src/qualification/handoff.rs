@@ -16,8 +16,8 @@ pub(super) use checkpoint::volume;
 pub(super) use checkpoint::{fenced_records, restart_fenced, Restart};
 #[cfg(target_os = "linux")]
 pub(super) use checkpoint::{
-    frozen_records, load_sealed, prepare_storage_receiver, restore_sealed, stage_checkpoint,
-    verify_journal, verify_replacement, RecoveryLink, RecoverySpare,
+    frozen_records, load_sealed, prepare_storage_receiver, replay_cpu, restore_sealed,
+    stage_checkpoint, verify_journal, verify_replacement, RecoveryLink, RecoverySpare,
 };
 
 // Keep TCP termination outside both boards. Only private Unix sockets are

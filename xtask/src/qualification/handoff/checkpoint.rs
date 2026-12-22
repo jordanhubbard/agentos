@@ -14,6 +14,8 @@ mod rx;
 #[cfg(target_os = "linux")]
 mod scheduling;
 #[cfg(target_os = "linux")]
+pub(in super::super) use scheduling::replay_cpu;
+#[cfg(target_os = "linux")]
 pub(in super::super) mod volume;
 mod warm;
 mod writes;

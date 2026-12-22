@@ -16,7 +16,7 @@ fn cpu_id(cpus: &Value) -> Result<u32> {
     Ok(tid)
 }
 
-#[derive(serde::Serialize, Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
 struct Reading {
     before_us: u128,
     after_us: u128,
@@ -181,6 +181,64 @@ pub(super) struct Trace {
     tid: u32,
     allowed: String,
 }
+// Recompute timing windows from retained schedstat readings. PID, mask
+// and sampler overhead are reported metadata, not attested measurements.
+pub(in super::super::super) fn replay_cpu(dir: &Path, e: &Value) -> Result<Value> {
+    let path = dir.join("receiver-cpu.json");
+    let cpu = &e["receiver_cpu"];
+    if cpu.is_null() {
+        ensure!(!path.try_exists()?, "unreported receiver CPU trace");
+        return Ok(Value::Null);
+    }
+    let file = File::open(path)?;
+    ensure!(
+        file.metadata()?.len() <= (LIMIT * 256) as u64,
+        "oversized receiver CPU trace"
+    );
+    let rows: Vec<Reading> = serde_json::from_reader(file)?;
+    ensure!(
+        (2..=LIMIT).contains(&rows.len()),
+        "invalid receiver CPU sample count"
+    );
+    for row in &rows {
+        ensure!(row.before_us <= row.after_us, "reversed CPU sample");
+    }
+    for pair in rows.windows(2) {
+        ensure!(
+            pair[0].after_us <= pair[1].before_us,
+            "overlapping CPU samples"
+        );
+        delta(pair[0], pair[1])?;
+    }
+    let trace = Trace {
+        rows,
+        cost: serde_json::from_value(cpu["observer_cpu_ns"].clone())?,
+        pid: serde_json::from_value(cpu["pid"].clone())?,
+        tid: serde_json::from_value(cpu["tid"].clone())?,
+        allowed: cpu["allowed_at_start"]
+            .as_str()
+            .context("missing affinity")?
+            .to_owned(),
+    };
+    ensure!(
+        trace.pid > 0 && trace.tid > 0 && !trace.allowed.is_empty(),
+        "invalid receiver CPU metadata"
+    );
+    let actual = trace.report(
+        e["relay"]["submit_us"]
+            .as_u64()
+            .context("missing submission")?
+            .into(),
+        e["application_us"]
+            .as_u64()
+            .context("missing callback")?
+            .into(),
+        &e["relay"]["intervals_us"],
+    )?;
+    ensure!(actual == *cpu, "receiver CPU windows changed");
+    Ok(actual)
+}
+
 impl Trace {
     pub fn report(&self, submit: u128, arrival: u128, intervals: &Value) -> Result<Value> {
         let interval = |s: &str| {
@@ -285,6 +343,19 @@ mod tests {
         let mut intervals =
             json!({"submit_to_data":1,"data_span":2,"first_data_to_ack":1,"last_data_to_syn":3});
         let report = trace.report(3, 14, &intervals)?;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("receiver-cpu.json");
+        let mut evidence = json!({"receiver_cpu":report,"application_us":14,"relay":{"submit_us":3,"intervals_us":intervals}});
+        assert!(replay_cpu(dir.path(), &evidence).is_err());
+        fs::write(&path, serde_json::to_vec(&trace.rows)?)?;
+        assert_eq!(replay_cpu(dir.path(), &evidence)?, report);
+        evidence["receiver_cpu"]["last_syn"]["cpu_ns"] = json!(0);
+        assert!(replay_cpu(dir.path(), &evidence).is_err());
+        evidence["receiver_cpu"] = report.clone();
+        let mut unordered = trace.rows.clone();
+        unordered.swap(0, 1);
+        fs::write(path, serde_json::to_vec(&unordered)?)?;
+        assert!(replay_cpu(dir.path(), &evidence).is_err());
         assert_eq!(report["last_syn"]["from_us"], 6);
         assert_eq!(report["last_syn"]["to_us"], 9);
         assert!(report["download_tail"].is_null());
