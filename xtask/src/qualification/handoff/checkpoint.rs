@@ -141,6 +141,16 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             "IRQ retry requires supervised v7 precopy and spread or withhold"
         );
     }
+    if let Some(mode) = std::env::var_os("AOS_RECOVERY_TIMER") {
+        ensure!(
+            custody
+                && online_v7
+                && mode == "250us"
+                && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
+                && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file"),
+            "timer load requires 250us with supervised retained-flow precopy"
+        );
+    }
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
     let stage = std::env::var("AOS_FP_STAGE");

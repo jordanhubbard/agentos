@@ -57,6 +57,8 @@ pub(super) struct Trace {
     pub omitted: u64,
     pub invalid: bool,
     pub partial: bool,
+    #[serde(skip)]
+    dropped: Option<usize>,
 }
 
 // The split response is already established. Accept only the simple
@@ -86,6 +88,7 @@ fn download_tail(out: &Trace, input: &Trace, last: u128, syn: u128) -> Option<se
     }
     let mut covered = None;
     let mut closed = None;
+    let mut retried = None;
     for s in out.samples.iter().filter(|s| s.service == 80) {
         if s.client != client || s.flags & 0x16 != 0x10 || s.bytes != 0 {
             return None;
@@ -98,13 +101,50 @@ fn download_tail(out: &Trace, input: &Trace, last: u128, syn: u128) -> Option<se
         } else if covered.is_some() || s.ack.wrapping_sub(first.seq) > end.wrapping_sub(first.seq) {
             return None;
         }
-        if s.flags & 1 != 0 && (covered.is_none() || closed.replace(s.us).is_some()) {
-            return None;
+        if s.flags & 1 != 0 {
+            covered?;
+            if let Some(fin) = closed {
+                if retried.is_some() || s.flags != 17 || s.seq != first.ack || s.us <= fin {
+                    return None;
+                }
+                retried = Some(s.us);
+            } else {
+                closed = Some(s.us);
+            }
         }
     }
     let (ack, fin) = (covered?, closed?);
-    Some(serde_json::json!({"last_to_ack":ack.checked_sub(last)?,
-        "ack_to_fin":fin.checked_sub(ack)?,"fin_to_syn":syn.checked_sub(fin)?}))
+    let mut tail = serde_json::json!({"last_to_ack":ack.checked_sub(last)?,
+        "ack_to_fin":fin.checked_sub(ack)?,"fin_to_syn":syn.checked_sub(fin)?});
+    if retried.is_some() || input.dropped.is_some() {
+        let retry = retried?;
+        let mut count = 0;
+        for s in out.samples.iter().filter(|s| s.service == 80) {
+            if s.seq != first.ack || !(s.flags == 17 || (count == 0 && s.flags == 16)) {
+                return None;
+            }
+            count += usize::from(s.flags == 17);
+        }
+        let mut replies = input
+            .samples
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.service == 80 && s.us >= fin);
+        let (i, a) = replies.next()?;
+        let (_, b) = replies.next()?;
+        if replies.next().is_some()
+            || input.dropped.is_some_and(|d| d != i)
+            || !(fin <= a.us && a.us < retry && retry <= b.us && b.us <= syn)
+            || [a, b].iter().any(|s| {
+                s.flags != 16 || s.bytes != 0 || s.seq != end || s.ack != first.ack.wrapping_add(1)
+            })
+        {
+            return None;
+        }
+        tail["fin_retry_us"] = serde_json::json!(retry - fin);
+        tail["fin_ack_dropped"] = serde_json::json!(input.dropped.is_some());
+    }
+    Some(tail)
 }
 
 // Relay read boundaries only. An ACK need not acknowledge all bytes.
@@ -264,6 +304,54 @@ impl Observer {
     }
 }
 
+// Fault trial only. Keep ordinary relay reads and timestamps unchanged.
+// Observe before filtering. Match only the empty ACK consuming the
+// client's FIN sequence after the retained response data.
+pub(super) fn drop_fin_ack(
+    mut input: impl Read,
+    mut output: impl io::Write,
+    observer: &mut Observer,
+    start: Instant,
+) -> io::Result<()> {
+    let mut frame = vec![0; 65539];
+    let mut last = None;
+    loop {
+        if input.read(&mut frame[..1])? == 0 {
+            return Ok(());
+        }
+        input.read_exact(&mut frame[1..4])?;
+        let size = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+        if !(14..=65535).contains(&size) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let frame = &mut frame[..size + 4];
+        input.read_exact(&mut frame[4..])?;
+        let index = observer.trace.samples.len();
+        observer.feed(frame, false, start.elapsed().as_micros());
+        if let Some(s) = observer
+            .trace
+            .samples
+            .get(index)
+            .filter(|s| s.service == 80)
+        {
+            if s.bytes != 0 {
+                last = Some((
+                    s.client,
+                    s.seq.wrapping_add(s.bytes as u32),
+                    s.ack.wrapping_add(1),
+                ));
+            } else if observer.trace.dropped.is_none()
+                && s.flags == 16
+                && last == Some((s.client, s.seq, s.ack))
+            {
+                observer.trace.dropped = Some(index);
+                continue;
+            }
+        }
+        output.write_all(frame)?;
+    }
+}
+
 pub(super) struct Tap<R> {
     pub input: R,
     pub observer: Observer,
@@ -406,6 +494,96 @@ mod tests {
         out.trace.samples[1].flags = 16;
         out.trace.samples[1].us = 11;
         assert!(tail(&out, &input).is_none());
+    }
+
+    #[test]
+    fn repeated_fin_needs_two_matching_replies() {
+        let point = |us, flags, bytes, seq, ack| Sample {
+            us,
+            flags,
+            bytes,
+            seq,
+            ack,
+            service: 80,
+            client: 123,
+        };
+        let mut input = Trace {
+            samples: vec![
+                point(1, 24, 6, u32::MAX - 2, u32::MAX),
+                point(3, 16, 0, 3, 0),
+                point(6, 16, 0, 3, 0),
+            ],
+            dropped: Some(1),
+            ..Trace::default()
+        };
+        let mut out = Trace {
+            samples: vec![point(2, 17, 0, u32::MAX, 3), point(5, 17, 0, u32::MAX, 3)],
+            ..Trace::default()
+        };
+        let tail = |a: &Trace, b: &Trace| download_tail(a, b, 1, 8);
+        let proof = tail(&out, &input).unwrap();
+        assert_eq!(proof["fin_retry_us"], 3);
+        assert_eq!(proof["fin_ack_dropped"], true);
+        input.dropped = None;
+        assert_eq!(tail(&out, &input).unwrap()["fin_ack_dropped"], false);
+        input.dropped = Some(2);
+        assert!(tail(&out, &input).is_none());
+        input.dropped = Some(1);
+        for bad in [
+            point(5, 17, 0, 0, 3),
+            point(5, 17, 0, u32::MAX, 4),
+            point(5, 21, 0, u32::MAX, 3),
+            point(5, 17, 1, u32::MAX, 3),
+            point(3, 17, 0, u32::MAX, 3),
+        ] {
+            out.samples[1] = bad;
+            assert!(tail(&out, &input).is_none());
+        }
+        out.samples[1] = point(5, 17, 0, u32::MAX, 3);
+        out.samples[1].client = 124;
+        assert!(tail(&out, &input).is_none());
+        out.samples[1].client = 123;
+        input.samples[2].ack = 1;
+        assert!(tail(&out, &input).is_none());
+        input.samples.pop();
+        assert!(tail(&out, &input).is_none());
+    }
+
+    #[test]
+    fn drop_only_first_covering_server_ack() {
+        let mut data = packet();
+        let h = &mut data[4..];
+        h[26..34].copy_from_slice(&[10, 0, 2, 100, 10, 0, 2, 15]);
+        h[34..38].copy_from_slice(&[0, 80, 0xab, 0xcd]);
+        h[42..46].copy_from_slice(&u32::MAX.to_be_bytes());
+        let mut ack = data[..58].to_vec();
+        ack[3] = 54;
+        ack[21] = 40;
+        ack[42..46].copy_from_slice(&6u32.to_be_bytes());
+        ack[46..50].copy_from_slice(&0u32.to_be_bytes());
+        ack[51] = 16;
+        let mut unrelated = ack.clone();
+        unrelated[41] ^= 1;
+        let stream = [&data[..], &unrelated, &ack, &ack].concat();
+        let mut observer = Observer::new();
+        let mut got = vec![];
+        drop_fin_ack(
+            io::BufReader::with_capacity(1, &stream[..]),
+            &mut got,
+            &mut observer,
+            Instant::now(),
+        )
+        .unwrap();
+        assert_eq!(got, [&data[..], &unrelated, &ack].concat());
+        assert_eq!(observer.trace.dropped, Some(2));
+        assert_eq!(observer.trace.samples.len(), 4);
+        assert!(drop_fin_ack(
+            &stream[..stream.len() - 1],
+            io::sink(),
+            &mut Observer::new(),
+            Instant::now()
+        )
+        .is_err());
     }
 
     #[test]

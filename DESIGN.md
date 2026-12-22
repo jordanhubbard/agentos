@@ -92,6 +92,10 @@ The [IRQ retry probe](docs/qualification/volume.md#source-interrupt-retries)
 observes the source GIC shadow during a stopped v7 export. It varies
 only the host wait after resuming an occupied source. The controller
 cannot clear a pending interrupt or admit a cut using this hint.
+An [optional Linux test process](docs/qualification/volume.md#guest-timer-pressure-and-fin-loss)
+exercises timer wakeups across the cut. A private relay fault can
+withhold a single FIN acknowledgment. The observer compares TCP
+sequence numbers locally and exports aggregate retry timing.
 The [offline loader](docs/qualification/receiver.md#retain-and-inspect-a-complete-v7-guest-cut)
 can also check the original v7 guest cut on a fresh board. It runs a
 bounded register-transfer routine without activating the workload.

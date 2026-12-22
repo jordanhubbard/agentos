@@ -2336,3 +2336,41 @@ Require 12 resumes, at least one eligible refusal, an unsealed replica,
 a matching source witness, revoked provider access and a released slot.
 The child must fail before the barrier with the specific cancellation
 diagnostic. A passing negative test cannot count toward a full matrix.
+
+### Guest timer pressure and FIN loss
+
+Use the same QEMU/Linux dependencies and environment as [source interrupt
+retries](#source-interrupt-retries). Run the first two commands twice
+each, keeping complete directories for each schedule separate.
+
+```sh
+export TMPDIR=/var/tmp AOS_RECOVERY_SCAN=file AOS_RECEIVER_PERIOD=seven-vmm AOS_RECOVERY_PIPELINE=1
+AOS_RECOVERY_TIMER=250us timeout -k 30 2520 make qualification-recovery-integrity
+AOS_RECOVERY_TIMER=250us AOS_RECOVERY_IRQ=spread timeout -k 30 2520 make qualification-recovery-integrity
+AOS_INTEGRITY_CASE=direct AOS_RECOVERY_FIN=drop-ack timeout -k 30 540 make qualification-recovery-integrity
+AOS_INTEGRITY_CASE=direct AOS_RECOVERY_FIN=drop-ack AOS_RECOVERY_TIMER=250us AOS_RECOVERY_IRQ=spread timeout -k 30 540 make qualification-recovery-integrity
+```
+
+The same downloaded AArch64 probe ELF supports an optional second
+process. It requests 250 µs nanosleeps until the existing FP control
+byte changes. It writes a byte per completed sleep in guest /tmp,
+failing at 1 MiB. The count measures wakeups, independent of actual
+elapsed time or coalesced interrupts. The original shell must observe
+the same PID progressing after recovery and collect both exit statuses
+before returning to the prompt. Post-callback sampling adds a guest
+sleep to the overall test. Corruption cases never activate a receiver
+and require only the pre-cut sample. Replay rejects mixed timer loads.
+
+In the single direct fault trial the host relay reads complete Ethernet
+frames on the isolated incoming stream, bounded to 65535 bytes each.
+It suppresses the first empty server ACK matching the suffix end and
+the next client sequence number. It records that frame before filtering.
+The observer must see two otherwise identical FIN/ACKs on the original
+download tuple, exactly one matching server acknowledgment after each,
+and the second response by the callback SYN. The server ACK and client
+sequence use wrapping arithmetic. No reset or repeated download data
+is allowed. A second FIN without this proof invalidates the tail.
+The original FIN anchors the interval sum. Retry delay is nested within
+the FIN-to-SYN interval. Raw sequence and acknowledgment numbers, ports
+on the client side and packet contents stay out of the serialized trace.
+The single injected trial cannot satisfy the full matrix gate.

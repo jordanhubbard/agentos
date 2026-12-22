@@ -3287,3 +3287,24 @@ request to final suspension separately from callback time. Report IRQ
 samples only on completed v7 probes. Force withholding through attempt
 12 and require source progress, no publication or fence, storage
 revocation, slot release and cleanup. Preserve incomplete attempts.
+
+### Guest timer pressure (#458)
+
+Exercise repeated AArch64 Linux timer wakeups without kernel or device
+changes. Count completed sleeps in a bounded per-instance file and verify
+the original child makes progress on both sides of an intact recovery.
+Keep the independent FP digest, writes, native IPC and TCP flow. Separate
+timer and ordinary replay. Compare fixed and spread waits under the same
+load. Count occupied samples, elapsed capture time and complete failures.
+Preserve cancellations. Do not infer interrupt delivery from sleeps alone.
+
+### Retained FIN acknowledgment loss (#459)
+
+In the private direct recovery link suppress exactly one empty server
+ACK covering the client FIN. Require an identical FIN sequence, covering
+ACK, same tuple and a later matching server acknowledgment before the
+callback SYN. Reject a new download, replayed data, reset, changed port,
+unmatched ACK or inconsistent order. Check rollover and fragmentation.
+Keep sequence numbers and client ports private. Require ordinary TCP,
+FP, disk, native IPC and authority evidence, and exclude this single
+fault trial from the deadline matrix.

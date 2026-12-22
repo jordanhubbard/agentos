@@ -14,6 +14,11 @@ _start:
     svc #0
     tbnz x0, #63, fail
     mov x9, x0
+#ifdef AOS_IRQ_LOAD
+    ldr x12, [sp]
+    cmp x12, #2
+    b.eq timer_worker
+#endif
     add x10, x9, #16
     mov x11, x10
 .macro pairs op
@@ -214,4 +219,37 @@ publish_clock:
     subs x20, x20, #1
     b.ne 2b
     ret
+#endif
+
+#ifdef AOS_IRQ_LOAD
+// Separate Linux process. One byte per successful 250 us nanosleep.
+// The control byte belongs to the FP witness. Only observe it here.
+timer_worker:
+    sub sp, sp, #16
+    mov x12, #0xd090
+    movk x12, #3, lsl #16
+    stp xzr, x12, [sp]
+    mov x13, #0x100000
+timer_loop:
+    ldarb w12, [x9]
+    cmp w12, #'R'
+    b.ne timer_done
+    mov x0, sp
+    mov x1, #0
+    mov x8, #101
+    svc #0
+    cbnz x0, fail
+    mov x0, #1
+    mov x1, x9
+    mov x2, #1
+    mov x8, #64
+    svc #0
+    cmp x0, #1
+    b.ne fail
+    subs x13, x13, #1
+    b.ne timer_loop
+    b fail
+timer_done:
+    mov x0, #0
+    b exit
 #endif

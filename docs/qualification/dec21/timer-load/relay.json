@@ -1,0 +1,15 @@
+{
+  "intervals_us": {
+    "data_span": 295667,
+    "download_tail": null,
+    "first_data_to_ack": 205145,
+    "last_data_to_syn": 1459688,
+    "reply_to_fin": 5681,
+    "request_to_reply": 223,
+    "submit_to_data": 63,
+    "syn_to_request": 87793
+  },
+  "client_fin_count": 2,
+  "invalid": false,
+  "omitted": 0
+}

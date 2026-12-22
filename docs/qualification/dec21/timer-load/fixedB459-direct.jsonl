@@ -1,0 +1,6 @@
+{"event":{"count":448,"phase":"timer-start","pid":202,"sleep_us":250},"us":89945552}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"11656d2e58fbd2395194c7c43150129bc72985a24b4e144d43beee62c5200957","phase":"fp-armed","pid":195,"start_ticks":5867},"us":89951269}
+{"event":{"accepted":true,"attempt":1,"irqs":[],"phase":"source-irq","policy":"fixed","queued":0,"request_us":4,"span_us":106499,"suspended_us":106503,"withheld":false},"us":91019120}
+{"event":{"disk":"e217812358e1a48873654b0d5556503e5248904e86e77f58f97d908675f821cb","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":412553,"writes":12},"us":91136126}
+{"event":{"elapsed_ms":4891,"phase":"application-receipt"},"us":115458181}
+{"event":{"after":977,"before":952,"phase":"timer-progress","pid":202},"us":118845931}

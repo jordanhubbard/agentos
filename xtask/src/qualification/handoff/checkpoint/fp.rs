@@ -245,6 +245,11 @@ pub(super) fn start(
     let link = format!("-Wl,-Ttext={base:#x},--build-id=none,-z,max-page-size=4096");
     let elf = run.dir.join("arm-fp");
     let mut compiler = Command::new("clang");
+    let timer = std::env::var_os("AOS_RECOVERY_TIMER").is_some();
+    if timer {
+        ensure!(relocated && !pair, "timer load requires one v7 probe");
+        compiler.arg("-DAOS_IRQ_LOAD=1");
+    }
     let dirty = std::env::var_os("AOS_FP_DIRTY").is_some();
     if guest_clock::enabled() {
         compiler.arg("-DAOS_CLOCK_SAMPLE=1");
@@ -339,6 +344,13 @@ pub(super) fn start(
     )?;
     fs::write(run.dir.join("fp-start.console"), &setup)?;
     let (pid, born) = armed_identity(&setup)?;
+    if timer {
+        let out = node.challenge(cc, profile,
+            r#"/tmp/fp timer 3<>/tmp/ctrl >/tmp/ticks & tp=$!; sleep 1; kill -0 $tp && printf '\nticks-%s %s %s\n' start "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' ready"#,
+            "timer-ready")?;
+        let (child, count) = timer_sample(&out, "start")?;
+        run.event(json!({"phase":"timer-start","pid":child,"count":count,"sleep_us":250}))?;
+    }
     run.event(json!({"phase":"fp-armed","nice":nice,"job_profile":job::profile()?,"pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))?;
     if guest_clock::enabled() {
         sample_clock(run, node, cc, profile, "clock-start")?;
@@ -350,6 +362,48 @@ pub(super) fn start(
 // /proc/PID/stat is the process start time in clock ticks.
 fn stat_fields() -> String {
     format!("p comm state {}niceness x x born rest", "x ".repeat(15))
+}
+
+fn timer_sample(output: &str, label: &str) -> Result<(u32, u32)> {
+    let prefix = format!("ticks-{label} ");
+    let mut lines = output
+        .lines()
+        .filter_map(|s| s.trim().strip_prefix(&prefix));
+    let mut parts = lines
+        .next()
+        .context("missing timer sample")?
+        .split_whitespace();
+    let pid = parts.next().context("missing timer pid")?.parse::<u32>()?;
+    let count = parts
+        .next()
+        .context("missing timer count")?
+        .parse::<u32>()?;
+    ensure!(
+        pid > 1
+            && (1..1 << 20).contains(&count)
+            && parts.next().is_none()
+            && lines.next().is_none(),
+        "invalid timer sample"
+    );
+    Ok((pid, count))
+}
+
+#[test]
+fn timer_console_requires_one_bounded_sample() {
+    assert_eq!(
+        timer_sample("echo\r\nticks-start 201  28\r\n# ", "start").unwrap(),
+        (201, 28)
+    );
+    for sample in [
+        "ticks-start 1 5",
+        "ticks-start 4 0",
+        "ticks-start 4 1048576",
+        "ticks-start 4 4 extra",
+        "ticks-start 4 5\nticks-start 4 6",
+        "ticks-end 4 5",
+    ] {
+        assert!(timer_sample(sample, "start").is_err());
+    }
 }
 
 fn armed_identity(setup: &str) -> Result<(u32, u64)> {
@@ -565,6 +619,23 @@ pub(super) fn finish(
     let check = nice
         .map(|n| format!("elif test \"$niceness\" != {n}; then rc=nice; "))
         .unwrap_or_default();
+    let timer = std::env::var_os("AOS_RECOVERY_TIMER").is_some();
+    if timer {
+        let out = node.challenge(cc, profile,
+            r#"printf '\nticks-%s %s %s\n' resumed "$tp" "$(wc -c </tmp/ticks)"; sleep 1; kill -0 $tp && printf 'ticks-%s %s %s\n' progress "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' checked"#,
+            "timer-checked")?;
+        let (child, before) = timer_sample(&out, "resumed")?;
+        let (same, after) = timer_sample(&out, "progress")?;
+        ensure!(child == same && after > before, "timer workload stalled");
+        run.event(json!({"phase":"timer-progress","pid":child,"before":before,"after":after}))?;
+    }
+    // BusyBox can discard completed background jobs when it displays
+    // the next prompt. Collect both statuses in the signalling command.
+    let join_timer = if timer {
+        r#"wait "$tp"; printf '\ntimer-exit-%s\n' "$?"; "#
+    } else {
+        ""
+    };
     let wake = node.challenge(
         cc,
         profile,
@@ -575,7 +646,7 @@ pub(super) fn finish(
              if test \"$ok\" != 1; then rc=unreadable; \
              elif test \"$p:$comm:$state:$fpid:$born\" != '{pid}:(fp):R:{pid}:{born}'; then rc=identity; \
              {check}elif ! printf {signal} | dd of=/tmp/ctrl bs=1 conv=notrunc; then rc=signal; \
-             else wait {pid}; rc=$?; fi; printf '\\n%s %s %s %s\\nexit-%s probe-%s\\n' \"$p\" \"$comm\" \"$state\" \"$fpid\" \"$rc\" stopped"
+             else {join_timer}wait {pid}; rc=$?; fi; printf '\\n%s %s %s %s\\nexit-%s probe-%s\\n' \"$p\" \"$comm\" \"$state\" \"$fpid\" \"$rc\" stopped"
         ),
         "probe-stopped",
     )?;
@@ -584,6 +655,13 @@ pub(super) fn finish(
         wake.lines().any(|l| l.trim() == "exit-0 probe-stopped"),
         "FP process failed, see fp-stop.console"
     );
+    if timer {
+        ensure!(
+            wake.lines().any(|l| l.trim() == "timer-exit-0"),
+            "timer worker failed"
+        );
+        run.event(json!({"phase":"timer-reaped","success":true}))?;
+    }
     if guest_clock::enabled() {
         sample_clock(run, node, cc, profile, "clock-finish")?;
     }

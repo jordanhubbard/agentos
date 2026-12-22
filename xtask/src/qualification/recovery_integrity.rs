@@ -306,6 +306,50 @@ fn admission(rows: &[Value], policy: &str) -> Result<Value> {
     Ok(json!({"policy":policy,"attempts":probes.len(),"occupied":occupied,"span_us":end-first}))
 }
 
+fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Value> {
+    let mut starts = worker.iter().filter(|r| r["phase"] == "timer-start");
+    let mut results = outer
+        .iter()
+        .filter(|r| matches!(r["phase"].as_str(), Some("timer-progress" | "timer-reaped")));
+    let Some(start) = starts.next() else {
+        ensure!(results.next().is_none(), "orphan timer progress");
+        return Ok(Value::Null);
+    };
+    let count = start["count"]
+        .as_u64()
+        .context("missing initial tick count")?;
+    ensure!(
+        starts.next().is_none()
+            && start["sleep_us"] == 250
+            && start["pid"].as_u64().is_some_and(|p| p > 1)
+            && (1..1 << 20).contains(&count),
+        "invalid timer start"
+    );
+    let mut summary = json!({"sleep_us":250,"pid":start["pid"],"initial":count});
+    if intact {
+        let progress = results.next().context("missing timer progress")?;
+        let before = progress["before"]
+            .as_u64()
+            .context("missing resumed ticks")?;
+        let after = progress["after"].as_u64().context("missing final ticks")?;
+        let exit = results.next().context("missing timer exit")?;
+        ensure!(
+            progress["phase"] == "timer-progress"
+                && progress["pid"] == start["pid"]
+                && count < before
+                && before < after
+                && after < 1 << 20
+                && exit["phase"] == "timer-reaped"
+                && exit["success"] == true,
+            "invalid timer progress"
+        );
+        summary["resumed"] = json!(before);
+        summary["final"] = json!(after);
+    }
+    ensure!(results.next().is_none(), "unexpected timer completion");
+    Ok(summary)
+}
+
 fn read_events(dir: &Path) -> Result<Vec<Value>> {
     let mut events = Vec::new();
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
@@ -330,6 +374,7 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
     let mut samples = Vec::new();
     let mut profile = None;
     let mut schedule = None;
+    let mut pressure = None;
     ensure!(runs.len() >= 2, "need at least two matrices");
     for root in runs {
         let root = root.canonicalize()?;
@@ -361,6 +406,12 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                 "mixed IRQ policies"
             );
             let worker = read_events(&dir.join("worker"))?;
+            let timer = timer_pressure(&worker, &rows, matches!(case, "direct" | "file"))?;
+            ensure!(
+                trial["timer"] == timer
+                    && *pressure.get_or_insert(!timer.is_null()) == !timer.is_null(),
+                "changed or mixed timer pressure"
+            );
             if !trial["admission"].is_null() || worker.iter().any(|e| e["phase"] == "source-irq") {
                 ensure!(
                     trial["admission"] == admission(&worker, policy)?,
@@ -527,6 +578,13 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             "timed recovery requires seven or seven-vmm"
         );
     }
+    let fin_loss = std::env::var_os("AOS_RECOVERY_FIN");
+    if let Some(mode) = &fin_loss {
+        ensure!(
+            mode == "drop-ack" && selected.as_deref() == Some("direct") && reader.is_some(),
+            "FIN fault requires timed direct recovery"
+        );
+    }
     let cancel = selected.as_deref() == Some("irq-cancel");
     if cancel {
         ensure!(
@@ -615,8 +673,26 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             row["period"] = json!(period);
             row["timing"] = timing(&events, &result["evidence"], mode)?;
         }
+        if fin_loss.is_some() {
+            let tail = &result["evidence"]["relay"]["intervals_us"]["download_tail"];
+            ensure!(
+                tail["fin_ack_dropped"] == true
+                    && tail["fin_retry_us"].as_u64().is_some_and(|n| n > 0),
+                "missing verified FIN retransmission"
+            );
+            row["download_tail"] = tail.clone();
+        }
+        let worker = read_events(&dir.join("worker"))?;
+        let timer = timer_pressure(&worker, &events, matches!(case, "direct" | "file"))?;
+        ensure!(
+            timer.is_null() == std::env::var_os("AOS_RECOVERY_TIMER").is_none(),
+            "missing requested timer pressure"
+        );
+        if !timer.is_null() {
+            row["timer"] = timer;
+        }
         row["admission"] = admission(
-            &read_events(&dir.join("worker"))?,
+            &worker,
             &std::env::var("AOS_RECOVERY_IRQ").unwrap_or_else(|_| "fixed".into()),
         )?;
         row["child"] = json!(dir.file_name().unwrap().to_string_lossy());
@@ -632,6 +708,32 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             .all(|row| row["timing"]["under_limit"] == true)
     });
     Ok(json!({"complete_matrix":complete,"both_callbacks_under_limit":deadline,"trials":trials}))
+}
+
+#[test]
+fn recovery_timer_requires_same_live_child_and_clean_exit() -> Result<()> {
+    let initial = [json!({"phase":"timer-start","sleep_us":250,"pid":12,"count":10})];
+    let final_rows = [
+        json!({"phase":"timer-progress","pid":12,"before":20,"after":30}),
+        json!({"phase":"timer-reaped","success":true}),
+    ];
+    assert_eq!(timer_pressure(&initial, &final_rows, true)?["final"], 30);
+    assert_eq!(timer_pressure(&initial, &[], false)?["initial"], 10);
+    assert!(timer_pressure(&initial, &final_rows, false).is_err());
+    assert!(timer_pressure(&[], &final_rows, true).is_err());
+    assert!(timer_pressure(&initial, &final_rows[..1], true).is_err());
+    for (i, key, v) in [
+        (0, "pid", json!(13)),
+        (0, "before", json!(10)),
+        (0, "after", json!(20)),
+        (0, "after", json!(1048576)),
+        (1, "success", json!(false)),
+    ] {
+        let mut changed = final_rows.clone();
+        changed[i][key] = v;
+        assert!(timer_pressure(&initial, &changed, true).is_err());
+    }
+    Ok(())
 }
 
 #[test]

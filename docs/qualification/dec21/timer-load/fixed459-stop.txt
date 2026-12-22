@@ -1,0 +1,2 @@
+exit-0 probe-stopped
+[4]+  Done                       /tmp/fp timer 3<>/tmp/ctrl 1>/tmp/ticks

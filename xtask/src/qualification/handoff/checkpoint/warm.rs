@@ -355,7 +355,16 @@ impl Link {
                         outbound: i == 0,
                         start,
                     };
-                    if std::io::copy(&mut tap, &mut to).is_err() {
+                    let copied = if i == 1
+                        && std::env::var("AOS_INTEGRITY_CASE").as_deref() == Ok("direct")
+                        && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
+                        && std::env::var("AOS_RECOVERY_FIN").as_deref() == Ok("drop-ack")
+                    {
+                        relay::drop_fin_ack(&mut tap.input, &mut to, &mut tap.observer, start)
+                    } else {
+                        std::io::copy(&mut tap, &mut to).map(|_| ())
+                    };
+                    if copied.is_err() {
                         tap.observer.trace.invalid = true;
                     }
                     Some(tap.observer.trace)
