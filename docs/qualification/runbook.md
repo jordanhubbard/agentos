@@ -2182,7 +2182,7 @@ Do not start a replacement from these receipts. See the
 Use the [local quorum setup](#arm-worker-authorization-with-local-quorum),
 the same pinned QEMU virt image and a short private local scratch path.
 This suite disconnects its own UARTs, kills and restarts disposable
-voters and forcibly kills one local QEMU. No external endpoint is used.
+voters and forcibly kills two successive local QEMU processes. No external endpoint is used.
 
 ```sh
 set -eu
@@ -2196,7 +2196,7 @@ In the printed directory inspect the source and replacement serial
 logs alongside these records.
 
 ```sh
-for case in partial start stop crash
+for case in partial start stop crash crash/repeat
 do
   jq -c '.event | select(.decision or .transport_lost or .bound_pid or .takeover_denied or .waited_pid or .replacement_pid)' "$case/events.jsonl"
 done
@@ -2209,7 +2209,13 @@ record. Do not manually clear dispatch records or infer exit from
 a paused board, a dead socket or a PID reported by a caller. Failed
 runs must retain their evidence. There is no external resource
 takeover procedure for physical nodes in this profile.
-See [the trial results](dec21/arm-fence/README.md).
+Expect five cold replacements in this checkout. In the crash case
+compare crash/events.jsonl with crash/repeat/events.jsonl. The first
+replacement PID must be the next waited PID. The second election must
+advance from the first restored term. Require a distinct third boot
+token and stable retirement. See [original UART trials](dec21/arm-fence/README.md)
+and [consecutive crashes](dec21/arm-repeat/README.md). The previously
+packaged lab has the earlier single-replacement case.
 
 ### Expanded portable cluster kit
 

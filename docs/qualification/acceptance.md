@@ -3201,3 +3201,13 @@ Pin the Pi disk, FAT, reader, loader, payload and length together. Reject
 mixed profiles. Require every payload sector read, zero SD writes and a
 wrong-board halt under raspi4b for both guarded profiles. Keep earlier
 unguarded media ineligible. Physical execution remains a separate gate.
+
+### Consecutive Arm crash recovery
+
+Kill the first replacement after it has independently progressed.
+Require a second full restart of the same three voters with another
+increase in term. Neither missing transport nor unpublished process
+death authorizes takeover. Require a fresh grant bound to the third
+child, rejection of earlier dispatch and exit replay, clean initial
+counters, at least 4096 replies, stable stop and retirement. Require
+the original UART cuts and voter regressions to remain green.

@@ -8,6 +8,7 @@ pub(crate) struct Slot {
     store: Cluster,
     digest: String,
     previous: Option<String>,
+    boot: u64,
 }
 
 enum Outcome {
@@ -36,14 +37,15 @@ impl Slot {
             store: authority(run)?,
             digest,
             previous: None,
+            boot: 1,
         })
     }
 
     fn token(&self, worker: u8) -> String {
-        let boot = if self.previous.is_some() {
-            "-boot-2"
+        let boot = if self.boot > 1 {
+            format!("-boot-{}", self.boot)
         } else {
-            ""
+            String::new()
         };
         format!(
             "armvirt-{}{boot}-worker-{worker}-epoch-{worker}",
@@ -253,6 +255,9 @@ get {STATE}
             roles::deny(run, store, ARM, &["put", &key, "forged"])?;
             roles::deny(run, store, ARM, &["del", &key])?;
         }
+        // The next restart must advance from this election, even after a
+        // second loss of all voters in the same workload lifetime.
+        store.initial_status = restored;
         run.event(json!({"voters_restored":3,"term":term,"initial_term":previous}))
     }
 
@@ -380,7 +385,7 @@ value("nodes/dispatched/{token}") = "claimed""#
     }
 }
 
-// Single recovery only. Hold the original Child across the transport
+// Hold the original Child across the transport
 // failure. No PID supplied by a client can certify process death.
 pub(crate) struct Source {
     slot: Slot,
@@ -502,6 +507,11 @@ get {STATE}
                 "paused child reported dead"
             );
         }
+        self.slot.boot = self
+            .slot
+            .boot
+            .checked_add(1)
+            .context("boot generation exhausted")?;
         self.slot.previous = Some(self.token.clone());
         self.slot.propose(1)?;
         ensure!(
@@ -541,7 +551,7 @@ pub(crate) struct Replacement {
     exit: String,
 }
 impl Replacement {
-    pub(crate) fn admit(&mut self, run: &Run) -> Result<Permit> {
+    pub(crate) fn admit(mut self, run: &Run, child: Process) -> Result<(Source, Permit)> {
         ensure!(
             output(self.slot.store.ctl(ARM).args(["put", PROPOSAL, &self.old]))? == "OK",
             "replay proposal"
@@ -566,10 +576,22 @@ impl Replacement {
             matches!(self.slot.claim(run, 1, false)?, Decision::Rejected),
             "replacement claimed twice"
         );
-        Ok(permit)
+        let token = self.slot.token(1);
+        run.event(json!({"bound_pid":child.0.id(),"source":token,"generation":self.slot.boot}))?;
+        Ok((
+            Source {
+                slot: self.slot,
+                child,
+                token,
+            },
+            permit,
+        ))
     }
+}
 
-    pub(crate) fn retire(mut self, run: &Run) -> Result<()> {
-        self.slot.retire(run, 1)
+impl Source {
+    pub(crate) fn finish(mut self, run: &Run, monitor: &mut Monitor) -> Result<()> {
+        self.slot.retire(run, 1)?;
+        monitor.quit(&mut self.child)
     }
 }

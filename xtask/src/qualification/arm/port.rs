@@ -730,7 +730,7 @@ pub(in super::super) fn fence(run: &Run) -> Result<Value> {
             Some(&mut monitor)
         };
         let start = Instant::now();
-        let mut replacement = source.recover(&trial, control)?;
+        let replacement = source.recover(&trial, control)?;
         check_cut(
             &operator.serial,
             cut != Cut::PartialStart,
@@ -742,21 +742,53 @@ pub(in super::super) fn fence(run: &Run) -> Result<Value> {
             op.exchange(request(1, STATUS, 0, 0), OK, [0, 1, 0])? == [0; 4],
             "dirty replacement"
         );
-        let permit = replacement.admit(&trial)?;
+        let pid = board.child.0.id();
+        let (replacement, permit) = replacement.admit(&trial, board.child)?;
         let (seq, c) = loaded(op, permit.consume())?;
-        trial.event(json!({"replacement_pid":board.child.0.id(),"progress":c[0],"loss_to_progress_us":start.elapsed().as_micros()}))?;
-        let frozen = op.exchange(request(seq, STOP, 1, 1), OK, [0, 2, 1])?;
-        ensure!(
-            frozen[0] >= c[0]
-                && frozen[1] == 0
-                && frozen[3] == 0
-                && op.exchange(request(seq + 1, STATUS, 0, 0), OK, [0, 2, 1])? == frozen,
-            "replacement drift"
-        );
-        replacement.retire(&trial)?;
-        board.monitor.quit(&mut board.child)?;
-        check_cut(&op.serial, true, true)?;
+        trial.event(json!({"replacement_pid":pid,"progress":c[0],"loss_to_progress_us":start.elapsed().as_micros()}))?;
+        if cut == Cut::Crash {
+            // Retain the same authority store. Isolate the second set of
+            // restart logs so the first election can still be audited.
+            let again = trial.child("repeat")?;
+            link_media(&trial, &again)?;
+            let start = Instant::now();
+            let third = replacement.recover(&again, None)?;
+            check_cut(&op.serial, true, false)?;
+            let mut last = boot(&again, "replacement")?;
+            let op = &mut last.operator;
+            ensure!(
+                op.exchange(request(1, STATUS, 0, 0), OK, [0, 1, 0])? == [0; 4],
+                "dirty third boot"
+            );
+            let pid = last.child.0.id();
+            let (source, permit) = third.admit(&again, last.child)?;
+            let (seq, c) = loaded(op, permit.consume())?;
+            again.event(json!({"replacement_pid":pid,"progress":c[0],"loss_to_progress_us":start.elapsed().as_micros()}))?;
+            finish_board(op, seq, c, source, &mut last.monitor)?;
+            again.event(json!({"case":"repeat","replacement_exit":"QMP quit"}))?;
+            continue;
+        }
+        finish_board(op, seq, c, replacement, &mut board.monitor)?;
         trial.event(json!({"case":name,"replacement_exit":"QMP quit"}))?;
     }
-    Ok(json!({"image":digest,"cold_replacements":4,"physical_hosts":0}))
+    Ok(json!({"image":digest,"cold_replacements":5,"physical_hosts":0}))
+}
+
+fn finish_board(
+    op: &mut Operator<'_>,
+    seq: u8,
+    c: [u64; 4],
+    source: super::super::quorum::membership::worker::Source,
+    monitor: &mut Monitor,
+) -> Result<()> {
+    let frozen = op.exchange(request(seq, STOP, 1, 1), OK, [0, 2, 1])?;
+    ensure!(
+        frozen[0] >= c[0]
+            && frozen[1] == 0
+            && frozen[3] == 0
+            && op.exchange(request(seq + 1, STATUS, 0, 0), OK, [0, 2, 1])? == frozen,
+        "replacement drift"
+    );
+    source.finish(op.run, monitor)?;
+    check_cut(&op.serial, true, true)
 }
