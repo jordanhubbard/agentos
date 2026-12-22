@@ -1,0 +1,8 @@
+mutate
+Error: destination clock evidence mismatch
+absent
+Error: inconsistent guest clock artifacts
+mixed
+Error: changed or mixed timer pressure
+rapidmixed
+Error: changed or mixed timer pressure

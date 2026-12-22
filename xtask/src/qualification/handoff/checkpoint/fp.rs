@@ -254,6 +254,9 @@ pub(super) fn start(
     if guest_clock::enabled() {
         compiler.arg("-DAOS_CLOCK_SAMPLE=1");
     }
+    if guest_clock::paced() {
+        compiler.arg("-DAOS_CLOCK_PACED=1");
+    }
     if dirty {
         compiler.arg("-DAOS_DIRTY_PAGES=1");
     }
@@ -349,7 +352,15 @@ pub(super) fn start(
             r#"/tmp/fp timer 3<>/tmp/ctrl >/tmp/ticks & tp=$!; sleep 1; kill -0 $tp && printf '\nticks-%s %s %s\n' start "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' ready"#,
             "timer-ready")?;
         let (child, count) = timer_sample(&out, "start")?;
-        run.event(json!({"phase":"timer-start","pid":child,"count":count,"sleep_us":250}))?;
+        let mut start = json!({"phase":"timer-start","pid":child,"count":count,"sleep_us":250});
+        if guest_clock::supervised() {
+            start["clock"] = if guest_clock::paced() {
+                json!("paced")
+            } else {
+                json!(true)
+            };
+        }
+        run.event(start)?;
     }
     run.event(json!({"phase":"fp-armed","nice":nice,"job_profile":job::profile()?,"pid":pid,"start_ticks":born,"package_sha256":pin,"elf":sha256_file(&elf)?}))?;
     if guest_clock::enabled() {
@@ -1247,6 +1258,9 @@ fn sample_clock(
         "time-sampled")?;
     fs::write(run.dir.join(format!("{phase}.console")), &text)?;
     let stats = guest_clock::parse(&text)?;
+    if phase == "clock-start" {
+        guest_clock::baseline(&stats)?;
+    }
     run.event(json!({"phase":phase,"stats":stats}))?;
     if phase == "clock-finish" {
         let initial =

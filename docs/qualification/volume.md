@@ -2440,3 +2440,52 @@ once per source, never once per retry. The count excludes empty
 pumps. It records suppression of redundant injections and cannot
 prove delivery of individual IRQs. The counter is local to the
 device instance and stays outside the 505-word export.
+
+### Guest clock under supervised timer pressure
+
+Use the [v7 maintenance setup](#v7-timer-maintenance) with Linux
+AArch64 Buildroot, the file reader, preboot, NBD and retained TCP.
+Enable both workloads explicitly. From the repository root with
+the SDK and NBD development environment set, run
+
+```sh
+export TMPDIR=/var/tmp AOS_RECOVERY_SCAN=file AOS_RECEIVER_PERIOD=seven-vmm
+export AOS_RECEIVER_IPC=1 AOS_RECOVERY_PIPELINE=1 AOS_RECOVERY_TIMER=250us-clock
+export AOS_RECOVERY_IRQ=eoi
+timeout -k 30 2520 make qualification-recovery-integrity
+```
+
+Repeat in a second independent checkout. Record the two printed
+absolute parent paths as first and second. Preserve their sibling
+supervisor directories with worker and console files. Run
+
+```sh
+RECOVERY_RUNS="$first $second" make qualification-check-recovery-deadline
+AOS_INTEGRITY_CASE=direct AOS_RECOVERY_FIN=drop-ack timeout -k 30 540 make qualification-recovery-integrity
+```
+
+The FP program samples Linux CLOCK_MONOTONIC while a separate process
+requests 250 µs sleeps. The source publishes the first 256 samples
+before pre-copy. The original process drains another 256 samples
+after the signal on the receiver. The supervisor retains the original
+console record across worker loss. The host checks both copies and
+the final console against phase-ordered events. Failed import cases
+must have an initial snapshot and no completed sample. Replay refuses
+to pool the new profile with timer-only runs. Keep the single dropped
+ACK trial separate from the two full matrices.
+
+The largest sample gap includes guest scheduling and local emulator
+effects over the entire measurement interval. The probe can miss
+changes between reads. Neither this gap nor the host application
+interval directly measures suspension time. See the
+[observations](dec21/recovery-clock/README.md).
+
+For the separate pacing experiment use AOS_RECOVERY_TIMER=250us-paced
+in place of 250us-clock throughout both matrices. Leave all other
+variables and limits unchanged. This increases the assembly loop
+between clock_gettime calls from 8192 to 65536 iterations. It changes
+the number of observations, with coarser coverage between samples.
+The separate sleep worker still requests 250 µs. No wall-time spacing
+is inferred from instruction counts. The trial and replay include
+delay_loops=65536 for this profile. Keep failure artifacts even if
+a later trial succeeds.

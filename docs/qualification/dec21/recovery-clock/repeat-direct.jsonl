@@ -1,0 +1,15 @@
+{"event":{"clock":true,"count":367,"phase":"timer-start","pid":202,"sleep_us":250},"us":87951829,"origin":"worker/events.jsonl"}
+{"event":{"elf":"a2cb226c8558fd07209175562bf8632629a37b685f82710082a1c7179f18c2c5","job_profile":null,"nice":null,"package_sha256":"fca9867a7020314bd713ea2b37bfa2eb169a12488024ea63711c88423adb82f1","phase":"fp-armed","pid":191,"start_ticks":5771},"us":87956365,"origin":"worker/events.jsonl"}
+{"event":{"phase":"clock-start","stats":{"backwards":0,"first_ns":57798691280,"last_ns":57804892272,"max_gap_ns":379952,"samples":256}},"us":89456590,"origin":"worker/events.jsonl"}
+{"event":{"attempt":1,"eligible":false,"mode":5,"occupied":0,"pc":18446679973791593716,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":false},"us":91145118,"origin":"worker/events.jsonl"}
+{"event":{"accepted":false,"attempt":1,"console_coalesced":172,"irqs":[],"phase":"source-irq","policy":"eoi","publication":11,"queued":0,"request_us":5,"span_us":11989,"suspended_us":11994,"timer_hint":1,"withheld":false},"us":91150666,"origin":"worker/events.jsonl"}
+{"event":{"attempt":1,"phase":"timer-wait","running_us":44225,"sample":{"begin_us":44238,"end_us":45320,"generation":1,"observed":true,"polls":2,"seen":2}},"us":91168200,"origin":"worker/events.jsonl"}
+{"event":{"attempt":2,"eligible":true,"mode":0,"occupied":0,"pc":4325908,"phase":"fp-cut","relocated_probe":false,"state":1,"timer_asserted":false},"us":91288238,"origin":"worker/events.jsonl"}
+{"event":{"accepted":true,"attempt":2,"console_coalesced":172,"irqs":[],"phase":"source-irq","policy":"eoi","publication":1,"queued":0,"request_us":55422,"span_us":158077,"suspended_us":158082,"timer_hint":0,"withheld":false},"us":91292781,"origin":"worker/events.jsonl"}
+{"event":{"disk":"70fe158843089d937660b9d545ba57ec8e36c1b462597779525fba6d62a8cf2e","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":1971707,"writes":13},"us":91409399,"origin":"worker/events.jsonl"}
+{"event":{"elapsed_ms":4855,"phase":"application-receipt"},"us":114060703,"origin":"events.jsonl"}
+{"event":{"after":1527,"before":1503,"phase":"timer-progress","pid":202},"us":116946155,"origin":"events.jsonl"}
+{"event":{"phase":"timer-reaped","success":true},"us":122279672,"origin":"events.jsonl"}
+{"event":{"phase":"clock-finish","stats":{"backwards":0,"first_ns":57798691280,"last_ns":74479514992,"max_gap_ns":622600672,"samples":56749}},"us":122994216,"origin":"events.jsonl"}
+{"event":{"damage":false,"expected":"2d69fe739af761c0582f9648a22bd9ae53f6a82011993a736ecd81282edc2ea0","job_profile":null,"matched":true,"nice":null,"observed":"2d69fe739af761c0582f9648a22bd9ae53f6a82011993a736ecd81282edc2ea0","phase":"fp-result"},"us":123476193,"origin":"events.jsonl"}
+{"event":{"denied":["write","flush","read","reconnect"],"disk":"3ac2f4cdd84df1eceaade70085253db0966f6c569701b89c26a0db1eb96d7827","first":12,"phase":"destination-revoked","pid":2064710,"total":27,"writes":48},"us":140226969,"origin":"events.jsonl"}

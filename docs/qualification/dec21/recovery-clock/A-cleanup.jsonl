@@ -1,0 +1,6 @@
+{"event":{"phase":"replica-cancelled","reason":"incomplete binding","sealed":false},"us":72865287,"origin":"worker/events.jsonl"}
+{"event":{"storage_provider_reaped":1789551},"us":72921786,"origin":"worker/events.jsonl"}
+{"event":{"phase":"writer-stopped","prior":22,"total":24},"us":88675854,"origin":"worker/events.jsonl"}
+{"event":{"storage_provider_reaped":1695038},"us":88880586,"origin":"worker/events.jsonl"}
+{"event":{"after_source_exit":true,"phase":"cancelled-storage-revoked"},"us":88919490,"origin":"worker/events.jsonl"}
+{"event":{"released":true,"revision":9,"slot":3},"us":126296377,"origin":"events.jsonl"}

@@ -177,7 +177,11 @@ interval:
     bl publish_clock
     stlrb w2, [x9]
 delay:
+#ifdef AOS_CLOCK_PACED
+    mov x6, #65536             // more EL0 work between clock syscalls
+#else
     mov x6, #8192
+#endif
 1:  subs x6, x6, #1
     b.ne 1b
     b sample_clock

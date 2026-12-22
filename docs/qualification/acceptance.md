@@ -3368,3 +3368,21 @@ then use that same desktop in duplicate membership and managed guest
 trials with the Arm virt peer. Require guardian cleanup. Reject
 altered archive bytes, legacy identity, alternate export and generic
 rehearsal in the old binary. Never run the Pi disk as a virt peer.
+
+### Guest monotonic clock across supervised recovery (#463)
+
+Use the retained flow and timer pressure on file-backed v7 pre-copy
+with independent guest clock sampling. Require exactly one initial
+256-sample snapshot before suspension. For direct and file recovery
+require the same origin, zero backward readings, advancing timestamps
+and counters, consistent maximum gaps, continued timer progress and
+successful vector verification. Check committed corruption cases have
+no completion. Reject missing, mixed, duplicate and inconsistent
+records in replay. Keep all original application deadline and storage
+checks. A sample gap includes scheduling effects.
+
+After the two rapid-sampling matrices exhausted on different cases,
+compare a separate 65536-iteration EL0 delay profile with the original
+8192 iterations. Preserve the 250 µs timer, all integrity thresholds and
+the 12 attempts. Never pool the two profiles. Require two complete
+same-profile matrices before qualifying deadline replay.

@@ -104,6 +104,10 @@ Console RX and TX share a level interrupt. The emulated device retains
 the queue cause when the virtual GIC already holds the interrupt. The
 Arm MMIO acknowledgment callback reasserts any outstanding level after
 the previous list slot is released. See [console checks](docs/qualification/volume.md#console-interrupt-coalescing).
+The [supervised clock profile](docs/qualification/volume.md#guest-clock-under-supervised-timer-pressure)
+preserves the guest's initial monotonic sample through worker loss.
+The supervisor compares the guest process counters after recovery.
+The clock evidence is diagnostic and never authorizes ownership.
 An [optional Linux test process](docs/qualification/volume.md#guest-timer-pressure-and-fin-loss)
 exercises timer wakeups across the cut. A private relay fault can
 withhold a single FIN acknowledgment. The observer compares TCP

@@ -1,0 +1,12 @@
+{"event":{"clock":true,"count":353,"phase":"timer-start","pid":202,"sleep_us":250},"us":124575835,"origin":"worker/events.jsonl"}
+{"event":{"elf":"a2cb226c8558fd07209175562bf8632629a37b685f82710082a1c7179f18c2c5","job_profile":null,"nice":null,"package_sha256":"22101fc3e6aafddf1311816665e78c47425eef4786659b35aa714103fc58cd50","phase":"fp-armed","pid":191,"start_ticks":5593},"us":124581991,"origin":"worker/events.jsonl"}
+{"event":{"phase":"clock-start","stats":{"backwards":0,"first_ns":55942572192,"last_ns":55949302784,"max_gap_ns":529104,"samples":256}},"us":126072158,"origin":"worker/events.jsonl"}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4326120,"phase":"fp-cut","relocated_probe":false,"state":1,"timer_asserted":false},"us":127472575,"origin":"worker/events.jsonl"}
+{"event":{"accepted":true,"attempt":1,"console_coalesced":164,"irqs":[],"phase":"source-irq","policy":"eoi","publication":1,"queued":0,"request_us":13,"span_us":108775,"suspended_us":108788,"timer_hint":0,"withheld":false},"us":127482524,"origin":"worker/events.jsonl"}
+{"event":{"disk":"f4a52bfbebfe0398ba435c17329de08418d364dcc489b5971fd5b353fae24b73","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":880822,"writes":13},"us":127620717,"origin":"worker/events.jsonl"}
+{"event":{"elapsed_ms":4019,"phase":"application-receipt"},"us":150994829,"origin":"events.jsonl"}
+{"event":{"after":1506,"before":1481,"phase":"timer-progress","pid":202},"us":153600456,"origin":"events.jsonl"}
+{"event":{"phase":"timer-reaped","success":true},"us":156834339,"origin":"events.jsonl"}
+{"event":{"phase":"clock-finish","stats":{"backwards":0,"first_ns":55942572192,"last_ns":69962473472,"max_gap_ns":551289600,"samples":53146}},"us":157808196,"origin":"events.jsonl"}
+{"event":{"damage":false,"expected":"85ac90b969a25cfa66614110c3d3f03b7f2a8e0412e2f0111570b8b991cc521d","job_profile":null,"matched":true,"nice":null,"observed":"85ac90b969a25cfa66614110c3d3f03b7f2a8e0412e2f0111570b8b991cc521d","phase":"fp-result"},"us":158279731,"origin":"events.jsonl"}
+{"event":{"denied":["write","flush","read","reconnect"],"disk":"369af1cc8e89936997237ea17cd265aae29ccbbaf6f47029b415af62cd8e9a4d","first":12,"phase":"destination-revoked","pid":969977,"total":26,"writes":47},"us":173174399,"origin":"events.jsonl"}

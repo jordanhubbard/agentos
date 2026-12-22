@@ -1,0 +1,5 @@
+tests/platform/epoch_provider.c:9:10: fatal error: nbdkit-plugin.h: No such file or directory
+    9 | #include <nbdkit-plugin.h>
+      |          ^~~~~~~~~~~~~~~~~
+compilation terminated.
+make: *** [mk/qualification.mk:181: qualification-storage-tools] Error 1

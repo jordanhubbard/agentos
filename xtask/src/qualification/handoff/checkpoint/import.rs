@@ -2914,6 +2914,12 @@ pub(in super::super::super) fn restore_sealed(
         worker.join("fp-start.console"),
         run.dir.join("fp-start.console"),
     )?;
+    if guest_clock::supervised() {
+        fs::copy(
+            worker.join("clock-start.console"),
+            run.dir.join("clock-start.console"),
+        )?;
+    }
     let profile = buildroot_profile(run)?;
     let (_switch, peer, held_since) = if let Some((base, peer, held)) = gateway {
         warm::require_idle(&peer)?;

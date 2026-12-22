@@ -366,6 +366,68 @@ fn admission(rows: &[Value], policy: &str) -> Result<Value> {
     Ok(result)
 }
 
+fn clock_records(
+    worker: &[Value],
+    outer: &[Value],
+    enabled: bool,
+    intact: bool,
+) -> Result<Option<Value>> {
+    let mut source = None;
+    let mut finish = None;
+    for (rows, phase, target) in [
+        (worker, "clock-start", &mut source),
+        (outer, "clock-finish", &mut finish),
+    ] {
+        for (index, row) in rows.iter().enumerate() {
+            if matches!(row["phase"].as_str(), Some("clock-start" | "clock-finish")) {
+                ensure!(
+                    row["phase"] == phase && target.replace(index).is_none(),
+                    "unexpected clock sample"
+                );
+            }
+        }
+    }
+    if !enabled {
+        ensure!(
+            source.is_none() && finish.is_none(),
+            "unexpected clock evidence"
+        );
+        return Ok(None);
+    }
+    let i = source.context("missing source clock")?;
+    ensure!(
+        i >= 2
+            && worker[i - 2]["phase"] == "timer-start"
+            && worker[i - 1]["phase"] == "fp-armed"
+            && worker
+                .iter()
+                .position(|r| r["phase"] == "fp-cut")
+                .is_some_and(|cut| i < cut),
+        "clock baseline out of order"
+    );
+    let initial = &worker[i]["stats"];
+    guest_clock::baseline(initial)?;
+    let mut report = json!({"start":initial});
+    if intact {
+        let j = finish.context("missing destination clock")?;
+        ensure!(
+            j > 0
+                && outer[j - 1]["phase"] == "timer-reaped"
+                && outer
+                    .iter()
+                    .position(|r| r["phase"] == "fp-result")
+                    .is_some_and(|done| j < done),
+            "clock finish out of order"
+        );
+        let last = &outer[j]["stats"];
+        guest_clock::validate(initial, last)?;
+        report["finish"] = last.clone();
+    } else {
+        ensure!(finish.is_none(), "clock completion after rejected import");
+    }
+    Ok(Some(report))
+}
+
 fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Value> {
     let mut starts = worker.iter().filter(|r| r["phase"] == "timer-start");
     let mut results = outer
@@ -373,6 +435,7 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
         .filter(|r| matches!(r["phase"].as_str(), Some("timer-progress" | "timer-reaped")));
     let Some(start) = starts.next() else {
         ensure!(results.next().is_none(), "orphan timer progress");
+        clock_records(worker, outer, false, intact)?;
         return Ok(Value::Null);
     };
     let count = start["count"]
@@ -386,6 +449,18 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
         "invalid timer start"
     );
     let mut summary = json!({"sleep_us":250,"pid":start["pid"],"initial":count});
+    let clock = match start.get("clock") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(v) if v == "paced" => true,
+        _ => bail!("invalid timer clock mode"),
+    };
+    if let Some(samples) = clock_records(worker, outer, clock, intact)? {
+        summary["clock"] = samples;
+        if start["clock"] == "paced" {
+            summary["clock"]["delay_loops"] = json!(65536);
+        }
+    }
     if intact {
         let progress = results.next().context("missing timer progress")?;
         let before = progress["before"]
@@ -408,6 +483,43 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
     }
     ensure!(results.next().is_none(), "unexpected timer completion");
     Ok(summary)
+}
+
+// Cross-check the observations made by the worker and its successor.
+// A rejected receiver may never supply a completed clock witness.
+fn timer_evidence(dir: &Path, worker: &[Value], outer: &[Value], intact: bool) -> Result<Value> {
+    let timer = timer_pressure(worker, outer, intact)?;
+    let clock = &timer["clock"];
+    let source = dir.join("worker/clock-start.console");
+    let finish = dir.join("clock-finish.console");
+    ensure!(
+        source.try_exists()? == clock.is_object()
+            && finish.try_exists()? == (clock.is_object() && intact),
+        "inconsistent guest clock artifacts"
+    );
+    if clock.is_object() {
+        let read = |path: &Path| -> Result<String> {
+            let meta = path.symlink_metadata()?;
+            ensure!(
+                meta.is_file() && meta.len() <= 65536,
+                "invalid clock console"
+            );
+            Ok(fs::read_to_string(path)?)
+        };
+        let start = read(&source)?;
+        ensure!(
+            guest_clock::parse(&start)? == clock["start"],
+            "source clock evidence mismatch"
+        );
+        if intact {
+            ensure!(
+                read(&dir.join("clock-start.console"))? == start
+                    && guest_clock::parse(&read(&finish)?)? == clock["finish"],
+                "destination clock evidence mismatch"
+            );
+        }
+    }
+    Ok(timer)
 }
 
 fn read_events(dir: &Path) -> Result<Vec<Value>> {
@@ -530,10 +642,14 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                 "mixed IRQ policies"
             );
             let worker = read_events(&dir.join("worker"))?;
-            let timer = timer_pressure(&worker, &rows, matches!(case, "direct" | "file"))?;
+            let timer = timer_evidence(&dir, &worker, &rows, matches!(case, "direct" | "file"))?;
+            let load = (
+                !timer.is_null(),
+                timer["clock"].is_object(),
+                timer["clock"]["delay_loops"].as_u64(),
+            );
             ensure!(
-                trial["timer"] == timer
-                    && *pressure.get_or_insert(!timer.is_null()) == !timer.is_null(),
+                trial["timer"] == timer && *pressure.get_or_insert(load) == load,
                 "changed or mixed timer pressure"
             );
             if !trial["admission"].is_null() || worker.iter().any(|e| e["phase"] == "source-irq") {
@@ -602,6 +718,9 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                 "changed deadline evidence"
             );
             samples.push(json!({"case":case,"instance":id,"child":name,"application_us":actual["application_us"],"timing":observed}));
+            if timer["clock"].is_object() {
+                samples.last_mut().unwrap()["clock"] = timer["clock"].clone();
+            }
         }
     }
     let pass = samples.iter().all(|s| s["timing"]["under_limit"] == true);
@@ -817,9 +936,11 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             row["download_tail"] = tail.clone();
         }
         let worker = read_events(&dir.join("worker"))?;
-        let timer = timer_pressure(&worker, &events, matches!(case, "direct" | "file"))?;
+        let timer = timer_evidence(&dir, &worker, &events, matches!(case, "direct" | "file"))?;
         ensure!(
-            timer.is_null() == std::env::var_os("AOS_RECOVERY_TIMER").is_none(),
+            timer.is_null() == std::env::var_os("AOS_RECOVERY_TIMER").is_none()
+                && timer["clock"].is_object() == guest_clock::supervised()
+                && (timer["clock"]["delay_loops"] == 65536) == guest_clock::paced(),
             "missing requested timer pressure"
         );
         if !timer.is_null() {
@@ -1019,5 +1140,75 @@ fn timing_requires_matched_staging_and_a_strict_deadline() -> Result<()> {
     }
     evidence["native_ipc"]["complete_rounds_min"] = json!(u64::MAX);
     assert!(timing(&events, &evidence, "file").is_err());
+    Ok(())
+}
+
+#[test]
+fn supervised_clock_requires_ordered_matching_snapshots() -> Result<()> {
+    let start = json!({"first_ns":10,"last_ns":265,"samples":256,"max_gap_ns":1,"backwards":0});
+    let end = json!({"first_ns":10,"last_ns":810,"samples":700,"max_gap_ns":10,"backwards":0});
+    let worker = [
+        json!({"phase":"timer-start","sleep_us":250,"pid":12,"count":10,"clock":true}),
+        json!({"phase":"fp-armed"}),
+        json!({"phase":"clock-start","stats":start}),
+        json!({"phase":"fp-cut"}),
+    ];
+    let outer = [
+        json!({"phase":"timer-progress","pid":12,"before":20,"after":30}),
+        json!({"phase":"timer-reaped","success":true}),
+        json!({"phase":"clock-finish","stats":end}),
+        json!({"phase":"fp-result"}),
+    ];
+    assert_eq!(
+        timer_pressure(&worker, &outer, true)?["clock"],
+        json!({"start":start,"finish":end})
+    );
+    assert_eq!(
+        timer_pressure(&worker, &[], false)?["clock"],
+        json!({"start":start})
+    );
+    assert!(timer_pressure(&worker, &outer[2..], false).is_err());
+    let mut paced = worker.clone();
+    paced[0]["clock"] = json!("paced");
+    assert_eq!(
+        timer_pressure(&paced, &outer, true)?["clock"]["delay_loops"],
+        65536
+    );
+    paced[0]["clock"] = json!("unknown");
+    assert!(timer_pressure(&paced, &outer, true).is_err());
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    fs::create_dir(dir.join("worker"))?;
+    let raw = |a, b, c, d| format!("clock-{a:016x}{b:016x}{c:016x}{d:016x}{:016x}\n", 0);
+    let baseline = raw(10, 265, 256, 1);
+    fs::write(dir.join("worker/clock-start.console"), &baseline)?;
+    timer_evidence(dir, &worker, &[], false)?;
+    fs::write(dir.join("clock-start.console"), &baseline)?;
+    assert!(timer_evidence(dir, &worker, &outer, true).is_err());
+    fs::write(dir.join("clock-finish.console"), raw(10, 810, 700, 10))?;
+    timer_evidence(dir, &worker, &outer, true)?;
+    assert!(timer_evidence(dir, &worker, &[], false).is_err());
+    fs::write(dir.join("clock-finish.console"), raw(10, 811, 700, 10))?;
+    assert!(timer_evidence(dir, &worker, &outer, true).is_err());
+    assert!(timer_pressure(&worker, &outer[..2], true).is_err());
+    let mut changed = worker.to_vec();
+    changed.swap(2, 3);
+    assert!(timer_pressure(&changed, &outer, true).is_err());
+    changed.swap(2, 3);
+    changed[0].as_object_mut().unwrap().remove("clock");
+    assert!(timer_pressure(&changed, &outer, true).is_err());
+    let mut changed = outer.to_vec();
+    changed.push(outer[2].clone());
+    assert!(timer_pressure(&worker, &changed, true).is_err());
+    for (k, v) in [
+        ("backwards", 1),
+        ("first_ns", 11),
+        ("samples", 512),
+        ("max_gap_ns", 546),
+    ] {
+        let mut bad = outer.clone();
+        bad[2]["stats"][k] = json!(v);
+        assert!(timer_pressure(&worker, &bad, true).is_err());
+    }
     Ok(())
 }

@@ -3,7 +3,15 @@
 use super::*;
 
 pub(super) fn enabled() -> bool {
-    std::env::var("AOS_FP_WORKLOAD").as_deref() == Ok("clock")
+    std::env::var("AOS_FP_WORKLOAD").as_deref() == Ok("clock") || supervised()
+}
+
+pub(super) fn supervised() -> bool {
+    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-clock") || paced()
+}
+
+pub(super) fn paced() -> bool {
+    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-paced")
 }
 
 pub(super) fn parse(text: &str) -> Result<Value> {
@@ -23,28 +31,47 @@ pub(super) fn parse(text: &str) -> Result<Value> {
     )
 }
 
-pub(super) fn validate(initial: &Value, current: &Value) -> Result<()> {
-    let number = |v: &Value, k: &str| v[k].as_u64().context("missing clock statistic");
-    let first = number(initial, "first_ns")?;
-    for v in [initial, current] {
-        let last = number(v, "last_ns")?;
-        let gap = number(v, "max_gap_ns")?;
-        let count = number(v, "samples")?;
-        ensure!(
-            number(v, "backwards")? == 0
-                && number(v, "first_ns")? == first
-                && last > first
-                && count >= 256
-                && gap <= last - first
-                && gap.saturating_mul(count - 1) >= last - first,
-            "inconsistent or regressing monotonic clock"
-        );
-    }
+pub(super) fn baseline(initial: &Value) -> Result<()> {
+    ensure!(initial["samples"] == 256, "unexpected clock baseline");
+    validate_stats(initial)
+}
+
+fn number(v: &Value, k: &str) -> Result<u64> {
+    v[k].as_u64()
+        .with_context(|| format!("missing clock statistic {k}"))
+}
+
+fn validate_stats(v: &Value) -> Result<()> {
+    let first = number(v, "first_ns")?;
+    let last = number(v, "last_ns")?;
+    let gap = number(v, "max_gap_ns")?;
+    let count = number(v, "samples")?;
     ensure!(
-        initial["samples"] == 256
-            && number(current, "samples")? > 512
-            && number(current, "last_ns")? > number(initial, "last_ns")?
-            && number(current, "max_gap_ns")? >= number(initial, "max_gap_ns")?,
+        number(v, "backwards")? == 0
+            && last > first
+            && count >= 256
+            && gap <= last - first
+            && gap.saturating_mul(count - 1) >= last - first,
+        "inconsistent or regressing monotonic clock"
+    );
+    Ok(())
+}
+
+pub(super) fn validate(initial: &Value, current: &Value) -> Result<()> {
+    baseline(initial)?;
+    validate_stats(current)?;
+    let start = number(initial, "last_ns")?;
+    let last = number(current, "last_ns")?;
+    let count = number(current, "samples")?;
+    let gap = number(current, "max_gap_ns")?;
+    let old_gap = number(initial, "max_gap_ns")?;
+    ensure!(
+        current["first_ns"] == initial["first_ns"]
+            && count > 512
+            && last > start
+            && gap >= old_gap
+            && (gap == old_gap || gap <= last - start)
+            && gap.saturating_mul(count - 256) >= last - start,
         "no clock progress or reset counters"
     );
     Ok(())

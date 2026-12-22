@@ -1,0 +1,1 @@
+{"passed":true,"suite":"recovery-integrity","error":null,"elapsed_ms":129560,"evidence":{"attempts":12,"case":"irq-cancel","checked":["replica","source","witness","revoked","exit","released"],"child":"checkpoint-supervisor-9bTTvB","complete_matrix":false,"resumed":12,"withheld":3}}
