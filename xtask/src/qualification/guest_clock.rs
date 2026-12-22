@@ -15,7 +15,15 @@ pub(super) fn paced() -> bool {
 }
 
 pub(super) fn pages() -> bool {
-    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-pages")
+    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-pages") || background()
+}
+
+pub(super) fn background() -> bool {
+    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-background") || workers()
+}
+
+pub(super) fn workers() -> bool {
+    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-workers")
 }
 
 pub(super) fn parse(text: &str) -> Result<Value> {

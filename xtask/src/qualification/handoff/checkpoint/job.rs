@@ -14,6 +14,13 @@ pub(in super::super) fn direct_clock() -> bool {
 }
 
 pub(in super::super) fn profile() -> Result<Option<String>> {
+    if guest_clock::background() {
+        ensure!(
+            std::env::var_os("AOS_FP_JOB").is_none(),
+            "background page timer fixes FP priority"
+        );
+        return Ok(Some("background-plain".to_owned()));
+    }
     let Some(raw) = std::env::var_os("AOS_FP_JOB") else {
         return Ok(None);
     };

@@ -356,11 +356,20 @@ pub(super) fn start(
         } else {
             "sleep 1"
         };
+        let timer_prefix = if guest_clock::workers() {
+            "nice -n 10 "
+        } else {
+            ""
+        };
+        let guard = timer_guard();
         let out = node.challenge(cc, profile,
-            &format!(r#"/tmp/fp timer 3<>/tmp/ctrl >/tmp/ticks & tp=$!; {wait}; kill -0 $tp && printf '\nticks-%s %s %s\n' start "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' ready"#),
+            &format!(r#"{timer_prefix}/tmp/fp timer 3<>/tmp/ctrl >/tmp/ticks & tp=$!; {wait}; kill -0 $tp && {guard}printf '\nticks-%s %s %s\n' start "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' ready"#),
             "timer-ready")?;
         let (child, count) = timer_sample(&out, "start")?;
         let mut start = json!({"phase":"timer-start","pid":child,"count":count,"sleep_us":250});
+        if guest_clock::workers() {
+            start["nice"] = json!(10);
+        }
         if guest_clock::supervised() {
             start["clock"] = if guest_clock::pages() {
                 json!("pages")
@@ -383,6 +392,18 @@ pub(super) fn start(
 // /proc/PID/stat is the process start time in clock ticks.
 fn stat_fields() -> String {
     format!("p comm state {}niceness x x born rest", "x ".repeat(15))
+}
+
+// Gate tick publication in the console on the observed process priority.
+fn timer_guard() -> String {
+    if guest_clock::workers() {
+        format!(
+            r#"read {} </proc/$tp/stat && test "$p:$comm:$niceness" = "$tp:(fp):10" && "#,
+            stat_fields()
+        )
+    } else {
+        String::new()
+    }
 }
 
 fn timer_sample(output: &str, label: &str) -> Result<(u32, u32)> {
@@ -643,12 +664,17 @@ pub(super) fn finish(
     let timer = std::env::var_os("AOS_RECOVERY_TIMER").is_some();
     if timer {
         let out = node.challenge(cc, profile,
-            r#"printf '\nticks-%s %s %s\n' resumed "$tp" "$(wc -c </tmp/ticks)"; sleep 1; kill -0 $tp && printf 'ticks-%s %s %s\n' progress "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' checked"#,
+            &format!(r#"printf '\nticks-%s %s %s\n' resumed "$tp" "$(wc -c </tmp/ticks)"; sleep 1; kill -0 $tp && {}printf 'ticks-%s %s %s\n' progress "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' checked"#,timer_guard()),
             "timer-checked")?;
         let (child, before) = timer_sample(&out, "resumed")?;
         let (same, after) = timer_sample(&out, "progress")?;
         ensure!(child == same && after > before, "timer workload stalled");
-        run.event(json!({"phase":"timer-progress","pid":child,"before":before,"after":after}))?;
+        let mut progress =
+            json!({"phase":"timer-progress","pid":child,"before":before,"after":after});
+        if guest_clock::workers() {
+            progress["nice"] = json!(10);
+        }
+        run.event(progress)?;
     }
     // BusyBox can discard completed background jobs when it displays
     // the next prompt. Collect both statuses in the signalling command.

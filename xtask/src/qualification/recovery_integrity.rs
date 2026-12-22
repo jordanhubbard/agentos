@@ -475,6 +475,10 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
         observed.is_some() == (start["clock"] == "pages"),
         "page workload mismatch"
     );
+    ensure!(
+        start.get("nice").is_none() || (observed.is_some() && start["nice"] == 10),
+        "invalid timer priority"
+    );
     if let Some((i, event)) = observed {
         let pass = worker.get(i + 1).context("missing RAM refresh")?;
         let pages = pass["pages_written"]
@@ -498,7 +502,32 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
                 && pass["bytes_written"] == pages * 4096,
             "invalid guest page refresh"
         );
+        let mut armed = worker.iter().filter(|r| r["phase"] == "fp-armed");
+        let witness = armed.next().context("missing FP witness")?;
+        let background = witness["job_profile"] == "background-plain" && witness["nice"] == 10;
+        ensure!(
+            armed.next().is_none()
+                && (background || (witness["job_profile"].is_null() && witness["nice"].is_null())),
+            "unexpected page witness priority"
+        );
+        let mut finished = outer.iter().filter(|r| r["phase"] == "fp-result");
+        if intact {
+            let result = finished.next().context("missing page witness result")?;
+            ensure!(
+                result["nice"] == witness["nice"]
+                    && result["job_profile"] == witness["job_profile"],
+                "changed page witness priority"
+            );
+        }
+        ensure!(finished.next().is_none(), "unexpected page witness result");
         summary["pages"] = json!({"refresh": pages,"advancing":4096,"min_generation_delta":event["min_generation_delta"]});
+        if background {
+            summary["pages"]["fp_nice"] = json!(10);
+        }
+        if start["nice"] == 10 {
+            ensure!(background, "timer priority requires background FP");
+            summary["pages"]["timer_nice"] = json!(10);
+        }
     }
     if intact {
         let progress = results.next().context("missing timer progress")?;
@@ -510,6 +539,7 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
         ensure!(
             progress["phase"] == "timer-progress"
                 && progress["pid"] == start["pid"]
+                && progress.get("nice") == start.get("nice")
                 && count < before
                 && before < after
                 && after < 1 << 20
@@ -687,6 +717,8 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                 timer["clock"].is_object(),
                 timer["clock"]["delay_loops"].as_u64(),
                 timer["pages"].is_object(),
+                timer["pages"]["fp_nice"].as_i64(),
+                timer["pages"]["timer_nice"].as_i64(),
             );
             ensure!(
                 trial["timer"] == timer && *pressure.get_or_insert(load) == load,
@@ -984,7 +1016,9 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             timer.is_null() == std::env::var_os("AOS_RECOVERY_TIMER").is_none()
                 && timer["clock"].is_object() == guest_clock::supervised()
                 && (timer["clock"]["delay_loops"] == 65536) == guest_clock::paced()
-                && timer["pages"].is_object() == guest_clock::pages(),
+                && timer["pages"].is_object() == guest_clock::pages()
+                && (timer["pages"]["fp_nice"] == 10) == guest_clock::background()
+                && (timer["pages"]["timer_nice"] == 10) == guest_clock::workers(),
             "missing requested timer pressure"
         );
         if !timer.is_null() {
@@ -1239,6 +1273,23 @@ fn supervised_clock_requires_ordered_matching_snapshots() -> Result<()> {
         bad[i][key] = value;
         assert!(timer_pressure(&bad, &outer, true).is_err());
     }
+    let mut low = pages.clone();
+    let mut done = outer.clone();
+    for row in [&mut low[1], &mut done[3]] {
+        row["nice"] = json!(10);
+        row["job_profile"] = json!("background-plain");
+    }
+    assert_eq!(timer_pressure(&low, &done, true)?["pages"]["fp_nice"], 10);
+    assert!(timer_pressure(&low, &outer, true).is_err());
+    assert!(timer_pressure(&pages, &done, true).is_err());
+    assert!(timer_pressure(&low, &[], false).is_ok());
+    low[0]["nice"] = json!(10);
+    assert!(timer_pressure(&low, &done, true).is_err());
+    done[0]["nice"] = json!(10);
+    assert_eq!(
+        timer_pressure(&low, &done, true)?["pages"]["timer_nice"],
+        10
+    );
     paced[0]["clock"] = json!("unknown");
     assert!(timer_pressure(&paced, &outer, true).is_err());
     let tmp = tempfile::tempdir()?;

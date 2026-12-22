@@ -3399,3 +3399,17 @@ original timer PID and advancing counts on the destination, clock,
 vector bank, TCP download, application callback, storage and ownership
 checks for direct and file recovery. Reject missing pressure, mixed
 profiles and damaged state. Record exhaustion and all deadline misses.
+
+### Guest callback scheduling with page pressure (#465)
+
+Retain the concurrent baseline and run one serial matrix. Change
+only the Linux FP witness scheduling to nice +10 for two concurrent
+matrices. Require verified priority at arm and completion. Keep
+the writer and all #464 checks unchanged. Reject mixed priorities.
+Report the dispatch-to-callback window separately. Require all four
+intact callbacks under five seconds before accepting the pair.
+
+If the FP-only pair misses, test both guest load processes at nice
++10. Check timer priority in /proc at source and destination. Keep
+the sleep, page, clock and progress requirements. Distinguish these
+trials in replay and retain results for every priority policy.

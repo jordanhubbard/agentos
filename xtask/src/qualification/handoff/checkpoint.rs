@@ -152,7 +152,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                     || (guest_clock::supervised() && std::env::var_os("AOS_FP_DIRTY").is_none()))
                 && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
                 && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file"),
-            "timer load requires 250us, 250us-clock 250us-paced or 250us-pages with supervised retained-flow precopy"
+            "timer load requires 250us, 250us-clock 250us-paced, 250us-pages, 250us-background or 250us-workers with supervised retained-flow precopy"
         );
     }
     let retain_online = online_v7 && keep.is_some();

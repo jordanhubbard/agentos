@@ -2515,3 +2515,22 @@ and copy at most 8192 pages including unrelated changes. The frozen
 pass still checks the full RAM image. The tags cover page headers
 only and have no role in the copy algorithm. Replay checks the refresh
 receipt and rejects pooling across workload profiles.
+
+### Guest priority during supervised recovery
+
+Keep the same [page writer setup](#supervised-recovery-with-a-16-mib-page-writer).
+Run one matrix alone at 250us-pages. In two separate checkouts run
+the following concurrently with AOS_FP_JOB unset.
+
+```sh
+AOS_RECOVERY_TIMER=250us-background timeout -k 30 2520 make qualification-recovery-integrity
+```
+
+Repeat the pair with AOS_RECOVERY_TIMER=250us-workers. Replay each
+pair separately with qualification-check-recovery-deadline. The
+background profile starts just the clock and vector witness at
+nice +10. The workers profile also starts the timer and page writer
+at nice +10. The harness checks Linux process priority at setup and
+after recovery. No changes to scheduling in seL4 or to the application
+making the callback are required. Linux nice values provide relative
+priority and do not establish a CPU budget.
