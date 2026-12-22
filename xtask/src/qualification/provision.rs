@@ -994,6 +994,23 @@ fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
 }
 
 pub(super) fn rehearse(run: &Run) -> Result<Value> {
+    if std::env::var_os("BOOT_KIT_EXPORT").as_deref() == Some(std::ffi::OsStr::new("admission")) {
+        let src = std::env::var_os("ADMISSION_ARCHIVE").context("set ADMISSION_ARCHIVE")?;
+        for key in [
+            "BOOT_KIT",
+            "BOOT_KIT_SHA256",
+            "AOS_SD_DTB",
+            "BOOT_DISKS",
+            "BOOT_RECEIPT",
+            "PAIR_INPUT",
+        ] {
+            ensure!(
+                std::env::var_os(key).is_none(),
+                "archive conflicts with {key}"
+            );
+        }
+        return kit::admission(run, Path::new(&src));
+    }
     let optional = |name| {
         std::env::var_os(name)
             .map(|v| {

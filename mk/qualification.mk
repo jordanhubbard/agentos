@@ -243,6 +243,12 @@ qualification-pc99-recycle:
 qualification-desktop-kit:
 	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p cargo xtask qualify boot-kit
 
+.PHONY: qualification-admission-disks
+qualification-admission-disks:
+	@test -n "$$ADMISSION_ARCHIVE" || { echo "set ADMISSION_ARCHIVE to the reviewed admission tar"; exit 1; }
+	@test -z "$$BOOT_KIT_EXPORT" || { echo "unset BOOT_KIT_EXPORT"; exit 1; }
+	BOOT_KIT_EXPORT=admission AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p cargo xtask qualify rehearse
+
 .PHONY: qualification-admission-kit
 qualification-admission-kit:
 	AOS_PI_PROFILE=admission AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p cargo xtask qualify boot-kit

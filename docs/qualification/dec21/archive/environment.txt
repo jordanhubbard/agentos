@@ -1,0 +1,8 @@
+6ec80363878f3f0b6bce95bd99c9835635fd5d0d
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (2.1.0-251-gec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (16.0.0-21-ge60776acc)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+tar (GNU tar) 1.35
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+d0c8a69d3b86b47fd20d330afc6b527de77a564901d1bdb5321e52a0b5a297e3  Cargo.lock

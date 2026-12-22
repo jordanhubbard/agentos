@@ -1,0 +1,7 @@
+{"event":{"admission_archive_sha256":"8532344041876528f5909541fe0daaa35695aef5fda80a99c888e787a43494e8"},"us":224566}
+{"event":{"bytes":8000000000,"disk_id":"878DBB60-C73A-414A-B90D-62F5EFF4092C","fat_sha256":"69927172cb5c4b40f976e51276b713c3f0ff33bc8a5dfd45458f12454b3cb90b","sha256":"3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131","verified_disk":"pc99"},"us":7554126}
+{"event":{"bytes":16000000000,"disk_id":"0x414f5335","fat_sha256":"0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9","sha256":"492a97559791ea31be34d00caaf527cb798153193de69c83c4028788858b9516","verified_disk":"pi5b"},"us":23634009}
+{"event":{"boot":"desktop-port","cpu":"EPYC-Milan-v2","elapsed_ms":8709,"rejected_pd":null,"shutdown":"QMP quit","uart":false},"us":32353564}
+{"event":{"first_marker_ms":6274,"mode":"desktop-usb"},"us":38689000}
+{"event":{"boot":"desktop-usb","cpu":"EPYC-Milan-v2","debugcon":false,"elapsed_ms":10649,"shutdown":"QMP quit","uart":false},"us":43007958}
+{"event":{"export_sd":{"board_refused":true,"dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","emulated_bytes":17179869184,"loader_sha256":"fc417e0eb513759a7a0b3073adabb05e95dbdce6eb00b7ef27797384401a7e0e","machine":"raspi4b","payload_matched":true,"payload_offset":1840128,"payload_sectors":5518,"pi_payload_executed":false,"source_bytes":16000000000,"trace_read_bytes":2840576,"trace_sha256":"3431409245109d020eb472b7f8c90a0743847729e9d598be6ce746a635ce0e39","write_operations":0}},"us":53682649}

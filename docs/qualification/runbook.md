@@ -2269,6 +2269,39 @@ conditions](acceptance.md#portable-arm-worker-media). If an input
 differs, discard that extraction and verify the trusted archive again.
 Never replace the trusted digest with one from an unverified copy.
 
+### Expand the reviewed admission archive
+
+Use a private Linux x86-64 checkout with the desktop and Arm emulator
+tools and 60 GB free on local scratch. Keep the archive private. From a
+clean shell with no kit, disk, DTB or pair selectors set, run
+
+```sh
+TMPDIR=/var/tmp timeout -k 15 650 make qualification-admission-disks \
+  ADMISSION_ARCHIVE="$PWD/_build/evidence/admission-3ekKwy/agentos-hp-pi5b-admission.tar"
+```
+
+The path can point to another regular copy of the same reviewed bytes.
+The host snapshots the 5,488,640-byte file before checking its
+[digest](dec21/admission-kit/archive.sha256). It extracts only the kit
+and emulator DTB from the verified copy, checks the enrolled inner
+manifest and runs SD export. No user-provided checksum can enroll a
+replacement. Use the separate build workflow below for other images.
+
+Use the printed evidence path as `result`. Require a successful command
+and verify the receipt and the independently recorded disk hashes.
+
+```sh
+proof="$PWD/docs/qualification/dec21/admission-kit"
+jq -e '.passed and .cleanup.scratch_removed and (.cleanup.owner_lost == false)
+  and .cleanup.children_remaining == 0 and .evidence.survivor
+  and .evidence.sd.board_refused and .evidence.sd.write_operations == 0' "$result/result.json" &&
+  (cd "$result/raw-disks" && sha256sum --strict -c "$proof/disks.sha256")
+```
+
+The 8 GB pc99.raw and 16 GB pi5b.raw files are diagnostic images.
+The emulator refuses to execute the Pi 5 payload on Pi 4. Physical boot,
+deployment and cluster membership remain separate gates.
+
 ### HP and Pi admission media
 
 Use the Linux x86-64 desktop build environment and pinned ARM_INPUTS

@@ -1,0 +1,4 @@
+adb88b110fde2b4a1f59d2e4d70ad12a508c995bcd3e53ab835f1aa04919f69e  mk/qualification.mk
+066f22ebf636d5d893fa6e4ffd8825152fcdef2e14a13454a92dcfd04b47558c  xtask/src/qualification/provision.rs
+578fe474febc10d8e39de375b14ce151dee0fc8b375d77e24c9e534c9b4f84a5  xtask/src/qualification/provision/efi.rs
+6eb4db3d161f50f4d55303ea20111522a6e0fba8685a7f7761fe2299758aed7e  xtask/src/qualification/provision/kit.rs

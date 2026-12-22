@@ -3336,3 +3336,14 @@ in-flight predicate. Count coalesced console completions only as a
 source diagnostic. Require a nonzero count under real QEMU console
 traffic before attributing coverage. Repeat fixed and EOI matrices,
 including corruption cases and ordinary guest console regressions.
+
+### One-command admission archive (#461)
+
+In a private Linux checkout, pass only the reviewed archive to Make.
+Require its pinned length and SHA-256 before starting tar. Reject a
+same-length mutation, symlink or competing kit selector without
+extracting or publishing. Use the embedded SD test DTB and enrolled
+manifest. Require the desktop display witness, Pi payload readback,
+SD wrong-board refusal with zero writes, both published disk digests
+matching the independently recorded values and clean guardian exit.
+Never open a physical target. Recheck existing directory-based export.

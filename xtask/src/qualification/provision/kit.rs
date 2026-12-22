@@ -83,11 +83,58 @@ fn check_profile(receipt: &Value) -> Result<()> {
     Ok(())
 }
 
+const ARCHIVE: &str = "8532344041876528f5909541fe0daaa35695aef5fda80a99c888e787a43494e8";
+
+pub(super) fn admission(run: &Run, src: &Path) -> Result<Value> {
+    let tmp = private_dir().tempdir()?;
+    let dir = tmp.path();
+    let archive = dir.join("reviewed.tar");
+    snapshot(src, &archive, 5_488_640, ARCHIVE)?;
+    run.event(json!({"admission_archive_sha256":ARCHIVE}))?;
+    // Only the enrolled bytes reach tar. Ignore inherited option injection.
+    run.step(
+        "extract-admission",
+        Command::new("tar")
+            .env_remove("TAR_OPTIONS")
+            .args(["--no-same-owner", "--no-same-permissions", "-xf"])
+            .arg(&archive)
+            .arg("-C")
+            .arg(dir)
+            .args(["./boot-kit/", "./raspi4b.dtb"]),
+        30,
+    )?;
+    let mut proof = replay(
+        run,
+        &dir.join("boot-kit"),
+        Some(efi::ADMISSION_KIT),
+        Some("sd"),
+        Some(dir.join("raspi4b.dtb")),
+    )?;
+    proof["admission_archive_sha256"] = json!(ARCHIVE);
+    Ok(proof)
+}
+
 pub(super) fn rehearse(
     run: &Run,
     src: &Path,
     pin: Option<&str>,
     export: Option<&str>,
+) -> Result<Value> {
+    replay(
+        run,
+        src,
+        pin,
+        export,
+        std::env::var_os("AOS_SD_DTB").map(PathBuf::from),
+    )
+}
+
+fn replay(
+    run: &Run,
+    src: &Path,
+    pin: Option<&str>,
+    export: Option<&str>,
+    sd_dtb: Option<PathBuf>,
 ) -> Result<Value> {
     ensure!(
         matches!(export, None | Some("raw" | "sd" | "efi" | "verify")),
@@ -110,7 +157,7 @@ pub(super) fn rehearse(
             pi.sd_loader.is_some(),
             "SD export requires a guarded Pi profile"
         );
-        let source = std::env::var_os("AOS_SD_DTB").context("set AOS_SD_DTB for SD export")?;
+        let source = sd_dtb.context("set AOS_SD_DTB for SD export")?;
         snapshot(
             Path::new(&source),
             &dtb,
@@ -207,6 +254,33 @@ pub(in super::super) fn build(run: &Run) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reject_unreviewed_archive_before_extraction() -> Result<()> {
+        let tmp = private_dir().tempdir()?;
+        let dir = tmp.path();
+        let run = Run {
+            root: dir.to_owned(),
+            dir: dir.to_owned(),
+            start: Instant::now(),
+        };
+        let src = dir.join("input.tar");
+        let link = dir.join("link.tar");
+        let file = File::create_new(&src)?;
+        std::os::unix::fs::symlink(&src, &link)?;
+        for (path, bytes, reason) in [
+            (&link, 5_488_640, "expected regular input"),
+            (&src, 5_488_639, "wrong source length"),
+            (&src, 5_488_641, "wrong source length"),
+            (&src, 5_488_640, "source digest mismatch"),
+        ] {
+            file.set_len(bytes)?;
+            assert_eq!(admission(&run, path).unwrap_err().to_string(), reason);
+            assert!(!dir.join("extract-admission.log").exists());
+            assert!(!dir.join("raw-disks").exists());
+        }
+        Ok(())
+    }
 
     #[test]
     fn require_pin_before_export() -> Result<()> {
