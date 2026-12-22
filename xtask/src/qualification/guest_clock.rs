@@ -11,7 +11,11 @@ pub(super) fn supervised() -> bool {
 }
 
 pub(super) fn paced() -> bool {
-    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-paced")
+    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-paced") || pages()
+}
+
+pub(super) fn pages() -> bool {
+    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-pages")
 }
 
 pub(super) fn parse(text: &str) -> Result<Value> {

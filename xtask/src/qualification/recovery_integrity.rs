@@ -433,7 +433,17 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
     let mut results = outer
         .iter()
         .filter(|r| matches!(r["phase"].as_str(), Some("timer-progress" | "timer-reaped")));
+    let mut pressure = worker
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r["phase"] == "guest-page-pressure");
+    let observed = pressure.next();
+    ensure!(
+        pressure.next().is_none() && !outer.iter().any(|r| r["phase"] == "guest-page-pressure"),
+        "unexpected page evidence"
+    );
     let Some(start) = starts.next() else {
+        ensure!(observed.is_none(), "orphan page evidence");
         ensure!(results.next().is_none(), "orphan timer progress");
         clock_records(worker, outer, false, intact)?;
         return Ok(Value::Null);
@@ -452,14 +462,43 @@ fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Val
     let clock = match start.get("clock") {
         None => false,
         Some(Value::Bool(true)) => true,
-        Some(v) if v == "paced" => true,
+        Some(v) if v == "paced" || v == "pages" => true,
         _ => bail!("invalid timer clock mode"),
     };
     if let Some(samples) = clock_records(worker, outer, clock, intact)? {
         summary["clock"] = samples;
-        if start["clock"] == "paced" {
+        if start["clock"] == "paced" || start["clock"] == "pages" {
             summary["clock"]["delay_loops"] = json!(65536);
         }
+    }
+    ensure!(
+        observed.is_some() == (start["clock"] == "pages"),
+        "page workload mismatch"
+    );
+    if let Some((i, event)) = observed {
+        let pass = worker.get(i + 1).context("missing RAM refresh")?;
+        let pages = pass["pages_written"]
+            .as_u64()
+            .context("missing refresh size")?;
+        ensure!(
+            worker[..i].iter().any(|r| r["phase"] == "clock-start")
+                && !worker[..i].iter().any(|r| r["phase"] == "fp-cut")
+                && event["round"] == 2
+                && event["budget"] == 8192
+                && event["limited"] == false
+                && event["advancing_indices"] == 4096
+                && event["min_generation_delta"]
+                    .as_u64()
+                    .is_some_and(|v| v > 0)
+                && pass["phase"] == "ram-pass"
+                && pass["round"] == 2
+                && pass["direct"] == true
+                && pass["frozen"] == false
+                && (4096..=8192).contains(&pages)
+                && pass["bytes_written"] == pages * 4096,
+            "invalid guest page refresh"
+        );
+        summary["pages"] = json!({"refresh": pages,"advancing":4096,"min_generation_delta":event["min_generation_delta"]});
     }
     if intact {
         let progress = results.next().context("missing timer progress")?;
@@ -647,6 +686,7 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                 !timer.is_null(),
                 timer["clock"].is_object(),
                 timer["clock"]["delay_loops"].as_u64(),
+                timer["pages"].is_object(),
             );
             ensure!(
                 trial["timer"] == timer && *pressure.get_or_insert(load) == load,
@@ -718,6 +758,9 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                 "changed deadline evidence"
             );
             samples.push(json!({"case":case,"instance":id,"child":name,"application_us":actual["application_us"],"timing":observed}));
+            if timer["pages"].is_object() {
+                samples.last_mut().unwrap()["pages"] = timer["pages"].clone();
+            }
             if timer["clock"].is_object() {
                 samples.last_mut().unwrap()["clock"] = timer["clock"].clone();
             }
@@ -940,7 +983,8 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         ensure!(
             timer.is_null() == std::env::var_os("AOS_RECOVERY_TIMER").is_none()
                 && timer["clock"].is_object() == guest_clock::supervised()
-                && (timer["clock"]["delay_loops"] == 65536) == guest_clock::paced(),
+                && (timer["clock"]["delay_loops"] == 65536) == guest_clock::paced()
+                && timer["pages"].is_object() == guest_clock::pages(),
             "missing requested timer pressure"
         );
         if !timer.is_null() {
@@ -1174,6 +1218,27 @@ fn supervised_clock_requires_ordered_matching_snapshots() -> Result<()> {
         timer_pressure(&paced, &outer, true)?["clock"]["delay_loops"],
         65536
     );
+    let mut pages = paced.to_vec();
+    pages[0]["clock"] = json!("pages");
+    assert!(timer_pressure(&pages, &outer, true).is_err());
+    pages.insert(3,json!({"phase":"guest-page-pressure","round":2,"budget":8192,"limited":false,"advancing_indices":4096,"min_generation_delta":1}));
+    pages.insert(4,json!({"phase":"ram-pass","round":2,"direct":true,"frozen":false,"pages_written":4096,"bytes_written":16777216}));
+    assert_eq!(
+        timer_pressure(&pages, &outer, true)?["pages"]["refresh"],
+        4096
+    );
+    for (i, key, value) in [
+        (0, "clock", json!("paced")),
+        (3, "advancing_indices", json!(4095)),
+        (3, "min_generation_delta", json!(0)),
+        (3, "limited", json!(true)),
+        (4, "bytes_written", json!(0)),
+        (4, "frozen", json!(true)),
+    ] {
+        let mut bad = pages.clone();
+        bad[i][key] = value;
+        assert!(timer_pressure(&bad, &outer, true).is_err());
+    }
     paced[0]["clock"] = json!("unknown");
     assert!(timer_pressure(&paced, &outer, true).is_err());
     let tmp = tempfile::tempdir()?;

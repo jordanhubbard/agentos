@@ -3386,3 +3386,16 @@ compare a separate 65536-iteration EL0 delay profile with the original
 8192 iterations. Preserve the 250 µs timer, all integrity thresholds and
 the 12 attempts. Never pool the two profiles. Require two complete
 same-profile matrices before qualifying deadline replay.
+
+### Clocked supervised recovery under guest page pressure (#464)
+
+Compare the retained-flow v7 timer workload with an opt-in 16 MiB
+page writer in the timer process. Every successful sleep must complete
+one tagged generation. Require independently observed advancement of
+all 4096 page indices during the running refresh under an 8192-page
+ceiling. Validate prior tags, index and generation before replacement
+and check the final generation before successful exit. Verify the
+original timer PID and advancing counts on the destination, clock,
+vector bank, TCP download, application callback, storage and ownership
+checks for direct and file recovery. Reject missing pressure, mixed
+profiles and damaged state. Record exhaustion and all deadline misses.

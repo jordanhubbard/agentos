@@ -2489,3 +2489,29 @@ The separate sleep worker still requests 250 µs. No wall-time spacing
 is inferred from instruction counts. The trial and replay include
 delay_loops=65536 for this profile. Keep failure artifacts even if
 a later trial succeeds.
+
+### Supervised recovery with a 16 MiB page writer
+
+Use the [timer setup](#guest-clock-under-supervised-timer-pressure) in
+each checkout with the following settings for both runs.
+
+```sh
+export TMPDIR=/var/tmp AOS_RECOVERY_SCAN=file AOS_RECEIVER_PERIOD=seven-vmm
+export AOS_RECEIVER_IPC=1 AOS_RECOVERY_PIPELINE=1 AOS_RECOVERY_IRQ=eoi
+export AOS_RECOVERY_TIMER=250us-pages
+timeout -k 30 2520 make qualification-recovery-integrity
+```
+
+Use the same two-directory deadline replay command above. Keep the
+direct-only dirty profile and refresh overrides unset. Each timer
+iteration sleeps, checks the previous generation if present, writes
+32 bytes per 4 KiB page and publishes a tick. The final scan checks
+the last complete generation before exit. The 250 µs value is the
+requested sleep duration. Actual iteration times include scheduling
+and page work. The separate clock process uses the paced loop.
+
+The running refresh must observe all 4096 unique indices advancing
+and copy at most 8192 pages including unrelated changes. The frozen
+pass still checks the full RAM image. The tags cover page headers
+only and have no role in the copy algorithm. Replay checks the refresh
+receipt and rejects pooling across workload profiles.

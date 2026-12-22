@@ -152,7 +152,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                     || (guest_clock::supervised() && std::env::var_os("AOS_FP_DIRTY").is_none()))
                 && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
                 && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file"),
-            "timer load requires 250us, 250us-clock or 250us-paced with supervised retained-flow precopy"
+            "timer load requires 250us, 250us-clock 250us-paced or 250us-pages with supervised retained-flow precopy"
         );
     }
     let retain_online = online_v7 && keep.is_some();
@@ -226,6 +226,15 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         precopy_mode.as_deref() == Some(std::ffi::OsStr::new("copy"))
             && storage.as_deref() == Some("transfer"),
     )?;
+    let refresh_limit = if guest_clock::pages() {
+        ensure!(
+            std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").is_none(),
+            "page timer fixes refresh budget"
+        );
+        8192
+    } else {
+        refresh_limit
+    };
     let convergence = precopy::convergence(
         std::env::var_os("AOS_FP_CONVERGE_PAGES").as_deref(),
         refresh_limit == 8192

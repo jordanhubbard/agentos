@@ -257,6 +257,9 @@ pub(super) fn start(
     if guest_clock::paced() {
         compiler.arg("-DAOS_CLOCK_PACED=1");
     }
+    if guest_clock::pages() {
+        compiler.arg("-DAOS_TIMER_PAGES=1");
+    }
     if dirty {
         compiler.arg("-DAOS_DIRTY_PAGES=1");
     }
@@ -348,13 +351,20 @@ pub(super) fn start(
     fs::write(run.dir.join("fp-start.console"), &setup)?;
     let (pid, born) = armed_identity(&setup)?;
     if timer {
+        let wait = if guest_clock::pages() {
+            "for n in 1 2 3 4 5 6 7 8; do sleep 1; kill -0 $tp || break; test -s /tmp/ticks && break; done"
+        } else {
+            "sleep 1"
+        };
         let out = node.challenge(cc, profile,
-            r#"/tmp/fp timer 3<>/tmp/ctrl >/tmp/ticks & tp=$!; sleep 1; kill -0 $tp && printf '\nticks-%s %s %s\n' start "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' ready"#,
+            &format!(r#"/tmp/fp timer 3<>/tmp/ctrl >/tmp/ticks & tp=$!; {wait}; kill -0 $tp && printf '\nticks-%s %s %s\n' start "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' ready"#),
             "timer-ready")?;
         let (child, count) = timer_sample(&out, "start")?;
         let mut start = json!({"phase":"timer-start","pid":child,"count":count,"sleep_us":250});
         if guest_clock::supervised() {
-            start["clock"] = if guest_clock::paced() {
+            start["clock"] = if guest_clock::pages() {
+                json!("pages")
+            } else if guest_clock::paced() {
                 json!("paced")
             } else {
                 json!(true)

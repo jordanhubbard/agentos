@@ -397,8 +397,10 @@ pub(super) fn sweep(
     );
     let (digest, spans, pages) = if let Some((source, mode)) = &src.source_ram {
         ensure!(receiver.1.len() == 256, "wrong direct receiver frame count");
-        let mut sample = (!frozen && round >= 2 && std::env::var_os("AOS_FP_DIRTY").is_some())
-            .then(Changed::default);
+        let mut sample = (!frozen
+            && round >= 2
+            && (guest_clock::pages() || std::env::var_os("AOS_FP_DIRTY").is_some()))
+        .then(Changed::default);
         let result = direct(
             source,
             mem,

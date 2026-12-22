@@ -75,7 +75,7 @@ fail:
 exit:
     mov x8, #93
     svc #0
-#ifdef AOS_DIRTY_PAGES
+#if defined(AOS_DIRTY_PAGES) || defined(AOS_TIMER_PAGES)
 allocate_pages:
     mov x0, #0
     mov x1, #0x1000000
@@ -91,6 +91,9 @@ allocate_pages:
     umov x4, v0.d[1]
     mov w2, #'R'
     mov x15, #0
+#ifdef AOS_TIMER_PAGES
+    b timer_loop
+#endif
 next_generation:
     add x15, x15, #1
     mov x13, x12
@@ -116,6 +119,9 @@ initialize_page:
     add x14, x14, #1
     cmp x14, #4096
     b.ne write_page
+#ifdef AOS_TIMER_PAGES
+    b publish_tick
+#else
     cmp x15, #1
     b.ne check_signal
     stlrb w2, [x9]              // Ready only after all pages exist.
@@ -123,7 +129,8 @@ check_signal:
     ldarb w1, [x9]
     cmp w1, w2
     b.eq next_generation
-    // Check the last completed generation before returning FP state.
+#endif
+verify_generation:
     mov x13, x12
     mov x14, #0
 check_page:
@@ -139,7 +146,12 @@ check_page:
     add x14, x14, #1
     cmp x14, #4096
     b.ne check_page
+#ifdef AOS_TIMER_PAGES
+    mov x0, #0
+    b exit
+#else
     b done
+#endif
 #endif
 #ifdef AOS_CLOCK_SAMPLE
 clock_start:
@@ -233,16 +245,24 @@ timer_worker:
     mov x12, #0xd090
     movk x12, #3, lsl #16
     stp xzr, x12, [sp]
-    mov x13, #0x100000
+    mov x27, #0x100000
+#ifdef AOS_TIMER_PAGES
+    ldr q0, [x9, #16]
+    b allocate_pages
+#endif
 timer_loop:
-    ldarb w12, [x9]
-    cmp w12, #'R'
+    ldarb w26, [x9]
+    cmp w26, #'R'
     b.ne timer_done
     mov x0, sp
     mov x1, #0
     mov x8, #101
     svc #0
     cbnz x0, fail
+#ifdef AOS_TIMER_PAGES
+    b next_generation          // Publish only fully checked and written passes.
+publish_tick:
+#endif
     mov x0, #1
     mov x1, x9
     mov x2, #1
@@ -250,10 +270,15 @@ timer_loop:
     svc #0
     cmp x0, #1
     b.ne fail
-    subs x13, x13, #1
+    subs x27, x27, #1
     b.ne timer_loop
     b fail
 timer_done:
+#ifdef AOS_TIMER_PAGES
+    cbz x15, fail
+    b verify_generation
+#else
     mov x0, #0
     b exit
+#endif
 #endif

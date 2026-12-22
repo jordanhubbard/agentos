@@ -1,0 +1,4 @@
+absent Error: page workload mismatch
+partial Error: invalid guest page refresh
+mixed Error: changed or mixed timer pressure
+replay Error: recovery callback at or over five seconds
