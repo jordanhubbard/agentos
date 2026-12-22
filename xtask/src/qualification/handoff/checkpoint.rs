@@ -132,6 +132,15 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let precopy_mode = std::env::var_os("AOS_FP_PRECOPY");
     let online_v7 = precopy_mode.is_some();
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
+    if let Some(mode) = std::env::var_os("AOS_RECOVERY_IRQ") {
+        ensure!(
+            custody
+                && online_v7
+                && (mode == "spread" || mode == "withhold")
+                && std::env::var_os("AOS_FP_BACKOFF").is_none(),
+            "IRQ retry requires supervised v7 precopy and spread or withhold"
+        );
+    }
     let retain_online = online_v7 && keep.is_some();
     let storage = std::env::var("AOS_FP_STORAGE").ok();
     let stage = std::env::var("AOS_FP_STAGE");
@@ -796,6 +805,8 @@ pub(super) fn test(
         && std::env::var_os("AOS_KEEP_CHECKPOINT").as_deref() == Some(std::ffi::OsStr::new("1"));
     let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
+    let irq_policy = std::env::var("AOS_RECOVERY_IRQ").ok();
+    let mut first_request = None;
     let mut refusals = fp::Refusals::default();
     let mut blocked = 0u64;
     let mut drain_error = None;
@@ -861,7 +872,8 @@ pub(super) fn test(
                 .release(run, dir)?;
         }
         let occupied = (401..405).filter(|i| w(*i) != 0).count();
-        let rehearsal = independent && !online_ram && attempt < plan.earliest;
+        let rehearsal = (independent && !online_ram && attempt < plan.earliest)
+            || irq_policy.as_deref() == Some("withhold");
         run.event(
             json!({"cut_attempt":attempt,"occupied_lrs":occupied,"rehearsal":rehearsal,
                          "elapsed_ms":start.elapsed().as_millis()}),
@@ -889,6 +901,21 @@ pub(super) fn test(
             true
         };
         let eligible = occupied == 0 && in_loop && w(6) == 1;
+        if online_v7 && el0 {
+            // EXPORT_RETRY is published after export_interrupts. Never
+            // interpret an invalid page as a current interrupt sample.
+            let irqs = (!busy).then(|| {
+                (401..405)
+                    .filter_map(|i| w(i).checked_sub(1))
+                    .collect::<Vec<_>>()
+            });
+            let begin = *first_request.get_or_insert(request);
+            run.event(json!({"phase":"source-irq","attempt":attempt,
+                "policy":irq_policy.as_deref().unwrap_or("fixed"),
+                "irqs":irqs,"queued":(!busy).then(||w(405)),
+                "request_us":request,"suspended_us":suspended,"span_us":suspended-begin,
+                "accepted":eligible && !rehearsal,"withheld":eligible && rehearsal}))?;
+        }
         if eligible && !rehearsal {
             if fp_retry || measure_move {
                 final_stop = Some((request, suspended));
@@ -928,7 +955,11 @@ pub(super) fn test(
             }
             0
         } else {
-            refusals.delay(&plan, attempt, busy, w(511))
+            if irq_policy.is_some() && !busy && occupied > 0 && w(511) == 11 {
+                fp::irq_wait(attempt)
+            } else {
+                refusals.delay(&plan, attempt, busy, w(511))
+            }
         };
         if fp_retry || measure_move {
             run.event(

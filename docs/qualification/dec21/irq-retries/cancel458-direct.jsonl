@@ -1,0 +1,18 @@
+{"event":{"accepted":false,"attempt":1,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":5,"span_us":109977,"suspended_us":109982,"withheld":true},"us":89413430}
+{"event":{"accepted":false,"attempt":2,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":278873,"span_us":385736,"suspended_us":385741,"withheld":true},"us":89689576}
+{"event":{"accepted":false,"attempt":3,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":691971,"span_us":802181,"suspended_us":802186,"withheld":true},"us":90109983}
+{"event":{"accepted":false,"attempt":4,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":1249069,"span_us":1359367,"suspended_us":1359372,"withheld":true},"us":90665071}
+{"event":{"accepted":false,"attempt":5,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":1808133,"span_us":1917986,"suspended_us":1917991,"withheld":true},"us":91220346}
+{"event":{"accepted":false,"attempt":6,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":2354821,"span_us":2464906,"suspended_us":2464911,"withheld":true},"us":91767483}
+{"event":{"accepted":false,"attempt":7,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":2907027,"span_us":3017994,"suspended_us":3017999,"withheld":true},"us":92320574}
+{"event":{"accepted":false,"attempt":8,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":3525523,"span_us":3634580,"suspended_us":3634585,"withheld":true},"us":92943735}
+{"event":{"accepted":false,"attempt":9,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":4093943,"span_us":4203380,"suspended_us":4203385,"withheld":true},"us":93505993}
+{"event":{"accepted":false,"attempt":10,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":4645591,"span_us":4755471,"suspended_us":4755476,"withheld":true},"us":94058593}
+{"event":{"accepted":false,"attempt":11,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":5198370,"span_us":5298748,"suspended_us":5298753,"withheld":true},"us":94603146}
+{"event":{"accepted":false,"attempt":12,"irqs":[],"phase":"source-irq","policy":"withhold","queued":0,"request_us":5742581,"span_us":5853188,"suspended_us":5853193,"withheld":true},"us":95160393}
+{"event":{"phase":"replica-cancelled","reason":"incomplete binding","sealed":false},"us":95186055}
+{"event":{"attempts":12,"phase":"fp-source-resumed","relocated_witness":false},"us":95192548}
+{"event":{"damage":false,"expected":"06fc4a5ea52305eaa299854153ab7d5c8a96b04d5d28e5868ab3e8837c04d601","job_profile":null,"matched":true,"nice":null,"observed":"06fc4a5ea52305eaa299854153ab7d5c8a96b04d5d28e5868ab3e8837c04d601","phase":"fp-result"},"us":100276958}
+{"event":{"disk":"14b299a6cab100e88a9db7d0ee754dc73661bf015f2eb3da75cb48af420edb28","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":2174052,"writes":22},"us":106952054}
+{"event":{"after_source_exit":true,"phase":"cancelled-storage-revoked"},"us":107000396}
+{"event":{"released":true,"revision":9,"slot":3},"us":107055947}

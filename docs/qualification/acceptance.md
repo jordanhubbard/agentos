@@ -3277,3 +3277,13 @@ the consumer even on short input, excess data, wrong digest or write
 failure. Retain all subsequent scans. Reject mixed copy profiles in
 the deadline gate. Repeat fresh complete matrices under the same
 schedule and load, retaining all misses.
+
+### Source IRQ retries (#458)
+
+Compare two fresh full retained-flow recovery matrices using spread
+retries with the fixed schedule. Keep the 12 suspension limit and require
+an empty GIC list, verified FP state and successful export. Measure first
+request to final suspension separately from callback time. Report IRQ
+samples only on completed v7 probes. Force withholding through attempt
+12 and require source progress, no publication or fence, storage
+revocation, slot release and cleanup. Preserve incomplete attempts.

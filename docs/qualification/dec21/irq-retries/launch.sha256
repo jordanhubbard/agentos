@@ -1,0 +1,3 @@
+1c159b2da8ce6a463df6cd549d2d61145d8ec7a6f12bdef00a47bf0657515567  xtask/src/qualification/handoff/checkpoint.rs
+c56ed39c39b04fc4e9ecc9678f961cb0edbbea278efb7415c469abb88aad6d96  xtask/src/qualification/handoff/checkpoint/fp.rs
+bb7420bf53ca1e020b1c009ecca6a38b73365c7a47f31babdc9670bcf8f6efc7  xtask/src/qualification/recovery_integrity.rs

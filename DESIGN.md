@@ -88,6 +88,10 @@ The [v7 experiment](docs/qualification/receiver.md#address-independent-el0-hando
 accepts aligned AArch64 EL0 cuts without a workload signature and checks
 register state on the guest TCB before activation. An asserted unmasked
 virtual timer at source capture requires another suspension attempt.
+The [IRQ retry probe](docs/qualification/volume.md#source-interrupt-retries)
+observes the source GIC shadow during a stopped v7 export. It varies
+only the host wait after resuming an occupied source. The controller
+cannot clear a pending interrupt or admit a cut using this hint.
 The [offline loader](docs/qualification/receiver.md#retain-and-inspect-a-complete-v7-guest-cut)
 can also check the original v7 guest cut on a fresh board. It runs a
 bounded register-transfer routine without activating the workload.

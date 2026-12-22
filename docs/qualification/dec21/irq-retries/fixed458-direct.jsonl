@@ -1,0 +1,2 @@
+{"event":{"accepted":true,"attempt":1,"irqs":[],"phase":"source-irq","policy":"fixed","queued":0,"request_us":6,"span_us":110320,"suspended_us":110326,"withheld":false},"us":71617375}
+{"event":{"disk":"3259dd7c62199d5bf4f33755b5082fe8addf8fa744e3b396f337c3ac0cab9d10","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":2293642,"writes":11},"us":71738093}

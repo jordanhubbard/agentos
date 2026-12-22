@@ -264,11 +264,56 @@ fn timing(events: &[Value], evidence: &Value, mode: &str) -> Result<Value> {
     )
 }
 
+fn admission(rows: &[Value], policy: &str) -> Result<Value> {
+    ensure!(matches!(policy, "fixed" | "spread"), "invalid IRQ policy");
+    let probes: Vec<_> = rows.iter().filter(|r| r["phase"] == "source-irq").collect();
+    ensure!(
+        (1..=12).contains(&probes.len()),
+        "missing or excess IRQ probes"
+    );
+    let first = probes[0]["request_us"]
+        .as_u64()
+        .context("missing request")?;
+    let mut end = first;
+    let mut occupied = 0;
+    for (i, p) in probes.iter().enumerate() {
+        let request = p["request_us"].as_u64().context("missing request")?;
+        ensure!(request >= end, "overlapping IRQ probes");
+        end = p["suspended_us"].as_u64().context("missing suspension")?;
+        let accepted = i + 1 == probes.len();
+        ensure!(
+            p["attempt"] == i + 1
+                && p["policy"] == policy
+                && p["accepted"] == accepted
+                && p["withheld"] == false
+                && end >= request
+                && p["span_us"] == end - first,
+            "invalid IRQ probe"
+        );
+        if let Some(irqs) = p["irqs"].as_array() {
+            ensure!(
+                irqs.len() <= 4 && irqs.iter().all(Value::is_u64) && (!accepted || irqs.is_empty()),
+                "invalid interrupt sample"
+            );
+            occupied += usize::from(!irqs.is_empty());
+        } else {
+            ensure!(
+                !accepted && p["irqs"].is_null(),
+                "missing final interrupt sample"
+            );
+        }
+    }
+    Ok(json!({"policy":policy,"attempts":probes.len(),"occupied":occupied,"span_us":end-first}))
+}
+
 fn read_events(dir: &Path) -> Result<Vec<Value>> {
     let mut events = Vec::new();
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let mut row: Value = serde_json::from_str(&line?)?;
-        if row["event"]["phase"].is_string() || row["event"]["receiver_period"].is_string() {
+        if row["event"]["phase"].is_string()
+            || row["event"]["receiver_period"].is_string()
+            || row["event"]["released"] == true
+        {
             let mut event = row["event"].take();
             event["outer_us"] = row["us"].take();
             events.push(event);
@@ -284,6 +329,7 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
     let mut instances = std::collections::BTreeSet::new();
     let mut samples = Vec::new();
     let mut profile = None;
+    let mut schedule = None;
     ensure!(runs.len() >= 2, "need at least two matrices");
     for root in runs {
         let root = root.canonicalize()?;
@@ -309,6 +355,18 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
             ensure!(dir.canonicalize()? == dir, "redirected child");
             let raw: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
             let rows = read_events(&dir)?;
+            let policy = trial["admission"]["policy"].as_str().unwrap_or("fixed");
+            ensure!(
+                *schedule.get_or_insert(policy.to_owned()) == policy,
+                "mixed IRQ policies"
+            );
+            let worker = read_events(&dir.join("worker"))?;
+            if !trial["admission"].is_null() || worker.iter().any(|e| e["phase"] == "source-irq") {
+                ensure!(
+                    trial["admission"] == admission(&worker, policy)?,
+                    "changed IRQ receipt"
+                );
+            }
             let actual = verify(case, &raw, &rows).with_context(|| format!("{name} {case}"))?;
             ensure!(
                 trial["case"] == case
@@ -372,6 +430,90 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
     Ok(())
 }
 
+fn cancelled(dir: &Path, result: &Value) -> Result<Value> {
+    let rows = read_events(&dir.join("worker"))?;
+    let outer = read_events(dir)?;
+    ensure!(result["suite"] == "checkpoint-supervisor" && result["passed"] == false
+        && result["error"] == "supervisor exited before barrier"
+        && result["cleanup"]["scratch_removed"] == true
+        && result["cleanup"]["children_remaining"] == 0
+        && result["cleanup"]["owner_lost"] == false
+        && fs::read_to_string(dir.join("supervisor.stderr"))?.lines()
+            .any(|s|s=="Error: no eligible FP cut, source checked and reservation cancelled"),
+        "unrelated supervisor failure");
+    ensure!(
+        !rows.iter().chain(&outer).any(|e| matches!(
+            e["phase"].as_str(),
+            Some("fp-sealed" | "supervised-precopy" | "commit" | "destination-writer" | "staged")
+        )),
+        "cancelled source escaped"
+    );
+    let mut attempts = 0;
+    let mut withheld = 0;
+    let mut resumed = 0;
+    let mut milestones = Vec::new();
+    for r in &rows {
+        match r["phase"].as_str() {
+            Some("source-irq") => {
+                attempts += 1;
+                ensure!(
+                    r["policy"] == "withhold"
+                        && r["attempt"] == attempts
+                        && r["accepted"] == false
+                        && attempts == resumed + 1,
+                    "bad withheld attempt"
+                );
+                if r["withheld"] == true {
+                    ensure!(r["irqs"] == json!([]), "occupied withheld sample");
+                    withheld += 1;
+                }
+            }
+            Some("fp-retry") => {
+                resumed += 1;
+                ensure!(
+                    r["attempt"] == resumed
+                        && resumed == attempts
+                        && r["running_us"].as_u64().context("missing resume")?
+                            >= r["resume_us"].as_u64().context("missing resume request")?,
+                    "missing source resume"
+                );
+            }
+            Some("replica-cancelled") if r["sealed"] == false && resumed == 12 => {
+                milestones.push("replica")
+            }
+            Some("fp-source-resumed") if r["attempts"] == 12 => milestones.push("source"),
+            Some("fp-result")
+                if r["matched"] == true
+                    && r["expected"].is_string()
+                    && r["expected"] == r["observed"] =>
+            {
+                milestones.push("witness")
+            }
+            Some("storage-revoked")
+                if r["retained_denied"] == json!(["write", "flush", "read", "reconnect"]) =>
+            {
+                milestones.push("revoked")
+            }
+            Some("cancelled-storage-revoked") if r["after_source_exit"] == true => {
+                milestones.push("exit")
+            }
+            None if r["released"] == true && r["slot"] == 3 => milestones.push("released"),
+            _ => {}
+        }
+    }
+    ensure!(
+        attempts == 12
+            && resumed == 12
+            && withheld > 0
+            && milestones == ["replica", "source", "witness", "revoked", "exit", "released"],
+        "incomplete source cancellation"
+    );
+    Ok(
+        json!({"case":"irq-cancel","complete_matrix":false,"attempts":attempts,"withheld":withheld,
+        "resumed":resumed,"checked":milestones,"child":dir.file_name().unwrap().to_string_lossy()}),
+    )
+}
+
 pub(super) fn test(run: &Run) -> Result<Value> {
     let pin = private_dir().tempdir_in(&run.dir)?;
     let binary = pin.path().join("xtask");
@@ -385,9 +527,16 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             "timed recovery requires seven or seven-vmm"
         );
     }
+    let cancel = selected.as_deref() == Some("irq-cancel");
+    if cancel {
+        ensure!(
+            reader.is_some() && std::env::var_os("AOS_RECOVERY_IRQ").is_none(),
+            "irq-cancel requires a timed profile and sets its own IRQ policy"
+        );
+    }
     let mut trials = Vec::new();
     for case in CASES {
-        if selected.as_deref().is_some_and(|name| name != case) {
+        if !cancel && selected.as_deref().is_some_and(|name| name != case) {
             continue;
         }
         let mut cmd = Command::new(&binary);
@@ -419,6 +568,9 @@ pub(super) fn test(run: &Run) -> Result<Value> {
                 );
             }
         }
+        if cancel {
+            cmd.env("AOS_RECOVERY_IRQ", "withhold");
+        }
         let mut child = run.launch(&mut cmd, case)?;
         let started = Instant::now();
         let status = loop {
@@ -443,6 +595,13 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             "foreign child"
         );
         let result: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
+        if cancel {
+            ensure!(
+                status.code() == Some(1),
+                "unexpected cancellation exit {status}"
+            );
+            return cancelled(&dir, &result);
+        }
         ensure!(
             status.code() == Some(if case.starts_with("commit-") { 1 } else { 0 }),
             "unexpected {case} exit {status}"
@@ -456,6 +615,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             row["period"] = json!(period);
             row["timing"] = timing(&events, &result["evidence"], mode)?;
         }
+        row["admission"] = admission(
+            &read_events(&dir.join("worker"))?,
+            &std::env::var("AOS_RECOVERY_IRQ").unwrap_or_else(|_| "fixed".into()),
+        )?;
         row["child"] = json!(dir.file_name().unwrap().to_string_lossy());
         run.event(row.clone())?;
         trials.push(row);
@@ -469,6 +632,35 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             .all(|row| row["timing"]["under_limit"] == true)
     });
     Ok(json!({"complete_matrix":complete,"both_callbacks_under_limit":deadline,"trials":trials}))
+}
+
+#[test]
+fn admission_requires_an_ordered_empty_final_sample() -> Result<()> {
+    let rows = [
+        json!({"phase":"source-irq","policy":"spread","attempt":1,"irqs":[27,36],
+            "accepted":false,"withheld":false,"request_us":10,"suspended_us":22,"span_us":12}),
+        json!({"phase":"source-irq","policy":"spread","attempt":2,"irqs":[],
+            "accepted":true,"withheld":false,"request_us":28,"suspended_us":40,"span_us":30}),
+    ];
+    assert_eq!(
+        admission(&rows, "spread")?,
+        json!({"policy":"spread","attempts":2,"occupied":1,"span_us":30})
+    );
+    assert!(admission(&rows, "fixed").is_err());
+    assert!(admission(&rows[..1], "spread").is_err());
+    for (field, value) in [
+        ("attempt", json!(3)),
+        ("irqs", json!([27])),
+        ("irqs", Value::Null),
+        ("request_us", json!(21)),
+        ("span_us", json!(31)),
+        ("withheld", json!(true)),
+    ] {
+        let mut bad = rows.clone();
+        bad[1][field] = value;
+        assert!(admission(&bad, "spread").is_err(), "{field}");
+    }
+    Ok(())
 }
 
 #[test]

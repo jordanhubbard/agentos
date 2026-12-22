@@ -2302,3 +2302,37 @@ able to rewrite the trusted ledger, bypass flock, restore snapshots of
 both roots or run an independent copy can break the assumptions. Do not
 use this as host fencing. If the decision is absent or validation fails,
 keep the store offline for review. Do not recreate stop.json from logs.
+
+### Source interrupt retries
+
+Use the same Linux prerequisites as [timed recovery](#timing-recovery-from-a-storage-grant).
+Run the spread command twice in independent evidence directories.
+
+```sh
+export TMPDIR=/var/tmp AOS_RECOVERY_SCAN=file AOS_RECEIVER_PERIOD=seven-vmm AOS_RECOVERY_PIPELINE=1
+timeout -k 30 2520 make qualification-recovery-integrity
+AOS_RECOVERY_IRQ=spread timeout -k 30 2520 make qualification-recovery-integrity
+AOS_INTEGRITY_CASE=irq-cancel timeout -k 30 540 make qualification-recovery-integrity
+```
+
+The default waits 137, 274 and then 411 ms between ordinary retries.
+For a completed FP-context refusal with occupied list registers, spread
+waits 100 + (37 × attempt modulo 100) ms after resuming. The distinct
+offsets sample different parts of the nominal 100 ms period. Host wakeup,
+QEMU progress and the guest schedule are independent. Success requires a
+fresh suspension and all existing checks. Stop after 12 attempts.
+
+The trusted host logs at most four virtual IRQ numbers per probe from
+the private v7 page in worker/events.jsonl. An empty list differs from a
+missing sample on block refusal. Numbers identify pending or active
+shadow entries at suspension. They cannot establish delivery or track
+the identity of individual interrupt occurrences. The IRQ queue count
+is separate. Admission span runs from the first suspend request to
+the final suspension acknowledgment. Recovery callback timing starts
+later at controller loss. Keep the schedules separate during replay.
+
+The standalone irq-cancel case deliberately withholds acceptable cuts.
+Require 12 resumes, at least one eligible refusal, an unsealed replica,
+a matching source witness, revoked provider access and a released slot.
+The child must fail before the barrier with the specific cancellation
+diagnostic. A passing negative test cannot count toward a full matrix.

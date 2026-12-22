@@ -59,6 +59,19 @@ pub(super) enum ContextWait {
     Drain,
 }
 
+// Spread repeated IRQ probes across the 100 ms scheduling period.
+// This is a host delay hint only. Never reconstruct or clear a guest IRQ.
+pub(super) fn irq_wait(attempt: u64) -> u64 {
+    100 + (37 * attempt) % 100
+}
+
+#[test]
+fn irq_retries_cover_distinct_offsets() {
+    let offsets: std::collections::BTreeSet<_> = (1..12).map(irq_wait).collect();
+    assert_eq!(offsets.len(), 11);
+    assert!(offsets.iter().all(|v| (100..200).contains(v)));
+}
+
 #[derive(Default)]
 pub(super) struct Refusals {
     block: u64,
