@@ -1,0 +1,4 @@
+171beb23cbc838ad22c7cb55e0c3d837a62100e52ffab136a1f5adadee6a13a2  docs/qualification/acceptance.md
+ab77d929d4790fcb3a66d404802efe6ce3515a02f286dd4f16b773ef222dbbb4  xtask/src/qualification/handoff/checkpoint/import.rs
+39ff1fa6e0e78bae6b83b51ea16d51ec724f58e1dc06adfb646c4f4cddef5b13  xtask/src/qualification/handoff/gateway.rs
+9f267f7ad3183c66780ee2c9206d778823f94d9482d9e7276c0831b571e828de  xtask/src/qualification/quorum/supervisor/linux/storage.rs

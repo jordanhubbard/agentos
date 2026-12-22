@@ -12,6 +12,7 @@ The [split placement test](docs/qualification/volume.md#split-placement-for-dire
 The [retained gateway profile](docs/qualification/volume.md#retaining-a-guest-download-across-controller-loss) keeps a private network endpoint under the observer so a recovered guest can finish an existing TCP download.
 The [preboot option](docs/qualification/volume.md#preboot-a-recovery-spare) assigns the reserved third slot to a blank observer-owned receiver while the source still runs.
 [Direct spare restore](docs/qualification/volume.md#direct-restore-into-the-prebooted-spare) loads the sealed RAM component into isolated guest frames and checks them again before import.
+The [postcommit RAM check](docs/qualification/volume.md#recovered-ram-before-writer-admission) validates the paused recovery receiver's v7 frame order and hashes resident RAM again before requesting a destination writer. It relies on the trusted observer and exclusive access to the backing file.
 The [guest scheduling experiment](docs/qualification/standby.md#guest-callback-scheduling-during-direct-recovery) correlates shell and child CPU ticks with the recovered download. It changes only the test workload when explicitly requested.
 The [custodian replacement lab](docs/qualification/custody.md) records a local inventory on quorum and tests a fresh process at three cold recovery boundaries.
 The [quorum authorization lab](docs/qualification/roles.md) scopes each replacement identity and tests reader and publisher rotation.

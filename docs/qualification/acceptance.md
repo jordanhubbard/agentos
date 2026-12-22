@@ -3220,3 +3220,15 @@ grant consumption before START, then in a separate trial after over
 child, paused takeover refusal, verified child exit, fresh dispatch,
 clean progress and stable retirement. Check both source serial outcomes
 and both direct and FAT boot paths. Rerun the consecutive crash cases.
+
+### Recovered RAM at the ownership boundary
+
+After recovery ownership commits and the disk passes its final host
+check, require the paused receiver to retain its original distributor
+and ordered frame map in clock-checked state 7. Hash the resident
+512 MiB in guest order before permitting the recovered storage writer.
+Reject a swapped pair of valid frame addresses and a bit flip in the
+last byte of guest RAM. Neither damaged trial may admit a recovery
+writer, issue recovery activation intent or reconnect the switch.
+Require normal retained TCP and guest journal checks across controller
+failure with the guard active. Retain failures and cleanup receipts.

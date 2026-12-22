@@ -651,7 +651,7 @@ version("fence/{id}/retired-2") = "0"
     );
     let direct = matches!(
         std::env::var("AOS_FP_PREBOOT").as_deref(),
-        Ok("direct" | "ram-damage")
+        Ok("direct" | "ram-damage" | "commit-damage" | "commit-map")
     );
     let direct_spare = if direct {
         Some(spare.as_mut().context("no direct recovery spare")?)

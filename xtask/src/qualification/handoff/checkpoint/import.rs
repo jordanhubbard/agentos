@@ -324,6 +324,10 @@ pub(super) fn receiver(
 }
 
 pub(super) fn receiver_frames(mem: &File, page: u64) -> Result<(u64, Vec<u64>)> {
+    receiver_map(mem, page, 2)
+}
+
+fn receiver_map(mem: &File, page: u64, state: u64) -> Result<(u64, Vec<u64>)> {
     const BASE: u64 = 0x40000000;
     const BLOCK: u64 = 2 << 20;
     let mut control = [0; 4096];
@@ -331,10 +335,10 @@ pub(super) fn receiver_frames(mem: &File, page: u64) -> Result<(u64, Vec<u64>)> 
     let word = |i: usize| u64::from_le_bytes(control[8 * i..8 * i + 8].try_into().unwrap());
     ensure!(
         word(0) == 0x414f534558503031
-            && matches!(word(1), 5..=7)
+            && matches!((state, word(1)), (2, 5..=7) | (7, 7))
             && word(2) == 256
             && word(3) == BASE
-            && word(6) == 2,
+            && word(6) == state,
         "unexpected receiver ABI"
     );
     let mut seen = std::collections::HashSet::new();
@@ -357,6 +361,18 @@ pub(super) fn receiver_frames(mem: &File, page: u64) -> Result<(u64, Vec<u64>)> 
         offsets.push(p - BASE);
     }
     Ok((dist, offsets))
+}
+
+// The full import readback precedes timer translation and the recovery
+// transaction. Check the paused board itself again before writer admission.
+#[cfg(target_os = "linux")]
+fn committed_ram(mem: &File, page: u64, dist: u64, offsets: &[u64], pin: &str) -> Result<()> {
+    let (current, frames) = receiver_map(mem, page, 7)?;
+    ensure!(
+        current == dist && frames == offsets,
+        "committed receiver frame map changed"
+    );
+    precopy::readback(mem, &frames, pin).context("committed receiver RAM changed")
 }
 
 // Only the dedicated corrupt-spare experiment changes its primary input.
@@ -1675,6 +1691,59 @@ pub(super) fn import_stopped(
                 run.event(json!({"phase":"committed-disk-verified","pid":dst.vm.0.id(),"disk_sha256":hash}))?;
             }
             #[cfg(target_os = "linux")]
+            if recovered {
+                let nic = port.as_ref().context("recovery NIC missing")?;
+                warm::require_idle(nic)?;
+                ensure!(
+                    dst.status()? == "paused",
+                    "receiver running before commit scan"
+                );
+                let pin = export["ram_sha256"]
+                    .as_str()
+                    .context("missing recovery RAM hash")?;
+                let fault = std::env::var("AOS_FP_PREBOOT").ok();
+                match fault.as_deref() {
+                    Some("commit-damage") => {
+                        let at = offsets[255] + BLOCK - 1;
+                        let mut byte = [0];
+                        mem.read_exact_at(&mut byte, at)?;
+                        mem.write_all_at(&[byte[0] ^ 1], at)?;
+                        run.event(json!({"phase":"committed-ram-damaged","byte":256*BLOCK-1}))?;
+                    }
+                    Some("commit-map") => {
+                        let mut entries = [0; 16];
+                        mem.read_exact_at(&mut entries, page + 7 * 8)?;
+                        entries.rotate_left(8);
+                        mem.write_all_at(&entries, page + 7 * 8)?;
+                        run.event(json!({"phase":"committed-map-swapped","frames":[0,1]}))?;
+                    }
+                    _ => {}
+                }
+                let start = Instant::now();
+                let scan = committed_ram(&mem, page, dist, &offsets, pin);
+                let elapsed = start.elapsed().as_micros();
+                ensure!(
+                    dst.status()? == "paused",
+                    "receiver resumed during commit scan"
+                );
+                warm::require_idle(nic)?;
+                if let Err(err) = scan {
+                    dst.destination
+                        .as_mut()
+                        .context("missing recovered destination")?
+                        .readback(run, id, "committed", hash)?;
+                    run.event(json!({"phase":"committed-ram-rejected","cut":digest,"pid":dst.vm.0.id(),
+                        "error":err.to_string(),"elapsed_us":elapsed,"paused":true,"nic_idle":true}))?;
+                    return Err(err);
+                }
+                ensure!(
+                    !matches!(fault.as_deref(), Some("commit-damage" | "commit-map")),
+                    "commit fault undetected"
+                );
+                run.event(json!({"phase":"committed-ram-verified","cut":digest,"pid":dst.vm.0.id(),
+                        "elapsed_us":elapsed,"ram_sha256":pin,"frames":offsets.len(),"bytes":BLOCK*offsets.len() as u64}))?;
+            }
+            #[cfg(target_os = "linux")]
             if let Some(target) = &mut dst.destination {
                 target.admit(run, id, &digest, hash, dst.vm.0.id(), store, recovered)?;
                 ensure!(dst.status()? == "paused", "receiver ran during grant");
@@ -2666,6 +2735,49 @@ fn load_from(run: &Run, input: &Path, pin: &str, expected: Option<(&str, &str)>)
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn committed_map_is_ordered_and_clock_checked() -> Result<()> {
+        let file = tempfile::tempfile()?;
+        file.set_len(4096)?;
+        let put = |index: u64, val: u64| file.write_all_at(&val.to_le_bytes(), index * 8);
+        let base = 0x40000000u64;
+        let frame = 2 << 20;
+        let dist = base + frame;
+        for (i, v) in [
+            (0, 0x414f534558503031),
+            (1, 7),
+            (2, 256),
+            (3, base),
+            (6, 2),
+            (399, dist),
+        ] {
+            put(i, v)?;
+        }
+        for i in 0..256 {
+            put(7 + i, base + (2 + i) * frame)?;
+        }
+        let (_, expected) = receiver_frames(&file, 0)?;
+        assert!(receiver_map(&file, 0, 7).is_err());
+        put(6, 7)?;
+        assert_eq!(receiver_map(&file, 0, 7)?, (dist, expected.clone()));
+        assert!(receiver_frames(&file, 0).is_err());
+        put(1, 6)?;
+        assert!(receiver_map(&file, 0, 7).is_err());
+        put(1, 7)?;
+        put(7, base + expected[1])?;
+        assert!(receiver_map(&file, 0, 7).is_err());
+        put(8, base + expected[0])?;
+        assert!(receiver_map(&file, 0, 7).is_ok());
+        assert_eq!(
+            committed_ram(&file, 0, dist, &expected, "")
+                .unwrap_err()
+                .to_string(),
+            "committed receiver frame map changed"
+        );
+        Ok(())
+    }
 
     #[test]
     fn parallel_stage_joins_before_returning_errors() -> Result<()> {

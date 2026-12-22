@@ -2014,6 +2014,42 @@ ram-damage case require recovery-frame-damaged at frame 255, a readback
 digest failure before import submission and no fallback or dispatch.
 The stale revision patch also applies with direct and granted.
 
+### Recovered RAM before writer admission
+
+Use the Linux direct pre-copy setup above. Recovery owner confirmation
+precedes the last disk check. While QEMU is paused in clock-checked
+state 7 and its private NIC is idle, the controller rechecks the
+distributor and the ordered 256-frame list and hashes 512 MiB from
+the receiver. The hash must match the exported RAM digest before it
+calls the destination writer admission path. See the [trial
+receipts](dec21/committed-ram/README.md).
+
+```sh
+export AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_GATEWAY=hold TMPDIR=/var/tmp
+timeout -k 20 480 make qualification-fp-recovery AOS_FP_PREBOOT=direct AOS_FP_RECOVER=dual-reply
+timeout -k 20 480 make qualification-fp-recovery AOS_FP_RECOVER=granted
+```
+
+First unset any inherited AOS_FP_PREBOOT. Require committed-ram-verified
+between committed-disk-verified and destination-writer in the outer
+events.jsonl. Match the PID, cut and RAM digest to the recovered guest.
+Require actual retained TCP completion and journal validation.
+
+Run the following injections individually with the same exports.
+Both commands must fail.
+
+```sh
+timeout -k 20 480 make qualification-fp-recovery AOS_FP_PREBOOT=commit-damage AOS_FP_RECOVER=dual-reply
+timeout -k 20 480 make qualification-fp-recovery AOS_FP_PREBOOT=commit-map AOS_FP_RECOVER=granted
+```
+
+Require committed-ram-rejected after the specific injected change,
+an idle private NIC, a paused board, a denied provider write probe
+and clean teardown. Reject a timeout or unrelated failure. No
+destination-writer, dispatch-intent, standby-linked or dispatched
+event may appear for the recovery board. Preserve the existing
+ownership records. Do not infer that a failed run permits a retry.
+
 ## Retain a witnessed cold disk
 
 Use the same private local filesystem prerequisites as above and the
