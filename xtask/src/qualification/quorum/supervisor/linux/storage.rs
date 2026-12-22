@@ -496,13 +496,39 @@ version("fence/{id}/destination-3") = "0""#
         (stat.dev(), stat.ino()) == (meta.dev(), meta.ino()),
         "replaced volume"
     );
-    let retired = handoff::volume::epoch::retire(run, &destination, id)?;
-    ensure!(
-        sha256_file(&destination.join("work.raw"))? == retired
-            && sha256_file(&dir.join("source.raw"))? == hash,
-        "storage changed"
-    );
-    run.event(json!({"phase":"storage-custody","reaped":children,"owner_revision":epoch,"slot_revision":slot,"elapsed_ms":start.elapsed().as_millis()}))?;
+    let retire = || -> Result<String> {
+        let retired = handoff::volume::epoch::retire(run, &destination, id)?;
+        ensure!(
+            sha256_file(&destination.join("work.raw"))? == retired
+                && sha256_file(&dir.join("source.raw"))? == hash,
+            "storage changed"
+        );
+        Ok(retired)
+    };
+    let preboot = std::env::var("AOS_FP_PREBOOT").ok();
+    let retired = if mode == "granted"
+        && precopy
+        && gateway.is_some()
+        && std::env::var_os("AOS_RECOVERY_SCAN").is_some()
+        && matches!(preboot.as_deref(), Some("1" | "direct"))
+    {
+        spare
+            .as_mut()
+            .context("missing file staging spare")?
+            .stage_during_retirement(
+                run,
+                &sealed,
+                &pin,
+                id,
+                cut,
+                slot,
+                preboot.as_deref() == Some("direct"),
+                retire,
+            )?
+    } else {
+        retire()?
+    };
+    run.event(json!({"phase":"storage-custody","loss_at_us":start.duration_since(run.start).as_micros(),"reaped":children,"owner_revision":epoch,"slot_revision":slot,"elapsed_ms":start.elapsed().as_millis()}))?;
     let mut events = race::complete(&fs::read(worker.join("events.jsonl"))?)?;
     if mode == "missing" {
         events.retain(|v| v["phase"] != "destination-readback");

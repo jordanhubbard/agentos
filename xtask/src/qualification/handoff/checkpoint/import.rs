@@ -108,7 +108,7 @@ pub(super) fn cut_id(id: &str, image: &str, guest: &Value, disk: &str) -> String
 
 pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
     let mut services = Vec::new();
-    let combined = matches!(profile, "seven" | "seven-vcpu" | "eight");
+    let combined = matches!(profile, "seven" | "seven-vcpu" | "seven-vmm" | "eight");
     if combined || profile == "net" {
         services.extend(["net_pd", "net_virt"]);
     }
@@ -133,6 +133,14 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
     let mut cadence = serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
+    let monitor = profile == "seven-vmm";
+    let mut monitors = serial
+        .lines()
+        .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM only "));
+    ensure!(
+        monitors.next() == monitor.then_some("2500/10000") && monitors.next().is_none(),
+        "unexpected receiver VMM-only scheduling period"
+    );
     let short = profile == "seven-vcpu";
     ensure!(
         cadence.next() == short.then_some("2500/10000") && cadence.next().is_none(),
@@ -148,7 +156,7 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
         "receiver period mismatch for {profile}: {bound:?}"
     );
     Ok(
-        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"extra_sc_bytes":bound.len() * (1024 - 128)}),
+        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"extra_sc_bytes":(bound.len() + usize::from(monitor)) * (1024 - 128)}),
     )
 }
 
@@ -469,6 +477,78 @@ fn stage_ram(
     Ok(())
 }
 
+// One writer, one ordered digest consumer. Only two frame buffers
+// circulate. Neither the reader nor the hasher can mutate a buffer
+// while the other side owns it. Keep the return queue large enough
+// for both buffers, including on early I/O failure.
+fn pipeline_ram(
+    mut input: impl Read,
+    mem: &File,
+    offsets: &[u64],
+    frame: usize,
+    pin: &Value,
+) -> Result<()> {
+    use std::sync::mpsc::sync_channel;
+    let (recycle, ready) = sync_channel(2);
+    let (submit, work) = sync_channel::<Vec<u8>>(2);
+    for _ in 0..2 {
+        recycle.send(vec![0; frame])?;
+    }
+    std::thread::scope(|scope| -> Result<()> {
+        let worker =
+            std::thread::Builder::new().spawn_scoped(scope, move || -> Result<String> {
+                let mut digest = Sha256::new();
+                for buf in work {
+                    digest.update(&buf);
+                    recycle
+                        .send(buf)
+                        .map_err(|_| anyhow::anyhow!("RAM writer closed"))?;
+                }
+                Ok(format!("{:x}", digest.finalize()))
+            })?;
+        let copy = (|| -> Result<()> {
+            for &offset in offsets {
+                let mut buf = ready.recv()?;
+                input.read_exact(&mut buf)?;
+                mem.write_all_at(&buf, offset)?;
+                submit
+                    .send(buf)
+                    .map_err(|_| anyhow::anyhow!("RAM digest consumer closed"))?;
+            }
+            ensure!(input.read(&mut [0])? == 0, "excess RAM data");
+            Ok(())
+        })();
+        drop(submit);
+        let digest = worker
+            .join()
+            .map_err(|_| anyhow::anyhow!("RAM digest worker panicked"))?;
+        copy?;
+        if digest? != *pin {
+            return Err(anyhow::Error::msg(RamMismatch));
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn pipelined_frames_preserve_order_and_join_on_error() -> Result<()> {
+    let bytes = b"abcdefgh12345678";
+    let pin = json!(format!("{:x}", Sha256::digest(bytes)));
+    let mem = tempfile::tempfile()?;
+    let map = [8, 0, 12, 4];
+    pipeline_ram(&bytes[..], &mem, &map, 4, &pin)?;
+    let mut actual = [0; 16];
+    mem.read_exact_at(&mut actual, 0)?;
+    assert_eq!(&actual, b"efgh5678abcd1234");
+    assert!(pipeline_ram(&bytes[..15], &mem, &map, 4, &pin).is_err());
+    assert!(pipeline_ram(&bytes[..], &mem, &map[..3], 4, &pin).is_err());
+    assert!(pipeline_ram(&bytes[..], &mem, &[8, 0, u64::MAX, 4], 4, &pin).is_err());
+    assert!(pipeline_ram(&bytes[..], &mem, &map, 4, &json!("wrong"))
+        .unwrap_err()
+        .is::<RamMismatch>());
+    Ok(())
+}
+
 // Only the caller owns QMP, disk, quorum and the run log. The RAM
 // worker is joined even on controller failure. No submission can race a write.
 pub(super) fn stage_pair(
@@ -697,12 +777,17 @@ pub(super) fn import_stopped(
                 Some(component(&dir.join("ram.bin"), BLOCK * map.1.len() as u64)?)
             };
             let readback = ram.is_none();
+            let pipeline = live.as_ref().is_some_and(|l| l.admission.is_some())
+                && std::env::var_os("AOS_RECOVERY_PIPELINE").is_some();
             let ready_us = begin.elapsed().as_micros();
             let start = Instant::now();
             let (disk_us, ram_us) = stage_pair(
                 parallel,
                 || standby.stage_ready(run, &dir.join("target.raw"), hash),
                 || match ram {
+                    Some(file) if pipeline => {
+                        pipeline_ram(file, &mem, &map.1, BLOCK as usize, &export["ram_sha256"])
+                    }
                     Some(file) => {
                         stage_ram(file, &mem, &map.1, BLOCK as usize, &export["ram_sha256"])
                     }
@@ -723,7 +808,7 @@ pub(super) fn import_stopped(
             );
             warm::require_idle(&standby.port)?;
             run.event(
-                    json!({"phase":"fp-stage","recovery_readback":readback,"parallel":parallel,"pid":standby.node.vm.0.id(),
+                    json!({"phase":"fp-stage","pipelined":pipeline,"recovery_readback":readback,"parallel":parallel,"pid":standby.node.vm.0.id(),
                     "ready_us":ready_us,"disk_us":disk_us,"ram_us":ram_us,"total_us":total_us}),
                 )?;
             staged = Some(map);
@@ -1357,11 +1442,32 @@ pub(super) fn import_stopped(
         run.event(json!({"phase":phase,"pid":dst.vm.0.id()}))?;
     }
     let readback = private_dir().tempdir_in(dir)?;
+    #[cfg(target_os = "linux")]
+    let recovery_scan = live
+        .as_ref()
+        .is_some_and(|t| t.admission.is_some() && t.held_since.is_some())
+        && dst.destination.is_some()
+        && std::env::var_os("AOS_RECOVERY_SCAN").is_some();
+    #[cfg(not(target_os = "linux"))]
+    let recovery_scan = false;
+    if recovery_scan {
+        let mode = std::env::var("AOS_RECOVERY_SCAN")?;
+        ensure!(
+            wanted == 7
+                && scan_mode.is_none()
+                && !replacing
+                && seed_stage.is_none()
+                && matches!(mode.as_str(), "compare-parallel" | "file"),
+            "invalid recovery scan"
+        );
+        scan_mode = Some(mode);
+    }
     let target = if let Some(mode) = scan_mode.as_deref() {
         ensure!(
             wanted == 7
-                && job::direct_clock()
-                && (replacing || matches!(seed_stage, Some(SeedStage::Verified(_))))
+                && (recovery_scan
+                    || (job::direct_clock()
+                        && (replacing || matches!(seed_stage, Some(SeedStage::Verified(_))))))
                 && (matches!(
                     mode,
                     "compare" | "compare-parallel" | "planned-parallel" | "file" | "damage"
@@ -1482,6 +1588,18 @@ pub(super) fn import_stopped(
         bail!("final receiver RAM mismatch, staged owner retained");
     }
     let mut received = received?;
+    // Keep local measurement metadata outside the serialized guest image.
+    // The complete image must still equal the original at recovery release.
+    let recovery_readback = if recovery_scan {
+        Some(
+            received
+                .as_object_mut()
+                .and_then(|r| r.remove("receiver_scan"))
+                .context("missing recovery scan receipt")?,
+        )
+    } else {
+        None
+    };
     ensure!(
         damage.is_none(),
         "injected corruption escaped final verification"
@@ -1537,6 +1655,9 @@ pub(super) fn import_stopped(
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,
         "clock":{"receiver_counter":read(0),"cntvoff":read(1),"cval":cval,"frequency_mismatch_rejected":true},
         "export":export,"readback":received,"disk_sha256":hash,"overlap_rejected":true,"activated":false});
+    if let Some(scan) = recovery_readback {
+        receipt["recovery_scan"] = scan;
+    }
     if replacing {
         let trial = live.as_mut().context("no replacement")?;
         let cut = cut_id(id, &trial.image, &received, hash);
@@ -2454,8 +2575,23 @@ pub(in super::super::super) struct RecoveryLink {
 // Keep the observer's blank board outside the failed controller's tree.
 // Its backing directory must outlive its monitor, process and provider.
 #[cfg(target_os = "linux")]
+#[derive(Debug)]
+enum StagedRam {
+    Copied,
+    Pending(File),
+    Loaded,
+}
+#[cfg(target_os = "linux")]
+#[derive(Debug)]
+struct StagedRecovery {
+    pin: String,
+    manifest: Value,
+    ram: StagedRam,
+}
+
+#[cfg(target_os = "linux")]
 pub(in super::super::super) struct RecoverySpare {
-    loaded: Option<(String, Value)>,
+    loaded: Option<StagedRecovery>,
     board: warm::Standby,
     dir: tempfile::TempDir,
     image: String,
@@ -2464,7 +2600,124 @@ pub(in super::super::super) struct RecoverySpare {
 }
 
 #[cfg(target_os = "linux")]
+fn copy_and_retire(
+    input: &Path,
+    pin: &str,
+    dir: &Path,
+    direct: bool,
+    retire: impl FnOnce() -> Result<String>,
+) -> Result<(String, StagedRecovery, u128, u128, u128)> {
+    let start = Instant::now();
+    let (retired, manifest, retire_us, copy_start, copy_end) =
+        std::thread::scope(|scope| -> Result<_> {
+            let worker = std::thread::Builder::new().spawn_scoped(scope, || -> Result<_> {
+                let begin = start.elapsed().as_micros();
+                // Direct loading keeps the opened descriptor, never a pathname.
+                // Hash and install RAM only after the ownership checks.
+                let mut ram = StagedRam::Copied;
+                let manifest = if direct {
+                    stage_parts(
+                        input,
+                        pin,
+                        dir,
+                        Some(&mut |_, file| {
+                            ram = StagedRam::Pending(file);
+                            Ok(())
+                        }),
+                    )?
+                } else {
+                    stage_checkpoint(input, pin, dir)?
+                };
+                Ok((
+                    StagedRecovery {
+                        pin: pin.into(),
+                        manifest,
+                        ram,
+                    },
+                    begin,
+                    start.elapsed().as_micros(),
+                ))
+            });
+            let retired = retire();
+            let elapsed = start.elapsed().as_micros();
+            let copied = worker?
+                .join()
+                .map_err(|_| anyhow::anyhow!("recovery file worker panicked"))?;
+            let retired = retired?;
+            let (manifest, begin, end) = copied?;
+            Ok((retired, manifest, elapsed, begin, end))
+        })?;
+
+    Ok((retired, manifest, retire_us, copy_start, copy_end))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn failed_copy_still_retires_provider() -> Result<()> {
+    let input = private_dir().tempdir()?;
+    let dir = private_dir().tempdir()?;
+    fs::write(input.path().join("manifest.json"), b"{}")?;
+    let mut retired = false;
+    let error = copy_and_retire(input.path(), "wrong", dir.path(), false, || {
+        retired = true;
+        Ok("retired".into())
+    })
+    .unwrap_err();
+    assert!(retired);
+    assert_eq!(error.to_string(), "checkpoint manifest digest mismatch");
+    assert!(fs::read_dir(dir.path())?.next().is_none());
+    let error = copy_and_retire(input.path(), "wrong", dir.path(), false, || {
+        bail!("retirement failed")
+    })
+    .unwrap_err();
+    assert_eq!(error.to_string(), "retirement failed");
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
 impl RecoverySpare {
+    // The copy thread knows only two private directories and the pin.
+    // It never sees the provider, QMP, store, guest memory or a grant.
+    pub fn stage_during_retirement(
+        &mut self,
+        run: &Run,
+        input: &Path,
+        pin: &str,
+        id: &str,
+        cut: &str,
+        slot: u64,
+        direct: bool,
+        retire: impl FnOnce() -> Result<String>,
+    ) -> Result<String> {
+        ensure!(
+            self.slot == slot
+                && self.loaded.is_none()
+                && self.board.recovered_map.is_none()
+                && self.board.seed.is_none()
+                && !self.dir.path().join("destination/writer").try_exists()?,
+            "invalid file staging spare"
+        );
+        let dir = self.dir.path();
+        let (retired, staged, retire_us, copy_start, copy_end) =
+            copy_and_retire(input, pin, dir, direct, retire)?;
+        let manifest = &staged.manifest;
+        ensure!(
+            offline_version(manifest)? == 7
+                && manifest["instance"] == id
+                && manifest["cut"] == cut
+                && manifest["execution_image"] == self.image,
+            "wrong staged file recovery package"
+        );
+        run.event(
+            json!({"phase":"recovery-files-staged","deferred_ram":direct,"pin":pin,"cut":cut,
+            "pid":self.board.node.vm.0.id(),"slot_revision":slot,
+            "retire_us":retire_us,"copy_us":copy_end-copy_start,
+            "overlap_us":copy_end.min(retire_us).saturating_sub(copy_start)}),
+        )?;
+        self.loaded = Some(staged);
+        Ok(retired)
+    }
+
     // Stage only into a blank, isolated receiver. Possession of the
     // package or its verified frames does not grant execution authority.
     pub fn load_frames(
@@ -2477,9 +2730,9 @@ impl RecoverySpare {
         slot: u64,
     ) -> Result<Value> {
         let started = Instant::now();
+        let prepared = self.loaded.take();
         ensure!(
             self.slot == slot
-                && self.loaded.is_none()
                 && self.board.recovered_map.is_none()
                 && self.board.seed.is_none()
                 && !self.dir.path().join("destination/writer").try_exists()?,
@@ -2503,6 +2756,15 @@ impl RecoverySpare {
                     && m["execution_image"] == self.image,
                 "wrong direct recovery package"
             );
+            if std::env::var_os("AOS_RECOVERY_PIPELINE").is_some() {
+                return pipeline_ram(
+                    ram,
+                    &self.board.mem,
+                    &map.1,
+                    2 << 20,
+                    &m["guest"]["ram_sha256"],
+                );
+            }
             stage_ram(
                 ram,
                 &self.board.mem,
@@ -2511,7 +2773,16 @@ impl RecoverySpare {
                 &m["guest"]["ram_sha256"],
             )
         };
-        let manifest = stage_parts(input, pin, self.dir.path(), Some(&mut load))?;
+        let manifest = if let Some(staged) = prepared {
+            ensure!(staged.pin == pin, "changed recovery manifest");
+            let StagedRam::Pending(ram) = staged.ram else {
+                bail!("unexpected direct staging state")
+            };
+            load(&staged.manifest, ram)?;
+            staged.manifest
+        } else {
+            stage_parts(input, pin, self.dir.path(), Some(&mut load))?
+        };
         self.board.check_ready()?;
         ensure!(
             !self.dir.path().join("ram.bin").try_exists()?,
@@ -2531,7 +2802,11 @@ impl RecoverySpare {
             run.event(json!({"phase":"recovery-frame-damaged","frame":255}))?;
         }
         self.board.recovered_map = Some(map);
-        self.loaded = Some((pin.to_owned(), manifest.clone()));
+        self.loaded = Some(StagedRecovery {
+            pin: pin.to_owned(),
+            manifest: manifest.clone(),
+            ram: StagedRam::Loaded,
+        });
         Ok(manifest)
     }
     pub fn prepare(run: &Run, image: String, slot: u64) -> Result<Self> {
@@ -2591,12 +2866,21 @@ pub(in super::super::super) fn restore_sealed(
         (private_dir().tempdir()?, None, None)
     };
     let dir = tmp.path();
-    let m = if let Some((prior, m)) = loaded {
+    let m = if let Some(staged) = loaded {
+        let direct = match staged.ram {
+            StagedRam::Pending(_) => bail!("unverified pending RAM"),
+            StagedRam::Loaded => true,
+            StagedRam::Copied => false,
+        };
         ensure!(
-            prior == pin && !dir.join("ram.bin").try_exists()?,
-            "changed direct recovery pin"
+            staged.pin == pin
+                && dir.join("ram.bin").try_exists()? != direct
+                && prepared
+                    .as_ref()
+                    .is_some_and(|(board, _, _, _)| board.recovered_map.is_some() == direct),
+            "changed recovery pin or staging mode"
         );
-        m
+        staged.manifest
     } else {
         stage_checkpoint(input, pin, dir)?
     };
@@ -2911,6 +3195,16 @@ mod tests {
             .into_iter()
             .map(|name| format!("[rt] receiver 1000/100000 {name}\n"))
             .collect::<String>();
+        let only = "[rt] receiver primary VMM only 2500/10000\n";
+        let monitor = format!("{services}{only}");
+        assert_eq!(
+            check_period(&monitor, "seven-vmm").unwrap()["extra_sc_bytes"],
+            7168
+        );
+        assert!(check_period(&monitor, "seven").is_err());
+        assert!(check_period(&services, "seven-vmm").is_err());
+        assert!(check_period(&format!("{monitor}{only}"), "seven-vmm").is_err());
+        assert!(check_period(&monitor.replace("2500/", "2501/"), "seven-vmm").is_err());
         let marker = "[rt] receiver primary VMM and guest 2500/10000\n";
         let short = format!("{services}{marker}");
         assert_eq!(

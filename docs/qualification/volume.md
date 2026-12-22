@@ -2052,6 +2052,106 @@ It excludes neither changes after observation nor host tampering.
 TMPDIR=/var/tmp make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_GATEWAY=hold AOS_FP_PREBOOT=commit-timer AOS_FP_RECOVER=dual-reply
 ```
 
+### Timing recovery from a storage grant
+
+Use a private Linux qualification checkout with the same three voter,
+NBD, Buildroot, local scratch and toolchain prerequisites as the
+retained-gateway runs. Keep the default integrity matrix above as
+a separate regression. Start with a clean qualification environment.
+Use independent evidence directories for repeats. The optional scan
+requires a prebooted receiver and the retained gateway.
+
+```sh
+export TMPDIR=/var/tmp
+export AOS_RECEIVER_PERIOD=seven-vmm
+for path in direct file
+do
+  timeout -k 30 540 make qualification-recovery-integrity AOS_RECOVERY_SCAN=compare-parallel AOS_INTEGRITY_CASE="$path" || exit 1
+done
+timeout -k 30 2520 make qualification-recovery-integrity AOS_RECOVERY_SCAN=file
+```
+
+Repeat the final command with fresh workloads. To measure the standard
+VMM period use `AOS_RECEIVER_PERIOD=seven` with the same commands.
+The child limit remains 480 seconds. Failed cuts, partial matrices
+and timeouts are inconclusive for timing. Preserve those directories.
+
+Both intact cases lose the original controller after the provider
+grants writes but before dispatch. The observer retains a third 2 GiB
+board, a private gateway and the original TCP flow. After reaping
+the old processes and checking exclusive custody the observer starts
+a scoped file worker alongside provider retirement. File staging copies
+the sealed package into a private directory. Direct staging holds the
+opened RAM descriptor and copies the other components. The controller
+joins both operations. It validates the sealed identity, slot and image
+and checks quorum records before installing direct frames. Failure
+cannot turn an opened descriptor into a grant. No guest memory is
+written by the copy thread.
+
+Here `AOS_RECOVERY_SCAN=file` selects a digest of the stopped receiver's
+open memory backing for the first post-import check. It is independent
+of how the source RAM arrived. The comparison mode also dumps the same
+guest RAM through QMP. Both use guest address order, verify the workload
+token and require agreement with the export. The post-commit VMM and
+RAM checks and the NBD write probes still run. The three corruptions
+retain the original fault points.
+
+The optional seven-vmm profile sets the primary VMM to 2500 µs per
+10000 µs, leaves the guest at 25000 per 100000 and uses a larger
+refill list for the VMM. Each retains a quarter of its period.
+Seven services each use 1000 per 100000. Their scheduling contexts
+and the VMM's cost 7168 additional bytes together. Require the unique
+serial binding markers and actual native IPC and denial counters.
+Repeated scheduling evidence is specific to this QEMU configuration.
+
+Read `evidence.trials[].timing` in the parent result. The windows in
+microseconds partition loss to guest callback. Each window ends at
+a supervisor event except the final window, which ends at receipt
+of the guest digest. The first window includes the joined copy and
+retirement. Their individual durations overlap. Never add them to the
+window total. The second covers the remaining custody checks, standby
+population and frame staging. Import includes the negative submissions.
+Readback includes clock translation. Ownership ends at commit, then
+revalidation ends after the final RAM digest. Grant ends at writer
+publication, activation at dispatch and guest at callback.
+
+Functional pass alone does not certify latency. Require a full matrix,
+distinct cuts and `both_callbacks_under_limit` true on repeated
+runs. A single-case result has a null aggregate. Each callback
+must be strictly below 5000000 µs. This is a controller failure
+measurement with a surviving gateway and sealed state. It does not
+measure planned migration pause or prove physical failover.
+
+The optional pipeline overlaps RAM writes with hashing. It uses two
+2 MiB frame buffers. Only one worker can own a buffer at a time. The
+writer reads each frame in guest order, writes it at the validated
+offset and passes the buffer to the digest worker. The worker returns
+it only after hashing. The writer joins the worker on every return
+path. The existing checks still require exact input length, the export
+digest, an independent post-import readback and a final RAM scan.
+
+To evaluate a repeat series, set the same schedule and reader for both
+runs. Preserve the two printed parent directory paths in `first` and
+`second`. Leave the original child directories beside their parents.
+Use local paths without whitespace. Unset AOS_RECOVERY_PIPELINE to
+measure the serial copy profile separately.
+
+```sh
+export TMPDIR=/var/tmp AOS_RECEIVER_PERIOD=seven-vmm
+export AOS_RECOVERY_SCAN=file AOS_RECOVERY_PIPELINE=1
+timeout -k 30 2520 make qualification-recovery-integrity
+timeout -k 30 2520 make qualification-recovery-integrity
+RECOVERY_RUNS="$first $second" make qualification-check-recovery-deadline
+```
+
+The last command replays each child receipt and phase log. Use all
+runs from a series, including misses. It refuses incomplete matrices,
+repeated instances or cuts, mixed periods, copy modes or readers, and
+a callback at or over five seconds. Complete evidence prints JSON
+before a deadline failure. These are trusted local logs. The checker
+cannot detect deliberate replacement of a complete evidence tree.
+Record build provenance, concurrent load and cancellations separately.
+
 ### Recovered RAM before writer admission
 
 Use the Linux direct pre-copy setup above. Recovery owner confirmation

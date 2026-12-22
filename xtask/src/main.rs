@@ -33,6 +33,12 @@ enum Cmd {
     /// Verify a staged transfer stopped after losing storage and both receivers.
     #[cfg(target_os = "linux")]
     CheckFpLoss { run: std::path::PathBuf },
+    /// Verify two or more complete, independent v7 recovery matrices.
+    #[cfg(target_os = "linux")]
+    CheckRecoveryDeadline {
+        #[arg(required = true, num_args = 2..)]
+        runs: Vec<std::path::PathBuf>,
+    },
     /// Check direct v7 transfer receipts and enforce the application deadline.
     #[cfg(target_os = "linux")]
     CheckFpSeries {
@@ -156,6 +162,10 @@ fn main() -> anyhow::Result<()> {
         Cmd::CheckFpCancel { run } => cmd_test::qualification::check_fp_cancel(&run),
         #[cfg(target_os = "linux")]
         Cmd::CheckFpLoss { run } => cmd_test::qualification::check_fp_loss(&run),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckRecoveryDeadline { runs } => {
+            cmd_test::qualification::check_recovery_deadline(&runs)
+        }
         #[cfg(target_os = "linux")]
         Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs),
         #[cfg(target_os = "linux")]

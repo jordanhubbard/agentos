@@ -1,0 +1,20 @@
+{"event":{"bytes":8192,"gateway":3947790,"instance":"18f36e6db08653f4","phase":"gateway-held"},"us":60145044}
+{"event":{"extra_sc_bytes":7168,"receiver_period":"seven-vmm","short_monitor_only":true,"short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"],"short_vcpu":false},"us":88736270}
+{"event":{"disk":"954554cf57907d04223cbc617508272c71344b4c9d4d038b20b35d1b759fd8f6","old_connection_denied":true,"phase":"provider-retired","write_denied":true},"us":115279014}
+{"event":{"elapsed_ms":366,"loss_at_us":114983098,"owner_revision":10,"phase":"storage-custody","reaped":[4091386,4091388,4158997],"slot_revision":7},"us":115349852}
+{"event":{"cut":"a742eb01c6a9a8add26956a93fc1e6c8469c6045d78f9ef2c5797358f7516b1d","pages":[131072,228,204],"phase":"supervised-precopy","ram_sha256":"88bf6c3c203e73194a2f19e67d54f5c939a2154f2e5cca8a6bf2ae41763e3637","seal_us":1254638},"us":115393283}
+{"event":{"bytes":536870912,"children":[4091443,4091395],"cut":"a742eb01c6a9a8add26956a93fc1e6c8469c6045d78f9ef2c5797358f7516b1d","elapsed_us":587833,"frames":256,"phase":"sealed-frames-loaded","pin":"ad3be960536b5c030bab53fb52b501876ea0cc0dd49a0a8d1b56c4f2bf9bbd1c","ram_sha256":"88bf6c3c203e73194a2f19e67d54f5c939a2154f2e5cca8a6bf2ae41763e3637"},"us":116129182}
+{"event":{"gateway":3947790,"held_us":55996327,"phase":"gateway-retained"},"us":116141351}
+{"event":{"children":[4091443,4091395],"cut":"a742eb01c6a9a8add26956a93fc1e6c8469c6045d78f9ef2c5797358f7516b1d","elapsed_us":1248060,"phase":"preboot-reused","slot_revision":7},"us":116231168}
+{"event":{"admission":[10,7],"cut":"a742eb01c6a9a8add26956a93fc1e6c8469c6045d78f9ef2c5797358f7516b1d","elapsed_ms":1257,"manifest_sha256":"ad3be960536b5c030bab53fb52b501876ea0cc0dd49a0a8d1b56c4f2bf9bbd1c","phase":"replacement-ready"},"us":116240556}
+{"event":{"disk_us":108524,"parallel":true,"phase":"fp-stage","pid":4091443,"ram_us":251239,"ready_us":79381,"recovery_readback":true,"total_us":251371},"us":116580830}
+{"event":{"load_us":33908,"negative_us":282952,"phase":"fp-submit","pid":4091443},"us":116924459}
+{"event":{"expected":"88bf6c3c203e73194a2f19e67d54f5c939a2154f2e5cca8a6bf2ae41763e3637","frames":256,"mode":"file","phase":"receiver-scan","qmp_us":null,"scan_us":313283,"sha256":"88bf6c3c203e73194a2f19e67d54f5c939a2154f2e5cca8a6bf2ae41763e3637"},"us":117275591}
+{"event":{"elapsed_ms":2367,"parallel_verify":true,"phase":"verified-before-activation","verify_us":33922},"us":117350428}
+{"event":{"disk":"954554cf57907d04223cbc617508272c71344b4c9d4d038b20b35d1b759fd8f6","phase":"destination-readback","point":"early","probe_write_denied":true,"provider":4091395},"us":117473414}
+{"event":{"activated":false,"cut":"a742eb01c6a9a8add26956a93fc1e6c8469c6045d78f9ef2c5797358f7516b1d","epoch":3,"phase":"commit"},"us":117768731}
+{"event":{"disk_sha256":"954554cf57907d04223cbc617508272c71344b4c9d4d038b20b35d1b759fd8f6","phase":"committed-disk-verified","pid":4091443},"us":117818419}
+{"event":{"cut":"a742eb01c6a9a8add26956a93fc1e6c8469c6045d78f9ef2c5797358f7516b1d","distributor_bytes":4096,"elapsed_us":37506,"phase":"committed-state-verified","pid":4091443,"words":505},"us":117866412}
+{"event":{"frames":[0,1],"phase":"committed-map-swapped"},"us":117888584}
+{"event":{"disk":"954554cf57907d04223cbc617508272c71344b4c9d4d038b20b35d1b759fd8f6","phase":"destination-readback","point":"committed","probe_write_denied":true,"provider":4091395},"us":117982560}
+{"event":{"cut":"a742eb01c6a9a8add26956a93fc1e6c8469c6045d78f9ef2c5797358f7516b1d","elapsed_us":169,"error":"committed receiver frame map changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":4091443},"us":117990939}

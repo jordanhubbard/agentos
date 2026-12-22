@@ -120,6 +120,11 @@ the isolated receiver samples the stopped guest again after ownership
 commit. Only the trusted FP capture stub receives guest CPU time during
 this check. The controller verifies the translated timer, CPU, FP,
 device and interrupt state, then scans guest RAM before granting writes.
+The [timed recovery experiment](docs/qualification/volume.md#timing-recovery-from-a-storage-grant)
+overlaps private checkpoint file preparation with storage retirement.
+A direct transfer keeps the RAM descriptor pending until custody checks
+pass. The optional shorter VMM scheduling period preserves its CPU share
+and leaves the guest's period unchanged.
 If clean suspension attempts run out before fencing, the controller
 reaps both receivers, checks the resumed source and releases the
 cancelled owner and its spare reservation in one transaction.

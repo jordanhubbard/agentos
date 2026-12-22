@@ -3243,3 +3243,37 @@ direct and file-backed cases to resume the original workload over
 TCP. Change CNTV_CVAL through seL4 in a negative run and require a
 register mismatch, paused receiver, idle NIC, denied provider write,
 no dispatch and complete disposable cleanup.
+
+### Timed recovery readback
+
+For #457, compare the original QMP dump and direct backing digest of
+the same stopped v7 replacement after import for file and direct staging.
+Require the full 512 MiB digest, token, map, unchanged export and
+post-commit checks. Keep the five corruption and intact matrix cases.
+Measure loss through application callback with a common granted fault,
+prebooted third slot, seven short service periods, native IPC and
+continuous writes. Require preserved TCP, FP, journal and complete
+cleanup. Evaluate the strict five-second deadline separately across
+repeated fresh runs. Preserve misses and source cancellations.
+
+For the optional seven-vmm experiment require the original guest
+25000/100000 reservation, a primary VMM 2500/10000 reservation with
+a larger refill list, the same seven service bindings and a unique
+post-bind diagnostic. Reject missing, repeated or inconsistent evidence.
+Keep the baseline period unchanged. Evaluate full guest progress,
+readback equivalence and native IPC pressure before interpreting timing.
+
+Overlap only private file staging and retirement after all prior
+children are reaped and exclusive disk custody is confirmed. Keep the
+original file and RAM digest checks, bind staged data to the exact pin,
+cut, image, instance and slot and join both operations on failure.
+No writer or guest execution is authorized by the staging result.
+Require a recorded overlap interval and rejection of a bad manifest
+even if the retirement branch succeeded.
+
+For the optional pipelined RAM copy, allow at most two owned 2 MiB
+buffers. Hash exactly the bytes written, in guest frame order. Join
+the consumer even on short input, excess data, wrong digest or write
+failure. Retain all subsequent scans. Reject mixed copy profiles in
+the deadline gate. Repeat fresh complete matrices under the same
+schedule and load, retaining all misses.

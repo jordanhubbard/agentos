@@ -1,0 +1,36 @@
+test cmd_test::qualification::handoff::checkpoint::import::failed_copy_still_retires_provider ... ok
+test cmd_test::qualification::handoff::checkpoint::import::pipelined_frames_preserve_order_and_join_on_error ... ok
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ignored, requires NASM, QEMU and SeaBIOS
+test cmd_test::qualification::receiver_series::loss::timing_requires_both_imports_and_positive_intervals ... ok
+test cmd_test::qualification::recovery_integrity::refusal_requires_a_bound_probe_and_no_grant ... ok
+test cmd_test::qualification::recovery_integrity::timing_requires_matched_staging_and_a_strict_deadline ... ok
+test result: ok. 357 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.84s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test --offline -p xtask identical_sata_write -- --ignored --nocapture
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 357 filtered out; finished in 0.64s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running `_build/cargo/debug/xtask policy-check`
+[policy-check] repository language and UI policy passed
+tests/test_e13_agent_boot.c:493:56: warning: ‘%x’ directive output may be truncated writing 2 bytes into a region of size between 1 and 8 [-Wformat-truncation=]
+:.1:2: error: intentional build failure
+test result: ok. 357 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.92s
+tests/platform/../api/framework.h:50:12: warning: ‘_tap_todo’ defined but not used [-Wunused-variable]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.

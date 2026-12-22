@@ -3981,9 +3981,19 @@ void root_task_main(const seL4_BootInfo *bi)
             }
             const bool short_period = (group & AGENTOS_RECEIVER_GROUPS) != 0u;
 #endif
+#ifdef AGENTOS_RECEIVER_SHORT_VMM
+            /* Shorten only the primary monitor's refill interval. Guest
+             * execution retains its own longer, independent reservation. */
+            _Static_assert(AGENTOS_RECEIVER_GROUPS == 7 && VMM_SC_BUDGET_US == 25000u &&
+                           VMM_SC_PERIOD_US == 100000u, "invalid receiver VMM profile");
+            const bool short_monitor = pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd);
+#endif
             const bool frequent_refills=frame_service || cc_service || execution_runner
 #ifdef AGENTOS_RECEIVER_GROUPS
                 || short_period
+#endif
+#ifdef AGENTOS_RECEIVER_SHORT_VMM
+                || short_monitor
 #endif
 #ifdef AGENTOS_TRACE_BATCH
                 || pressure_service
@@ -4028,6 +4038,12 @@ void root_task_main(const seL4_BootInfo *bi)
             if (pd_is_guest_vmm(pd) || execution_runner) {
                 sc_budget = VMM_SC_BUDGET_US;
                 sc_period = VMM_SC_PERIOD_US;
+#ifdef AGENTOS_RECEIVER_SHORT_VMM
+                if (short_monitor) {
+                    sc_budget /= 10u;
+                    sc_period /= 10u;
+                }
+#endif
             } else if (frame_service) {
                 sc_budget = FRAMEBUFFER_SC_BUDGET_US;
                 sc_period = FRAMEBUFFER_SC_PERIOD_US;
@@ -4116,6 +4132,13 @@ void root_task_main(const seL4_BootInfo *bi)
                 continue;
             }
 #ifdef AGENTOS_RECEIVER_GROUPS
+#ifdef AGENTOS_RECEIVER_SHORT_VMM
+            if (short_monitor) {
+                serial_log_t *log = root_diagnostic_log();
+                if (!log || sc_budget != 2500u || sc_period != 10000u || !frequent_refills) return;
+                serial_log_puts(log, "[rt] receiver primary VMM only 2500/10000\n");
+            }
+#endif
             if (short_period && sc_budget == 1000u && sc_period == 100000u) {
                 bindings[bound++] = pd->name;
             }

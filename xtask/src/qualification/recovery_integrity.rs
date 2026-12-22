@@ -163,11 +163,228 @@ fn verify(case: &str, result: &Value, events: &[Value]) -> Result<Value> {
     Ok(summary)
 }
 
+// Phase stamps come from the outer supervisor's monotonic clock. The
+// receipt itself is timed at the socket, before its event is persisted.
+fn timing(events: &[Value], evidence: &Value, mode: &str) -> Result<Value> {
+    let find = |name: &str| -> Result<&Value> {
+        let mut rows = events.iter().filter(|e| e["phase"] == name);
+        let event = rows.next().with_context(|| format!("missing {name}"))?;
+        ensure!(rows.next().is_none(), "duplicate {name}");
+        Ok(event)
+    };
+    let staged = find("recovery-files-staged")?;
+    let overlap = staged["overlap_us"].as_u64().context("missing overlap")?;
+    let stage = find("fp-stage")?;
+    let reused = find("preboot-reused")?;
+    let copy = staged["copy_us"]
+        .as_u64()
+        .context("missing copy interval")?;
+    let retire = staged["retire_us"]
+        .as_u64()
+        .context("missing retirement interval")?;
+    ensure!(
+        overlap > 0
+            && overlap <= copy.min(retire)
+            && staged["pin"].is_string()
+            && evidence["mode"] == "granted"
+            && staged["pin"] == evidence["manifest_sha256"]
+            && staged["pid"] == stage["pid"]
+            && staged["deferred_ram"] == stage["recovery_readback"]
+            && staged["cut"] == evidence["cut"]
+            && reused["cut"] == staged["cut"]
+            && reused["children"][0] == stage["pid"]
+            && staged["slot_revision"] == reused["slot_revision"],
+        "unbound recovery staging or missing overlap"
+    );
+    let scan = find("receiver-scan")?;
+    ensure!(
+        scan["mode"] == mode
+            && scan["frames"] == 256
+            && scan["sha256"].is_string()
+            && scan["sha256"] == evidence["export"]["ram_sha256"]
+            && scan["expected"] == scan["sha256"]
+            && scan["scan_us"].is_u64()
+            && (mode == "file" && scan["qmp_us"].is_null()
+                || mode == "compare-parallel" && scan["qmp_us"].is_u64()),
+        "wrong recovery scan"
+    );
+    let ipc = &evidence["native_ipc"];
+    let rounds = ipc["complete_rounds_min"]
+        .as_u64()
+        .context("missing IPC progress")?;
+    ensure!(
+        rounds > 0
+            && ipc["malformed_denials_min"]
+                == rounds.checked_mul(4).context("IPC count overflow")?
+            && ipc["network_refusals_min"] == rounds,
+        "incomplete native pressure"
+    );
+    let loss = find("storage-custody")?["loss_at_us"]
+        .as_u64()
+        .context("missing loss time")?;
+    let callback = evidence["application_us"]
+        .as_u64()
+        .context("missing application time")?;
+    let mut prior = 0;
+    let mut windows = json!({});
+    for (name, phase) in [
+        ("custody_and_copy", "storage-custody"),
+        ("staging", "fp-stage"),
+        ("import", "fp-submit"),
+        ("readback", "verified-before-activation"),
+        ("ownership", "commit"),
+        ("revalidation", "committed-ram-verified"),
+        ("grant", "destination-writer"),
+        ("activation", "dispatched"),
+        ("guest", "application-receipt"),
+    ] {
+        let event = find(phase)?;
+        let stamp = event["outer_us"]
+            .as_u64()
+            .and_then(|x| x.checked_sub(loss))
+            .context("event before loss")?;
+        let end = if name == "guest" {
+            ensure!(
+                stamp >= callback && event["elapsed_ms"] == callback / 1000,
+                "inconsistent callback"
+            );
+            callback
+        } else {
+            stamp
+        };
+        windows[name] = json!(end
+            .checked_sub(prior)
+            .context("unordered recovery phases")?);
+        prior = end;
+    }
+    Ok(
+        json!({"windows_us":windows,"under_limit":callback<5_000_000,"ipc_rounds_min":rounds,
+        "pipelined":stage["pipelined"]==true,"copy_us":copy,"retire_us":retire,"overlap_us":overlap,
+        "reader":mode,"scan_us":scan["scan_us"],"qmp_us":scan["qmp_us"]}),
+    )
+}
+
+fn read_events(dir: &Path) -> Result<Vec<Value>> {
+    let mut events = Vec::new();
+    for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
+        let mut row: Value = serde_json::from_str(&line?)?;
+        if row["event"]["phase"].is_string() || row["event"]["receiver_period"].is_string() {
+            let mut event = row["event"].take();
+            event["outer_us"] = row["us"].take();
+            events.push(event);
+        }
+    }
+
+    Ok(events)
+}
+
+// Replay the raw children. A parent summary alone cannot establish a deadline.
+pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
+    let mut cuts = std::collections::BTreeSet::new();
+    let mut instances = std::collections::BTreeSet::new();
+    let mut samples = Vec::new();
+    let mut profile = None;
+    ensure!(runs.len() >= 2, "need at least two matrices");
+    for root in runs {
+        let root = root.canonicalize()?;
+        let base = root.parent().context("missing evidence base")?;
+        let parent: Value = serde_json::from_reader(File::open(root.join("result.json"))?)?;
+        let trials = parent["evidence"]["trials"]
+            .as_array()
+            .context("missing trials")?;
+        ensure!(
+            parent["suite"] == "recovery-integrity"
+                && parent["passed"] == true
+                && parent["evidence"]["complete_matrix"] == true
+                && trials.len() == CASES.len(),
+            "incomplete matrix"
+        );
+        for (case, trial) in CASES.iter().copied().zip(trials) {
+            let name = trial["child"].as_str().context("missing child")?;
+            ensure!(
+                name.starts_with("checkpoint-supervisor-") && !name.contains('/'),
+                "invalid child"
+            );
+            let dir = base.join(name);
+            ensure!(dir.canonicalize()? == dir, "redirected child");
+            let raw: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
+            let rows = read_events(&dir)?;
+            let actual = verify(case, &raw, &rows).with_context(|| format!("{name} {case}"))?;
+            ensure!(
+                trial["case"] == case
+                    && trial["pid"] == actual["pid"]
+                    && trial["cut"] == actual["cut"]
+                    && cuts.insert(actual["cut"].as_str().context("empty cut")?.to_owned()),
+                "changed or reused cut"
+            );
+            let id = rows
+                .iter()
+                .find(|r| r["phase"] == "gateway-held")
+                .and_then(|r| r["instance"].as_str())
+                .context("no gateway identity")?;
+            ensure!(
+                id.len() == 16 && instances.insert(id.to_owned()),
+                "repeated recovery instance"
+            );
+            if !matches!(case, "direct" | "file") {
+                continue;
+            }
+            let e = &raw["evidence"];
+            let period = trial["period"].as_str().context("missing period")?;
+            ensure!(
+                matches!(period, "seven" | "seven-vmm")
+                    && e["instance"] == id
+                    && e["export"] == e["readback"]
+                    && e["cut"] == trial["cut"]
+                    && rows.iter().any(|r| r["receiver_period"] == period
+                        && r["short_vcpu"] == false
+                        && r["short_monitor_only"] == (period == "seven-vmm")),
+                "different guest or period"
+            );
+            let mode = trial["timing"]["reader"]
+                .as_str()
+                .context("missing scan mode")?;
+            let observed = timing(&rows, e, mode)?;
+            let key = (
+                period.to_owned(),
+                mode.to_owned(),
+                observed["pipelined"] == true,
+            );
+            ensure!(
+                profile.get_or_insert(key.clone()) == &key,
+                "mixed recovery profiles"
+            );
+            ensure!(
+                trial["application_us"] == actual["application_us"]
+                    && trial["timing"]["under_limit"] == observed["under_limit"],
+                "changed deadline evidence"
+            );
+            samples.push(json!({"case":case,"instance":id,"child":name,"application_us":actual["application_us"],"timing":observed}));
+        }
+    }
+    let pass = samples.iter().all(|s| s["timing"]["under_limit"] == true);
+    println!(
+        "{}",
+        json!({"matrices":runs.len(),"cuts":cuts.len(),"profile":profile,
+        "limit_us":5_000_000,"passed":pass,"samples":samples})
+    );
+    ensure!(pass, "recovery callback at or over five seconds");
+    Ok(())
+}
+
 pub(super) fn test(run: &Run) -> Result<Value> {
     let pin = private_dir().tempdir_in(&run.dir)?;
     let binary = pin.path().join("xtask");
     fs::copy("/proc/self/exe", &binary)?;
     let selected = std::env::var("AOS_INTEGRITY_CASE").ok();
+    let reader = std::env::var("AOS_RECOVERY_SCAN").ok();
+    let period = std::env::var("AOS_RECEIVER_PERIOD").unwrap_or_else(|_| "seven".into());
+    if reader.is_some() {
+        ensure!(
+            matches!(period.as_str(), "seven" | "seven-vmm"),
+            "timed recovery requires seven or seven-vmm"
+        );
+    }
     let mut trials = Vec::new();
     for case in CASES {
         if selected.as_deref().is_some_and(|name| name != case) {
@@ -191,6 +408,16 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             .env_remove("AOS_FP_PREBOOT");
         if case != "file" {
             cmd.env("AOS_FP_PREBOOT", case);
+        }
+        if reader.is_some() {
+            cmd.env("AOS_RECEIVER_PERIOD", &period)
+                .env("AOS_RECEIVER_IPC", "1");
+            if matches!(case, "file" | "direct") {
+                cmd.env("AOS_FP_RECOVER", "granted").env(
+                    "AOS_FP_PREBOOT",
+                    if case == "file" { "1" } else { "direct" },
+                );
+            }
         }
         let mut child = run.launch(&mut cmd, case)?;
         let started = Instant::now();
@@ -220,20 +447,28 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             status.code() == Some(if case.starts_with("commit-") { 1 } else { 0 }),
             "unexpected {case} exit {status}"
         );
-        let mut events = Vec::new();
-        for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
-            let mut row: Value = serde_json::from_str(&line?)?;
-            if row["event"]["phase"].is_string() {
-                events.push(row["event"].take());
-            }
-        }
+        let events = read_events(&dir)?;
         let mut row = verify(case, &result, &events).with_context(|| format!("checking {case}"))?;
+        if let Some(mode) = reader
+            .as_deref()
+            .filter(|_| matches!(case, "direct" | "file"))
+        {
+            row["period"] = json!(period);
+            row["timing"] = timing(&events, &result["evidence"], mode)?;
+        }
         row["child"] = json!(dir.file_name().unwrap().to_string_lossy());
         run.event(row.clone())?;
         trials.push(row);
     }
     ensure!(!trials.is_empty(), "unknown AOS_INTEGRITY_CASE");
-    Ok(json!({"complete_matrix":trials.len()==CASES.len(),"trials":trials}))
+    let complete = trials.len() == CASES.len();
+    let deadline = (complete && reader.is_some()).then(|| {
+        trials
+            .iter()
+            .take(2)
+            .all(|row| row["timing"]["under_limit"] == true)
+    });
+    Ok(json!({"complete_matrix":complete,"both_callbacks_under_limit":deadline,"trials":trials}))
 }
 
 #[test]
@@ -277,4 +512,47 @@ fn refusal_requires_a_bound_probe_and_no_grant() {
     events.swap(3, 4);
     events.insert(4, json!({"phase":"destination-writer","pid":20,"cut":cut}));
     assert!(check(&events).is_err());
+}
+
+#[test]
+fn timing_requires_matched_staging_and_a_strict_deadline() -> Result<()> {
+    let mut events = vec![
+        json!({"phase":"storage-custody","loss_at_us":100,"outer_us":200}),
+        json!({"phase":"recovery-files-staged","copy_us":60,"retire_us":40,"overlap_us":30,
+            "slot_revision":7,"pid":31,"cut":"cut","pin":"pin","deferred_ram":true}),
+        json!({"phase":"preboot-reused","slot_revision":7,"cut":"cut","children":[31,32]}),
+        json!({"phase":"fp-stage","outer_us":300,"recovery_readback":true,"pid":31}),
+        json!({"phase":"fp-submit","outer_us":400}),
+        json!({"phase":"receiver-scan","mode":"file","expected":"hash","sha256":"hash","frames":256,"scan_us":40,"qmp_us":null}),
+        json!({"phase":"verified-before-activation","outer_us":500}),
+        json!({"phase":"commit","outer_us":600}),
+        json!({"phase":"committed-ram-verified","outer_us":700}),
+        json!({"phase":"destination-writer","outer_us":800}),
+        json!({"phase":"dispatched","outer_us":900}),
+        json!({"phase":"application-receipt","outer_us":5_000_200,"elapsed_ms":5000}),
+    ];
+    let mut evidence = json!({"application_us":5_000_000,"mode":"granted","cut":"cut","manifest_sha256":"pin",
+        "export":{"ram_sha256":"hash"},"native_ipc":{"complete_rounds_min":1,"malformed_denials_min":4,"network_refusals_min":1}});
+    let sample = timing(&events, &evidence, "file")?;
+    assert_eq!(sample["under_limit"], false);
+    assert_eq!(sample["windows_us"]["guest"], 4_999_200);
+    evidence["application_us"] = json!(4_999_999);
+    events.last_mut().unwrap()["elapsed_ms"] = json!(4999);
+    assert_eq!(timing(&events, &evidence, "file")?["under_limit"], true);
+    for (i, key, value) in [
+        (1, "overlap_us", json!(41)),
+        (1, "pin", json!("other")),
+        (1, "deferred_ram", json!(false)),
+        (2, "children", json!([32, 31])),
+        (4, "outer_us", json!(201)),
+        (5, "sha256", json!("changed")),
+        (11, "outer_us", json!(5_000_000)),
+    ] {
+        let mut wrong = events.clone();
+        wrong[i][key] = value;
+        assert!(timing(&wrong, &evidence, "file").is_err());
+    }
+    evidence["native_ipc"]["complete_rounds_min"] = json!(u64::MAX);
+    assert!(timing(&events, &evidence, "file").is_err());
+    Ok(())
 }

@@ -12,6 +12,22 @@ pub(in super::super) struct Gateway {
 }
 
 pub(in super::super) fn check(storage: bool) -> Result<()> {
+    if let Some(value) = std::env::var_os("AOS_RECOVERY_PIPELINE") {
+        ensure!(
+            value == "1" && std::env::var_os("AOS_RECOVERY_SCAN").is_some(),
+            "AOS_RECOVERY_PIPELINE=1 requires a timed recovery scan"
+        );
+    }
+    if let Some(scan) = std::env::var_os("AOS_RECOVERY_SCAN") {
+        ensure!(
+            storage
+                && matches!(scan.to_str(), Some("compare-parallel" | "file"))
+                && std::env::var("AOS_FP_GATEWAY").as_deref() == Ok("hold")
+                && std::env::var_os("AOS_FP_PREBOOT").is_some()
+                && std::env::var_os("AOS_FP_TARGET_SCAN").is_none(),
+            "recovery scan requires a retained gateway, preboot and compare-parallel or file"
+        );
+    }
     checkpoint::job::profile()?;
     if let Some(mode) = std::env::var_os("AOS_FP_PREBOOT") {
         ensure!(

@@ -52,6 +52,8 @@ pub use quorum::supervisor::worker;
 #[cfg(target_os = "linux")]
 pub use receiver_series::{check_fp_loss, check_fp_series};
 #[cfg(target_os = "linux")]
+pub use recovery_integrity::check_recovery_deadline;
+#[cfg(target_os = "linux")]
 mod ram_pressure;
 #[cfg(target_os = "linux")]
 pub use ram_pressure::check_ram_pressure;

@@ -1,0 +1,2 @@
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/final/platform/guest-vmm/guest_vmm.c:1185:40: error: too many arguments to function call, expected 2, have 3
+   38 | static bool guest_fp_transfer(guest_export_t *state, bool load)
