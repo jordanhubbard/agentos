@@ -2,7 +2,7 @@
 // board test. Never substitute this DTB for the Pi 5 firmware DTB.
 use super::*;
 
-fn verify(log: &str, case: &str, changed: &str) -> Result<()> {
+fn verify(log: &str, case: &str, changed: &str, pi: &provision::PiPin) -> Result<()> {
     let log = log.replace('\r', "");
     ensure!(
         log.ends_with("\nU-Boot> ")
@@ -29,7 +29,7 @@ fn verify(log: &str, case: &str, changed: &str) -> Result<()> {
         );
         tail = tail.split_once(marker).context("SD boot order")?.1;
     }
-    let size = provision::PI.bytes;
+    let size = pi.bytes;
     let exact = format!("\n{size} bytes read in ");
     let extended = format!("\n{} bytes read in ", size + 1);
     let (read, reason) = match case {
@@ -53,7 +53,7 @@ fn verify(log: &str, case: &str, changed: &str) -> Result<()> {
             tail.contains(&format!(
                 "sha256 for 10000000 ... {:x} ==> {changed} != {} ** ERROR **",
                 0x10000000 + size - 1,
-                provision::PI.payload
+                pi.payload
             )),
             "missing SD digest comparison"
         );
@@ -61,14 +61,15 @@ fn verify(log: &str, case: &str, changed: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn test(run: &Run, stage: &Path) -> Result<()> {
+pub(super) fn test(run: &Run, stage: &Path, pi: &provision::PiPin) -> Result<()> {
     let base = run.dir.join("agentos-pi5b.raw");
     let before = sha256_file(&base)?;
     let dtb = stage.join("u-boot-2024.07/arch/arm/dts/bcm2711-rpi-4-b.dtb");
     let loader = stage.join("readback/u-boot.bin");
     let payload = stage.join("readback/agentos.img");
     ensure!(
-        sha256_file(&payload)? == provision::PI.payload
+        sha256_file(&payload)? == pi.payload
+            && Some(sha256_file(&loader)?.as_str()) == pi.sd_loader
             && sha256_file(&loader)? == sha256_file(&stage.join("fw/u-boot.bin"))?,
         "unexpected Pi boot files"
     );
@@ -111,8 +112,8 @@ pub(super) fn test(run: &Run, stage: &Path) -> Result<()> {
         }
         let pin = sha256_file(&disk)?;
         let name = format!("sd-{case}");
-        let (serial, _, _) = boot_sd(run, &name, &loader, &dtb, &disk, "raw")?;
-        verify(&serial, case, &changed)?;
+        let (serial, _, _) = boot_sd(run, &name, &loader, &dtb, &disk, "raw", None)?;
+        verify(&serial, case, &changed, pi)?;
         ensure!(
             sha256_file(&disk)? == pin && sha256_file(&base)? == before,
             "changed SD base"
@@ -125,8 +126,16 @@ pub(super) fn test(run: &Run, stage: &Path) -> Result<()> {
 #[test]
 fn refusal_must_precede_any_jump_and_match_the_case() {
     let text = &format!("U-Boot 2024.07\nRPI 4 Model B (0xb03115)\nMMC:   mmc@7e300000: 0\nHit any key to stop autoboot: 0\n{} bytes read in 600 ms\nAOS payload matched\nAOS board refused\nU-Boot> ", provision::PI.bytes);
-    verify(text, "board", "").unwrap();
-    assert!(verify(text, "missing", "").is_err());
+    verify(text, "board", "", &provision::PI).unwrap();
+    let admission = &provision::ADMISSION;
+    assert!(verify(text, "board", "", admission).is_err());
+    let short = text.replace(
+        &provision::PI.bytes.to_string(),
+        &admission.bytes.to_string(),
+    );
+    verify(&short, "board", "", admission).unwrap();
+    assert!(verify(&short, "board", "", &provision::PI).is_err());
+    assert!(verify(text, "missing", "", &provision::PI).is_err());
     for bad in [
         text.repeat(2),
         text.replace("RPI 4", "RPI 5"),
@@ -139,7 +148,7 @@ fn refusal_must_precede_any_jump_and_match_the_case() {
         text.replace("600 ms", "600 ms\nSynchronous Abort"),
         text.replace("U-Boot> ", ""),
     ] {
-        assert!(verify(&bad, "board", "").is_err());
+        assert!(verify(&bad, "board", "", &provision::PI).is_err());
     }
 }
 
@@ -150,6 +159,7 @@ fn boot_sd(
     dtb: &Path,
     disk: &Path,
     format: &str,
+    required: Option<u64>,
 ) -> Result<(String, u64, u64)> {
     let tmp = private_dir().tempdir()?;
     let serial = run.dir.join(format!("{name}.serial"));
@@ -228,7 +238,7 @@ fn boot_sd(
         .as_u64()
         .context("unknown SD size")?;
     ensure!(trace.metadata()?.len() < 2 << 20, "oversized SD trace");
-    let read = traffic(&fs::read_to_string(&trace)?, bytes, name == "export-sd")?;
+    let read = traffic(&fs::read_to_string(&trace)?, bytes, required)?;
     Ok((fs::read_to_string(&serial)?, bytes, read))
 }
 
@@ -243,7 +253,12 @@ fn sd_row(rows: &Value) -> Result<&Value> {
     Ok(row)
 }
 
-pub(in super::super) fn export(run: &Run, disk: &Path, dtb: &Path) -> Result<Value> {
+pub(in super::super) fn export(
+    run: &Run,
+    disk: &Path,
+    dtb: &Path,
+    pi: &provision::PiPin,
+) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let loader = tmp.path().join("u-boot.bin");
     run.step(
@@ -257,16 +272,16 @@ pub(in super::super) fn export(run: &Run, disk: &Path, dtb: &Path) -> Result<Val
     )?;
     let hash = sha256_file(&loader)?;
     ensure!(
-        hash == "6baa3020cf91235cd2f1e9262a623f2d593c4a6a3ddcb9cf832a966d0aeaeab3",
+        Some(hash.as_str()) == pi.sd_loader,
         "unexpected exported Pi loader"
     );
     let bytes = disk.metadata()?.len();
     use sha2::{Digest, Sha256};
     use std::os::unix::fs::FileExt;
-    let mut payload = vec![0; provision::PI.bytes as usize];
+    let mut payload = vec![0; pi.bytes as usize];
     File::open(disk)?.read_exact_at(&mut payload, PAYLOAD)?;
     ensure!(
-        format!("{:x}", Sha256::digest(payload)) == provision::PI.payload,
+        format!("{:x}", Sha256::digest(payload)) == pi.payload,
         "exported Pi extent mismatch"
     );
     let capacity = bytes
@@ -282,14 +297,22 @@ pub(in super::super) fn export(run: &Run, disk: &Path, dtb: &Path) -> Result<Val
             .arg(capacity.to_string()),
         30,
     )?;
-    let (log, size, read) = boot_sd(run, "export-sd", &loader, dtb, &overlay, "qcow2")?;
-    verify(&log, "board", "")?;
+    let (log, size, read) = boot_sd(
+        run,
+        "export-sd",
+        &loader,
+        dtb,
+        &overlay,
+        "qcow2",
+        Some(pi.bytes),
+    )?;
+    verify(&log, "board", "", pi)?;
     ensure!(
-        size == capacity && read >= provision::PI.bytes,
+        size == capacity && read >= pi.bytes,
         "incomplete exported SD read"
     );
     Ok(
-        json!({"machine":"raspi4b","source_bytes":bytes,"emulated_bytes":size,"trace_read_bytes":read,"payload_offset":PAYLOAD,"payload_sectors":provision::PI.bytes.div_ceil(512),"trace_sha256":sha256_file(&run.dir.join("export-sd.trace"))?,"write_operations":0,"loader_sha256":hash,"dtb_sha256":sha256_file(dtb)?,"payload_matched":true,"board_refused":true,"pi_payload_executed":false}),
+        json!({"machine":"raspi4b","source_bytes":bytes,"emulated_bytes":size,"trace_read_bytes":read,"payload_offset":PAYLOAD,"payload_sectors":pi.bytes.div_ceil(512),"trace_sha256":sha256_file(&run.dir.join("export-sd.trace"))?,"write_operations":0,"loader_sha256":hash,"dtb_sha256":sha256_file(dtb)?,"payload_matched":true,"board_refused":true,"pi_payload_executed":false}),
     )
 }
 
@@ -301,13 +324,13 @@ fn unambiguous_sd_device() {
     assert!(sd_row(&json!([])).is_err());
 }
 
-// Contiguous extent of agentos.img in the pinned current Pi FAT.
+// Contiguous extent of agentos.img in both guarded Pi FAT layouts.
 // Verify its bytes independently before requiring all its SD reads.
 const PAYLOAD: u64 = 0x1c1400;
 
 // Generic QMP blockstats can report zero reads on raspi4b. Require
 // actual SD commands and sector transfers. Refuse unknown commands.
-fn traffic(text: &str, capacity: u64, complete: bool) -> Result<u64> {
+fn traffic(text: &str, capacity: u64, required: Option<u64>) -> Result<u64> {
     let mut seen = std::collections::BTreeSet::new();
     let mut total = 0;
     let mut commands = 0;
@@ -360,9 +383,9 @@ fn traffic(text: &str, capacity: u64, complete: bool) -> Result<u64> {
         commands > 0 && seen.contains(&0) && seen.contains(&0x100000),
         "missing MBR or FAT reads"
     );
-    if complete {
+    if let Some(length) = required {
         ensure!(
-            (0..provision::PI.bytes.div_ceil(512)).all(|i| seen.contains(&(PAYLOAD + i * 512))),
+            (0..length.div_ceil(512)).all(|i| seen.contains(&(PAYLOAD + i * 512))),
             "missing Pi payload sectors"
         );
     }
@@ -373,7 +396,7 @@ fn traffic(text: &str, capacity: u64, complete: bool) -> Result<u64> {
 fn sd_traffic_rejects_gaps_and_mutations() {
     let base="sdcard_normal_command SD READ_SINGLE_BLOCK/ CMD17 arg 0x0\nsdcard_read_block addr 0x0 size 0x200\nsdcard_read_block addr 0x100000 size 0x200\n";
     let size = 1 << 27;
-    assert_eq!(traffic(base, size, false).unwrap(), 1024);
+    assert_eq!(traffic(base, size, None).unwrap(), 1024);
     for bad in [
         "sdcard_write_block",
         "sdcard_erase",
@@ -381,7 +404,7 @@ fn sd_traffic_rejects_gaps_and_mutations() {
         "sdcard_read_block addr 0x8000000 size 0x200",
         "sdcard_read_block addr 0x1 size 0x200",
     ] {
-        assert!(traffic(&format!("{base}{bad}"), size, false).is_err());
+        assert!(traffic(&format!("{base}{bad}"), size, None).is_err());
     }
     let mut full = base.to_string();
     for n in 0..provision::PI.bytes.div_ceil(512) {
@@ -392,10 +415,10 @@ fn sd_traffic_rejects_gaps_and_mutations() {
             ));
         }
     }
-    assert!(traffic(&full, size, true).is_err());
+    assert!(traffic(&full, size, Some(provision::PI.bytes)).is_err());
     full.push_str(&format!(
         "sdcard_read_block addr {:#x} size 0x200\n",
         PAYLOAD + 42 * 512
     ));
-    assert!(traffic(&full, size, true).is_ok());
+    assert!(traffic(&full, size, Some(provision::PI.bytes)).is_ok());
 }

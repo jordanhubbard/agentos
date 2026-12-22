@@ -368,11 +368,15 @@ impl Run {
     }
 }
 
-fn pair(run: &Run) -> Result<Value> {
+fn pair(run: &Run, admission: bool) -> Result<Value> {
     let x86 = run.child("pc99")?;
     let pi = run.child("arm")?;
     let pc_result = media::exercise(&x86, service_media()?)?;
-    let arm_result = arm::test(&pi)?;
+    let arm_result = if admission {
+        arm::admission(&pi)?
+    } else {
+        arm::test(&pi)?
+    };
     // Publish only the three checked media. Failed stages remain separate.
     let stage = run.dir.join("incomplete");
     fs::create_dir(&stage)?;
@@ -649,7 +653,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ReceiverSeries => receiver_series::test(&run),
             #[cfg(target_os = "linux")]
             Suite::WitnessSeries => handoff::volume::move_lab::series::test(&run),
-            Suite::Pair => pair(&run),
+            Suite::Pair => pair(&run, false),
             Suite::Provision => provision::test(&run),
             Suite::BootKit => provision::kit::build(&run),
             Suite::Readback => provision::readback(&run),

@@ -3192,3 +3192,12 @@ or compiler on PATH. Require U-Boot verification before every worker
 boot, guardian cleanup and an existing two-architecture disk regression.
 The original four cluster commands retain their existing identity
 requirements. No physical installation or guest migration claim.
+
+### HP and Pi admission media
+
+Build both survivors and the Pi admission workload from source. Require
+the Full HD HP witness and the Arm worker isolation checks before export.
+Pin the Pi disk, FAT, reader, loader, payload and length together. Reject
+mixed profiles. Require every payload sector read, zero SD writes and a
+wrong-board halt under raspi4b for both guarded profiles. Keep earlier
+unguarded media ineligible. Physical execution remains a separate gate.

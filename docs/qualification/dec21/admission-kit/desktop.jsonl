@@ -1,0 +1,5 @@
+{"event":{"boot":"desktop-optical","cpu":"EPYC-Milan-v2","elapsed_ms":8295,"rejected_pd":null,"shutdown":"QMP quit","uart":true},"us":26628341}
+{"event":{"boot":"desktop-port","cpu":"EPYC-Milan-v2","elapsed_ms":9030,"rejected_pd":null,"shutdown":"QMP quit","uart":false},"us":37286819}
+{"event":{"first_marker_ms":7111,"mode":"desktop-usb"},"us":44462996}
+{"event":{"boot":"desktop-usb","cpu":"EPYC-Milan-v2","debugcon":false,"elapsed_ms":11451,"shutdown":"QMP quit","uart":false},"us":48744305}
+{"event":{"boot":"desktop-negative","cpu":"EPYC-Milan-v2","elapsed_ms":3877,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true},"us":52973999}

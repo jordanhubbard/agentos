@@ -684,9 +684,15 @@ pub(super) fn admission(run: &Run) -> Result<Value> {
     boot(run, "exposed", Some("AOS node premature execution FAILED"))?;
     firmware_boot(run, "node-fat")?;
     port::test(run, dir)?;
+    fs::copy(
+        dir.join("u-boot-2024.07/arch/arm/dts/bcm2711-rpi-4-b.dtb"),
+        run.dir.join("raspi4b.dtb"),
+    )?;
+    sd::test(run, dir, &provision::ADMISSION)?;
     let mut hashes = File::create_new(run.dir.join("SHA256SUMS"))?;
     for file in [
         "node.img",
+        "raspi4b.dtb",
         "virtboot.bin",
         "node-fat.raw",
         "port.img",
@@ -743,7 +749,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     }
     boot(run, "diagnostic", None)?;
     firmware_boot(run, "fat")?;
-    sd::test(run, stage.path())?;
+    sd::test(run, stage.path(), &provision::PI)?;
     // Recompose only the QEMU binaries. Keep all controls off the FAT.
     let original = fs::read_to_string(run.root.join("boards/rpi5/probe.system"))?;
     run.step(

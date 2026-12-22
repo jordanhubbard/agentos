@@ -2257,3 +2257,38 @@ the printed result directories and require the [recorded acceptance
 conditions](acceptance.md#portable-arm-worker-media). If an input
 differs, discard that extraction and verify the trusted archive again.
 Never replace the trusted digest with one from an unverified copy.
+
+### HP and Pi admission media
+
+Use the Linux x86-64 desktop build environment and pinned ARM_INPUTS
+from the earlier kits. Allow at least 60 GB free on local scratch.
+Build from the repository root. Keep the evidence directory printed
+by xtask as the absolute path in `build`. Confirm the guardian passed
+and removed its scratch before copying any output.
+
+```sh
+export TMPDIR=/var/tmp AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+PC99_BYTES=8000000000 PI5B_BYTES=16000000000 timeout -k 15 950 make qualification-admission-kit
+```
+
+The build runs the admission scenario including both the direct and
+FAT QEMU virt tests. Only the rpi5b_2gb image is selected for the Pi
+disk. For local replay after inspecting the build, record its manifest
+digest independently. GPT identifiers and receipt timings can change
+on rebuild. For transported media use the trusted digest published
+with that specific kit. Never trust a digest supplied only by a sender.
+
+```sh
+export BOOT_KIT="$build/boot-kit"
+export AOS_SD_DTB="$build/pair/arm/raspi4b.dtb"
+export BOOT_KIT_SHA256=$(sha256sum "$BOOT_KIT/SHA256SUMS" | cut -d' ' -f1)
+BOOT_KIT_EXPORT=sd timeout -k 15 650 make qualification-rehearse
+```
+
+Require the new result to pass with zero children remaining, no owner
+loss and scratch removed. In its raw-disks directory run
+`sha256sum --strict -c SHA256SUMS`. The wrong-board emulator must stop
+at U-Boot. Never copy raspi4b.dtb onto the card. The HP image needs
+UEFI and Full HD output. These sizes are test geometries only.
+No device write, installed cluster membership or physical boot is
+authorized or established by these commands.

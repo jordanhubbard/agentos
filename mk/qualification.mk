@@ -235,6 +235,10 @@ qualification-pc99-recycle:
 qualification-desktop-kit:
 	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p cargo xtask qualify boot-kit
 
+.PHONY: qualification-admission-kit
+qualification-admission-kit:
+	AOS_PI_PROFILE=admission AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p cargo xtask qualify boot-kit
+
 .PHONY: qualification-desktop-write
 qualification-desktop-write:
 	cargo test --offline -p xtask identical_sata_write -- --ignored --nocapture

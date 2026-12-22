@@ -12,6 +12,7 @@ pub(super) struct PiPin {
     disk: &'static str,
     fat: &'static str,
     reader: &'static str,
+    pub(super) sd_loader: Option<&'static str>,
     pub(super) payload: &'static str,
     pub(super) bytes: u64,
 }
@@ -20,23 +21,35 @@ pub(super) const PI: PiPin = PiPin {
     disk: "2a5e416d970c4b4194e4caca75618b63d9c3daaa5d8d9bbf016aa4c929e67499",
     fat: "8900bf121ab60e751f27d48485fde8744a3edfc725839fa901d341bfac945f43",
     reader: "c6388652c48ed2303be1f90bd54d5487d5a4b2a4bd9fddea5a5d11bdae484a51",
+    sd_loader: Some("6baa3020cf91235cd2f1e9262a623f2d593c4a6a3ddcb9cf832a966d0aeaeab3"),
     payload: "5de76f644a859b9f8b7d5ff9c457b90a0ad6044c08e9e0b8bddfcebd8811b9a9",
     bytes: 2843660,
+};
+pub(super) const ADMISSION: PiPin = PiPin {
+    disk: "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f",
+    fat: "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+    reader: "9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e",
+    sd_loader: Some("fc417e0eb513759a7a0b3073adabb05e95dbdce6eb00b7ef27797384401a7e0e"),
+    payload: "1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5",
+    bytes: 2825196,
 };
 const TURNOVER: PiPin = PiPin {
     disk: "f35575affcc9f8568a8f7965e1e869328f3c9c11d50fa4062b0682367dc82d82",
     fat: "90a0ce3c7deff206f4b927adbf7bc18043f544efae62efb82116e727604ee5a4",
     reader: "8c96ce7bafbe6876c809ebb6144f227ed292be1f0cc89cdba5cdecf770e39ae9",
+    sd_loader: None,
     payload: "444fc97bcc5b6a83a22f6c8a907fe98962c45be4d70dc26d070a083c0019c900",
     bytes: 2828660,
 };
 const PI_PINS: &[PiPin] = &[
     PI,
     TURNOVER,
+    ADMISSION,
     PiPin {
         disk: "62abe8532b85806e3981af25ab88fa93e020c1cfefa72d118a6038452d57de87",
         fat: "58654760914f4b1da00aebfe98b4eeec014f6df946d590e7a7bb04b7d67ad9bb",
         reader: "65cbea82b55b22f150cd284e14040efe23ba0ae8f9ce0dbfe7f78070ef46e580",
+        sd_loader: None,
         payload: "ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184",
         bytes: 2813332,
     },

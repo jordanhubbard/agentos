@@ -36,7 +36,7 @@ fn small(path: &Path) -> Result<Vec<u8>> {
 
 // Snapshot before decoding. Bound compressed files independently of disk
 // capacity: at most a 96 MiB diagnostic image followed by sparse zeroes.
-fn acquire(src: &Path, dest: &Path, pin: Option<&str>) -> Result<(Value, String)> {
+fn acquire(src: &Path, dest: &Path, pin: Option<&str>) -> Result<(Value, String, &'static PiPin)> {
     ensure!(src.symlink_metadata()?.is_dir(), "expected kit directory");
     let sums = small(&src.join("SHA256SUMS"))?;
     let digest = format!("{:x}", Sha256::digest(&sums));
@@ -48,7 +48,7 @@ fn acquire(src: &Path, dest: &Path, pin: Option<&str>) -> Result<(Value, String)
     check_profile(&receipt)?;
     File::create_new(dest.join("provision.json"))?.write_all(&data)?;
     copy_reader(&src.join("virtboot.bin"), &dest.join("virtboot.bin"))?;
-    pi_profile(
+    let pi = pi_profile(
         receipt["evidence"]["pi5b"]["fat_sha256"]
             .as_str()
             .context("missing Pi FAT")?,
@@ -69,7 +69,7 @@ fn acquire(src: &Path, dest: &Path, pin: Option<&str>) -> Result<(Value, String)
         snapshot(&src.join(&file), &dest.join(&file), size, pin)?;
     }
     ensure!(sums == manifest(dest)?.as_bytes(), "kit manifest mismatch");
-    Ok((receipt, digest))
+    Ok((receipt, digest, pi))
 }
 
 fn check_profile(receipt: &Value) -> Result<()> {
@@ -99,7 +99,7 @@ pub(super) fn rehearse(
     );
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
-    let (receipt, digest) = acquire(src, dir, pin)?;
+    let (receipt, digest, pi) = acquire(src, dir, pin)?;
     run.event(
         json!({"archive_checksums_verified":true,"manifest_sha256":digest,"pinned":pin.is_some(),"receipt_sha256":sha256_file(&dir.join("provision.json"))?}),
     )?;
@@ -107,8 +107,8 @@ pub(super) fn rehearse(
     let dtb = dir.join("raspi4b.dtb");
     if export == Some("sd") {
         ensure!(
-            receipt["evidence"]["pi5b"]["fat_sha256"] == PI.fat,
-            "SD export requires current Pi profile"
+            pi.sd_loader.is_some(),
+            "SD export requires a guarded Pi profile"
         );
         let source = std::env::var_os("AOS_SD_DTB").context("set AOS_SD_DTB for SD export")?;
         snapshot(
@@ -130,7 +130,7 @@ pub(super) fn rehearse(
     let mut proof = verify_pair(run, dir, &receipt, &bios, stage.path())?;
     if export == Some("sd") {
         let disk = stage.path().join("pi5b.raw");
-        let sd = arm::sd::export(run, &disk, &dtb)?;
+        let sd = arm::sd::export(run, &disk, &dtb, pi)?;
         ensure!(
             disk_hash(run, &disk, "sd-after")? == proof["pi5b"]["sha256"],
             "SD backing file changed"
@@ -165,7 +165,12 @@ pub(in super::super) fn build(run: &Run) -> Result<Value> {
         )?;
     }
     let inputs = run.child("pair")?;
-    let board_results = pair(&inputs)?;
+    let admission = match std::env::var("AOS_PI_PROFILE") {
+        Ok(value) if value == "admission" => true,
+        Err(std::env::VarError::NotPresent) => false,
+        _ => bail!("unexpected AOS_PI_PROFILE"),
+    };
+    let board_results = pair(&inputs, admission)?;
     let stage = run.child("provision")?;
     let start = Instant::now();
     let mut disks = provision_pair(&stage, &inputs.dir)?;
