@@ -2791,3 +2791,25 @@ the QMP connection and store credentials in the custodian do not isolate
 processes of the same UID. The supervisor, operator, host and private
 filesystem are trusted. Treat operator death as uncertain execution.
 Only the custodian with the actual child handle can certify local exit.
+
+### Dedicated management guest
+
+The [SSH management image](qualification/dec21/management/README.md)
+is a separate Linux VM. Its administrator controls every byte on its
+private diagnostic and control connections. Treat that principal, the
+management host, QEMU, SSH server, Linux, BusyBox, image builder, key
+distribution and UART wiring as trusted for management. SSH terminates
+before the serial links. The UART checksum detects errors and has no
+authentication value. Console text is untrusted, can be spoofed, can
+contain secrets or control sequences and must never authorize a grant.
+Use a separate management instance for each machine and stage. Never
+connect a tenant serial console or the cluster quorum to this instance.
+
+Only the ARM virt runtime profile adds a second UART to the existing
+admission controller. A root operator can send arbitrary frames, exhaust
+the sequence space, stop a worker or disrupt console service. Its command
+helper grants no extra seL4 capabilities. The x86 debug port is an
+emulator observation point. No physical USB serial connection or HP
+firmware redirection is established. Root can change management logs and
+re-enable credentials. Keep an independent host record and terminate the
+VM on loss of trust. These instruments provide no new formal assurance.

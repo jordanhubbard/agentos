@@ -349,3 +349,12 @@ qualification-efi-body:
 	@set -eu; work=$$(mktemp -d); trap 'rm -f "$$work/body"; rmdir "$$work"' EXIT; \
 	clang -std=c11 -O2 -Wall -Werror -fshort-wchar -I"$$GNU_EFI_INC" -I"$$GNU_EFI_INC/x86_64" \
 	    tests/platform/test_efi_body.c -o "$$work/body"; "$$work/body"
+
+.PHONY: management-image qualification-management
+management-image:
+	$(MAKE) -C tools/management image
+qualification-management:
+	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture
+.PHONY: management-run
+management-run:
+	cargo run --offline -p xtask --bin agentos-management

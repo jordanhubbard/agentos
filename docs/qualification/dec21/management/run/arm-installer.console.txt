@@ -1,0 +1,9 @@
+UEFI firmware (version 2025.11-3ubuntu7.4 built at 12:58:05 on Oct  8 2026)^M
+^[[2J^[[001;001H^[[=3h^[[2J^[[001;001H^[[2J^[[001;001H^[[8;056;240t^[[2J^[[001;001HBdsDxe: loading Boot0002 "UEFI QEMU QEMU USB HARDDRIVE 1-0000:00:01.0-1" from PciRoot(0x0)/Pci(0x1,0x0)/USB(0x0,0x0)^M
+BdsDxe: starting Boot0002 "UEFI QEMU QEMU USB HARDDRIVE 1-0000:00:01.0-1" from PciRoot(0x0)/Pci(0x1,0x0)/USB(0x0,0x0)^M
+AOS scanning enrolled disk^M
+AOS writing body^M
+AOS flushed body verified^M
+^[[2J^[[001;001HagentOS diagnostic writer^M
+AOS pi5b readback passed - persistence unverified^M
+Power off in 12 seconds.^M

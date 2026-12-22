@@ -2369,3 +2369,10 @@ checkout or Cargo is required at runtime. Keep both archives internal.
 A media mismatch requires restoring the reviewed pair and repeating
 from a fresh extraction. The legacy target remains restricted to the
 earlier desktop. See [trial evidence](dec21/archive-lab/README.md).
+
+### SSH during installation and after boot
+
+Follow the [management build and operator procedure](dec21/management/README.md).
+The SSH session lands in a private Linux VM with root privileges. Open
+the corresponding diagnostic link before target boot. Terminate the
+management VM and rotate credentials at the transition to runtime.

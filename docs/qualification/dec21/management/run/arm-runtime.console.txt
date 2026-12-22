@@ -1,0 +1,67 @@
+^M
+^M
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)^M
+^M
+DRAM:  2 GiB^M
+Core:  52 devices, 14 uclasses, devicetree: board^M
+Flash: 64 MiB^M
+Loading Environment from nowhere... OK^M
+In:    serial,usbkbd^M
+Out:   serial,vidconsole^M
+Err:   serial,vidconsole^M
+No USB controllers found^M
+Net:   No ethernet found.^M
+^[[?25h^M
+2831076 bytes read in 2 ms (1.3 GiB/s)^M
+AOS payload matched^M
+## Starting application at 0x70000000 ...^M
+LDR|INFO: Setting all interrupts to Group 1^M
+LDR|INFO: GICv2 ITLinesNumber: 0x00000008^M
+LDR|INFO|CPU0: CurrentEL=EL2^M
+LDR|INFO|CPU0: Resetting CNTVOFF^M
+LDR|INFO: disabling MMU (if it was enabled)^M
+LDR|INFO: PSCI version is 1.1^M
+LDR|INFO: loader for seL4 starting^M
+LDR|INFO: flags:^M
+             seL4 configured as hypervisor^M
+LDR|INFO: kernel:      entry:   0x0000008060000000^M
+LDR|INFO: root server: physmem: 0x0000000060258000 -- 0x00000000602c9000^M
+LDR|INFO:              virtmem: 0x0000000000200000 -- 0x0000000000271000^M
+LDR|INFO:              entry  : 0x0000000000222fe8^M
+LDR|INFO: region: 0x00000000   addr: 0x0000000060000000   size: 0x0000000000258000   offset: 0x0000000000000000   type: 0x0000000000000001^M
+LDR|INFO: region: 0x00000001   addr: 0x0000000060258000   size: 0x000000000000b2b8   offset: 0x0000000000258000   type: 0x0000000000000001^M
+LDR|INFO: region: 0x00000002   addr: 0x00000000602732b8   size: 0x000000000001475c   offset: 0x00000000002632b8   type: 0x0000000000000001^M
+LDR|INFO: region: 0x00000003   addr: 0x0000000060297a18   size: 0x0000000000010088   offset: 0x0000000000277a14   type: 0x0000000000000001^M
+LDR|INFO: region: 0x00000004   addr: 0x00000000602a8000   size: 0x0000000000006520   offset: 0x0000000000287a9c   type: 0x0000000000000001^M
+LDR|INFO: region: 0x00000005   addr: 0x00000000602af000   size: 0x0000000000018000   offset: 0x000000000028dfbc   type: 0x0000000000000001^M
+LDR|INFO: region: 0x00000006   addr: 0x00000000602c8000   size: 0x00000000000001f8   offset: 0x00000000002a5fbc   type: 0x0000000000000001^M
+LDR|INFO: copying region 0x00000000^M
+LDR|INFO: copying region 0x00000001^M
+LDR|INFO: copying region 0x00000002^M
+LDR|INFO: copying region 0x00000003^M
+LDR|INFO: copying region 0x00000004^M
+LDR|INFO: copying region 0x00000005^M
+LDR|INFO: copying region 0x00000006^M
+LDR|INFO|CPU0: active CPUs to start: 0x00000001^M
+LDR|INFO|CPU0: enabling MMU^M
+LDR|INFO|CPU0: CurrentEL=EL2^M
+LDR|INFO|CPU0: Resetting CNTVOFF^M
+LDR|INFO|CPU0: enabling MMU^M
+LDR|INFO|CPU0: jumping to kernel^M
+Bootstrapping kernel^M
+Warning: Could not infer GIC interrupt target ID, assuming 0.^M
+Available phys memory regions: 1^M
+  [60000000..c0000000)^M
+Reserved virt address space regions: 2^M
+  [8060000000..8060258000)^M
+  [8060258000..80602c9000)^M
+Booting all finished, dropped to user space^M
+INFO  [sel4_capdl_initializer::initialize] Starting CapDL initializer^M
+INFO  [sel4_capdl_initializer::initialize] Starting threads^M
+MON|INFO: Microkit Monitor started!^M
+AOS node admission ready^M
+MON|INFO: PD 'b_service' is now passive!^M
+MON|INFO: PD 'a_service' is now passive!^M
+AOS node management UART ready^M
+AOS node resumed=1^M
+AOS node eviction complete^M

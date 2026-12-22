@@ -1,0 +1,512 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Only newly created regular files are eligible as target drives.
+#![cfg(target_os = "linux")]
+use anyhow::{ensure, Result};
+use serde_json::json;
+use std::{
+    env,
+    fs::{self, File},
+    io::Write,
+    net::TcpListener,
+    path::{Path, PathBuf},
+    process::{Child, Command, Output, Stdio},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+struct Vm(Child);
+impl Drop for Vm {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn vm(cmd: &mut Command, log: &Path) -> Result<Vm> {
+    let out = File::create_new(log)?;
+    // Keep both QEMUs bound to the test even if the harness times out.
+    use std::os::unix::process::CommandExt;
+    let parent = std::process::id();
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0
+                || libc::getppid() as u32 != parent
+            {
+                return Err(std::io::Error::other("guardian lost"));
+            }
+            Ok(())
+        });
+    }
+    Ok(Vm(cmd
+        .stdin(Stdio::null())
+        .stdout(out.try_clone()?)
+        .stderr(out)
+        .spawn()?))
+}
+fn ok(o: Output) -> Result<String> {
+    ensure!(
+        o.status.success(),
+        "{} {}",
+        o.status,
+        String::from_utf8_lossy(&o.stderr)
+    );
+    Ok(String::from_utf8(o.stdout)?)
+}
+fn check(file: &Path, pin: &str) -> Result<()> {
+    ensure!(
+        ok(Command::new("sha256sum").arg(file).output()?)?
+            .split_whitespace()
+            .next()
+            == Some(pin),
+        "hash mismatch {:?}",
+        file
+    );
+    Ok(())
+}
+struct Client {
+    key: PathBuf,
+    pin: PathBuf,
+    port: u16,
+}
+impl Client {
+    fn ssh(&self, key: &Path, script: &str) -> Result<Output> {
+        if script.starts_with("test -t") {
+            // util-linux gives the OpenSSH client a controlling terminal.
+            let mut child=Command::new("timeout").args(["8","script","-qefc",
+                r#"exec ssh -tt -F /dev/null -o BatchMode=yes -o ConnectTimeout=3 -o IdentitiesOnly=yes -o IdentityAgent=none -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PIN" -i "$KEY" -p "$PORT" root@127.0.0.1 "$PROBE""#,"/dev/null"])
+                .env("SHELL","/bin/sh").env("PIN",&self.pin).env("KEY",key).env("PORT",self.port.to_string()).env("PROBE",script)
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+            let _input = child.stdin.take();
+            return Ok(child.wait_with_output()?);
+        }
+        let child = Command::new("timeout")
+            .args([
+                "8",
+                "ssh",
+                "-T",
+                "-F",
+                "/dev/null",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=3",
+                "-o",
+                "IdentitiesOnly=yes",
+                "-o",
+                "IdentityAgent=none",
+                "-o",
+                "GlobalKnownHostsFile=/dev/null",
+                "-o",
+                "StrictHostKeyChecking=yes",
+                "-o",
+                &format!("UserKnownHostsFile={}", self.pin.display()),
+                "-i",
+            ])
+            .arg(key)
+            .arg("-p")
+            .arg(self.port.to_string())
+            .arg("root@127.0.0.1")
+            .arg(script)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+
+        Ok(child.wait_with_output()?)
+    }
+    fn deny(&self, key: &Path, expected: &str) -> Result<()> {
+        let o = self.ssh(key, "id")?;
+        ensure!(
+            o.status.code() == Some(255) && String::from_utf8_lossy(&o.stderr).contains(expected),
+            "missing {expected}: {:?}",
+            o
+        );
+        Ok(())
+    }
+    fn command(&self, cmd: &str) -> Result<String> {
+        ok(self.ssh(&self.key, cmd)?)
+    }
+}
+fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
+    let mut log = File::create_new(out.join("node.jsonl"))?;
+    let mut previous = 0;
+    let mut stopped = serde_json::Value::Null;
+    for (request, result, active, epoch, retired) in [
+        ("1 status", 4, 0, 1, 0),
+        ("2 start 1 2", 5, 0, 1, 0),
+        ("3 start 1 1", 4, 1, 1, 0),
+        ("4 status", 4, 1, 1, 0),
+        ("5 status", 4, 1, 1, 0),
+        ("6 stop 1 1", 4, 0, 2, 1),
+        ("6 start 2 2", 129, 0, 0, 0),
+        ("7 status", 4, 0, 2, 1),
+    ] {
+        let output = client.ssh(&client.key, &format!("aos-node {request}"))?;
+        let v: serde_json::Value = serde_json::from_slice(&output.stdout)
+            .map_err(|e| anyhow::anyhow!("{request}: {e} {output:?}"))?;
+        writeln!(log, "{}", json!({"request":request,"reply":v}))?;
+        ensure!(
+            output.status.code() == Some(if result == 4 { 0 } else { 3 })
+                && v["result"] == result
+                && v["active"] == active
+                && v["epoch"] == epoch
+                && v["retired"] == retired,
+            "unexpected response {v}"
+        );
+        let progress = v["counters"][0].as_u64().unwrap();
+        if request == "4 status" {
+            previous = progress;
+        }
+        if request == "5 status" {
+            ensure!(progress > previous && progress >= 4096, "worker stalled");
+        }
+        if request == "6 stop 1 1" {
+            stopped = v["counters"].clone();
+        }
+        if request == "7 status" {
+            ensure!(
+                v["counters"] == stopped,
+                "worker still advancing after stop"
+            );
+        }
+        if result == 129 {
+            ensure!(
+                v["counters"] == json!([0, 0, 0, 0]),
+                "replay disclosed counters"
+            );
+        }
+    }
+    Ok(())
+}
+fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> Result<()> {
+    let pi = stage == "arm-installer";
+    let installer = stage == "installer" || pi;
+    let image = dir.join(stage);
+    let key = dir.join(format!("{stage}.key"));
+    let wrong = dir.join(format!("{other}.key"));
+    ok(Command::new("make")
+        .current_dir(repo)
+        .arg("management-image")
+        .env("MGMT_STAGE", stage)
+        .env("MGMT_OUT", &image)
+        .env("MGMT_PUB", dir.join(format!("{stage}.key.pub")))
+        .output()?)?;
+    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let client = Client {
+        key,
+        port,
+        pin: image.join("pin"),
+    };
+    let pin = |key: &Path| -> Result<()> {
+        fs::write(
+            &client.pin,
+            format!("[127.0.0.1]:{port} {}", fs::read_to_string(key)?),
+        )?;
+        Ok(())
+    };
+    pin(&image.join("host.pub"))?;
+    let mut admin = vm(
+        Command::new(env!("CARGO_BIN_EXE_agentos-management"))
+            .env("MGMT_OUT", &image)
+            .env("MGMT_PORT", port.to_string()),
+        &out.join(format!("{stage}.admin")),
+    )?;
+    let start = Instant::now();
+    let probe = concat!(
+        "test -t 0 && test -w /root && echo ok >/root/check && ",
+        "cat /root/check /etc/stage && id && cat /proc/sys/kernel/random/boot_id"
+    );
+    let identity = loop {
+        if let Ok(s) = client.command(probe) {
+            break s;
+        }
+        ensure!(
+            start.elapsed().as_secs() < 30 && admin.0.try_wait()?.is_none(),
+            "no admin shell"
+        );
+        sleep(Duration::from_millis(250));
+    };
+    ensure!(
+        identity.contains("uid=0(root)")
+            && identity.lines().any(|s| s.trim() == stage)
+            && identity.contains("ok"),
+        "wrong management role {identity}"
+    );
+    let devices = client.command("cat /proc/partitions /proc/net/route; ls /dev/vport*")?;
+    ensure!(
+        !devices.contains(" vda")
+            && !devices.contains(" sda")
+            && !devices.contains("eth0\t00000000"),
+        "unexpected disk or default route"
+    );
+    fs::write(out.join(format!("{stage}.devices")), devices)?;
+    client.deny(&wrong, "Permission denied")?;
+    pin(&dir.join(format!("{other}.key.pub")))?;
+    client.deny(&client.key, "HOST IDENTIFICATION HAS CHANGED")?;
+    pin(&image.join("host.pub"))?;
+    let arm = stage == "arm-runtime";
+    let mut cmd = Command::new(if arm || pi {
+        "qemu-system-aarch64"
+    } else {
+        "qemu-system-x86_64"
+    });
+    if arm {
+        cmd.current_dir(dir).args([
+            "-machine",
+            "virt,virtualization=on,secure=off,highmem=off",
+            "-cpu",
+            "cortex-a57",
+            "-accel",
+            "tcg",
+            "-m",
+            "2G",
+            "-smp",
+            "1",
+            "-nodefaults",
+            "-display",
+            "none",
+            "-monitor",
+            "none",
+            "-serial",
+            "unix:arm-runtime/channel",
+            "-serial",
+            "unix:arm-runtime/control",
+            "-bios",
+            "port-boot.bin",
+            "-drive",
+            "if=none,id=media,format=raw,readonly=on,file=port.raw",
+            "-device",
+            "virtio-blk-pci,drive=media",
+        ]);
+    } else {
+        cmd.current_dir(dir).args([
+            "-machine",
+            if pi {
+                "virt,accel=tcg"
+            } else {
+                "q35,accel=tcg"
+            },
+            "-cpu",
+            if pi { "cortex-a57" } else { "EPYC-Milan-v2" },
+            "-m",
+            "1024",
+            "-display",
+            "none",
+            "-nic",
+            "none",
+            "-monitor",
+            "none",
+            "-no-reboot",
+            "-drive",
+            if pi {
+                "if=pflash,format=raw,readonly=on,file=AAVMF_CODE.fd"
+            } else {
+                "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd"
+            },
+            "-drive",
+            if pi {
+                "if=pflash,format=raw,snapshot=on,file=AAVMF_VARS.fd"
+            } else {
+                "if=pflash,format=raw,snapshot=on,file=/usr/share/OVMF/OVMF_VARS_4M.fd"
+            },
+            "-chardev",
+            &format!("socket,id=tap,path={stage}/channel"),
+        ]);
+        if installer {
+            cmd.args([
+                "-serial",
+                "chardev:tap",
+                "-device",
+                "qemu-xhci,id=xhci",
+                "-drive",
+                "if=none,id=boot,format=raw,readonly=on,file=writer.img",
+                "-device",
+                "usb-storage,bus=xhci.0,drive=boot,bootindex=1",
+                "-drive",
+                if pi {
+                    "if=none,id=disk,format=raw,file=pi.raw"
+                } else {
+                    "if=none,id=disk,format=raw,file=installed.raw"
+                },
+                "-device",
+                "usb-storage,bus=xhci.0,drive=disk,bootindex=2",
+            ]);
+        } else {
+            cmd.args([
+                "-serial",
+                "none",
+                "-device",
+                "isa-debugcon,iobase=0x3f8,chardev=tap",
+                "-drive",
+                "if=ide,format=raw,snapshot=on,file=installed.raw",
+                "-vga",
+                "none",
+                "-device",
+                "VGA,xres=1920,yres=1080",
+            ]);
+        }
+    }
+    let mut target = vm(&mut cmd, &out.join(format!("{stage}.qemu")))?;
+    let marker = if arm {
+        "AOS node management UART ready"
+    } else if pi {
+        "AOS pi5b readback passed - persistence unverified"
+    } else if installer {
+        "AOS pc99 readback passed - persistence unverified"
+    } else {
+        "[rt] parking on fault_ep"
+    };
+    let capture = out.join(format!("{stage}.console"));
+    loop {
+        ensure!(
+            target.0.try_wait()?.is_none() && start.elapsed().as_secs() < 430,
+            "target ended before live {marker}"
+        );
+        sleep(Duration::from_secs(1));
+        let serial = client.command("if test -f /run/target; then cat /run/target; fi")?;
+        fs::write(&capture, &serial)?;
+        if serial.contains(marker) {
+            ensure!(target.0.try_wait()?.is_none(), "offline observation");
+            if arm {
+                ensure!(serial.contains("AOS payload matched"), "wrong ARM boot");
+                exercise_arm(&client, out)?;
+                let after = client.command("cat /run/target")?;
+                fs::write(&capture, &after)?;
+                ensure!(
+                    after.contains("AOS node resumed=1")
+                        && after.contains("AOS node eviction complete")
+                        && !after.contains("FAILED"),
+                    "control did not reach node"
+                );
+            } else if installer {
+                ensure!(
+                    serial.contains("AOS writing body")
+                        && serial.contains("AOS flushed body verified"),
+                    "no progress"
+                );
+            } else {
+                ensure!(
+                    serial.contains("[rt] root_task_main:")
+                        && serial.contains("[rt] display marker written")
+                        && serial.contains("PC99 survivor calls=32 page intact"),
+                    "no root"
+                );
+            }
+            break;
+        }
+    }
+    client.command("rm /root/.ssh/authorized_keys")?;
+    client.deny(&client.key, "Permission denied")?;
+    if installer {
+        while target.0.try_wait()?.is_none() {
+            ensure!(start.elapsed().as_secs() < 465, "no shutdown");
+            sleep(Duration::from_millis(250));
+        }
+        ensure!(target.0.wait()?.success(), "writer failed");
+    }
+    drop(target);
+    drop(admin);
+    fs::write(
+        out.join(format!("{stage}.json")),
+        serde_json::to_vec_pretty(
+            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"wrong_key_denied":true,"wrong_host_denied":true,"revoked":true,"elapsed_ms":start.elapsed().as_millis()}),
+        )?,
+    )?;
+    Ok(())
+}
+#[test]
+#[ignore = "boots isolated Linux management and PC99 VMs"]
+fn management() -> Result<()> {
+    let out = PathBuf::from(env::var("MGMT_RESULT")?);
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new().mode(0o700).create(&out)?;
+    let result = out.join("result.json");
+    fs::write(&result, br#"{"passed":false,"error":"incomplete"}"#)?;
+    if let Err(err) = qualify(&out) {
+        fs::write(
+            result,
+            serde_json::to_vec(&json!({"passed":false,"error":err.to_string()}))?,
+        )?;
+        return Err(err);
+    }
+    Ok(())
+}
+fn qualify(out: &Path) -> Result<()> {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = tempfile::Builder::new()
+        .prefix("aos-ssh-")
+        .tempdir_in("/var/tmp")?;
+    let dir = scratch.path();
+    let writer = PathBuf::from(env::var("MGMT_WRITER")?);
+    check(
+        &writer,
+        "4bb3ccc3b79688654cae4f96073cda44dab5b06ed37d5200b53d99d098494039",
+    )?;
+    ok(Command::new("zstd")
+        .arg("-d")
+        .arg(writer)
+        .arg("-o")
+        .arg(dir.join("writer.img"))
+        .output()?)?;
+    let pin = "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131";
+    let disk = dir.join("installed.raw");
+    {
+        let mut file = File::create_new(&disk)?;
+        file.set_len(8_000_000_000)?;
+        write!(file, "agentOS blank v1 pc99 {pin}")?;
+        file.sync_all()?;
+    }
+    let pi_pin = "492a97559791ea31be34d00caaf527cb798153193de69c83c4028788858b9516";
+    let pi = dir.join("pi.raw");
+    {
+        let mut file = File::create_new(&pi)?;
+        file.set_len(16_000_000_000)?;
+        write!(file, "agentOS blank v1 pi5b {pi_pin}")?;
+        file.sync_all()?;
+    }
+    let deps = PathBuf::from(env::var("MGMT_DEPS")?);
+    for line in include_str!("../../docs/qualification/dec21/installer/firmware.sha256").lines() {
+        let (hash, name) = line.split_once("  ").unwrap();
+        if let Some(rel) = name.strip_prefix("dep/") {
+            let file = dir.join(Path::new(name).file_name().unwrap());
+            fs::copy(deps.join(rel), &file)?;
+            check(&file, hash)?;
+        } else {
+            check(Path::new(name), hash)?;
+        }
+    }
+    for stage in ["installer", "runtime", "arm-installer", "arm-runtime"] {
+        ok(Command::new("ssh-keygen")
+            .current_dir(dir)
+            .args([
+                "-q",
+                "-t",
+                "ed25519",
+                "-N",
+                "",
+                "-f",
+                &format!("{stage}.key"),
+            ])
+            .output()?)?;
+    }
+    let arm = PathBuf::from(env::var("MGMT_ARM")?);
+    for line in include_str!("../../boards/qemu-aarch64/admission.sha256").lines() {
+        let (hash, name) = line.split_once("  admission/").unwrap();
+        fs::copy(arm.join(name), dir.join(name))?;
+        check(&dir.join(name), hash)?;
+    }
+    run_stage(repo, out, dir, "arm-installer", "arm-runtime")?;
+    check(&pi, pi_pin)?;
+    run_stage(repo, out, dir, "arm-runtime", "arm-installer")?;
+    run_stage(repo, out, dir, "installer", "runtime")?;
+    check(&disk, pin)?;
+    run_stage(repo, out, dir, "runtime", "installer")?;
+    check(&disk, pin)?;
+    scratch.close()?;
+    fs::write(
+        out.join("result.json"),
+        serde_json::to_vec(
+            &json!({"passed":true,"pc99_sha256":pin,"pi5b_sha256":pi_pin,"scratch_removed":true}),
+        )?,
+    )?;
+    Ok(())
+}

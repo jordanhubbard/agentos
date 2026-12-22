@@ -1,0 +1,8 @@
+{"reply":{"active":0,"counters":[0,0,0,0],"epoch":1,"result":4,"retired":0,"seq":1},"request":"1 status"}
+{"reply":{"active":0,"counters":[0,0,0,0],"epoch":1,"result":5,"retired":0,"seq":2},"request":"2 start 1 2"}
+{"reply":{"active":1,"counters":[185,0,188,0],"epoch":1,"result":4,"retired":0,"seq":3},"request":"3 start 1 1"}
+{"reply":{"active":1,"counters":[2200,0,2203,0],"epoch":1,"result":4,"retired":0,"seq":4},"request":"4 status"}
+{"reply":{"active":1,"counters":[6018,0,6021,0],"epoch":1,"result":4,"retired":0,"seq":5},"request":"5 status"}
+{"reply":{"active":0,"counters":[9386,0,9389,0],"epoch":2,"result":4,"retired":1,"seq":6},"request":"6 stop 1 1"}
+{"reply":{"active":0,"counters":[0,0,0,0],"epoch":0,"result":129,"retired":0,"seq":6},"request":"6 start 2 2"}
+{"reply":{"active":0,"counters":[9386,0,9389,0],"epoch":2,"result":4,"retired":1,"seq":7},"request":"7 status"}

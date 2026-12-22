@@ -3458,3 +3458,26 @@ dispatch and for the callback from the first cut request, and less
 than 60 seconds for the transfer. Retain every miss. Check damaged
 state, nonconvergence and interrupted ownership separately. This
 local test cannot qualify the physical network or cross-ISA moves.
+
+### Dedicated SSH management environment (#467)
+
+Boot a diskless management VM with a fresh host identity, one operator
+public key, loopback-only SSH ingress and no network route to a tenant.
+Require a real UID 0 interactive shell, writable private RAM, a pinned
+host key and a live console from a separate target. Reject an unrelated
+key, a changed host identity and new sessions after key removal.
+Bound capture, preserve authentication diagnostics and power down the
+management environment between roles. Exercise the real EFI writer on
+a new disposable regular file, verify its independent digest and boot
+that same installed disk under QEMU. Observe the writer and seL4
+diagnostic separately over SSH. No physical provisioning or claim of
+an onboard management NIC, physical UART or OS shell.
+
+On QEMU ARM virt also require SSH to query the private management UART
+on a separate channel, reject a stale epoch, start one worker, observe
+increasing private progress, stop the worker and reject a replay. No
+kernel debugger or raw cluster management socket is exposed.
+
+Also boot the dual-architecture EFI writer under AAVMF on ARM virt,
+observe Pi 5 media preparation over SSH and hash all 16 billion bytes.
+The independent ARM runtime test uses virt-specific media.
