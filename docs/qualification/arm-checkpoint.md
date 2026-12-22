@@ -164,6 +164,22 @@ three cold boots. Preserve each log separately.
 make qualification-pi5-capture PI5_ASSET="$asset" PI5_CAPTURE="$log"
 ```
 
+For the [admission kit](dec21/admission-kit/README.md), keep the same
+capture procedure and three independent cold boots. Select the workload
+explicitly for each closed, regular UTF-8 serial file below 16 MiB.
+Use the actual file path, without symlinks.
+
+```sh
+make qualification-pi5-capture PI5_PROFILE=admission PI5_ASSET="$asset" PI5_CAPTURE="$log"
+```
+
+This profile expects a 2825196-byte read, Pi selection and the jump,
+both passive services before first resume, at least 4096 flood replies,
+eviction, second resume, cross-write retirement, consistent frozen
+counts and the stable-capacity PASS line. It rejects probe records.
+Omitting PI5_PROFILE selects the original probe. See the
+[parser controls](dec21/admission-capture/README.md).
+
 Only ordered serial syntax is checked. Independently verify time, provenance
 and detected platform. On failure power down and return to the original card.
 Do not attach tenant networks or workloads. Next require RP1 interrupt and

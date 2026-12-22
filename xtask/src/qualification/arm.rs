@@ -6,6 +6,46 @@ pub(super) mod sd;
 const AUDIT: &str =
     "agentOS ARM audit first=135 last=150 overwritten=134 tenants=denied mutation=denied";
 
+const NODE: &[&str] = &[
+    "AOS node admission ready",
+    "AOS node resumed=1",
+    "AOS node private IPC flood replies>=4096",
+    "AOS node eviction complete",
+    "AOS node resumed=2",
+    "AOS node cross-write fault retired=2",
+    "AOS node frozen replies=",
+    "AOS node PASS capacity=1 progress>=3 retired=2 stable=4096",
+];
+
+fn counters(log: &str) -> Result<(u64, u64)> {
+    let (before, _) = log
+        .split_once("AOS node resumed=1")
+        .context("no first admission")?;
+    for service in ["a_service", "b_service"] {
+        ensure!(
+            before
+                .matches(&format!("PD '{service}' is now passive!"))
+                .count()
+                == 1,
+            "missing passive transition"
+        );
+    }
+    let line = log
+        .lines()
+        .find_map(|line| line.strip_prefix("AOS node frozen replies="))
+        .context("missing counters")?;
+    let (a, b) = line
+        .split_once(" denied=")
+        .context("missing denial count")?;
+    let replies = a.parse::<u32>()? as u64;
+    let denied = b.parse::<u32>()? as u64;
+    ensure!(
+        replies >= 4096 && (replies + 3..=replies + 4).contains(&denied),
+        "invalid service counters"
+    );
+    Ok((replies, denied))
+}
+
 fn boot(run: &Run, name: &str, overgrant: Option<&str>) -> Result<()> {
     let start = Instant::now();
     let (mut child, mut q, _sockets) = launch(run, name, overgrant, false, false, None, None)?;
@@ -62,16 +102,7 @@ pub(super) fn launch(
         markers.insert(3, "agentOS ARM collector observed sample=0");
     }
     if matches!(name, "node" | "node-fat") {
-        markers = vec![
-            "AOS node admission ready",
-            "AOS node resumed=1",
-            "AOS node private IPC flood replies>=4096",
-            "AOS node eviction complete",
-            "AOS node resumed=2",
-            "AOS node cross-write fault retired=2",
-            "AOS node frozen replies=",
-            "AOS node PASS capacity=1 progress>=3 retired=2 stable=4096",
-        ];
+        markers = NODE.to_vec();
     }
     if matches!(name, "crash" | "raw" | "service-crash") {
         let (attempt, outcome) = if name == "crash" {
@@ -402,31 +433,7 @@ pub(super) fn launch(
                 name,
                 "node" | "node-fat" | "crash" | "raw" | "service-crash"
             ) {
-                let (before, _) = log
-                    .split_once("AOS node resumed=1")
-                    .context("no first admission")?;
-                for service in ["a_service", "b_service"] {
-                    ensure!(
-                        before
-                            .matches(&format!("PD '{service}' is now passive!"))
-                            .count()
-                            == 1,
-                        "missing passive transition"
-                    );
-                }
-                let line = log
-                    .lines()
-                    .find_map(|line| line.strip_prefix("AOS node frozen replies="))
-                    .context("missing counters")?;
-                let (a, b) = line
-                    .split_once(" denied=")
-                    .context("missing denial count")?;
-                let replies = a.parse::<u32>()? as u64;
-                let denied = b.parse::<u32>()? as u64;
-                ensure!(
-                    replies >= 4096 && (replies + 3..=replies + 4).contains(&denied),
-                    "invalid service counters"
-                );
+                let (replies, denied) = counters(&log)?;
                 run.event(json!({"flood":name,"replies":replies,"denied":denied,"pending":denied-replies-3}))?;
             }
             if name != "native" || disk.is_some() {
@@ -860,21 +867,43 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
     let asset = std::env::var("PI5_ASSET").context("blocked: missing PI5_ASSET")?;
     let path =
         PathBuf::from(std::env::var_os("PI5_CAPTURE").context("blocked: missing PI5_CAPTURE")?);
-    let meta = fs::metadata(&path)?;
+    use std::io::Read;
+    const LIMIT: u64 = 16 << 20;
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_NOCTTY)
+        .open(path)?;
+    let meta = file.metadata()?;
     ensure!(
-        !asset.trim().is_empty() && meta.is_file() && meta.len() < 16 << 20,
+        !asset.trim().is_empty() && meta.is_file() && meta.len() < LIMIT,
         "need asset and bounded serial file"
     );
-    let data = fs::read(path)?;
+    let mut data = Vec::new();
+    file.take(LIMIT).read_to_end(&mut data)?;
+    ensure!(data.len() as u64 == meta.len(), "capture changed size");
     let copy = run.dir.join("hardware.serial");
     fs::write(&copy, &data)?;
-    let log = String::from_utf8_lossy(&data);
-    let markers = [
+    let profile = match std::env::var("PI5_PROFILE") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => "probe".to_owned(),
+        Err(e) => return Err(e.into()),
+    };
+    check_capture(std::str::from_utf8(&data)?, &profile)?;
+    Ok(
+        json!({"asset":asset,"profile":profile,"scope":"offline serial syntax only","physical_boot_tested":false,"sha256":sha256_file(&copy)?}),
+    )
+}
+
+fn check_capture(log: &str, profile: &str) -> Result<()> {
+    let mut markers = vec![
         "U-Boot 2024.07",
         "RPI 5 Model B (",
         "AOS payload matched",
         "AOS Pi 5B selected",
         "## Starting application at 0x10000000",
+    ];
+    let probe = [
         "agentOS ARM observer ready",
         "agentOS ARM stopped reader=1 writer=2",
         "agentOS ARM worker entered",
@@ -885,7 +914,55 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
         AUDIT,
         "agentOS ARM rpi5b_2gb PASS calls=128 denied=2 lost=1",
     ];
-    let mut rest = log.as_ref();
+    match profile {
+        "probe" => {
+            ensure!(
+                !log.contains("AOS node "),
+                "mixed admission and probe capture"
+            );
+            markers.extend(probe);
+        }
+        "admission" => {
+            ensure!(
+                !log.contains("agentOS ARM ")
+                    && log.matches("U-Boot ").count() == 1
+                    && log.matches("## Starting application").count() == 1
+                    && log.matches("RPI ").count() == 1
+                    && log.matches(" bytes read in ").count() == 1,
+                "mixed boot"
+            );
+            let length = format!("{} bytes read in ", provision::ADMISSION.bytes);
+            let (before, body) = log
+                .split_once("## Starting application at 0x10000000 ...")
+                .context("missing exact jump")?;
+            ensure!(
+                before
+                    .split_once("RPI 5 Model B (")
+                    .and_then(|(_, s)| s.split_once("AOS payload matched"))
+                    .is_some_and(|(s, _)| s.lines().any(|l| l.starts_with(&length))),
+                "wrong admission payload length"
+            );
+            ensure!(
+                before
+                    .lines()
+                    .filter(|l| l.contains("AOS "))
+                    .eq(["AOS payload matched", "AOS Pi 5B selected"]),
+                "unexpected firmware records"
+            );
+            let (replies, denied) = counters(body)?;
+            let counts = format!("AOS node frozen replies={replies} denied={denied}");
+            let expected = NODE
+                .iter()
+                .map(|&m| if m.ends_with('=') { counts.as_str() } else { m });
+            ensure!(
+                body.lines().filter(|l| l.contains("AOS ")).eq(expected),
+                "unexpected node records"
+            );
+            markers.extend_from_slice(NODE);
+        }
+        _ => bail!("expected PI5_PROFILE=probe or admission"),
+    }
+    let mut rest = log;
     for marker in markers {
         ensure!(
             log.matches(marker).count() == 1,
@@ -907,5 +984,45 @@ pub(super) fn capture(run: &Run) -> Result<Value> {
         .any(|s| lower.contains(s)),
         "emulated or failed boot"
     );
-    Ok(json!({"asset":asset,"scope":"offline serial syntax only","sha256":sha256_file(&copy)?}))
+    Ok(())
+}
+
+#[test]
+fn pi_admission_capture_is_profile_specific() {
+    // Parser fixture only. No physical origin is inferred.
+    let sample = concat!(
+        "U-Boot 2024.07\nRPI 5 Model B (fixture)\n2825196 bytes read in 600 ms\n",
+        "AOS payload matched\nAOS Pi 5B selected\n## Starting application at 0x10000000 ...\n",
+        "AOS node admission ready\nPD 'a_service' is now passive!\nPD 'b_service' is now passive!\n",
+        "AOS node resumed=1\nAOS node private IPC flood replies>=4096\n",
+        "AOS node eviction complete\nAOS node resumed=2\nAOS node cross-write fault retired=2\n",
+        "AOS node frozen replies=4096 denied=4100\nAOS node PASS capacity=1 progress>=3 retired=2 stable=4096\n"
+    );
+    check_capture(sample, "admission").unwrap();
+    check_capture(
+        &sample.replace("4100", "4099").replace('\n', "\r\n"),
+        "admission",
+    )
+    .unwrap();
+    for profile in ["probe", "unknown"] {
+        assert!(check_capture(sample, profile).is_err());
+    }
+    for bad in [
+        sample.repeat(2),
+        sample.replace("2825196", "2825197"),
+        sample.replace("denied=4100", "denied=4101"),
+        sample.replace("4096 denied=4100", "4095 denied=4098"),
+        sample.replace("a_service", "b_service"),
+        sample.replace("resumed=1", "resumed=10"),
+        sample.replace("Model B", "Model A"),
+        sample.replace("0x10000000", "0x70000000"),
+        sample.replace("stable=4096", "stable=40960"),
+        sample.replace("AOS node eviction complete\n", ""),
+        format!("{sample}agentOS ARM observer ready"),
+        format!("{sample}QEMU"),
+        format!("{sample}panic"),
+        format!("{sample}AOS board refused"),
+    ] {
+        assert!(check_capture(&bad, "admission").is_err(), "{bad}");
+    }
 }

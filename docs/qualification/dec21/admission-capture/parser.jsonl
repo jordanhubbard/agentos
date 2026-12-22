@@ -1,0 +1,5 @@
+{"elapsed_ms":40,"error":null,"evidence":{"asset":"parser-fixture-only","physical_boot_tested":false,"profile":"admission","scope":"offline serial syntax only","sha256":"c7cca278d84780f1cedac56e7a02840558e90892d577b1935ac7fb822a2cc205"},"passed":true,"schema":1,"suite":"pi5-capture"}
+{"elapsed_ms":29,"error":"mixed boot","evidence":null,"passed":false,"schema":1,"suite":"pi5-capture"}
+{"elapsed_ms":32,"error":"mixed boot","evidence":null,"passed":false,"schema":1,"suite":"pi5-capture"}
+{"elapsed_ms":33,"error":"need asset and bounded serial file","evidence":null,"passed":false,"schema":1,"suite":"pi5-capture"}
+{"elapsed_ms":43,"error":"need asset and bounded serial file","evidence":null,"passed":false,"schema":1,"suite":"pi5-capture"}
