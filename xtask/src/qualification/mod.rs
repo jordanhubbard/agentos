@@ -34,6 +34,7 @@ mod provision;
 mod quorum;
 #[cfg(target_os = "linux")]
 mod receiver_series;
+pub use arm::port::arm_operator;
 #[cfg(target_os = "linux")]
 pub use fp_cancel::check_fp_cancel;
 pub use quorum::controller;

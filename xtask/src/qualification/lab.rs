@@ -62,6 +62,7 @@ pub fn dispatch() -> Result<()> {
                 _ => super::inner(request),
             }
         }
+        ["qualification-arm-operator"] => super::arm_operator(),
         ["qualification-controller"] => super::controller(),
         ["qualification-gateway"] => super::gateway(),
         ["qualification-recovery-client", config, rest @ ..] => super::recovery_client(

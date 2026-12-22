@@ -1,0 +1,19 @@
+{"event":{"decision":"issue-1","outcome":"applied","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-worker-1-epoch-1"},"us":38533529}
+{"event":{"decision":"dispatch-2","outcome":"applied","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-worker-1-epoch-1"},"us":38559917}
+{"event":{"bound_pid":2811117,"source":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-worker-1-epoch-1"},"us":38564775}
+{"event":{"active":false,"exit":"signal: 9 (SIGKILL)","operator_pid":2811778,"replies":0},"us":38591440}
+{"event":{"running_after_operator_loss":true},"us":38597097}
+{"event":{"decision":"dispatch-3","outcome":"rejected","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-worker-1-epoch-1"},"us":39161741}
+{"event":{"decision":"issue-4","outcome":"rejected","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-boot-2-worker-1-epoch-1"},"us":39249605}
+{"event":{"paused_pid":2811117,"takeover_denied":true},"us":39254989}
+{"event":{"exit":"exit status: 0","waited_pid":2811117},"us":39265166}
+{"event":{"decision":"exit-5","outcome":"applied","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-worker-1-epoch-1"},"us":39296237}
+{"event":{"decision":"issue-6","outcome":"rejected","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-boot-2-worker-1-epoch-1"},"us":39331703}
+{"event":{"decision":"issue-7","outcome":"rejected","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-boot-2-worker-1-epoch-1"},"us":39748951}
+{"event":{"decision":"issue-8","outcome":"applied","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-boot-2-worker-1-epoch-1"},"us":39804051}
+{"event":{"decision":"dispatch-9","outcome":"applied","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-boot-2-worker-1-epoch-1"},"us":39834638}
+{"event":{"decision":"stale-exit-10","outcome":"rejected","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-worker-1-epoch-1"},"us":39865657}
+{"event":{"decision":"dispatch-11","outcome":"rejected","token":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-boot-2-worker-1-epoch-1"},"us":39907150}
+{"event":{"bound_pid":2813626,"generation":2,"source":"armvirt-0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7-boot-2-worker-1-epoch-1"},"us":39911679}
+{"event":{"loss_to_progress_us":1682010,"progress":4331,"replacement_pid":2813626},"us":40283674}
+{"event":{"case":"claimed","replacement_exit":"QMP quit"},"us":40381579}

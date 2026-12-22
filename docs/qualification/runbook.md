@@ -2196,7 +2196,7 @@ In the printed directory inspect the source and replacement serial
 logs alongside these records.
 
 ```sh
-for case in partial start stop crash crash/repeat
+for case in partial start stop claimed active crash crash/repeat
 do
   jq -c '.event | select(.decision or .transport_lost or .bound_pid or .takeover_denied or .waited_pid or .replacement_pid)' "$case/events.jsonl"
 done
@@ -2209,17 +2209,22 @@ record. Do not manually clear dispatch records or infer exit from
 a paused board, a dead socket or a PID reported by a caller. Failed
 runs must retain their evidence. There is no external resource
 takeover procedure for physical nodes in this profile.
-Expect five cold replacements in this checkout. In the crash case
+Expect seven cold replacements in this checkout. In claimed and active,
+require operator death by SIGKILL and a separate live QEMU process
+before pausing. Confirm zero replies before START in claimed, at least
+4096 in active, takeover refusal while paused and exit before admission.
+See [operator loss](dec21/arm-operator/README.md). In the crash case
 compare crash/events.jsonl with crash/repeat/events.jsonl. The first
 replacement PID must be the next waited PID. The second election must
 advance from the first restored term. Require a distinct third boot
 token and stable retirement. See [original UART trials](dec21/arm-fence/README.md)
-and [consecutive crashes](dec21/arm-repeat/README.md). The previously
-packaged lab has the earlier single-replacement case.
+and [consecutive crashes](dec21/arm-repeat/README.md). The older portable-zaPwAK
+archive has the earlier single-replacement case. Use portable-vJSp6m
+for consecutive crashes and operator loss.
 
 ### Expanded portable cluster kit
 
-The Linux x86-64 kit for [issue 449](https://github.com/jordanhubbard/agentos/issues/449)
+The Linux x86-64 kit updated for [issue 454](https://github.com/jordanhubbard/agentos/issues/454)
 is private emulator media. It does not install onto the target machines.
 Use a local build checkout, an offline Cargo cache, GNU tar, strip and
 zstd. Follow the [existing disk kit prerequisites](../../boards/qemu-aarch64/LAB.md).
@@ -2246,8 +2251,8 @@ a short private local directory on Linux x86-64.
 ```sh
 set -eu
 root=$PWD
-archive="$root/_build/evidence/portable-zaPwAK"
-(cd "$archive" && sha256sum --strict -c "$root/docs/qualification/dec21/portable-arm/archive.sha256")
+archive="$root/_build/evidence/portable-vJSp6m"
+(cd "$archive" && sha256sum --strict -c "$root/docs/qualification/dec21/arm-operator/archive.sha256")
 stage=$(mktemp -d /var/tmp/aos.XXXXXXXX)
 tar --zstd -xf "$archive/agentos-lab.tar.zst" -C "$stage"
 cd "$stage/agentos-lab"

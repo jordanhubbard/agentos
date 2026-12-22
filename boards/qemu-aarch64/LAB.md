@@ -88,6 +88,11 @@ through the matching U-Boot with a read-only virtual disk. The runner
 pins the pair independently of the supplied text manifests. Never put
 this disk on a Raspberry Pi. It requires QEMU virt with two UARTs.
 Cold replacement discards volatile state and only fences local children.
+In this build arm-fence requires seven cold replacements. The claimed
+and active cases kill the delegated UART operator. Require QEMU to
+remain running before the independent custodian pauses it. The crash
+case also kills the first replacement and recovers again in crash/repeat.
+The supervisor, operator and guardian share a trusted host account.
 
 ## Supervisor death during release
 

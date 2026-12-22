@@ -647,6 +647,8 @@ enum Cut {
     PartialStart,
     StartReply,
     StopReply,
+    Claimed,
+    Active,
     Crash,
 }
 
@@ -660,6 +662,97 @@ fn loaded(op: &mut Operator<'_>, id: u8) -> Result<(u8, [u64; 4])> {
         }
     }
     bail!("worker stalled")
+}
+
+// This role inherits a private control socket on stdin and the only
+// connected UART on stdout. It never receives a QMP handle or store keys.
+pub fn arm_operator() -> Result<()> {
+    use std::os::fd::AsFd;
+    let mut control = UnixStream::from(std::io::stdin().as_fd().try_clone_to_owned()?);
+    let uart = UnixStream::from(std::io::stdout().as_fd().try_clone_to_owned()?);
+    ensure!(
+        control.peer_addr()?.is_unnamed()
+            && uart
+                .peer_addr()?
+                .as_pathname()
+                .is_some_and(|path| path.ends_with("uart")),
+        "expected inherited control and UART sockets"
+    );
+    control.set_read_timeout(Some(Duration::from_secs(15)))?;
+    control.set_write_timeout(Some(Duration::from_secs(3)))?;
+    uart.set_read_timeout(Some(Duration::from_secs(3)))?;
+    uart.set_write_timeout(Some(Duration::from_secs(3)))?;
+    let mut grant = [0; 2];
+    control.read_exact(&mut grant)?;
+    ensure!(matches!(grant, [1, 0 | 1]), "unexpected operator grant");
+    let dir = std::env::current_dir()?;
+    let run = Run {
+        root: dir.clone(),
+        dir,
+        start: Instant::now(),
+    };
+    let mut op = Operator {
+        socket: uart,
+        run: &run,
+        name: "delegated",
+        serial: run.dir.join("../original.serial"),
+        start: run.start,
+    };
+    ensure!(
+        op.exchange(request(1, STATUS, 0, 0), OK, [0, 1, 0])? == [0; 4],
+        "dirty delegated board"
+    );
+    let replies = if grant[1] == 1 {
+        loaded(&mut op, grant[0])?.1[0]
+    } else {
+        0
+    };
+    control.write_all(&replies.to_le_bytes())?;
+    // No retry or self-authorized START if custody is lost.
+    let mut byte = [0];
+    control.read_exact(&mut byte)?;
+    bail!("unexpected operator continuation")
+}
+
+fn lose_operator(op: Operator<'_>, id: u8, active: bool) -> Result<()> {
+    use std::os::{fd::OwnedFd, unix::process::ExitStatusExt};
+    let run = op.run;
+    let dir = run.child("operator")?;
+    let (mut control, peer) = UnixStream::pair()?;
+    control.set_read_timeout(Some(Duration::from_secs(15)))?;
+    control.set_write_timeout(Some(Duration::from_secs(3)))?;
+    let mut cmd = Command::new(std::env::current_exe()?);
+    cmd.arg("qualification-arm-operator")
+        .current_dir(&dir.dir)
+        .env_clear()
+        .process_group(0)
+        .stdin(OwnedFd::from(peer))
+        .stdout(OwnedFd::from(op.socket))
+        .stderr(File::create_new(dir.dir.join("operator.stderr"))?);
+    #[cfg(target_os = "linux")]
+    super::super::super::bind_to_launcher(&mut cmd);
+    let mut worker = Process(cmd.spawn()?);
+    drop(cmd);
+    control.write_all(&[id, u8::from(active)])?;
+    let mut ack = [0; 8];
+    control.read_exact(&mut ack)?;
+    let replies = u64::from_le_bytes(ack);
+    ensure!(
+        if active {
+            replies >= 4096
+        } else {
+            replies == 0
+        },
+        "wrong cut"
+    );
+    worker.0.kill()?;
+    let status = worker.0.wait()?;
+    ensure!(
+        status.signal() == Some(libc::SIGKILL),
+        "unexpected operator exit"
+    );
+    ensure!(control.read(&mut [0])? == 0, "operator channel still open");
+    run.event(json!({"operator_pid":worker.0.id(),"exit":status.to_string(),"replies":replies,"active":active}))
 }
 
 fn disconnect(op: &mut Operator<'_>, id: u8, cut: Cut) -> Result<()> {
@@ -706,6 +799,8 @@ pub(in super::super) fn fence(run: &Run) -> Result<Value> {
         ("partial", Cut::PartialStart),
         ("start", Cut::StartReply),
         ("stop", Cut::StopReply),
+        ("claimed", Cut::Claimed),
+        ("active", Cut::Active),
         ("crash", Cut::Crash),
     ] {
         let trial = run.child(name)?;
@@ -718,7 +813,16 @@ pub(in super::super) fn fence(run: &Run) -> Result<Value> {
             _sockets,
         } = boot(&trial, "original")?;
         let (source, permit) = Source::admit(&trial, slot, child)?;
-        let control = if cut == Cut::Crash {
+        let serial = operator.serial.clone();
+        let control = if matches!(cut, Cut::Claimed | Cut::Active) {
+            lose_operator(operator, permit.consume(), cut == Cut::Active)?;
+            ensure!(
+                monitor.call("query-status", json!({}))?["running"] == true,
+                "board exited with operator"
+            );
+            trial.event(json!({"running_after_operator_loss":true}))?;
+            Some(&mut monitor)
+        } else if cut == Cut::Crash {
             ensure!(
                 operator.exchange(request(1, STATUS, 0, 0), OK, [0, 1, 0])? == [0; 4],
                 "dirty source"
@@ -732,8 +836,8 @@ pub(in super::super) fn fence(run: &Run) -> Result<Value> {
         let start = Instant::now();
         let replacement = source.recover(&trial, control)?;
         check_cut(
-            &operator.serial,
-            cut != Cut::PartialStart,
+            &serial,
+            !matches!(cut, Cut::PartialStart | Cut::Claimed),
             cut == Cut::StopReply,
         )?;
         let mut board = boot(&trial, "replacement")?;
@@ -771,7 +875,7 @@ pub(in super::super) fn fence(run: &Run) -> Result<Value> {
         finish_board(op, seq, c, replacement, &mut board.monitor)?;
         trial.event(json!({"case":name,"replacement_exit":"QMP quit"}))?;
     }
-    Ok(json!({"image":digest,"cold_replacements":5,"physical_hosts":0}))
+    Ok(json!({"image":digest,"cold_replacements":7,"operator_deaths":2,"physical_hosts":0}))
 }
 
 fn finish_board(

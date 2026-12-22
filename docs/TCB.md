@@ -2763,3 +2763,13 @@ identities and controls the private port. The Linux launcher and
 guardian have process-control and scratch cleanup authority over the
 local experiment. Their cleanup receipt grants no remote authority.
 See [supervisor loss](qualification/dec21/arm-cleanup/README.md).
+
+In the [operator loss cases](qualification/dec21/arm-operator/README.md)
+the custodian transfers a connected UART socket and a private control
+channel across exec. The child can issue arbitrary board commands on
+that UART. The one-use grant disciplines trusted code and does not
+constrain a compromised process. Clearing the environment and retaining
+the QMP connection and store credentials in the custodian do not isolate
+processes of the same UID. The supervisor, operator, host and private
+filesystem are trusted. Treat operator death as uncertain execution.
+Only the custodian with the actual child handle can certify local exit.

@@ -3211,3 +3211,12 @@ death authorizes takeover. Require a fresh grant bound to the third
 child, rejection of earlier dispatch and exit replay, clean initial
 counters, at least 4096 replies, stable stop and retirement. Require
 the original UART cuts and voter regressions to remain green.
+
+### Arm operator process death
+
+Use separate operator and custodian processes. Kill the operator after
+grant consumption before START, then in a separate trial after over
+4095 replies. Require the exact SIGKILL status, a still running QEMU
+child, paused takeover refusal, verified child exit, fresh dispatch,
+clean progress and stable retirement. Check both source serial outcomes
+and both direct and FAT boot paths. Rerun the consecutive crash cases.
