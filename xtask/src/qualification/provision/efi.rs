@@ -8,6 +8,7 @@ const KIT: &str = "ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b224
 const TURNOVER_KIT: &str = "99c8fa4b211c39fa7dc3cd455a84b056d3a6bb30148d6fc2e15011fb0174dd48";
 const AUDIT_KIT: &str = "5f600a2dd5ac6321869cd33bc728bbd08340c188f138de9ac50a222cd94c5f41";
 const PRESSURE_KIT: &str = "c41ac2f44a0500533b8e76807a5730c9281905233ad661a18f2070279188c5b6";
+const ADMISSION_KIT: &str = "16d2f39f609ffb6289e8291f58bc52c82435f9369f1a5f526fdb6aae6522d27c";
 const HEADERS: &str = "b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8";
 struct Layout {
     pc: u64,
@@ -557,12 +558,15 @@ pub(super) fn test(
     verify_only: bool,
 ) -> Result<Value> {
     ensure!(
-        matches!(digest, KIT | TURNOVER_KIT | AUDIT_KIT | PRESSURE_KIT),
+        matches!(
+            digest,
+            KIT | TURNOVER_KIT | AUDIT_KIT | PRESSURE_KIT | ADMISSION_KIT
+        ),
         "installer requires a reviewed diagnostic kit manifest"
     );
     if verify_only {
         ensure!(
-            digest == PRESSURE_KIT,
+            matches!(digest, PRESSURE_KIT | ADMISSION_KIT),
             "verifier requires reviewed desktop kit"
         );
         return verify::check(run, dir, receipt);

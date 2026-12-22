@@ -2292,3 +2292,9 @@ at U-Boot. Never copy raspi4b.dtb onto the card. The HP image needs
 UEFI and Full HD output. These sizes are test geometries only.
 No device write, installed cluster membership or physical boot is
 authorized or established by these commands.
+
+For the [reviewed admission archive](dec21/admission-kit/README.md),
+follow the [disposable USB installation and cold reader tests](dec21/admission-efi/README.md).
+Only the named manifest is enrolled for these admission tests. A rebuilt
+pair with new GPT IDs needs independent review. The private writer is
+automatic and must stay off physical machines.
