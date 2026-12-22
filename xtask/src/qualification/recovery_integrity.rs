@@ -265,7 +265,10 @@ fn timing(events: &[Value], evidence: &Value, mode: &str) -> Result<Value> {
 }
 
 fn admission(rows: &[Value], policy: &str) -> Result<Value> {
-    ensure!(matches!(policy, "fixed" | "spread"), "invalid IRQ policy");
+    ensure!(
+        matches!(policy, "fixed" | "spread" | "eoi"),
+        "invalid IRQ policy"
+    );
     let probes: Vec<_> = rows.iter().filter(|r| r["phase"] == "source-irq").collect();
     ensure!(
         (1..=12).contains(&probes.len()),
@@ -303,7 +306,64 @@ fn admission(rows: &[Value], policy: &str) -> Result<Value> {
             );
         }
     }
-    Ok(json!({"policy":policy,"attempts":probes.len(),"occupied":occupied,"span_us":end-first}))
+    let mut result =
+        json!({"policy":policy,"attempts":probes.len(),"occupied":occupied,"span_us":end-first});
+    let mut steps = rows
+        .iter()
+        .filter(|r| r["phase"] == "timer-wait" || (policy == "eoi" && r["phase"] == "source-irq"));
+    if policy == "eoi" {
+        let mut generation = 0u64;
+        let mut observed = 0u64;
+        for (i, p) in probes.iter().enumerate() {
+            ensure!(steps.next() == Some(*p), "reordered timer probe");
+            if i + 1 == probes.len() {
+                ensure!(
+                    p["publication"] == 1 && p["timer_hint"] == 0,
+                    "timer hint on accepted cut"
+                );
+            } else if p["publication"] == 0 {
+                ensure!(
+                    p["irqs"].is_null() && p["timer_hint"] == 0,
+                    "invalid busy hint"
+                );
+            } else {
+                generation += 1;
+                let w = steps
+                    .next()
+                    .filter(|r| r["phase"] == "timer-wait")
+                    .context("missing timer wait")?;
+                let sample = &w["sample"];
+                let running = w["running_us"].as_u64().context("missing resume")?;
+                let begin = sample["begin_us"].as_u64().context("missing wait start")?;
+                let finish = sample["end_us"].as_u64().context("missing wait end")?;
+                let done = sample["observed"]
+                    .as_bool()
+                    .context("missing timer outcome")?;
+                ensure!(
+                    p["publication"] == 11
+                        && p["irqs"].is_array()
+                        && p["timer_hint"] == 2 * generation - 1
+                        && w["attempt"] == i + 1
+                        && sample["generation"] == generation
+                        && sample["seen"] == 2 * generation - u64::from(!done)
+                        && sample["polls"]
+                            .as_u64()
+                            .is_some_and(|n| (1..=160).contains(&n))
+                        && p["suspended_us"].as_u64().unwrap() <= running
+                        && running <= begin
+                        && begin <= finish
+                        && finish <= probes[i + 1]["request_us"].as_u64().unwrap()
+                        && (done || finish - begin >= 150_000),
+                    "unbound timer wait"
+                );
+                observed += u64::from(done);
+            }
+        }
+        result["eoi"] = json!(observed);
+        result["timeouts"] = json!(generation - observed);
+    }
+    ensure!(steps.next().is_none(), "extra timer wait");
+    Ok(result)
 }
 
 fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Value> {
@@ -367,6 +427,68 @@ fn read_events(dir: &Path) -> Result<Vec<Value>> {
     Ok(events)
 }
 
+// Count the last per-device total once, even when capture took many
+// attempts. Legacy traces do not contain either diagnostic.
+fn source_observations(rows: &[Value]) -> Result<Option<Value>> {
+    let probes: Vec<_> = rows.iter().filter(|e| e["phase"] == "source-irq").collect();
+    if !probes
+        .iter()
+        .any(|p| p.get("timer_hint").is_some() || p.get("console_coalesced").is_some())
+    {
+        return Ok(None);
+    }
+    let guarded = probes[0].get("console_coalesced").is_some();
+    let mut prior = 0u64;
+    let mut console_slots = 0;
+    let mut timer_slots = 0;
+    for p in probes {
+        ensure!(
+            p["timer_hint"].is_u64() && p.get("console_coalesced").is_some() == guarded,
+            "mixed source diagnostic versions"
+        );
+        if p["publication"] == 0 {
+            ensure!(
+                p["console_coalesced"].is_null() && p["irqs"].is_null(),
+                "invalid busy counters"
+            );
+            continue;
+        }
+        let irqs = p["irqs"].as_array().context("missing IRQ list")?;
+        console_slots += usize::from(irqs.contains(&json!(53)));
+        timer_slots += usize::from(irqs.contains(&json!(27)));
+        if guarded {
+            let now = p["console_coalesced"]
+                .as_u64()
+                .context("missing console counter")?;
+            ensure!(now >= prior, "console counter regressed");
+            prior = now;
+        }
+    }
+    Ok(Some(json!({"console_coalesced":guarded.then_some(prior),
+        "console_occupied_samples":console_slots,"timer_occupied_samples":timer_slots})))
+}
+
+#[test]
+fn console_counts_are_per_source() -> Result<()> {
+    let mut probes = [
+        json!({"phase":"source-irq","timer_hint":1,"publication":11,"irqs":[27,53],"console_coalesced":42}),
+        json!({"phase":"source-irq","timer_hint":0,"publication":1,"irqs":[],"console_coalesced":43}),
+    ];
+    assert_eq!(
+        source_observations(&probes)?,
+        Some(json!({"console_coalesced":43,
+        "console_occupied_samples":1,"timer_occupied_samples":1}))
+    );
+    probes[1]["console_coalesced"] = json!(41);
+    assert!(source_observations(&probes).is_err());
+    probes[1]
+        .as_object_mut()
+        .unwrap()
+        .remove("console_coalesced");
+    assert!(source_observations(&probes).is_err());
+    Ok(())
+}
+
 // Replay the raw children. A parent summary alone cannot establish a deadline.
 pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
     let mut cuts = std::collections::BTreeSet::new();
@@ -375,6 +497,8 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
     let mut profile = None;
     let mut schedule = None;
     let mut pressure = None;
+    let mut diagnostic_version = None;
+    let mut sources = Vec::new();
     ensure!(runs.len() >= 2, "need at least two matrices");
     for root in runs {
         let root = root.canonicalize()?;
@@ -417,6 +541,15 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
                     trial["admission"] == admission(&worker, policy)?,
                     "changed IRQ receipt"
                 );
+            }
+            let diagnostic = source_observations(&worker)?;
+            let version = diagnostic.as_ref().map(|v| v["console_coalesced"].is_u64());
+            ensure!(
+                *diagnostic_version.get_or_insert(version) == version,
+                "mixed source diagnostic versions"
+            );
+            if let Some(observation) = diagnostic {
+                sources.push(json!({"case":case,"child":name,"admission":trial["admission"],"observed":observation}));
             }
             let actual = verify(case, &raw, &rows).with_context(|| format!("{name} {case}"))?;
             ensure!(
@@ -472,11 +605,12 @@ pub fn check_recovery_deadline(runs: &[PathBuf]) -> Result<()> {
         }
     }
     let pass = samples.iter().all(|s| s["timing"]["under_limit"] == true);
-    println!(
-        "{}",
-        json!({"matrices":runs.len(),"cuts":cuts.len(),"profile":profile,
-        "limit_us":5_000_000,"passed":pass,"samples":samples})
-    );
+    let mut report = json!({"matrices":runs.len(),"cuts":cuts.len(),"profile":profile,
+        "limit_us":5_000_000,"passed":pass,"samples":samples});
+    if !sources.is_empty() {
+        report["sources"] = json!(sources);
+    }
+    println!("{report}");
     ensure!(pass, "recovery callback at or over five seconds");
     Ok(())
 }
@@ -733,6 +867,43 @@ fn recovery_timer_requires_same_live_child_and_clean_exit() -> Result<()> {
         changed[i][key] = v;
         assert!(timer_pressure(&initial, &changed, true).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn timer_wait_must_match_the_resume_and_next_probe() -> Result<()> {
+    let mut rows = [
+        json!({"phase":"source-irq","policy":"eoi","attempt":1,"irqs":[27],
+            "timer_hint":1,"publication":11,"accepted":false,"withheld":false,"request_us":1,"suspended_us":2,"span_us":1}),
+        json!({"phase":"timer-wait","attempt":1,"running_us":3,"sample":{
+            "generation":1,"observed":true,"seen":2,"polls":1,"begin_us":4,"end_us":6}}),
+        json!({"phase":"source-irq","policy":"eoi","attempt":2,"irqs":[],
+            "timer_hint":0,"publication":1,"accepted":true,"withheld":false,"request_us":160000,"suspended_us":160002,"span_us":160001}),
+    ];
+    assert_eq!(admission(&rows, "eoi")?["eoi"], 1);
+    for (field, value) in [
+        ("seen", json!(1)),
+        ("generation", json!(2)),
+        ("polls", json!(161)),
+        ("begin_us", json!(2)),
+        ("end_us", json!(160001)),
+    ] {
+        let mut bad = rows.clone();
+        bad[1]["sample"][field] = value;
+        assert!(admission(&bad, "eoi").is_err());
+    }
+    for i in [0, 2] {
+        let mut bad = rows.clone();
+        bad.swap(1, i);
+        assert!(admission(&bad, "eoi").is_err());
+    }
+    rows[1]["sample"]["seen"] = json!(1);
+    rows[1]["sample"]["observed"] = json!(false);
+    assert!(admission(&rows, "eoi").is_err());
+    rows[1]["sample"]["end_us"] = json!(150004);
+    assert_eq!(admission(&rows, "eoi")?["timeouts"], 1);
+    rows[2]["timer_hint"] = json!(2);
+    assert!(admission(&rows, "eoi").is_err());
     Ok(())
 }
 

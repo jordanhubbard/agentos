@@ -198,6 +198,10 @@ bool aos_vmm_virtio_console_push_rx_bytes(const uint8_t *bytes, uint32_t len)
 #include "contracts/guest_export.h"
 struct virtio_device *export_console(void)
 {
+#if defined(AGENTOS_GUEST_EL0_TEST) && !defined(AGENTOS_GUEST_IMPORT_TEST)
+    __atomic_store_n((uint64_t *)EXPORT_CONSOLE_COALESCED_VA,
+                     g_aos_console.coalesced_irqs, __ATOMIC_RELEASE);
+#endif
     /* No private bytes or partially consumed chains in this cut. */
     if (!g_ready || g_aos_console.quiescing || g_aos_console.tx_progress.active ||
         g_aos_console.tx_progress.failed || g_aos_console.rx_progress.failed ||

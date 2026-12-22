@@ -26,6 +26,14 @@
 
 #define LOG_CONSOLE_ERR(...) do{ printf("VIRTIO(CONSOLE)|ERROR: "); printf(__VA_ARGS__); }while(0)
 
+static bool console_complete(struct virtio_console_device *console)
+{
+    struct virtio_device *dev = &console->virtio_device;
+    if (virtio_queue_needs_injection(dev)) return virq_inject(dev->virq);
+    if (console->coalesced_irqs != UINT64_MAX) console->coalesced_irqs++;
+    return true;
+}
+
 static inline struct virtio_console_device *device_state(struct virtio_device *dev)
 {
     return (struct virtio_console_device *)dev->device_data;
@@ -134,7 +142,6 @@ static uint32_t console_tx_copy(void *ctx, uint64_t address, uint32_t offset, ui
 bool virtio_console_handle_pending_tx(struct virtio_console_device *console)
 {
     if (console->quiesced) return true;
-    struct virtio_device *dev = &console->virtio_device;
     struct virtio_queue_handler *vq = &console->vqs[TX_QUEUE];
     if (!vq->ready) return true;
     if (console->tx_progress.failed) return false;
@@ -152,8 +159,7 @@ bool virtio_console_handle_pending_tx(struct virtio_console_device *console)
     }
     if (result.bytes && console->tx_cap) vmm_notify(console->tx_cap);
     if (result.completed) {
-        dev->regs.InterruptStatus |= BIT_LOW(0);
-        return virq_inject(dev->virq);
+        return console_complete(console);
     }
     return true;
 }
@@ -212,8 +218,7 @@ bool virtio_console_handle_rx(struct virtio_console_device *console)
         &vq->virtq,&vq->last_idx,&console->rx_progress,input,&ops);
     bool irq=true;
     if (result.completed) {
-        console->virtio_device.regs.InterruptStatus |= BIT_LOW(0);
-        irq=virq_inject(console->virtio_device.virq);
+        irq=console_complete(console);
     }
     if (!result.valid) LOG_CONSOLE_ERR("invalid receive descriptor chain or ring\n");
     return result.valid && irq;
@@ -236,6 +241,8 @@ static struct virtio_device *virtio_console_init(struct virtio_console_device *c
     dev->regs.DeviceID = VIRTIO_DEVICE_ID_CONSOLE;
     dev->regs.VendorID = VIRTIO_MMIO_DEV_VENDOR_ID;
     dev->transport_type = type;
+    if (type == VIRTIO_TRANSPORT_MMIO) dev->transport.mmio.irq_inflight = NULL;
+    console->coalesced_irqs = 0;
     dev->funs = &functions;
     dev->vqs = console->vqs;
     dev->num_vqs = VIRTIO_CONSOLE_NUM_VIRTQ;

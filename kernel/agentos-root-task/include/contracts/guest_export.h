@@ -62,7 +62,13 @@ enum export_reason {
  * after a busy refusal, subsequent even value on observed quiescence.
  * Never authorizes a cut. Another request may already have arrived. */
 #define EXPORT_BLOCK_HINT_VA (EXPORT_VA + 510u * 8u)
-_Static_assert(sizeof(guest_export_t) <= 510 * 8, "export page overflow");
+/* Source-only QEMU v7 retry hint. Zero on admission. Odd on refusal,
+ * next even value after a timer maintenance exit following resume.
+ * Outside all guest state and independent of block completion. */
+#define EXPORT_TIMER_HINT_VA (EXPORT_VA + 509u * 8u)
+/* Local source statistic only, never consumed on import. */
+#define EXPORT_CONSOLE_COALESCED_VA (EXPORT_VA + 508u * 8u)
+_Static_assert(sizeof(guest_export_t) <= 508 * 8, "export page overflow");
 #ifdef AGENTOS_GUEST_EL0_TEST
 _Static_assert(__builtin_offsetof(guest_export_t, sys[seL4_VCPUReg_CNTV_CTL]) == 319 * 8,
                "update v7 source timer preflight");

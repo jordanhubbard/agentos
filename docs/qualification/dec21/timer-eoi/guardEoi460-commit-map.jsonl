@@ -1,0 +1,18 @@
+{"event":{"count":293,"phase":"timer-start","pid":206,"sleep_us":250},"us":91694205}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"d547a4e7670a3b2e691d7952e7b64269716f2f428666b9d4f7087ddf67ce20c3","phase":"fp-armed","pid":195,"start_ticks":5842},"us":91699770}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":11,"timer_asserted":true},"us":93105745}
+{"event":{"accepted":false,"attempt":1,"console_coalesced":164,"irqs":[],"phase":"source-irq","policy":"eoi","publication":11,"queued":0,"request_us":8,"span_us":12472,"suspended_us":12480,"timer_hint":1,"withheld":false},"us":93117001}
+{"event":{"attempt":1,"phase":"timer-wait","running_us":79722,"sample":{"begin_us":79730,"end_us":80792,"generation":1,"observed":true,"polls":2,"seen":2}},"us":93145097}
+{"event":{"attempt":1,"busy":false,"busy_only":false,"delay_ms":0,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":8,"resume_us":68428,"running_us":79722,"short":false,"suspended_us":12480,"withheld":false},"us":93153622}
+{"event":{"attempt":2,"eligible":false,"mode":5,"occupied":0,"pc":18446679973792240144,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":false},"us":93180156}
+{"event":{"accepted":false,"attempt":2,"console_coalesced":164,"irqs":[],"phase":"source-irq","policy":"eoi","publication":11,"queued":0,"request_us":94769,"span_us":105493,"suspended_us":105501,"timer_hint":3,"withheld":false},"us":93184671}
+{"event":{"attempt":2,"phase":"timer-wait","running_us":136461,"sample":{"begin_us":136471,"end_us":137517,"generation":2,"observed":true,"polls":2,"seen":4}},"us":93201833}
+{"event":{"attempt":2,"busy":false,"busy_only":false,"delay_ms":0,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":94769,"resume_us":125784,"running_us":136461,"short":false,"suspended_us":105501,"withheld":false},"us":93206475}
+{"event":{"attempt":3,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":11,"timer_asserted":true},"us":93233462}
+{"event":{"accepted":false,"attempt":3,"console_coalesced":164,"irqs":[],"phase":"source-irq","policy":"eoi","publication":11,"queued":0,"request_us":147634,"span_us":159011,"suspended_us":159019,"timer_hint":5,"withheld":false},"us":93238001}
+{"event":{"attempt":3,"phase":"timer-wait","running_us":194471,"sample":{"begin_us":194481,"end_us":217684,"generation":3,"observed":true,"polls":23,"seen":6}},"us":93281994}
+{"event":{"attempt":3,"busy":false,"busy_only":false,"delay_ms":0,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":147634,"resume_us":183546,"running_us":194471,"short":false,"suspended_us":159019,"withheld":false},"us":93288795}
+{"event":{"attempt":4,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":93396457}
+{"event":{"accepted":true,"attempt":4,"console_coalesced":164,"irqs":[],"phase":"source-irq","policy":"eoi","publication":1,"queued":0,"request_us":234207,"span_us":326294,"suspended_us":326302,"timer_hint":0,"withheld":false},"us":93400890}
+{"event":{"disk":"2510ec559e3f44b66c819c33e3beedf88e1173f1827770f05b3683603f23c0d2","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":1055514,"writes":13},"us":93528092}
+{"event":{"cut":"3814d7aafff6a47f2b732107b6131a8b0fb2db446e969d6a1436bc7be98bc435","elapsed_us":112,"error":"committed receiver frame map changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":1155195},"us":114638428}

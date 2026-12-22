@@ -1,0 +1,10 @@
+{"event":{"count":332,"phase":"timer-start","pid":202,"sleep_us":250},"us":71193024}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"d2d36dd5f8e73cecf105cea87104ba59d1f402f2d5fe52bb7f3fee72f3c1eed1","phase":"fp-armed","pid":193,"start_ticks":5979},"us":71198578}
+{"event":{"attempt":1,"eligible":false,"mode":5,"occupied":1,"pc":18446679973804627900,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":false},"us":72828728}
+{"event":{"accepted":false,"attempt":1,"console_coalesced":162,"irqs":[27],"phase":"source-irq","policy":"eoi","publication":11,"queued":0,"request_us":6,"span_us":13054,"suspended_us":13060,"timer_hint":1,"withheld":false},"us":72834228}
+{"event":{"attempt":1,"phase":"timer-wait","running_us":44201,"sample":{"begin_us":44205,"end_us":45274,"generation":1,"observed":true,"polls":2,"seen":2}},"us":72850466}
+{"event":{"attempt":1,"busy":false,"busy_only":false,"delay_ms":0,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":6,"resume_us":33503,"running_us":44201,"short":false,"suspended_us":13060,"withheld":false},"us":72855857}
+{"event":{"attempt":2,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":72965274}
+{"event":{"accepted":true,"attempt":2,"console_coalesced":162,"irqs":[],"phase":"source-irq","policy":"eoi","publication":1,"queued":0,"request_us":55235,"span_us":154077,"suspended_us":154083,"timer_hint":0,"withheld":false},"us":72969869}
+{"event":{"disk":"c3c11b6819f4825232d636692dd48483e8c0682251f4f3242f1a7b2d8dbf8589","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":1705078,"writes":12},"us":73106315}
+{"event":{"cut":"49a0e07f1a4f72cd0a57b8629ed3386de25a451f66bdc7409d0aca20a89e34e4","elapsed_us":245967,"error":"committed receiver RAM changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":1799886},"us":116616771}

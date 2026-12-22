@@ -136,9 +136,12 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         ensure!(
             custody
                 && online_v7
-                && (mode == "spread" || mode == "withhold")
+                && (mode == "spread"
+                    || mode == "withhold"
+                    || (mode == "eoi"
+                        && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")))
                 && std::env::var_os("AOS_FP_BACKOFF").is_none(),
-            "IRQ retry requires supervised v7 precopy and spread or withhold"
+            "IRQ retry requires supervised v7 precopy and spread, withhold or file-backed eoi"
         );
     }
     if let Some(mode) = std::env::var_os("AOS_RECOVERY_TIMER") {
@@ -816,6 +819,7 @@ pub(super) fn test(
     let independent = matches!(suite, Suite::CheckpointImport) || prepared.is_some();
     let mut attempt = 0;
     let irq_policy = std::env::var("AOS_RECOVERY_IRQ").ok();
+    let mut timer_generation = 0u64;
     let mut first_request = None;
     let mut refusals = fp::Refusals::default();
     let mut blocked = 0u64;
@@ -922,7 +926,7 @@ pub(super) fn test(
             let begin = *first_request.get_or_insert(request);
             run.event(json!({"phase":"source-irq","attempt":attempt,
                 "policy":irq_policy.as_deref().unwrap_or("fixed"),
-                "irqs":irqs,"queued":(!busy).then(||w(405)),
+                "console_coalesced":(!busy).then(||w(508)),"timer_hint":w(509),"publication":w(6),"irqs":irqs,"queued":(!busy).then(||w(405)),
                 "request_us":request,"suspended_us":suspended,"span_us":suspended-begin,
                 "accepted":eligible && !rehearsal,"withheld":eligible && rehearsal}))?;
         }
@@ -948,6 +952,28 @@ pub(super) fn test(
         let last = attempt >= if vectors { 12 } else { 4 };
         let mut drain = None;
         let delay = if last {
+            0
+        } else if irq_policy.as_deref() == Some("eoi") && w(6) == 11 {
+            timer_generation += 1;
+            let hint = src
+                .source_ram
+                .as_ref()
+                .context("no timer source backing")
+                .and_then(|(file, _)| {
+                    ensure!(
+                        w(509) == timer_generation * 2 - 1,
+                        "invalid suspended timer generation"
+                    );
+                    fp::wait_for_timer(file, page, timer_generation, start)
+                });
+            match hint {
+                Ok(sample) => run.event(json!({"phase":"timer-wait","attempt":attempt,
+                    "running_us":running,"sample":sample}))?,
+                Err(error) => {
+                    drain_error = Some(error);
+                    break None;
+                }
+            }
             0
         } else if busy && plan.context == Some(fp::ContextWait::Drain) {
             blocked += 1;

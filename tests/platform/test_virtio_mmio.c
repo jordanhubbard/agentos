@@ -76,13 +76,18 @@ int main(void)
     assert(virtio_mmio_fault_handle(0,REG_VIRTIO_MMIO_INTERRUPT_ACK,1,&regs,&device));
     assert(device.regs.InterruptStatus==0);
     /* A new completion arrives after device ACK but before GIC EOI. */
-    device.regs.InterruptStatus=1;
+    occupied=true;
+    assert(!virtio_queue_needs_injection(&device));
+    assert(device.regs.InterruptStatus==1 && injected==0);
+    occupied=false;
     registered_ack(0,54,registered_cookie);
     assert(injected==1 && device.regs.InterruptStatus==1);
     assert(virtio_mmio_fault_handle(0,REG_VIRTIO_MMIO_INTERRUPT_ACK,1,&regs,&device));
     registered_ack(0,54,registered_cookie);
     assert(injected==1); /* Cleared device level must not storm. */
-    device.regs.InterruptStatus=3;
+    device.regs.InterruptStatus=2;
+    assert(virtio_queue_needs_injection(&device));
+    assert(device.regs.InterruptStatus==3);
     assert(virtio_mmio_fault_handle(0,REG_VIRTIO_MMIO_INTERRUPT_ACK,1,&regs,&device));
     registered_ack(0,54,registered_cookie);
     assert(injected==2 && device.regs.InterruptStatus==2);

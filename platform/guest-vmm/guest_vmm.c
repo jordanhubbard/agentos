@@ -1128,8 +1128,25 @@ static uint64_t guest_counter_hz(void)
 #ifdef AGENTOS_GUEST_FP_TEST
 #include "guest_fp.h"
 #endif
+#if defined(AGENTOS_GUEST_EL0_TEST) && !defined(AGENTOS_GUEST_IMPORT_TEST)
+#define AOS_SOURCE_TIMER_HINT
+/* The single VMM event loop owns both the generation and the arm bit. */
+static uint64_t timer_retry_generation;
+static bool timer_retry_armed;
+static void timer_retry_publish(uint64_t value)
+{
+    __atomic_store_n((uint64_t *)EXPORT_TIMER_HINT_VA, value, __ATOMIC_RELEASE);
+}
+#endif
+
 static bool export_refused(enum export_reason reason)
 {
+#ifdef AOS_SOURCE_TIMER_HINT
+    if (reason == EXPORT_FP_CONTEXT || reason == EXPORT_TIMER) {
+        timer_retry_generation += 2;
+        timer_retry_publish(timer_retry_generation - 1);
+    }
+#endif
     __atomic_store_n((uint64_t *)EXPORT_REASON_VA, reason, __ATOMIC_RELEASE);
     return false;
 }
@@ -1138,6 +1155,10 @@ static bool export_suspended_guest(uint64_t response)
 {
     guest_export_t *out = (void *)EXPORT_VA;
     out->valid = 0;
+#ifdef AOS_SOURCE_TIMER_HINT
+    timer_retry_armed = false;
+    timer_retry_publish(0);
+#endif
     __atomic_store_n((uint64_t *)EXPORT_REASON_VA, EXPORT_OK, __ATOMIC_RELEASE);
     if (out->magic != EXPORT_MAGIC || out->version != EXPORT_VERSION)
         return export_refused(EXPORT_ABI);
@@ -1486,6 +1507,9 @@ static bool guest_vmm_resume_guest_tcb(void)
     }
 #ifdef AGENTOS_GUEST_EXPORT_TEST
     guest_export_t *out = (void *)EXPORT_VA;
+#ifdef AOS_SOURCE_TIMER_HINT
+    timer_retry_armed = out->valid == EXPORT_RETRY;
+#endif
     out->valid = 0;
     memset(&out->user, 0, sizeof(out->user));
     memset(out->sys, 0, sizeof(out->sys));
@@ -2739,7 +2763,20 @@ static seL4_MessageInfo_t guest_vmm_fault(seL4_Word badge,
         fault_mrs[seL4_VGICMaintenance_IDX] < NUM_LIST_REGS &&
         vgic.vgic_vcpu[0].lr_shadow[fault_mrs[seL4_VGICMaintenance_IDX]].virq == AOS_VIRTIO_NET_VIRQ;
 #endif
+#ifdef AOS_SOURCE_TIMER_HINT
+    /* Inspect the old slot before libvmm handles the EOI and reuses it. */
+    bool timer_eoi = timer_retry_armed && vcpu_id == GUEST_BOOT_VCPU_ID &&
+        label == seL4_Fault_VGICMaintenance && fault_length > seL4_VGICMaintenance_IDX &&
+        fault_mrs[seL4_VGICMaintenance_IDX] < NUM_LIST_REGS &&
+        vgic.vgic_vcpu[0].lr_shadow[fault_mrs[seL4_VGICMaintenance_IDX]].virq == GUEST_VTIMER_IRQ;
+#endif
     bool success = fault_handle(vcpu_id, msginfo);
+#ifdef AOS_SOURCE_TIMER_HINT
+    if (success && timer_eoi) {
+        timer_retry_armed = false;
+        timer_retry_publish(timer_retry_generation);
+    }
+#endif
     if (!success) {
         LOG_VMM_ERR("fault_handle failed label=0x%lx\n", (unsigned long)label);
     }

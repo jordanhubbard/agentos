@@ -3308,3 +3308,31 @@ unmatched ACK or inconsistent order. Check rollover and fragmentation.
 Keep sequence numbers and client ports private. Require ordinary TCP,
 FP, disk, native IPC and authority evidence, and exclude this single
 fault trial from the deadline matrix.
+
+### Observed timer maintenance before retry (#458)
+
+In the QEMU v7 source VMM publish a private per-refusal generation
+outside the transfer state. Advance it only after successful handling
+of an IRQ 27 maintenance event. In the opt-in observer require one
+bounded wait after each completed context or timer refusal and before
+the next suspend request. Timeout only permits another ordinary probe.
+Reject stale, missing, malformed or out-of-order evidence. Never grant
+authority or clear a guest interrupt using this signal.
+
+Compare two complete observed and fixed matrices with the same
+250 µs Linux workload, native IPC and recovery profile. Preserve
+per-attempt refusals, wait durations, completions, timeout counts,
+capture spans and application intervals. Keep all integrity checks
+and the 12-attempt limit. Require a real observed maintenance event
+before claiming the signal worked. Keep effectiveness separate.
+
+### Console level during source capture (#458)
+
+Exercise the production in-flight MMIO predicate and acknowledgment
+callback with a completion between device ACK and GIC EOI. Preserve
+all status bits, deliver one reassertion after EOI and none after a
+cleared level. Preserve the legacy path for transports without an
+in-flight predicate. Count coalesced console completions only as a
+source diagnostic. Require a nonzero count under real QEMU console
+traffic before attributing coverage. Repeat fixed and EOI matrices,
+including corruption cases and ordinary guest console regressions.

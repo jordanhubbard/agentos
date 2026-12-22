@@ -2374,3 +2374,69 @@ The original FIN anchors the interval sum. Retry delay is nested within
 the FIN-to-SYN interval. Raw sequence and acknowledgment numbers, ports
 on the client side and packet contents stay out of the serialized trace.
 The single injected trial cannot satisfy the full matrix gate.
+
+### V7 timer maintenance
+
+Use the [loaded guest setup](#guest-timer-pressure-and-fin-loss).
+For each schedule run two separate complete matrices, saving every
+parent and its child directories. Keep the load and schedule constant
+within each replay pair.
+
+```sh
+export TMPDIR=/var/tmp AOS_RECOVERY_SCAN=file AOS_RECEIVER_PERIOD=seven-vmm
+export AOS_RECOVERY_PIPELINE=1 AOS_RECOVERY_TIMER=250us
+timeout -k 30 2520 make qualification-recovery-integrity
+AOS_RECOVERY_IRQ=eoi timeout -k 30 2520 make qualification-recovery-integrity
+AOS_INTEGRITY_CASE=irq-cancel timeout -k 30 540 make qualification-recovery-integrity
+RECOVERY_RUNS="$first $second" make qualification-check-recovery-deadline
+```
+
+The v7 source VMM uses private 64-bit word 509, beyond the first
+505 transferred words. On an FP context or asserted timer refusal
+it publishes an odd value. Once the scheduling context is rebound,
+the VMM looks for IRQ 27 in the slot named by a GIC maintenance fault
+before libvmm can reuse it. Only successful handling advances the
+word to the corresponding even value. This is an end-of-interrupt
+(EOI) observation. A new timer may already be pending. There is no
+claim about which individual timer occurrence the guest processed.
+Each new export resets the hint to zero before evaluating the cut.
+
+The optional host reads that word from the existing local source RAM
+file on eligible retries. It checks the stopped generation, polls at
+1 ms intervals and stops on observation or a 150 ms elapsed threshold
+with a secondary cap of 160 reads. Host scheduling may extend elapsed
+time. Invalid generations cancel the attempt. Either normal outcome
+still requires resuspension, a new empty list, unasserted timer,
+eligible EL0 state and the full device, FP, memory and ownership checks.
+The last refusal resumes and cancels without waiting. Block refusals
+use their existing handling. No new mapping, network capability or
+checkpoint format is needed.
+
+Worker events record source-irq, timer-wait and fp-retry. Replay
+requires matching generation, outcome and elapsed times between
+resume acknowledgment and the next request. A zero EOI count can
+mean first-attempt success. Check attempts and timeouts separately.
+
+### Console interrupt coalescing
+
+Run `make test-x86-console-host`, `make test-host` and `make gate` and
+the two loaded schedules above. The focused host test uses the host
+GPA translator and a controlled in-flight predicate. The AArch64
+MMIO test separately exercises the actual ACK callback. Only the
+QEMU runs exercise the seL4 VMM and guest together.
+
+The console backend sets the queue cause before testing whether the
+MMIO interrupt is already in a list register. The existing Arm callback
+checks the device status again after slot release. If a completion
+arrives between device ACK and GIC EOI, the level remains asserted
+and the callback requests another interrupt. With no predicate,
+including PCI, the previous injection behavior remains. Neither
+path deletes an existing interrupt or edits the GIC shadow.
+
+In the private v7 source, diagnostic word 508 carries a saturating
+count of coalesced RX and TX completion batches for this console.
+Read console_coalesced from source-irq events. Count a final value
+once per source, never once per retry. The count excludes empty
+pumps. It records suppression of redundant injections and cannot
+prove delivery of individual IRQs. The counter is local to the
+device instance and stays outside the 505-word export.

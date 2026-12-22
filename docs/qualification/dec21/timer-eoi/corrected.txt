@@ -1,0 +1,11 @@
+test cmd_test::qualification::recovery_integrity::timer_wait_must_match_the_resume_and_next_probe ... ok
+test cmd_test::qualification::handoff::checkpoint::fp::timer_observation_rejects_stale_or_foreign_generations ... ok
+test result: ok. 365 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.54s
+[policy-check] repository language and UI policy passed
+test result: ok. 365 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.66s
+PASS: host virtio MMIO/PCI registers, queue bounds, DMA addresses and notifications
+PASS: private APIC timer, bounded page walks and 32-bit MMIO MOV decoding
+PASS: console drain safety, fresh TX/RX and isolation across recreated devices
+PASS: real virtio-net MAC config retains each byte through MMIO
+PASS: console CLI preserves every byte and rejects invalid replies
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok

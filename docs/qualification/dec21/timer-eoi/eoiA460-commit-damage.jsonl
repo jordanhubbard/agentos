@@ -1,0 +1,6 @@
+{"event":{"count":385,"phase":"timer-start","pid":200,"sleep_us":250},"us":74606937}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"5a798d70570388d7454db8e45c17b943dc81d0085822382a611c604c2ae4d00a","phase":"fp-armed","pid":189,"start_ticks":6225},"us":74615120}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":76123472}
+{"event":{"accepted":true,"attempt":1,"irqs":[],"phase":"source-irq","policy":"eoi","publication":1,"queued":0,"request_us":6,"span_us":105055,"suspended_us":105061,"timer_hint":0,"withheld":false},"us":76128086}
+{"event":{"disk":"405883d5b1a6876a6cba8b04deffd26531e83f6cfb50031caf5c9323990e42a7","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":3863070,"writes":11},"us":76247411}
+{"event":{"cut":"b61daf3f883b0ee5613dc4dc4bd434d8730e08f2487e3892506c38f2fcaf38cb","elapsed_us":267676,"error":"committed receiver RAM changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":3967533},"us":120437640}

@@ -92,6 +92,14 @@ The [IRQ retry probe](docs/qualification/volume.md#source-interrupt-retries)
 observes the source GIC shadow during a stopped v7 export. It varies
 only the host wait after resuming an occupied source. The controller
 cannot clear a pending interrupt or admit a cut using this hint.
+An [optional timer wait](docs/qualification/volume.md#v7-timer-maintenance)
+uses the first successfully handled virtual timer maintenance fault
+after a refused source resumes. It provides timing evidence inside the
+existing private QEMU boundary. It grants no access to the receiver.
+Console RX and TX share a level interrupt. The emulated device retains
+the queue cause when the virtual GIC already holds the interrupt. The
+Arm MMIO acknowledgment callback reasserts any outstanding level after
+the previous list slot is released. See [console checks](docs/qualification/volume.md#console-interrupt-coalescing).
 An [optional Linux test process](docs/qualification/volume.md#guest-timer-pressure-and-fin-loss)
 exercises timer wakeups across the cut. A private relay fault can
 withhold a single FIN acknowledgment. The observer compares TCP

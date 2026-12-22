@@ -1,0 +1,10 @@
+{"event":{"count":357,"phase":"timer-start","pid":202,"sleep_us":250},"us":73183000}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"d93ed2d5a3dce42140d801f6f3b79f50dfa130a87afadc94db34303c5ed1e8dd","phase":"fp-armed","pid":191,"start_ticks":6122},"us":73193134}
+{"event":{"attempt":1,"eligible":false,"mode":5,"occupied":1,"pc":18446679973791077912,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":true},"us":74932640}
+{"event":{"accepted":false,"attempt":1,"console_coalesced":158,"irqs":[27],"phase":"source-irq","policy":"eoi","publication":11,"queued":0,"request_us":9,"span_us":12991,"suspended_us":13000,"timer_hint":1,"withheld":false},"us":74937292}
+{"event":{"attempt":1,"phase":"timer-wait","running_us":44718,"sample":{"begin_us":44725,"end_us":45795,"generation":1,"observed":true,"polls":2,"seen":2}},"us":74954666}
+{"event":{"attempt":1,"busy":false,"busy_only":false,"delay_ms":0,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":9,"resume_us":33850,"running_us":44718,"short":false,"suspended_us":13000,"withheld":false},"us":74959126}
+{"event":{"attempt":2,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":75070325}
+{"event":{"accepted":true,"attempt":2,"console_coalesced":158,"irqs":[],"phase":"source-irq","policy":"eoi","publication":1,"queued":0,"request_us":55673,"span_us":155370,"suspended_us":155379,"timer_hint":0,"withheld":false},"us":75074928}
+{"event":{"disk":"ccbf65a4e9eb10b53b6e311529946bb9b6c62123c1dfe12e1e75cb8608f93f08","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":795892,"writes":12},"us":75209912}
+{"event":{"cut":"eae09b479f930d0a88af4ea59efbf6df89b37cd4746c35b8dafb0d45e88c188a","elapsed_us":247561,"error":"committed receiver RAM changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":896796},"us":124092689}

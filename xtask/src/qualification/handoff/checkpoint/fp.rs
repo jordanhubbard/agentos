@@ -1314,6 +1314,59 @@ fn storage_pressure_does_not_age_cpu_retries() {
     }
 }
 
+// A completed EOI does not guarantee an empty list at the next cut.
+// Read only the local diagnostic word from the existing source mapping.
+pub(super) fn wait_for_timer(
+    file: &File,
+    page: u64,
+    generation: u64,
+    start: Instant,
+) -> Result<Value> {
+    ensure!(
+        (1..=11).contains(&generation)
+            && (0x40000000..0xc0000000).contains(&page)
+            && page % 4096 == 0
+            && file.metadata()?.len() == 2 << 30,
+        "invalid timer source"
+    );
+    let begin = start.elapsed().as_micros();
+    let mut polls = 0;
+    loop {
+        let mut buf = [0u8; 8];
+        file.read_exact_at(&mut buf, page - 0x40000000 + 509 * 8)?;
+        polls += 1;
+        let seen = u64::from_le_bytes(buf);
+        ensure!(
+            seen == generation * 2 - 1 || seen == generation * 2,
+            "stale timer generation"
+        );
+        let end = start.elapsed().as_micros();
+        if seen == generation * 2 || end - begin >= 150_000 {
+            return Ok(json!({"generation":generation,"seen":seen,"begin_us":begin,
+                "end_us":end,"polls":polls,"observed":seen==generation*2}));
+        }
+        ensure!(polls < 160, "timer poll bound exceeded");
+        sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn timer_observation_rejects_stale_or_foreign_generations() -> Result<()> {
+    use std::os::unix::fs::FileExt;
+    let file = tempfile::tempfile()?;
+    let read = |n| wait_for_timer(&file, 0x40000000, n, Instant::now());
+    assert!(read(1).is_err());
+    file.set_len(2 << 30)?;
+    file.write_all_at(&4u64.to_le_bytes(), 509 * 8)?;
+    for n in [0, 1, 3, 12] {
+        assert!(read(n).is_err());
+    }
+    assert_eq!(read(2)?["observed"], true);
+    file.write_all_at(&3u64.to_le_bytes(), 509 * 8)?;
+    assert_eq!(read(2)?["observed"], false);
+    Ok(())
+}
+
 // Only a scheduling hint. Even an immediate completion requires a new
 // CC suspension and the full VMM export checks. File access stays in
 // the existing trusted controller, never a guest or a remote principal.
