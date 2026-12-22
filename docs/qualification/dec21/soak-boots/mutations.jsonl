@@ -1,0 +1,16 @@
+{"trial":"untouched","complete_cycles":2,"terminal":false,"passed":false}
+{"trial":"incomplete","error":"cycle 1: expected [xtask:test] ubuntu-live-aarch64 SSH packages: PASS, saw [xtask:test] native NIC exchange 2 and live guest ping round 1 verified","passed":false}
+{"trial":"duplicate","error":"cycle 1: expected [xtask:test] ubuntu-live-aarch64 SSH network: PASS, saw [xtask:test] ubuntu-live-aarch64 SSH files-processes: PASS","passed":false}
+{"trial":"port","error":"cycle 1: expected [xtask:test] profile SSH forward: ubuntu@127.0.0.1:12748 -> :22, saw [xtask:test] QEMU pid=474821","passed":false}
+{"trial":"reuse","error":"cycle 1: invalid or repeated boot id","passed":false}
+{"trial":"clock","error":"cycle 1: inconsistent authenticated boot","passed":false}
+{"trial":"dirty","error":"cycle 1: inconsistent authenticated boot","passed":false}
+{"trial":"source","error":"cycle 1: inconsistent authenticated boot","passed":false}
+{"trial":"profile","error":"cycle 1: mixed boot artifacts or port","passed":false}
+{"trial":"guest","error":"cycle 1: mixed boot artifacts or port","passed":false}
+{"trial":"image","error":"cycle 1: mixed boot artifacts or port","passed":false}
+{"trial":"absent","error":"cycle 1: missing agentos-qemu-FPxmCz.log: No such file or directory (os error 2)","passed":false}
+{"trial":"redirect","error":"cycle 1: invalid agentos-qemu-FPxmCz.log","passed":false}
+{"trial":"changed","error":"cycle 1: inconsistent native serial capture","passed":false}
+{"trial":"native","error":"cycle 1: expected [native-rust] PASS: alloc Vec, alignment, exhaustion, heap reuse, saw [native-rust] PASS: IPC version, all 120 MRs, invalid requests, recovery","passed":false}
+{"trial":"restored","complete_cycles":2,"terminal":false,"passed":false}

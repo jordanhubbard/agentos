@@ -3359,6 +3359,14 @@ may provide statistics but must never return success. Reject reordered,
 missing or repeated pairs, short histories, altered payloads and cleanup
 failures. Retain failed controls. Check live process state separately.
 
+For each completed pair, also require the mixed run's individual
+authenticated SSH assertions, ordered NIC and ping exchanges, matching
+forwarded port, native workload proofs, unique timing record and exact
+serial capture. Check timing status, duration, clean source revision
+and stable image, guest and QEMU configuration hashes. Reject swapped,
+missing, redirected and inconsistent evidence using disposable copies.
+Recheck both live prefixes without altering the running workspaces.
+
 ### Admission archive in the portable cluster lab (#462)
 
 Build separate legacy and admission runners with disjoint desktop pins.

@@ -1,0 +1,9 @@
+test cmd_test::qualification::soak::tests::duration_alone_does_not_pass ... ok
+test cmd_test::qualification::soak::tests::ordered_step_and_matching_clock_required ... ok
+test cmd_test::qualification::soak::tests::require_each_mixed_assertion_once_in_order ... ok
+test cmd_test::qualification::soak::tests::incomplete_or_torn_log_cannot_pass ... ok
+test result: ok. 372 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.29s
+[policy-check] repository language and UI policy passed
+test result: ok. 372 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.49s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok

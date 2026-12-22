@@ -5,7 +5,8 @@
 [Reader](../../../../xtask/src/qualification/soak.rs)
 
 Keep the entire local evidence directory including sibling handoff
-directories. Point SOAK_RUN at the parent soak directory. Obtain the
+directories. Also retain the [authenticated timing and serial records](../soak-boots/README.md)
+under the corresponding _build/tmp. Point SOAK_RUN at the parent soak directory. Obtain the
 expected Git revision independently. For the console run on madmax use
 
 ```sh

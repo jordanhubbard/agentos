@@ -187,6 +187,148 @@ fn complete(result: &Value, cycles: usize, start_last: u64, end: u64) -> Result<
         && ms - end / 1000 <= 1000)
 }
 
+// Mixed and transfer logs come from different guests. Bind the former
+// to its own boot record, serial bytes and authenticated checks.
+#[derive(Default)]
+struct Boots {
+    stems: HashSet<String>,
+    profile: Option<Value>,
+}
+
+fn ordered(log: &str, markers: &[&str]) -> Result<()> {
+    let mut next = markers.iter();
+    for line in log.lines().filter(|line| markers.contains(line)) {
+        let expected = next.next().context("extra mixed assertion")?;
+        ensure!(line == *expected, "expected {expected}, saw {line}");
+    }
+    if let Some(missing) = next.next() {
+        bail!("missing {missing}");
+    }
+    Ok(())
+}
+
+impl Boots {
+    fn check(
+        &mut self,
+        dir: &Path,
+        log: &str,
+        first: &Value,
+        mixed_ms: u64,
+        port: u16,
+    ) -> Result<Value> {
+        let (head, body) = log
+            .split_once("\n=== Serial output ===\n")
+            .context("missing serial capture")?;
+        let pid = single(head, "[xtask:test] QEMU pid=")?.parse::<u32>()?;
+        ensure!(pid > 1, "invalid QEMU pid");
+        let record = single(head, "[xtask:test] Authenticated boot timing: ")?;
+        let (time, path) = record
+            .strip_suffix(')')
+            .and_then(|s| s.split_once(" ms ("))
+            .context("bad boot timing")?;
+        let ms = time.parse::<u64>()?;
+        ensure!(ms > 0 && ms <= mixed_ms, "boot timing outside mixed run");
+        ordered(
+            head,
+            &[
+                &format!("[xtask:test] profile SSH forward: ubuntu@127.0.0.1:{port} -> :22"),
+                &format!("[xtask:test] QEMU pid={pid}"),
+                r#"[xtask:test] ubuntu-live-aarch64 SSH remote exec uname -s: status=exit status: 0 stdout="Linux\n" stderr="""#,
+                "[xtask:test] ubuntu-live-aarch64 SSH terminal: PASS",
+                "[xtask:test] ubuntu-live-aarch64 SSH identity: PASS",
+                "[xtask:test] ubuntu-live-aarch64 SSH files-processes: PASS",
+                "[xtask:test] ubuntu-live-aarch64 SSH network: PASS",
+                "[xtask:test] ubuntu-live-aarch64 SSH packages: PASS",
+                "[xtask:test] native NIC exchange 2 and live guest ping round 1 verified",
+                "[xtask:test] native NIC exchange 3 and live guest ping round 2 verified",
+                "[xtask:test] native NIC exchange 4 and live guest ping round 3 verified",
+                &format!("[xtask:test] Authenticated boot timing: {record}"),
+            ],
+        )?;
+        // Recorded absolute paths are labels only. Resolve a single
+        // basename in the retained build's tmp directory.
+        let suffix = ".boot-timing.json";
+        let base = path.strip_suffix(suffix).context("bad timing extension")?;
+        let stem = Path::new(base)
+            .file_name()
+            .and_then(|x| x.to_str())
+            .context("missing boot id")?;
+        ensure!(
+            stem.strip_prefix("agentos-qemu-")
+                .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+                && self.stems.insert(stem.to_owned()),
+            "invalid or repeated boot id"
+        );
+        let tmp = dir
+            .parent()
+            .and_then(Path::parent)
+            .context("missing build directory")?
+            .join("tmp");
+        ensure!(
+            tmp.symlink_metadata()?.is_dir(),
+            "redirected boot directory"
+        );
+        let timing = read(&tmp, &format!("{stem}{suffix}"))?;
+        ensure!(
+            timing["schema"] == "agentos.guest_boot_timing.v2"
+                && timing["agentos_revision"] == first["revision"]
+                && timing["source_tree_clean"] == (first["changes"] == "")
+                && timing["board"] == "qemu_virt_aarch64"
+                && timing["profile"] == "ubuntu-live-aarch64"
+                && timing["status"] == "ssh_authenticated"
+                && timing["qualification_status"] == "passed"
+                && timing["persistent_second_boot"] == false
+                && timing["elapsed_ms"] == ms
+                && timing["serial_log"] == format!("{base}.log"),
+            "inconsistent authenticated boot"
+        );
+        let mut profile = json!({"ssh_port":port});
+        for key in [
+            "agentos_image_sha256",
+            "guest_bundle_sha256",
+            "qemu_config_sha256",
+        ] {
+            let pin = timing[key].as_str().context("missing boot hash")?;
+            ensure!(
+                pin.len() == 64 && pin.bytes().all(|b| b.is_ascii_hexdigit()),
+                "invalid boot hash"
+            );
+            profile[key] = json!(pin);
+        }
+        ensure!(
+            self.profile.get_or_insert(profile.clone()) == &profile,
+            "mixed boot artifacts or port"
+        );
+        let serial = text(&tmp, &format!("{stem}.log"))?;
+        ensure!(
+            body.strip_prefix(&serial)
+                .is_some_and(|tail| tail.starts_with("=====================\n"))
+                && !serial.contains("[native-rust] FAIL"),
+            "inconsistent native serial capture"
+        );
+        // Root and the native workload print independently.
+        ensure!(
+            serial
+                .lines()
+                .filter(|s| *s == "agentOS boot complete")
+                .count()
+                == 1,
+            "missing or duplicate root completion"
+        );
+        ordered(
+            &serial,
+            &[
+                "[native-rust] PASS: isolated network queues, NIC ARP replies, persistent wakeups",
+                "[native-rust] PASS: async tasks, poll budgets, capacity, cancellation",
+                "[native-rust] PASS: alloc Vec, alignment, exhaustion, heap reuse",
+                "[native-rust] PASS: IPC version, all 120 MRs, invalid requests, recovery",
+            ],
+        )?;
+        Ok(json!({"boot_id":stem,"qemu_pid":pid,"authenticated_ms":ms,
+            "serial_sha256":format!("{:x}",Sha256::digest(serial.as_bytes()))}))
+    }
+}
+
 fn replay(dir: &Path, revision: &str) -> Result<Value> {
     ensure!(
         revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -199,6 +341,7 @@ fn replay(dir: &Path, revision: &str) -> Result<Value> {
     let mut pairs = vec![];
     let mut ids = HashSet::new();
     let mut logs = HashSet::new();
+    let mut boots = Boots::default();
     let mut last = 0;
     let mut end = 0;
     for (i, chunk) in steps.chunks_exact(4).enumerate() {
@@ -226,6 +369,9 @@ fn replay(dir: &Path, revision: &str) -> Result<Value> {
                 && logs.insert(Sha256::digest(log.as_bytes())),
             "missing or duplicate mixed proof in {mixed}"
         );
+        let boot = boots
+            .check(dir, &log, first, mixed_ms, port.parse()?)
+            .with_context(context)?;
         let mut sample = transfer(
             dir.parent().context("missing parent")?,
             &text(dir, &format!("{moved}.log"))?,
@@ -234,6 +380,7 @@ fn replay(dir: &Path, revision: &str) -> Result<Value> {
         )
         .with_context(context)?;
         ensure!(ids.insert(sample["id"].clone()), "repeated workload at {i}");
+        sample["boot"] = boot;
         sample["mixed_ms"] = json!(mixed_ms);
         sample["move_ms"] = json!(move_ms);
         pairs.push(sample);
@@ -250,7 +397,7 @@ fn replay(dir: &Path, revision: &str) -> Result<Value> {
     Ok(
         json!({"passed":passed,"revision":first["revision"],"clean_source_match":source_ok,
        "terminal":result.is_some(),"result":result,"complete_cycles":pairs.len(),"partial_events":steps.len()%4,
-       "last_complete_us":end,"samples":pairs}),
+       "last_complete_us":end,"boot_profile":boots.profile,"samples":pairs}),
     )
 }
 
@@ -284,6 +431,20 @@ mod tests {
         result["passed"] = json!(false);
         assert!(!complete(&result, 83, end - 1, end)?);
         Ok(())
+    }
+
+    #[test]
+    fn require_each_mixed_assertion_once_in_order() {
+        let markers = ["identity", "network", "packages"];
+        assert!(ordered("noise\nidentity\nnoise\nnetwork\npackages\n", &markers).is_ok());
+        for log in [
+            "identity\npackages",
+            "identity\npackages\nnetwork",
+            "identity\nnetwork\nnetwork\npackages",
+            "identity\nnetwork\npackages\nidentity",
+        ] {
+            assert!(ordered(log, &markers).is_err());
+        }
     }
 
     #[test]
