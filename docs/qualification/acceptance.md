@@ -3442,3 +3442,19 @@ or inconsistent serial evidence. Require two concurrent full page
 matrices, CPU samples, fault refusals and the unchanged five-second
 deadline. Compare with the default-capacity controls. Run make gate
 on the default build. No default or physical platform change.
+
+### Planned live transfer under simultaneous load (#466)
+
+Use two separate AArch64 seL4 boards in QEMU with a running Buildroot
+guest and prebooted destination. Start the transfer clock before
+online disk replication and stop it on the application receipt.
+Report receiver setup separately. Require running storage and RAM
+passes, 4096 advancing pages within 8192 refreshed, the same timer
+process progressing on the receiver, zero observed clock regressions,
+retained TCP, verified disk writes, denied concurrent ownership and
+independent final RAM checks. Require three distinct successful cuts,
+retry coverage, less than five seconds for the final stop through
+dispatch and for the callback from the first cut request, and less
+than 60 seconds for the transfer. Retain every miss. Check damaged
+state, nonconvergence and interrupted ownership separately. This
+local test cannot qualify the physical network or cross-ISA moves.

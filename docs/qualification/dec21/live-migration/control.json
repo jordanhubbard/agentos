@@ -1,0 +1,26 @@
+{
+  "suite": "checkpoint-fp-move",
+  "passed": true,
+  "elapsed_ms": 185384,
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "evidence": {
+    "instance": "18f37ac5b3bd4c6e",
+    "cut": "8057f67449292de09e6e8846d7339dcd71da3e216a23263d625a4f7d0eb4c3f2",
+    "application_us": 4166661,
+    "final_stop": {
+      "activated_us": 3124858,
+      "activation_us": 3049544,
+      "max_us": 3052209,
+      "min_us": 2868684,
+      "request_us": 72649,
+      "suspended_us": 180860
+    },
+    "context_attempts": 2
+  }
+}

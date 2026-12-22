@@ -118,6 +118,7 @@ bounded register-transfer routine without activating the workload.
 The [direct pre-copy archive](docs/qualification/receiver.md#archive-a-staged-direct-v7-transfer) can also reconstruct that guest-only package from the paused receiver before ownership transfer.
 The snapshot carries no authority to write or run. Kernel-mode cuts,
 untrusted workloads and physical migration remain unqualified.
+The [planned live series](docs/qualification/dec21/live-migration/README.md) checks bounded pre-copy, retained TCP, disk visibility, timer progress and ownership before dispatch under concurrent guest writes.
 The [staged v7 recovery trial](docs/qualification/receiver.md#staged-v7-register-recovery)
 allows one pre-admitted spare after a damaged register readback.
 The controller reaps the rejected board and verifies the original

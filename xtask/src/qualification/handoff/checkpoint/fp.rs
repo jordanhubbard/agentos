@@ -245,7 +245,7 @@ pub(super) fn start(
     let link = format!("-Wl,-Ttext={base:#x},--build-id=none,-z,max-page-size=4096");
     let elf = run.dir.join("arm-fp");
     let mut compiler = Command::new("clang");
-    let timer = std::env::var_os("AOS_RECOVERY_TIMER").is_some();
+    let timer = guest_clock::live() || std::env::var_os("AOS_RECOVERY_TIMER").is_some();
     if timer {
         ensure!(relocated && !pair, "timer load requires one v7 probe");
         compiler.arg("-DAOS_IRQ_LOAD=1");
@@ -661,7 +661,7 @@ pub(super) fn finish(
     let check = nice
         .map(|n| format!("elif test \"$niceness\" != {n}; then rc=nice; "))
         .unwrap_or_default();
-    let timer = std::env::var_os("AOS_RECOVERY_TIMER").is_some();
+    let timer = guest_clock::live() || std::env::var_os("AOS_RECOVERY_TIMER").is_some();
     if timer {
         let out = node.challenge(cc, profile,
             &format!(r#"printf '\nticks-%s %s %s\n' resumed "$tp" "$(wc -c </tmp/ticks)"; sleep 1; kill -0 $tp && {}printf 'ticks-%s %s %s\n' progress "$tp" "$(wc -c </tmp/ticks)"; printf 'timer-%s\n' checked"#,timer_guard()),

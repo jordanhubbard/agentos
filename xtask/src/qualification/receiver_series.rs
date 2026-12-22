@@ -497,9 +497,112 @@ fn sweep_reports_reject_inconsistent_or_mixed_profiles() -> Result<()> {
 
 // Re-evaluate trusted local receipts without starting another board. The
 // transcript is evidence from the controller, not an authenticated log.
+fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<Value> {
+    let events: Vec<_> = entries.iter().map(|v| v["event"].clone()).collect();
+    let times: Vec<_> = entries
+        .iter()
+        .map(|v| v["us"].as_u64().context("missing live time"))
+        .collect::<Result<_>>()?;
+    ensure!(
+        times.windows(2).all(|p| p[0] <= p[1]),
+        "live event time regressed"
+    );
+    let unique = |phase: &str| -> Result<usize> {
+        let mut found = events
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v["phase"] == phase);
+        let (i, _) = found.next().with_context(|| format!("missing {phase}"))?;
+        ensure!(found.next().is_none(), "duplicate {phase}");
+        Ok(i)
+    };
+    let setup = unique("live-prepare")?;
+    let copy = unique("live-start")?;
+    let reply = unique("application-receipt")?;
+    let disk: Vec<_> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(i, v)| (v["phase"] == "replica-update").then_some(i))
+        .collect();
+    ensure!(
+        disk.len() == 3,
+        "expected two online disk passes and a seal"
+    );
+    for (seq, &i) in disk.iter().enumerate() {
+        let v = &events[i];
+        ensure!(
+            v["seq"] == seq + 1
+                && v["epoch"] == 1
+                && v["sealed"] == (seq == 2)
+                && v["reply_lost"] == false
+                && v["sent"] == v["changed"]
+                && v["sent"].as_u64().is_some_and(|n| n > 0)
+                && v["pid"].as_u64().is_some_and(|n| n > 1)
+                && v["pid"] == events[disk[0]]["pid"],
+            "invalid live disk pass"
+        );
+    }
+    ensure!(
+        events[setup]["instance"] == e["instance"]
+            && events[copy]["instance"] == e["instance"]
+            && [
+                setup,
+                unique("standby-paused")?,
+                copy,
+                disk[0],
+                disk[1],
+                unique("timer-start")?,
+                unique("ram-layout")?,
+                unique("guest-page-pressure")?,
+                unique("storage-revoked")?,
+                disk[2],
+                unique("source-reaped")?,
+                unique("commit")?,
+                unique("dispatched")?,
+                reply,
+                unique("timer-progress")?,
+                unique("timer-reaped")?
+            ]
+            .windows(2)
+            .all(|p| p[0] < p[1]),
+        "live handoff order"
+    );
+    let timer = recovery_integrity::timer_pressure(&events[..reply], &events[reply..], true)?;
+    ensure!(
+        timer["pages"]["fp_nice"] == 10
+            && timer["pages"]["timer_nice"].is_null()
+            && timer["clock"]["delay_loops"] == 65536,
+        "wrong live load"
+    );
+    for phase in ["start", "finish"] {
+        let raw = std::fs::read_to_string(dir.join(format!("clock-{phase}.console")))?;
+        ensure!(
+            guest_clock::parse(&raw)? == timer["clock"][phase],
+            "different raw clock sample"
+        );
+    }
+    let transfer = times[reply] - times[copy];
+    let stop = row["final_stop"]["through_dispatch_max_us"]
+        .as_u64()
+        .context("missing final stop")?;
+    ensure!(
+        transfer >= stop && transfer >= e["application_us"].as_u64().context("missing callback")?,
+        "short transfer interval"
+    );
+    Ok(
+        json!({"setup_us":times[copy]-times[setup],"transfer_us":transfer,"including_setup_us":times[reply]-times[setup],"timer":timer,"under_limit":transfer<60_000_000 && stop<LIMIT_US}),
+    )
+}
+
 pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let result: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
     let e = &result["evidence"];
+    let live = match e.get("live_migration") {
+        None => false,
+        Some(v) if v == "pages" => true,
+        _ => bail!("unknown live workload"),
+    };
+    let mut entries = Vec::new();
     let hash = e["export"]["ram_sha256"]
         .as_str()
         .context("missing RAM digest")?;
@@ -883,6 +986,23 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let entry: Value = serde_json::from_str(&line?)?;
         let v = &entry["event"];
+        if live {
+            entries.push(entry.clone());
+        } else {
+            ensure!(
+                !matches!(
+                    v["phase"].as_str(),
+                    Some(
+                        "live-prepare"
+                            | "live-start"
+                            | "timer-start"
+                            | "timer-progress"
+                            | "timer-reaped"
+                    )
+                ),
+                "undeclared live events"
+            );
+        }
         if reserved {
             slot.observe(v, e)?;
         }
@@ -936,7 +1056,28 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             source = Some(period.to_owned());
         }
         if let Some(period) = v.get("receiver_period") {
-            ensure!(period == "seven", "wrong period profile");
+            ensure!(
+                if live {
+                    period == "seven-refill"
+                        && v["short_vcpu"] == false
+                        && v["short_monitor_only"] == true
+                        && v["short_services"]
+                            == json!([
+                                "blk_virt",
+                                "block_pd",
+                                "net_pd",
+                                "net_virt",
+                                "serial_pd",
+                                "serial_virt",
+                                "virtio_blk"
+                            ])
+                        && v["guest_extra_refills"] == 56
+                        && v["extra_sc_bytes"] == 8064
+                } else {
+                    period == "seven"
+                },
+                "wrong period profile"
+            );
             if let Some(first) = &profile {
                 ensure!(
                     replacing && old_reaped && !repeated && first == v,
@@ -1030,7 +1171,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             ensure!(selected(phase), "mixed guest workloads");
         }
         ensure!(
-            dirty || !matches!(phase, "guest-page-pressure" | "ram-convergence"),
+            dirty
+                || (live && phase == "guest-page-pressure")
+                || !matches!(phase, "guest-page-pressure" | "ram-convergence"),
             "use the RAM pressure checker for convergence trials"
         );
         ensure!(
@@ -1340,6 +1483,19 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     if pressure {
         check_pressure(&e["native_ipc"])?;
     }
+    if live {
+        ensure!(
+            !dirty
+                && pressure
+                && clock
+                && planned
+                && context_mode
+                && stop_read
+                && e["fp_nice"] == 10,
+            "wrong live profile"
+        );
+        row["live"] = live_report(dir, &entries, e, &row)?;
+    }
     row["pressure"] = json!(pressure);
     if source.as_deref() == Some("block") {
         ensure!(
@@ -1360,6 +1516,15 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
     let mut rows: Vec<Value> = Vec::new();
     for dir in runs {
         let row = fp_trial(dir, false).with_context(|| dir.display().to_string())?;
+        ensure!(
+            std::env::var_os("AOS_REQUIRE_LIVE").is_none() || row["live"].is_object(),
+            "expected live migration"
+        );
+        ensure!(
+            rows.first()
+                .is_none_or(|r| r["live"].is_object() == row["live"].is_object()),
+            "mixed live profiles"
+        );
         let id = row["instance"].as_str().context("missing instance")?;
         ensure!(
             !id.is_empty()
@@ -1459,6 +1624,11 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
     ensure!(changed, "no changed retry wait exercised");
     ensure!(drained, "no completed drain observed");
     ensure!(met, "application deadline missed");
+    ensure!(
+        rows.iter()
+            .all(|r| r["live"].is_null() || r["live"]["under_limit"] == true),
+        "live deadline missed"
+    );
     Ok(())
 }
 

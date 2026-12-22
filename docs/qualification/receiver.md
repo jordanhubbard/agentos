@@ -2632,3 +2632,9 @@ up to twice. A decoded rejection or malformed successful response stops
 the handoff. A missing readback leaves the target unapproved for dispatch.
 Keep source storage fenced and inspect the durable decision and dispatch
 record before recovery. See [results and limits](dec21/planned-check/README.md).
+
+### Planned live transfer under load
+
+Use [the measured profile and replay instructions](dec21/live-migration/README.md)
+to qualify the direct path with the page writer and timer active.
+The dedicated checker rejects a legacy or mixed series.

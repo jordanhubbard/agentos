@@ -14,8 +14,12 @@ pub(super) fn paced() -> bool {
     std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-paced") || pages()
 }
 
+pub(super) fn live() -> bool {
+    std::env::var("AOS_LIVE_MIGRATION").as_deref() == Ok("pages")
+}
+
 pub(super) fn pages() -> bool {
-    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-pages") || background()
+    std::env::var("AOS_RECOVERY_TIMER").as_deref() == Ok("250us-pages") || background() || live()
 }
 
 pub(super) fn background() -> bool {

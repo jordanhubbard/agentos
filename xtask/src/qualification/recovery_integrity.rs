@@ -428,7 +428,7 @@ fn clock_records(
     Ok(Some(report))
 }
 
-fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Value> {
+pub(super) fn timer_pressure(worker: &[Value], outer: &[Value], intact: bool) -> Result<Value> {
     let mut starts = worker.iter().filter(|r| r["phase"] == "timer-start");
     let mut results = outer
         .iter()

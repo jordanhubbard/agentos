@@ -188,6 +188,19 @@ qualification-checkpoint-fp-fenced: qualification-storage-tools
 qualification-checkpoint-fp-precopy: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" AOS_FP_STORAGE="$${AOS_FP_STORAGE:-transfer}" AOS_FP_PRECOPY="$${AOS_FP_PRECOPY:-copy}" cargo xtask qualify checkpoint-fp-move
 
+.PHONY: qualification-live-migration
+qualification-live-migration: qualification-storage-tools
+	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" AOS_LIVE_MIGRATION=pages \
+	AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD=seven-refill AOS_RECEIVER_IPC=1 \
+	AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer AOS_FP_PRECOPY=copy \
+	AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read \
+	AOS_FP_BACKOFF=context AOS_FP_TARGET_SCAN="$${AOS_FP_TARGET_SCAN:-planned-parallel}" \
+	cargo xtask qualify checkpoint-fp-move
+
+.PHONY: qualification-check-live-migration
+qualification-check-live-migration:
+	@set -f; AOS_REQUIRE_LIVE=1 cargo xtask check-fp-series -- $$FP_RUNS
+
 .PHONY: qualification-check-soak
 qualification-check-soak:
 	@test -n "$$SOAK_RUN" && test -n "$$SOAK_REVISION" || { echo "set SOAK_RUN and SOAK_REVISION"; exit 1; }

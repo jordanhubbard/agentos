@@ -113,6 +113,8 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 }
 
 pub(super) struct CopyPlan {
+    limit_fault: bool,
+    loss_fault: bool,
     pub reserved_receiver: bool,
     pub stream: bool,
     stop_read: bool,
@@ -134,6 +136,42 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let precopy_mode = std::env::var_os("AOS_FP_PRECOPY");
     let online_v7 = precopy_mode.is_some();
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
+    let fault = std::env::var_os("AOS_LIVE_FAULT");
+    if let Some(v) = &fault {
+        ensure!(
+            guest_clock::live()
+                && (v == "limit" || v == "loss")
+                && std::env::var("AOS_FP_TARGET_SCAN").as_deref() == Ok("planned-parallel"),
+            "invalid live fault"
+        );
+    }
+    let limit_fault = fault.as_deref() == Some(std::ffi::OsStr::new("limit"));
+    let loss_fault = fault.as_deref() == Some(std::ffi::OsStr::new("loss"));
+    if std::env::var_os("AOS_LIVE_MIGRATION").is_some() {
+        ensure!(
+            guest_clock::live()
+                && !custody
+                && keep.is_none()
+                && online_v7
+                && job::direct_clock()
+                && std::env::var("AOS_FP_JOB").as_deref() == Ok("background-plain")
+                && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-refill")
+                && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1")
+                && std::env::var("AOS_FP_VERIFY").as_deref() == Ok("parallel")
+                && matches!(
+                    std::env::var("AOS_FP_TARGET_SCAN").as_deref(),
+                    Ok("planned-parallel" | "planned-parallel-damage")
+                )
+                && [
+                    "AOS_RECOVERY_TIMER",
+                    "AOS_FP_CONVERGE_PAGES",
+                    "AOS_FP_DIRTY"
+                ]
+                .iter()
+                .all(|k| std::env::var_os(k).is_none()),
+            "live migration requires the planned pages profile"
+        );
+    }
     if let Some(mode) = std::env::var_os("AOS_RECOVERY_IRQ") {
         ensure!(
             custody
@@ -233,7 +271,11 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             std::env::var_os("AOS_FP_MAX_REFRESH_PAGES").is_none(),
             "page timer fixes refresh budget"
         );
-        8192
+        if limit_fault {
+            2048
+        } else {
+            8192
+        }
     } else {
         refresh_limit
     };
@@ -322,6 +364,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         _ => bail!("AOS_FP_SOURCE_PERIOD requires block on direct file busy pre-copy with seven, IPC and default backoff"),
     };
     Ok(CopyPlan {
+        limit_fault,
+        loss_fault,
         reserved_receiver: std::env::var("AOS_FP_TARGET_SCAN").is_ok_and(|v| backing::reserved(&v)),
         stream,
         stop_read,
@@ -419,6 +463,8 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let CopyPlan {
+        limit_fault,
+        loss_fault,
         reserved_receiver,
         stream,
         stop_read,
@@ -501,6 +547,9 @@ pub(super) fn test(
         } else {
             fp::version(suite)
         };
+        if guest_clock::live() {
+            run.event(json!({"phase":"live-prepare","instance":id}))?;
+        }
         let image = if cluster
             .as_ref()
             .is_some_and(quorum::Cluster::observer_build)
@@ -618,6 +667,13 @@ pub(super) fn test(
             suite,
             Suite::CheckpointReplica | Suite::CheckpointReplicaLost
         );
+    if guest_clock::live() {
+        ensure!(
+            src.status()? == "running",
+            "source stopped before live copy"
+        );
+        run.event(json!({"phase":"live-start","instance":id}))?;
+    }
     let mut service = if replicated {
         let mut receiver =
             Replica::start(run, id, dir, matches!(suite, Suite::CheckpointReplicaLost))?;
@@ -801,6 +857,12 @@ pub(super) fn test(
             json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced,
                 "split":policy==fp::ContextWait::Split,"drain":policy==fp::ContextWait::Drain}),
         )?;
+    }
+    if limit_fault {
+        ensure!(
+            ram_outcome == precopy::Online::Limited,
+            "expected refresh refusal"
+        );
     }
     let ram_limited = ram_outcome != precopy::Online::Ready;
     if slow || disconnected || reject || ram_limited {
@@ -1466,10 +1528,11 @@ pub(super) fn test(
             image,
             cluster: cluster.as_mut(),
             admission: None,
-            loss: matches!(
-                suite,
-                Suite::CheckpointExecuteLoss | Suite::CheckpointWarmLoss
-            ),
+            loss: loss_fault
+                || matches!(
+                    suite,
+                    Suite::CheckpointExecuteLoss | Suite::CheckpointWarmLoss
+                ),
             standby,
             peer,
             profile,
@@ -1568,6 +1631,17 @@ pub(super) fn test(
             None
         };
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
+        if guest_clock::live() {
+            if loss_fault {
+                ensure!(
+                    result["committed_owner"] == "target-2" && result["activated"] != true,
+                    "missing receiver loss"
+                );
+                result["live_fault"] = json!("loss");
+            } else {
+                result["live_migration"] = json!("pages");
+            }
+        }
         if stop_read {
             result["stop_read"] = json!(true);
             if allow_rebuild {
