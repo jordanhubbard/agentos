@@ -1137,7 +1137,7 @@ pub(super) fn supervise(
     )
 }
 
-fn witness(s: &str, marker: &str) -> Result<(u32, f64)> {
+pub(super) fn witness(s: &str, marker: &str) -> Result<(u32, f64)> {
     let mut fields = s
         .split_once(marker)
         .context("missing instance")?

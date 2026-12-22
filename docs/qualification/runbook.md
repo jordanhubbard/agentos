@@ -334,6 +334,7 @@ retention or encryption. Copy evidence out before cleaning build products.
 |`make qualification-cluster`|Three local mTLS etcd members, automatic ports, leader death, loss of majority, CAS denials, placement by reserved RAM and handoff with TCP verification.|
 |`make qualification-hardware`|Offline operator capture review. Missing inputs fail. No provisioning, reset or automatic hardware attestation.|
 |`make qualification-soak`|24 h of repeated native/Linux and transfer cycles. Provision space and run on dedicated equipment. A pass alone would still lack upgrade, leakage and physical stress evidence.|
+|`make qualification-check-soak`|[Replay](dec21/soak-reader/README.md) the retained mixed and handoff evidence against an independently specified clean revision. Incomplete runs exit nonzero.|
 
 Use `make test-child-spawn test-native-rust test-native-network-isolation`,
 `make test-log-rings test-log-isolation test-operator-isolation` and

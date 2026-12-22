@@ -3347,3 +3347,14 @@ manifest. Require the desktop display witness, Pi payload readback,
 SD wrong-board refusal with zero writes, both published disk digests
 matching the independently recorded values and clean guardian exit.
 Never open a physical target. Recheck existing directory-based export.
+
+### Replay of the 24-hour mixed workload (#460)
+
+Require a clean named revision, a complete parent result and at least
+86400 seconds of ordered mixed/transfer pairs. Check the 1200 s guest
+profile, native network assertion, distinct logs and workload IDs,
+matching sibling handoff results, source fence, transfer, guest shell
+and time, HTTP digest, volatile writes and guardian cleanup. A prefix
+may provide statistics but must never return success. Reject reordered,
+missing or repeated pairs, short histories, altered payloads and cleanup
+failures. Retain failed controls. Check live process state separately.

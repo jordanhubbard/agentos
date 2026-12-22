@@ -22,6 +22,8 @@ pub mod lab;
 #[cfg(target_os = "linux")]
 pub use cleanup::{guard, inner};
 mod guest_clock;
+mod soak;
+pub use soak::check_soak;
 mod handoff;
 mod replica;
 pub use replica::receive;

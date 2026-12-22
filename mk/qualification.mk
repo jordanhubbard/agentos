@@ -188,6 +188,11 @@ qualification-checkpoint-fp-fenced: qualification-storage-tools
 qualification-checkpoint-fp-precopy: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" AOS_FP_STORAGE="$${AOS_FP_STORAGE:-transfer}" AOS_FP_PRECOPY="$${AOS_FP_PRECOPY:-copy}" cargo xtask qualify checkpoint-fp-move
 
+.PHONY: qualification-check-soak
+qualification-check-soak:
+	@test -n "$$SOAK_RUN" && test -n "$$SOAK_REVISION" || { echo "set SOAK_RUN and SOAK_REVISION"; exit 1; }
+	cargo xtask check-soak -- "$$SOAK_RUN" "$$SOAK_REVISION"
+
 .PHONY: qualification-check-recovery-deadline
 qualification-check-recovery-deadline:
 	@set -f; cargo xtask check-recovery-deadline -- $$RECOVERY_RUNS

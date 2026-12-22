@@ -33,6 +33,11 @@ enum Cmd {
     /// Verify a staged transfer stopped after losing storage and both receivers.
     #[cfg(target_os = "linux")]
     CheckFpLoss { run: std::path::PathBuf },
+    /// Replay a mixed soak against a full source revision.
+    CheckSoak {
+        run: std::path::PathBuf,
+        revision: String,
+    },
     /// Verify two or more complete, independent v7 recovery matrices.
     #[cfg(target_os = "linux")]
     CheckRecoveryDeadline {
@@ -166,6 +171,7 @@ fn main() -> anyhow::Result<()> {
         Cmd::CheckRecoveryDeadline { runs } => {
             cmd_test::qualification::check_recovery_deadline(&runs)
         }
+        Cmd::CheckSoak { run, revision } => cmd_test::qualification::check_soak(&run, &revision),
         #[cfg(target_os = "linux")]
         Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs),
         #[cfg(target_os = "linux")]

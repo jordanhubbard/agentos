@@ -1,0 +1,10 @@
+{"case":"baseline","passed":false,"error":null,"complete_cycles":2}
+{"case":"cleanup.json","passed":false,"error":"cycle 1: missing cleanup.json: No such file or directory (os error 2)","complete_cycles":null}
+{"case":"payload.console","passed":false,"error":"cycle 1: payload mismatch","complete_cycles":null}
+{"case":"writes.console","passed":false,"error":"cycle 1: writer sequence","complete_cycles":null}
+{"case":"fence.json","passed":false,"error":"cycle 1: missing fence.json: No such file or directory (os error 2)","complete_cycles":null}
+{"case":"after.console","passed":false,"error":"cycle 1: missing instance","complete_cycles":null}
+{"case":"request.http","passed":false,"error":"cycle 1: payload mismatch","complete_cycles":null}
+{"case":"duplicate","passed":false,"error":"repeated workload at 1","complete_cycles":null}
+{"case":"repeated","passed":false,"error":"missing or duplicate mixed proof in mixed-1","complete_cycles":null}
+{"case":"skipped","passed":false,"error":"expected mixed-1","complete_cycles":null}

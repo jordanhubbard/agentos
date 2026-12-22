@@ -1,0 +1,319 @@
+//! Read-only replay of retained local mixed Ubuntu and Buildroot handoff logs.
+//! An unfinished history can provide measurements but never passes.
+use super::*;
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+
+const DAY_MS: u64 = 86_400_000;
+const MIXED: &str = r#"PASS [board=qemu_virt_aarch64]: found marker "native NIC exchanges interleaved with three live guest network responses; profile VirtIO ["net", "block", "console"] scope=host-backed satisfied""#;
+
+fn text(dir: &Path, file: &str) -> Result<String> {
+    let path = dir.join(file);
+    let meta = path
+        .symlink_metadata()
+        .with_context(|| format!("missing {file}"))?;
+    ensure!(
+        meta.is_file() && meta.len() <= 16 * 1024 * 1024,
+        "invalid {file}"
+    );
+    Ok(fs::read_to_string(path)?)
+}
+fn read(dir: &Path, file: &str) -> Result<Value> {
+    Ok(serde_json::from_str(&text(dir, file)?)?)
+}
+fn number(v: &Value, field: &str) -> Result<u64> {
+    v[field]
+        .as_u64()
+        .with_context(|| format!("missing {field}"))
+}
+fn history(dir: &Path) -> Result<Vec<Value>> {
+    let data = text(dir, "events.jsonl")?;
+    ensure!(data.ends_with('\n'), "partial event");
+    let mut prev = 0;
+    let mut rows = vec![];
+    for line in data.lines() {
+        let row: Value = serde_json::from_str(line)?;
+        let us = number(&row, "us")?;
+        ensure!(
+            us >= prev && row["event"].is_object(),
+            "invalid event order"
+        );
+        prev = us;
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+fn single<'a>(log: &'a str, prefix: &str) -> Result<&'a str> {
+    let mut found = log.lines().filter_map(|l| l.strip_prefix(prefix));
+    let line = found.next().with_context(|| format!("missing {prefix}"))?;
+    ensure!(found.next().is_none(), "repeated {prefix}");
+    Ok(line)
+}
+
+fn transfer(parent: &Path, log: &str, source: &Value, move_ms: u64) -> Result<Value> {
+    // Resolve only the local sibling, never open an arbitrary recorded path.
+    let path = Path::new(single(log, "Qualification evidence: ")?);
+    let name = path
+        .file_name()
+        .and_then(|v| v.to_str())
+        .context("handoff directory")?;
+    ensure!(name.starts_with("handoff-"), "wrong handoff name");
+    let dir = parent.join(name);
+    ensure!(
+        dir.symlink_metadata()?.is_dir(),
+        "handoff directory required"
+    );
+    let result = read(&dir, "result.json")?;
+    let printed: Value = serde_json::from_str(&format!("{{{}", single(log, "{")?))?;
+    let cleanup = read(&dir, "cleanup.json")?;
+    let mut scenario = read(&dir, "scenario.json")?;
+    ensure!(
+        scenario.is_object() && scenario.get("cleanup").is_none(),
+        "invalid scenario"
+    );
+    scenario["cleanup"] = cleanup.clone();
+    ensure!(
+        printed == result
+            && scenario == result
+            && result["schema"] == 1
+            && result["suite"] == "handoff"
+            && result["passed"] == true
+            && result.get("error") == Some(&Value::Null)
+            && number(&result, "elapsed_ms")? <= move_ms
+            && cleanup["owner_lost"] == false
+            && cleanup["children_remaining"] == 0
+            && cleanup["worker_status"] == "exit status: 0"
+            && cleanup["scratch_removed"] == true
+            && cleanup["reaped"] == json!([]),
+        "handoff or cleanup failed"
+    );
+    let proof = &result["evidence"];
+    let id = proof["id"].as_str().context("handoff id")?;
+    ensure!(
+        id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid id"
+    );
+    let events = history(&dir)?;
+    ensure!(
+        events.len() == 15
+            && events[0]["event"] == *source
+            && number(&events[14], "us")? / 1000 <= number(&result, "elapsed_ms")?,
+        "handoff source or history changed"
+    );
+    let e = |i: usize| &events[i]["event"];
+    ensure!(
+        e(3)["instance"] == id
+            && e(1)["launch"] == "build"
+            && e(2)["passed"] == "build"
+            && e(4)["launch"] == "network"
+            && e(5)["launch"] == "source"
+            && e(7)["launch"] == "target"
+            && e(3)["qemu"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("QEMU emulator version 10.2.1 "))
+            && e(6)["owner"] == "source"
+            && e(6)["epoch"] == 1
+            && e(8) == &json!({"epoch":1,"owner":"source","phase":"frozen"})
+            && e(9)["phase"] == "source-reaped"
+            && e(9).get("owner") == Some(&Value::Null)
+            && e(9)["migration"]["status"] == "completed"
+            && read(&dir, "fence.json")? == json!({"source_reaped":true})
+            && e(10) == &json!({"epoch":2,"owner":"target","phase":"commit"})
+            && *e(11) == proof["transfer"]
+            && number(e(11), "bytes")? > 0,
+        "handoff ordering or transfer mismatch"
+    );
+    let before = handoff::witness(&text(&dir, "before.console")?, &format!("before-{id}"))?;
+    let after = handoff::witness(&text(&dir, "after.console")?, &format!("after-{id}"))?;
+    ensure!(
+        before.0 == after.0
+            && before.1 <= after.1
+            && proof["shell"] == before.0
+            && proof["time"] == json!([before.1, after.1]),
+        "shell or clock changed"
+    );
+    let writes = text(&dir, "writes.console")?;
+    let count = number(e(13), "volatile_writes")?;
+    ensure!(
+        (2..120).contains(&count)
+            && writes
+                .lines()
+                .filter_map(|l| l.trim().parse::<u64>().ok())
+                .eq(0..count),
+        "writer sequence"
+    );
+    let hash = format!("{:x}", Sha256::digest(id.repeat(1024).as_bytes()));
+    ensure!(
+        text(&dir, "request.http")?.starts_with(&format!("GET /{id} HTTP/1.1\r\n"))
+            && text(&dir, "payload.console")?.contains(&hash)
+            && e(14)["sha256"] == hash
+            && e(14)["http_bytes"] == 16384,
+        "payload mismatch"
+    );
+    Ok(
+        json!({"id":id,"bytes":e(11)["bytes"],"writes":count,"stop_to_running_ms":number(e(11),"stop_to_running_ms")?,
+        "request_to_payload_ms":number(e(12),"request_to_payload_ms")?}),
+    )
+}
+
+fn step(rows: &[Value], name: &str, command: &str) -> Result<u64> {
+    ensure!(
+        rows[0]["event"] == json!({"launch":name,"command":command})
+            && rows[1]["event"]["passed"] == name,
+        "expected {name}"
+    );
+    let ms = number(&rows[1]["event"], "elapsed_ms")?;
+    let delta = (number(&rows[1], "us")? - number(&rows[0], "us")?) / 1000;
+    ensure!(
+        ms > 0 && ms <= 1_800_000 && delta.abs_diff(ms) <= 1000,
+        "inconsistent {name} timing"
+    );
+    Ok(ms)
+}
+
+fn complete(result: &Value, cycles: usize, start_last: u64, end: u64) -> Result<bool> {
+    let ms = number(result, "elapsed_ms")?;
+    Ok(result["schema"] == 1
+        && result["suite"] == "soak"
+        && result["passed"] == true
+        && result.get("error") == Some(&Value::Null)
+        && result["evidence"]["scope"] == "24h repeated boots and transfers"
+        && result["evidence"]["cycles"] == cycles
+        && cycles > 0
+        && start_last < DAY_MS * 1000
+        && end >= DAY_MS * 1000
+        && ms >= end / 1000
+        && ms - end / 1000 <= 1000)
+}
+
+fn replay(dir: &Path, revision: &str) -> Result<Value> {
+    ensure!(
+        revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()),
+        "expected full revision"
+    );
+    let rows = history(dir)?;
+    let first = &rows.first().context("missing source")?["event"];
+    let source_ok = first["revision"] == revision && first["changes"] == "";
+    let steps = &rows[1..];
+    let mut pairs = vec![];
+    let mut ids = HashSet::new();
+    let mut logs = HashSet::new();
+    let mut last = 0;
+    let mut end = 0;
+    for (i, chunk) in steps.chunks_exact(4).enumerate() {
+        let context = || format!("cycle {i}");
+        let mixed = format!("mixed-{i}");
+        let moved = format!("move-{i}");
+        let mixed_ms = step(
+            chunk,
+            &mixed,
+            r#""make" "test-native-with-guest" "QEMU_TEST_TIMEOUT=1200""#,
+        )?;
+        let move_ms = step(&chunk[2..], &moved, r#""make" "qualification-handoff""#)?;
+        last = number(&chunk[0], "us")?;
+        ensure!(
+            last - end <= 1_000_000
+                && number(&chunk[2], "us")? - number(&chunk[1], "us")? <= 1_000_000,
+            "unaccounted gap at cycle {i}"
+        );
+        end = number(&chunk[3], "us")?;
+        let log = text(dir, &format!("{mixed}.log"))?;
+        let port=single(&log,"cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os ubuntu-live --assert-live --assert-native-guest --timeout-secs 1200 --ssh-port ")?;
+        ensure!(
+            port.parse::<u16>()? > 0
+                && single(&log, "PASS [board=")? == &MIXED["PASS [board=".len()..]
+                && logs.insert(Sha256::digest(log.as_bytes())),
+            "missing or duplicate mixed proof in {mixed}"
+        );
+        let mut sample = transfer(
+            dir.parent().context("missing parent")?,
+            &text(dir, &format!("{moved}.log"))?,
+            first,
+            move_ms,
+        )
+        .with_context(context)?;
+        ensure!(ids.insert(sample["id"].clone()), "repeated workload at {i}");
+        sample["mixed_ms"] = json!(mixed_ms);
+        sample["move_ms"] = json!(move_ms);
+        pairs.push(sample);
+    }
+    let result = if dir.join("result.json").try_exists()? {
+        Some(read(dir, "result.json")?)
+    } else {
+        None
+    };
+    let passed = match &result {
+        Some(r) => source_ok && steps.len() % 4 == 0 && complete(r, pairs.len(), last, end)?,
+        None => false,
+    };
+    Ok(
+        json!({"passed":passed,"revision":first["revision"],"clean_source_match":source_ok,
+       "terminal":result.is_some(),"result":result,"complete_cycles":pairs.len(),"partial_events":steps.len()%4,
+       "last_complete_us":end,"samples":pairs}),
+    )
+}
+
+pub fn check_soak(dir: &Path, revision: &str) -> Result<()> {
+    match replay(dir, revision) {
+        Ok(report) => {
+            println!("{report}");
+            ensure!(report["passed"] == true, "soak incomplete or failed");
+            Ok(())
+        }
+        Err(err) => {
+            println!("{}", json!({"passed":false,"error":format!("{err:#}")}));
+            Err(err)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duration_alone_does_not_pass() -> Result<()> {
+        let end = DAY_MS * 1000;
+        let mut result = json!({"schema":1,"suite":"soak","passed":true,"error":null,"elapsed_ms":DAY_MS,
+            "evidence":{"cycles":83,"scope":"24h repeated boots and transfers"}});
+        assert!(complete(&result, 83, end - 1, end)?);
+        assert!(!complete(&result, 83, end - 1, end - 1)?);
+        assert!(!complete(&result, 83, end, end + 1)?);
+        assert!(!complete(&result, 82, end - 1, end)?);
+        result["passed"] = json!(false);
+        assert!(!complete(&result, 83, end - 1, end)?);
+        Ok(())
+    }
+
+    #[test]
+    fn ordered_step_and_matching_clock_required() -> Result<()> {
+        let mut rows = [
+            json!({"event":{"launch":"mixed-3","command":"run"},"us":1}),
+            json!({"event":{"passed":"mixed-3","elapsed_ms":6500},"us":6500001}),
+        ];
+        assert_eq!(step(&rows, "mixed-3", "run")?, 6500);
+        assert!(step(&rows, "mixed-2", "run").is_err());
+        assert!(step(&rows, "mixed-3", "other").is_err());
+        rows[1]["us"] = json!(10000000);
+        assert!(step(&rows, "mixed-3", "run").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn incomplete_or_torn_log_cannot_pass() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join("events.jsonl");
+        let rev = "a".repeat(40);
+        let first = json!({"us":5,"event":{"revision":rev,"changes":""}});
+        fs::write(&path, format!("{first}\n"))?;
+        let report = replay(tmp.path(), &rev)?;
+        assert_eq!(report["passed"], false);
+        assert_eq!(report["terminal"], false);
+        fs::write(&path, format!("{first}\n{{"))?;
+        assert!(replay(tmp.path(), &rev).is_err());
+        fs::write(&path, format!("{first}\n{}\n", json!({"us":4,"event":{}})))?;
+        assert!(replay(tmp.path(), &rev).is_err());
+        Ok(())
+    }
+}
