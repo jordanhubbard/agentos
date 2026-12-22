@@ -1,0 +1,16 @@
+etcd
+etcdctl
+fsck.fat
+mcopy
+mdel
+openssl
+qemu-system-aarch64
+qemu-system-x86_64
+sfdisk
+sgdisk
+sha256sum
+sleep
+tar
+timeout
+uname
+zstd

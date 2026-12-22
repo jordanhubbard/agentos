@@ -1,0 +1,108 @@
+arm-authority-RKQaOx/healthy/port-quorum-control.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+AOS node resumed=2
+AOS node cross-write fault retired=2
+arm-authority-RKQaOx/minority/port-quorum.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+arm-reconcile-8HjoqZ/claimed/port-quorum-claimed.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+arm-reconcile-8HjoqZ/discard/port-quorum-restart.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+AOS node resumed=2
+AOS node cross-write fault retired=2
+arm-reconcile-8HjoqZ/pending/port-quorum-restart.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+AOS node resumed=2
+AOS node cross-write fault retired=2
+arm-reconcile-8HjoqZ/timeout/port-quorum-restart.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+AOS node resumed=2
+AOS node cross-write fault retired=2
+arm-fence-CjftgJ/crash/original.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+arm-fence-CjftgJ/crash/replacement.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+arm-fence-CjftgJ/partial/original.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+arm-fence-CjftgJ/partial/replacement.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+arm-fence-CjftgJ/start/original.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+arm-fence-CjftgJ/start/replacement.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+arm-fence-CjftgJ/stop/original.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+arm-fence-CjftgJ/stop/replacement.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1
+AOS node eviction complete
+arm-authority-TU4iba/healthy/port-quorum-control.serial
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS payload matched
+AOS node admission ready
+AOS node management UART ready
+AOS node resumed=1

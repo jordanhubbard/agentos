@@ -247,9 +247,13 @@ $(installed_suites):
 	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p cargo xtask qualify $(subst qualification-installed-,cluster-,$@)
 
 # Pack only the reviewed emulator profiles. Never collect live disks or keys.
-.PHONY: qualification-portable-kit
+.PHONY: qualification-portable-kit qualification-portable-cluster-kit
+qualification-portable-cluster-kit:
+	@test -n "$$LAB_ARM_MEDIA" || { echo 'Set LAB_ARM_MEDIA to the arm-admission evidence directory' >&2; exit 1; }
+	@$(MAKE) qualification-portable-kit LAB_INCLUDE_ADMISSION=1
+
 qualification-portable-kit:
-	cargo build --locked --offline -p xtask --bin agentos-lab --target-dir _build/cargo
+	CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --offline -p xtask --features packaged-lab --bin agentos-lab --target-dir _build/cargo
 	@set -eu; umask 077; mkdir -p _build/evidence; \
 	out=$$(mktemp -d _build/evidence/portable-XXXXXX); echo "Portable evidence: $$out"; \
 	base=$${LAB_MEDIA_ROOT:-_build/evidence}; kit=$$out/agentos-lab; \
@@ -267,6 +271,12 @@ qualification-portable-kit:
 	  done; \
 	done; \
 	cp boards/qemu-aarch64/lab.sha256 "$$kit/MEDIA.sha256"; \
+	if test "$${LAB_INCLUDE_ADMISSION:-0}" = 1; then \
+	  test -n "$$LAB_ARM_MEDIA" && test -d "$$LAB_ARM_MEDIA" && test ! -L "$$LAB_ARM_MEDIA" || exit 1; \
+	  mkdir "$$kit/admission"; \
+	  for file in port.raw port-boot.bin; do copy_media "$$LAB_ARM_MEDIA/$$file" "$$kit/admission/$$file"; done; \
+	  cat boards/qemu-aarch64/admission.sha256 >> "$$kit/MEDIA.sha256"; \
+	fi; \
 	(cd "$$kit"; sha256sum --strict -c MEDIA.sha256; \
 	  sha256sum agentos-lab LICENSE LAB.md guest-profiles/*.toml MEDIA.sha256 > SHA256SUMS); \
 	cd "$$out"; \

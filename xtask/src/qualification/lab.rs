@@ -22,6 +22,10 @@ struct Capacity {
 
 fn scenario(name: &str, mode: Option<&str>, disk: Option<&str>) -> Result<Args> {
     let suite = match name {
+        "arm-authority" => Suite::ArmAuthority,
+        "arm-reconcile" => Suite::ArmReconcile,
+        "arm-fence" => Suite::ArmFence,
+        "arm-cleanup" => Suite::ArmCleanup,
         "cluster-nodes" => Suite::ClusterNodes,
         "cluster-gateways" => Suite::ClusterGateways,
         "cluster-guest-io" => Suite::ClusterGuestIo,
@@ -29,7 +33,9 @@ fn scenario(name: &str, mode: Option<&str>, disk: Option<&str>) -> Result<Args> 
         _ => bail!("unsupported disk lab suite"),
     };
     ensure!(mode == Some("1"), "disk lab mode required");
-    ensure!(disk == Some(DESKTOP), "unapproved desktop identity");
+    if !super::portable_worker(suite) {
+        ensure!(disk == Some(DESKTOP), "unapproved desktop identity");
+    }
     Ok(Args { suite })
 }
 
@@ -86,6 +92,11 @@ mod tests {
             assert!(scenario(suite, None, Some(DESKTOP)).is_err());
             assert!(scenario(suite, Some("1"), Some(&"0".repeat(64))).is_err());
         }
+        for name in ["arm-authority", "arm-reconcile", "arm-fence", "arm-cleanup"] {
+            assert!(scenario(name, Some("1"), None).is_ok());
+            assert!(scenario(name, None, None).is_err());
+        }
+        assert!(scenario("arm-admission", Some("1"), None).is_err());
         assert!(scenario("arm", Some("1"), Some(DESKTOP)).is_err());
     }
 }

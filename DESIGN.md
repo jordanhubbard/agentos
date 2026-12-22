@@ -29,6 +29,8 @@ The [Arm quorum lab](docs/qualification/dec21/arm-authority/README.md) binds a o
 
 The [Arm cold replacement lab](docs/qualification/dec21/arm-fence/README.md) treats UART disconnection as uncertain execution. Only the local supervisor can certify that its original QEMU child has exited. The next board requires the matching exit record and a fresh proposal. It starts with empty worker counters. The test uses one replacement per disposable store and does not transfer running state.
 
+The [expanded portable kit](docs/qualification/dec21/portable-arm/README.md) packages the worker controller alongside the PC99 and Arm cluster disks. Each worker suite stages a pinned pair of FAT media and U-Boot, verifies the payload before accepting management traffic and keeps the disk read-only. These are separate emulator profiles. The worker image cannot host the managed Linux guest.
+
 The [disk membership lab](docs/qualification/runbook.md#rehearse-disk-membership-gateway-rotation-and-cold-recovery) boots the expanded PC99 disk and a separate ARM virt FAT disk. U-Boot checks the ARM loader and image before entry. In managed mode it probes PCI only, leaving the MMIO block device to the agentOS driver. The Linux supervisor retains admission, credential and process custody. Cold recovery starts a fresh Buildroot guest with a verified copy of the previous volume.
 
 During [supervisor loss](docs/qualification/runbook.md#disk-lab-without-a-checkout)

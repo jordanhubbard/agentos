@@ -46,7 +46,7 @@ configuration and build recipes. Treat the runner and development-signed
 images as trusted lab inputs only. Preserve local receipts separately
 and review third-party source and licensing obligations before sharing.
 
-This runner accepts the four suites above. The expanded desktop
+The original disk lab accepts the four cluster suites above. The expanded desktop
 digest is fixed in the executable. Supplying a different digest with
 a replacement image fails before staging. The runner retains internal
 controller, gateway, recovery and guardian commands and one Buildroot
@@ -61,6 +61,33 @@ parent_damage, retained and published=false in events.jsonl. Reject
 timeouts, unrelated failures and incomplete cleanup. The latter test
 deletes the attachment and puts back the identical value at version
 one. The controller detects its changed etcd revision.
+
+## Optional Arm worker disk
+
+Expanded archives also have admission/port.raw and admission/port-boot.bin.
+After verifying the archive, SHA256SUMS and MEDIA.sha256 as above, run
+from the extraction directory. The worker suites require Linux x86-64,
+the AArch64 emulator, OpenSSL and local etcd tools. They need neither
+an expanded PC disk nor a source checkout. Use a short temporary path.
+
+```sh
+set -eu
+unset ARM_PORT_IMAGE
+export TMPDIR=/var/tmp AOS_PORTABLE_LAB=1
+timeout -k 15 180 ./agentos-lab qualify arm-authority
+timeout -k 15 230 ./agentos-lab qualify arm-reconcile
+timeout -k 15 230 ./agentos-lab qualify arm-fence
+timeout -k 15 180 ./agentos-lab qualify arm-cleanup
+```
+
+Each run prints its evidence directory. Require result.json passed.
+The first three require clean guardian receipts. The last deliberately
+kills the inner supervisor. Require the outer sentinel check, reaping of
+all four children and removal of private scratch. Each board boots
+through the matching U-Boot with a read-only virtual disk. The runner
+pins the pair independently of the supplied text manifests. Never put
+this disk on a Raspberry Pi. It requires QEMU virt with two UARTs.
+Cold replacement discards volatile state and only fences local children.
 
 ## Supervisor death during release
 

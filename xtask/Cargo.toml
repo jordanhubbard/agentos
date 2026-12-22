@@ -13,6 +13,9 @@ path = "src/main.rs"
 name = "xtask"
 path = "src/lib.rs"
 
+[features]
+packaged-lab = []
+
 [dependencies]
 clap       = { version = "4", features = ["derive", "env"] }
 anyhow     = "1"

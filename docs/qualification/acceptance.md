@@ -3179,3 +3179,16 @@ A fourth run must kill an active QEMU after at least 4096 publications.
 Refuse takeover until exit is published, require a SIGKILL wait status
 and discard the exit transaction response before parsing. Require a
 quorum read transaction confirming the exact fence before replacement.
+
+### Portable Arm worker media
+
+[Issue 449](https://github.com/jordanhubbard/agentos/issues/449)
+requires a single Linux x86-64 archive with PC99, both original Arm
+profiles and the admission FAT disk and U-Boot pair. Verify both media
+files against compiled pins before launching a lab. Reject alternate
+images, corrupt loader or disk, symlinks and unsupported commands.
+Run all four admission suites from a clean extraction with no checkout
+or compiler on PATH. Require U-Boot verification before every worker
+boot, guardian cleanup and an existing two-architecture disk regression.
+The original four cluster commands retain their existing identity
+requirements. No physical installation or guest migration claim.

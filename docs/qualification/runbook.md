@@ -2210,3 +2210,50 @@ a paused board, a dead socket or a PID reported by a caller. Failed
 runs must retain their evidence. There is no external resource
 takeover procedure for physical nodes in this profile.
 See [the trial results](dec21/arm-fence/README.md).
+
+### Expanded portable cluster kit
+
+The Linux x86-64 kit for [issue 449](https://github.com/jordanhubbard/agentos/issues/449)
+is private emulator media. It does not install onto the target machines.
+Use a local build checkout, an offline Cargo cache, GNU tar, strip and
+zstd. Follow the [existing disk kit prerequisites](../../boards/qemu-aarch64/LAB.md).
+LAB_MEDIA_ROOT must contain the reviewed desktop-kit-jDGMGk,
+armvirt-managed-NBWfvm and armvirt-zpq2Mm inputs. For LAB_ARM_MEDIA
+use the printed evidence directory of make qualification-arm-admission
+with port.raw and port-boot.bin. The following example uses the retained
+build inputs on madmax.
+
+```sh
+set -eu
+export LAB_MEDIA_ROOT=/mnt/ubumeh-sources/Src/madmax/agentos/_build/evidence
+export LAB_ARM_MEDIA="$HOME/.cache/agentos/next.ftY9dNpZ/period/preflight/v5/_build/evidence/arm-admission-V8L4LQ"
+make qualification-portable-cluster-kit
+```
+
+The original make qualification-portable-kit still packages the older
+disk profiles without the admission pair. Never collect a live expanded
+PC disk, writable guest overlay, credentials or evidence tree.
+
+To run the retained build, use a trusted copy of this checkout and
+a short private local directory on Linux x86-64.
+
+```sh
+set -eu
+root=$PWD
+archive="$root/_build/evidence/portable-zaPwAK"
+(cd "$archive" && sha256sum --strict -c "$root/docs/qualification/dec21/portable-arm/archive.sha256")
+stage=$(mktemp -d /var/tmp/aos.XXXXXXXX)
+tar --zstd -xf "$archive/agentos-lab.tar.zst" -C "$stage"
+cd "$stage/agentos-lab"
+sha256sum --strict -c SHA256SUMS
+sha256sum --strict -c MEDIA.sha256
+unset ARM_PORT_IMAGE
+export TMPDIR=/var/tmp AOS_PORTABLE_LAB=1
+timeout -k 15 230 ./agentos-lab qualify arm-fence
+```
+
+Run the remaining commands in LAB.md inside the archive. Preserve
+the printed result directories and require the [recorded acceptance
+conditions](acceptance.md#portable-arm-worker-media). If an input
+differs, discard that extraction and verify the trusted archive again.
+Never replace the trusted digest with one from an unverified copy.

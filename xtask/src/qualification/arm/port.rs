@@ -179,7 +179,7 @@ struct Board<'a> {
 }
 
 fn boot<'a>(run: &'a Run, name: &'a str) -> Result<Board<'a>> {
-    let fat = name == "port-fat";
+    let fat = name == "port-fat" || portable_disk();
     let sockets = private_dir().tempdir()?;
     let qmp = sockets.path().join("qmp");
     let uart = sockets.path().join("uart");
@@ -231,7 +231,14 @@ fn boot<'a>(run: &'a Run, name: &'a str) -> Result<Board<'a>> {
     socket.set_write_timeout(Some(Duration::from_secs(3)))?;
     loop {
         let log = fs::read_to_string(&serial)?;
-        if log.contains("AOS node management UART ready") {
+        if let Some((before, _)) = log.split_once("AOS node management UART ready") {
+            if fat {
+                ensure!(
+                    before.matches("AOS payload matched").count() == 1,
+                    "missing FAT verification"
+                );
+                run.event(json!({"verified_boot":name,"medium":"virtio-blk-pci","readonly":true}))?;
+            }
             break;
         }
         ensure!(
@@ -259,7 +266,7 @@ fn launch(
     name: &str,
     exercise: impl FnOnce(&mut Operator<'_>) -> Result<()>,
 ) -> Result<()> {
-    let fat = name == "port-fat";
+    let fat = name == "port-fat" || portable_disk();
     let mut board = boot(run, name)?;
     exercise(&mut board.operator)?;
     board.monitor.quit(&mut board.child)?;
@@ -386,7 +393,68 @@ enum Case {
     Claimed,
 }
 
-fn pinned(run: &Run) -> Result<(PathBuf, String)> {
+fn portable_disk() -> bool {
+    std::env::var_os("AOS_PORTABLE_LAB").is_some()
+}
+
+const DISK: &str = "port.raw";
+const LOADER: &str = "port-boot.bin";
+
+fn stage_fat(run: &Run) -> Result<String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    const MANIFEST: &str = include_str!("../../../../boards/qemu-aarch64/admission.sha256");
+    let source = run.root.join("admission");
+    ensure!(
+        source.symlink_metadata()?.is_dir(),
+        "expected admission directory"
+    );
+    for (name, size) in [(DISK, 100663296u64), (LOADER, 1058456u64)] {
+        let from = source.join(name);
+        let target = run.dir.join(name);
+        let meta = from.symlink_metadata()?;
+        ensure!(
+            meta.is_file() && meta.len() == size,
+            "invalid admission file {name}"
+        );
+        let input = File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&from)?;
+        ensure!(input.metadata()?.is_file(), "regular file required");
+        let mut copy = File::create_new(&target)?;
+        ensure!(
+            std::io::copy(&mut input.take(size + 1), &mut copy)? == size,
+            "changed size {name}"
+        );
+        drop(copy);
+        let digest = sha256_file(&target)?;
+        ensure!(
+            MANIFEST
+                .lines()
+                .any(|line| line == format!("{digest}  admission/{name}")),
+            "unapproved admission file {name}"
+        );
+        run.event(json!({"admission_file":name,"sha256":digest}))?;
+    }
+    sha256_file(&run.dir.join(DISK))
+}
+
+fn link_media(parent: &Run, trial: &Run) -> Result<()> {
+    let names: &[&str] = if portable_disk() {
+        &[DISK, LOADER]
+    } else {
+        &["port.img"]
+    };
+    for name in names {
+        fs::hard_link(parent.dir.join(name), trial.dir.join(name))?;
+    }
+    Ok(())
+}
+
+fn pinned(run: &Run) -> Result<String> {
+    if portable_disk() {
+        return stage_fat(run);
+    }
     let source = std::env::var_os("ARM_PORT_IMAGE")
         .context("set ARM_PORT_IMAGE to the qualified port.img")?;
     let target = run.dir.join("port.img");
@@ -400,11 +468,11 @@ fn pinned(run: &Run) -> Result<(PathBuf, String)> {
         digest == "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
         "unqualified UART payload"
     );
-    Ok((target, digest))
+    Ok(digest)
 }
 
 pub(in super::super) fn authority(run: &Run, recover: bool) -> Result<Value> {
-    let (target, digest) = pinned(run)?;
+    let digest = pinned(run)?;
     use Case::*;
     let cases: &[(&str, Case)] = if recover {
         &[
@@ -418,7 +486,7 @@ pub(in super::super) fn authority(run: &Run, recover: bool) -> Result<Value> {
     };
     for &(dir, case) in cases {
         let child = run.child(dir)?;
-        fs::hard_link(&target, child.dir.join("port.img"))?;
+        link_media(run, &child)?;
         scenario(&child, digest.clone(), case)?;
     }
     if recover {
@@ -633,7 +701,7 @@ fn check_cut(path: &Path, started: bool, stopped: bool) -> Result<()> {
 
 pub(in super::super) fn fence(run: &Run) -> Result<Value> {
     use super::super::quorum::membership::worker::{Slot, Source};
-    let (target, digest) = pinned(run)?;
+    let digest = pinned(run)?;
     for (name, cut) in [
         ("partial", Cut::PartialStart),
         ("start", Cut::StartReply),
@@ -641,7 +709,7 @@ pub(in super::super) fn fence(run: &Run) -> Result<Value> {
         ("crash", Cut::Crash),
     ] {
         let trial = run.child(name)?;
-        fs::hard_link(&target, trial.dir.join("port.img"))?;
+        link_media(run, &trial)?;
         let slot = Slot::new(&trial, digest.clone())?;
         let Board {
             mut operator,

@@ -541,12 +541,30 @@ fn suite_name(suite: Suite) -> &'static str {
     }
 }
 
+fn portable_worker(suite: Suite) -> bool {
+    matches!(
+        suite_name(suite),
+        "arm-authority" | "arm-reconcile" | "arm-fence" | "arm-cleanup"
+    )
+}
+
 // A packaged lab runner has no Git checkout. Restrict that exception
-// to the four Linux media suites and retain the usual guardian path.
+// to reviewed Linux media suites and retain the usual guardian path.
 fn portable(suite: Suite) -> Result<bool> {
     let Some(flag) = std::env::var_os("AOS_PORTABLE_LAB") else {
         return Ok(false);
     };
+    if portable_worker(suite) {
+        ensure!(
+            flag == "1" && cfg!(target_os = "linux"),
+            "unsupported portable lab mode"
+        );
+        ensure!(
+            std::env::var_os("ARM_PORT_IMAGE").is_none(),
+            "portable worker requires fixed FAT media"
+        );
+        return Ok(true);
+    }
     ensure!(
         flag == "1"
             && cfg!(target_os = "linux")

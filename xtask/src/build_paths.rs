@@ -2,6 +2,14 @@
 use std::io;
 use std::path::PathBuf;
 
+// The distributed runner has no checkout. Its Linux guardian sets TMPDIR
+// for each supervised workload. Never embed a path back to the builder.
+#[cfg(feature = "packaged-lab")]
+fn temporary_root() -> io::Result<PathBuf> {
+    Ok(std::env::temp_dir())
+}
+
+#[cfg(not(feature = "packaged-lab"))]
 fn temporary_root() -> io::Result<PathBuf> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
