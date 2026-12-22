@@ -35,7 +35,7 @@ static bool guest_fp_eligible(const guest_export_t *state)
     return true;
 }
 
-static bool guest_fp_transfer(guest_export_t *state, bool load)
+static bool guest_fp_transfer(guest_export_t *state, bool load, bool suspended)
 {
     static unsigned char backup[1024];
     const uintptr_t base = g_guest_profile->guest_gpa_base;
@@ -59,9 +59,10 @@ static bool guest_fp_transfer(guest_export_t *state, bool load)
      * on the source or unmask a pending guest fault. The fresh receiver
      * starts suspended after the GIC probe and needs one resume. */
 #ifdef AGENTOS_GUEST_FP_REUSE_TEST
+    (void)suspended;
     const bool resume = true; /* both fresh and retired TCBs are suspended */
 #else
-    const bool resume = load;
+    const bool resume = load || suspended;
 #endif
     if (seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_CNTV_CTL, 0) ||
         seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_SCTLR, 0x30d00800) ||
@@ -136,10 +137,10 @@ static bool fp_check_generation(bool retire)
     }
     if (retire) {
         for (unsigned i = 0; i < 66; i++) probe.fp[i] = fp_pattern(i);
-        if (!guest_fp_transfer(&probe, true)) return false;
+        if (!guest_fp_transfer(&probe, true, true)) return false;
     }
     memset(probe.fp, 0xff, sizeof(probe.fp));
-    if (!guest_fp_transfer(&probe, false)) return false;
+    if (!guest_fp_transfer(&probe, false, true)) return false;
     for (unsigned i = 0; i < 66; i++)
         if (probe.fp[i] != (retire ? fp_pattern(i) : 0)) return false;
     memset(&probe, 0, sizeof(probe));

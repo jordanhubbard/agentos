@@ -34,6 +34,8 @@ mod provision;
 mod quorum;
 #[cfg(target_os = "linux")]
 mod receiver_series;
+#[cfg(target_os = "linux")]
+mod recovery_integrity;
 pub use arm::port::arm_operator;
 #[cfg(target_os = "linux")]
 pub use fp_cancel::check_fp_cancel;
@@ -75,6 +77,8 @@ enum Suite {
     ArmCleanup,
     #[cfg(target_os = "linux")]
     ReceiverSeries,
+    #[cfg(target_os = "linux")]
+    RecoveryIntegrity,
     #[cfg(target_os = "linux")]
     WitnessSeries,
     Pair,
@@ -429,6 +433,8 @@ fn suite_name(suite: Suite) -> &'static str {
         #[cfg(target_os = "linux")]
         Suite::ReceiverSeries => "receiver-series",
         #[cfg(target_os = "linux")]
+        Suite::RecoveryIntegrity => "recovery-integrity",
+        #[cfg(target_os = "linux")]
         Suite::WitnessSeries => "witness-series",
         Suite::Pair => "pair",
         Suite::Provision => "provision",
@@ -652,6 +658,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ArmCleanup => cleanup::test(&run, true),
             #[cfg(target_os = "linux")]
             Suite::ReceiverSeries => receiver_series::test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::RecoveryIntegrity => recovery_integrity::test(&run),
             #[cfg(target_os = "linux")]
             Suite::WitnessSeries => handoff::volume::move_lab::series::test(&run),
             Suite::Pair => pair(&run, false),

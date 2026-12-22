@@ -18,7 +18,14 @@ pub(in super::super) fn check(storage: bool) -> Result<()> {
             storage
                 && matches!(
                     mode.to_str(),
-                    Some("1" | "damage" | "direct" | "ram-damage" | "commit-damage" | "commit-map")
+                    Some(
+                        "1" | "damage"
+                            | "direct"
+                            | "ram-damage"
+                            | "commit-damage"
+                            | "commit-map"
+                            | "commit-timer"
+                    )
                 )
                 && std::env::var_os("AOS_FP_GATEWAY").is_some()
                 && matches!(

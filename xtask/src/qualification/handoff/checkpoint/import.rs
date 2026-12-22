@@ -1511,6 +1511,11 @@ pub(super) fn import_stopped(
             "receiver mismatch: {field}"
         );
     }
+    // Keep the verified v7 import isolated from subsequent board writes.
+    #[cfg(target_os = "linux")]
+    let mut state_pin = [0u8; 505 * 8];
+    #[cfg(target_os = "linux")]
+    mem.read_exact_at(&mut state_pin, page)?;
     mem.write_all_at(&6u64.to_le_bytes(), page + 48)?;
     dst.monitor.call("cont", json!({}))?;
     stop_at(&mut dst, 7)?;
@@ -1702,6 +1707,43 @@ pub(super) fn import_stopped(
                     .as_str()
                     .context("missing recovery RAM hash")?;
                 let fault = std::env::var("AOS_FP_PREBOOT").ok();
+                // Re-read live VMM state before the RAM scan, since the
+                // trusted FP capture stub temporarily borrows guest RAM.
+                let started = Instant::now();
+                let damage = fault.as_deref() == Some("commit-timer");
+                let request = if damage { 13u64 } else { 12u64 };
+                mem.write_all_at(&request.to_le_bytes(), page + 48)?;
+                dst.monitor.call("cont", json!({}))?;
+                stop_at(&mut dst, 7)?;
+                warm::require_idle(nic)?;
+                state_pin[48..56].copy_from_slice(&7u64.to_le_bytes());
+                state_pin[394 * 8..397 * 8].copy_from_slice(&clock);
+                state_pin[321 * 8..322 * 8].copy_from_slice(&read(1).to_le_bytes());
+                let mut current = [0u8; 505 * 8];
+                let mut distributor = [0u8; 4096];
+                mem.read_exact_at(&mut current, page)?;
+                mem.read_exact_at(&mut distributor, dist - BASE)?;
+                let changed = current
+                    .iter()
+                    .zip(state_pin.iter())
+                    .position(|(a, b)| a != b)
+                    .map(|i| i / 8);
+                let irq_changed = distributor != interrupts[..4096];
+                if changed.is_some() || irq_changed {
+                    dst.destination
+                        .as_mut()
+                        .context("missing recovered destination")?
+                        .readback(run, id, "committed", hash)?;
+                    run.event(
+                        json!({"phase":"committed-state-rejected","cut":digest,"pid":dst.vm.0.id(),
+                        "word":changed,"distributor_changed":irq_changed,"timer_fault":damage,
+                        "paused":true,"nic_idle":true}),
+                    )?;
+                    bail!("committed receiver state changed at word {changed:?}, distributor={irq_changed}");
+                }
+                ensure!(!damage, "timer fault undetected");
+                run.event(json!({"phase":"committed-state-verified","cut":digest,"pid":dst.vm.0.id(),
+                    "elapsed_us":started.elapsed().as_micros(),"words":505,"distributor_bytes":4096}))?;
                 match fault.as_deref() {
                     Some("commit-damage") => {
                         let at = offsets[255] + BLOCK - 1;

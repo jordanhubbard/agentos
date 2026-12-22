@@ -3232,3 +3232,14 @@ last byte of guest RAM. Neither damaged trial may admit a recovery
 writer, issue recovery activation intent or reconnect the switch.
 Require normal retained TCP and guest journal checks across controller
 failure with the guard active. Retain failures and cleanup receipts.
+
+### Recovery register readback after ownership commit
+
+For #456, require a second v7 VMM export after the recovery commit
+with no guest workload execution and no writer grant. Compare the
+suspended CPU with translated CNTVOFF, vector bank, devices and
+interrupts to the verified import, then rescan RAM. Require intact
+direct and file-backed cases to resume the original workload over
+TCP. Change CNTV_CVAL through seL4 in a negative run and require a
+register mismatch, paused receiver, idle NIC, denied provider write,
+no dispatch and complete disposable cleanup.

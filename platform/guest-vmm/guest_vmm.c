@@ -1134,7 +1134,7 @@ static bool export_refused(enum export_reason reason)
     return false;
 }
 
-static bool export_suspended_guest(void)
+static bool export_suspended_guest(uint64_t response)
 {
     guest_export_t *out = (void *)EXPORT_VA;
     out->valid = 0;
@@ -1182,13 +1182,13 @@ static bool export_suspended_guest(void)
         return false;
     }
 #endif
-    if (!guest_fp_transfer(out, false)) {
+    if (!guest_fp_transfer(out, false, response == IMPORT_REBASED)) {
         printf("[fp] save failed, quarantined\n");
         for (;;) seL4_Yield();
     }
     printf("[fp] saved\n");
 #endif
-    __atomic_store_n(&out->valid, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&out->valid, response, __ATOMIC_RELEASE);
     return true;
 }
 #ifdef AGENTOS_GUEST_IMPORT_TEST
@@ -1387,7 +1387,7 @@ static bool import_stopped(void)
     }
     __atomic_store_n(&in->valid, IMPORT_APPLY, __ATOMIC_RELEASE);
 #ifdef AGENTOS_GUEST_FP_TEST
-    if (!guest_fp_transfer(in, true)) return false;
+    if (!guest_fp_transfer(in, true, true)) return false;
     printf("[fp] loaded\n");
 #endif
     if (seL4_TCB_WriteRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
@@ -1411,7 +1411,7 @@ static bool import_stopped(void)
     memset(&in->gic_version, 0, sizeof(*in) - __builtin_offsetof(guest_export_t, gic_version));
     /* Once a response is published, the controller can already have
      * replaced it with the next request. Keep success local. */
-    if (!export_suspended_guest()) return false;
+    if (!export_suspended_guest(1)) return false;
     while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASE)
         seL4_Yield();
     /* The receiver has a different physical counter origin. A negative
@@ -1461,7 +1461,7 @@ static bool guest_vmm_suspend_guest_tcb(void)
     vcpu_pause_time(GUEST_BOOT_VCPU_ID, &g_guest_time_state);
     guest_vmm_lifecycle_timer_snapshot("suspended");
 #ifdef AGENTOS_GUEST_EXPORT_TEST
-    export_suspended_guest();
+    export_suspended_guest(1);
 #endif
     LOG_VMM("Profile guest suspend: complete\n");
     return true;
@@ -2488,6 +2488,26 @@ void init(void)
         for (;;) seL4_Yield();
     }
 #ifdef AGENTOS_GUEST_EXECUTE_TEST
+#ifdef AGENTOS_GUEST_EL0_TEST
+    uint64_t request;
+    do {
+        request = __atomic_load_n(&result->valid, __ATOMIC_ACQUIRE);
+        if (request == IMPORT_EXECUTE || request == IMPORT_RESAMPLE ||
+            request == IMPORT_DAMAGE_TIMER) break;
+        seL4_Yield();
+    } while (true);
+    if (request != IMPORT_EXECUTE) {
+        /* The first FP readback suspended the unbound TCB. Only the
+         * diagnostic FP stub may run before explicit activation. */
+        if ((request == IMPORT_DAMAGE_TIMER &&
+             seL4_ARM_VCPU_WriteRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID),
+                 seL4_VCPUReg_CNTV_CVAL, result->receiver_cval ^ 1)) ||
+            !export_suspended_guest(IMPORT_REBASED)) {
+            __atomic_store_n(&result->valid, IMPORT_FAILED, __ATOMIC_RELEASE);
+            for (;;) seL4_Yield();
+        }
+    }
+#endif
     while (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_EXECUTE)
         seL4_Yield();
     vcpu_set_on(GUEST_BOOT_VCPU_ID, true);

@@ -115,6 +115,11 @@ storage and can be lost together.
 The [import mailbox](docs/qualification/receiver.md#receiver-publication-order)
 can carry the next request as soon as the VMM publishes a response.
 Import and re-export retain their own completion status locally.
+In [v7 storage recovery](docs/qualification/volume.md#recovery-state-integrity),
+the isolated receiver samples the stopped guest again after ownership
+commit. Only the trusted FP capture stub receives guest CPU time during
+this check. The controller verifies the translated timer, CPU, FP,
+device and interrupt state, then scans guest RAM before granting writes.
 If clean suspension attempts run out before fencing, the controller
 reaps both receivers, checks the resumed source and releases the
 cancelled owner and its spare reservation in one transaction.

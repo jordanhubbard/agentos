@@ -1,0 +1,4 @@
+140925ef6a65a99bfc64b69d5442813ea72cb6a365ff6ffa4540d7acb8dda16d  DESIGN.md
+45f5b95033711ab1e96f42a6f1ec4b9d6b887d10f871d1b3e68454931e50ab87  docs/qualification/volume.md
+b66415056e89a5b17fca11afe1f81ec2024be5b14cfc4a72c12b68feaeae7368  mk/qualification.mk
+8f5ee7d1622d80ffd81eb6f330961f31c92eec990196a5131146339e5e82a089  xtask/src/qualification/mod.rs

@@ -188,6 +188,10 @@ qualification-checkpoint-fp-fenced: qualification-storage-tools
 qualification-checkpoint-fp-precopy: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" AOS_FP_STORAGE="$${AOS_FP_STORAGE:-transfer}" AOS_FP_PRECOPY="$${AOS_FP_PRECOPY:-copy}" cargo xtask qualify checkpoint-fp-move
 
+.PHONY: qualification-recovery-integrity
+qualification-recovery-integrity: qualification-storage-tools
+	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify recovery-integrity
+
 .PHONY: qualification-fp-recovery
 qualification-fp-recovery: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" AOS_FP_STORAGE=transfer AOS_SUPERVISOR_PHASE=storage AOS_FP_RECOVER="$${AOS_FP_RECOVER:-granted}" cargo xtask qualify checkpoint-supervisor

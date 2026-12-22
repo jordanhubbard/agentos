@@ -2014,6 +2014,44 @@ ram-damage case require recovery-frame-damaged at frame 255, a readback
 digest failure before import submission and no fallback or dispatch.
 The stale revision patch also applies with direct and granted.
 
+### Recovery state integrity
+
+Use the Linux direct pre-copy prerequisites below, with a local TMPDIR
+and the other optional qualification variables unset. Run all five trials
+or select a single case for diagnosis.
+
+```sh
+TMPDIR=/var/tmp timeout -k 30 2520 make qualification-recovery-integrity
+TMPDIR=/var/tmp make qualification-recovery-integrity AOS_INTEGRITY_CASE=commit-timer
+```
+
+The parent receipt reports complete_matrix only after direct, file,
+commit-timer, commit-damage and commit-map finish in sequence. Each
+child has a 480 second limit and a separate evidence directory beside
+the parent. Source refusal or timeout fails the suite. Preserve the
+child and its worker logs when diagnosing a failure. A single-case run
+never qualifies the full matrix.
+
+On the replacement receiver after epoch 3 commit and disk verification,
+the host requests a new VMM export using local mailbox command 12.
+Command 13 first changes CNTV_CVAL by one tick through seL4. Both require
+a matching v7 execution image. Older images will time out. The VMM
+resamples the TCB and vCPU, virtual devices, IRQ queues, distributor
+and FP bank while disconnected. Only the trusted FP stub runs on the
+guest TCB. It restores borrowed RAM before the final RAM scan.
+Require a 505-word match to the verified import adjusted for state 7,
+clock translation and CNTVOFF, plus all 4096 distributor bytes.
+
+The raw timer injection below must fail at word 320 after a denied
+committed write probe. The suite checks that no recovered writer or
+dispatch appears. As in the RAM cases, retain the committed decision.
+A successful check is a point observation under trusted QEMU custody.
+It excludes neither changes after observation nor host tampering.
+
+```sh
+TMPDIR=/var/tmp make qualification-fp-recovery AOS_FP_PRECOPY=copy AOS_FP_SOURCE_RAM=file AOS_FP_GATEWAY=hold AOS_FP_PREBOOT=commit-timer AOS_FP_RECOVER=dual-reply
+```
+
 ### Recovered RAM before writer admission
 
 Use the Linux direct pre-copy setup above. Recovery owner confirmation

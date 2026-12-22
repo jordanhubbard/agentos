@@ -98,6 +98,14 @@ void import_console_cursor(uint16_t used);
 /* Only the disposable execution experiment accepts this after REBASED. */
 #define IMPORT_EXECUTE 9u
 #define IMPORT_RUNNING 10u
+/* Optional one-shot v7 recovery audit. Both requests return REBASED
+ * on a fresh export. Only the negative test changes the actual timer. */
+#define IMPORT_RESAMPLE 12u
+#define IMPORT_DAMAGE_TIMER 13u
+#ifdef AGENTOS_GUEST_EL0_TEST
+_Static_assert(__builtin_offsetof(guest_export_t, sys[seL4_VCPUReg_CNTVOFF]) == 321 * 8 &&
+               sizeof(guest_export_t) == 505 * 8, "update v7 recovery readback");
+#endif
 #ifdef AGENTOS_GUEST_EXECUTE_TEST
 /* Post-import only. EXPORT_DIST_VA has already been consumed and wiped.
  * Read-only to the trusted observer. Single producer publishes an immutable
