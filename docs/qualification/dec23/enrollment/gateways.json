@@ -1,0 +1,22 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 62710,
+  "error": null,
+  "evidence": {
+    "gateways": 4,
+    "installed_disks": true,
+    "killed": 2,
+    "lost_commands_retried": false,
+    "physical": false,
+    "rotations": 2
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-gateways"
+}

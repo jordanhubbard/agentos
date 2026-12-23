@@ -52,6 +52,24 @@ machine can qualify the integrated guest fixes.
 The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 [functional-session receipt](evidence/2026-09-25-guest-sessions/README.md).
 
+## Qualification status on the platform branch, December 23
+
+The current v0.8 release, later emulator work and 1.0 acceptance
+have separate evidence. Completing the mixed ARM endurance run cannot
+establish feature completeness.
+
+|Requirement|Demonstrated scope|Remaining acceptance|
+|---|---|---|
+|Guest execution and storage|[PCI measurements](qualification/pci.md) cover Rocky installer and NixOS media with I/O and duration tests.|Installed state, update and cold reboot for these distributions. Compare the [Windows inputs](qualification/arm-checkpoint.md) separately.|
+|Cluster membership|[Installed QEMU admission](qualification/dec23/enrollment/README.md) uses an operator-managed local quorum.|[Independent persistent enrollment](https://github.com/jordanhubbard/agentos/issues/470), durable node services and recovery of external authority.|
+|Live migration|[Six ARM measurements](qualification/dec21/live-migration/README.md) cover one v7 EL0 profile under simultaneous load.|Additional guest and device states, independent network and storage fencing, more CPU profiles.|
+|Provisioning and administration|[SSH through a management VM](qualification/dec21/management/README.md) observed both writers and two distinct runtime diagnostics.|Installed operating cluster, verified physical console paths and [physical acceptance](https://github.com/jordanhubbard/agentos/issues/468). The [HP inventory](qualification/followup.md) does not qualify the Intel VMX path on AMD.|
+|Endurance and release|[Soak restart](qualification/dec23/soak/README.md) records the interruption and fresh run for [#460](https://github.com/jordanhubbard/agentos/issues/460).|One complete run on the pinned revision, then evidence for the actual release candidate and hardware matrix.|
+
+Keep the official Omarchy, hardware attestation and planned RISC-V
+guest criteria below distinct from a green native boot or guest test.
+The historical release numbers alone grant no additional support.
+
 ## Release map
 
 | Release | Theme | Required outcome |

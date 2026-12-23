@@ -2376,3 +2376,9 @@ Follow the [management build and operator procedure](dec21/management/README.md)
 The SSH session lands in a private Linux VM with root privileges. Open
 the corresponding diagnostic link before target boot. Terminate the
 management VM and rotate credentials at the transition to runtime.
+
+### Installed enrollment and voter restart
+
+Follow the [pinned disk procedure](dec23/enrollment/README.md).
+The commands start a fresh private authority. Do not use a new lab to
+overrule a previous owner's fencing state.

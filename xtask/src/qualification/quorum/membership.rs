@@ -1,6 +1,7 @@
 //! Host-managed membership. Only the supervisor holds QMP and may certify
 //! local process exit. A client certificate can propose, never evict.
 use super::*;
+mod enrollment;
 #[cfg(target_os = "linux")]
 pub(in super::super) mod gateway;
 const PC: &str = "pc99";
@@ -38,6 +39,14 @@ fn bootstrap(run: &Run, extra: &[&str]) -> Result<Cluster> {
         if user != "root" {
             admin(&["role", "add", user])?;
             if user == "controller" {
+                admin(&[
+                    "role",
+                    "grant-permission",
+                    user,
+                    "--prefix",
+                    "read",
+                    "enrollment/",
+                ])?;
                 admin(&[
                     "role",
                     "grant-permission",
@@ -96,6 +105,7 @@ enum ArmBoot {
 }
 struct Board {
     installed: bool,
+    media: Option<String>,
     live: RunningBoard,
     name: &'static str,
     credentials: tempfile::TempDir,
@@ -126,6 +136,9 @@ impl Board {
             ArmBoot::InstalledGuest(_) => true,
             _ => false,
         };
+        let media = installed
+            .then(|| enrollment::media(input, name))
+            .transpose()?;
         let live = match name {
             PC if installed => {
                 media::launch(&child, &input.join("pc99.raw"), "desktop-port", None)?
@@ -201,6 +214,7 @@ impl Board {
         run.event(json!({"boot":label,"node":name,"identity":identity,"instance":incarnation,"pid":live.0.0.id()}))?;
         Ok(Self {
             installed,
+            media,
             live,
             name,
             credentials,
@@ -251,6 +265,7 @@ impl Board {
             None => format!(r#"version("{state}") = "0""#),
             Some(old) => format!(r#"value("{state}") = "retired-{old}""#),
         };
+        let precondition = precondition + &enrollment::compare(self);
         store.transition(run,prior,Some(token),expected,
             &format!("{precondition}\nvalue(\"{key}\") = \"{token}\"\nversion(\"nodes/seen/{token}\") = \"0\""),
             &format!("put {state} {token}\nput nodes/seen/{token} {}\ndel {key}",self.name))
@@ -541,7 +556,13 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
         }
     };
     let mut store = authority(run)?;
+    if disks.is_some() {
+        enrollment::provision(run, &store, &input)?;
+    }
     let mut pc = Board::start(run, &store, &input, PC, "pc-first", 1, boot())?;
+    if disks.is_some() {
+        enrollment::refusals(run, &mut store, &pc)?;
+    }
     pc.propose(run, &mut store, None, true)?;
     let mut arm = Board::start(run, &store, &input, ARM, "arm-first", 1, boot())?;
     ensure!(arm.identity != pc.identity, "shared principal");
@@ -559,6 +580,11 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     pc.probe(run, &store)?;
     arm.probe(run, &store)?;
     clone.quit()?;
+    if disks.is_some() {
+        enrollment::restart(run, &mut store)?;
+        pc.probe(run, &store)?;
+        arm.probe(run, &store)?;
+    }
     lose_majority(run, &mut store, &mut pc, &mut arm)?;
     let mut pc = pc.replace(run, &mut store, &input, &mut arm, "pc-second")?;
     let mut arm = arm.replace(run, &mut store, &input, &mut pc, "arm-second")?;

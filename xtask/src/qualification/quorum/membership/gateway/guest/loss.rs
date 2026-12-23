@@ -574,6 +574,9 @@ mod("nodes/released/{id}") = "{rev}"{}"#,
                 run.root.join("_build/qemu_virt_aarch64"),
             )
         };
+        if installed {
+            rekey(run, &mut store, &input, &f)?;
+        }
         let mut pc = Managed::start(
             run,
             &mut store,
@@ -641,4 +644,45 @@ fn retired_or_injected_token_is_not_a_first_boot() {
     ] {
         assert!(!valid_token(&invalid));
     }
+}
+
+// The guardian has authenticated the fault record and fenced both boots.
+// Rotate only the certificate fields, never grant missing enrollment.
+fn rekey(run: &Run, store: &mut Cluster, input: &Path, fault: &Fault) -> Result<()> {
+    let mut guards = Vec::new();
+    let mut writes = Vec::new();
+    for (name, token) in [(PC, &fault.pc), (ARM, &fault.token)] {
+        ensure!(valid_token(token), "invalid retired incarnation");
+        let old = &token[..64];
+        let new = sha256_file(&store.private.path().join(format!("{name}.crt")))?;
+        ensure!(new != old, "certificate unchanged");
+        let pin = enrollment::media(input, name)?;
+        guards.push(format!(
+            r#"value("nodes/{name}/state") = "retired-{token}""#
+        ));
+        guards.push(format!(r#"value("nodes/seen/{token}") = "{name}""#));
+        guards.push(format!(
+            r#"value("enrollment/{name}") = "v1-{name}-{old}-{pin}""#
+        ));
+        writes.push(format!("put enrollment/{name} v1-{name}-{new}-{pin}"));
+    }
+    let compare = guards.join("\n");
+    let bad = format!("{}-invalid\"", compare.trim_end_matches('"'));
+    let operations = writes.join("\n");
+    for (label, condition, expected) in [
+        ("wrong-media", &bad, false),
+        ("rotate", &compare, true),
+        ("replay", &compare, false),
+    ] {
+        store.transition_as(
+            run,
+            ("root", store.ctl("root")),
+            None,
+            Some(label),
+            expected,
+            (condition, &operations),
+        )?;
+        run.event(json!({"enrollment_rotation":label,"accepted":expected}))?;
+    }
+    Ok(())
 }

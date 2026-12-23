@@ -627,6 +627,9 @@ pub(in super::super::super::super) fn test(run: &Run, io: bool, recover: bool) -
         }
     };
     let mut store = bootstrap(run, &CLIENTS)?;
+    if installed {
+        enrollment::provision(run, &store, &input)?;
+    }
     let mut pc = Managed::start(
         run,
         &mut store,

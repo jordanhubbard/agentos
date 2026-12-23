@@ -2813,3 +2813,23 @@ emulator observation point. No physical USB serial connection or HP
 firmware redirection is established. Root can change management logs and
 re-enable credentials. Keep an independent host record and terminate the
 VM on loss of trust. These instruments provide no new formal assurance.
+
+### Host-managed installed enrollment
+
+In the [membership harness](../xtask/src/qualification/quorum/membership/enrollment.rs)
+the root operator authorizes each reviewed private disk after preparation.
+The authorization covers the board name, client certificate digest, disk
+digest and, for ARM virt, U-Boot digest. The controller can read the
+enrollment prefix. The PC and ARM clients and controller cannot rewrite
+it. The controller compares the record in the same etcd transaction
+that consumes the proposal and creates the active incarnation. Withdrawal
+prevents subsequent admission. It cannot stop a running CPU or release
+a writer. Use the existing retirement and fencing protocol for those.
+
+The operator and controller are separate mTLS principals in one trusted
+Linux supervisor. Root can change the policy. The controller retains
+direct write access under nodes/ and can bypass the transaction if
+compromised. The host controls QEMU, the file paths and the lab CA.
+Trust private staging against substitution between measurement and boot.
+This is a host assertion about a launch, with no hardware attestation,
+physical node identity or embedded private key.

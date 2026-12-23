@@ -3481,3 +3481,19 @@ kernel debugger or raw cluster management socket is exposed.
 Also boot the dual-architecture EFI writer under AAVMF on ARM virt,
 observe Pi 5 media preparation over SSH and hash all 16 billion bytes.
 The independent ARM runtime test uses virt-specific media.
+
+### Installed admission enrollment (#469)
+
+On private PC99 and ARM virt disks require operator-only enrollment
+of a board-specific certificate and verified boot media. Require the
+current enrollment as an atomic membership precondition. Exercise
+missing, mismatched and withdrawn records before the first successful
+join. Check two replacement boots, a clone and stale tokens, node and
+controller policy-write denials, leader loss and final disk digests.
+Existing active sessions require separate fencing on withdrawal.
+Before leader loss, kill and reap all three disposable voters. Require
+the same membership and enrollment key revisions after restarting from
+their data directories. Recheck node and controller permissions.
+After guardian-fenced supervisor loss, allow operator rekey only for
+both retired generations together with matching previous certificates
+and unchanged disks. Reject a bad media comparison and replay.

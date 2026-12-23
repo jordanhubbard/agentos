@@ -526,6 +526,9 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
         }
     };
     let mut store = bootstrap(run, &CLIENTS)?;
+    if disks.is_some() {
+        enrollment::provision(run, &store, &input)?;
+    }
     let mut pc = Managed::start(run, &mut store, &input, PC, "pc-1", None, boot())?;
     let mut arm = Managed::start(run, &mut store, &input, ARM, "arm-1", None, boot())?;
     pc.pause(run, &mut store, true)?;
