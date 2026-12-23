@@ -2382,3 +2382,9 @@ management VM and rotate credentials at the transition to runtime.
 Follow the [pinned disk procedure](dec23/enrollment/README.md).
 The commands start a fresh private authority. Do not use a new lab to
 overrule a previous owner's fencing state.
+
+### Independent installed launcher restart
+
+Use [the cold supervisor procedure](dec23/cold/README.md) for
+`make qualification-installed-cold`. Never clear a durable reservation
+on lease expiry alone.

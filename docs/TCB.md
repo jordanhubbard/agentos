@@ -2833,3 +2833,29 @@ compromised. The host controls QEMU, the file paths and the lab CA.
 Trust private staging against substitution between measurement and boot.
 This is a host assertion about a launch, with no hardware attestation,
 physical node identity or embedded private key.
+
+### Cold installed launchers
+
+[Independent launcher lab](qualification/dec23/cold/README.md) uses
+a trusted operator with the etcd root credential, issuer inventory,
+reviewed private images, test fixtures and local process custody.
+Three mTLS voters hold the durable membership state. Each certificate is
+an explicitly trusted end entity. The launcher receives the current
+controller, PC and ARM client credentials and server trust bundle in a
+new private directory. It receives no operator signing key. Linux
+Landlock and the namespace filter apply before credentials are used.
+The launcher tests read denial on the operator and voter tree. Its
+scratch, emulator and own logs are within its authority. It can use
+network sockets and read host runtime files. This is a trusted host
+service, unsuitable as an untrusted agent sandbox.
+
+Only the operator publishes a leased grant under enrollment/. An
+acquisition transaction must match the exact grant, two enrollment
+values and revisions, approved predecessors, empty owner and unused
+nonce. It creates durable ownership and a replay marker together.
+Expiry limits acquisition. It never proves process death. An uncertain
+transaction requires a quorum read before recovery. The controller has
+write access to nodes/ and is trusted to enforce these comparisons and
+wait for local emulator exit. The observer intervenes only on a
+witnessed pre-boot crash. Never use that path as evidence that a remote
+machine has been fenced.

@@ -41,6 +41,7 @@ The [expanded portable kit](docs/qualification/dec21/portable-arm/README.md) pac
 The [disk membership lab](docs/qualification/runbook.md#rehearse-disk-membership-gateway-rotation-and-cold-recovery) boots the expanded PC99 disk and a separate ARM virt FAT disk. U-Boot checks the ARM loader and image before entry. In managed mode it probes PCI only, leaving the MMIO block device to the agentOS driver. The Linux supervisor retains admission, credential and process custody. Cold recovery starts a fresh Buildroot guest with a verified copy of the previous volume.
 
 For installed membership and gateway profiles, the [enrollment check](docs/qualification/dec23/enrollment/README.md) binds a client certificate and boot media to the node name at admission. The lab retains the records across a restart of all three voters within one supervisor lifetime.
+The [cold supervisor lab](docs/qualification/dec23/cold/README.md) keeps the operator outside the recurring launcher. A leased grant and both retired generations are compared at reservation. Ownership and replay markers outlive the lease. The local operator retains the voter directories and controls recovery.
 
 During [supervisor loss](docs/qualification/runbook.md#disk-lab-without-a-checkout)
 an outer Linux process retains the boot files and their expected hashes.

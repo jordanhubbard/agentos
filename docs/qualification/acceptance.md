@@ -3497,3 +3497,18 @@ their data directories. Recheck node and controller permissions.
 After guardian-fenced supervisor loss, allow operator rekey only for
 both retired generations together with matching previous certificates
 and unchanged disks. Reject a bad media comparison and replay.
+
+### Independent installed supervisors (#470)
+
+Start a fresh Linux process for each attempt. Require two complete boots
+of both installed profiles with distinct launchers and no surviving
+launcher or board across a cold restart of all three voters. Check
+cluster and member IDs, enrollment revisions, fresh boot nonces and
+operator-issued expiring grants. Rotate the controller principal and
+reject its predecessor. Deny access to operator and voter keys.
+Refuse copied or rewritten records, changed media, incomplete publication,
+expired or consumed grants, missing quorum and unresolved ownership
+before starting either emulator. Lose a launcher after reservation and
+require explicit fencing before release. Keep the operator and isolated
+voter storage outside recurring supervisors. Preserve per-attempt
+receipts and serial logs. This lab does not qualify physical fencing.

@@ -1,6 +1,8 @@
 //! Host-managed membership. Only the supervisor holds QMP and may certify
 //! local process exit. A client certificate can propose, never evict.
 use super::*;
+#[cfg(target_os = "linux")]
+pub(in super::super) mod cold;
 mod enrollment;
 #[cfg(target_os = "linux")]
 pub(in super::super) mod gateway;

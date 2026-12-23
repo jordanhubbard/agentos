@@ -43,6 +43,8 @@ pub use arm::port::arm_operator;
 pub use fp_cancel::check_fp_cancel;
 pub use quorum::controller;
 #[cfg(target_os = "linux")]
+pub use quorum::membership::cold::serve as cold_boot;
+#[cfg(target_os = "linux")]
 pub use quorum::membership::gateway::recovery::serve as recovery_client;
 #[cfg(target_os = "linux")]
 pub use quorum::membership::gateway::serve as gateway;
@@ -91,6 +93,8 @@ enum Suite {
     Readback,
     Rehearse,
     ClusterNodes,
+    #[cfg(target_os = "linux")]
+    ClusterCold,
     #[cfg(target_os = "linux")]
     ClusterGateways,
     #[cfg(target_os = "linux")]
@@ -447,6 +451,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Rehearse => "rehearse",
         Suite::ClusterNodes => "cluster-nodes",
         #[cfg(target_os = "linux")]
+        Suite::ClusterCold => "cluster-cold",
+        #[cfg(target_os = "linux")]
         Suite::ClusterGateways => "cluster-gateways",
         #[cfg(target_os = "linux")]
         Suite::ClusterGuest => "cluster-guest",
@@ -684,6 +690,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Readback => provision::readback(&run),
             Suite::Rehearse => provision::rehearse(&run),
             Suite::ClusterNodes => quorum::membership::test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::ClusterCold => quorum::membership::cold::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterGateways => quorum::membership::gateway::test(&run),
             #[cfg(target_os = "linux")]

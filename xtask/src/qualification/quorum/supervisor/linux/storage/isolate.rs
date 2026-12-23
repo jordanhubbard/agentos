@@ -279,3 +279,64 @@ pub(in super::super::super::super) fn gateway_jail(
     }
     Ok(())
 }
+
+// Cold launchers have a private scratch root. Never grant the host's
+// shared temp tree, where the operator keeps the voter data and keys.
+pub(in super::super::super::super) fn launcher_jail(
+    secret: &Path,
+    input: &Path,
+    evidence: &Path,
+    scratch: &Path,
+) -> Result<()> {
+    ensure!(
+        secret.canonicalize()? == secret,
+        "noncanonical authority root"
+    );
+    for entry in fs::read_dir("/proc/self/fd")? {
+        if let Ok(target) = fs::read_link(entry?.path()) {
+            ensure!(!target.starts_with(secret), "inherited authority file");
+        }
+    }
+    let attr = [ALL, 0, 3];
+    // SAFETY: attr holds the filesystem, network and scope masks.
+    let fd = unsafe {
+        libc::syscall(
+            libc::SYS_landlock_create_ruleset,
+            attr.as_ptr(),
+            std::mem::size_of_val(&attr),
+            0_u32,
+        )
+    };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error()).context("Landlock ABI 6 required");
+    }
+    // SAFETY: the successful syscall returned an owned file descriptor.
+    let rules = unsafe { File::from_raw_fd(fd as i32) };
+    for dir in ["/usr", "/etc", "/sys", "/proc", "/run"] {
+        allow(&rules, Path::new(dir), READ, secret)?;
+    }
+    let ctl = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|p| p.join("etcdctl"))
+        .find(|p| p.is_file())
+        .context("missing etcdctl")?;
+    grant_path(&rules, &ctl, 1 | 4, secret, 0)?;
+    allow(&rules, input, READ, secret)?;
+    for dir in [scratch, evidence, Path::new("/dev")] {
+        allow(&rules, dir, ALL, secret)?;
+    }
+    // SAFETY: applies only to this worker thread and its descendants.
+    if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0
+        || unsafe { libc::syscall(libc::SYS_landlock_restrict_self, rules.as_raw_fd(), 0_u32) } != 0
+    {
+        return Err(std::io::Error::last_os_error()).context("restrict launcher");
+    }
+    confinement::install()?;
+    for key in ["root.key", "api-0.key", "peer-0.key", "controller.key"] {
+        ensure!(
+            File::open(secret.join(key))
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied),
+            "authority file accessible"
+        );
+    }
+    Ok(())
+}
