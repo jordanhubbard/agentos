@@ -468,6 +468,9 @@ static void virtio_blk_pd_init(void)
         dev[AOS_HOST_BLK_MEDIA_SECONDARY].initialized &&
         dev[AOS_HOST_BLK_MEDIA_PRIMARY].capacity &&
         dev[AOS_HOST_BLK_MEDIA_SECONDARY].capacity) {
+#if defined(__x86_64__) && !defined(AGENTOS_TEST_HOST)
+        seL4_Signal(AOS_BLK_READY_SLOT);
+#endif
         log_drain_write(17, 17, "[virtio_blk] two PCI media initialized with independent queues\n");
     }
     if (dev[AOS_HOST_BLK_MEDIA_PRIMARY].initialized ||

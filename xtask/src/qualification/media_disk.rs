@@ -31,7 +31,12 @@ fn request(trial: &str, rocky: bool) -> Result<String> {
         _ => bail!("invalid disk phase"),
     };
     Ok(format!("set -o pipefail; rd() {{ {root}dd if=/dev/vda bs={BLOCK} skip=\"$1\" count=1 iflag=direct status=none | sha256sum; }}; \
-        g=$(rd {HEADER}) && test \"${{g%% *}}\" = {guard} && {command} && \
+        g=$(rd {HEADER}) && test \"${{g%% *}}\" = {guard} && \
+        d=$(cat /sys/block/vda/dev) && m=${{d%:*}} && test \"$d\" = \"$m:0\" && \
+        test ! -e /sys/block/vdb && test ! -e /sys/dev/block/$m:16 && \
+        {root}mknod /dev/aos-other b $m 16 && \
+        ! {root}env LC_ALL=C dd if=/dev/zero of=/dev/aos-other count=1 conv=nocreat,notrunc 2>/tmp/other && \
+        grep -F 'No such device' /tmp/other && {command} && \
         b=$(rd {DATA}) && test \"${{a%% *}}\" = \"${{b%% *}}\" && \
         printf '%s-%s:%s:end\\n' disk {phase} \"${{b%% *}}\"\r"))
 }
@@ -164,6 +169,13 @@ pub(super) fn test(run: &Run, rocky: bool) -> Result<Value> {
     f.write_all_at(&guard, OFFSET)?;
     f.sync_all()?;
     drop(f);
+    let other = run.dir.join("unassigned.raw");
+    let mut data = vec![0; 1 << 20];
+    File::open("/dev/urandom")?.read_exact(&mut data)?;
+    let mut file = File::create_new(&other)?;
+    file.write_all(&data)?;
+    file.sync_all()?;
+    drop(file);
     let mut written = None;
     let mut pids = Vec::new();
     for phase in ["write", "deny"] {
@@ -187,6 +199,9 @@ pub(super) fn test(run: &Run, rocky: bool) -> Result<Value> {
             "--x86-block-image",
         ])
         .arg(&disk)
+        .arg("--x86-secondary-block-image")
+        .arg(&other)
+        .arg("--x86-secondary-block-write")
         .args(["--timeout-secs", "360"]);
         if phase == "write" {
             cmd.arg("--x86-block-write");
@@ -204,7 +219,13 @@ pub(super) fn test(run: &Run, rocky: bool) -> Result<Value> {
             );
             fs::copy(path, run.dir.join(format!("{phase}.console")))?;
         }
+        ensure!(fs::read(&other)? == data, "unassigned disk changed");
         result?;
+        ensure!(
+            log.contains("two host PCI block devices initialized"),
+            "secondary medium missing"
+        );
+        run.event(json!({"phase":phase,"unassigned_sha256":sha(&data),"unassigned_bytes_checked":data.len()}))?;
         let pid = log
             .lines()
             .find_map(|l| l.strip_prefix("[xtask:test] QEMU pid="))
@@ -253,6 +274,8 @@ fn bounded_disk_challenge() {
         for phase in ["write", "deny"] {
             let command = request(&format!("{phase}-{id}"), rocky).unwrap();
             assert!(command.find(&id).unwrap() < command.find("of=/dev/vda").unwrap());
+            assert!(command.find(&id).unwrap() < command.find("mknod").unwrap());
+            assert!(command.contains("grep -F 'No such device' /tmp/other &&"));
             let echo = format!("{command}\n");
             assert!(witness(echo.as_bytes(), phase).unwrap().is_none());
             let text = format!("{echo}disk-{phase}:{id}:end\r\n");

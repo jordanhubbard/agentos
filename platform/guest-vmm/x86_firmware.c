@@ -1330,6 +1330,7 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
     cpu_count=((const aos_guest_profile_manifest_t *)_binary_x86_boot_profile_bin_start)->vcpu_count;
     pci_transport=(((const aos_guest_profile_manifest_t *)_binary_x86_boot_profile_bin_start)
                    ->device_flags & AOS_GUEST_DEVICE_PCI) != 0;
+    config.pci_s5=pci_transport && cpu_count==1u;
     cpu_v2=(((const aos_guest_profile_manifest_t *)_binary_x86_boot_profile_bin_start)
                 ->cpu_features.required & AOS_GUEST_CPU_FEATURE_X86_V2) != 0;
     if (cpu_v2 && !aos_x86_cpu_v2_supported(host_id(1), host_id(0x80000001u)))
@@ -1759,6 +1760,8 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
                 aos_x86_fw_dma_io(&memory,(uint8_t *)AOS_X86_FIRMWARE_RAM_VA,
                                   &config,port,width,write,&value) :
                 aos_x86_config_io(&config, port, width, write, &value, ticks);
+            if (handled && config.powered_off)
+                stop(ep,AOS_X86_VTX_PCI_S5,reason,rip,value & 0xffffu);
             if (handled && write && early.remaining)
                 aos_x86_early_write(&early, port, width, (uint8_t)value);
             if (!handled) {

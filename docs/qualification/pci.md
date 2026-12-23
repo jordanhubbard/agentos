@@ -239,3 +239,34 @@ The PCI driver polls without a physical IRQ. These tests cover its
 notification change. MMIO IRQ acknowledgement needs separate ARM tests.
 The older hour runs do not qualify this build. See the [runbook](runbook.md)
 for pinned inputs and the scope of the guest workload.
+
+## Poweroff and secondary disk qualification
+
+The initial installed sessions failed at the last VM exits. See the
+[failure record](dec23/guest-disk/initial-failures.txt). The PCI AML
+now contains a root S5 package with sleep type zero. The existing
+PM1a control register accepts SLP_EN only on a word write for that
+type on the single-vCPU PCI model. See the ACPI 6.6 descriptions of
+[system states](https://uefi.org/specs/ACPI/6.6/07_Power_and_Performance_Mgmt.html)
+and [PM control registers](https://uefi.org/specs/ACPI/6.6/04_ACPI_Hardware_Specification.html).
+Port 0x61 has a guest-private byte register retaining the two speaker
+control bits. There is no sound output or emulated PIT channel 2.
+
+The [firmware handler](../../platform/guest-vmm/x86_firmware.c)
+parks the VMM before re-entry and sends status 11 to its existing
+proof endpoint. Root checks sender badge, label, length, exit reason
+and PM value before emitting the S5 event. The verifier requires
+a fresh root event after the authenticated request. The harness then
+ends the board process and starts a new one. S5 has no suspend image
+or implicit restart. This proof covers the qualification composition.
+It cannot establish crash consistency, media flush durability under
+power loss, production lifecycle reclamation or machine power controls.
+
+The two-disk test uses a separate notification because the block PD's
+debug message was absent from the root COM1 stream. Both PCI transports
+belong to the driver. The guest sees only the primary. In the test
+profile the other host disk remains writable to make unintended writes
+observable. Absence of a second guest disk is probed using the same
+virtio block major and minor 16, then every byte of that separate
+disk is compared by the host. This covers the tested device model and
+Linux probe, without treating guest output as a proof of DMA safety.

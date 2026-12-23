@@ -1,0 +1,8 @@
+test cmd_test::qualification::cleanup::cleanup_rejects_replacement_and_preserves_symlink_target ... ok
+test cmd_test::qualification::installed_session::restart_requires_new_boot_and_same_machine_and_volume ... ok
+test cmd_test::qualification::installed_session::session_evidence_requires_local_console_and_terminal ... ok
+test cmd_test::tests::poweroff_needs_a_fresh_complete_target_report ... ok
+test result: ok. 377 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.93s
+[policy-check] repository language and UI policy passed
+test result: ok. 377 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.76s
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok

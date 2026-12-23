@@ -3572,8 +3572,26 @@ For both sessions require the guest to save its boot ID, machine ID
 and mounted root UUID and sync after changing package state. On Rocky
 verify both RPMs and upgrade which from 2.21-29 to 2.21-30.el9_6.
 On NixOS change the user profile generation and exercise its packages.
-Request poweroff and require the kernel shutdown message before teardown.
+Request poweroff and require the terminal VMM report described below before teardown.
 Start a third VMX instance with the original pinned host key. Require a
 new boot ID, matching machine and root identities, fresh authenticated
 network and package checks, and another observed poweroff. Do not treat
 a dead SSH connection or loss of console as shutdown.
+
+For a stronger negative disk test, attach another writable regular file
+at the second host PCI slot. Require confirmation from the real block
+driver that both media initialized. The guest must see only vda. Require
+a privileged write-open attempt through a newly created second virtio
+disk device node to fail with a device error and compare the entire
+unassigned image on the host after each exit. Use only fresh private
+files. This tests the exposed device model under stock Linux.
+
+The initial shutdown gate exposed unhandled VM exits. For the single
+vCPU PCI profile, advertise ACPI S5 and accept only its PM1 sleep type.
+Require a dedicated terminal report on the VMM's seL4 endpoint after
+the authenticated shutdown request. EFI runtime shutdown can bypass
+the final Linux printk. Retain console shutdown messages when present.
+A disconnect, guest text, ordinary halt, reset, unsupported sleep
+request or unhandled port must never satisfy this gate. Test reserved
+bits, widths and profile isolation on the host. No physical power,
+speaker or reset control is delegated.

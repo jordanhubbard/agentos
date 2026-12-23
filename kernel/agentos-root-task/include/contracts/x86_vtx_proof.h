@@ -23,6 +23,7 @@
 #define AOS_X86_VTX_USERSPACE_PASS     8u
 #define AOS_X86_VTX_USERSPACE_TEARDOWN_PASS 9u
 #define AOS_X86_VTX_LIFECYCLE_PASS     10u
+#define AOS_X86_VTX_PCI_S5             11u
 /* Qualification client rendezvous; never a production lifecycle opcode. */
 #define AOS_X86_LIFECYCLE_PROBE_CAP   473u
 #define AOS_X86_LIFECYCLE_READY     0x584301u

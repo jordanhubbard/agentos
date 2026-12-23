@@ -315,6 +315,28 @@ int main(void)
     uint32_t pm_value=0x2000; aos_x86_config_t before=a;
     assert(!aos_x86_config_io(&a,0x4004,2,true,&pm_value,0x12345678)); /* sleep */
     assert(pm_value==0x2000 && !memcmp(&a,&before,sizeof(a)));
+    aos_x86_config_t pci=a;
+    pci.pci_s5=true;
+    io(&pci,0x61,1,true,0xff);
+    assert(io(&pci,0x61,1,false,0)==3);
+    reject(&pci,0x61,2,false);
+    /* Only type zero with SLP_EN and optional SCI_EN/BM_RLD is S5.
+     * All other requests must leave the whole machine model unchanged. */
+    for (uint32_t word=0; word<=UINT16_MAX; word++) {
+        aos_x86_config_t trial=pci;
+        uint32_t data=word;
+        bool terminal=word>=0x2000 && word<=0x2003;
+        bool ordinary=(word & ~0x1c03u)==0;
+        bool ok=aos_x86_config_io(&trial,0x4004,2,true,&data,0x12345678);
+        assert(ok==(terminal || ordinary));
+        assert(trial.powered_off==terminal);
+        if (!ok) assert(!memcmp(&trial,&pci,sizeof(pci)));
+    }
+    uint32_t high=0x20;
+    assert(!aos_x86_config_io(&pci,0x4005,1,true,&high,0x12345678));
+    assert(aos_x86_config_io(&pci,0x4004,2,true,&pm_value,0x12345678));
+    assert(pci.powered_off && !a.powered_off && !pci.reset_requested);
+    reject(&pci,0x61,1,false);
     pm_value=4;
     assert(!aos_x86_config_io(&a,0x4004,2,true,&pm_value,0x12345678)); /* SMI */
     assert(!memcmp(&a,&before,sizeof(a)));

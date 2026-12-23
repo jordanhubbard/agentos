@@ -225,3 +225,40 @@ fn restart_requires_new_boot_and_same_machine_and_volume() -> Result<()> {
     assert!(compare(&first, &next).is_err());
     Ok(())
 }
+
+#[test]
+fn session_evidence_requires_local_console_and_terminal() -> Result<()> {
+    let base = private_dir().tempdir()?;
+    let root = base.path().canonicalize()?;
+    let tmp = root.join("_build/tmp");
+    let guest = root.join("_build/evidence/guest-session-fixture");
+    let dir = root.join("output");
+    fs::create_dir_all(&tmp)?;
+    fs::create_dir_all(&guest)?;
+    fs::create_dir(&dir)?;
+    let console = tmp.join("console");
+    let terminal = guest.join("terminal.log");
+    let report=format!("[xtask:test] QEMU pid=123\n[xtask:test] Intel Linux console transcript: {}\n[xtask:test] fixture functional SSH evidence: {}\n",console.display(),guest.display());
+    let run = Run {
+        root,
+        dir,
+        start: Instant::now(),
+    };
+    let outside = run.root.join("unrelated");
+    fs::write(&outside, "protected")?;
+    std::os::unix::fs::symlink(&outside, &console)?;
+    assert!(capture(&run, "session", &report).is_err());
+    assert!(!run.dir.join("session.console").exists());
+    fs::remove_file(&console)?;
+    fs::write(&console, "console")?;
+    std::os::unix::fs::symlink(&outside, &terminal)?;
+    assert!(capture(&run, "session", &report).is_err());
+    assert!(!run.dir.join("session.terminal").exists());
+    fs::remove_file(&terminal)?;
+    fs::write(&terminal, "terminal")?;
+    assert!(capture(&run, "session", &report.replace("pid=123", "pid=0")).is_err());
+    assert_eq!(capture(&run, "session", &report)?, 123);
+    assert_eq!(fs::read(run.dir.join("session.terminal"))?, b"terminal");
+    assert_eq!(fs::read(run.dir.join("session.console"))?, b"console");
+    Ok(())
+}

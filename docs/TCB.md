@@ -2898,3 +2898,13 @@ RPMs from private scratch over the authenticated channel. Verify package
 signatures in the guest. Neither test grants authority on the separate
 management guest. Guest-reported identifiers provide functional
 evidence within these tests and cannot attest hostile kernel state.
+
+For x86 dual-media test boards, root retains a dedicated notification
+and mints the virtio block driver a write-only cap at slot 48 with
+badge 1. Only this driver can report initialization of both queues.
+The notification conveys no data, device frames or guest permissions.
+Root waits for it before receiving the firmware proof. A broken driver
+can stall qualification until the external timeout. Secondary disk
+contents remain private to the test environment. The PCI S5 report
+reuses the existing VMM endpoint and grants no power-management port
+authority over the host. See [PCI](qualification/pci.md).

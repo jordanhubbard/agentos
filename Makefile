@@ -1639,6 +1639,11 @@ IASL ?= iasl
 ACPIEXEC ?= acpiexec
 .PHONY: test-x86-acpi-aml
 test-x86-acpi-aml: test-x86-acpi-host test-x86-acpi-loader-host
+	$(BUILD_TMP_DIR)/test_x86_acpi_loader $(BUILD_TMP_DIR)/x86-pci.aml pci
+	$(IASL) -p $(BUILD_TMP_DIR)/x86-pci -d $(BUILD_TMP_DIR)/x86-pci.aml
+	$(IASL) -p $(BUILD_TMP_DIR)/x86-pci-roundtrip $(BUILD_TMP_DIR)/x86-pci.dsl
+	$(ACPIEXEC) -b 'execute \_S5' $(BUILD_TMP_DIR)/x86-pci.aml > $(BUILD_TMP_DIR)/x86-pci-eval.log 2>&1
+	@test "$$(rg -c '\[Integer\] = 0000000000000000' $(BUILD_TMP_DIR)/x86-pci-eval.log)" = 4
 	$(BUILD_TMP_DIR)/test_x86_acpi_loader $(BUILD_TMP_DIR)/x86-console.aml
 	$(IASL) -p $(BUILD_TMP_DIR)/x86-console -d $(BUILD_TMP_DIR)/x86-console.aml
 	$(IASL) -p $(BUILD_TMP_DIR)/x86-console-roundtrip $(BUILD_TMP_DIR)/x86-console.dsl

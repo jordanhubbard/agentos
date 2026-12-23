@@ -3044,7 +3044,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         result = result.and_then(|previous| {
             wait_for_all_markers(
                 &log_path,
-                &["[virtio_blk] two PCI media initialized with independent queues"],
+                &["[rt] two PCI media initialized by block driver"],
                 Duration::from_secs(5),
                 &mut qemu,
             )?;
@@ -5495,6 +5495,22 @@ fn send_rocky_packages(
     Ok(())
 }
 
+fn x86_shutdown_received(log: &str, offset: usize) -> anyhow::Result<bool> {
+    let fresh = log
+        .get(offset..)
+        .context("target log truncated during poweroff")?;
+    anyhow::ensure!(
+        !log.contains("x86 VMX EPT proof FAILED"),
+        "VMX failure during poweroff"
+    );
+    Ok(fresh.split_inclusive('\n').any(|line| {
+        matches!(
+            line,
+            "[rt] x86 PCI guest entered ACPI S5\n" | "[rt] x86 PCI guest entered ACPI S5\r\n"
+        )
+    }))
+}
+
 fn x86_linux_login_reader_with_artifacts(
     mut read: impl FnMut(&mut [u8]) -> std::io::Result<usize>,
     target_log_path: &Path,
@@ -5540,6 +5556,13 @@ fn x86_linux_login_reader_with_artifacts(
             "Intel VMM reported a target failure; see {}",
             target_log_path.display()
         );
+        if let Some((offset, ref proof)) = shutdown {
+            if x86_shutdown_received(&target_log, offset)? {
+                return Ok(format!(
+                    "{proof}; profile functional SSH session passed; guest poweroff observed"
+                ));
+            }
+        }
         let mut chunk = [0u8; 4096];
         match read(&mut chunk) {
             Ok(0) => anyhow::bail!("Intel Linux console closed before login"),
@@ -5635,11 +5658,7 @@ fn x86_linux_login_reader_with_artifacts(
                     }
                     continue;
                 }
-                if let Some((offset, ref proof)) = shutdown {
-                    if String::from_utf8_lossy(&transcript[offset..]).contains("reboot: Power down")
-                    {
-                        return Ok(format!("{proof}; profile functional SSH session passed; guest poweroff observed"));
-                    }
+                if shutdown.is_some() {
                     continue;
                 }
                 if x86_console_ready(&text, profile) {
@@ -5696,6 +5715,7 @@ fn x86_linux_login_reader_with_artifacts(
                                     | "nixos-x86-64-session"
                                     | "nixos-x86-64-restart"
                             ) {
+                                let offset = std::fs::read(target_log_path)?.len();
                                 let child = seeded_ssh_command(key, port, &known, account)
                                     .arg("sync && systemctl --no-block poweroff")
                                     .stdin(std::process::Stdio::null())
@@ -5708,7 +5728,7 @@ fn x86_linux_login_reader_with_artifacts(
                                     result.status.success(),
                                     "guest poweroff request failed"
                                 );
-                                shutdown = Some((transcript.len(), proof));
+                                shutdown = Some((offset, proof));
                                 continue;
                             }
                             return Ok(format!("{proof}; profile functional SSH session passed"));
@@ -11366,6 +11386,19 @@ mod tests {
         assert!(!super::x86_has_login_prompt("agentos-debian logi"));
     }
     #[test]
+    fn poweroff_needs_a_fresh_complete_target_report() {
+        let marker = "[rt] x86 PCI guest entered ACPI S5\r\n";
+        assert!(super::x86_shutdown_received(marker, 0).unwrap());
+        assert!(!super::x86_shutdown_received(marker, marker.len()).unwrap());
+        assert!(super::x86_shutdown_received(marker, marker.len() + 1).is_err());
+        assert!(!super::x86_shutdown_received(marker.trim_end(), 0).unwrap());
+        assert!(!super::x86_shutdown_received("reboot: Power down\n", 0).unwrap());
+        assert!(
+            super::x86_shutdown_received(&format!("{marker}x86 VMX EPT proof FAILED"), 0).is_err()
+        );
+    }
+
+    #[test]
     fn retained_host_key_binds_the_original_loopback_endpoint() {
         let dir = crate::build_paths::tempdir().unwrap();
         let file = dir.path().join("known_hosts");
@@ -11462,7 +11495,7 @@ mod tests {
             (b"general protection fault\nagentos-debian login: ".as_slice(), false),
             (b"Oops: kernel fault\nagentos-debian login: ".as_slice(), false),
         ] {
-            let temp = crate::build_paths::tempdir().unwrap();
+            let temp = tempfile::tempdir_in("/tmp").unwrap();
             let socket = temp.path().join("console.sock");
             let log = temp.path().join("qemu.log");
             std::fs::write(&log, "").unwrap();
@@ -11513,7 +11546,7 @@ mod tests {
     fn intel_console_logs_in_before_accepting_the_profile_shell() {
         let mut profile = test_profile("arch-amd64-installer");
         profile.provision.clear();
-        let temporary = crate::build_paths::tempdir().unwrap();
+        let temporary = tempfile::tempdir_in("/tmp").unwrap();
         let socket = temporary.path().join("console.sock");
         let log = temporary.path().join("qemu.log");
         std::fs::write(&log, "").unwrap();

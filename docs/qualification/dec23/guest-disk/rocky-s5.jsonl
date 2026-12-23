@@ -1,0 +1,16 @@
+{"event":{"elapsed_ms":1388,"passed":"fetch"},"us":1422572}
+{"event":{"elapsed_ms":267,"passed":"prior-rpm"},"us":3200413}
+{"event":{"elapsed_ms":11,"passed":"release-rpm"},"us":3217583}
+{"event":{"elapsed_ms":11,"passed":"client-key"},"us":3233169}
+{"event":{"elapsed_ms":187,"passed":"oem"},"us":3424833}
+{"event":{"elapsed_ms":175792,"passed":"installer"},"us":179222548}
+{"event":{"elapsed_ms":4112,"passed":"copy-root"},"us":183341684}
+{"event":{"elapsed_ms":134063,"passed":"boot"},"us":317497828}
+{"event":{"console_sha256":"37079db43c226c41da03552332b08d6d90c5cb31bf24406d7279ade207fdcbe3","qemu_pid":2124744,"stage":"root"},"us":317503546}
+{"event":{"elapsed_ms":2989,"passed":"copy-booted"},"us":320497517}
+{"event":{"elapsed_ms":35,"passed":"journal"},"us":320541185}
+{"event":{"elapsed_ms":213986,"passed":"session"},"us":534584077}
+{"event":{"console_sha256":"9c3cd0f7f5a77e49e9f4e9086d0e8bf581e1c34a785c465154d12137d0c071b2","pty_sha256":"8de70e1bccfce4d66fdb156fc2ceca5f6573a0f0a00984e05ab12604b600602e","qemu_pid":2405013,"stage":"session"},"us":534588826}
+{"event":{"elapsed_ms":186282,"passed":"restart"},"us":720876655}
+{"event":{"console_sha256":"6e6a78131b2d9e7388f0f2f7c48109fcd3f60ed432cdbadf3e93d4d0a5fa6f7f","pty_sha256":"8631611786c55bfbc806e8c062f6d455a34793ce35df886f3af7b953b868b5aa","qemu_pid":2821933,"stage":"restart"},"us":720881664}
+{"event":{"identity":[["c5f825b0-57ba-46d0-ae0f-dd42de7c9a4d","56acf99f98c1450babd62bc825624ba0","513200ce-a275-4791-8cee-ff8131ff38eb"],["7a5d3391-a788-4ac4-93bd-1b977dff1cac","56acf99f98c1450babd62bc825624ba0","513200ce-a275-4791-8cee-ff8131ff38eb"]],"qemu_pids":[2124744,2405013,2821933],"shutdowns":2},"us":720887331}

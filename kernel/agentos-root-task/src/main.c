@@ -1470,6 +1470,9 @@ static seL4_CPtr g_blk_shared_frame_cap = seL4_CapNull;
 #if defined(__x86_64__) && defined(AGENTOS_X86_FIRMWARE_RESET)
 #ifdef AGENTOS_X86_SECONDARY_BLOCK
 #define X86_HOST_BLOCK_COUNT 2u
+static seL4_CPtr g_x86_blk_ready;
+_Static_assert(AOS_BLK_READY_SLOT > PD_CNODE_SLOT_ENTROPY_PD_EP &&
+               AOS_BLK_READY_SLOT < PD_IRQHANDLER_SLOT_BASE, "block readiness slot");
 #else
 #define X86_HOST_BLOCK_COUNT 1u
 #endif
@@ -5089,6 +5092,14 @@ void root_task_main(const seL4_BootInfo *bi)
                     }
                 }
             }
+#ifdef AGENTOS_X86_SECONDARY_BLOCK
+            if (err == seL4_NoError)
+                err = ut_alloc_cap(seL4_NotificationObject, seL4_NotificationBits, &g_x86_blk_ready);
+            if (err == seL4_NoError)
+                err = seL4_CNode_Mint(pd_cnode, AOS_BLK_READY_SLOT, pd->cnode_size_bits,
+                    seL4_CapInitThreadCNode, g_x86_blk_ready, 64u,
+                    seL4_CapRights_new(0, 0, 0, 1), AOS_BLK_READY_BADGE);
+#endif
             bool enabled = err == seL4_NoError;
             for (unsigned media = 0; media < X86_HOST_BLOCK_COUNT && enabled; media++)
                 enabled = aos_x86_host_pci_enable(media ?
@@ -6037,6 +6048,13 @@ void root_task_main(const seL4_BootInfo *bi)
      * Validate the complete small protocol before emitting the
      * qualification marker, then resume normal root fault handling.
      */
+#if defined(AGENTOS_X86_FIRMWARE_RESET) && defined(AGENTOS_X86_SECONDARY_BLOCK)
+    if (!g_x86_blk_ready) return;
+    seL4_Word ready_badge = 0;
+    seL4_Wait(g_x86_blk_ready, &ready_badge);
+    if (ready_badge != AOS_BLK_READY_BADGE) return;
+    dbg_puts("[rt] two PCI media initialized by block driver\n");
+#endif
     if (g_x86_vtx_proof_endpoint == seL4_CapNull) {
         dbg_puts("[rt] x86 VMX EPT proof FAILED: endpoint unavailable\n");
         return;
@@ -6176,6 +6194,13 @@ void root_task_main(const seL4_BootInfo *bi)
 #else
             dbg_puts("[rt] x86 VMX EPT HLT exit verified\n");
 #endif
+#endif
+#if defined(AGENTOS_X86_FIRMWARE_RESET) && !defined(AGENTOS_X86_USERSPACE_PROOF)
+        } else if (badge == 0u && seL4_MessageInfo_get_label(tag) == AOS_X86_VTX_PROOF_LABEL &&
+                   seL4_MessageInfo_get_length(tag) == AOS_X86_FIRMWARE_REPORT_WORDS &&
+                   status == AOS_X86_VTX_PCI_S5 && reason == 30u &&
+                   (instruction_len & ~(seL4_Word)3u) == 0x2000u) {
+            dbg_puts("[rt] x86 PCI guest entered ACPI S5\n");
 #endif
         } else {
             dbg_puts("[rt] x86 VMX EPT proof FAILED status=");

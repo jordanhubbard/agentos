@@ -124,3 +124,65 @@ image build directory. The [earlier gate](gate.txt) on [its overlay](gate-overla
 10 PC and 10 RISC-V checks before adding the NixOS builder. Machine
 results apply to the individual source overlays only. See [reproduction
 commands](../../runbook.md#intel-installed-distribution-tests).
+
+## Additional negative and power tests
+
+[Failed trials](initial-failures.txt) preceded the new contracts. The
+NixOS and Rocky sessions both changed packages and reached shutdown.
+The VMM rejected NixOS PM1 control I/O at 0xb004 and Rocky port 0x61.
+NixOS also lost a host-key file in a second abrupt-stop trial. The
+dual-media runs rejected the missing driver log even after guest
+ENXIO. Root now requires [driver notification](../../pci.md#poweroff-and-secondary-disk-qualification)
+before reporting readiness. No earlier trial counts as a pass.
+
+The long-checkout host tests hit the Unix socket path limit.
+After moving the two socket fixtures to private short directories,
+[host tests](host.txt) passed including the separately selected SATA
+case. The tested [dependency snapshot](qualification.lock) pins spin
+0.9.9. [ACPICA 20251212](aml.txt) evaluated four zero elements and
+disassembled and recompiled the PCI DSDT without warnings. The host
+test exercised every 16-bit control word and rejected byte sleep.
+See [sources](aml-overlay.sha256). Reproduce with acpica-tools installed.
+
+```sh
+make test-x86-config-host test-x86-acpi-aml
+```
+
+### Independent second host disk
+
+[Source overlay](secondary-overlay.sha256). The host generated a
+separate writable 1 MiB disk containing random bytes. The guest saw
+only vda. Both boots required a failed privileged write open on a
+manufactured second block device node. The host compared the entire
+unassigned file after each exit, separately from checking all 4 GiB
+of the primary disk. The test covers device exposure through this
+guest interface. It does not establish hostile-kernel containment
+against arbitrary fabricated requests.
+
+|Distribution|Elapsed|Evidence|
+|---|---:|---|
+|NixOS|144.348 s|[Result](nixos-secondary.json), [events](nixos-secondary.jsonl), [denials](nixos-secondary.txt)|
+|Rocky Linux|264.218 s|[Result](rocky-secondary.json), [events](rocky-secondary.jsonl), [denials](rocky-secondary.txt)|
+
+## First complete shutdown and restart sequences
+
+The [S5 overlay](s5-overlay.sha256) ran the installed sessions with
+three independent VMX launches each. Times include building the root
+image. The first launch stopped abruptly at login. Launches two and
+three both completed a privileged PTY session with the same pinned
+server identity, a three-packet ping, disk checks, sync and VMM S5.
+The identity tuples in the events give boot ID, machine ID and root
+filesystem UUID in that order. The two authenticated boots must have
+different boot IDs, identical machine IDs and identical root UUIDs.
+
+|Installed system|Elapsed|Observed package change|Evidence|
+|---|---:|---|---|
+|Rocky 9.9|720.892 s|Verified signatures, installed which 2.21-29.el9 and upgraded to 2.21-30.el9_6. The newer version passed RPM verification after restart.|[Result](rocky-s5.json), [events](rocky-s5.jsonl), [transcript](rocky-s5.txt)|
+|NixOS 26.05|526.166 s|Installed which and then added nano to a new user profile generation. The second generation and both programs survived restart.|[Result](nixos-s5.json), [events](nixos-s5.jsonl), [transcript](nixos-s5.txt)|
+
+NixOS changed a profile in this trial. It did not upgrade an existing
+package. A repeat with immediate shutdown failed after SSH disconnected
+before acknowledging the poweroff command. That failure remains in
+the [trial history](initial-failures.txt). Never infer poweroff from
+transport closure. None of these tests demonstrates a full system
+upgrade, unmodified guest migration or boot from the disk firmware.

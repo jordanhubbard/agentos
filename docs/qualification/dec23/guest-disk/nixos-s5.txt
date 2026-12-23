@@ -1,0 +1,31 @@
+session
+3 packets transmitted, 3 received, 0% packet loss, time 2023ms
+/      /dev/vda ext4   rw,relatime
+installing 'which-2.23'
+/run/current-system/sw/bin/uname
+-bash-5.3# installing 'nano-9.3'
+ GNU nano, version 9.3
+AOS-ID b407b049-4071-42ae-8208-fce84233edd0 363c403485f24aaf906d0d053e74ae32 6d01dc95-dd0c-4bef-a7e5-35c9b4ed6992
+[xtask:test] nixos-x86-64-session SSH terminal: PASS
+[xtask:test] nixos-x86-64-session SSH identity: PASS
+[xtask:test] nixos-x86-64-session SSH files-processes: PASS
+[xtask:test] nixos-x86-64-session SSH network: PASS
+[xtask:test] nixos-x86-64-session SSH packages: PASS
+[xtask:test] nixos-x86-64-session SSH upgrade: PASS
+[xtask:test] nixos-x86-64-session SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+restart
+3 packets transmitted, 3 received, 0% packet loss, time 2110ms
+/      /dev/vda ext4   rw,relatime
+/run/current-system/sw/bin/uname
+ GNU nano, version 9.3
+AOS-ID d77e26c1-87f4-41a4-8d0f-4d66e89a6185 363c403485f24aaf906d0d053e74ae32 6d01dc95-dd0c-4bef-a7e5-35c9b4ed6992
+[xtask:test] nixos-x86-64-restart SSH terminal: PASS
+[xtask:test] nixos-x86-64-restart SSH identity: PASS
+[xtask:test] nixos-x86-64-restart SSH files-processes: PASS
+[xtask:test] nixos-x86-64-restart SSH network: PASS
+[xtask:test] nixos-x86-64-restart SSH packages: PASS
+[xtask:test] nixos-x86-64-restart SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"

@@ -199,9 +199,12 @@ static bool pm_io(aos_x86_config_t *s, unsigned off, unsigned width,
     } else {
         if (write) {
             unsigned next=(control & ~(mask<<shift)) | data;
-            /* SCI_EN/BM_RLD and sleep type are state, not a sleep request.
-             * SLP_EN, GBL_RLS and reserved control bits fail without mutation. */
-            if (next & ~0x1c03u) return false;
+            /* PCI AML advertises S5 type zero. Never forward PM writes. */
+            if (next & 0x2000u) {
+                if (!s->pci_s5 || width!=2u || (next & ~0x2003u)) return false;
+                s->powered_off=true;
+                next &= ~0x2000u;
+            } else if (next & ~0x1c03u) return false;
             control=(uint16_t)next;
         } else result=(control >> shift)&mask;
     }
@@ -215,6 +218,12 @@ bool aos_x86_config_io(aos_x86_config_t *s, uint16_t port, unsigned width,
                        bool write, uint32_t *value, uint64_t timer_ticks)
 {
     if (!s || !value || (width != 1u && width != 2u && width != 4u)) return false;
+    if (s->powered_off) return false;
+    if (s->pci_s5 && port==0x61u && width==1u) {
+        if (write) s->speaker_control=(uint8_t)(*value & 3u);
+        else *value=s->speaker_control;
+        return true;
+    }
     /* PIIX reset control, independent of the overlapping PCI address port.
      * Only byte accesses decode here. RCPU requests a whole guest reset;
      * SRST is retained for readback, matching the board's register model. */

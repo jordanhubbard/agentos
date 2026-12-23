@@ -257,25 +257,32 @@ static void invalid_topology(void)
     assert(aos_x86_acpi_bundle_topology(&bundle,&valid));
     const uint8_t *dsdt=bundle.tables+64;
     unsigned len=read_le(dsdt+4,4);
-    assert(len==164 && !memcmp(dsdt+47,"PCI0",4));
+    assert(len==176 && !memcmp(dsdt+47,"PCI0",4));
+    const uint8_t s5[]={8,'_','S','5','_',0x12,6,4,0,0,0,0};
+    assert(!memcmp(dsdt+len-sizeof(s5),s5,sizeof(s5)));
     uint8_t sum=0;
     for (unsigned i=0;i<len;i++) sum+=dsdt[i];
     assert(!sum);
     for (unsigned i=0;i<3;i++) {
-        const uint8_t *entry=dsdt+len-12*(3-i);
+        const uint8_t *entry=dsdt+len-12-12*(3-i);
         assert(entry[6]==5+i && entry[11]==16+i);
     }
 }
 int main(int argc, char **argv)
 {
-    if (argc>2) return 2;
+    if (argc>3 || (argc==3 && strcmp(argv[2],"pci"))) return 2;
     invalid_topology();
     for (unsigned count=1;count<=AOS_X86_ACPI_MAX_CPUS;count++) {
         relocate(0x100000,count); relocate(0x12340000,count); relocate(0xfffe0000,count);
     }
-    if (argc==2) {
+    if (argc>=2) {
         aos_x86_acpi_bundle_t bundle;
-        assert(aos_x86_acpi_bundle_init(&bundle));
+        if (argc==3) {
+            aos_x86_acpi_topology_t t=topology(1);
+            t.cpus[0].uid=0;
+            t.virtio_pci=true;
+            assert(aos_x86_acpi_bundle_topology(&bundle,&t));
+        } else assert(aos_x86_acpi_bundle_init(&bundle));
         FILE *file=fopen(argv[1],"wb");
         unsigned length = (unsigned)read_le(bundle.tables+68,4);
         assert(file && fwrite(bundle.tables+64,1,length,file)==length);

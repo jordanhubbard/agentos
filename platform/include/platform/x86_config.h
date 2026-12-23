@@ -30,9 +30,11 @@ typedef struct {
     /* Guest-private reset latch. The coordinator must stop re-entry and
      * drain/reconstruct this guest before consuming another exit. */
     bool reset_requested;
+    bool pci_s5, powered_off; /* Private single-vCPU PCI shutdown. */
+    uint8_t speaker_control; /* Legacy gate and speaker bits, no audio output. */
     aos_x86_rtc_t rtc;
     /* Private ACPI PM1: polled TMR_STS/W1C, no enabled SCI sources; control
-     * retains SCI_EN, BM_RLD and SLP_TYP but rejects sleep/SMI requests. */
+     * retains SCI_EN, BM_RLD and SLP_TYP. Only PCI S5 accepts SLP_EN. */
     uint16_t pm_status, pm_control;
     uint64_t pm_last_ticks;
     aos_x86_boot_blobs_t boot;

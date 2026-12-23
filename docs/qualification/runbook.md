@@ -2421,3 +2421,17 @@ A successful scenario.json with a failed or missing final result is
 incomplete. Keep failed directories for diagnosis. Retry with a fresh
 image and credentials. Never publish raw disks, key material, packet
 captures or complete unreviewed transcripts.
+
+A clean offline checkout without a lock could not resolve the cached
+spin versions. In a fresh checkout use the [tested dependency
+snapshot](dec23/guest-disk/qualification.lock) before the first Make
+command. Preserve existing working locks in other checkouts.
+
+```sh
+test ! -e Cargo.lock && cp docs/qualification/dec23/guest-disk/qualification.lock Cargo.lock
+cargo fetch --locked
+cargo test --locked --offline -p xtask
+make test-host policy-check qualification-desktop-write
+make test-x86-config-host test-x86-acpi-host test-x86-acpi-loader-host
+make gate
+```
