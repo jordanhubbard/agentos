@@ -3595,3 +3595,14 @@ A disconnect, guest text, ordinary halt, reset, unsupported sleep
 request or unhandled port must never satisfy this gate. Test reserved
 bits, widths and profile isolation on the host. No physical power,
 speaker or reset control is delegated.
+
+### Installed launcher loss after admission (#472)
+
+Extend the Linux cold-launch suite after the pre-boot case. Require two
+live admitted emulators, identify both as children of the exact delegated
+launcher, kill only that launcher and wait for each original child's
+kernel-reported SIGKILL exit. Refuse a fresh acquisition before fencing.
+Reject stale paired retirement, then conditionally retire both matching
+incarnations and release their matching owner in one transaction.
+Require a new admitted pair with distinct incarnations, unchanged input
+media and no descendants. Scope is one surviving trusted operator.

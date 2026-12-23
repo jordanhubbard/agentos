@@ -1,0 +1,17 @@
+{"event":{"nonce":"91f608d223c9ddde3b367dbfdf009537","reservation":"reserved"},"us":3826917,"attempt":"active-loss"}
+{"event":{"boot":"pc99","identity":"f96da843575b41cf44a8cdd0119a6a425e7d9a5a4700fb7176acd28fdb018db3","instance":"f96da843575b41cf44a8cdd0119a6a425e7d9a5a4700fb7176acd28fdb018db3-1-14cff4b3963cc9b1455bb8f594ef147a","node":"pc99","pid":3306441},"us":15638905,"attempt":"active-loss"}
+{"event":{"member":"f96da843575b41cf44a8cdd0119a6a425e7d9a5a4700fb7176acd28fdb018db3-1-14cff4b3963cc9b1455bb8f594ef147a","running":"pc99"},"us":15706952,"attempt":"active-loss"}
+{"event":{"boot":"armvirt","identity":"b60fffb82150e381a6354cf5d00e9695c87fb6002a9fd13ab6bf1e2fafc3fc8f","instance":"b60fffb82150e381a6354cf5d00e9695c87fb6002a9fd13ab6bf1e2fafc3fc8f-1-88c75367ecec893b9fe7ab27802788e4","node":"armvirt","pid":3323001},"us":18138406,"attempt":"active-loss"}
+{"event":{"member":"b60fffb82150e381a6354cf5d00e9695c87fb6002a9fd13ab6bf1e2fafc3fc8f-1-88c75367ecec893b9fe7ab27802788e4","running":"armvirt"},"us":18207162,"attempt":"active-loss"}
+{"event":{"member":"f96da843575b41cf44a8cdd0119a6a425e7d9a5a4700fb7176acd28fdb018db3-1-14cff4b3963cc9b1455bb8f594ef147a","running":"pc99"},"us":18225256,"attempt":"active-loss"}
+{"event":{"member":"b60fffb82150e381a6354cf5d00e9695c87fb6002a9fd13ab6bf1e2fafc3fc8f-1-88c75367ecec893b9fe7ab27802788e4","running":"armvirt"},"us":18244657,"attempt":"active-loss"}
+{"event":{"nonce":"79aa5f87a9c37377c70354cf751427ae","reservation":"refused"},"us":3988835,"attempt":"active-unfenced"}
+{"event":{"nonce":"79aa5f87a9c37377c70354cf751427ae","reservation":"refused"},"us":3940708,"attempt":"stale-pair"}
+{"event":{"nonce":"5000bf6761af0ba5e9024864355013ca","reservation":"reserved"},"us":3815874,"attempt":"after-loss"}
+{"event":{"boot":"pc99","identity":"f96da843575b41cf44a8cdd0119a6a425e7d9a5a4700fb7176acd28fdb018db3","instance":"f96da843575b41cf44a8cdd0119a6a425e7d9a5a4700fb7176acd28fdb018db3-1-08c99794238fd8c3ec6726a4b9ca2fdd","node":"pc99","pid":3360783},"us":15627385,"attempt":"after-loss"}
+{"event":{"member":"f96da843575b41cf44a8cdd0119a6a425e7d9a5a4700fb7176acd28fdb018db3-1-08c99794238fd8c3ec6726a4b9ca2fdd","running":"pc99"},"us":15696400,"attempt":"after-loss"}
+{"event":{"boot":"armvirt","identity":"b60fffb82150e381a6354cf5d00e9695c87fb6002a9fd13ab6bf1e2fafc3fc8f","instance":"b60fffb82150e381a6354cf5d00e9695c87fb6002a9fd13ab6bf1e2fafc3fc8f-1-ec0677634a5c93c67414949b5a5b6ab9","node":"armvirt","pid":3376439},"us":19720856,"attempt":"after-loss"}
+{"event":{"member":"b60fffb82150e381a6354cf5d00e9695c87fb6002a9fd13ab6bf1e2fafc3fc8f-1-ec0677634a5c93c67414949b5a5b6ab9","running":"armvirt"},"us":19786783,"attempt":"after-loss"}
+{"event":{"member":"f96da843575b41cf44a8cdd0119a6a425e7d9a5a4700fb7176acd28fdb018db3-1-08c99794238fd8c3ec6726a4b9ca2fdd","running":"pc99"},"us":19812944,"attempt":"after-loss"}
+{"event":{"member":"b60fffb82150e381a6354cf5d00e9695c87fb6002a9fd13ab6bf1e2fafc3fc8f-1-ec0677634a5c93c67414949b5a5b6ab9","running":"armvirt"},"us":19871631,"attempt":"after-loss"}
+{"event":{"released":"5000bf6761af0ba5e9024864355013ca"},"us":19960691,"attempt":"after-loss"}

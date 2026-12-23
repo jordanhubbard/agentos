@@ -61,3 +61,54 @@ The etcdctl transaction process remained live well past its requested
 five seconds. Its replacement is killed and reaped locally on timeout.
 The post-quorum check is required even if local cancellation succeeds.
 The earlier runs used the cluster-nodes entry point during development.
+
+## Active launcher loss
+
+[Issue 472](https://github.com/jordanhubbard/agentos/issues/472) extends
+the same Make scenario. The earlier result above covers a pre-boot cut.
+The [Linux operator](../../../../xtask/src/qualification/quorum/membership/cold/loss.rs)
+now exercises a separate interruption after the launcher has probed
+both running boards and checked their identities against etcd.
+
+The trusted local test operator registers as a child subreaper. It
+requires two distinct direct children of the fresh launcher, checks
+their executable names in procfs and compares both reported tokens with
+the current quorum values and certificate identities. It kills only
+the launcher it started. Linux delivers SIGKILL to the two QEMU
+processes through their existing parent-death bindings. A missing
+wait status, another exit cause, a changed token, a timeout or lack
+of quorum aborts the handoff. A numeric PID or a saved report by itself
+has no fencing authority.
+
+The test attempts a new reservation while both old memberships and
+their owner remain in etcd. After refusal the operator tests a stale
+pair, compares both active records and the exact owner, checks for an
+absent fence, then writes both retirements and the fence and removes
+the owner in one transaction. A replay and an obsolete predecessor
+request must fail before fresh admission. The interrupted pair uses
+the empty ARM profile and the PC99 diagnostic disk.
+
+The operator and QEMU binaries are trusted and share one Linux kernel.
+This procedure cannot fence a different host, recover the operator
+from persisted evidence, protect external writable storage, or resume
+guest execution. If the operator dies, keep the reservation and follow
+the recovery boundary above. Never clear ownership based on a lease
+timeout or a missing PID.
+
+The expanded [run](active-loss.json) took 168.891 s using [these
+sources](active-overlay.sha256) and the same installed input profiles.
+The first attempt failed at 113.955 s when the operator tried to
+read node state using the already revoked controller certificate.
+The rerun selected the replacement controller for those reads.
+
+The [operator events](active-operator.jsonl) record 17 distinct
+launcher PIDs. The operator killed launcher 3290597 and reaped its
+two QEMU children, 3306441 and 3323001, both terminated by SIGKILL.
+The [transactions](active-transactions.jsonl) show rejection of a
+stale ARM token, atomic release of the exact pair and rejection of
+the replay. The [board events](active-boards.jsonl) show refusal while
+owned, refusal of stale predecessors after fencing and admission of
+the replacements. [Serial hashes](active-serial.sha256) cover all
+eight launches. The suite checked the original media, reaped the
+launchers and removed scratch. Local evidence remains under
+cluster-cold-3lKV90. Run the same Make command above to reproduce.

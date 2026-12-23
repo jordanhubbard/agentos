@@ -1,6 +1,7 @@
 //! One operator, three durable voters and independently executed launchers.
 //! A lease limits acquisition. Losing a lease can never free an owner.
 use super::*;
+mod loss;
 use std::io::{Read, Seek};
 const GRANT: &str = "enrollment/boot";
 const OWNER: &str = "nodes/cold-owner";
@@ -75,8 +76,8 @@ fn txn(run: &Run, store: &Cluster, guards: &[String], writes: &str) -> Result<St
 fn get(store: &Cluster, key: &str) -> Result<String> {
     output(store.ctl("root").args(["get", key, "--print-value-only"]))
 }
-fn prior(store: &Cluster, name: &str) -> Result<Option<String>> {
-    let state = output(store.ctl("controller").args([
+fn prior(store: &Cluster, role: &str, name: &str) -> Result<Option<String>> {
+    let state = output(store.ctl(role).args([
         "get",
         &format!("nodes/{name}/state"),
         "--print-value-only",
@@ -191,6 +192,14 @@ pub fn serve() -> Result<()> {
         b.probe(&run, &store)?;
         boards.push(b);
     }
+    if std::env::var_os("AOS_TEST_ACTIVE_LOSS").is_some() {
+        for b in &mut boards {
+            b.probe(&run, &store)?;
+        }
+        File::create_new(run.dir.join("active"))?;
+        sleep(Duration::from_secs(160));
+        bail!("launcher loss was not injected");
+    }
     for b in &mut boards {
         b.probe(&run, &store)?;
         b.quit()?;
@@ -215,6 +224,17 @@ fn attempt(
     label: &str,
     expected: &str,
 ) -> Result<()> {
+    launch_attempt(run, store, req, role, label, expected, false).map(|_| ())
+}
+fn launch_attempt(
+    run: &Run,
+    store: &Cluster,
+    req: &Request,
+    role: &str,
+    label: &str,
+    expected: &str,
+    active_loss: bool,
+) -> Result<Option<loss::Fence>> {
     let mut req = req.clone();
     req.evidence = run.dir.join(label);
     fs::create_dir(&req.evidence)?;
@@ -242,8 +262,14 @@ fn attempt(
         .env("AOS_PC99_IPC", "survive")
         .env("AOS_PC99_DISPLAY", "1080p")
         .arg("qualification-cold-boot");
+    if active_loss {
+        cmd.env("AOS_TEST_ACTIVE_LOSS", "1");
+    }
     let mut child = run.launch_input(&mut cmd, label, f.into(), true)?;
     let pid = child.0.id();
+    if active_loss {
+        return loss::interrupt(run, store, &req, &mut child).map(Some);
+    }
     let status = child.finish(150);
     if req.cut {
         ensure!(
@@ -290,7 +316,8 @@ fn attempt(
             "unexpected launch"
         );
     }
-    run.event(json!({"reaped_launcher":pid,"attempt":label,"reservation":expected,"cut":req.cut,"nonce":req.nonce}))
+    run.event(json!({"reaped_launcher":pid,"attempt":label,"reservation":expected,"cut":req.cut,"nonce":req.nonce}))?;
+    Ok(None)
 }
 
 fn revisions(store: &Cluster) -> Result<[u64; 2]> {
@@ -388,7 +415,7 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
         );
         run.event(json!({"preserved_identity":before,"endpoint":endpoint}))?;
     }
-    req.retired = [prior(&store, PC)?, prior(&store, ARM)?];
+    req.retired = [prior(&store, first, PC)?, prior(&store, first, ARM)?];
     ensure!(
         req.retired.iter().all(Option::is_some),
         "missing prior retirement"
@@ -463,8 +490,9 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
         ),
     )?;
     attempt(run, &store, &req, NEXT, "second", "reserved")?;
+    loss::recover(run, &mut store, &mut req)?;
     disks.check(run)?;
     Ok(
-        json!({"installed":true,"physical":false,"boots":4,"voters":3,"controller_rotated":true,"scope":"independent launchers under one operator"}),
+        json!({"installed":true,"physical":false,"boots":8,"active_launcher_loss":true,"voters":3,"controller_rotated":true,"scope":"independent launchers under one operator"}),
     )
 }
