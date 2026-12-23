@@ -186,3 +186,43 @@ before acknowledging the poweroff command. That failure remains in
 the [trial history](initial-failures.txt). Never infer poweroff from
 transport closure. None of these tests demonstrates a full system
 upgrade, unmodified guest migration or boot from the disk firmware.
+
+## Package upgrades with acknowledged shutdown
+
+Run each installed-root suite separately on the Intel host with the
+inputs above and the [qualification lock](qualification.lock) as Cargo.lock.
+
+```sh
+make qualification-nixos-session
+make qualification-rocky-session
+```
+
+[The shutdown change](https://github.com/jordanhubbard/agentos/commit/c8042c3927)
+schedules poweroff five seconds ahead. SSH must acknowledge the timer
+and the VMM must observe S5 independently on both authenticated boots.
+The [earlier overlay](rocky-upgrade-overlay.sha256) differs from the
+[final overlay](fuse-overlay.sha256) only in the two NixOS session
+profiles. Both overlays are relative to 2827e882fa. The timer alone
+passed with the earlier NixOS profile in 610.875 s
+([result](nixos-timer.json), [events](nixos-timer.jsonl),
+[transcript](nixos-timer.txt)).
+
+The final NixOS profile installed FUSE 2.9.9 from the local store and
+ran `nix-env -u` to upgrade to 3.17.4. The profile generation changed,
+the old executable disappeared and fusermount3 reported 3.17.4 before
+and after restarting. Both sessions saw a writable ext4 root on vda
+and received all three ping replies. Elapsed time was 612.449 s
+([result](nixos-upgrade.json), [events](nixos-upgrade.jsonl),
+[transcript](nixos-upgrade.txt)).
+
+Rocky 9.9 used the earlier overlay. It verified both RPM signatures,
+upgraded which from 2.21-29.el9 to 2.21-30.el9_6 and verified the
+newer package after restart. The two boot IDs differ while the machine
+ID and root UUID match. Elapsed time was 769.784 s
+([result](rocky-upgrade.json), [events](rocky-upgrade.jsonl),
+[transcript](rocky-upgrade.txt)).
+
+These are local package updates on installed roots. Both profiles
+still supply the kernel and initrd externally. No physical disk
+installation, AMD guest execution or transfer of a running x86 guest
+was exercised.
