@@ -15,6 +15,12 @@ pub(super) fn protected(suite: Suite) -> bool {
         || matches!(
             suite,
             Suite::ArmAuthority
+                | Suite::NixosDisk
+                | Suite::NixosRoot
+                | Suite::NixosSession
+                | Suite::RockyDisk
+                | Suite::RockyRoot
+                | Suite::RockySession
                 | Suite::ArmReconcile
                 | Suite::ArmFence
                 | Suite::Handoff
@@ -195,7 +201,35 @@ fn check_owned(path: &Path, handle: &File) -> Result<()> {
 
 fn remove_owned(path: &Path, handle: &File) -> Result<()> {
     check_owned(path, handle)?;
+    match fs::remove_dir_all(path) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => (),
+        Err(e) => return Err(e.into()),
+    }
+    // Nix store trees have immutable-by-mode directories. After reaping,
+    // restore owner access only on directories below the pinned scratch FD.
+    check_owned(path, handle)?;
+    writable_dirs(handle)?;
+    check_owned(path, handle)?;
     fs::remove_dir_all(path)?;
+    Ok(())
+}
+
+fn writable_dirs(dir: &File) -> Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    if dir.metadata()?.mode() & 0o700 != 0o700 {
+        dir.set_permissions(fs::Permissions::from_mode(0o700))?;
+    }
+    for child in fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd()))? {
+        let child = child?;
+        if child.file_type()?.is_dir() {
+            let sub = File::options()
+                .read(true)
+                .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+                .open(child.path())?;
+            writable_dirs(&sub)?;
+        }
+    }
     Ok(())
 }
 
@@ -251,7 +285,7 @@ fn watch(
     }
 }
 
-fn subreaper() -> Result<()> {
+pub(super) fn subreaper() -> Result<()> {
     ensure!(
         unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } == 0,
         "subreaper unavailable"
@@ -372,7 +406,15 @@ fn cleanup_rejects_replacement_and_preserves_symlink_target() -> Result<()> {
     assert!(remove_owned(&path, &handle).is_err());
     fs::remove_file(&path)?;
     fs::rename(&moved, &path)?;
+    use std::os::unix::fs::PermissionsExt;
+    let store = path.join("store");
+    fs::create_dir(&store)?;
+    fs::hard_link(&sibling, store.join("file"))?;
+    let mode = sibling.metadata()?.mode();
+    std::os::unix::fs::symlink(base.path(), store.join("outside"))?;
+    fs::set_permissions(store, fs::Permissions::from_mode(0o555))?;
     remove_owned(&path, &handle)?;
+    assert_eq!(sibling.metadata()?.mode(), mode);
     assert_eq!(fs::read(sibling)?, b"unrelated");
     assert!(!path.try_exists()?);
     Ok(())

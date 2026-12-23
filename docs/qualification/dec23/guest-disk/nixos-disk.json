@@ -1,0 +1,22 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 156668,
+  "error": null,
+  "evidence": {
+    "boots": 2,
+    "installed_root": false,
+    "iso": "e5af03c4566327c5889cefb327aeadfd657435a45e759bbcaceb52b410b9ac77",
+    "profile": "nixos-amd64-pci.toml",
+    "read_only_denial": true,
+    "witness": "91b090ead5cef3b4083f45d1a0dfda121846d0ca335819a5c615784f930e6942"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "nixos-disk"
+}

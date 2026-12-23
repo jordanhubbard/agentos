@@ -5388,6 +5388,12 @@ fn x86_linux_login_probe(
             Some("rocky-x86-64-media") => true,
             _ => anyhow::bail!("media load requires the NixOS PCI or Rocky installer profile"),
         };
+        if let Some(trial) = seconds.strip_prefix("disk-") {
+            let observed =
+                qualification::media_disk::exercise(&mut stream, log_path, deadline, trial, rocky)?;
+            println!("[xtask:test] PCI disk witness {observed}");
+            return Ok("PCI disk challenge passed".into());
+        }
         qualification::media_load::exercise(
             &mut stream,
             log_path,
@@ -5444,6 +5450,51 @@ fn x86_provision_commands(profile: &HostProfilePlan, key: &Path) -> anyhow::Resu
     Ok(commands)
 }
 
+// Transfer only the two pinned RPMs over the already authenticated channel.
+fn send_rocky_packages(
+    key: &Path,
+    port: u16,
+    known: &Path,
+    deadline: Instant,
+) -> anyhow::Result<()> {
+    use std::io::Seek;
+    for (name, digest) in [
+        (
+            "old.rpm",
+            "c54b2c55264430eee2786fad79bd26c7a7c62204b1f7b568e5f097d850db9688",
+        ),
+        (
+            "new.rpm",
+            "ad1681c574bb2765e0f8ba1decb89513aa61568339db6e286c6816f944ba9532",
+        ),
+    ] {
+        let mut bytes = Vec::new();
+        std::fs::File::open(key.with_file_name(name))?
+            .take(65536)
+            .read_to_end(&mut bytes)?;
+        anyhow::ensure!(
+            format!("{:x}", Sha256::digest(&bytes)) == digest,
+            "unexpected Rocky RPM"
+        );
+        let mut input = tempfile::tempfile()?;
+        input.write_all(&bytes)?;
+        input.rewind()?;
+        let child = seeded_ssh_command(key, port, known, "root")
+            .arg(format!(
+                "cat > /root/{name} && echo '{digest}  /root/{name}' | sha256sum -c -"
+            ))
+            .stdin(input)
+            .spawn()?;
+        anyhow::ensure!(
+            wait_ssh_probe(child, deadline.saturating_duration_since(Instant::now()))?
+                .status
+                .success(),
+            "RPM staging failed"
+        );
+    }
+    Ok(())
+}
+
 fn x86_linux_login_reader_with_artifacts(
     mut read: impl FnMut(&mut [u8]) -> std::io::Result<usize>,
     target_log_path: &Path,
@@ -5466,6 +5517,7 @@ fn x86_linux_login_reader_with_artifacts(
     let mut provision_commands: Option<Vec<Vec<u8>>> = None;
     let mut provision_echo_boundary = None;
     let mut provision_waiting: Option<(usize, usize)> = None;
+    let mut shutdown = None;
     let started = Instant::now();
     let mut interaction_fires = profile
         .map(|profile| vec![0u8; profile.console.interaction.len()])
@@ -5583,6 +5635,13 @@ fn x86_linux_login_reader_with_artifacts(
                     }
                     continue;
                 }
+                if let Some((offset, ref proof)) = shutdown {
+                    if String::from_utf8_lossy(&transcript[offset..]).contains("reboot: Power down")
+                    {
+                        return Ok(format!("{proof}; profile functional SSH session passed; guest poweroff observed"));
+                    }
+                    continue;
+                }
                 if x86_console_ready(&text, profile) {
                     if let Some(profile) = profile.filter(|profile| !profile.provision.is_empty()) {
                         if provision_commands.is_none() {
@@ -5619,13 +5678,39 @@ fn x86_linux_login_reader_with_artifacts(
                             key, port, &host_key, log_path, deadline, account, "x86_64", None,
                         )?;
                         if let Some(profile) = profile {
+                            let known = log_path.with_extension("known_hosts");
+                            if profile.id == "rocky-x86-64-session" {
+                                send_rocky_packages(key, port, &known, deadline)?;
+                            }
                             guest_session::prove(
                                 profile,
                                 key,
                                 port,
-                                Some(&log_path.with_extension("known_hosts")),
+                                Some(&known),
                                 deadline.saturating_duration_since(Instant::now()),
                             )?;
+                            if matches!(
+                                profile.id.as_str(),
+                                "rocky-x86-64-session"
+                                    | "rocky-x86-64-restart"
+                                    | "nixos-x86-64-session"
+                                    | "nixos-x86-64-restart"
+                            ) {
+                                let child = seeded_ssh_command(key, port, &known, account)
+                                    .arg("sync && systemctl --no-block poweroff")
+                                    .stdin(std::process::Stdio::null())
+                                    .spawn()?;
+                                let result = wait_ssh_probe(
+                                    child,
+                                    deadline.saturating_duration_since(Instant::now()),
+                                )?;
+                                anyhow::ensure!(
+                                    result.status.success(),
+                                    "guest poweroff request failed"
+                                );
+                                shutdown = Some((transcript.len(), proof));
+                                continue;
+                            }
                             return Ok(format!("{proof}; profile functional SSH session passed"));
                         }
                         return Ok(proof);

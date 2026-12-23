@@ -1,0 +1,30 @@
+# Locally built and registered system closure, with no live ISO attached.
+schema = 2
+id = "nixos-x86-64-root"
+status = "runtime"
+extends = "nixos-amd64-pci.toml"
+aliases = ["nixos-amd64-root"]
+
+[boot]
+command_line = "console=hvc0 init=/nix/store/cwyx0czc0alcsamz85h4cin2lirnb3ab-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f/init nohibernate root=fstab loglevel=7 lsm=landlock,yama,bpf panic=0"
+
+[artifacts.kernel]
+source = "NixOS 26.05.16147.048a61b1bf7f system kernel"
+cache = "_build/guest-images/nixos-root/kernel"
+sha256 = "34b8b1bfd2364d42f66b8f258e4498ce445d4cda373c55cb7c5b4d6a10ac2580"
+
+[artifacts.initrd]
+source = "NixOS 26.05.16147.048a61b1bf7f system initrd"
+cache = "_build/guest-images/nixos-root/initrd"
+sha256 = "a41be93554b47614ad39d732288c1b32c086d32ab6870df669cd218d754b051b"
+
+[host]
+acquire = []
+
+[host.build]
+acquire_dir = "_build/guest-images/nixos-root"
+
+[host.console]
+interaction = []
+require = ["EXT4-fs (vda): mounted filesystem", "Switch Root"]
+success = ["Welcome to NixOS", "aos-nixos login:"]

@@ -4,6 +4,8 @@ This experiment addresses stock installer initrds which have virtio PCI
 drivers and lack the MMIO driver. Scope is a single vCPU under Intel
 VMX on the Q35 test bed. The AMD HP and Pi 5B cannot use this composition.
 
+See [installed-root experiments](dec23/guest-disk/README.md) for newer writable disk, cold boot and session evidence. Earlier read-only media results retain their original scope.
+
 ## Device and authority contract
 
 Schema 2 device bit 6 selects v1. Keep the bit clear for existing MMIO

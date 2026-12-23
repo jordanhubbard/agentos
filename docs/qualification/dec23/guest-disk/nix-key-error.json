@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 217520,
+  "error": "missing host key",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "nixos-session"
+}

@@ -1,0 +1,2 @@
+{"event":{"console_sha256":"b62b0fb31e1d75fd643ba4f98ce1c936e2f9dcac2839bfae307feabb2503a905","disk_bytes_checked":4294967296,"phase":"write","qemu_pid":2505632,"witness":"af051d29ab7bd572f5901ba6c94a674c532dde902c5ebb134623f1257f58fe37"},"us":140368238}
+{"event":{"console_sha256":"0d323c6ff37d2400375c1d7f681d8b42d6c41ff673c3c1bd3bb226b24e132e97","disk_bytes_checked":4294967296,"phase":"deny","qemu_pid":2747356,"witness":"af051d29ab7bd572f5901ba6c94a674c532dde902c5ebb134623f1257f58fe37"},"us":263045111}

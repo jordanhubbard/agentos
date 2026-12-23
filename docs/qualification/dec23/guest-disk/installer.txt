@@ -1,0 +1,4 @@
+[   29.235726] anaconda[2653]: Starting automated install.Saving storage configuration...
+[  127.570841] anaconda[2653]: Verifying zlib.x86_64 (329/329)
+[  162.398797] anaconda[2653]: Installation complete
+[  166.673857] reboot: Power down

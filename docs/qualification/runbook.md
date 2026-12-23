@@ -2388,3 +2388,36 @@ overrule a previous owner's fencing state.
 Use [the cold supervisor procedure](dec23/cold/README.md) for
 `make qualification-installed-cold`. Never clear a durable reservation
 on lease expiry alone.
+
+### Intel installed-distribution tests
+
+Use the [disk and session receipts](dec23/guest-disk/README.md) to
+distinguish each stage. Run from an initialized checkout on Linux with
+nested Intel KVM, the pinned OVMF and absolute paths in NIXOS_MEDIA_ISO and ROCKY_MEDIA_ISO.
+Use a private workspace with at least 40 GiB free for each concurrent
+run, a distinct checkout for each build and a local executable TMPDIR.
+Keep all raw images private. They contain host secrets and test state.
+
+Install xorriso, QEMU x86, OpenSSH client, curl, e2fsprogs, GNU coreutils,
+tar, xz, squashfs-tools and Bubblewrap with user namespaces available.
+NixOS fetches release expressions and binary cache inputs. Rocky's
+session fetches one pinned earlier RPM from the Rocky vault on the host.
+The installer VM has no network. Session traffic uses loopback SSH
+and the isolated guest network. Never attach a physical device.
+
+```sh
+export TMPDIR=/var/tmp
+timeout -k 20 2500 make qualification-rocky-disk
+timeout -k 20 2500 make qualification-nixos-disk
+timeout -k 20 2700 make qualification-rocky-root
+timeout -k 20 3600 make qualification-nixos-root
+timeout -k 20 3600 make qualification-rocky-session
+timeout -k 20 4200 make qualification-nixos-session
+```
+
+Each run emits its evidence directory. Inspect result.json including
+cleanup, events.jsonl, per-stage logs, console and terminal transcripts.
+A successful scenario.json with a failed or missing final result is
+incomplete. Keep failed directories for diagnosis. Retry with a fresh
+image and credentials. Never publish raw disks, key material, packet
+captures or complete unreviewed transcripts.

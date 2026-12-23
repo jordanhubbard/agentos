@@ -1,0 +1,7 @@
+FAIL [board=x86_64_generic_vtx]: Intel Linux login timed out
+{"event":{"elapsed_ms":149787,"passed":"boot"},"us":209656444}
+Error: Permission denied (os error 13)
+Error: qualification guardian exited exit status: 1
+make: *** [mk/qualification.mk:364: qualification-nixos-root] Error 1
+Warning: Couldn't satisfy dependency libcrypt.so.1 for "/nix/store/c07lnqjmlanqigp5g007i561n0gmb95l-systemd-260.5/lib/systemd/libsystemd-shared-260.so"
+Warning: Couldn't satisfy dependency libcrypt.so.1.1 for "/nix/store/c07lnqjmlanqigp5g007i561n0gmb95l-systemd-260.5/lib/systemd/libsystemd-shared-260.so"

@@ -2859,3 +2859,42 @@ write access to nodes/ and is trusted to enforce these comparisons and
 wait for local emulator exit. The observer intervenes only on a
 witnessed pre-boot crash. Never use that path as evidence that a remote
 machine has been fenced.
+
+### Intel installed-root qualification
+
+The Linux build host, SDK, QEMU, firmware and guest image preparation
+tools are trusted. The [disk tests](qualification/dec23/guest-disk/README.md)
+use fresh regular files. The guest can overwrite every byte on its
+writable copy. A random guard prevents the normal test command from
+mistaking another disk for its disposable target. It has no enforcement
+role against hostile guest code. The guest cannot be trusted to report
+its own integrity. The host independently compares every byte of the
+disk challenge. That comparison does not apply to installed OS roots
+which legitimately modify files and journal state.
+
+Rocky installation uses a separate offline QEMU machine. Treat image
+parsing, journal recovery and server-key extraction as privileged
+operations. Only operate on private lab outputs. Never mount a guest
+filesystem on the host. Session keys, when used, authorize root inside
+the disposable guest only. Keep the emulator, port forwarding and
+private evidence directory isolated. The login probe stops QEMU
+abruptly. Replay the journal on a fresh inspection copy before reading
+the first boot's host key. Trust the local first boot to generate it.
+
+The Linux NixOS builder imports the reviewed ISO store in a private
+Bubblewrap namespace. Its build step has network access for binary
+cache retrieval and uses no host Nix daemon. Nix's internal build
+sandbox is disabled within that namespace. Trust the pinned expression
+archive, bootstrap store and dependencies for code execution. Signing
+and copying run without network access. Local signatures support the
+ephemeral store transfer and confer no release trust. Keep the signing
+key in run scratch. No signing key enters the installed disk.
+
+The NixOS session uses a fresh builder-provisioned guest host key
+because the first abrupt stop can leave generated keys empty. Use the
+public half pinned before launch for each login. Raw disks contain
+private guest host keys. The Rocky session transfers only two pinned
+RPMs from private scratch over the authenticated channel. Verify package
+signatures in the guest. Neither test grants authority on the separate
+management guest. Guest-reported identifiers provide functional
+evidence within these tests and cannot attest hostile kernel state.

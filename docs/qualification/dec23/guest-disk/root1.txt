@@ -1,0 +1,6 @@
+[   24.260829]  vda: vda1
+[   38.649999] EXT4-fs (vda1): mounted filesystem 3867226f-fee6-46e7-a54c-57941fd22b6b r/w with ordered data mode. Quota mode: none.
+Welcome to Rocky Linux 9.9 (Blue Onyx)!
+Rocky Linux 9.9 (Blue Onyx)
+Kernel 5.14.0-741.22.1.el9_9.x86_64 on x86_64
+localhost login:

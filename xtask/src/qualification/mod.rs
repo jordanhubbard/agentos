@@ -29,8 +29,12 @@ mod replica;
 pub use replica::receive;
 #[cfg(target_os = "linux")]
 mod fp_cancel;
+mod installed_session;
 mod media;
+pub(super) mod media_disk;
 pub(super) mod media_load;
+#[cfg(target_os = "linux")]
+mod nixos_root;
 mod placement;
 mod provision;
 mod quorum;
@@ -38,6 +42,7 @@ mod quorum;
 mod receiver_series;
 #[cfg(target_os = "linux")]
 mod recovery_integrity;
+mod rocky_root;
 pub use arm::port::arm_operator;
 #[cfg(target_os = "linux")]
 pub use fp_cancel::check_fp_cancel;
@@ -196,6 +201,14 @@ enum Suite {
     Hardware,
     Nixos,
     NixosPci,
+    NixosDisk,
+    #[cfg(target_os = "linux")]
+    NixosRoot,
+    #[cfg(target_os = "linux")]
+    NixosSession,
+    RockyDisk,
+    RockyRoot,
+    RockySession,
     NixosLoad,
     NixosHour,
     Rocky,
@@ -553,6 +566,14 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Hardware => "hardware",
         Suite::Nixos => "nixos",
         Suite::NixosPci => "nixos-pci",
+        Suite::NixosDisk => "nixos-disk",
+        #[cfg(target_os = "linux")]
+        Suite::NixosRoot => "nixos-root",
+        #[cfg(target_os = "linux")]
+        Suite::NixosSession => "nixos-session",
+        Suite::RockyDisk => "rocky-disk",
+        Suite::RockyRoot => "rocky-root",
+        Suite::RockySession => "rocky-session",
         Suite::NixosLoad => "nixos-load",
         Suite::NixosHour => "nixos-hour",
         Suite::Rocky => "rocky",
@@ -723,6 +744,16 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ArmFence => arm::port::fence(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),
+            Suite::RockyRoot | Suite::RockySession => {
+                rocky_root::test(&run, matches!(suite, Suite::RockySession))
+            }
+            #[cfg(target_os = "linux")]
+            Suite::NixosRoot | Suite::NixosSession => {
+                nixos_root::test(&run, matches!(suite, Suite::NixosSession))
+            }
+            Suite::NixosDisk | Suite::RockyDisk => {
+                media_disk::test(&run, matches!(suite, Suite::RockyDisk))
+            }
             Suite::Nixos
             | Suite::NixosPci
             | Suite::NixosLoad

@@ -3512,3 +3512,68 @@ before starting either emulator. Lose a launcher after reservation and
 require explicit fencing before release. Keep the operator and isolated
 voter storage outside recurring supervisors. Preserve per-attempt
 receipts and serial logs. This lab does not qualify physical fencing.
+
+### Writable PCI guest disk precursor (#471)
+
+For each of the pinned NixOS and Rocky PCI profiles, stage a fresh
+ordinary file with a byte-identical ISO prefix. Keep the original ISO
+read-only throughout. Identify the disposable tail with a random host
+guard, require the guest to write a separate unpredictable 4 KiB block
+and compare its direct readback with independent host bytes after exit.
+Reboot from a new emulator with the same disk attached read-only.
+Require an attempted overwrite to fail and compare all bytes again.
+Check that the ISO and every other sector remain unchanged. Keep both
+console logs and a failing result on any mismatch. This proves a data
+write across cold boots. Installed root, update and boot from installed
+state require their own tests.
+
+### Rocky root preparation (#471)
+
+Prepare a new blank regular-file image under isolated QEMU/KVM using
+the pinned Rocky 9.9 Minimal installer. Use only a disposable virtual
+target and offline packages. Require successful installer exit, an
+ext4 root with a verified distribution release and usable kernel and
+initramfs. Do not count this preparation boot as agentOS evidence.
+Retain the installer serial log and inspect failures before retry.
+
+For the separate agentOS root boot require a fresh Intel VMX VMM,
+only the private installed disk on vda, guest PCI enumeration, ext4
+root mount, systemd and the distribution login prompt. Reject the
+installer, emergency or recovery environment, and kernel errors.
+An unauthenticated prompt is insufficient for a functional login,
+update, network or persistence claim.
+
+For a Rocky session, provision a disposable public login key at install.
+Destroy the private key with the run scratch. Pin the first boot's
+Ed25519 server key from an offline partition copy after journal replay.
+Require a separate cold VMX boot on the same disk, pinned loopback-only
+SSH, PTY, identity, filesystem and process checks, restricted network
+and package checks. Distinguish installed package verification from
+package updates. Treat the first emulator exit as abrupt.
+
+### NixOS installed-root prototype (#471)
+
+Use the pinned 26.05 release and its corresponding nixpkgs, perform a
+declarative build in private scratch and install its registered system
+closure on a new ordinary ext4 image. Verify the init, kernel, initrd and
+system profile. Require a fresh Intel VMX guest with no installer disk,
+guest PCI block, network and console, mounted ext4 root, the distinct
+installed hostname and a login prompt. Keep session and package
+qualification separate. Record any store build or root failure.
+
+For the installed NixOS session, provision only a disposable public key
+outside the store. Cold-start again with the same disk and pin a fresh server
+key provisioned before first boot. A trial with guest-generated keys left zero-byte files after journal replay. Require authenticated
+root PTY, process and file operations, mounted vda root, a gateway ping
+and a new Nix user profile installing and exercising a local store package.
+This tests a profile generation change independently of system upgrades.
+
+For both sessions require the guest to save its boot ID, machine ID
+and mounted root UUID and sync after changing package state. On Rocky
+verify both RPMs and upgrade which from 2.21-29 to 2.21-30.el9_6.
+On NixOS change the user profile generation and exercise its packages.
+Request poweroff and require the kernel shutdown message before teardown.
+Start a third VMX instance with the original pinned host key. Require a
+new boot ID, matching machine and root identities, fresh authenticated
+network and package checks, and another observed poweroff. Do not treat
+a dead SSH connection or loss of console as shutdown.

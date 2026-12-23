@@ -1,0 +1,22 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 264396,
+  "error": null,
+  "evidence": {
+    "boots": 2,
+    "installed_root": false,
+    "iso": "56772c6c07464ea8e55b64cb5ec2448d16e1b4673b8041678dacfd540131401c",
+    "profile": "rocky-amd64-media.toml",
+    "read_only_denial": true,
+    "witness": "af051d29ab7bd572f5901ba6c94a674c532dde902c5ebb134623f1257f58fe37"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "rocky-disk"
+}

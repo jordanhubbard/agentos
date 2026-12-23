@@ -1,0 +1,25 @@
+schema = 2
+id = "rocky-x86-64-session"
+status = "runtime"
+extends = "rocky-amd64-root.toml"
+aliases = ["rocky-amd64-session"]
+
+[[host.test]]
+action = "wait-ssh"
+args = { account = "root", marker = "Linux", prompt = "# " }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "network", script = "ip -brief address; ping -c 3 -W 5 10.0.2.2" }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "packages", script = "grep -F 'Rocky Linux release 9.9' /etc/rocky-release; findmnt --source /dev/vda1 --target /; rpm -q tree; rpm -V tree; tree --version" }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "upgrade", script = "rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9; rpmkeys --checksig /root/old.rpm /root/new.rpm; rpm -Uvh --replacepkgs --oldpackage /root/old.rpm; rpm -q which-2.21-29.el9.x86_64; rpm -Uvh /root/new.rpm; rpm -q which-2.21-30.el9_6.x86_64; rpm -V which; which uname" }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "persist", script = "test ! -e /root/before-boot; cat /proc/sys/kernel/random/boot_id > /root/before-boot; cat /etc/machine-id > /root/before-machine; findmnt -no UUID / > /root/before-root; grep -E '^[0-9a-f-]{36}$' /root/before-boot /root/before-root; grep -E '^[0-9a-f]{32}$' /root/before-machine; printf '\\nAOS-ID %s %s %s\\n' $(cat /proc/sys/kernel/random/boot_id) $(cat /etc/machine-id) $(findmnt -no UUID /); sync" }

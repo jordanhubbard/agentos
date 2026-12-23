@@ -1,0 +1,20 @@
+schema = 2
+id = "nixos-x86-64-restart"
+status = "runtime"
+extends = "nixos-amd64-root.toml"
+aliases = ["nixos-amd64-restart"]
+
+[[host.test]]
+action = "wait-ssh"
+args = { account = "root", marker = "Linux", prompt = "# " }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "network", script = "ip -brief address; ping -c 3 -W 5 10.0.2.2" }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "packages", script = "test $(hostname) = aos-nixos; findmnt --source /dev/vda --target /; readlink /root/agentos-test > /tmp/current; cmp /tmp/current /root/second-gen; /root/agentos-test/bin/which uname; /root/agentos-test/bin/nano --version" }
+[[host.test]]
+action = "ssh-check"
+args = { name = "persist", script = "test -s /root/before-boot; test -s /root/before-root; test -s /root/before-machine; cat /proc/sys/kernel/random/boot_id > /tmp/current-boot; grep -E '^[0-9a-f-]{36}$' /tmp/current-boot; test $(cat /root/before-boot) != $(cat /tmp/current-boot); cmp /etc/machine-id /root/before-machine; findmnt -no UUID / > /tmp/current-root; cmp /tmp/current-root /root/before-root; printf '\\nAOS-ID %s %s %s\\n' $(cat /proc/sys/kernel/random/boot_id) $(cat /etc/machine-id) $(findmnt -no UUID /); sync" }
