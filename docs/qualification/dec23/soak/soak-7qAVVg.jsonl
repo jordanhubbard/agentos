@@ -1,0 +1,110 @@
+{"event":{"changes":"","host":"Linux 7.0.0-48-generic x86_64","revision":"6ec80363878f3f0b6bce95bd99c9835635fd5d0d","rust":"rustc 1.98.0 (88d9e12ae 2026-08-18)"},"us":48561}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-0"},"us":53405}
+{"event":{"elapsed_ms":926151,"passed":"mixed-0"},"us":926205100}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-0"},"us":926209861}
+{"event":{"elapsed_ms":65057,"passed":"move-0"},"us":991267385}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-1"},"us":991273144}
+{"event":{"elapsed_ms":826773,"passed":"mixed-1"},"us":1818046068}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-1"},"us":1818052041}
+{"event":{"elapsed_ms":58646,"passed":"move-1"},"us":1876698971}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-2"},"us":1876704457}
+{"event":{"elapsed_ms":825992,"passed":"mixed-2"},"us":2702696622}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-2"},"us":2702702312}
+{"event":{"elapsed_ms":59708,"passed":"move-2"},"us":2762411044}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-3"},"us":2762415590}
+{"event":{"elapsed_ms":789839,"passed":"mixed-3"},"us":3552255086}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-3"},"us":3552261262}
+{"event":{"elapsed_ms":55034,"passed":"move-3"},"us":3607295289}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-4"},"us":3607301772}
+{"event":{"elapsed_ms":849058,"passed":"mixed-4"},"us":4456360239}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-4"},"us":4456369676}
+{"event":{"elapsed_ms":56957,"passed":"move-4"},"us":4513327022}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-5"},"us":4513336089}
+{"event":{"elapsed_ms":789822,"passed":"mixed-5"},"us":5303158542}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-5"},"us":5303163130}
+{"event":{"elapsed_ms":54394,"passed":"move-5"},"us":5357557524}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-6"},"us":5357563158}
+{"event":{"elapsed_ms":873290,"passed":"mixed-6"},"us":6230853579}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-6"},"us":6230859227}
+{"event":{"elapsed_ms":53912,"passed":"move-6"},"us":6284771781}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-7"},"us":6284778033}
+{"event":{"elapsed_ms":874243,"passed":"mixed-7"},"us":7159021979}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-7"},"us":7159026902}
+{"event":{"elapsed_ms":57534,"passed":"move-7"},"us":7216561797}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-8"},"us":7216567926}
+{"event":{"elapsed_ms":1096617,"passed":"mixed-8"},"us":8313185180}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-8"},"us":8313191918}
+{"event":{"elapsed_ms":57599,"passed":"move-8"},"us":8370791783}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-9"},"us":8370797338}
+{"event":{"elapsed_ms":764992,"passed":"mixed-9"},"us":9135790151}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-9"},"us":9135795944}
+{"event":{"elapsed_ms":53683,"passed":"move-9"},"us":9189479394}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-10"},"us":9189485352}
+{"event":{"elapsed_ms":1173473,"passed":"mixed-10"},"us":10362958589}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-10"},"us":10362965247}
+{"event":{"elapsed_ms":59773,"passed":"move-10"},"us":10422739009}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-11"},"us":10422744208}
+{"event":{"elapsed_ms":1195329,"passed":"mixed-11"},"us":11618073508}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-11"},"us":11618079992}
+{"event":{"elapsed_ms":59057,"passed":"move-11"},"us":11677137067}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-12"},"us":11677141605}
+{"event":{"elapsed_ms":1180978,"passed":"mixed-12"},"us":12858120308}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-12"},"us":12858125866}
+{"event":{"elapsed_ms":59367,"passed":"move-12"},"us":12917493764}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-13"},"us":12917499832}
+{"event":{"elapsed_ms":748051,"passed":"mixed-13"},"us":13665550980}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-13"},"us":13665556593}
+{"event":{"elapsed_ms":53992,"passed":"move-13"},"us":13719549047}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-14"},"us":13719553951}
+{"event":{"elapsed_ms":1068611,"passed":"mixed-14"},"us":14788165797}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-14"},"us":14788171835}
+{"event":{"elapsed_ms":58732,"passed":"move-14"},"us":14846904299}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-15"},"us":14846910211}
+{"event":{"elapsed_ms":1096718,"passed":"mixed-15"},"us":15943628455}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-15"},"us":15943633275}
+{"event":{"elapsed_ms":59207,"passed":"move-15"},"us":16002840534}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-16"},"us":16002845197}
+{"event":{"elapsed_ms":827291,"passed":"mixed-16"},"us":16830136460}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-16"},"us":16830141542}
+{"event":{"elapsed_ms":57125,"passed":"move-16"},"us":16887267307}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-17"},"us":16887273288}
+{"event":{"elapsed_ms":950294,"passed":"mixed-17"},"us":17837567697}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-17"},"us":17837574268}
+{"event":{"elapsed_ms":58565,"passed":"move-17"},"us":17896140143}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-18"},"us":17896144792}
+{"event":{"elapsed_ms":1066543,"passed":"mixed-18"},"us":18962688345}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-18"},"us":18962694201}
+{"event":{"elapsed_ms":56329,"passed":"move-18"},"us":19019023798}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-19"},"us":19019028904}
+{"event":{"elapsed_ms":1082138,"passed":"mixed-19"},"us":20101166825}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-19"},"us":20101172430}
+{"event":{"elapsed_ms":59699,"passed":"move-19"},"us":20160871559}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-20"},"us":20160878285}
+{"event":{"elapsed_ms":1199392,"passed":"mixed-20"},"us":21360270344}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-20"},"us":21360276726}
+{"event":{"elapsed_ms":58976,"passed":"move-20"},"us":21419252933}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-21"},"us":21419257651}
+{"event":{"elapsed_ms":1217666,"passed":"mixed-21"},"us":22636923685}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-21"},"us":22636937030}
+{"event":{"elapsed_ms":59691,"passed":"move-21"},"us":22696628887}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-22"},"us":22696633482}
+{"event":{"elapsed_ms":1089981,"passed":"mixed-22"},"us":23786614846}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-22"},"us":23786620448}
+{"event":{"elapsed_ms":58088,"passed":"move-22"},"us":23844709277}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-23"},"us":23844714179}
+{"event":{"elapsed_ms":1201457,"passed":"mixed-23"},"us":25046171986}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-23"},"us":25046178513}
+{"event":{"elapsed_ms":59858,"passed":"move-23"},"us":25106036542}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-24"},"us":25106042351}
+{"event":{"elapsed_ms":1209017,"passed":"mixed-24"},"us":26315059253}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-24"},"us":26315064945}
+{"event":{"elapsed_ms":59853,"passed":"move-24"},"us":26374918878}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-25"},"us":26374927868}
+{"event":{"elapsed_ms":1210283,"passed":"mixed-25"},"us":27585211552}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-25"},"us":27585217671}
+{"event":{"elapsed_ms":58334,"passed":"move-25"},"us":27643552655}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-26"},"us":27643558757}
+{"event":{"elapsed_ms":1175589,"passed":"mixed-26"},"us":28819147879}
+{"event":{"command":"\"make\" \"qualification-handoff\"","launch":"move-26"},"us":28819153979}
+{"event":{"elapsed_ms":57216,"passed":"move-26"},"us":28876370491}
+{"event":{"command":"\"make\" \"test-native-with-guest\" \"QEMU_TEST_TIMEOUT=1200\"","launch":"mixed-27"},"us":28876375708}

@@ -1,0 +1,10 @@
+Dec 22 11:00:01 madmax systemd-logind[1915]: System is rebooting.
+Dec 22 11:00:02 madmax systemd[2285]: Stopping agentos-qualification-soak-eoi-1221.service - [systemd-run] /usr/bin/make qualification-soak QEMU_TEST_SSH_PORT=12748...
+Dec 22 11:00:02 madmax make[2616479]: make: *** [mk/qualification.mk:32: qualification-soak] Terminated
+Dec 22 11:00:02 madmax systemd[2285]: Stopped agentos-qualification-soak-eoi-1221.service - [systemd-run] /usr/bin/make qualification-soak QEMU_TEST_SSH_PORT=12748.
+Dec 22 11:00:02 madmax systemd[2285]: agentos-qualification-soak-eoi-1221.service: Consumed 2h 49min 31.536s CPU time over 8h 13min 30.056s wall clock time, 3.7G memory peak.
+Dec 22 11:00:02 madmax systemd[2285]: agentos-qualification-soak-1221b.service: Main process exited, code=exited, status=2/INVALIDARGUMENT
+Dec 22 11:00:02 madmax systemd[2285]: agentos-qualification-soak-1221b.service: Failed with result 'exit-code'.
+Dec 22 11:00:02 madmax systemd[2285]: Stopped agentos-qualification-soak-1221b.service - [systemd-run] /usr/bin/make qualification-soak QEMU_TEST_SSH_PORT=12744.
+Dec 22 11:00:02 madmax systemd[2285]: agentos-qualification-soak-1221b.service: Consumed 4h 43min 27.530s CPU time over 13h 54min 39.545s wall clock time, 3.2G memory peak.
+Dec 23 22:17:26 madmax make[1930688]: Qualification evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/soak-eoi/_build/evidence/soak-ztnXGi
