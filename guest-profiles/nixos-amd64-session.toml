@@ -14,11 +14,11 @@ args = { name = "network", script = "ip -brief address; ping -c 3 -W 5 10.0.2.2"
 
 [[host.test]]
 action = "ssh-check"
-args = { name = "packages", script = "test $(hostname) = aos-nixos; findmnt --source /dev/vda --target /; nix-env -p /root/agentos-test -i /nix/store/4xss6za4c9kl8jg6zxlz62817wxsfnnc-which-2.23; /root/agentos-test/bin/which uname" }
+args = { name = "packages", script = "test $(hostname) = aos-nixos; findmnt --source /dev/vda --target /; nix-env -p /root/agentos-test -i /nix/store/8bxds6i5i0x8l5ail4syjv9qb1b7gkd3-fuse-2.9.9-bin; /root/agentos-test/bin/fusermount -V | grep -F 2.9.9" }
 
 [[host.test]]
 action = "ssh-check"
-args = { name = "upgrade", script = "readlink /root/agentos-test > /root/first-gen; nix-env -p /root/agentos-test -i /nix/store/7yl70753zjj11vcfqf2c9hg3hm20mlay-nano-9.3; readlink /root/agentos-test > /root/second-gen; ! cmp /root/first-gen /root/second-gen || exit 1; /root/agentos-test/bin/nano --version" }
+args = { name = "upgrade", script = "readlink /root/agentos-test > /root/first-gen; nix-env -p /root/agentos-test -u /nix/store/s5dbsqaas1bl18xd6p8d8kp6qaqimz0a-fuse-3.17.4-bin; readlink /root/agentos-test > /root/second-gen; ! cmp /root/first-gen /root/second-gen || exit 1; test ! -e /root/agentos-test/bin/fusermount; /root/agentos-test/bin/fusermount3 -V | grep -F 3.17.4" }
 
 [[host.test]]
 action = "ssh-check"

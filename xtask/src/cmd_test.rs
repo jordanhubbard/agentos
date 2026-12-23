@@ -5716,8 +5716,10 @@ fn x86_linux_login_reader_with_artifacts(
                                     | "nixos-x86-64-restart"
                             ) {
                                 let offset = std::fs::read(target_log_path)?.len();
+                                // Let the pinned SSH channel acknowledge the timer before
+                                // systemd stops sshd. Require the independent S5 report too.
                                 let child = seeded_ssh_command(key, port, &known, account)
-                                    .arg("sync && systemctl --no-block poweroff")
+                                    .arg(r#"sync && systemd-run --unit=agentos-test-poweroff --on-active=5s --timer-property=AccuracySec=1s "$(command -v systemctl)" --no-block poweroff"#)
                                     .stdin(std::process::Stdio::null())
                                     .spawn()?;
                                 let result = wait_ssh_probe(

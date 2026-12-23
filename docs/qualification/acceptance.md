@@ -3606,3 +3606,13 @@ Reject stale paired retirement, then conditionally retire both matching
 incarnations and release their matching owner in one transaction.
 Require a new admitted pair with distinct incarnations, unchanged input
 media and no descendants. Scope is one surviving trusted operator.
+
+### Installer-session repeatability (#471)
+
+After the immediate shutdown acknowledgment race, schedule a five-second
+one-shot guest timer after sync. Require the pinned SSH command to exit
+successfully and require a subsequent VMM S5 event. For NixOS require
+a version change in a dedicated user profile. Install the local FUSE
+2.9.9 tools, use nix-env to upgrade to 3.17.4, verify replacement of
+the old tool and run the new version before and after a cold boot.
+Do not mount any FUSE filesystems or modify the system closure.
