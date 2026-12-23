@@ -226,3 +226,7 @@ These are local package updates on installed roots. Both profiles
 still supply the kernel and initrd externally. No physical disk
 installation, AMD guest execution or transfer of a running x86 guest
 was exercised.
+
+[Clean regression run](regression.txt) at c8042c3927 passed all 45 board
+checks. The xtask unit run reported 377 passes and one ignored test.
+The running ARM endurance test uses a separate revision.
