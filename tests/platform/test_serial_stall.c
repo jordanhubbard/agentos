@@ -166,6 +166,47 @@ static void check_bounded_rx(void)
     puts("PASS: bounded RX poll, per-slot overflow, retained prefix and reset");
 }
 
+static void expect_open(sel4_badge_t badge, uint32_t port, uint32_t code, uint32_t slot)
+{
+    sel4_msg_t open = {.opcode = MSG_SERIAL_OPEN, .length = sizeof(struct serial_req_open)};
+    data_wr32(open.data, 0, port);
+    memset(&rep, 0xa5, sizeof(rep));
+    uint32_t result = serial_pd_dispatch_one(badge, &open, &rep);
+    assert(result == (code == SERIAL_OK ? SEL4_ERR_OK : SEL4_ERR_NO_MEM));
+    receipt(code, slot);
+    for (unsigned i = 8; i < sizeof(rep.data); ++i) assert(rep.data[i] == 0);
+}
+
+static void check_reservations(void)
+{
+    const sel4_badge_t log = SERIAL_TRANSFER_BADGE(63);
+    const sel4_badge_t peer = SERIAL_TRANSFER_BADGE(5);
+    for (unsigned position = 0; position < 3; ++position) {
+        serial_pd_test_init();
+        test_policy.clients = UINT64_MAX;
+        test_policy.collector_badge = log;
+        for (unsigned i = 0; i < 5; ++i)
+            expect_open(SERIAL_TRANSFER_BADGE(i), 0, SERIAL_OK, i);
+        for (unsigned i = 0; i < 3; ++i) {
+            expect_open(peer, i, SERIAL_ERR_NO_SLOTS, 0);
+            expect_open(i == position ? log : 0, 0, SERIAL_OK, 5+i);
+            assert(!clients[5+i].receive && !clients[5+i].configure);
+        }
+        expect_open(0, 1, SERIAL_ERR_QUOTA, 0);
+        expect_open(log, 1, SERIAL_ERR_NO_SLOTS, 0);
+        sel4_msg_t close = {.opcode = MSG_SERIAL_CLOSE, .length = sizeof(struct serial_req_close)};
+        assert(serial_pd_dispatch_one(owner, &close, &rep) == SEL4_ERR_OK);
+        expect_open(peer, 0, SERIAL_OK, 0);
+        assert(serial_pd_dispatch_one(owner, &close, &rep) == SEL4_ERR_BAD_ARG);
+        assert(clients[0].open && clients[0].owner == peer);
+        data_wr32(close.data, 0, 5+position);
+        assert(serial_pd_dispatch_one(log, &close, &rep) == SEL4_ERR_OK);
+        expect_open(peer, 1, SERIAL_ERR_NO_SLOTS, 0);
+        expect_open(log, 0, SERIAL_OK, 5+position);
+    }
+    puts("PASS: PL011 aggregate quota, root and collector reservations, reuse");
+}
+
 int main(void)
 {
     const uint64_t ops[] = {MSG_SERIAL_OPEN, MSG_SERIAL_CLOSE, MSG_SERIAL_STATUS,
@@ -242,5 +283,6 @@ int main(void)
     check_transfer_pages();
     check_operation_grants();
     check_bounded_rx();
+    check_reservations();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }

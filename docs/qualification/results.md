@@ -1,6 +1,7 @@
 # Local qualification ledger · 2026-12-19 Pacific
 See [Arm serial page isolation](dec24/serial-pages/README.md) and [UART input and configuration grants](dec24/serial-authority/README.md).
 See [PL011 receive work and overflow](dec24/serial-overflow/README.md) for the UART continuation and loss tests.
+See [PL011 admission](dec24/serial-quota/README.md) for caller quotas and root and collector reservations.
 See [cancellation after intent](dec24/intent-cancel/README.md) and [wire header checks](dec24/serial-header/README.md).
 See [active ARM writer revocation](volume.md#revoke-an-active-guest-storage-grant) for the quorum, NBD and guest failure matrix.
 See [grant retirement and crash recovery](dec24/grant-recovery/README.md) and [the updated paired series](dec24/trace-fanout/README.md).

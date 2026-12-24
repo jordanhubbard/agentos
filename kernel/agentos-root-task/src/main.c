@@ -1931,6 +1931,10 @@ static seL4_Error map_serial_driver(seL4_CPtr vspace, const system_desc_t *sys)
         if (err) return err;
         uint64_t bit = UINT64_C(1) << i;
         policy.clients |= bit;
+        if (sys->pds[i].self_svc_id == SVC_ID_LOG_DRAIN) {
+            if (policy.collector_badge) return seL4_InvalidArgument;
+            policy.collector_badge = SERIAL_TRANSFER_BADGE(i);
+        }
 #ifdef AGENTOS_SERIAL_RX_TEST
         if (name_eq(sys->pds[i].name, "child_spawn_parent")) policy.receive |= bit;
 #endif

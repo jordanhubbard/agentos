@@ -255,6 +255,8 @@ checks [the full IPC header](docs/qualification/dec24/serial-header/README.md) b
 the output stream. Each has its own [staging page](docs/qualification/dec24/serial-pages/README.md).
 Only designated test images grant input or configuration to specific callers.
 The driver [limits each receive pass](docs/qualification/dec24/serial-overflow/README.md) and reports software drops independently for each subscribed slot.
+The [open limit](docs/qualification/dec24/serial-quota/README.md) counts
+all ports together per caller badge and reserves capacity for diagnostics.
 The child test checks peer
 responses while its own object pool is exhausted.
 The [serial timing probe](docs/qualification/dec24/serial/README.md)

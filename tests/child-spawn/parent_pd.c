@@ -1082,6 +1082,11 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         serial_log_rd32(answer.data, 0) != SERIAL_OK || slot == log_channel.slot ||
         slot >= SERIAL_MAX_CLIENTS)
         fail("[child-spawn-parent] FAIL header probe open\n");
+    serial_log_wr32(probe.data, 0, 1u);
+    sel4_call(log_channel.ep, &probe, &answer);
+    if (answer.opcode != SEL4_ERR_NO_MEM || answer.length != sizeof(struct serial_reply_open) ||
+        serial_log_rd32(answer.data, 0) != SERIAL_ERR_QUOTA || serial_log_rd32(answer.data, 4))
+        fail("[child-spawn-parent] FAIL serial slot quota\n");
     probe.opcode = MSG_SERIAL_CLOSE;
     probe.length = sizeof(struct serial_req_close);
     serial_log_wr32(probe.data, 0, slot);
@@ -1114,6 +1119,22 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         serial_log_rd32(answer.data, 0) != SERIAL_OK)
         fail("[child-spawn-parent] FAIL header probe close\n");
     serial_log_puts(&log_channel, "[child-spawn-parent] OK: malformed headers denied, slot intact\n");
+    probe.opcode = MSG_SERIAL_OPEN;
+    probe.length = sizeof(struct serial_req_open);
+    serial_log_wr32(probe.data, 0, 1u);
+    sel4_call(log_channel.ep, &probe, &answer);
+    if (answer.opcode != SEL4_ERR_OK || answer.length != sizeof(struct serial_reply_open) ||
+        serial_log_rd32(answer.data, 0) != SERIAL_OK ||
+        serial_log_rd32(answer.data, 4) != slot)
+        fail("[child-spawn-parent] FAIL serial quota reopen\n");
+    probe.opcode = MSG_SERIAL_CLOSE;
+    probe.length = sizeof(struct serial_req_close);
+    serial_log_wr32(probe.data, 0, slot);
+    sel4_call(log_channel.ep, &probe, &answer);
+    if (answer.opcode != SEL4_ERR_OK || answer.length != sizeof(struct serial_reply_close) ||
+        serial_log_rd32(answer.data, 0) != SERIAL_OK)
+        fail("[child-spawn-parent] FAIL serial quota release\n");
+    serial_log_puts(&log_channel, "[child-spawn-parent] OK: serial quota denied and capacity restored\n");
     /* A valid owned slot alone must never confer baud control. Only
      * the dedicated IRQ image endows this caller with input. */
     sel4_msg_t control = {.opcode = MSG_SERIAL_CONFIGURE,

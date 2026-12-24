@@ -5121,3 +5121,15 @@ unconfirmed messages individually. Test full and ambiguous replies
 on the real host dispatcher. Require three sequential Arm pressure
 boots, all existing checks, no timing misses before consideration for
 promotion. Label the lab transport and keep it out of ordinary replay.
+
+### Arm UART open limits and control capacity (#508)
+
+After two simultaneous OPENs, deny a third on the same full caller
+badge even with a different port. Require an empty slot field and a
+distinct quota reason. Prove this on seL4 Arm virt against the old
+driver and the change, then close, reopen and check RPC progress.
+On the host fill all ordinary capacity with different badges before
+any control client opens. Require room for both root channels and one
+collector regardless of opening order. Prove repeated denial cannot
+consume a reservation, stale closes fail, and real close returns
+capacity. Preserve all eight offsets, input policy and existing gate.

@@ -40,7 +40,8 @@
 /*
  * Each PL011 caller has its own transfer page mapped at the same VA.
  * The driver selects it by the opening badge. Within a page a slot
- * selects the transfer offset. Clients can open multiple slots.
+ * selects the transfer offset. All ports share a two-slot limit per
+ * badge. Root retains room for two opens and the collector for one.
  * Writes are bounded by SERIAL_MAX_WRITE_BYTES and reads by the stride.
  */
 #define SERIAL_SHMEM_SLOT_STRIDE 512u
@@ -50,11 +51,13 @@
  * Root supplies the immutable policy in a separate read-only page. */
 #define SERIAL_TRANSFER_PAGE 4096u
 #define SERIAL_TRANSFER_CLIENTS 64u
+#define SERIAL_SLOTS_PER_OWNER 2u
 /* One bit per PD index. Root diagnostic calls have neither privilege. */
 typedef struct serial_transfer_policy {
     uint64_t clients;
     uint64_t receive;
     uint64_t configure;
+    uint64_t collector_badge; /* Zero if absent. Grants no receive or configuration rights. */
 } serial_transfer_policy_t;
 #define SERIAL_TRANSFER_CONFIG_VA 0x2b100000UL
 #define SERIAL_TRANSFER_SERVER_VA (SERIAL_TRANSFER_CONFIG_VA + SERIAL_TRANSFER_PAGE)
@@ -146,11 +149,12 @@ struct serial_reply_configure {
 
 enum serial_error {
     SERIAL_OK               = 0,
-    SERIAL_ERR_NO_SLOTS     = 1,  /* SERIAL_MAX_CLIENTS reached */
+    SERIAL_ERR_NO_SLOTS     = 1,  /* Table full or remaining slots reserved */
     SERIAL_ERR_BAD_PORT     = 2,
     SERIAL_ERR_BAD_SLOT     = 3,
     SERIAL_ERR_BAD_BAUD     = 4,
     SERIAL_ERR_NOT_OPEN     = 5,
     SERIAL_ERR_UNAVAILABLE  = 6,  /* SEL4_ERR_BUSY, preserve accepted prefix */
     SERIAL_ERR_DENIED       = 7,  /* SEL4_ERR_FORBIDDEN, no hardware access */
+    SERIAL_ERR_QUOTA        = 8,  /* SEL4_ERR_NO_MEM, caller already holds two slots */
 };

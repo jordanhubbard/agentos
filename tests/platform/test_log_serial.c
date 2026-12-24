@@ -49,14 +49,6 @@ static void setup(void)
     g_serial_ep = 1;
 }
 
-static void reserve_slot(void)
-{
-    uint8_t data[48] = {0}, reply[48] = {0};
-    uint32_t length = 0;
-    assert(log_serial_driver_call(MSG_SERIAL_OPEN, 4, data, &length, reply)
-           == SEL4_ERR_OK);
-}
-
 static void append_ring(unsigned slot, const char *text)
 {
     ld_ring_header_t *hdr = (ld_ring_header_t *)(rings + slot * RING_SIZE);
@@ -80,7 +72,7 @@ static uint32_t flush_ring(unsigned slot, unsigned id)
 int main(void)
 {
     setup();
-    reserve_slot(); /* Exercise a nonzero slot and preserve another client's data. */
+    log_serial_driver_reserve(0); /* Exercise a nonzero slot and preserve another client's data. */
     uart_puts("release log\n");
     assert(serial_ready && serial_slot == 1);
     assert(output_len == strlen("release log\n"));
@@ -153,7 +145,7 @@ int main(void)
     assert(output[output_len - 2] == 'y' && output[output_len - 1] == '\n');
 
     setup();
-    for (unsigned i = 0; i < SERIAL_MAX_CLIENTS; i++) reserve_slot();
+    for (unsigned i = 0; i < SERIAL_MAX_CLIENTS; i++) log_serial_driver_reserve(i);
     uart_puts("no free slot\n");
     assert(!serial_ready && output_len == 0 && write_calls == 0);
     setup();

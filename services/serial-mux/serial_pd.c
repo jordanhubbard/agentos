@@ -475,32 +475,40 @@ static uint32_t handle_open(sel4_badge_t badge, const sel4_msg_t *req,
 
     uint32_t port_id = data_rd32(req->data, 0);
 
+    /* Account from the live table so close and reuse cannot leave stale
+     * charges. Reserve capacity, not fixed indices: existing callers
+     * still get the first free slot. Root may need two diagnostic logs. */
+    const sel4_badge_t collector = SERIAL_POLICY.collector_badge;
+    uint32_t owned = 0, free_slots = 0, root_open = 0, slot = SERIAL_MAX_CLIENTS;
+    bool collector_open = false;
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
-        if (clients[i].open) continue;
-
-        clients[i].open      = true;
-        clients[i].owner     = badge;
-        clients[i].receive   = (SERIAL_POLICY.receive & bit) != 0;
-        clients[i].configure = (SERIAL_POLICY.configure & bit) != 0;
-        clients[i].port_id   = port_id;
-        clients[i].baud      = 115200;
-        clients[i].flags     = 0;
-        clients[i].rx_count  = 0;
-        clients[i].tx_count  = 0;
-        clients[i].err_flags = 0;
-        clients[i].rx.head   = 0;
-        clients[i].rx.tail   = 0;
-
-        data_wr32(rep->data, 0, SERIAL_OK);
-        data_wr32(rep->data, 4, i);          /* slot_id */
-        rep->length = 8;
-        return SEL4_ERR_OK;
+        if (!clients[i].open) {
+            if (!free_slots) slot = i;
+            ++free_slots;
+            continue;
+        }
+        if (clients[i].owner == badge) ++owned;
+        if (!clients[i].owner) ++root_open;
+        if (collector && clients[i].owner == collector) collector_open = true;
+    }
+    uint32_t reserved = badge ? SERIAL_SLOTS_PER_OWNER - root_open : 0;
+    if (collector && badge != collector && !collector_open) ++reserved;
+    if (owned >= SERIAL_SLOTS_PER_OWNER || free_slots <= reserved) {
+        data_wr32(rep->data, 0, owned >= SERIAL_SLOTS_PER_OWNER ?
+                  SERIAL_ERR_QUOTA : SERIAL_ERR_NO_SLOTS);
+        rep->length = sizeof(struct serial_reply_open);
+        return SEL4_ERR_NO_MEM;
     }
 
-    data_wr32(rep->data, 0, SERIAL_ERR_NO_SLOTS);
-    data_wr32(rep->data, 4, 0u);
-    rep->length = 8;
-    return SEL4_ERR_NO_MEM;
+    clients[slot] = (serial_client_t){
+        .open = true, .owner = badge, .port_id = port_id, .baud = 115200,
+        .receive = (SERIAL_POLICY.receive & bit) != 0,
+        .configure = (SERIAL_POLICY.configure & bit) != 0,
+    };
+    data_wr32(rep->data, 0, SERIAL_OK);
+    data_wr32(rep->data, 4, slot);
+    rep->length = sizeof(struct serial_reply_open);
+    return SEL4_ERR_OK;
 }
 
 /*

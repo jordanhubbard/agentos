@@ -111,8 +111,11 @@ and minting of endpoint caps. Delegating the same badge would share identity.
 Ordinary diagnostic clients may write but cannot subscribe to UART input
 or reconfigure the port. The IRQ test parent gets input and the contract
 runner gets both operations in their respective test images.
-Output has no authenticated origin. Clients can consume all free slots or
-interfere with timing. Do not grant this interface to arbitrary agents.
+Root designates the collector's badge in that policy. The [OPEN limit](qualification/dec24/serial-quota/README.md)
+is two slots per badge across ports. Preserve two slots for root and
+one for the collector. Several clients can still consume ordinary
+capacity or interfere with timing. Output has no authenticated origin.
+Do not grant this interface to arbitrary agents.
 See [operation tests](qualification/dec24/serial-authority/README.md).
 See [full-width request validation](qualification/dec24/serial-header/README.md) for the PL011 label and register checks.
 Input work is [bounded per poll](qualification/dec24/serial-overflow/README.md). Continuous IRQ arrivals can still delay RPCs. A software loss flag requires resynchronization.

@@ -54,10 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 24
 
-[Arm PL011 diagnostics](qualification/dec24/serial-authority/README.md) now have per-caller staging pages. Only designated test callers get input or baud authority. Shared output and slot exhaustion still constrain tenant use.
+[Arm PL011 diagnostics](qualification/dec24/serial-authority/README.md) now have per-caller staging pages. Only designated test callers get input or baud authority. [Slot limits](qualification/dec24/serial-quota/README.md) protect diagnostic capacity. Unauthenticated output and shared timing still constrain tenant use.
 
 [Paired pressure](qualification/dec24/trace-fanout/README.md) passed all 30 protocol and authority checks but only 11 complete cost checks. [After the PL011 changes](qualification/dec24/serial-authority/README.md#paired-cost-on-the-combined-source), 30/30 passed function and authority again and 10/30 met every cost limit.
 The [full-width header run](qualification/dec24/serial-header/README.md#standard-paired-cost) passed all 30 functional checks. Nine boots met every cost limit.
+After [RX and quota changes](qualification/dec24/serial-quota/README.md#standard-pressure-on-the-combined-driver), all 30 boots again passed function and authority with 9 complete cost passes.
 
 [Child scheduling tests](qualification/dec24/trace-join/README.md) left the serial cost target open. See the [response ownership tests](qualification/dec24/child-handoff/README.md) for the separate isolation check.
 

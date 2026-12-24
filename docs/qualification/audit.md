@@ -123,9 +123,13 @@ the 15 default names. Optional test and x86 owners are identified separately.
   changes. High severity and confidence, P0. [Per-PD pages](dec24/serial-pages/README.md)
   and [explicit grants](dec24/serial-authority/README.md) retain the Arm
   client layout. Deploy root and driver together. Mixed versions are unsafe.
-  Before tenant admission, mediate output through the frontend or add quotas
-  and generation-tagged handles. Repeat M2/M3 denial tests after upgrades.
-  A caller can still exhaust slots or forge output on the shared sink.
+  A single caller could exhaust all open slots and prevent diagnostics
+  during failure. High severity and confidence, P0. [Badge limits and
+  reservations](dec24/serial-quota/README.md) bound each caller and retain
+  root and collector capacity. Multiple callers can still fill the rest.
+  Before tenant admission, mediate output through the frontend or add
+  generation-tagged handles and authenticate the output origin.
+  Repeat M2/M3 denial tests after upgrades.
 * **Guest** follows `guest-profiles/buildroot.toml`, `xtask/src/cmd_fetch_guest.rs`,
   `platform/guest-vmm/guest_vmm.c`, `platform/net-virt`, `libvmm`,
   `services/command-console` and `services/vm-manager`. Boot profile pins
