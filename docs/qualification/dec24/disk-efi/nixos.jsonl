@@ -1,0 +1,2 @@
+{"event":{"efi_sha256":"8df0cbab54153d1ce98cf79fc82df9c617ccbcfadf2ef09da384f58fb2345bc4","esp_bytes":134217728,"esp_start":16779264,"grub_config":"579de568e0568f7aa20f1f358bff948aaa139590cf85b829420315bc114e55b3","initrd_file":"initrd","kernel_file":"kernel"},"us":65675355}
+{"event":{"console_sha256":"56ea10f2aedefed2fd5bc95fe4b16779cf67600a7ea5fb59d8edc958fd17d235","qemu_pid":3437063,"stage":"root"},"us":241557484}

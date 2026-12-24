@@ -27,6 +27,7 @@ pub use soak::check_soak;
 mod handoff;
 mod replica;
 pub use replica::receive;
+mod disk_efi;
 #[cfg(target_os = "linux")]
 mod fp_cancel;
 mod installed_session;
@@ -216,6 +217,8 @@ enum Suite {
     NixosDisk,
     #[cfg(target_os = "linux")]
     NixosRoot,
+    #[cfg(target_os = "linux")]
+    NixosEfi,
     #[cfg(target_os = "linux")]
     NixosSession,
     RockyDisk,
@@ -587,6 +590,8 @@ fn suite_name(suite: Suite) -> &'static str {
         #[cfg(target_os = "linux")]
         Suite::NixosRoot => "nixos-root",
         #[cfg(target_os = "linux")]
+        Suite::NixosEfi => "nixos-efi",
+        #[cfg(target_os = "linux")]
         Suite::NixosSession => "nixos-session",
         Suite::RockyDisk => "rocky-disk",
         Suite::RockyRoot => "rocky-root",
@@ -772,9 +777,11 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
                 matches!(suite, Suite::RockyEfi),
             ),
             #[cfg(target_os = "linux")]
-            Suite::NixosRoot | Suite::NixosSession => {
-                nixos_root::test(&run, matches!(suite, Suite::NixosSession))
-            }
+            Suite::NixosRoot | Suite::NixosEfi | Suite::NixosSession => nixos_root::test(
+                &run,
+                matches!(suite, Suite::NixosSession),
+                matches!(suite, Suite::NixosEfi),
+            ),
             Suite::NixosDisk | Suite::RockyDisk => {
                 media_disk::test(&run, matches!(suite, Suite::RockyDisk))
             }

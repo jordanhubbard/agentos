@@ -3806,3 +3806,10 @@ installed disk, execute its installed kernel and generated initramfs,
 mount vda1 and reach Rocky login. Do not offer fw_cfg boot blobs.
 A missing loader must not reach Linux. Keep the direct boot regression.
 Use only disposable regular files, never physical drives.
+
+## NixOS disk EFI boot (#485)
+
+Use a separate pinned configuration for /dev/vda1, build a complete
+private disk with an EFI partition, boot through agentOS VMX with no
+fw_cfg boot payload, and verify the expected installed system, root
+mount, switch and login. Preserve the raw ext4 direct boot profile.

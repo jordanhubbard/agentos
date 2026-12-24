@@ -2414,6 +2414,7 @@ timeout -k 20 2500 make qualification-nixos-disk
 timeout -k 20 2700 make qualification-rocky-root
 timeout -k 20 2700 make qualification-rocky-efi
 timeout -k 20 3600 make qualification-nixos-root
+timeout -k 20 3600 make qualification-nixos-efi
 timeout -k 20 3600 make qualification-rocky-session
 timeout -k 20 4200 make qualification-nixos-session
 ```

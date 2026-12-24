@@ -8,6 +8,9 @@ const SYSTEM: &str =
 const RELEASE: &str =
     "https://releases.nixos.org/nixos/26.05/nixos-26.05.16147.048a61b1bf7f/nixexprs.tar.xz";
 const CONFIG: &str = include_str!("guest-configuration.nix");
+const EFI_SYSTEM: &str =
+    "/nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f";
+const EFI_INITRD: &str = "b93e13da6ac0d227425bd42a3ace8b269fbda0693faf7c792f64b98e994a9374";
 
 fn sandbox(dir: &Path, online: bool) -> Command {
     let mut cmd = Command::new("bwrap");
@@ -89,7 +92,7 @@ fn verify(path: &Path, digest: &str) -> Result<()> {
     );
     Ok(())
 }
-fn build(run: &Run, dir: &Path) -> Result<()> {
+fn build(run: &Run, dir: &Path, system: &str, config: &str) -> Result<()> {
     run.step(
         "fetch",
         Command::new(std::env::current_exe()?).args([
@@ -156,7 +159,7 @@ fn build(run: &Run, dir: &Path) -> Result<()> {
         300,
     )?;
     fs::set_permissions(&store, fs::Permissions::from_mode(0o755))?;
-    fs::write(dir.join("configuration.nix"), CONFIG)?;
+    fs::write(dir.join("configuration.nix"), config)?;
     fs::write(dir.join("passwd"), "root:x:0:0:root:/tmp:/bin/sh\n")?;
     fs::write(dir.join("group"), "root:x:0:\n")?;
     run.launch_input(
@@ -181,13 +184,20 @@ fn build(run: &Run, dir: &Path) -> Result<()> {
         fs::read_to_string(run.dir.join("build.log"))?
             .lines()
             .last()
-            == Some(SYSTEM),
+            == Some(system),
         "unexpected system closure"
     );
     Ok(())
 }
 
-fn install(run: &Run, dir: &Path, public: Option<String>) -> Result<PathBuf> {
+fn install(
+    run: &Run,
+    dir: &Path,
+    public: Option<String>,
+    system: &str,
+    config: &str,
+    efi: bool,
+) -> Result<PathBuf> {
     let guest = dir.join("guest");
     let keys = dir.join("keys");
     let output_dir = dir.join("output");
@@ -230,7 +240,7 @@ fn install(run: &Run, dir: &Path, public: Option<String>) -> Result<PathBuf> {
             "--recursive",
             "--key-file",
             "/sign/private",
-            SYSTEM,
+            system,
         ]),
         180,
     )?;
@@ -248,7 +258,7 @@ fn install(run: &Run, dir: &Path, public: Option<String>) -> Result<PathBuf> {
             "copy",
             "--to",
             "/guest",
-            SYSTEM,
+            system,
         ]),
         300,
     )?;
@@ -258,10 +268,10 @@ fn install(run: &Run, dir: &Path, public: Option<String>) -> Result<PathBuf> {
         "--store",
         "/guest",
         "-qR",
-        SYSTEM,
+        system,
     ]))?;
     ensure!(
-        closure.lines().count() == 536 && closure.lines().any(|s| s == SYSTEM),
+        closure.lines().count() == 536 && closure.lines().any(|s| s == system),
         "unexpected guest inventory"
     );
     fs::write(run.dir.join("closure.txt"), closure)?;
@@ -282,20 +292,24 @@ fn install(run: &Run, dir: &Path, public: Option<String>) -> Result<PathBuf> {
     for (name, mode) in [("root", 0o700), ("tmp", 0o1777)] {
         fs::set_permissions(guest.join(name), fs::Permissions::from_mode(mode))?;
     }
-    fs::write(guest.join("etc/nixos/configuration.nix"), CONFIG)?;
+    fs::write(guest.join("etc/nixos/configuration.nix"), config)?;
     File::create_new(guest.join("etc/NIXOS"))?;
-    symlink(SYSTEM, guest.join("nix/var/nix/profiles/system-1-link"))?;
+    symlink(system, guest.join("nix/var/nix/profiles/system-1-link"))?;
     symlink("system-1-link", guest.join("nix/var/nix/profiles/system"))?;
     ensure!(
         guest
-            .join(SYSTEM.trim_start_matches('/'))
+            .join(system.trim_start_matches('/'))
             .join("init")
             .symlink_metadata()?
             .len()
             > 0,
         "missing init"
     );
-    let cache = run.root.join("_build/guest-images/nixos-root");
+    let cache = run.root.join(if efi {
+        "_build/guest-images/nixos-efi"
+    } else {
+        "_build/guest-images/nixos-root"
+    });
     fs::create_dir_all(&cache)?;
     for (artifact, pin) in [
         (
@@ -304,7 +318,11 @@ fn install(run: &Run, dir: &Path, public: Option<String>) -> Result<PathBuf> {
         ),
         (
             "initrd",
-            "a41be93554b47614ad39d732288c1b32c086d32ab6870df669cd218d754b051b",
+            if efi {
+                EFI_INITRD
+            } else {
+                "a41be93554b47614ad39d732288c1b32c086d32ab6870df669cd218d754b051b"
+            },
         ),
     ] {
         run.step(
@@ -313,13 +331,20 @@ fn install(run: &Run, dir: &Path, public: Option<String>) -> Result<PathBuf> {
                 "/out",
                 "/bin/cp",
                 "-L",
-                &format!("{SYSTEM}/{artifact}"),
+                &format!("{system}/{artifact}"),
                 &format!("/out/{artifact}"),
             ]),
             30,
         )?;
         let source = output_dir.join(artifact);
         verify(&source, pin)?;
+        if efi {
+            let file = guest.join("boot").join(artifact);
+            let mut out = File::create_new(&file)?;
+            std::io::copy(&mut File::open(&source)?, &mut out)?;
+            out.sync_all()?;
+            verify(&file, pin)?;
+        }
         let destination = cache.join(artifact);
         if destination.try_exists()? {
             verify(&destination, pin)?;
@@ -394,16 +419,22 @@ fn install(run: &Run, dir: &Path, public: Option<String>) -> Result<PathBuf> {
     Ok(disk)
 }
 
-pub(super) fn test(run: &Run, session: bool) -> Result<Value> {
+pub(super) fn test(run: &Run, session: bool, efi: bool) -> Result<Value> {
     let scratch = private_dir().tempdir()?;
     cleanup::subreaper()?;
-    build(run, scratch.path())?;
+    let system = if efi { EFI_SYSTEM } else { SYSTEM };
+    let config = if efi {
+        CONFIG.replace("/dev/vda", "/dev/vda1")
+    } else {
+        CONFIG.to_owned()
+    };
+    build(run, scratch.path(), system, &config)?;
     let temp = private_dir().tempdir()?;
     let key = temp.path().join("client");
     let public = session
         .then(|| installed_session::generate(run, &key, "client-key"))
         .transpose()?;
-    let disk = install(run, scratch.path(), public)?;
+    let disk = install(run, scratch.path(), public, system, &config, efi)?;
     let server = session
         .then(|| {
             fs::read_to_string(
@@ -415,6 +446,20 @@ pub(super) fn test(run: &Run, session: bool) -> Result<Value> {
         .transpose()?;
     finish_builder(run)?;
     drop(scratch);
+    if efi {
+        let (installed, digest) = disk_efi::nixos(run, &disk, system)?;
+        let pid = installed_session::boot(run, &installed, "nixos-amd64-efi.toml")?;
+        let text = fs::read_to_string(run.dir.join("root.console"))?;
+        ensure!(
+            text.contains("EXT4-fs (vda1): mounted filesystem")
+                && text.contains("aos-nixos login:")
+                && text.contains(system),
+            "missing NixOS EFI proof"
+        );
+        return Ok(
+            json!({"system":system,"closure_paths":536,"login_prompt":true,"disk_efi":digest,"pid":pid,"console":sha256_file(&run.dir.join("root.console"))?}),
+        );
+    }
     let first = installed_session::boot(run, &disk, "nixos-amd64-root.toml")?;
     if let Some(public) = server {
         let public = public

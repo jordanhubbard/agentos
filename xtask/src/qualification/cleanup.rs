@@ -35,6 +35,7 @@ pub(super) fn protected(suite: Suite) -> bool {
             Suite::ArmAuthority
                 | Suite::NixosDisk
                 | Suite::NixosRoot
+                | Suite::NixosEfi
                 | Suite::NixosSession
                 | Suite::RockyDisk
                 | Suite::RockyRoot

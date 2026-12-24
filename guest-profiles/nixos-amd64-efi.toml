@@ -1,0 +1,26 @@
+# Private partitioned installation with a separate pinned system closure.
+schema = 2
+id = "nixos-x86-64-efi"
+status = "runtime"
+extends = "nixos-amd64-root.toml"
+aliases = ["nixos-amd64-efi"]
+
+[target.cpu_features]
+required = ["fp", "simd", "x86-64-v2-clflush64"]
+
+[boot]
+disk_efi = true
+command_line = "earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 init=/nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f/init nohibernate root=fstab loglevel=7 lsm=landlock,yama,bpf panic=0 aos_disk_boot=1"
+
+[artifacts.kernel]
+cache = "_build/guest-images/nixos-efi/kernel"
+
+[artifacts.initrd]
+cache = "_build/guest-images/nixos-efi/initrd"
+sha256 = "b93e13da6ac0d227425bd42a3ace8b269fbda0693faf7c792f64b98e994a9374"
+
+[host.build]
+acquire_dir = "_build/guest-images/nixos-efi"
+
+[host.console]
+require = ["aos_disk_boot=1", "vda: vda1 vda2", "EXT4-fs (vda1): mounted filesystem", "Switch Root"]

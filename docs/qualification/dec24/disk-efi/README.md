@@ -9,6 +9,7 @@ and dosfstools 4.2. Build on a private local filesystem. Never use a device
 path. The fixture contains guest secrets and is unsuitable for distribution.
 
 ```sh
+# On the original Rocky-only commit c5e5b87750
 sha256sum -c docs/qualification/dec24/disk-efi/rocky.sha256
 TMPDIR=/var/tmp timeout -k 20 2700 make qualification-rocky-efi
 ```
@@ -85,3 +86,55 @@ harness with no remaining children. Separate process 2723677 passed
 the unchanged direct login assertions on a private copy of the earlier
 8 GiB installation. Neither probe authenticated a user or exercised
 post-login updates through this EFI loader.
+
+## Partitioned NixOS
+
+[Issue 485](https://github.com/jordanhubbard/agentos/issues/485)
+uses the same EFI machine. Use the [installed NixOS setup](../../runbook.md#intel-installed-distribution-tests)
+and EFI tools listed above. Check the current combined source hashes
+instead of the historical Rocky-only overlay when using the shared builder.
+
+```sh
+sha256sum -c docs/qualification/dec24/disk-efi/combined.sha256
+TMPDIR=/var/tmp timeout -k 20 3600 make qualification-nixos-efi
+```
+
+The original ext4 installation uses /dev/vda. The EFI variant
+builds the same release with /dev/vda1 and records the exact
+configuration inside the root. The first discovery run 9BJPua
+failed the old closure check. The next run mdGVQr failed the old
+initrd digest check. The kernel digest remained unchanged.
+The [separate profile](../../../../guest-profiles/nixos-amd64-efi.toml)
+records the new system and initrd, leaving the existing direct profile
+unchanged. A first shared-builder compilation failed due to a missing
+Read import, fixed before launching the qualification.
+
+The host verifies the kernel and initrd copied from the new closure,
+places them under /boot and builds an 8 GiB ext4 filesystem. It stages
+that filesystem starting at sector 2048 of a new sparse file and
+appends the EFI partition at sector 16779264. GRUB reads both files
+from the first partition. The NixOS generation is fixed in the EFI
+application. Changing the active system link alone cannot upgrade
+this loader. The builder needs additional free space for both disk files.
+
+[Run 9OdBSi](nixos.json) took 241.563 s from the qualification
+harness start, including provisioning. [Selected events](nixos.jsonl)
+and [console excerpt](nixos-console.txt) show the guest-selected
+boot path and login. The guest reported errors for the ACPI global
+lock and RTC event. Neither feature is qualified. The direct and EFI
+NixOS builds both warned about libcrypt resolution in initrd generation.
+The new profile proved a login prompt only. The SSH and package upgrade
+tests on the original root do not transfer to it.
+
+## Regression scope
+
+The [host checks and board markers](regression.txt) record passing
+locked xtask, test-host and policy checks for both overlays over
+0671d51adc. The full gate on the Rocky overlay passed 25 ARM,
+10 generic PC and 10 RISC-V checks. The subsequent shared builder
+changes only host qualification and guest profile inputs. The target
+C and kernel build inputs match the preceding gate. The combined
+overlay passed the NixOS EFI run above, a [fresh Rocky installation
+and EFI boot](rocky-combined.json) in 344.386 s and an [original NixOS
+direct installation and boot](nixos-direct.json) in 275.043 s.
+All three reported successful cleanup. No physical test was attempted.

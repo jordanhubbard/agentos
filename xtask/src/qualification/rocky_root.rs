@@ -1,12 +1,11 @@
 //! Build an offline fixture with Anaconda. Only the subsequent Intel
 //! firmware test exercises the guest through agentOS.
 use super::*;
-mod efi;
 use std::io::Read;
-const BYTES: u64 = 8 << 30;
+pub(super) const BYTES: u64 = 8 << 30;
 const ISO: &str = "56772c6c07464ea8e55b64cb5ec2448d16e1b4673b8041678dacfd540131401c";
 
-fn root_region(sector: &[u8; 512]) -> Result<(u64, u64)> {
+pub(super) fn root_region(sector: &[u8; 512], capacity: u64) -> Result<(u64, u64)> {
     ensure!(
         sector[510..] == [0x55, 0xaa] && sector[450] == 0x83,
         "expected DOS Linux partition"
@@ -16,7 +15,7 @@ fn root_region(sector: &[u8; 512]) -> Result<(u64, u64)> {
     ensure!(
         start >= 2048
             && count >= 6 * 1024 * 1024 * 2
-            && start + count <= BYTES / 512
+            && start + count <= capacity / 512
             && [466, 482, 498].iter().all(|&i| sector[i] == 0),
         "unexpected partition layout"
     );
@@ -27,7 +26,7 @@ fn inspect(run: &Run, disk: &Path, booted: bool) -> Result<String> {
     let mut file = File::open(disk)?;
     ensure!(file.metadata()?.len() == BYTES, "wrong disk size");
     file.read_exact(&mut sector)?;
-    let (start, count) = root_region(&sector)?;
+    let (start, count) = root_region(&sector, BYTES)?;
     let tmp = private_dir().tempdir()?;
     let part = tmp.path().join("root.ext4");
     run.step(
@@ -153,7 +152,7 @@ pub(super) fn test(run: &Run, session: bool, disk_efi: bool) -> Result<Value> {
     );
     let release = inspect(run, &disk, false)?;
     if disk_efi {
-        let digest = efi::prepare(run, &disk)?;
+        let digest = disk_efi::rocky(run, &disk)?;
         let pid = installed_session::boot(run, &disk, "rocky-amd64-efi.toml")?;
         let console = fs::read_to_string(run.dir.join("root.console"))?;
         ensure!(
@@ -184,10 +183,10 @@ fn fixture_requires_one_in_bounds_linux_partition() {
     mbr[454..458].copy_from_slice(&2048u32.to_le_bytes());
     let count = BYTES / 512 - 2048;
     mbr[458..462].copy_from_slice(&(count as u32).to_le_bytes());
-    assert_eq!(root_region(&mbr).unwrap(), (2048, count));
+    assert_eq!(root_region(&mbr, BYTES).unwrap(), (2048, count));
     for (i, bad) in [(511, 0), (450, 0xee), (466, 0x83), (455, 0), (461, 0xff)] {
         let mut corrupt = mbr;
         corrupt[i] = bad;
-        assert!(root_region(&corrupt).is_err());
+        assert!(root_region(&corrupt, BYTES).is_err());
     }
 }
