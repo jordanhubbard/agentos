@@ -706,6 +706,64 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
     )
 }
 
+// These are board-counter observations, never host clock timestamps.
+pub(super) fn receiver_path(output: &str, trace: &Value) -> Result<Value> {
+    let read = |prefix: &str| -> Result<u64> {
+        let mut lines = output.lines().filter_map(|s| s.strip_prefix(prefix));
+        let hex = lines.next().context("missing receiver clock sample")?;
+        ensure!(
+            lines.next().is_none() && hex.len() == 16 && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            "ambiguous receiver clock sample"
+        );
+        Ok(u64::from_str_radix(hex, 16)?)
+    };
+    let driver = read("\x1b[36m[net_pd]\x1b[0m rx-clock=")?;
+    let queue = read("\x1b[36m[net_virt]\x1b[0m [net_virt] rx-clock=")?;
+    let origin = trace["origin_ticks"]
+        .as_u64()
+        .context("missing activation counter")?;
+    let hz = trace["hz"]
+        .as_u64()
+        .filter(|&v| v > 0)
+        .context("missing frequency")?;
+    let progress = live_queues(trace, &trace["hz"])?;
+    let end = progress["first_rx_us"]
+        .as_u64()
+        .context("missing RX time")?;
+    ensure!(origin <= driver && driver <= queue, "receiver clock order");
+    let elapsed = |ticks: u64| u128::from(ticks - origin) * 1_000_000 / u128::from(hz);
+    let first = elapsed(driver);
+    let publish = elapsed(queue);
+    ensure!(publish <= u128::from(end), "late receiver queue sample");
+    Ok(
+        json!({"driver_ticks":driver,"enqueue_ticks":queue,"activation_to_driver_us":first,
+        "driver_to_queue_us":publish-first,"queue_to_vmm_us":u128::from(end)-publish}),
+    )
+}
+
+#[test]
+fn first_receive_times_are_bounded_and_attributed() -> Result<()> {
+    let trace = json!({"origin_ticks":16,"hz":2000000,"lost":0,"wake":1,"maintenance":1,"multi_slot_samples":0,
+        "rx_progress":true,"tx_progress":true,"events":[[0,0,0,0,0,0,1],[40,1,0,1,2,0,2],[50,1,1,0,0,0,3]]});
+    let lines="\x1b[36m[net_pd]\x1b[0m rx-clock=0000000000000020\n\x1b[36m[net_virt]\x1b[0m [net_virt] rx-clock=0000000000000030\n";
+    assert_eq!(
+        receiver_path(lines, &trace)?,
+        json!({"driver_ticks":32,"enqueue_ticks":48,
+        "activation_to_driver_us":8,"driver_to_queue_us":8,"queue_to_vmm_us":24})
+    );
+    for bad in [
+        lines.repeat(2),
+        lines.replace("net_pd", "net_virt"),
+        lines.replace("0020", "00xz"),
+        lines.replace("0020", "000f"),
+        lines.replace("0030", "0011"),
+        lines.replace("0030", "ffff"),
+    ] {
+        assert!(receiver_path(&bad, &trace).is_err());
+    }
+    Ok(())
+}
+
 pub(super) fn check_ring_output(output: &str) -> Result<()> {
     let mut lines = output
         .lines()
@@ -1229,6 +1287,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 && (period == "seven-guest40"
                     || period == "seven-io10"
                     || period == "seven-ring"
+                    || period == "seven-path"
                     || serial.try_exists()?)
             {
                 let output = fs::read_to_string(serial).context("missing receiver serial")?;
@@ -1240,8 +1299,18 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     actual == *v,
                     "receiver serial disagrees with scheduling receipt"
                 );
-                if period == "seven-ring" {
+                if period == "seven-ring" || period == "seven-path" {
                     check_ring_output(&output)?;
+                }
+                if period == "seven-path" {
+                    let path = receiver_path(&output, &e["receiver_rx"])?;
+                    ensure!(e["receiver_path"] == path, "receiver path changed");
+                    row["receiver_path"] = path;
+                } else {
+                    ensure!(
+                        e.get("receiver_path").is_none() && !output.contains("rx-clock="),
+                        "unexpected receiver path evidence"
+                    );
                 }
             }
             ensure!(
@@ -1251,6 +1320,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                         || period == "seven-guest40"
                         || period == "seven-io10"
                         || period == "seven-ring"
+                        || period == "seven-path"
                         || fast)
                         && v["short_vcpu"] == fast
                         && v["short_monitor_only"] == !fast

@@ -176,6 +176,9 @@ fn damaged_rescue_or_failed_retry_keeps_staged_owner() {
         "single40-repair-bad",
         "single40-repair-repeat",
         "single40-planned-parallel-damage",
+        "ring475-repair-bad",
+        "ring475-repair-repeat",
+        "ring475-planned-parallel-damage",
     ] {
         let dir = repair_proof().join(name);
         let result: Value =
@@ -425,6 +428,64 @@ fn reject_mixed_or_ambiguous_live_receiver_launches() {
         assert!(
             !output.status.success() && output.stdout.is_empty() && message.contains(reason),
             "{message}"
+        );
+    }
+}
+
+#[test]
+fn live_receive_stage_times_bind_to_their_service_logs() {
+    let root = repair_proof();
+    let first = root.join("rxpath-1");
+    let trial = |dir: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .env("AOS_REQUIRE_LIVE", "1")
+            .args(["check-fp-series", "--"])
+            .arg(dir)
+            .arg(root.join("rxpath-2"))
+            .arg(root.join("rxpath-3"))
+            .output()
+            .unwrap()
+    };
+    let original = trial(&first);
+    let report: Value = serde_json::from_slice(&original.stdout).unwrap();
+    let row = &report["trials"][0];
+    assert_eq!(row["receiver_period"], "seven-path");
+    let path = &row["receiver_path"];
+    assert_eq!(
+        path["activation_to_driver_us"].as_u64().unwrap()
+            + path["driver_to_queue_us"].as_u64().unwrap()
+            + path["queue_to_vmm_us"].as_u64().unwrap(),
+        row["live"]["vmm_queues"]["first_rx_us"]
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    for file in [
+        "result.json",
+        "events.jsonl",
+        "receiver-cpu.json",
+        "clock-start.console",
+        "clock-finish.console",
+    ] {
+        fs::copy(first.join(file), tmp.path().join(file)).unwrap();
+    }
+    let serial = fs::read_to_string(first.join("target.serial")).unwrap();
+    let stamp = format!("rx-clock={:016x}", path["driver_ticks"].as_u64().unwrap());
+    for altered in [
+        serial.replace(&stamp, ""),
+        serial.replace(
+            &stamp,
+            &format!(
+                "rx-clock={:016x}",
+                path["driver_ticks"].as_u64().unwrap() + 1
+            ),
+        ),
+    ] {
+        fs::write(tmp.path().join("target.serial"), altered).unwrap();
+        let rejected = trial(tmp.path());
+        assert!(!rejected.status.success() && rejected.stdout.is_empty());
+        let why = String::from_utf8_lossy(&rejected.stderr);
+        assert!(
+            why.contains("receiver clock") || why.contains("receiver path changed"),
+            "{why}"
         );
     }
 }

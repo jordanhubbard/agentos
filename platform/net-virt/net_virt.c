@@ -34,6 +34,9 @@
 #include <contracts/net-service/interface.h>
 #include <platform/net_layout.h>
 #include <platform/net_host_layout.h>
+#ifdef AGENTOS_RECEIVER_PATH
+#include <platform/receiver_clock.h>
+#endif
 #include <platform/net_virt_pump.h>
 #include <platform/net_rebind.h>
 #include <platform/vnet.h>
@@ -300,6 +303,9 @@ static uint32_t nv_rx_from_net_pd(nv_client_t *c)
         nv_copy(c->q.rx_data + (uint32_t)buf.io_or_offset,
                 (const uint8_t *)AGENTOS_NET_SHARED_VA + off, len);
         buf.len = (uint16_t)len;
+#ifdef AGENTOS_RECEIVER_PATH
+        const uint64_t first = c->rx_marked ? 0 : aos_receiver_ticks();
+#endif
         if (aos_net_queue_enqueue(c->q.rx_active, c->q.capacity, buf) != 0) {
             buf.len = 0u;
             (void)aos_net_queue_enqueue(c->q.rx_free, c->q.capacity, buf);
@@ -309,6 +315,11 @@ static uint32_t nv_rx_from_net_pd(nv_client_t *c)
         c->rx_total++;
         if (!c->rx_marked) {
             c->rx_marked = 1u;
+#ifdef AGENTOS_RECEIVER_PATH
+            char stamp[] = "0000000000000000";
+            aos_receiver_hex(stamp, first);
+            nv_log("rx-clock=%s", stamp);
+#endif
             nv_log("RX delivered from net_pd");
         }
     }

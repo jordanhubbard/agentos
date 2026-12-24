@@ -118,6 +118,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-guest40"
             | "seven-io10"
             | "seven-ring"
+            | "seven-path"
             | "eight"
     );
     if combined || profile == "net" {
@@ -146,7 +147,7 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
     let fast = profile == "seven-refill-10ms";
     let io10 = profile == "seven-io10";
-    let ring = profile == "seven-ring";
+    let ring = matches!(profile, "seven-ring" | "seven-path");
     ensure!(
         serial
             .lines()
@@ -215,6 +216,10 @@ fn period_profile() -> Result<String> {
         .into_string()
         .map_err(|_| anyhow::anyhow!("invalid receiver period"))?;
     receiver_services(&profile)?;
+    ensure!(
+        !matches!(profile.as_str(), "seven-ring" | "seven-path") || guest_clock::live(),
+        "diagnostic logging requires live pages"
+    );
     Ok(profile)
 }
 
@@ -2402,10 +2407,15 @@ pub(super) fn import_stopped(
             }
             receipt["released"] = json!(true);
         }
-        if std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-ring") {
-            crate::cmd_test::qualification::receiver_series::check_ring_output(
-                &fs::read_to_string(run.dir.join("target.serial"))?,
-            )?;
+        let period = period_profile()?;
+        if matches!(period.as_str(), "seven-ring" | "seven-path") {
+            use crate::cmd_test::qualification::receiver_series;
+            let output = fs::read_to_string(run.dir.join("target.serial"))?;
+            receiver_series::check_ring_output(&output)?;
+            if period == "seven-path" {
+                receipt["receiver_path"] =
+                    receiver_series::receiver_path(&output, &receipt["receiver_rx"])?;
+            }
         }
         receipt["activated"] = json!(true);
         receipt["execution"] = json!({"pid":pid,"uptime":[live.uptime,t],"awake_ms":awake,"dispatch_ms":dispatch,"within_dispatch_target":dispatch<5000,"memory_sha256":pages_digest,"memory_bytes":pages.len(),

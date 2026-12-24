@@ -23,6 +23,9 @@
  */
 
 #include <platform/net_host_layout.h>
+#ifdef AGENTOS_RECEIVER_PATH
+#include <platform/receiver_clock.h>
+#endif
 #include <platform/virtio_host_transport.h>
 #include <contracts/net-service/interface.h>
 
@@ -696,6 +699,9 @@ static uint32_t net_host_poll_rx(void)
                     AGENTOS_NET_HOST_RX_DATA_OFF +
                     id * AGENTOS_NET_HOST_BUFFER_SIZE +
                     AGENTOS_NET_HOST_HEADER_SIZE);
+#ifdef AGENTOS_RECEIVER_PATH
+            const uint64_t first = net_host_rx_marked ? 0 : aos_receiver_ticks();
+#endif
             if (!net_host_deliver(frame, len)) {
                 break;
             }
@@ -704,6 +710,11 @@ static uint32_t net_host_poll_rx(void)
             iface_rx_bytes += len;
             if (!net_host_rx_marked) {
                 net_host_rx_marked = 1u;
+#ifdef AGENTOS_RECEIVER_PATH
+                char stamp[] = "rx-clock=0000000000000000\n";
+                aos_receiver_hex(stamp + sizeof("rx-clock=") - 1, first);
+                log_drain_write(17, 17, stamp);
+#endif
                 log_drain_write(17, 17,
                     "[net_pd] HOST_RX: QEMU bus.16 frame received\n");
             }

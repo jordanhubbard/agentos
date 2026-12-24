@@ -3667,3 +3667,14 @@ and application evidence on their existing paths. Check the serial
 sink for attributed activation and network messages and reject loss
 notices. Retain the seven-guest40 trial count, shortened retry rule,
 corruption controls and timing gates.
+
+### First receive on the QEMU ARM board clock (#475)
+
+Use seven-path for one diagnostic transfer under the same workload,
+with the existing per-PD log channels. Require exactly one driver
+and virtualizer reading, ordered between the VMM activation origin
+and first observed change of its RX queue index. Recompute intervals
+from raw evidence. Reject missing, duplicate, malformed or out-of-order
+samples. No data bytes, network addresses, guest counters or additional
+capability grants belong in these stamps. A diagnostic transfer cannot
+establish the series deadline.

@@ -7,7 +7,11 @@ pub(super) fn snapshot(mem: &File, offset: u64, hz: u64) -> Result<Value> {
     mem.read_exact_at(&mut header, offset)?;
     let mut data = [0u8; 4080];
     mem.read_exact_at(&mut data, offset + 16)?;
-    decode(&header, &data, hz)
+    let mut result = decode(&header, &data, hz)?;
+    if std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-path") {
+        result["origin_ticks"] = json!(u64::from_le_bytes(data[..8].try_into()?));
+    }
+    Ok(result)
 }
 
 fn decode(header: &[u8; 16], data: &[u8; 4080], hz: u64) -> Result<Value> {

@@ -478,3 +478,43 @@ and its callback took 7.680089 s measured from the first request.
 The other callbacks took 5.415414 and 5.138147 s. These results
 neither isolate a causal effect of the logging change nor qualify
 a receiver profile.
+
+[Bad rescue](ring475-repair-bad/events.jsonl), [repeat corruption](ring475-repair-repeat/events.jsonl)
+and [unprotected damage](ring475-planned-parallel-damage/events.jsonl)
+with seven-ring each retained staged-1 and reaped the receiver.
+The negative replay tests also reject commit, activation or writer
+events and verify the corresponding fault. No child remained.
+
+### Timing the first receive
+
+The [seven-path overlay](rxpath.sha256) on 6c96cea2fa keeps the same
+ring and reservations and adds two local counter observations on the
+dedicated standby. Read CNTPCT before the first successful driver
+delivery and just before publishing the first received frame to the
+VMM queue. Emit only the ticks through each service's existing ring.
+The VMM's existing first record supplies the activation counter. Use
+the first observed RX index change as the endpoint. These are ordered
+stage observations on one isolated, initially idle link. They do not
+identify packets or separate execution from scheduling or IPC waits.
+The VMM offset is rounded down to microseconds. Do not compare
+absolute counters to host time or across boards.
+
+The first diagnostic transfer was extended to a full [three-trial
+series](rxpath-series.json). The board gate was running concurrently.
+Times below are in milliseconds except the final column.
+
+| Trial | Activation to driver | Driver to queue | Queue to VMM | Shortened retries | Callback (s) |
+|---|---:|---:|---:|---:|---:|
+| [1](rxpath-1/result.json) | 5.962 | 101.059 | 44.837 | 0 | 5.143775 |
+| [2](rxpath-2/result.json) | 6.655 | 200.362 | 3.638 | 1 | 4.901947 |
+| [3](rxpath-3/result.json) | 25.073 | 100.571 | 5.036 | 1 | 4.604866 |
+
+The series failed the deadline on trial 1. Host regression passed
+382 unit tests with one ignored and ten live replay tests. The tests
+remove a driver record and alter a single tick, requiring rejection.
+
+```sh
+AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-path AOS_FP_TARGET_SCAN=repair make qualification-live-migration
+d=docs/qualification/dec24/live-repair
+make qualification-check-live-migration FP_RUNS="$d/rxpath-1 $d/rxpath-2 $d/rxpath-3"
+```
