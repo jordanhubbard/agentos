@@ -28,8 +28,21 @@ pub(super) fn interrupt(
     req: &Request,
     child: &mut Process,
 ) -> Result<Fence> {
+    if std::env::var_os("AOS_TEST_HOLD_OPERATOR").is_some() {
+        sleep(Duration::from_secs(180));
+        bail!("missed live operator kill");
+    }
+    witness(run, store, req, child, false)
+}
+
+fn witness(
+    run: &Run,
+    store: &Cluster,
+    req: &Request,
+    child: &mut Process,
+    ancestor: bool,
+) -> Result<Fence> {
     let deadline = Instant::now() + Duration::from_secs(150);
-    let pid = child.0.id();
     while !req.evidence.join("active").try_exists()? {
         ensure!(
             child.0.try_wait()?.is_none() && Instant::now() < deadline,
@@ -37,6 +50,21 @@ pub(super) fn interrupt(
         );
         sleep(Duration::from_millis(50));
     }
+    let parent = child.0.id();
+    let pid = if ancestor {
+        let children = fs::read_to_string(format!("/proc/{parent}/task/{parent}/children"))?;
+        let pid = children
+            .trim()
+            .parse::<u32>()
+            .context("expected one launcher")?;
+        ensure!(
+            pid > 1 && fs::read_link(format!("/proc/{pid}/exe"))? == std::env::current_exe()?,
+            "unexpected launcher"
+        );
+        pid
+    } else {
+        parent
+    };
     let pair = tokens(store)?;
     ensure!(get(store, OWNER)? == req.nonce, "wrong live owner");
     let records = fs::read_to_string(req.evidence.join("events.jsonl"))?
@@ -76,23 +104,27 @@ pub(super) fn interrupt(
     child.0.kill()?;
     ensure!(
         child.0.wait()?.signal() == Some(libc::SIGKILL),
-        "missed launcher kill"
+        "missed child kill"
     );
     let deadline = Instant::now() + Duration::from_secs(10);
-    for &id in &ids {
+    let mut adopted = ids.clone();
+    if ancestor {
+        adopted.insert(0, i32::try_from(pid)?);
+    }
+    for &id in &adopted {
         loop {
             let mut status = 0;
             let got = unsafe { libc::waitpid(id, &mut status, libc::WNOHANG) };
             if got == id {
                 ensure!(
                     libc::WIFSIGNALED(status) && libc::WTERMSIG(status) == libc::SIGKILL,
-                    "unexpected emulator exit"
+                    "unexpected adopted exit"
                 );
                 break;
             }
             ensure!(
                 got == 0 && Instant::now() < deadline,
-                "missing adopted QEMU {id}"
+                "missing adopted process {id}"
             );
             sleep(Duration::from_millis(20));
         }
@@ -101,7 +133,7 @@ pub(super) fn interrupt(
         get(store, OWNER)? == req.nonce && tokens(store)? == pair,
         "lost active state"
     );
-    run.event(json!({"attempt":"active-loss","nonce":req.nonce,"reaped_launcher":pid,"adopted_qemu":ids,"signal":"SIGKILL","members":pair}))?;
+    run.event(json!({"attempt":"active-loss","nonce":req.nonce,"killed":parent,"operator_loss":ancestor,"reaped_launcher":pid,"adopted_qemu":ids,"signal":"SIGKILL","members":pair}))?;
     Ok(Fence {
         owner: req.nonce.clone(),
         pair,
@@ -197,7 +229,7 @@ pub fn operator(resume: bool) -> Result<()> {
     bail!("missed operator fault")
 }
 
-fn spawn(run: &Run, req: &Request, tmp: &Path, resume: bool) -> Result<Process> {
+fn spawn(run: &Run, req: &Request, tmp: &Path, resume: bool, hold: bool) -> Result<Process> {
     let label = if resume { "replacement" } else { "publisher" };
     let mut request = req.clone();
     request.evidence = run.dir.join(label);
@@ -207,6 +239,9 @@ fn spawn(run: &Run, req: &Request, tmp: &Path, resume: bool) -> Result<Process> 
         .env("PATH", std::env::var_os("PATH").context("PATH")?)
         .env("TMPDIR", tmp)
         .arg("qualification-fence-operator");
+    if hold {
+        cmd.env("AOS_TEST_HOLD_OPERATOR", "1");
+    }
     if resume {
         cmd.arg("--resume");
         request.nonce = "0".repeat(32);
@@ -219,6 +254,18 @@ fn spawn(run: &Run, req: &Request, tmp: &Path, resume: bool) -> Result<Process> 
 }
 
 pub(super) fn recover(run: &Run, store: &mut Cluster, req: &mut Request) -> Result<()> {
+    scenario(run, store, req, false)?;
+    crate::cmd_test::qualification::cleanup::subreaper()?;
+    let nested = Run {
+        root: run.root.clone(),
+        dir: run.dir.join("live-operator"),
+        start: Instant::now(),
+    };
+    fs::create_dir(&nested.dir)?;
+    scenario(&nested, store, req, true)
+}
+
+fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, early: bool) -> Result<()> {
     req.retired = [prior(store, NEXT, PC)?, prior(store, NEXT, ARM)?];
     issue(store, req, NEXT, 180)?;
     let key = format!("fences/cold/{}", req.nonce);
@@ -227,20 +274,29 @@ pub(super) fn recover(run: &Run, store: &mut Cluster, req: &mut Request) -> Resu
         roles::deny(run, store, role, &["del", &key])?;
     }
     let tmp = private_dir().tempdir()?;
-    let mut publisher = spawn(run, req, tmp.path(), false)?;
-    let deadline = Instant::now() + Duration::from_secs(210);
-    while !run.dir.join("publisher/published").try_exists()? {
+    let mut publisher = spawn(run, req, tmp.path(), false, early)?;
+    if early {
+        let mut live = req.clone();
+        live.evidence = run.dir.join("publisher/active-loss");
+        let proof = witness(run, store, &live, &mut publisher, true)?;
+        ensure!(get(store, &key)?.is_empty(), "premature proof");
+        proof.commit(run, store, false)?;
+        proof.publish(run, store)?;
+    } else {
+        let deadline = Instant::now() + Duration::from_secs(210);
+        while !run.dir.join("publisher/published").try_exists()? {
+            ensure!(
+                publisher.0.try_wait()?.is_none() && Instant::now() < deadline,
+                "publisher failed before cut"
+            );
+            sleep(Duration::from_millis(50));
+        }
+        publisher.0.kill()?;
         ensure!(
-            publisher.0.try_wait()?.is_none() && Instant::now() < deadline,
-            "publisher failed before cut"
+            publisher.0.wait()?.signal() == Some(libc::SIGKILL),
+            "missed publisher kill"
         );
-        sleep(Duration::from_millis(50));
     }
-    publisher.0.kill()?;
-    ensure!(
-        publisher.0.wait()?.signal() == Some(libc::SIGKILL),
-        "missed publisher kill"
-    );
     tmp.close()?;
     enrollment::restart_as(run, store, "sealed", NEXT)?;
     let proof = Fence {
@@ -264,7 +320,7 @@ pub(super) fn recover(run: &Run, store: &mut Cluster, req: &mut Request) -> Resu
         "stale fence changed state"
     );
     let tmp = private_dir().tempdir()?;
-    let mut replacement = spawn(run, req, tmp.path(), true)?;
+    let mut replacement = spawn(run, req, tmp.path(), true, false)?;
     replacement.finish(45)?;
     run.event(json!({"killed_publisher":publisher.0.id(),"replacement":replacement.0.id(),"owner":proof.owner}))?;
     proof.commit(run, store, false)?;

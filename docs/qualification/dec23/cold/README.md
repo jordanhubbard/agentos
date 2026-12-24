@@ -154,3 +154,37 @@ reconstruct a proof from logs. The trusted harness still holds the
 credentials and storage. This experiment covers death after proof
 publication on one Linux host. It cannot recover a lost host or
 authorize reuse of remote writable storage.
+
+## Operator loss with live boards
+
+[Issue 474](https://github.com/jordanhubbard/agentos/issues/474)
+adds a second cut to `make qualification-installed-cold`. Acceptance
+requires the previous restart case, a live operator death before
+publication, independently witnessed descendant exits, failed release
+without proof, continuing exclusion across voter restart and new
+authenticated boots after conditional retirement.
+
+The Linux harness becomes a subreaper before starting the second
+operator. It checks that its child has exactly one launcher running
+the expected executable. It matches the launcher's two children to
+the two running tokens and board executables. The harness signals
+only its own operator. It requires the operator's SIGKILL status and
+collects individual waitpid results for the adopted launcher and each
+emulator. All three must also have died by SIGKILL. It checks that
+the same owner and pair remain and that the proof is absent. A
+conditional release must fail before the harness publishes its proof.
+The same quorum restart, replacement, stale and replay checks follow.
+
+The [tested files](live-operator-overlay.sha256) on 5ba18dbae8 passed
+in [207.238 s](live-operator.json). The [process records](live-operator.jsonl)
+show operator 2267577, launcher 2267578 and QEMU children 2282814
+and 2298925. Replacement 2314394 consumed the proof. [Board records](live-operator-boards.jsonl)
+cover six PC99 and six ARM virt launches across both cuts. Local
+evidence is in cluster-cold-AZ3b4n. Scratch was removed and no tracked
+children remained. The same files passed `make test-host policy-check`
+and the locked xtask unit run with 377 passes and one ignored test.
+
+Both cuts rely on the same Linux kernel and the trusted harness. If
+the last witness dies before publication or any exit cannot be proved,
+leave ownership in place and stop dispatch pending independent fencing.
+Neither test transfers guest CPU state or grants storage ownership.

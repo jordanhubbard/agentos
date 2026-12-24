@@ -2863,8 +2863,11 @@ exits before publishing the owner and pair under that prefix. A new
 operator can consume that record once. Both operators are trusted
 Linux processes under a surviving test harness that holds the original
 keys. Recovery trusts quorum durability, operator integrity and no
-rollback of the voter data. Loss before publication requires independent
-fencing. This authority does not extend to remote hosts or storage.
+rollback of the voter data. Before publication a surviving Linux
+subreaper can supply independent fencing by verifying ancestry and
+collecting all three adopted exit statuses.
+Without a witness, block dispatch. This authority does not extend to
+remote hosts or storage.
 
 ### Intel installed-root qualification
 
