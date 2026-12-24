@@ -4940,3 +4940,12 @@ unpaired pressure, IRQ input and default child-spawn. Require 100
 complete timing rows per applicable series and the existing checks.
 Exercise deliberate interleaving as a negative and do not treat the
 UART as atomic across multiple messages. Run the default gate.
+
+### Parallel bundle publication (#499)
+
+Use a disposable Arm tree. Invalidate the generator outputs individually
+and together. Require one generator invocation for each parallel build,
+all three products present, byte equality between both binaries and
+their embedded object sections, and repeated complete paired report
+receipts. Keep earlier failures. Exercise the uninstrumented build and
+the trust anchor and image verification gates on the corrected rules.

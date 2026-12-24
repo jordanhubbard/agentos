@@ -1,0 +1,12 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+Parallel bundle evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/replay/_build/evidence/parallel-bundle.j8czMd04
+PASS: clean, one writer and matching embedded objects
+PASS: agentos_pd_bundle.bin, one writer and matching embedded objects
+PASS: agentos_pd_manifest.bin, one writer and matching embedded objects
+PASS: boot_manifest_pubkey.h, one writer and matching embedded objects
+PASS: all, one writer and matching embedded objects

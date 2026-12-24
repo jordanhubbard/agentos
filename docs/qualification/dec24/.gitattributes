@@ -81,3 +81,4 @@ trace-frame/*.patch -text -whitespace
 trace-frame/*.log -text -whitespace
 trace-snapshot/**/*.log -text -whitespace
 trace-snapshot/**/*.patch -text -whitespace
+parallel-bundle/**/*.log -text -whitespace

@@ -507,3 +507,31 @@ qualification-trace-thread-probe: qualification-trace-wait-probe
 .PHONY: qualification-trace-pause-probe
 qualification-trace-pause-probe: TRACE_PROBE_FLAGS := -D_GNU_SOURCE -DAOS_BATCH_OBSERVER=1 -DAOS_THREAD_OBSERVER=1 -DAOS_THREAD_PAUSE=1
 qualification-trace-pause-probe: qualification-trace-wait-probe
+
+# Dedicated output tree. Move only this test's products, never a caller's image.
+.PHONY: test-parallel-bundle
+test-parallel-bundle:
+	@mkdir -p _build/evidence
+	@set -eu; \
+	dir=$$(mktemp -d "$(CURDIR)/_build/evidence/parallel-bundle.XXXXXXXX"); \
+	echo "Parallel bundle evidence: $$dir"; \
+	for product in clean agentos_pd_bundle.bin agentos_pd_manifest.bin boot_manifest_pubkey.h all; do \
+		case "$$product" in \
+			clean) ;; \
+			all) mkdir "$$dir/prior"; mv "$$dir/agentos_pd_bundle.bin" "$$dir/agentos_pd_manifest.bin" "$$dir/boot_manifest_pubkey.h" "$$dir/prior/" ;; \
+			*) mv "$$dir/$$product" "$$dir/prior-$$product" ;; \
+		esac; \
+		log="$$dir/$$product.log"; \
+		timeout -k 15 360 $(MAKE) -j4 build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=4 BUILD_DIR="$$dir" >"$$log" 2>&1 || { tail -30 "$$log"; exit 1; }; \
+		test "$$(grep -c '^\[gen-pd-bundle\] wrote .*agentos_pd_bundle.bin:' "$$log")" = 1 || { echo "expected one writer in $$log"; exit 1; }; \
+		test -s "$$dir/boot_manifest_pubkey.h"; \
+		for section in bundle manifest; do \
+			file="$$dir/agentos_pd_$$section"; \
+			test -s "$$file.bin"; \
+			llvm-objcopy --dump-section ".pd_$$section=$$file.extracted" "$$file.o" "$$file.copy"; \
+			cmp "$$file.bin" "$$file.extracted"; \
+		done; \
+		(cd "$$dir" && sha256sum agentos.img agentos_pd_bundle.bin agentos_pd_manifest.bin boot_manifest_pubkey.h >"$$product.sha256"); \
+		cmp "$$dir/clean.sha256" "$$dir/$$product.sha256"; \
+		echo "PASS: $$product, one writer and matching embedded objects"; \
+	done

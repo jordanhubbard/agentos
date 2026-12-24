@@ -2224,31 +2224,18 @@ _LOADER_DEP :=
 endif
 
 ifneq ($(filter $(ARCH),aarch64 x86_64 riscv64),)
-# Step 2: Generate the PD bundle after all service PD ELFs and the final
-# system TOML have been selected. One `xtask gen-pd-bundle` invocation
-# always produces all three outputs together (PD_BUNDLE, the signed boot
-# manifest PD_MANIFEST, and its public-key header PD_MANIFEST_PUBKEY_HDR —
-# see cmd_gen_pd_bundle.rs) and the invocation is cheap/idempotent, so each
-# of the three gets its own full recipe below rather than one target with
-# the other two as recipe-less co-targets. A recipe-less co-target rule
-# (`$(PD_MANIFEST) $(PD_MANIFEST_PUBKEY_HDR): $(PD_BUNDLE)`, with no
-# commands) looks like it tracks all three as outputs, but only actually
-# regenerates PD_BUNDLE: if just PD_MANIFEST is deleted while PD_BUNDLE
-# stays current, make considers the co-target rule satisfied (PD_BUNDLE
-# didn't change) and never re-runs the recipe, so the later
-# `$(PD_MANIFEST_OBJ): $(PD_MANIFEST)` objcopy rule fails on a missing
-# input. Giving each file its own full recipe means deleting any one of
-# the three — individually or together — always regenerates all three.
-$(PD_BUNDLE): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CONFIG_STAMP) $(PD_ANCHOR_STAMP) $(PD_ANCHOR_KEY_FILES)
-	cargo run -p xtask -- gen-pd-bundle \
-		--system $(SYSTEM_TOML) \
-		--pd-dir $(BUILD_DIR) \
-		--out $(PD_BUNDLE) \
-		--manifest-out $(PD_MANIFEST) \
-		--pubkey-header-out $(PD_MANIFEST_PUBKEY_HDR) $(PD_ANCHOR_PROBE_FLAG) \
-		--anchor-selection-stamp $(PD_ANCHOR_STAMP)
+# One generator writes all three files. Every consumer must wait for
+# that invocation to finish before reading any of them, even under -j.
+# An absent sibling invalidates the set, including when the only goal
+# is a different sibling. Use a common stamp for pre-4.3 GNU Make too.
+PD_PRODUCTS := $(PD_BUNDLE) $(PD_MANIFEST) $(PD_MANIFEST_PUBKEY_HDR)
+PD_PRODUCTS_STAMP := $(BUILD_DIR)/pd_products.stamp
+ifneq ($(words $(wildcard $(PD_PRODUCTS))),3)
+$(PD_PRODUCTS_STAMP): FORCE
+endif
 
-$(PD_MANIFEST): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CONFIG_STAMP) $(PD_ANCHOR_STAMP) $(PD_ANCHOR_KEY_FILES)
+$(PD_PRODUCTS_STAMP): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CONFIG_STAMP) $(PD_ANCHOR_STAMP) $(PD_ANCHOR_KEY_FILES)
+	@rm -f "$@"
 	cargo run -p xtask -- gen-pd-bundle \
 		--system $(SYSTEM_TOML) \
 		--pd-dir $(BUILD_DIR) \
@@ -2256,15 +2243,11 @@ $(PD_MANIFEST): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CON
 		--manifest-out $(PD_MANIFEST) \
 		--pubkey-header-out $(PD_MANIFEST_PUBKEY_HDR) $(PD_ANCHOR_PROBE_FLAG) \
 		--anchor-selection-stamp $(PD_ANCHOR_STAMP)
+	@for output in $(PD_PRODUCTS); do test -s "$$output" || exit 1; done
+	@touch "$@"
 
-$(PD_MANIFEST_PUBKEY_HDR): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CONFIG_STAMP) $(PD_ANCHOR_STAMP) $(PD_ANCHOR_KEY_FILES)
-	cargo run -p xtask -- gen-pd-bundle \
-		--system $(SYSTEM_TOML) \
-		--pd-dir $(BUILD_DIR) \
-		--out $(PD_BUNDLE) \
-		--manifest-out $(PD_MANIFEST) \
-		--pubkey-header-out $(PD_MANIFEST_PUBKEY_HDR) $(PD_ANCHOR_PROBE_FLAG) \
-		--anchor-selection-stamp $(PD_ANCHOR_STAMP)
+$(PD_PRODUCTS): $(PD_PRODUCTS_STAMP)
+	@test -s "$@"
 
 # Step 3: Turn the binary bundle and manifest into relocatable ELF64 objects.
 #
