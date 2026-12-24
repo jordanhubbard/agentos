@@ -185,7 +185,8 @@ receiver_groups_log := 8
 receiver_groups_seven := 7
 receiver_groups_seven-vmm := 7
 receiver_groups_seven-refill := 7
-ifeq ($(AOS_RECEIVER_PERIOD),seven-refill)
+receiver_groups_seven-refill-10ms := 7
+ifneq ($(filter seven-refill seven-refill-10ms,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_REFILLS=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1
 endif
@@ -193,7 +194,7 @@ ifneq ($(filter seven-vmm seven-refill,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_SHORT_VMM=1
 endif
 receiver_groups_seven-vcpu := 7
-ifeq ($(AOS_RECEIVER_PERIOD),seven-vcpu)
+ifneq ($(filter seven-vcpu seven-refill-10ms,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_SHORT_VCPU=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_SHORT_VCPU=1
 endif

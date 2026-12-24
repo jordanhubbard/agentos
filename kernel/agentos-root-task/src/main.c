@@ -3995,6 +3995,9 @@ void root_task_main(const seL4_BootInfo *bi)
 #ifdef AGENTOS_RECEIVER_GROUPS
                 || short_period
 #endif
+#if defined(AGENTOS_RECEIVER_SHORT_VCPU) && defined(AGENTOS_RECEIVER_REFILLS)
+                || (pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd))
+#endif
 #ifdef AGENTOS_RECEIVER_SHORT_VMM
                 || short_monitor
 #endif
@@ -5604,13 +5607,21 @@ void root_task_main(const seL4_BootInfo *bi)
                 return;
             }
 #ifdef AGENTOS_RECEIVER_REFILLS
-            _Static_assert(AOS_GUEST_SC_BITS == 10u && VMM_SC_BUDGET_US == 25000u &&
-                           VMM_SC_PERIOD_US == 100000u && VMM_GUEST_PRIORITY == 150u,
+            _Static_assert(AOS_GUEST_SC_BITS == 10u &&
+                           VMM_GUEST_PRIORITY == 150u,
                            "invalid guest refill profile");
             if (!pd_is_secondary_guest_vmm(pd)) {
                 serial_log_t *log = root_diagnostic_log();
                 if (!log || AOS_GUEST_EXTRA_REFILLS != 56u) return;
+#ifdef AGENTOS_RECEIVER_SHORT_VCPU
+                _Static_assert(VMM_SC_BUDGET_US == 2500u && VMM_SC_PERIOD_US == 10000u,
+                               "invalid fast refill profile");
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 2500/10000\n");
+#else
+                _Static_assert(VMM_SC_BUDGET_US == 25000u && VMM_SC_PERIOD_US == 100000u,
+                               "invalid long refill profile");
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");
+#endif
             }
 #endif
 #ifdef AGENTOS_RECEIVER_SHORT_VCPU

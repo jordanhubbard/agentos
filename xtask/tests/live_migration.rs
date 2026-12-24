@@ -200,3 +200,58 @@ fn damaged_rescue_or_failed_retry_keeps_staged_owner() {
         }
     }
 }
+
+#[test]
+fn live_period_trials_must_remain_separate() {
+    let root = repair_proof();
+    let replay = |third: &str| {
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .env("AOS_REQUIRE_LIVE", "1")
+            .args(["check-fp-series", "--"])
+            .arg(root.join("ten475-1"))
+            .arg(root.join("ten475-2"))
+            .arg(root.join(third))
+            .output()
+            .unwrap()
+    };
+    let report = replay("ten475-3");
+    assert!(!report.status.success());
+    assert!(String::from_utf8_lossy(&report.stderr).contains("application deadline missed"));
+    let rows: Value = serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(rows["functional"], true);
+    assert_eq!(rows["retry_coverage"], true);
+    let trials = rows["trials"].as_array().unwrap();
+    assert_eq!(trials.len(), 3);
+    assert!(trials
+        .iter()
+        .all(|row| row["receiver_period"] == "seven-refill-10ms"));
+    let mixed = replay("final475-3");
+    assert!(!mixed.status.success() && mixed.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&mixed.stderr).contains("mixed scheduling periods"));
+}
+
+#[test]
+fn clean_protected_series_keeps_independent_scans() {
+    let root = repair_proof();
+    let run = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .env("AOS_REQUIRE_LIVE", "1")
+        .args(["check-fp-series", "--"])
+        .args((1..=3).map(|i| root.join(format!("clean475-{i}"))))
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let report: Value = serde_json::from_slice(&run.stdout).unwrap();
+    assert_eq!(report["retry_coverage"], true);
+    assert_eq!(report["all_callbacks_under_limit"], true);
+    for r in report["trials"].as_array().unwrap() {
+        assert_eq!(r["receiver_period"], "seven-refill");
+        assert_eq!(r["receiver_scan"]["mode"], "protected");
+        assert!(r.get("repair").is_none());
+        assert_eq!(r["atomic_readback"], true);
+        assert!(r["planned_scan"]["overlap_min_us"].as_u64().unwrap() > 0);
+    }
+}

@@ -133,3 +133,73 @@ against the same authority and cleanup criteria.
 p=docs/qualification/dec24/live-repair
 FP_RUNS="$p/final475-1 $p/final475-2 $p/final475-3 $p/final475-4" make qualification-check-live-migration
 ```
+
+## Receiver scheduling experiment
+
+The first trial batch stopped at compilation because the receipt
+reader contained an invalid expression. After correction three fresh
+trials used the opt-in `seven-refill-10ms` receiver. It schedules the
+guest at 2500 µs per 10000 µs. The default receiver schedules the guest
+at 25000 µs per 100000 µs. The primary monitor remains at 2500 µs per
+10000 µs. The seven service contexts, guest priority, 56 extra guest
+refills and 8064 additional scheduling-context bytes remain fixed.
+This changes replenishment timing while preserving nominal CPU shares.
+The import harness checks both the refill marker and the period
+marker in the target serial output. Mixing the two profiles in one
+series is rejected.
+
+|Trial|Stop upper bound (s)|Callback (s)|Download FIN to callback SYN (s)|
+|---|---:|---:|---:|
+|[1](ten475-1/result.json)|3.575994|5.478457|1.500733|
+|[2](ten475-2/result.json)|3.632227|5.385660|1.223237|
+|[3](ten475-3/result.json)|3.552990|4.882336|0.838121|
+
+The [first overlay](ten-first.sha256) and [later overlay](ten.sha256)
+differ only in scheduling marker unit tests. [Series replay](ten-series.json)
+confirmed a shortened retry and three functional transfers. Two callbacks
+missed the deadline. The longest observed intervals came between the
+download close and the guest's new connection. Relay timestamps cannot
+separate time spent hashing, waiting to run, or handling guest networking.
+The host also ran board regressions. The 10 ms option remains experimental.
+The default stays unchanged.
+
+```sh
+AOS_LIVE_PERIOD=seven-refill-10ms AOS_FP_TARGET_SCAN=repair make qualification-live-migration
+p=docs/qualification/dec24/live-repair
+FP_RUNS="$p/ten475-1 $p/ten475-2 $p/ten475-3" make qualification-check-live-migration
+```
+
+## Protected transfers without injection
+
+Three sequential trials on the [same files](clean.sha256) passed
+[series replay](clean-series.json), including shortened retry coverage.
+The host also ran board regressions. All three advanced 4096 tracked
+pages, reported no clock reversals and used the default scheduling
+profile. None needed a repair. The capture column measures elapsed
+capture time overlapping the frozen sweep. It cannot be treated as
+incremental downtime.
+
+|Trial|Transfer (s)|Stop upper bound (s)|Capture (s)|Callback (s)|
+|---|---:|---:|---:|---:|
+|[1](clean475-1/result.json)|21.817981|2.831954|0.496075|4.033343|
+|[2](clean475-2/result.json)|19.996985|2.830994|0.499448|3.839219|
+|[3](clean475-3/result.json)|23.770843|3.207991|0.504843|4.324639|
+
+```sh
+p=docs/qualification/dec24/live-repair
+FP_RUNS="$p/clean475-1 $p/clean475-2 $p/clean475-3" make qualification-check-live-migration
+```
+
+These results support the undamaged protected profile on this test
+bed. The repair deadline miss above remains open.
+
+## Regression evidence
+
+The [base gate](gatefinal475.txt) and [scheduling experiment gate](gate10.txt)
+each passed 45 board checks. See [the scheduling overlay](gate-overlay.sha256)
+relative to 7b78e9d3c0. The later reader diagnostic and extra replay
+tests were checked separately. The final host run passed 378 unit tests
+with one ignored, six live integration replay tests and the Make host
+checks. Replaying the three undamaged records produced the retained
+report byte for byte. The board gates cover the default build. The
+opt-in scheduling profile was exercised by the three migration trials.

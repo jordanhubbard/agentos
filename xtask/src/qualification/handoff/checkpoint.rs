@@ -155,7 +155,10 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 && online_v7
                 && job::direct_clock()
                 && std::env::var("AOS_FP_JOB").as_deref() == Ok("background-plain")
-                && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-refill")
+                && matches!(
+                    std::env::var("AOS_RECEIVER_PERIOD").as_deref(),
+                    Ok("seven-refill" | "seven-refill-10ms")
+                )
                 && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1")
                 && std::env::var("AOS_FP_VERIFY").as_deref() == Ok("parallel")
                 && matches!(

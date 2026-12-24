@@ -110,7 +110,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
     let mut services = Vec::new();
     let combined = matches!(
         profile,
-        "seven" | "seven-vcpu" | "seven-vmm" | "seven-refill" | "eight"
+        "seven" | "seven-vcpu" | "seven-vmm" | "seven-refill" | "seven-refill-10ms" | "eight"
     );
     if combined || profile == "net" {
         services.extend(["net_pd", "net_virt"]);
@@ -136,13 +136,20 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
     let mut cadence = serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
-    let refill = profile == "seven-refill";
-    let monitor = profile == "seven-vmm" || refill;
+    let fast = profile == "seven-refill-10ms";
+    let refill = profile == "seven-refill" || fast;
+    let monitor = profile == "seven-vmm" || profile == "seven-refill";
     let mut capacity = serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver guest extra refills "));
     ensure!(
-        capacity.next() == refill.then_some("56 25000/100000") && capacity.next().is_none(),
+        capacity.next()
+            == refill.then_some(if fast {
+                "56 2500/10000"
+            } else {
+                "56 25000/100000"
+            })
+            && capacity.next().is_none(),
         "unexpected receiver guest refill capacity"
     );
     let mut monitors = serial
@@ -152,7 +159,7 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
         monitors.next() == monitor.then_some("2500/10000") && monitors.next().is_none(),
         "unexpected receiver VMM-only scheduling period"
     );
-    let short = profile == "seven-vcpu";
+    let short = profile == "seven-vcpu" || fast;
     ensure!(
         cadence.next() == short.then_some("2500/10000") && cadence.next().is_none(),
         "unexpected receiver VMM or guest scheduling period"
@@ -167,7 +174,7 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
         "receiver period mismatch for {profile}: {bound:?}"
     );
     Ok(
-        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"guest_extra_refills":if refill {56}else{0},"extra_sc_bytes":(bound.len() + usize::from(monitor) + usize::from(refill)) * (1024 - 128)}),
+        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"guest_extra_refills":if refill {56}else{0},"extra_sc_bytes":(bound.len() + usize::from(monitor || fast) + usize::from(refill)) * (1024 - 128)}),
     )
 }
 
@@ -3261,6 +3268,15 @@ mod tests {
         assert!(check_period(&monitor.replace("2500/", "2501/"), "seven-vmm").is_err());
         let marker = "[rt] receiver primary VMM and guest 2500/10000\n";
         let short = format!("{services}{marker}");
+        let fast = format!("{short}[rt] receiver guest extra refills 56 2500/10000\n");
+        let check = check_period(&fast, "seven-refill-10ms").unwrap();
+        assert_eq!(check["extra_sc_bytes"], 8064);
+        assert_eq!(check["short_vcpu"], true);
+        assert_eq!(check["short_monitor_only"], false);
+        for wrong in [&short, &extended, &format!("{short}{capacity}")] {
+            assert!(check_period(wrong, "seven-refill-10ms").is_err());
+        }
+        assert!(check_period(&fast, "seven-refill").is_err());
         assert_eq!(
             check_period(&short, "seven-vcpu").unwrap()["short_vcpu"],
             true

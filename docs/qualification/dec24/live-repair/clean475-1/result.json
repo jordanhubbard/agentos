@@ -1,0 +1,908 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 128155,
+  "error": null,
+  "evidence": {
+    "activated": true,
+    "application_ms": 4033,
+    "application_us": 4033343,
+    "bad_status_rejected": true,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "carrier_mismatch_rejected": true,
+    "clock": {
+      "cntvoff": 18446744069776232943,
+      "cval": 4299122957,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 367795936
+    },
+    "clock_sampled": true,
+    "context_attempts": 2,
+    "context_drain": false,
+    "context_paced": false,
+    "context_split": false,
+    "cut": "afb5e29eb096c7342bf1ba73855bba93bd5c2e52106d58f322bf2611a185b3d9",
+    "disk_sha256": "1ce5d041c93b34434fba9f6dfbf39a68cd15332bf8464461cc5bf1813cb46afa",
+    "execution": {
+      "awake_ms": 12867,
+      "challenge_ms": 25158,
+      "dispatch_ms": 2902,
+      "memory_bytes": 262144,
+      "memory_sha256": "0ade3752c026aa94bc0be034596a329658342cc2a9973835552759f50ffd624f",
+      "payload_sha256": "34f7dad04f0396076c14a4f56ed77566e744e5f5158a64fa6fba100de4ee2001",
+      "pid": 136,
+      "uptime": [
+        44.61,
+        72.41
+      ],
+      "within_dispatch_target": true,
+      "written_sha256": "3f2436830e1c2af1a6685b96c644e955dbc231ceebe5c4d35b14fa4d6abee66b"
+    },
+    "export": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "9ffa7a77cf8933ea5254c333b633f65496d7c203753fa683f7f251229a177be4",
+      "devices_sha256": "138d707564cd557d0b5c12075b32e49f3bc68555600bd147f068bda3c9e02b9c",
+      "extents": 2,
+      "format": "arm64-le-v7-el0",
+      "fp_sha256": "61b2ec245af69d2bcdc959f61630891ccc9dc5d1f2c55ee32c83561247dbff6f",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "47b42307ff683f40786d46179275e0b3d02f83e5b14104a4ea3d059be0c78f00",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 4301114609
+    },
+    "fence_read": true,
+    "final_stop": {
+      "activated_us": 2902178,
+      "activation_us": 2889361,
+      "max_us": 2831133,
+      "min_us": 2710819,
+      "request_us": 71045,
+      "suspended_us": 178542
+    },
+    "fp_nice": 10,
+    "fp_plain": true,
+    "http_guest_uptime_s": [
+      63.2,
+      63.5,
+      63.83
+    ],
+    "http_response_sha256": "2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
+    "incompatible_distributor_rejected": true,
+    "instance": "18f409fae3f49ed8",
+    "live_migration": "pages",
+    "native_ipc": {
+      "after": 2096,
+      "before": 192,
+      "complete_rounds_min": 1888,
+      "malformed_denials_min": 7552,
+      "network_refusals_min": 1888
+    },
+    "occupied_lr_rejected": true,
+    "overlap_rejected": true,
+    "readback": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "9ffa7a77cf8933ea5254c333b633f65496d7c203753fa683f7f251229a177be4",
+      "devices_sha256": "138d707564cd557d0b5c12075b32e49f3bc68555600bd147f068bda3c9e02b9c",
+      "extents": 2,
+      "format": "arm64-le-v7-el0",
+      "fp_sha256": "61b2ec245af69d2bcdc959f61630891ccc9dc5d1f2c55ee32c83561247dbff6f",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "47b42307ff683f40786d46179275e0b3d02f83e5b14104a4ea3d059be0c78f00",
+      "receiver_scan": {
+        "expected": "47b42307ff683f40786d46179275e0b3d02f83e5b14104a4ea3d059be0c78f00",
+        "frames": 256,
+        "mode": "protected",
+        "phase": "receiver-scan",
+        "qmp_us": 399958,
+        "scan_us": 311427,
+        "sha256": "47b42307ff683f40786d46179275e0b3d02f83e5b14104a4ea3d059be0c78f00",
+        "total_us": 400169
+      },
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 4301114609
+    },
+    "receiver_rx": {
+      "events": [
+        [
+          0,
+          25,
+          18,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          88849,
+          26,
+          18,
+          1,
+          2,
+          0,
+          0
+        ],
+        [
+          108095,
+          26,
+          18,
+          1,
+          2,
+          0,
+          2
+        ],
+        [
+          109353,
+          26,
+          18,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          179038,
+          26,
+          18,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          196844,
+          26,
+          19,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          198253,
+          28,
+          19,
+          1,
+          1,
+          0,
+          2
+        ],
+        [
+          198691,
+          28,
+          19,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          198811,
+          28,
+          19,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          203406,
+          28,
+          20,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          203891,
+          31,
+          20,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          204064,
+          31,
+          20,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          208374,
+          31,
+          20,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          209362,
+          31,
+          21,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          209533,
+          31,
+          21,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          209606,
+          31,
+          21,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          218148,
+          31,
+          22,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          218399,
+          31,
+          22,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          218479,
+          31,
+          22,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          298053,
+          31,
+          22,
+          0,
+          0,
+          0,
+          2
+        ],
+        [
+          492585,
+          31,
+          23,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          492974,
+          31,
+          23,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          493300,
+          31,
+          23,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          498986,
+          33,
+          23,
+          1,
+          1,
+          0,
+          2
+        ],
+        [
+          499314,
+          33,
+          23,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          499399,
+          33,
+          23,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          1026772,
+          33,
+          24,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          1027654,
+          34,
+          24,
+          1,
+          1,
+          0,
+          2
+        ],
+        [
+          1028180,
+          34,
+          24,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          1028331,
+          34,
+          24,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          1125888,
+          34,
+          25,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          1126328,
+          34,
+          25,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          1126403,
+          34,
+          25,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          1131836,
+          34,
+          26,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          1132314,
+          36,
+          26,
+          1,
+          1,
+          0,
+          2
+        ],
+        [
+          1132630,
+          36,
+          26,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          1132704,
+          36,
+          26,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          1228024,
+          36,
+          27,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          1228430,
+          36,
+          27,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          1228502,
+          36,
+          27,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          1232393,
+          36,
+          28,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          1232670,
+          37,
+          28,
+          1,
+          1,
+          0,
+          2
+        ],
+        [
+          1232951,
+          37,
+          28,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          1233020,
+          37,
+          28,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          14587784,
+          37,
+          29,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          14588105,
+          38,
+          29,
+          1,
+          1,
+          0,
+          2
+        ],
+        [
+          14592116,
+          38,
+          29,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          14592300,
+          38,
+          29,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          15608445,
+          38,
+          30,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          15608746,
+          39,
+          30,
+          1,
+          1,
+          0,
+          2
+        ],
+        [
+          15609854,
+          39,
+          30,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          15609969,
+          39,
+          30,
+          0,
+          0,
+          0,
+          3
+        ]
+      ],
+      "hz": 62500000,
+      "lost": 0,
+      "maintenance": 14,
+      "multi_slot_samples": 0,
+      "rx_progress": true,
+      "tx_progress": true,
+      "wake": 9
+    },
+    "records": {
+      "acknowledged": 28,
+      "crashed_while_active": false,
+      "http_retry_seen": false,
+      "source": 13,
+      "target": 28,
+      "uptime_s": [
+        46.8,
+        47.84,
+        48.99,
+        50.13,
+        51.28,
+        52.53,
+        53.79,
+        55.01,
+        56.45,
+        57.76,
+        59.17,
+        60.52,
+        61.93,
+        63.62,
+        65.13,
+        66.46,
+        67.94,
+        69.3,
+        70.49,
+        71.68,
+        72.81,
+        75.54,
+        76.86,
+        78.05,
+        79.19,
+        80.4,
+        81.6,
+        82.78
+      ],
+      "visibility_gap": {
+        "max_ns": 4447958566,
+        "min_ns": 4437805504,
+        "source_index": 12,
+        "source_uncertainty_ns": 5087687,
+        "target_index": 13,
+        "target_uncertainty_ns": 5065375
+      },
+      "worker": 148
+    },
+    "relay": {
+      "inbound": {
+        "filtered": 3,
+        "invalid": false,
+        "omitted": 0,
+        "partial": false,
+        "samples": [
+          {
+            "bytes": 1460,
+            "flags": 16,
+            "service": 80,
+            "us": 2907943
+          },
+          {
+            "bytes": 1460,
+            "flags": 16,
+            "service": 80,
+            "us": 3098685
+          },
+          {
+            "bytes": 1460,
+            "flags": 16,
+            "service": 80,
+            "us": 3098685
+          },
+          {
+            "bytes": 1460,
+            "flags": 16,
+            "service": 80,
+            "us": 3104917
+          },
+          {
+            "bytes": 1460,
+            "flags": 16,
+            "service": 80,
+            "us": 3104921
+          },
+          {
+            "bytes": 892,
+            "flags": 24,
+            "service": 80,
+            "us": 3104921
+          },
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 80,
+            "us": 3300290
+          },
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 80,
+            "us": 3399161
+          },
+          {
+            "bytes": 0,
+            "flags": 18,
+            "service": 81,
+            "us": 3928440
+          },
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 81,
+            "us": 4033293
+          },
+          {
+            "bytes": 40,
+            "flags": 24,
+            "service": 81,
+            "us": 4033377
+          },
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 81,
+            "us": 4133835
+          }
+        ]
+      },
+      "intervals_us": {
+        "data_span": 196978,
+        "download_tail": {
+          "ack_to_fin": 1346,
+          "fin_ack_dropped": false,
+          "fin_retry_us": 98828,
+          "fin_to_syn": 628073,
+          "last_to_ack": 194002
+        },
+        "first_data_to_ack": 190671,
+        "last_data_to_syn": 823421,
+        "reply_to_fin": 100436,
+        "request_to_reply": 110,
+        "submit_to_data": 66,
+        "syn_to_request": 104925
+      },
+      "outbound": {
+        "filtered": 3,
+        "invalid": false,
+        "omitted": 0,
+        "partial": false,
+        "samples": [
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 80,
+            "us": 3098614
+          },
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 80,
+            "us": 3104858
+          },
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 80,
+            "us": 3298923
+          },
+          {
+            "bytes": 0,
+            "flags": 17,
+            "service": 80,
+            "us": 3300269
+          },
+          {
+            "bytes": 0,
+            "flags": 17,
+            "service": 80,
+            "us": 3399097
+          },
+          {
+            "bytes": 0,
+            "flags": 2,
+            "service": 81,
+            "us": 3928342
+          },
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 81,
+            "us": 4027351
+          },
+          {
+            "bytes": 140,
+            "flags": 24,
+            "service": 81,
+            "us": 4033267
+          },
+          {
+            "bytes": 0,
+            "flags": 16,
+            "service": 81,
+            "us": 4129475
+          },
+          {
+            "bytes": 0,
+            "flags": 17,
+            "service": 81,
+            "us": 4133813
+          }
+        ]
+      },
+      "phase": "relay",
+      "submit_us": 2907877,
+      "submitted_us": 2907882
+    },
+    "released": true,
+    "ring_cuts": [
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 0,
+        "size": 128,
+        "used": 29,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 103,
+        "queue": 1,
+        "size": 128,
+        "used": 25,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 2,
+        "size": 128,
+        "used": 18,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 128,
+        "queue": 3,
+        "size": 128,
+        "used": 94,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 4,
+        "size": 128,
+        "used": 2649,
+        "used_mismatch_rejected": true
+      }
+    ],
+    "scope": "disposable independent execution experiment",
+    "standby_ms": 6128,
+    "stop_read": true,
+    "switch_connected": true,
+    "wrong_mac_rejected": true,
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-fp-move"
+}

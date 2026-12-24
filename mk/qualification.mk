@@ -191,7 +191,7 @@ qualification-checkpoint-fp-precopy: qualification-storage-tools
 .PHONY: qualification-live-migration
 qualification-live-migration: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" AOS_LIVE_MIGRATION=pages \
-	AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD=seven-refill AOS_RECEIVER_IPC=1 \
+	AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD="$${AOS_LIVE_PERIOD:-seven-refill}" AOS_RECEIVER_IPC=1 \
 	AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer AOS_FP_PRECOPY=copy \
 	AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read \
 	AOS_FP_BACKOFF=context AOS_FP_TARGET_SCAN="$${AOS_FP_TARGET_SCAN:-planned-parallel}" \

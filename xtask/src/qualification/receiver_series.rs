@@ -1062,9 +1062,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         if let Some(period) = v.get("receiver_period") {
             ensure!(
                 if live {
-                    period == "seven-refill"
-                        && v["short_vcpu"] == false
-                        && v["short_monitor_only"] == true
+                    let fast = period == "seven-refill-10ms";
+                    (period == "seven-refill" || fast)
+                        && v["short_vcpu"] == fast
+                        && v["short_monitor_only"] == !fast
                         && v["short_services"]
                             == json!([
                                 "blk_virt",
@@ -1498,6 +1499,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 && e["fp_nice"] == 10,
             "wrong live profile"
         );
+        row["receiver_period"] =
+            profile.context("missing receiver period")?["receiver_period"].clone();
         row["live"] = live_report(dir, &entries, e, &row)?;
     }
     row["pressure"] = json!(pressure);
@@ -1587,8 +1590,9 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
                 "mixed seed staging"
             );
             ensure!(
-                first["source_period"] == row["source_period"],
-                "mixed source periods"
+                first["source_period"] == row["source_period"]
+                    && first["receiver_period"] == row["receiver_period"],
+                "mixed scheduling periods"
             );
             ensure!(first["pressure"] == row["pressure"], "mixed IPC pressure");
             ensure!(
