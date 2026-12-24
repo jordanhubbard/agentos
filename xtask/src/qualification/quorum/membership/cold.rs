@@ -477,7 +477,7 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
     loss::recover(run, &mut store, &mut req)?;
     disks.check(run)?;
     Ok(
-        json!({"installed":true,"physical":false,"boots":12,"live_operator_loss":true,"active_launcher_loss":true,"voters":3,"controller_rotated":true,"operator_restart":true,"scope":"cold fencing operators under one Linux test harness"}),
+        json!({"installed":true,"physical":false,"boots":14,"unsealed_owner_retained":true,"live_operator_loss":true,"active_launcher_loss":true,"voters":3,"controller_rotated":true,"operator_restart":true,"scope":"cold fencing operators under one Linux test harness"}),
     )
 }
 

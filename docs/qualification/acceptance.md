@@ -3697,3 +3697,13 @@ any migration workload. Require a new unmixed transfer series under
 the existing repair, retry, timing and integrity gates. Preserve
 the original boot failure. Successful runs cannot prove causality
 or exclude a rare recurrence.
+
+### Last installed exit witness lost before publication (#476)
+
+On the installed cold suite kill the only operator with wait status
+after both QEMU children and their launcher have been reaped, before
+any seal is published. Preserve the previous successful recovery cases.
+Restart all three voters. A fresh operator must fail the actual release
+transaction. A fresh grant must not start another pair. Require unchanged
+owner and running identities, no seal or retirement, and complete process
+and scratch cleanup. A missing proof requires independent fencing.

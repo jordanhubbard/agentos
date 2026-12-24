@@ -192,3 +192,43 @@ Neither test transfers guest CPU state or grants storage ownership.
 The [operator restart regression](operator-gate.txt) passed 45 board
 checks on the first operator overlay. The later live operator cut was
 tested separately with the installed suite and host checks above.
+
+## Last witness lost before publication
+
+[Issue 476](https://github.com/jordanhubbard/agentos/issues/476) adds
+a third cut to the same installed suite. The operator alone receives
+the launcher and both emulator exit statuses. After those waits, a
+private marker synchronizes the fault. The harness kills the operator
+before it publishes the seal. Diagnostic logs confer no authority.
+
+Restart all three voters and compare the durable inventory. Execute
+the normal replacement with no original request identity. Require exit
+1 and a single failed root transaction from the precise owner to
+reaped-pair. An executable error or timeout fails this check. A newly
+issued grant with the previous retirement inputs must receive a refusal
+without starting either board. Both the active owner and unretired
+member states prevent reservation. Check both running tokens and owner
+before and after restart, after release refusal and after the new
+attempt. The proof and fence record must remain absent.
+
+The [run](last-witness.json) on eb358d6b22 with [these source files](last-witness.sha256)
+took 229.319 seconds. Reproduce with the installed inputs above.
+
+```sh
+TMPDIR=/var/tmp timeout -k 20 720 make qualification-installed-cold
+```
+
+[Selected process events](last-witness.jsonl) are grouped by source
+directory with local elapsed times. The full local run is cluster-cold-o0zN28.
+It contains seven PC99 and seven ARM virt starts. Operator 2969268
+reaped launcher 2969269 and boards 2983584 and 2996874. Replacement
+3004378 failed to release the reservation. Launcher 3005662 refused
+the fresh grant. Both earlier recovery paths succeeded. Scratch was
+removed and zero tracked children remained. The same source passed
+make test-host policy-check and the locked xtask tests (383 main
+tests passed, one ignored).
+
+Keep the pair unavailable until independent fencing establishes
+exclusion. The test ends by disposing of the isolated lab. It demonstrates
+refusal under one trusted Linux host, without a physical fence,
+automatic recovery or any surviving right to write guest storage.

@@ -222,6 +222,12 @@ pub fn operator(resume: bool) -> Result<()> {
     crate::cmd_test::qualification::cleanup::subreaper()?;
     let proof = launch_attempt(&run, &store, &req, NEXT, "active-loss", "reserved", true)?
         .context("missing process fence")?;
+    if std::env::var_os("AOS_TEST_HOLD_UNSEALED").is_some() {
+        // Synchronization only. Never pass the wait status to a successor.
+        fs::write(run.dir.join("unsealed"), b"ready")?;
+        sleep(Duration::from_secs(30));
+        bail!("missed last witness fault");
+    }
     proof.commit(&run, &mut store, false)?;
     proof.publish(&run, &mut store)?;
     fs::write(run.dir.join("published"), b"ready")?;
@@ -229,7 +235,16 @@ pub fn operator(resume: bool) -> Result<()> {
     bail!("missed operator fault")
 }
 
-fn spawn(run: &Run, req: &Request, tmp: &Path, resume: bool, hold: bool) -> Result<Process> {
+#[derive(Clone, Copy, PartialEq)]
+enum Cut {
+    Live,
+    Unsealed,
+    Published,
+    Resume,
+}
+
+fn spawn(run: &Run, req: &Request, tmp: &Path, cut: Cut) -> Result<Process> {
+    let resume = cut == Cut::Resume;
     let label = if resume { "replacement" } else { "publisher" };
     let mut request = req.clone();
     request.evidence = run.dir.join(label);
@@ -239,8 +254,10 @@ fn spawn(run: &Run, req: &Request, tmp: &Path, resume: bool, hold: bool) -> Resu
         .env("PATH", std::env::var_os("PATH").context("PATH")?)
         .env("TMPDIR", tmp)
         .arg("qualification-fence-operator");
-    if hold {
+    if cut == Cut::Live {
         cmd.env("AOS_TEST_HOLD_OPERATOR", "1");
+    } else if cut == Cut::Unsealed {
+        cmd.env("AOS_TEST_HOLD_UNSEALED", "1");
     }
     if resume {
         cmd.arg("--resume");
@@ -254,18 +271,24 @@ fn spawn(run: &Run, req: &Request, tmp: &Path, resume: bool, hold: bool) -> Resu
 }
 
 pub(super) fn recover(run: &Run, store: &mut Cluster, req: &mut Request) -> Result<()> {
-    scenario(run, store, req, false)?;
+    scenario(run, store, req, Cut::Published)?;
     crate::cmd_test::qualification::cleanup::subreaper()?;
-    let nested = Run {
-        root: run.root.clone(),
-        dir: run.dir.join("live-operator"),
-        start: Instant::now(),
-    };
-    fs::create_dir(&nested.dir)?;
-    scenario(&nested, store, req, true)
+    for (label, cut) in [
+        ("live-operator", Cut::Live),
+        ("last-witness", Cut::Unsealed),
+    ] {
+        let nested = Run {
+            root: run.root.clone(),
+            dir: run.dir.join(label),
+            start: Instant::now(),
+        };
+        fs::create_dir(&nested.dir)?;
+        scenario(&nested, store, req, cut)?;
+    }
+    Ok(())
 }
 
-fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, early: bool) -> Result<()> {
+fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, cut: Cut) -> Result<()> {
     req.retired = [prior(store, NEXT, PC)?, prior(store, NEXT, ARM)?];
     issue(store, req, NEXT, 180)?;
     let key = format!("fences/cold/{}", req.nonce);
@@ -274,8 +297,8 @@ fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, early: bool) -> R
         roles::deny(run, store, role, &["del", &key])?;
     }
     let tmp = private_dir().tempdir()?;
-    let mut publisher = spawn(run, req, tmp.path(), false, early)?;
-    if early {
+    let mut publisher = spawn(run, req, tmp.path(), cut)?;
+    if cut == Cut::Live {
         let mut live = req.clone();
         live.evidence = run.dir.join("publisher/active-loss");
         let proof = witness(run, store, &live, &mut publisher, true)?;
@@ -284,7 +307,12 @@ fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, early: bool) -> R
         proof.publish(run, store)?;
     } else {
         let deadline = Instant::now() + Duration::from_secs(210);
-        while !run.dir.join("publisher/published").try_exists()? {
+        let marker = if cut == Cut::Unsealed {
+            "publisher/unsealed"
+        } else {
+            "publisher/published"
+        };
+        while !run.dir.join(marker).try_exists()? {
             ensure!(
                 publisher.0.try_wait()?.is_none() && Instant::now() < deadline,
                 "publisher failed before cut"
@@ -298,6 +326,9 @@ fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, early: bool) -> R
         );
     }
     tmp.close()?;
+    if cut == Cut::Unsealed {
+        return require_hold(run, store, req, publisher.0.id());
+    }
     enrollment::restart_as(run, store, "sealed", NEXT)?;
     let proof = Fence {
         owner: req.nonce.clone(),
@@ -320,7 +351,7 @@ fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, early: bool) -> R
         "stale fence changed state"
     );
     let tmp = private_dir().tempdir()?;
-    let mut replacement = spawn(run, req, tmp.path(), true, false)?;
+    let mut replacement = spawn(run, req, tmp.path(), Cut::Resume)?;
     replacement.finish(45)?;
     run.event(json!({"killed_publisher":publisher.0.id(),"replacement":replacement.0.id(),"owner":proof.owner}))?;
     proof.commit(run, store, false)?;
@@ -345,4 +376,56 @@ fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, early: bool) -> R
         );
     }
     run.event(json!({"recovered":proof.owner,"old_pair_refused":true}))
+}
+
+fn require_hold(run: &Run, store: &mut Cluster, req: &mut Request, killed: u32) -> Result<()> {
+    let owner = req.nonce.clone();
+    let pair = tokens(store)?;
+    let unchanged = |s: &Cluster| -> Result<()> {
+        ensure!(
+            get(s, OWNER)? == owner
+                && tokens(s)? == pair
+                && get(s, &format!("fences/cold/{owner}"))?.is_empty()
+                && get(s, &format!("nodes/fenced/{owner}"))?.is_empty(),
+            "lost unsealed owner or pair"
+        );
+        Ok(())
+    };
+    unchanged(store)?;
+    enrollment::restart_as(run, store, "unsealed", NEXT)?;
+    unchanged(store)?;
+    let tmp = private_dir().tempdir()?;
+    let mut replacement = spawn(run, req, tmp.path(), Cut::Resume)?;
+    ensure!(
+        replacement.finish(45).is_err()
+            && replacement.0.try_wait()?.and_then(|s| s.code()) == Some(1),
+        "replacement did not refuse unsealed owner"
+    );
+    // A missing executable, transport error or timeout is not a refusal.
+    let raw = fs::read_to_string(run.dir.join("replacement/events.jsonl"))?;
+    let rows = raw
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut txns = rows
+        .iter()
+        .map(|v| &v["event"])
+        .filter(|v| v.get("transaction").is_some());
+    let txn = txns.next().context("missing release attempt")?;
+    ensure!(
+        txns.next().is_none()
+            && txn["actor"] == "root"
+            && txn["from"] == owner
+            && txn["to"] == "reaped-pair"
+            && txn["result"] == "FAILURE",
+        "wrong release rejection"
+    );
+    unchanged(store)?;
+    issue(store, req, NEXT, 180)?;
+    attempt(run, store, req, NEXT, "unsealed-retry", "refused")?;
+    unchanged(store)?;
+    run.event(
+        json!({"killed_last_witness":killed,"replacement":replacement.0.id(),
+        "owner_retained":owner,"pair":pair,"release":txn,"requires_external_fence":true}),
+    )
 }
