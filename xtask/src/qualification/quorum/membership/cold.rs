@@ -119,23 +119,7 @@ pub fn serve() -> Result<()> {
     ] {
         fs::copy(tmp.join(file), private.path().join(file))?;
     }
-    let mut store = Cluster {
-        members: vec![],
-        commands: vec![],
-        initial_status: Value::Null,
-        endpoints: vec![req.endpoint.clone()],
-        peer_endpoints: vec![],
-        index: 0,
-        seq: 0,
-        storage_required: false,
-        discard_volume_commit: false,
-        capacity: None,
-        instance: req.nonce.clone(),
-        spare: false,
-        barrier: None,
-        admission_socket: None,
-        private,
-    };
+    let mut store = client_store(&req, private);
     let id = &req.nonce;
     let value = grant(&req, &certificate(store.private.path(), "controller")?);
     let mut guards = vec![
@@ -493,6 +477,28 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
     loss::recover(run, &mut store, &mut req)?;
     disks.check(run)?;
     Ok(
-        json!({"installed":true,"physical":false,"boots":8,"active_launcher_loss":true,"voters":3,"controller_rotated":true,"scope":"independent launchers under one operator"}),
+        json!({"installed":true,"physical":false,"boots":8,"active_launcher_loss":true,"voters":3,"controller_rotated":true,"operator_restart":true,"scope":"cold fencing operators under one Linux test harness"}),
     )
+}
+
+pub use loss::operator as fence_operator;
+
+fn client_store(req: &Request, private: tempfile::TempDir) -> Cluster {
+    Cluster {
+        members: vec![],
+        commands: vec![],
+        initial_status: Value::Null,
+        endpoints: vec![req.endpoint.clone()],
+        peer_endpoints: vec![],
+        index: 0,
+        seq: 0,
+        storage_required: false,
+        discard_volume_commit: false,
+        capacity: None,
+        instance: req.nonce.clone(),
+        spare: false,
+        barrier: None,
+        admission_socket: None,
+        private,
+    }
 }

@@ -78,6 +78,12 @@ enum Cmd {
     QualificationColdBoot,
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
+    QualificationFenceOperator {
+        #[arg(long)]
+        resume: bool,
+    },
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
     QualificationRecoveryClient { config: String, args: Vec<String> },
     /// Verify a running guest through a functional interactive SSH session.
     GuestSession(xtask::guest_session::GuestSessionArgs),
@@ -193,6 +199,10 @@ fn main() -> anyhow::Result<()> {
         Cmd::QualificationGateway => cmd_test::qualification::gateway(),
         #[cfg(target_os = "linux")]
         Cmd::QualificationColdBoot => cmd_test::qualification::cold_boot(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationFenceOperator { resume } => {
+            cmd_test::qualification::fence_operator(resume)
+        }
         #[cfg(target_os = "linux")]
         Cmd::QualificationRecoveryClient { config, args } => {
             cmd_test::qualification::recovery_client(config, args)

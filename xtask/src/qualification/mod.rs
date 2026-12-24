@@ -48,6 +48,8 @@ pub use arm::port::arm_operator;
 pub use fp_cancel::check_fp_cancel;
 pub use quorum::controller;
 #[cfg(target_os = "linux")]
+pub use quorum::membership::cold::fence_operator;
+#[cfg(target_os = "linux")]
 pub use quorum::membership::cold::serve as cold_boot;
 #[cfg(target_os = "linux")]
 pub use quorum::membership::gateway::recovery::serve as recovery_client;

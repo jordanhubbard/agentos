@@ -20,18 +20,18 @@ provisions an independent disposable lab.
 
 ## Recovery boundary
 
-One external operator keeps the reviewed files, mTLS credentials and
+The Linux test harness keeps the reviewed files, mTLS credentials and
 etcd data directories across launches. The recurring process starts
 from a fresh executable, its delegated files and a request on stdin.
 No board or launcher remains alive across the three-voter restart.
-The operator and OS stay alive. The test does not restore an operator
+The harness and OS stay alive. The test does not restore an operator
 after host loss or transfer a running workload. See the
 [authority inventory](../../../TCB.md#cold-installed-launchers).
 
 If an attempt ends without an authenticated release, stop dispatch.
 Read the durable owner and consumed nonce after quorum returns. A grant
-timeout is insufficient to clear ownership. The only automatic recovery
-here checks the exact pre-boot exit and absence of either emulator launch
+timeout is insufficient to clear ownership. The first recovery test
+checks the exact pre-boot exit and absence of either emulator launch
 before a conditional operator release. Later cuts need separate process
 or hardware fencing. Do not delete the voter data to force a restart.
 
@@ -89,9 +89,9 @@ request must fail before fresh admission. The interrupted pair uses
 the empty ARM profile and the PC99 diagnostic disk.
 
 The operator and QEMU binaries are trusted and share one Linux kernel.
-This procedure cannot fence a different host, recover the operator
+The original active-loss test could not fence a different host, recover the operator
 from persisted evidence, protect external writable storage, or resume
-guest execution. If the operator dies, keep the reservation and follow
+guest execution. Without the quorum proof below, keep the reservation and follow
 the recovery boundary above. Never clear ownership based on a lease
 timeout or a missing PID.
 
@@ -112,3 +112,45 @@ the replacements. [Serial hashes](active-serial.sha256) cover all
 eight launches. The suite checked the original media, reaped the
 launchers and removed scratch. Local evidence remains under
 cluster-cold-3lKV90. Run the same Make command above to reproduce.
+
+## Fencing operator restart
+
+[Issue 473](https://github.com/jordanhubbard/agentos/issues/473)
+extends the same Make target. The first run stopped at 117.327 s.
+The publisher pointed the launcher at a partial key directory. A
+missing file did not satisfy the required permission denial. The
+launcher now checks the original authority tree. The publisher uses
+temporary links to the existing credentials, avoiding another copy
+of the root key. The harness removes the private directory after
+waiting for SIGKILL.
+
+The [source overlay](operator-overlay.sha256) on 5394ddb863 passed
+in [159.803 s](operator-restart.json) with eight board launches and no
+remaining tracked children. [Selected events](operator-restart.jsonl)
+are grouped by process. Each process has its own elapsed clock.
+Full local evidence is in cluster-cold-Mmbv1H.
+
+1. Operator 1640837 waited for both Linux child exits. Release with no
+   published proof failed. The operator compared the owner and both
+   active tokens and created a single-use record in fences/cold/
+   under the owner nonce. Delegated PC, ARM and controller identities
+   were denied writes and deletes there.
+2. The harness killed that operator before release. It stopped all
+   three voters and restarted them from disk. The complete key and
+   revision snapshot matched. Competing dispatch and a stale conditional
+   retirement failed.
+3. Operator 1683096 started with no prior nonce or predecessor tokens.
+   It read the current owner and both certificate-bound tokens from
+   quorum. One transaction compared the owner, active pair, exact proof
+   and absence of an earlier retirement. It consumed the proof, retired
+   both tokens, recorded the fence and released ownership together.
+   A replay and an old pair failed. Fresh authenticated boots succeeded.
+
+For an interrupted release, read the quorum state before retrying.
+A consumed record requires matching retirement history. A pending proof
+permits only the guarded transaction against the same active pair. A
+missing or inconsistent proof requires independent fencing. Never
+reconstruct a proof from logs. The trusted harness still holds the
+credentials and storage. This experiment covers death after proof
+publication on one Linux host. It cannot recover a lost host or
+authorize reuse of remote writable storage.

@@ -1,5 +1,5 @@
-//! Only a surviving Linux operator that adopted and reaped both exact
-//! QEMU children can produce a Fence. Never reconstruct one from the log.
+//! Only the operator that reaped both exact children may publish proof.
+//! A replacement consumes the root-only quorum record, never a PID log.
 use super::*;
 use std::os::unix::process::ExitStatusExt;
 
@@ -109,11 +109,36 @@ pub(super) fn interrupt(
 }
 
 impl Fence {
+    fn guards(&self) -> String {
+        let owner = &self.owner;
+        let [pc, arm] = &self.pair;
+        format!("value(\"{OWNER}\") = \"{owner}\"\nvalue(\"nodes/{PC}/state\") = \"{pc}\"\nvalue(\"nodes/{ARM}/state\") = \"{arm}\"\nversion(\"nodes/fenced/{owner}\") = \"0\"")
+    }
+
+    fn seal(&self) -> String {
+        format!("v1-reaped-{}-{}", self.pair[0], self.pair[1])
+    }
+
+    fn publish(&self, run: &Run, store: &mut Cluster) -> Result<()> {
+        let key = format!("fences/cold/{}", self.owner);
+        let checks = format!("{}\nversion(\"{key}\") = \"0\"", self.guards());
+        let writes = format!("put {key} {}", self.seal());
+        store.transition_as(
+            run,
+            ("root", store.ctl("root")),
+            Some(&self.owner),
+            Some("sealed"),
+            true,
+            (&checks, &writes),
+        )
+    }
+
     fn commit(&self, run: &Run, store: &mut Cluster, expected: bool) -> Result<()> {
         let owner = &self.owner;
         let [pc, arm] = &self.pair;
-        let checks=format!("value(\"{OWNER}\") = \"{owner}\"\nvalue(\"nodes/{PC}/state\") = \"{pc}\"\nvalue(\"nodes/{ARM}/state\") = \"{arm}\"\nversion(\"nodes/fenced/{owner}\") = \"0\"");
-        let writes=format!("put nodes/{PC}/state retired-{pc}\nput nodes/{ARM}/state retired-{arm}\ndel {OWNER}\nput nodes/fenced/{owner} reaped-pair");
+        let key = format!("fences/cold/{owner}");
+        let checks = format!("{}\nvalue(\"{key}\") = \"{}\"", self.guards(), self.seal());
+        let writes=format!("put nodes/{PC}/state retired-{pc}\nput nodes/{ARM}/state retired-{arm}\ndel {OWNER}\nput nodes/fenced/{owner} reaped-pair\nput {key} consumed");
         store.transition_as(
             run,
             ("root", store.ctl("root")),
@@ -125,12 +150,107 @@ impl Fence {
     }
 }
 
-pub(super) fn recover(run: &Run, store: &mut Cluster, req: &mut Request) -> Result<()> {
+// Separate executable for each operator. The replacement obtains the
+// owner and member identities from quorum, without an inherited request ID.
+pub fn operator(resume: bool) -> Result<()> {
+    let req: Request = serde_json::from_reader(std::io::stdin().take(16384))?;
+    let run = Run {
+        root: std::env::current_dir()?,
+        dir: req.evidence.clone(),
+        start: Instant::now(),
+    };
+    let private = private_dir().tempdir()?;
+    for name in ["root", PC, ARM, NEXT] {
+        for ext in ["key", "crt"] {
+            if resume && ext == "key" && name != "root" {
+                continue;
+            }
+            let file = format!("{name}.{ext}");
+            std::os::unix::fs::symlink(req.secret.join(&file), private.path().join(file))?;
+        }
+    }
+    std::os::unix::fs::symlink(
+        req.secret.join("member.crt"),
+        private.path().join("member.crt"),
+    )?;
+    let mut store = client_store(&req, private);
+    run.event(json!({"operator":std::process::id(),"resume":resume}))?;
+    if resume {
+        let owner = get(&store, OWNER)?;
+        ensure!(
+            owner.len() == 32 && owner.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid owner"
+        );
+        let candidate = Fence {
+            owner,
+            pair: tokens(&store)?,
+        };
+        return candidate.commit(&run, &mut store, true);
+    }
     crate::cmd_test::qualification::cleanup::subreaper()?;
+    let proof = launch_attempt(&run, &store, &req, NEXT, "active-loss", "reserved", true)?
+        .context("missing process fence")?;
+    proof.commit(&run, &mut store, false)?;
+    proof.publish(&run, &mut store)?;
+    fs::write(run.dir.join("published"), b"ready")?;
+    sleep(Duration::from_secs(30));
+    bail!("missed operator fault")
+}
+
+fn spawn(run: &Run, req: &Request, tmp: &Path, resume: bool) -> Result<Process> {
+    let label = if resume { "replacement" } else { "publisher" };
+    let mut request = req.clone();
+    request.evidence = run.dir.join(label);
+    fs::create_dir(&request.evidence)?;
+    let mut cmd = Command::new(std::env::current_exe()?);
+    cmd.env_clear()
+        .env("PATH", std::env::var_os("PATH").context("PATH")?)
+        .env("TMPDIR", tmp)
+        .arg("qualification-fence-operator");
+    if resume {
+        cmd.arg("--resume");
+        request.nonce = "0".repeat(32);
+        request.retired = [None, None];
+    }
+    let mut f = tempfile::tempfile()?;
+    serde_json::to_writer(&mut f, &request)?;
+    f.rewind()?;
+    run.launch_input(&mut cmd, label, f.into(), true)
+}
+
+pub(super) fn recover(run: &Run, store: &mut Cluster, req: &mut Request) -> Result<()> {
     req.retired = [prior(store, NEXT, PC)?, prior(store, NEXT, ARM)?];
     issue(store, req, NEXT, 180)?;
-    let proof = launch_attempt(run, store, req, NEXT, "active-loss", "reserved", true)?
-        .context("missing process fence")?;
+    let key = format!("fences/cold/{}", req.nonce);
+    for role in [PC, ARM, NEXT] {
+        roles::deny(run, store, role, &["put", &key, "forged"])?;
+        roles::deny(run, store, role, &["del", &key])?;
+    }
+    let tmp = private_dir().tempdir()?;
+    let mut publisher = spawn(run, req, tmp.path(), false)?;
+    let deadline = Instant::now() + Duration::from_secs(210);
+    while !run.dir.join("publisher/published").try_exists()? {
+        ensure!(
+            publisher.0.try_wait()?.is_none() && Instant::now() < deadline,
+            "publisher failed before cut"
+        );
+        sleep(Duration::from_millis(50));
+    }
+    publisher.0.kill()?;
+    ensure!(
+        publisher.0.wait()?.signal() == Some(libc::SIGKILL),
+        "missed publisher kill"
+    );
+    tmp.close()?;
+    enrollment::restart_as(run, store, "sealed", NEXT)?;
+    let proof = Fence {
+        owner: req.nonce.clone(),
+        pair: tokens(store)?,
+    };
+    ensure!(
+        get(store, &key)? == proof.seal() && get(store, OWNER)? == proof.owner,
+        "lost sealed owner"
+    );
     issue(store, req, NEXT, 180)?;
     attempt(run, store, req, NEXT, "active-unfenced", "refused")?;
     let mut stale = Fence {
@@ -143,10 +263,14 @@ pub(super) fn recover(run: &Run, store: &mut Cluster, req: &mut Request) -> Resu
         tokens(store)? == proof.pair && get(store, OWNER)? == proof.owner,
         "stale fence changed state"
     );
-    proof.commit(run, store, true)?;
+    let tmp = private_dir().tempdir()?;
+    let mut replacement = spawn(run, req, tmp.path(), true)?;
+    replacement.finish(45)?;
+    run.event(json!({"killed_publisher":publisher.0.id(),"replacement":replacement.0.id(),"owner":proof.owner}))?;
     proof.commit(run, store, false)?;
     ensure!(
         get(store, OWNER)?.is_empty()
+            && get(store, &key)? == "consumed"
             && get(store, &format!("nodes/fenced/{}", proof.owner))? == "reaped-pair",
         "missing fence"
     );

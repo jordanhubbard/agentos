@@ -2856,9 +2856,15 @@ nonce. It creates durable ownership and a replay marker together.
 Expiry limits acquisition. It never proves process death. An uncertain
 transaction requires a quorum read before recovery. The controller has
 write access to nodes/ and is trusted to enforce these comparisons and
-wait for local emulator exit. The observer intervenes only on a
-witnessed pre-boot crash. Never use that path as evidence that a remote
-machine has been fenced.
+wait for local emulator exit. The controller can corrupt nodes/ if
+compromised. Only etcd root may write fences/cold/. After a live
+launcher crash the fencing operator must verify both adopted process
+exits before publishing the owner and pair under that prefix. A new
+operator can consume that record once. Both operators are trusted
+Linux processes under a surviving test harness that holds the original
+keys. Recovery trusts quorum durability, operator integrity and no
+rollback of the voter data. Loss before publication requires independent
+fencing. This authority does not extend to remote hosts or storage.
 
 ### Intel installed-root qualification
 

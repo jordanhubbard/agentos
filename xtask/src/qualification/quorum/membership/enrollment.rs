@@ -118,6 +118,10 @@ pub(super) fn refusals(run: &Run, store: &mut Cluster, pc: &Board) -> Result<()>
 // Crash only the isolated voters started by this suite. Preserve the
 // durable revisions, including the consumed boot tokens, across restart.
 pub(super) fn restart(run: &Run, store: &mut Cluster) -> Result<()> {
+    restart_as(run, store, "enrollment", "controller")
+}
+
+pub(super) fn restart_as(run: &Run, store: &mut Cluster, phase: &str, role: &str) -> Result<()> {
     let snapshot = |s: &Cluster| -> Result<Value> {
         let data: Value = serde_json::from_str(&output(s.ctl("root").args([
             "get",
@@ -138,20 +142,20 @@ pub(super) fn restart(run: &Run, store: &mut Cluster) -> Result<()> {
         member.0.kill()?;
         member.0.wait()?;
     }
-    run.event(json!({"enrollment_voters_running":0}))?;
+    run.event(json!({"phase":phase,"enrollment_voters_running":0}))?;
     for (i, cmd) in store.commands.iter_mut().enumerate() {
-        store.members[i] = run.launch(cmd, &format!("enrollment-restart-{i}"))?;
+        store.members[i] = run.launch(cmd, &format!("{phase}-restart-{i}"))?;
     }
-    let status = store.status(run, "enrollment")?;
+    let status = store.status(run, phase)?;
     leader_index(&status, &store.endpoints)?;
     ensure!(
         snapshot(store)? == before,
         "membership inventory changed across restart"
     );
     for name in [PC, ARM] {
-        for role in [name, "controller"] {
-            roles::deny(run, store, role, &["del", &key(name)])?;
+        for user in [name, role] {
+            roles::deny(run, store, user, &["del", &key(name)])?;
         }
     }
-    run.event(json!({"enrollment_voters_running":3,"retained_records":before}))
+    run.event(json!({"phase":phase,"enrollment_voters_running":3,"retained_records":before}))
 }
