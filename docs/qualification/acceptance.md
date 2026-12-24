@@ -4128,3 +4128,20 @@ after reaping the direct service launcher. Check the complete adopted
 process set before release and prove Beta can retrieve and update the
 remote data while Alpha receives separate read, write and network
 denials. Validate both withdrawal orders and both offline regions.
+
+## Instruction clock diagnostic (#492)
+
+Keep the original paired guest and budgets unchanged. Use a disposable
+TCG launcher with fixed instruction-clock shifts 0, 2 and 4 and idle
+time advance. Require the original protocol checks and deadline. Stop
+a shift on the first failure and retain it. On success repeat three
+times per shift, preserving hashes, rates and percentiles. Never use
+these virtual timings toward release qualification.
+
+## Serial-only period (#492)
+
+With the original measurement clock, halve the serial service budget
+and period together. Keep the same 4% share, full refill capacity,
+unchanged requester and collector and unchanged workload. Reject the
+candidate if any of three pilot boots misses the functional checks,
+one second deadline or any individual, batch or combined cost limit.
