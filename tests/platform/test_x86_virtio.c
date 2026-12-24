@@ -180,6 +180,20 @@ static void pci_bus(void)
     assert(notifications==before+1);
     reg(20,1,true,0);
     assert(!queues[0][0].ready && !queues[0][1].ready && !reg(40,4,false,0));
+    /* OVMF accepts the advertised queue size without writing it back. */
+    assert(reg(24,2,false,0)==128);
+    reg(20,1,true,1);
+    reg(20,1,true,3);
+    reg(8,4,true,1);
+    reg(12,4,true,1);
+    reg(20,1,true,11);
+    reg(40,4,true,256);
+    reg(48,4,true,2560);
+    assert(!aos_x86_virtio_access(bar+28,2,true,&v));
+    reg(40,4,true,2048);
+    reg(28,2,true,1);
+    assert(queues[0][0].ready && queues[0][0].virtq.num==128);
+    reg(20,1,true,0);
     aos_x86_virtio_retire();
     assert(!aos_x86_virtio_contains(bar) && !aos_x86_virtio_pci_selected(0x80002800u));
     puts("PASS: private PCI BAR, queue ownership, GPA bounds, INTx masking, ACK and reset");

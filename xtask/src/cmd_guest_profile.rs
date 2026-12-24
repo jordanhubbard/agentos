@@ -140,6 +140,7 @@ struct CpuFeatures {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Boot {
+    disk_efi: Option<bool>,
     command_line: Option<String>,
     media_initrd_path: Option<String>,
 }
@@ -610,6 +611,7 @@ fn prepare_x86_slot_profile(
         );
     }
     for name in [
+        "X86_DISK_EFI",
         "X86_BOOT_KERNEL",
         "X86_BOOT_KERNEL_SHA256",
         "X86_BOOT_INITRD",
@@ -624,6 +626,25 @@ fn prepare_x86_slot_profile(
             std::env::var_os(name).is_none(),
             "{name} conflicts with x86 boot profile selection"
         );
+    }
+    if profile.boot.as_ref().unwrap().disk_efi == Some(true) {
+        let target = profile.target.as_ref().unwrap();
+        ensure!(
+            slot.owner() == 0
+                && target.vcpus == Some(1)
+                && target.virtio_pci == Some(true)
+                && target.devices.as_ref().unwrap().len() == 3
+                && profile.placements["default"].ram_size == Some(0x80000000)
+                && target
+                    .cpu_features
+                    .as_ref()
+                    .is_some_and(|cpu| cpu.required.iter().any(|f| f == "x86-64-v2-clflush64")),
+            "EFI disk requires the single CPU primary PCI v2 machine"
+        );
+        return Ok(vec![
+            "X86_DISK_EFI=1".into(),
+            "X86_BOOT_RAM_BYTES=0x80000000u".into(),
+        ]);
     }
     crate::cmd_fetch_guest::run(&crate::FetchGuestArgs {
         profile: path.to_path_buf(),

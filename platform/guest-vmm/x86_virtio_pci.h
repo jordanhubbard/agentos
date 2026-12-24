@@ -24,7 +24,8 @@ bool aos_x86_virtio_enable_pci(bool (*block_idle)(void))
     if (!block_idle || !controller || pci_enabled || guest_ram_size>0x80000000u) return false;
     for (unsigned i=0;i<AOS_X86_VIRTIO_SLOTS;i++) if (devices[i]) return false;
     for (unsigned i=0;i<PCI_SLOTS;i++)
-        functions[i]=(pci_function_t){.line=AOS_X86_VIRTIO_GSI_BASE+i};
+        functions[i]=(pci_function_t){.line=AOS_X86_VIRTIO_GSI_BASE+i,
+            .queues={{.size=QUEUE_SIZE},{.size=QUEUE_SIZE}}};
     pci_block_idle=block_idle;
     pci_enabled=true;
     return true;
@@ -56,7 +57,12 @@ static uint32_t pci_read(unsigned i,unsigned reg)
     case 4: return p->command|0x100000u|(dev->regs.InterruptStatus ? 0x80000u : 0u);
     case 8: return (i==0 ? 0x07800001u : i==1 ? 0x01000001u : 0x02000001u);
     case 0x10: return p->probe ? 0xfffff000u : p->bar;
+#ifdef AGENTOS_X86_DISK_EFI
+    /* Virtio10Dxe requires a modern subsystem ID for the boot disk. */
+    case 0x2c: return ((i==1 ? 0x1042u : id)<<16)|0x1af4u;
+#else
     case 0x2c: return (id<<16)|0x1af4u;
+#endif
     case 0x34: return 0x40u;
     case 0x3c: return 0x100u|p->line;
     /* Vendor caps. All use BAR 0, capability ID 09, function-local offsets. */
@@ -159,7 +165,7 @@ static bool pci_status(pci_function_t *p,virtio_device_t *d,uint32_t value)
         if (!virtio_mmio_reg_write(d,REG_VIRTIO_MMIO_STATUS,0)) return false;
         d->regs.QueueSel=d->regs.DeviceFeaturesSel=d->regs.DriverFeaturesSel=0;
         d->features_happy=false;
-        p->queues[0]=p->queues[1]=(pci_queue_t){0};
+        p->queues[0]=p->queues[1]=(pci_queue_t){.size=QUEUE_SIZE};
         p->accepted[0]=p->accepted[1]=0;
         return virq_inject((int)d->virq);
     }
@@ -244,7 +250,7 @@ static bool pci_access(unsigned slot,unsigned offset,unsigned width,bool write,u
     case 20: *value=d->regs.Status; break;
     case 21: *value=0; break;
     case 22: *value=sel; break;
-    case 24: *value=valid ? (q->size ? q->size : QUEUE_SIZE) : 0; break;
+    case 24: *value=valid ? q->size : 0; break;
     case 28: *value=ready; break;
     case 30: *value=valid ? sel : 0; break;
     default: return false;

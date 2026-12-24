@@ -360,6 +360,6 @@ qualification-management:
 management-run:
 	cargo run --offline -p xtask --bin agentos-management
 
-.PHONY: qualification-nixos-disk qualification-nixos-root qualification-nixos-session qualification-rocky-disk qualification-rocky-root qualification-rocky-session
-qualification-nixos-disk qualification-nixos-root qualification-nixos-session qualification-rocky-disk qualification-rocky-root qualification-rocky-session:
+.PHONY: qualification-nixos-disk qualification-nixos-root qualification-nixos-session qualification-rocky-disk qualification-rocky-root qualification-rocky-efi qualification-rocky-session
+qualification-nixos-disk qualification-nixos-root qualification-nixos-session qualification-rocky-disk qualification-rocky-root qualification-rocky-efi qualification-rocky-session:
 	cargo xtask qualify $(patsubst qualification-%,%,$@)

@@ -2391,6 +2391,8 @@ on lease expiry alone.
 
 ### Intel installed-distribution tests
 
+For disk-only guest boot, follow the [EFI setup and controls](dec24/disk-efi/README.md) for the extra GRUB, mtools and FAT dependencies.
+
 Use the [disk and session receipts](dec23/guest-disk/README.md) to
 distinguish each stage. Run from an initialized checkout on Linux with
 nested Intel KVM, the pinned OVMF and absolute paths in NIXOS_MEDIA_ISO and ROCKY_MEDIA_ISO.
@@ -2410,6 +2412,7 @@ export TMPDIR=/var/tmp
 timeout -k 20 2500 make qualification-rocky-disk
 timeout -k 20 2500 make qualification-nixos-disk
 timeout -k 20 2700 make qualification-rocky-root
+timeout -k 20 2700 make qualification-rocky-efi
 timeout -k 20 3600 make qualification-nixos-root
 timeout -k 20 3600 make qualification-rocky-session
 timeout -k 20 4200 make qualification-nixos-session

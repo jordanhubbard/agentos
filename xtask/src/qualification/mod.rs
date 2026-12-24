@@ -220,6 +220,7 @@ enum Suite {
     NixosSession,
     RockyDisk,
     RockyRoot,
+    RockyEfi,
     RockySession,
     NixosLoad,
     NixosHour,
@@ -589,6 +590,7 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::NixosSession => "nixos-session",
         Suite::RockyDisk => "rocky-disk",
         Suite::RockyRoot => "rocky-root",
+        Suite::RockyEfi => "rocky-efi",
         Suite::RockySession => "rocky-session",
         Suite::NixosLoad => "nixos-load",
         Suite::NixosHour => "nixos-hour",
@@ -764,9 +766,11 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ArmFence => arm::port::fence(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),
-            Suite::RockyRoot | Suite::RockySession => {
-                rocky_root::test(&run, matches!(suite, Suite::RockySession))
-            }
+            Suite::RockyRoot | Suite::RockyEfi | Suite::RockySession => rocky_root::test(
+                &run,
+                matches!(suite, Suite::RockySession),
+                matches!(suite, Suite::RockyEfi),
+            ),
             #[cfg(target_os = "linux")]
             Suite::NixosRoot | Suite::NixosSession => {
                 nixos_root::test(&run, matches!(suite, Suite::NixosSession))

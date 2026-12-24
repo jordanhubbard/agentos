@@ -292,6 +292,15 @@ ifeq ($(AGENTOS_BOARD),x86_64_generic_vtx)
     ifneq ($(X86_FIRMWARE_RESET),1)
       $(error X86_LINUX_LOGIN requires X86_FIRMWARE_RESET=1)
     endif
+    ifeq ($(X86_DISK_EFI),1)
+      ifneq ($(strip $(X86_BOOT_KERNEL)$(X86_BOOT_INITRD)$(X86_BOOT_CMDLINE_FILE)$(X86_BOOT_PROFILE_BIN)$(filter 1,$(X86_CC_PCI) $(X86_DUAL_GUEST))),)
+        $(error X86_DISK_EFI requires an exclusive disk boot)
+      endif
+      ifneq ($(X86_BOOT_RAM_BYTES),0x80000000u)
+        $(error X86_DISK_EFI requires the 2 GiB machine)
+      endif
+      CFLAGS += -DAGENTOS_X86_DISK_EFI=1
+    else
     ifeq ($(strip $(X86_BOOT_KERNEL)),)
       $(error X86_LINUX_LOGIN requires X86_BOOT_KERNEL)
     endif
@@ -300,6 +309,7 @@ ifeq ($(AGENTOS_BOARD),x86_64_generic_vtx)
     endif
     ifeq ($(strip $(X86_BOOT_CMDLINE_FILE)),)
       $(error X86_LINUX_LOGIN requires X86_BOOT_CMDLINE_FILE)
+    endif
     endif
     ifeq ($(X86_USERSPACE_PROOF),1)
       $(error X86_LINUX_LOGIN conflicts with X86_USERSPACE_PROOF)
@@ -362,7 +372,7 @@ ifeq ($(AGENTOS_BOARD),x86_64_generic_vtx)
     ifneq ($(strip $(X86_BOOT_KERNEL)),)
       CFLAGS += -DAGENTOS_X86_BOOT_KERNEL=1
     endif
-    ifneq ($(strip $(X86_BOOT_KERNEL)$(filter 1,$(X86_CC_PCI))),)
+    ifneq ($(strip $(X86_BOOT_KERNEL)$(filter 1,$(X86_CC_PCI) $(X86_DISK_EFI))),)
       X86_BOOT_RAM_BYTES ?= 0x10000000u
       CFLAGS += -DAOS_X86_FIRMWARE_RAM=$(X86_BOOT_RAM_BYTES)
       CFLAGS_ROOT_TASK += -DAOS_X86_FIRMWARE_RAM=$(X86_BOOT_RAM_BYTES)

@@ -1,0 +1,2 @@
+{"event":{"efi_sha256":"23215414359b7b8b3b547947042e9e0166d529b572e29966f29ccb7af8efd4ea","esp_bytes":134217728,"esp_start":16777216,"grub_config":"85aa939d0d49cc5d9ca58a517e427b5a75e5f85c9514e449dcc68f5463d5dab9","kernel_release":"5.14.0-741.22.1.el9_9.x86_64"},"us":178498308}
+{"event":{"console_sha256":"3a10befe54ca746a0ea2b26f6500ecbedd7c3467611729f621d88dd3c32db120","qemu_pid":3009039,"stage":"root"},"us":316425332}

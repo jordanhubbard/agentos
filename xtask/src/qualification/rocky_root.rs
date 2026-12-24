@@ -1,6 +1,7 @@
 //! Build an offline fixture with Anaconda. Only the subsequent Intel
 //! firmware test exercises the guest through agentOS.
 use super::*;
+mod efi;
 use std::io::Read;
 const BYTES: u64 = 8 << 30;
 const ISO: &str = "56772c6c07464ea8e55b64cb5ec2448d16e1b4673b8041678dacfd540131401c";
@@ -59,7 +60,7 @@ fn inspect(run: &Run, disk: &Path, booted: bool) -> Result<String> {
     Ok(release)
 }
 
-pub(super) fn test(run: &Run, session: bool) -> Result<Value> {
+pub(super) fn test(run: &Run, session: bool, disk_efi: bool) -> Result<Value> {
     let exe = std::env::current_exe()?;
     run.step(
         "fetch",
@@ -151,6 +152,20 @@ pub(super) fn test(run: &Run, session: bool) -> Result<Value> {
         "missing installer success"
     );
     let release = inspect(run, &disk, false)?;
+    if disk_efi {
+        let digest = efi::prepare(run, &disk)?;
+        let pid = installed_session::boot(run, &disk, "rocky-amd64-efi.toml")?;
+        let console = fs::read_to_string(run.dir.join("root.console"))?;
+        ensure!(
+            console.contains("aos_disk_boot=1")
+                && console.contains("vda: vda1 vda2")
+                && console.contains("login:"),
+            "missing EFI boot proof"
+        );
+        return Ok(
+            json!({"release":release,"installer":"offline QEMU KVM","root":"agentOS Intel VMX","disk_efi":digest,"pid":pid,"login_prompt":true,"console":sha256_file(&run.dir.join("root.console"))?}),
+        );
+    }
     let first = installed_session::boot(run, &disk, "rocky-amd64-root.toml")?;
     if session {
         let public = inspect(run, &disk, true)?;

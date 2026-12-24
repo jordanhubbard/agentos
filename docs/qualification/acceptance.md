@@ -3798,3 +3798,11 @@ all three voters have restarted and the role has been read back.
 Require one winning reconciler, no regrant if present, rejection of
 stale cleanup, old identity denial and fresh post-restart probes.
 Preserve the ordinary pre-grant and post-grant suite.
+
+## Rocky disk EFI boot (#484)
+
+Require the agentOS VMX guest to load the EFI application from an
+installed disk, execute its installed kernel and generated initramfs,
+mount vda1 and reach Rocky login. Do not offer fw_cfg boot blobs.
+A missing loader must not reach Linux. Keep the direct boot regression.
+Use only disposable regular files, never physical drives.

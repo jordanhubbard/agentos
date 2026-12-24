@@ -1309,7 +1309,15 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
     static aos_x86_acpi_bundle_t acpi;
     unsigned cpu_count=1u;
     bool cpu_v2=false;
-#ifdef AGENTOS_X86_BOOT_KERNEL
+#ifdef AGENTOS_X86_DISK_EFI
+    /* Fixed primary machine. Leave all fw_cfg boot sizes and data zero. */
+    pci_transport=true;
+    config.pci_s5=true;
+    cpu_v2=true;
+    if (!aos_x86_cpu_v2_supported(host_id(1), host_id(0x80000001u)))
+        stop(ep,AOS_X86_VTX_PROOF_FAIL,0x435055u,0,2);
+    early.remaining=AOS_X86_EARLY_LIMIT;
+#elif defined(AGENTOS_X86_BOOT_KERNEL)
     const aos_x86_boot_blobs_t boot={
         .kernel=_binary_x86_boot_kernel_bin_start,
         .kernel_size=(uint32_t)(_binary_x86_boot_kernel_bin_end-_binary_x86_boot_kernel_bin_start),
@@ -1712,7 +1720,7 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
                 code[0] != 0xf3u || code[1] != 0x6cu)
                 stop(ep, AOS_X86_VTX_PROOF_FAIL, reason, rip, qual);
             uint64_t address=regs.edi, count=regs.ecx;
-#if !defined(AGENTOS_X86_BOOT_KERNEL) && !defined(AGENTOS_X86_CC_PCI)
+#if !defined(AGENTOS_X86_BOOT_KERNEL) && !defined(AGENTOS_X86_CC_PCI) && !defined(AGENTOS_X86_DISK_EFI)
             uint64_t requested=count;
 #endif
             if (!aos_x86_fw_insb(&memory, (uint8_t *)AOS_X86_FIRMWARE_RAM_VA,
@@ -1720,7 +1728,7 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
                                  (guest_flags & (1u << 10)) != 0))
                 stop(ep, AOS_X86_VTX_PROOF_FAIL, reason, rip, regs.edi);
             regs.edi=address; regs.ecx=count;
-#if !defined(AGENTOS_X86_BOOT_KERNEL) && !defined(AGENTOS_X86_CC_PCI)
+#if !defined(AGENTOS_X86_BOOT_KERNEL) && !defined(AGENTOS_X86_CC_PCI) && !defined(AGENTOS_X86_DISK_EFI)
             /* Firmware-only reset gate. Report a completed, nonempty
              * REP INSB after observing PCI reads. Payload compositions
              * must continue into their own independent guest oracles. */
