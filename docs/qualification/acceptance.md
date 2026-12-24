@@ -3876,3 +3876,27 @@ damage before recovery, require every source record on the cold disk,
 then admit exactly one epoch 3 guest. Check fresh networking, a new
 durable write and release with no writer in under 120 seconds from loss.
 Keep the post-intent case fenced. Neither loss is a migration success.
+
+## Trace notification cost (#492)
+
+Retain the original 4% direct and 64-call batch image as a control.
+In an opt-in image publish each direct record immediately and share one
+notification with the following decision batch. Charge notification and
+drain to the traced batch, also report combined cost for all 65 calls
+and actual time from direct request to observed consumption. Require all
+deadlines below one second. Keep direct publication and end-to-end
+latency distinct. Require exact interleaved outcomes, verified recovery
+after 32 dropped appends, overflow and wrap tests, and no new authority.
+Run 30 real boots per campaign. Reject incomplete and mixed campaigns
+and retain the existing <5% median rate loss and <10% p99 increase
+criteria. Report failures even if only one mode misses.
+
+### Same-producer serial packing experiment
+
+Compare a bounded collector change in a disposable image. Within one
+ring drain only, package complete tagged lines up to the existing
+serial write limit. Preserve bytes and order, never mix identities or
+hold output across drains, retain long-line chunking, keep loss notices
+separate, and account for every affected line on an ambiguous reply.
+Require the real dispatcher host tests before boot trials. Do not
+adopt a scheduler change or collector variant on a small trial alone.

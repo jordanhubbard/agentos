@@ -30,6 +30,35 @@ typedef struct {
 _Static_assert(sizeof(aos_log_ring_t) == AOS_LOG_PAGE, "one log ring per page");
 _Static_assert(sizeof(aos_log_config_t) <= AOS_LOG_PAGE, "log config fits page");
 
+/* SPSC fast path for fixed-size records without embedded NULs. The caller
+ * supplies exactly len readable bytes, disjoint from the ring. Preserve
+ * the string writer's prefix retention, release order and loss counter. */
+static inline uint32_t aos_log_ring_append(aos_log_ring_t *ring, const char *record, uint32_t len)
+{
+    if (!ring || !record || ring->magic != AOS_LOG_MAGIC) return 0;
+    uint32_t head = __atomic_load_n(&ring->head, __ATOMIC_RELAXED);
+    uint32_t tail = __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE);
+    if (head >= AOS_LOG_DATA || tail >= AOS_LOG_DATA) {
+        __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
+        return 0;
+    }
+    uint32_t space = (tail > head ? tail : tail + AOS_LOG_DATA) - head - 1u;
+    uint32_t n = len < space ? len : space;
+    if (n == len && len <= AOS_LOG_DATA - head) {
+        __builtin_memcpy(ring->data + head, record, len);
+        head += len;
+        if (head == AOS_LOG_DATA) head = 0;
+    } else {
+        for (uint32_t i = 0; i < n; i++) {
+            ring->data[head++] = (uint8_t)record[i];
+            if (head == AOS_LOG_DATA) head = 0;
+        }
+    }
+    __atomic_store_n(&ring->head, head, __ATOMIC_RELEASE);
+    if (n != len) __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
+    return n;
+}
+
 /* Single producer, single consumer. Best effort: retain queued bytes, drop
  * new bytes beyond available space. Snapshot and bound untrusted cursors.
  * No caller-selected slot, allocation, IPC call or unbounded string scan. */

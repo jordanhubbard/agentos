@@ -84,6 +84,10 @@ qualification-large-initrd qualification-pi5-capture:
 qualification-trace-series:
 	cargo xtask qualify trace-series
 
+.PHONY: qualification-trace-paired
+qualification-trace-paired:
+	AOS_TRACE_PAIRED=1 cargo xtask qualify trace-series
+
 .PHONY: qualification-cluster-claim-revision
 qualification-cluster-claim-revision:
 	cargo xtask qualify cluster-claim-revision

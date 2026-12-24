@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 const BOOTS: usize = 30;
 
-fn measurements(log: &str) -> Result<(Value, Value)> {
+fn measurements(log: &str, paired: bool) -> Result<Value> {
     let (_, serial) = log
         .split_once("=== Serial output ===")
         .context("missing serial output")?;
@@ -17,10 +17,14 @@ fn measurements(log: &str) -> Result<(Value, Value)> {
     );
     let direct = super::super::peer_costs(serial)?;
     let batch = super::super::batch_costs(serial)?;
-    Ok((direct, batch))
+    if let Some(combined) = super::super::paired_costs(serial, paired)? {
+        Ok(json!({"publication":direct,"batch":batch,"combined":combined}))
+    } else {
+        Ok(json!({"direct":direct,"batch":batch}))
+    }
 }
 
-fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<String>) -> Result<Value> {
+fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<String>, paired: bool) -> Result<Value> {
     ensure!(
         fs::read_to_string(dir.join(format!("{n}.rc")))?.trim() == "0",
         "test process failed"
@@ -32,13 +36,26 @@ fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<String>) -> Result<Value>
         .take(8 * 1024 * 1024 + 1)
         .read_to_string(&mut log)?;
     ensure!(log.len() <= 8 * 1024 * 1024, "oversize test log");
-    let (direct, batch) = measurements(&log)?;
+    let mut row = measurements(&log, paired)?;
     let hash = sha256_file(&path)?;
     ensure!(seen.insert(hash.clone()), "duplicate log");
-    Ok(json!({"boot":n,"functional":true,"log_sha256":hash,"direct":direct,"batch":batch}))
+    row["boot"] = n.into();
+    row["functional"] = true.into();
+    row["log_sha256"] = hash.into();
+    Ok(row)
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {
+    let paired = match std::env::var_os("AOS_TRACE_PAIRED") {
+        None => false,
+        Some(v) if v == "1" => true,
+        _ => bail!("unknown trace series profile"),
+    };
+    let target = if paired {
+        "test-trace-paired"
+    } else {
+        "test-trace-batch"
+    };
     // Explicit replay is for offline measurement only. Do not label it a fresh run.
     let replay = std::env::var_os("AOS_TRACE_REPLAY").map(PathBuf::from);
     let dir = replay.as_deref().unwrap_or(&run.dir);
@@ -48,7 +65,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         if replay.is_none() {
             let status = run.step(
                 &n.to_string(),
-                Command::new("make").args(["test-trace-batch", "QEMU_TEST_TIMEOUT=240"]),
+                Command::new("make").args([target, "QEMU_TEST_TIMEOUT=240"]),
                 480,
             );
             fs::write(
@@ -56,7 +73,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
                 if status.is_ok() { "0\n" } else { "1\n" },
             )?;
         }
-        let row = read_boot(dir, n, &mut seen)
+        let row = read_boot(dir, n, &mut seen, paired)
             .unwrap_or_else(|e| json!({"boot":n,"functional":false,"error":format!("{e:#}")}));
         run.event(row.clone())?;
         samples.push(row);
@@ -68,8 +85,13 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             .count()
     };
     let functional = samples.iter().filter(|s| s["functional"] == true).count();
-    let summary = json!({"replay":replay.is_some(),"functional":functional,"boots":BOOTS,
-        "direct_pass":pass("direct"),"batch_pass":pass("batch"),"samples":samples});
+    let mut summary = json!({"replay":replay.is_some(),"functional":functional,"boots":BOOTS,
+        "target":target,"batch_pass":pass("batch"),"samples":samples});
+    let primary = if paired { "publication" } else { "direct" };
+    summary[format!("{primary}_pass")] = pass(primary).into();
+    if paired {
+        summary["combined_pass"] = pass("combined").into();
+    }
     fs::write(
         run.dir.join("timings.json"),
         serde_json::to_vec_pretty(&summary)?,
@@ -79,7 +101,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         "incomplete functional series, see timings.json"
     );
     ensure!(
-        pass("direct") == BOOTS && pass("batch") == BOOTS,
+        pass(primary) == BOOTS && pass("batch") == BOOTS && (!paired || pass("combined") == BOOTS),
         "M3 cost exceeded, see timings.json"
     );
     Ok(summary)
@@ -89,15 +111,41 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 mod tests {
     use super::*;
     #[test]
+    fn shared_signal_requires_order_complete_timing_and_end_to_end_deadline() {
+        let mut log = String::from("[child-spawn-parent] paired trace publication 100 signals\n");
+        for i in 1..=100 {
+            log.push_str(&format!("[child_spawn_parent]\x1b[0m peer {i:03} status ok\n[child_spawn_parent]\x1b[0m batch {i:03} AD\npeer-ticks {i} 5 6\nbatch-ticks {i} 25 26\npeer-drain {i} 40\n"));
+        }
+        let parse = |s: &str| super::super::super::paired_costs(s, true);
+        let report = parse(&log).unwrap().unwrap();
+        assert_eq!(report["baseline_median"], 30.0);
+        assert_eq!(report["traced_max"], 32);
+        assert_eq!(report["drain_max"], 40);
+        assert_eq!(report["within_cost_target"], false);
+        assert!(super::super::super::paired_costs(&log, false).is_err());
+        for bad in [
+            log.replace("100 signals", "99 signals"),
+            log.replace("peer 003", "batch 003"),
+            log.replace("peer-drain 3 40\n", ""),
+            log.replace("peer-drain 3 40", "peer-drain 2 40"),
+            log.replace("peer-drain 3 40", "peer-drain 3 31"),
+            log.replace("peer-drain 3 40", "peer-drain 3 62500000"),
+            log.replace("batch-ticks 4 25", "batch-ticks 4 62499995"),
+        ] {
+            assert!(parse(&bad).is_err());
+        }
+    }
+    #[test]
     fn reject_missing_and_failed_samples() {
         let d = private_dir().tempdir().unwrap();
         let path = d.path();
         let mut seen = BTreeSet::new();
-        assert!(read_boot(path, 1, &mut seen).is_err());
+        assert!(read_boot(path, 1, &mut seen, false).is_err());
         fs::write(path.join("1.rc"), "2\n").unwrap();
-        assert!(read_boot(path, 1, &mut seen).is_err());
+        assert!(read_boot(path, 1, &mut seen, false).is_err());
         assert!(measurements(
-            "=== Serial output ===\nPASS [board=qemu_virt_aarch64]: 100 ordered batches of 64"
+            "=== Serial output ===\nPASS [board=qemu_virt_aarch64]: 100 ordered batches of 64",
+            false
         )
         .is_err());
     }

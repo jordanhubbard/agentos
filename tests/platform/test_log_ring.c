@@ -19,6 +19,7 @@ static void compare_boundaries(void)
                     .tail = (offset + gaps[j]) % AOS_LOG_DATA, .lost_writes = UINT32_MAX};
                 memset(expected.data, 0x55, sizeof(expected.data));
                 aos_log_ring_t actual = expected;
+                aos_log_ring_t fixed = expected;
                 uint32_t n = 0;
                 while (text[n]) {
                     uint32_t next = (expected.head + 1) % AOS_LOG_DATA;
@@ -29,6 +30,8 @@ static void compare_boundaries(void)
                 if (text[n]) expected.lost_writes++;
                 assert(aos_log_ring_write(&actual, text) == n);
                 assert(!memcmp(&expected, &actual, sizeof(actual)));
+                assert(aos_log_ring_append(&fixed, text, len) == n);
+                assert(!memcmp(&expected, &fixed, sizeof(fixed)));
             }
             text[len] = 'A' + len % 26;
         }
@@ -71,6 +74,13 @@ int main(void)
     assert(!aos_log_ring_write(r, "wrap") && !r->lost_writes);
     r->tail = r->head;
     assert(aos_log_ring_write(r, "resumed") == 7 && !r->lost_writes);
+    saved = *r;
+    r->tail = UINT32_MAX;
+    assert(!aos_log_ring_append(r, "invalid", 7) && r->lost_writes == 1);
+    r->head = UINT32_MAX;
+    r->tail = 0;
+    assert(!aos_log_ring_append(r, "invalid", 7) && r->lost_writes == 2);
+    assert(!memcmp(r->data, saved.data, AOS_LOG_DATA));
     assert(memory.before == UINT64_C(0x1122334455667788) && memory.after == memory.before);
     puts("PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan");
 }

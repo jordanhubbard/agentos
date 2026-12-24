@@ -244,3 +244,11 @@ rate loss 0.698% and p99 change −0.152%. The [aggregate failed](dec20/trace-se
 Other tests were running concurrently. The one additional batch pass
 relative to the older campaign does not establish a target improvement.
 The later collector recovery run checks function only.
+
+## Shared notification experiment
+
+[Thirty control and thirty paired boots](dec24/trace-paired/README.md)
+measure the effect of issuing a single wakeup for the direct trace and
+the following 64 outcomes. The paired measurement separates individual
+publication, shared drain cost and time to observed consumption. All
+boots passed the functional checks. Both cost campaigns failed.

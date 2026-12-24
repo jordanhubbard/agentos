@@ -1909,6 +1909,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         if args.assert_child_spawn {
             make_args.push(String::from(if args.peer_pressure {
                 "CHILD_SPAWN_TEST=3"
+            } else if trace_paired() {
+                "CHILD_SPAWN_TEST=4"
             } else if trace_batch_enabled() {
                 "CHILD_SPAWN_TEST=2"
             } else {
@@ -6739,6 +6741,9 @@ fn check_child_spawn(
             if trace_batch_enabled() {
                 anyhow::ensure!(log.contains("[child_spawn_parent]\x1b[0m pressure collector ready"), "missing collector readiness");
                 println!("[xtask:test] batch timing {}", batch_costs(&log)?);
+                if let Some(paired) = paired_costs(&log, trace_paired())? {
+                    println!("[xtask:test] paired timing {paired}");
+                }
             }
             Ok((markers, costs))
         })
@@ -6832,7 +6837,11 @@ fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
 }
 
 fn trace_batch_enabled() -> bool {
-    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("1")
+    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("1" | "2"))
+}
+
+fn trace_paired() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("2")
 }
 
 fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
@@ -6905,7 +6914,60 @@ fn check_outcomes(log: &str, kind: &str, expected: impl Fn(usize) -> String) -> 
     Ok(())
 }
 
-fn timing_series(log: &str, prefix: &str, calls: u32) -> anyhow::Result<serde_json::Value> {
+fn paired_costs(log: &str, paired: bool) -> anyhow::Result<Option<serde_json::Value>> {
+    let marker = "[child-spawn-parent] paired trace publication 100 signals";
+    let rows: Vec<_> = log
+        .lines()
+        .filter_map(|l| l.strip_prefix("peer-drain "))
+        .collect();
+    anyhow::ensure!(
+        log.lines().filter(|l| *l == marker).count() == usize::from(paired)
+            && rows.len() == if paired { 100 } else { 0 },
+        "wrong trace notification profile"
+    );
+    if !paired {
+        return Ok(None);
+    }
+    // The two individual parsers also validate each generation's exact payload.
+    let mut outcomes = log.lines().filter_map(|line| {
+        let text = line
+            .strip_prefix("\x1b[36m")
+            .unwrap_or(line)
+            .strip_prefix("[child_spawn_parent]\x1b[0m ")?;
+        text.starts_with("peer ")
+            .then_some("peer")
+            .or_else(|| text.starts_with("batch ").then_some("batch"))
+    });
+    let (mut base, mut trace) = timing_rows(log, "peer-ticks ")?;
+    let (plain, charged) = timing_rows(log, "batch-ticks ")?;
+    let mut delays = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        anyhow::ensure!(
+            outcomes.next() == Some("peer") && outcomes.next() == Some("batch"),
+            "out of order paired records"
+        );
+        let (generation, delay) = row.split_once(' ').context("missing drain interval")?;
+        let delay = delay.parse::<u32>()?;
+        base[i] += plain[i];
+        trace[i] += charged[i];
+        anyhow::ensure!(
+            generation.parse::<usize>()? == i + 1
+                && delay >= trace[i]
+                && delay < 62_500_000
+                && base[i] < 62_500_000,
+            "invalid paired drain interval"
+        );
+        delays.push(delay);
+    }
+    anyhow::ensure!(outcomes.next().is_none(), "extra paired record");
+    delays.sort_unstable();
+    let mut result = summarize_ticks(base, trace, 65);
+    result["drain_p99"] = delays[98].into();
+    result["drain_max"] = delays[99].into();
+    Ok(Some(result))
+}
+
+fn timing_rows(log: &str, prefix: &str) -> anyhow::Result<(Vec<u32>, Vec<u32>)> {
     let mut base = Vec::new();
     let mut trace = Vec::new();
     for line in log.lines().filter_map(|l| l.strip_prefix(prefix)) {
@@ -6923,18 +6985,25 @@ fn timing_series(log: &str, prefix: &str, calls: u32) -> anyhow::Result<serde_js
         trace.push(fields[2]);
     }
     anyhow::ensure!(base.len() == 100, "incomplete peer timing series");
+    Ok((base, trace))
+}
+
+fn timing_series(log: &str, prefix: &str, calls: u32) -> anyhow::Result<serde_json::Value> {
+    let (base, trace) = timing_rows(log, prefix)?;
+    Ok(summarize_ticks(base, trace, calls))
+}
+
+fn summarize_ticks(mut base: Vec<u32>, mut trace: Vec<u32>, calls: u32) -> serde_json::Value {
     base.sort_unstable();
     trace.sort_unstable();
     let median = |v: &[u32]| (v[49] + v[50]) as f64 / 2.0;
     let loss = 1.0 - median(&base) / median(&trace);
     let increase = trace[98] as f64 / base[98] as f64 - 1.0;
-    Ok(
-        serde_json::json!({"pairs":100,"calls_per_sample":calls,"hz":62500000,
+    serde_json::json!({"pairs":100,"calls_per_sample":calls,"hz":62500000,
         "baseline_median":median(&base),"baseline_p99":base[98],"baseline_max":base[99],
         "traced_median":median(&trace),"traced_p99":trace[98],"traced_max":trace[99],
         "median_rate_loss":loss,"p99_latency_increase":increase,
-        "within_cost_target":loss<0.05 && increase<0.10}),
-    )
+        "within_cost_target":loss<0.05 && increase<0.10})
 }
 
 fn wait_for_all_markers(

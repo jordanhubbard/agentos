@@ -408,6 +408,8 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
  * Serial format: generation, baseline ticks, traced ticks (decimal). */
 #define AOS_CHILD_PAIR_PREFIX "peer-ticks "
 #define AOS_CHILD_BATCH_PREFIX "batch-ticks "
+#define AOS_CHILD_DRAIN_PREFIX "peer-drain "
+#define AOS_CHILD_PAIRED_DONE "[child-spawn-parent] paired trace publication 100 signals\n"
 #define AOS_CHILD_BATCH_SIZE 64u
 #define AOS_CHILD_SERVICE_BUDGET_US 2000u
 #define AOS_CHILD_SERVICE_PERIOD_US 50000u

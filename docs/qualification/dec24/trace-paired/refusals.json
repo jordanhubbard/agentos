@@ -1,0 +1,95 @@
+{
+  "functional": 1,
+  "samples": [
+    {
+      "batch": {
+        "baseline_max": 16043869,
+        "baseline_median": 3228138.5,
+        "baseline_p99": 9325833,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.040443939123714356,
+        "p99_latency_increase": 0.3901254719015448,
+        "pairs": 100,
+        "traced_max": 15392431,
+        "traced_median": 3364200.0,
+        "traced_p99": 12964078,
+        "within_cost_target": false
+      },
+      "boot": 1,
+      "combined": {
+        "baseline_max": 16049781,
+        "baseline_median": 3255004.0,
+        "baseline_p99": 9329616,
+        "calls_per_sample": 65,
+        "drain_max": 18575012,
+        "drain_p99": 15411086,
+        "hz": 62500000,
+        "median_rate_loss": 0.04449450445579117,
+        "p99_latency_increase": 0.39050181700940323,
+        "pairs": 100,
+        "traced_max": 15395741,
+        "traced_median": 3406578.0,
+        "traced_p99": 12972848,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "921532c3d37cb06fd56b166e30c75d48bcca825f2d8467810987f1f55df26ab9",
+      "publication": {
+        "baseline_max": 2579443,
+        "baseline_median": 5327.5,
+        "baseline_p99": 244543,
+        "calls_per_sample": 1,
+        "hz": 62500000,
+        "median_rate_loss": 0.057830046865328555,
+        "p99_latency_increase": 11.167312088262596,
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 32,
+            "ipc": 2579396,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 47
+          },
+          {
+            "generation": 16,
+            "ipc": 3093367,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 518
+          }
+        ],
+        "traced_max": 3093885,
+        "traced_median": 5654.5,
+        "traced_p99": 2975431,
+        "within_cost_target": false
+      }
+    },
+    {
+      "boot": 2,
+      "error": "wrong trace notification profile",
+      "functional": false
+    },
+    {
+      "boot": 3,
+      "error": "duplicate log",
+      "functional": false
+    },
+    {
+      "boot": 4,
+      "error": "invalid paired drain interval",
+      "functional": false
+    },
+    {
+      "boot": 5,
+      "error": "invalid paired drain interval",
+      "functional": false
+    },
+    {
+      "boot": 6,
+      "error": "No such file or directory (os error 2)",
+      "functional": false
+    }
+  ]
+}

@@ -170,6 +170,10 @@ struct peer_timing {
 static struct peer_timing slowest[2];
 #ifdef AGENTOS_TRACE_BATCH
 static uint32_t batch_samples[AOS_CHILD_GENERATIONS][2];
+#ifdef AGENTOS_TRACE_PAIRED
+static uint64_t pending_since;
+static uint32_t drain_ticks[AOS_CHILD_GENERATIONS], pair_signals;
+#endif
 #endif
 
 static uint64_t ticks(void)
@@ -258,11 +262,13 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
     line[8] += generation % 10;
     line[10 + AOS_CHILD_BATCH_SIZE] = '\n';
     uint64_t start = ticks();
+#ifndef AGENTOS_TRACE_PAIRED
     while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
         if (ticks() - start >= AOS_CHILD_PEER_HZ)
             fail("[child-spawn-parent] FAIL prior trace not drained\n");
         seL4_Yield();
     }
+#endif
     for (unsigned j = 0; j < 2; ++j) {
         unsigned traced = (generation + j) & 1u;
         start = ticks();
@@ -284,15 +290,30 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
             if (traced) line[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
         }
         if (traced) {
+#ifdef AGENTOS_TRACE_PAIRED
+            if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
+                fail("[child-spawn-parent] FAIL batch write\n");
+            ++pair_signals;
+#else
             if (aos_log_ring_write(ring, line) != sizeof(line)-1u)
                 fail("[child-spawn-parent] FAIL batch write\n");
+#endif
             seL4_Signal(AOS_LOG_NOTIFY_CAP);
             while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
                 if (ticks() - start >= AOS_CHILD_PEER_HZ) break;
                 seL4_Yield();
             }
         }
-        uint64_t elapsed = ticks() - start;
+        uint64_t finished = ticks();
+        uint64_t elapsed = finished - start;
+#ifdef AGENTOS_TRACE_PAIRED
+        if (traced) {
+            uint64_t delay = finished - pending_since;
+            if (delay >= AOS_CHILD_PEER_HZ)
+                fail("[child-spawn-parent] FAIL paired trace drain deadline\n");
+            drain_ticks[generation - 1] = (uint32_t)delay;
+        }
+#endif
         if (!elapsed || elapsed >= AOS_CHILD_PEER_HZ) {
             serial_log_puts(&log_channel, "batch overrun generation/traced/ticks ");
             decimal(generation);
@@ -354,12 +375,23 @@ static void peer_probe(uint64_t generation)
             serial_log_rd32(rep.data, 4) != 115200u)
             fail("[child-spawn-parent] FAIL serial progress\n");
         if (trace) {
+#ifdef AGENTOS_TRACE_PAIRED
+            /* The next traced batch is mandatory in this finite protocol.
+             * Publish now and charge the shared wake and drain to that batch. */
+            if (aos_log_ring_append((void *)AOS_LOG_CLIENT_VA, event, sizeof(event)-1u) != sizeof(event)-1u)
+                fail("[child-spawn-parent] FAIL incomplete trace\n");
+            pending_since = start;
+#else
             if (aos_log_ring_write((void *)AOS_LOG_CLIENT_VA, event) != sizeof(event)-1u)
                 fail("[child-spawn-parent] FAIL incomplete trace\n");
             published = ticks();
             seL4_Signal(AOS_LOG_NOTIFY_CAP);
+#endif
         }
         uint64_t end = ticks(), elapsed = end - start;
+#ifdef AGENTOS_TRACE_PAIRED
+        published = end;
+#endif
         if (!trace) published = end;
         struct peer_timing observation = { generation, returned - start,
             published - returned, end - published, elapsed };
@@ -873,10 +905,22 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         serial_log_putc(&log_channel, ' ');
         decimal(batch_samples[i][1]);
         serial_log_putc(&log_channel, '\n');
+#ifdef AGENTOS_TRACE_PAIRED
+        serial_log_puts(&log_channel, AOS_CHILD_DRAIN_PREFIX);
+        decimal(i + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(drain_ticks[i]);
+        serial_log_putc(&log_channel, '\n');
+#endif
 #endif
     }
     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
 #ifdef AGENTOS_TRACE_BATCH
+#ifdef AGENTOS_TRACE_PAIRED
+    if (pair_signals != AOS_CHILD_GENERATIONS)
+        fail("[child-spawn-parent] FAIL paired signal count\n");
+    serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);
+#endif
     serial_log_puts(&log_channel, AOS_CHILD_BATCH_DONE);
 #elif defined(AGENTOS_CHILD_SHORT)
     serial_log_puts(&log_channel, AOS_CHILD_SHORT_DONE);

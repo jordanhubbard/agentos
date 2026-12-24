@@ -1,0 +1,2 @@
+PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion
+PASS: tests/platform/test_log_serial.c

@@ -1,0 +1,9 @@
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] legacy log status and registration denied + [log_drain] unconfirmed serial messages=0x00000001
+[rt] log isolation: expected client data fault verified
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] legacy log status and registration denied + [log_drain] unconfirmed serial messages=0x00000001
+[rt] log isolation: expected client data fault verified
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] legacy log status and registration denied + [log_drain] unconfirmed serial messages=0x00000001
+[rt] log isolation: expected client data fault verified
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] legacy log status and registration denied + [log_drain] unconfirmed serial messages=0x00000001
+[rt] log isolation: collector config write fault verified
+PASS [board=qemu_virt_aarch64]: found marker "collector fault verified, 32 drops with retained ring, root boot observations returned by CC and agentctl; invalid requests rejected; repeat stable"
