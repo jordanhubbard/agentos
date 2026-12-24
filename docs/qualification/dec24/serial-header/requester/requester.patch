@@ -1,0 +1,46 @@
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4179,6 +4179,10 @@
+             if (pressure_service) {
+                 sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
+                 sc_period = AOS_CHILD_SERVICE_PERIOD_US;
++                if (name_eq(pd->name, "child_spawn_parent")) {
++                    sc_budget *= 2;
++                    sc_period *= 2;
++                }
+             }
+ #endif
+             if (pd_is_guest_vmm(pd) || execution_runner) {
+@@ -4292,8 +4296,11 @@
+ #ifdef AGENTOS_TRACE_BATCH
+             /* Count only successfully bound contexts in the pressure image. */
+             if (frequent_refills && sc_bits == seL4_MinSchedContextBits + 3u &&
++                sc_budget == 4000u && sc_period == 100000u &&
++                name_eq(pd->name, "child_spawn_parent")) ++bound_parent;
++            if (frequent_refills && sc_bits == seL4_MinSchedContextBits + 3u &&
+                 sc_budget == 2000u && sc_period == 50000u) {
+-                if (name_eq(pd->name, "child_spawn_parent")) ++bound_parent;
++                if (name_eq(pd->name, "child_spawn_parent")) return;
+                 else if (pd->self_svc_id == SVC_ID_SERIAL) ++bound_serial;
+                 else if (pd->self_svc_id == SVC_ID_LOG_DRAIN) ++bound_collector;
+             }
+@@ -6512,7 +6519,7 @@
+             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
+ #elif defined(AGENTOS_TRACE_BATCH)
+         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+-            serial_log_puts(&probe_log, "[rt] trace SC bound parent serial collector 2000/50000 us extra refills\n");
++            serial_log_puts(&probe_log, "[rt] trace SC bound parent 4000/100000 serial collector 2000/50000 us extra refills\n");
+ #else
+         if (normal_serial_count == 1u && normal_parent_count == 1u)
+             serial_log_puts(&probe_log, "[rt] serial 5000/500000 parent 10000/1000000 us\n");
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -7020,7 +7020,7 @@
+ 
+ fn trace_schedule(log: &str) -> anyhow::Result<()> {
+     const DONE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+-    const BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills";
++    const BOUND: &str = "[rt] trace SC bound parent 4000/100000 serial collector 2000/50000 us extra refills";
+     const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
+     let events = log.lines().filter(|line| {
+         *line == DONE

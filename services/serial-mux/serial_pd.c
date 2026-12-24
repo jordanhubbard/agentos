@@ -761,24 +761,26 @@ static void register_with_nameserver(seL4_CPtr ns_ep)
     /* Ignore return — if nameserver is offline, continue */
 }
 
-/* Validate before touching UART, shared bytes or client state. The slot
- * number is an index, not an authorization token. Clear all reply words
- * because the IPC transport copies even the unused tail to the caller. */
+/* Compare the wire values before any narrowing by the generic IPC codec. */
+static uint32_t serial_header(uint64_t label, uint64_t opcode, uint64_t bytes)
+{
+    if (label != opcode || opcode > UINT32_MAX || bytes > UINT32_MAX)
+        return SEL4_ERR_BAD_ARG;
+    switch (opcode) {
+    case MSG_SERIAL_OPEN:
+    case MSG_SERIAL_CLOSE:
+    case MSG_SERIAL_STATUS:    return bytes == 4 ? SEL4_ERR_OK : SEL4_ERR_BAD_ARG;
+    case MSG_SERIAL_READ:
+    case MSG_SERIAL_WRITE:     return bytes == 8 ? SEL4_ERR_OK : SEL4_ERR_BAD_ARG;
+    case MSG_SERIAL_CONFIGURE: return bytes == 12 ? SEL4_ERR_OK : SEL4_ERR_BAD_ARG;
+    default: return SEL4_ERR_INVALID_OP;
+    }
+}
+
+/* Call only after serial_header. The slot is an index, not authority. */
 static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
                                 sel4_msg_t *rep)
 {
-    *rep = (sel4_msg_t){0};
-    uint32_t length;
-    switch (req->opcode) {
-    case MSG_SERIAL_OPEN:
-    case MSG_SERIAL_CLOSE:
-    case MSG_SERIAL_STATUS:    length = 4u; break;
-    case MSG_SERIAL_READ:
-    case MSG_SERIAL_WRITE:     length = 8u; break;
-    case MSG_SERIAL_CONFIGURE: length = 12u; break;
-    default: return SEL4_ERR_INVALID_OP;
-    }
-    if (req->length != length) return SEL4_ERR_BAD_ARG;
     if (req->opcode != MSG_SERIAL_OPEN) {
         uint32_t slot = data_rd32(req->data, 0);
         if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open ||
@@ -834,7 +836,10 @@ uint32_t serial_pd_dispatch_one(sel4_badge_t badge,
                                  const sel4_msg_t *req,
                                  sel4_msg_t *rep)
 {
-    return rep->opcode = serial_dispatch(badge, req, rep);
+    *rep = (sel4_msg_t){0};
+    rep->opcode = serial_header(req->opcode, req->opcode, req->length);
+    if (rep->opcode == SEL4_ERR_OK) rep->opcode = serial_dispatch(badge, req, rep);
+    return rep->opcode;
 }
 
 #else /* !AGENTOS_TEST_HOST — production build */
@@ -851,7 +856,8 @@ uint32_t serial_pd_dispatch_one(sel4_badge_t badge,
  */
 static void serial_pd_run(void)
 {
-    sel4_msg_t req = {0};
+    _Static_assert(sizeof(seL4_Word) == 8 && _SEL4_MR_COUNT == 8,
+                   "PL011 request register layout");
     sel4_msg_t rep = {0};
     bool reply_pending = false;
 
@@ -886,12 +892,24 @@ static void serial_pd_run(void)
             continue;
         }
 
+        /* Replies always include the unused register tail. */
+        rep = (sel4_msg_t){0};
         if (seL4_MessageInfo_get_length(info) != _SEL4_MR_COUNT ||
             seL4_MessageInfo_get_extraCaps(info) != 0u) {
-            rep = (sel4_msg_t){.opcode = SEL4_ERR_BAD_ARG};
+            rep.opcode = SEL4_ERR_BAD_ARG;
         } else {
-            _sel4_mrs_to_msg(&req);
-            rep.opcode = serial_dispatch((sel4_badge_t)badge, &req, &rep);
+            seL4_Word op = seL4_GetMR(0), bytes = seL4_GetMR(1);
+            rep.opcode = serial_header(seL4_MessageInfo_get_label(info), op, bytes);
+            if (rep.opcode == SEL4_ERR_OK) {
+                /* No accepted operation uses more than three little-endian
+                 * u32 fields. Leave ignored bytes out of the request. */
+                sel4_msg_t req = {.opcode = (uint32_t)op, .length = (uint32_t)bytes};
+                seL4_Word first = seL4_GetMR(2);
+                data_wr32(req.data, 0, (uint32_t)first);
+                if (bytes >= 8) data_wr32(req.data, 4, (uint32_t)(first >> 32));
+                if (bytes == 12) data_wr32(req.data, 8, (uint32_t)seL4_GetMR(3));
+                rep.opcode = serial_dispatch((sel4_badge_t)badge, &req, &rep);
+            }
         }
         reply_pending = true;
     }

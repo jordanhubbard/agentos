@@ -129,6 +129,25 @@ static void check_operation_grants(void)
 
 int main(void)
 {
+    const uint64_t ops[] = {MSG_SERIAL_OPEN, MSG_SERIAL_CLOSE, MSG_SERIAL_STATUS,
+                            MSG_SERIAL_READ, MSG_SERIAL_WRITE, MSG_SERIAL_CONFIGURE};
+    const uint64_t sizes[] = {sizeof(struct serial_req_open), sizeof(struct serial_req_close),
+                              sizeof(struct serial_req_status), sizeof(struct serial_req_read),
+                              sizeof(struct serial_req_write), sizeof(struct serial_req_configure)};
+    for (unsigned i = 0; i < sizeof(ops)/sizeof(*ops); ++i) {
+        uint64_t op = ops[i], n = sizes[i];
+        assert(serial_header(op, op, n) == SEL4_ERR_OK);
+        assert(serial_header(op ^ 1u, op, n) == SEL4_ERR_BAD_ARG);
+        assert(serial_header(op, op, n + 1) == SEL4_ERR_BAD_ARG);
+        assert(serial_header(op, op, n - 1) == SEL4_ERR_BAD_ARG);
+        for (unsigned bit = 32; bit < 64; ++bit) {
+            uint64_t high = UINT64_C(1) << bit;
+            assert(serial_header(op, op | high, n) == SEL4_ERR_BAD_ARG);
+            assert(serial_header(op | high, op | high, n) == SEL4_ERR_BAD_ARG);
+            assert(serial_header(op, op, n | high) == SEL4_ERR_BAD_ARG);
+        }
+    }
+    assert(serial_header(UINT32_MAX, UINT32_MAX, 4) == SEL4_ERR_INVALID_OP);
     serial_pd_test_init();
     test_policy.clients = 1;
     test_policy.configure = 1;

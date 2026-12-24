@@ -6865,6 +6865,10 @@ fn check_child_spawn(
         check_fixed_pressure(&log, fixed_pressure)?;
         for (marker, expected) in [
             (
+                "[child-spawn-parent] OK: malformed headers denied, slot intact",
+                !trace_batch_enabled() || serial_rx_test(),
+            ),
+            (
                 "[child-spawn-parent] OK: serial input denied",
                 !trace_batch_enabled(),
             ),

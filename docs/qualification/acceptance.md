@@ -5059,3 +5059,26 @@ paired, guest console and OS regressions.
 The first #504 contract run split TAP point 7 around entropy diagnostics.
 Require all 16 points intact on three consecutive Arm boots with strict
 parsing unchanged. Retain the rejected transcript.
+
+### Full-width PL011 request headers (#505, #492)
+
+Before any client or device operation verify the full seL4 length,
+cap count, label, opcode and byte count. Require the Arm caller to send
+three malformed CLOSE requests on an owned sacrificial slot, with an
+upper opcode bit, upper length bit and wrong label respectively. Reject
+each with BAD_ARG, full frame and zero length and payload. Confirm the
+slot remains open before closing it normally. Preserve an unmodified
+driver failure, valid UART IRQ bursts, TAP, host and system gates.
+Allow reading just the declared request words if all current operation
+sizes are checked first. Keep fixed 8-register frames, existing replies,
+unchanged pressure, clocks and cost gates. Repeat 30 boots and replay
+without changing the untraced baseline or omitting any timing misses.
+
+### Longer requester reservation under fixed pressure (#492)
+
+Try three sequential boots in a disposable pressure image after #505.
+Double only the parent's burst and period to 4 ms per 100 ms with the
+same refill capacity and 4% share. Require the exact post-binding report
+for one parent, one driver and one collector. The other two retain
+2 ms per 50 ms. Keep every protocol, deadline and cost check. The ordinary
+verifier must reject the variant. Reject promotion on any timing miss.

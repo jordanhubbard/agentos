@@ -15,7 +15,10 @@
  *     pages are restricted to trusted clients. READ and CONFIGURE also
  *     require separate grants. Port zero does not imply permission.
  *   - PL011 requests use the full sel4_msg_t frame and exactly the data
- *     length of the corresponding request struct.
+ *     length of the corresponding request struct. The label equals MR0
+ *     (opcode). MR0 and MR1 (byte count) are zero-extended 32-bit values.
+ *     Unused request bytes are ignored. Malformed headers cannot mutate
+ *     slots and produce BAD_ARG with an empty, zero-filled response.
  *   - MSG_SERIAL_WRITE data must be placed in serial_shmem before the call.
  *     Up to 256 bytes may be written per call.
  *   - MSG_SERIAL_READ returns available byte count; data placed in serial_shmem.

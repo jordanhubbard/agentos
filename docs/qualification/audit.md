@@ -108,6 +108,11 @@ the 15 default names. Optional test and x86 owners are identified separately.
   with another client's output or close its slot. High severity, high
   confidence, P0. Root mints distinct caller badges. The new dispatcher checks
   the whole badge and length before slot access and clears unused reply words.
+  The generic unpacker also narrowed the opcode and byte count. In the
+  [Arm regression](dec24/serial-header/README.md), a noncanonical CLOSE
+  changed an owned slot. Medium severity, high confidence. The PL011
+  decoder now checks the wire header before dispatch. Other endpoint
+  codecs require individual review before applying this label convention.
   A caller reusing its own badge and index still has no generation check.
   Shared staging let a writer corrupt another caller's output without
   invoking IPC. Opening a slot exposed physical input and permitted baud

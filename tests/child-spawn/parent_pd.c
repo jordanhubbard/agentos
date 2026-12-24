@@ -1062,6 +1062,49 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
 #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+    /* Exercise raw 64-bit headers outside the measured pressure window.
+     * Use a separate slot so an accepted malformed CLOSE cannot silence
+     * the failure report on the original channel. */
+    sel4_msg_t probe = {.opcode = MSG_SERIAL_OPEN, .length = sizeof(struct serial_req_open)};
+    sel4_msg_t answer = {0};
+    sel4_call(log_channel.ep, &probe, &answer);
+    uint32_t slot = serial_log_rd32(answer.data, 4);
+    if (answer.opcode != SEL4_ERR_OK || answer.length != sizeof(struct serial_reply_open) ||
+        serial_log_rd32(answer.data, 0) != SERIAL_OK || slot == log_channel.slot ||
+        slot >= SERIAL_MAX_CLIENTS)
+        fail("[child-spawn-parent] FAIL header probe open\n");
+    probe.opcode = MSG_SERIAL_CLOSE;
+    probe.length = sizeof(struct serial_req_close);
+    serial_log_wr32(probe.data, 0, slot);
+    unsigned rejected = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        _sel4_msg_to_mrs(&probe);
+        if (i < 2) seL4_SetMR(i, seL4_GetMR(i) | (UINT64_C(1) << 32));
+        seL4_MessageInfo_t reply = seL4_Call(log_channel.ep,
+            seL4_MessageInfo_new(i == 2 ? MSG_SERIAL_STATUS : MSG_SERIAL_CLOSE,
+                                 0, 0, _SEL4_MR_COUNT));
+        if (seL4_MessageInfo_get_label(reply) != SEL4_ERR_BAD_ARG ||
+            seL4_MessageInfo_get_length(reply) != _SEL4_MR_COUNT ||
+            seL4_MessageInfo_get_extraCaps(reply) || seL4_GetMR(0) != SEL4_ERR_BAD_ARG)
+            continue;
+        seL4_Word residue = 0;
+        for (unsigned j = 1; j < _SEL4_MR_COUNT; ++j) residue |= seL4_GetMR(j);
+        if (!residue) ++rejected;
+    }
+    probe.opcode = MSG_SERIAL_STATUS;
+    probe.length = sizeof(struct serial_req_status);
+    sel4_call(log_channel.ep, &probe, &answer);
+    if (answer.opcode != SEL4_ERR_OK || answer.length != sizeof(struct serial_reply_status) ||
+        serial_log_rd32(answer.data, 0) != SERIAL_OK)
+        fail("[child-spawn-parent] FAIL malformed header closed slot\n");
+    if (rejected != 3) fail("[child-spawn-parent] FAIL noncanonical header reply\n");
+    probe.opcode = MSG_SERIAL_CLOSE;
+    probe.length = sizeof(struct serial_req_close);
+    sel4_call(log_channel.ep, &probe, &answer);
+    if (answer.opcode != SEL4_ERR_OK || answer.length != 4 ||
+        serial_log_rd32(answer.data, 0) != SERIAL_OK)
+        fail("[child-spawn-parent] FAIL header probe close\n");
+    serial_log_puts(&log_channel, "[child-spawn-parent] OK: malformed headers denied, slot intact\n");
     /* A valid owned slot alone must never confer baud control. Only
      * the dedicated IRQ image endows this caller with input. */
     sel4_msg_t control = {.opcode = MSG_SERIAL_CONFIGURE,

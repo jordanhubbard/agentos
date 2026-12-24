@@ -95,3 +95,8 @@ grant-recovery/**/*.console -text -whitespace
 grant-recovery/**/*.serial -text -whitespace
 serial-pages/**/*.log -text -whitespace
 serial-authority/**/*.log -text -whitespace
+serial-header/**/*.log -text -whitespace
+intent-cancel/**/*.log -text -whitespace
+intent-cancel/**/*.in -text -whitespace
+intent-cancel/**/*.console -text -whitespace
+serial-header/**/*.patch -text -whitespace
