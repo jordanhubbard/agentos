@@ -122,6 +122,7 @@ The [direct pre-copy archive](docs/qualification/receiver.md#archive-a-staged-di
 The snapshot carries no authority to write or run. Kernel-mode cuts,
 untrusted workloads and physical migration remain unqualified.
 The [planned live series](docs/qualification/dec21/live-migration/README.md) checks bounded pre-copy, retained TCP, disk visibility, timer progress and ownership before dispatch under concurrent guest writes.
+The [ARM live repair series](docs/qualification/dec24/live-repair/README.md#synchronous-startup-results) checks one full RAM repair on a paused QEMU receiver before commit. Timing evidence applies only to the measured Buildroot profile on one Linux host.
 The [management guest](docs/qualification/dec21/management/README.md) provides an out-of-band SSH root shell for EFI and runtime diagnostics. Only the ARM virt runtime profile attaches the private command UART.
 The [staged v7 recovery trial](docs/qualification/receiver.md#staged-v7-register-recovery)
 allows one pre-admitted spare after a damaged register readback.

@@ -191,7 +191,7 @@ FP_RUNS="$p/clean475-1 $p/clean475-2 $p/clean475-3" make qualification-check-liv
 ```
 
 These results support the undamaged protected profile on this test
-bed. The repair deadline miss above remains open.
+bed. For subsequent repair trials see [synchronous startup results](#synchronous-startup-results).
 
 ## Regression evidence
 
@@ -570,3 +570,29 @@ Repeat with fresh evidence directories until three attempts and a
 shortened context retry, up to six attempts. Stop on functional failure.
 Check the measured guest command line before starting the workload.
 Reject a mixed series with historical trials lacking that measurement.
+
+### Synchronous startup results
+
+[Three consecutive transfers](sync475-series.json) on seven-net20,
+with a shortened context retry in trial 1. Each trial transferred
+the guest workload and storage, repaired all 512 MiB after injected
+damage, and observed all 4096 pages advancing with zero backwards
+clock samples at finish. No trial establishes a worst-case bound.
+
+|Trial|Transfer (s)|Stop through dispatch upper bound (s)|Rescue capture (s)|Repair (s)|Application (s)|
+|---|---:|---:|---:|---:|---:|
+|[1](sync475-1/result.json)|20.813296|3.535397|0.471278|0.768506|4.392032|
+|[2](sync475-2/result.json)|23.979839|3.978994|0.475284|0.808009|4.863690|
+|[3](sync475-3/result.json)|22.261492|3.513995|0.490932|0.769110|4.484169|
+
+Capture overlaps the final sweep. Repair includes the fence checks
+and fresh validation. Application delay includes more than the final
+stop interval. The smallest application margin was 136310 µs. Other
+profiles above missed the deadline. Timing variation prevents attributing
+the change to the boot argument. This is a single-host emulation result.
+It covers neither physical fencing nor cross-ISA handoff.
+
+```sh
+d=docs/qualification/dec24/live-repair
+make qualification-check-live-migration FP_RUNS="$d/sync475-1 $d/sync475-2 $d/sync475-3"
+```
