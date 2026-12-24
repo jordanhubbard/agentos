@@ -1,0 +1,7 @@
+test ! -e /tmp/pages && test ! -e /tmp/seq && test "$(dd if=/dev/vda bs=512 sk
+ip=16395 count=1 2>/dev/null | head -1)" = 18f447ddddf3ae0c-11 && dd if=/dev/vda
+ bs=512 skip=16384 count=12 2>/dev/null | sha256sum && printf 'cold-%s\n' readba
+ck
+7f2bcd232123609a18dc47209f86994d9f48e4c8d51b23689b594a083869117e  -
+cold-readback
+# 

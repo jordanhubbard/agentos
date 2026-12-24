@@ -5008,3 +5008,24 @@ failure before the first timed call. Leave other pressure modes and
 all measured intervals unchanged. Require a new paired receipt after
 100 generations. Run a fresh 30-boot series and replay. Keep setup
 efficiency separate from the original three trace cost gates.
+
+### Retiring a paused receiver grant (#501)
+
+Require #493's exact grant-only phase and local live controller to
+observe a paused receiver, idle private NIC, child death, zero synced
+writes, invalidated storage key, retained connection denial, provider
+exit, source fence and unchanged journals. Keep the ungranted and
+post-intent refusal tests intact. Deny altered grant PID, cut and
+replay. Retire the grant and advance ownership under one guarded
+transaction after staging and checking a fresh disk. Require a new
+epoch-3 cold guest, fresh networking, journal verification, durable
+write and release within 120 s. Inject disk damage before staging
+and require no takeover. This is local crash recovery without RAM
+or connection continuity.
+
+### Long checkout command-channel tests (#502)
+
+Reproduce the six SUN_LEN failures in the original long Linux path,
+then use the same checkout and real Unix listeners for all six tests.
+Keep each socket in its original private directory, avoid process-wide
+directory changes and remove the socket on drop.

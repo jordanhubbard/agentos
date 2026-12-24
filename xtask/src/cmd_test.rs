@@ -11529,6 +11529,38 @@ fn tail_chars(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    // Cargo runs tests in the package directory. Use the short name of
+    // the same private socket so the checkout prefix costs no sun_path
+    // bytes. Keep absolute paths when running the binary elsewhere.
+    fn cc_test_socket(directory: &tempfile::TempDir) -> std::path::PathBuf {
+        let socket = directory.path().join("cc.sock");
+        let cwd = std::env::current_dir().unwrap();
+        if let Ok(relative) = socket.strip_prefix(&cwd) {
+            return relative.to_owned();
+        }
+        if let Some(parent) = cwd.parent() {
+            if let Ok(relative) = socket.strip_prefix(parent) {
+                return std::path::Path::new("..").join(relative);
+            }
+        }
+        socket
+    }
+
+    #[test]
+    fn cc_socket_uses_the_same_private_directory() {
+        let directory = crate::build_paths::tempdir().unwrap();
+        let socket = cc_test_socket(&directory);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        assert_eq!(
+            socket.canonicalize().unwrap(),
+            directory.path().canonicalize().unwrap().join("cc.sock")
+        );
+        let _client = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+        let _server = listener.accept().unwrap();
+        drop(directory);
+        assert!(!socket.exists());
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn separate_group_dies_with_launcher() -> std::io::Result<()> {
@@ -11679,7 +11711,7 @@ mod tests {
             (17, CC_ERR_RELAY_FAULT, CC_OK, false, false),
         ] {
             let directory = crate::build_paths::tempdir().unwrap();
-            let socket = directory.path().join("cc.sock");
+            let socket = cc_test_socket(&directory);
             let listener = UnixListener::bind(&socket).unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -11714,7 +11746,7 @@ mod tests {
     fn ordinary_boot_console_still_rejects_relay_fault() {
         use std::os::unix::net::UnixListener;
         let directory = crate::build_paths::tempdir().unwrap();
-        let socket = directory.path().join("cc.sock");
+        let socket = cc_test_socket(&directory);
         let listener = UnixListener::bind(&socket).unwrap();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
@@ -11735,7 +11767,7 @@ mod tests {
     fn managed_cc_create_preserves_architecture_and_console_rejects_bad_lengths() {
         use std::os::unix::net::UnixListener;
         let directory = crate::build_paths::tempdir().unwrap();
-        let socket = directory.path().join("cc.sock");
+        let socket = cc_test_socket(&directory);
         let listener = UnixListener::bind(&socket).unwrap();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
@@ -11792,7 +11824,7 @@ mod tests {
             (0, [CC_ERR_RELAY_FAULT, 0, 0], 1, false),
         ] {
             let directory = crate::build_paths::tempdir().unwrap();
-            let socket = directory.path().join("cc.sock");
+            let socket = cc_test_socket(&directory);
             let listener = UnixListener::bind(&socket).unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -12327,7 +12359,7 @@ mod tests {
         use std::os::unix::net::UnixListener;
         for mode in 0..6 {
             let directory = crate::build_paths::tempdir().unwrap();
-            let socket = directory.path().join("cc.sock");
+            let socket = cc_test_socket(&directory);
             let listener = UnixListener::bind(&socket).unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -12746,7 +12778,7 @@ mod tests {
     #[test]
     fn cc_client_never_replays_after_lost_reply() {
         let dir = crate::build_paths::tempdir().expect("temporary CC socket directory");
-        let socket = dir.path().join("cc.sock");
+        let socket = cc_test_socket(&dir);
         let listener = UnixListener::bind(&socket).expect("bind CC test socket");
         let server = std::thread::spawn(move || {
             let (mut first, _) = listener.accept().expect("accept first CC connection");

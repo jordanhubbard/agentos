@@ -1882,7 +1882,7 @@ pub(super) fn import_stopped(
                 }
             }
             #[cfg(target_os = "linux")]
-            if let Some(fault) = live.cold_loss {
+            if let Some(fault @ (ColdLoss::Recover | ColdLoss::Damage)) = live.cold_loss {
                 ensure!(
                     !recovered
                         && live.controller.is_none()
@@ -2105,9 +2105,9 @@ pub(super) fn import_stopped(
                     target.revoke_paused(run, id, &disk, pid, hash)?;
                     target.stop(run)?;
                     store.require_fenced(run)?;
-                    if live.grant_loss {
-                        store.require_granted_only(run, &digest, hash, pid)?;
-                    }
+                    // A grant is insufficient once dispatch intent is published.
+                    // Probe the exact retirement guard without writing in either case.
+                    store.check_grant_only(run, &digest, hash, pid, live.grant_loss)?;
                     store.undispatched(run, &digest, hash, false)?;
                     store.require_fenced(run)?;
                     ensure!(
@@ -2115,6 +2115,42 @@ pub(super) fn import_stopped(
                             && sha256_file(&dir.join("source.raw"))? == hash,
                         "disk changed after grant loss"
                     );
+                    if let Some(fault @ (ColdLoss::Retire | ColdLoss::RetireDamage)) =
+                        live.cold_loss
+                    {
+                        ensure!(live.grant_loss, "dispatch intent forbids grant retirement");
+                        let boot = live.recovery.as_ref().context("missing recovery boot")?;
+                        let count = writes::verify_source(dir, id)?;
+                        run.event(json!({"phase":"retirement-ready","pid":pid,"cut":digest,
+                            "disk_sha256":hash,"source_records":count,"running_writers":0}))?;
+                        if matches!(fault, ColdLoss::RetireDamage) {
+                            warm::damage(
+                                &File::options().read(true).write(true).open(&disk)?,
+                                &disk,
+                            )?;
+                            run.event(json!({"phase":"retirement-disk-damaged"}))?;
+                        }
+                        receipt["recovery"] = recover(
+                            run,
+                            store,
+                            live.profile,
+                            id,
+                            RecoveryDisks {
+                                admission: Admission::Retired(&digest, pid),
+                                current: &disk,
+                                stale: &dir.join("source.raw"),
+                                digest: hash,
+                                old: hash,
+                            },
+                            fault_at,
+                            Some((boot, count)),
+                        )?;
+                        receipt["scope"] = json!("cold boot after retiring paused receiver grant");
+                        receipt["volatile_state_preserved_after_loss"] = json!(false);
+                        receipt["grant_revoked"] = json!(true);
+                        receipt["released"] = json!(true);
+                        return Ok(receipt);
+                    }
                     let (phase, scope) = if live.grant_loss {
                         (
                             "granted-cold-refused",

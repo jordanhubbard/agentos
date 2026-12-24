@@ -1,0 +1,35 @@
+   Compiling libc v0.2.189
+   Compiling jobserver v0.1.35
+   Compiling cc v1.4.6
+   Compiling openssl-sys v0.9.117
+   Compiling zstd-sys v2.1.0+zstd.1.5.7
+   Compiling openssl v0.10.81
+   Compiling native-tls v0.2.18
+   Compiling zstd-safe v7.3.0
+   Compiling zstd v0.13.3
+   Compiling tokio-native-tls v0.3.1
+   Compiling hyper-tls v0.5.0
+   Compiling reqwest v0.11.27
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.27s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/epoch-provider.so
+cc -std=c11 -O2 -Wall -Wextra -Werror -pthread tests/platform/epoch_probe.c -lnbd -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/epoch-probe
+AOS_EPOCH_TOOLS="/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp" AOS_LIVE_MIGRATION=pages \
+AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD="${AOS_LIVE_PERIOD:-seven-refill}" AOS_RECEIVER_IPC=1 \
+AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer AOS_FP_PRECOPY=copy \
+AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read \
+AOS_FP_BACKOFF="${AOS_LIVE_BACKOFF:-context}" AOS_FP_TARGET_SCAN="${AOS_FP_TARGET_SCAN:-planned-parallel}" \
+cargo xtask qualify checkpoint-fp-move
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running `_build/cargo/debug/xtask qualify checkpoint-fp-move`
+Qualification evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/evidence/checkpoint-fp-move-BYP8A0
+Error: invalid live fault
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":202,"error":"invalid live fault","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-fp-move"}
+Error: qualification failed, see /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/evidence/checkpoint-fp-move-BYP8A0
+Error: qualification guardian exited exit status: 1
+make: *** [mk/qualification.mk:201: qualification-live-migration] Error 1

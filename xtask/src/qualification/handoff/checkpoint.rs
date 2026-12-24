@@ -117,6 +117,8 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
 enum ColdLoss {
     Recover,
     Damage,
+    Retire,
+    RetireDamage,
 }
 
 #[derive(Clone, Copy)]
@@ -203,9 +205,12 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let cold_loss = match fault.as_deref().and_then(|v| v.to_str()) {
         Some("cold") => Some(ColdLoss::Recover),
         Some("cold-damage") => Some(ColdLoss::Damage),
+        Some("grant-cold") => Some(ColdLoss::Retire),
+        Some("grant-damage") => Some(ColdLoss::RetireDamage),
         _ => None,
     };
-    let grant_loss = fault.as_deref() == Some(std::ffi::OsStr::new("grant-loss"));
+    let grant_loss = fault.as_deref() == Some(std::ffi::OsStr::new("grant-loss"))
+        || matches!(cold_loss, Some(ColdLoss::Retire | ColdLoss::RetireDamage));
     if let Some(v) = &fault {
         ensure!(
             guest_clock::live()
@@ -1738,13 +1743,18 @@ pub(super) fn test(
         if guest_clock::live() {
             if cold_loss.is_some() {
                 ensure!(
-                    matches!(cold_loss, Some(ColdLoss::Recover))
+                    matches!(cold_loss, Some(ColdLoss::Recover | ColdLoss::Retire))
                         && result["recovery"]["epoch"] == 3
                         && result["released"] == true
                         && result["activated"] != true,
-                    "missing pre-grant recovery"
+                    "missing committed recovery"
                 );
-                result["live_fault"] = json!("cold");
+                if grant_loss {
+                    ensure!(result["grant_revoked"] == true, "missing retired grant");
+                    result["live_fault"] = json!("grant-cold");
+                } else {
+                    result["live_fault"] = json!("cold");
+                }
             } else if grant_loss {
                 ensure!(
                     result["grant_revoked"] == true
@@ -2194,6 +2204,8 @@ pub(in super::super) enum Restart<'a> {
 enum Admission<'a> {
     Active(Option<Restart<'a>>),
     Frozen(&'a str),
+    #[cfg(target_os = "linux")]
+    Retired(&'a str, u32),
 }
 
 struct RecoveryDisks<'a> {
@@ -2288,7 +2300,17 @@ fn recover(
         Admission::Frozen(_)
             | Admission::Active(Some(Restart::FrozenAdmitted | Restart::Witnessed(..)))
     );
+    #[cfg(target_os = "linux")]
+    let frozen = frozen || matches!(admission, Admission::Retired(..));
     match admission {
+        #[cfg(target_os = "linux")]
+        Admission::Retired(cut, pid) => {
+            ensure!(
+                old == digest && writer.is_some(),
+                "invalid retired recovery"
+            );
+            store.admit_retired_grant(run, cut, digest, pid)?;
+        }
         Admission::Frozen(cut) => {
             ensure!(old == digest && writer.is_some(), "invalid frozen recovery");
             store.admit_frozen(run, cut, digest)?;

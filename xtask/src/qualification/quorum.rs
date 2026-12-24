@@ -533,6 +533,55 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         self.transition(run, old, new, expected, &compare, &op)
     }
 
+    // Only the original supervisor may use this after reaping the paused
+    // receiver and proving revocation at the NBD provider. Retain the
+    // grant as evidence, so the older no-grant path can never accept it.
+    #[cfg(target_os = "linux")]
+    pub(super) fn admit_retired_grant(
+        &mut self,
+        run: &Run,
+        cut: &str,
+        disk: &str,
+        pid: u32,
+    ) -> Result<()> {
+        ensure!(self.storage_required && pid != 0, "missing grant identity");
+        self.minority_read(run, "retirement-minority", "target-2")?;
+        let id = self.instance.clone();
+        let op = format!(
+            "put fence/{id}/retired-2 {cut}\n\
+             put fence/{id}/target-2 {disk}\n\
+             put owner {id}-recovered-3\n\
+             put audit/{id}/recovered-3 target-2"
+        );
+        let guard = self.frozen_guard(cut, disk, Some(pid))?;
+        let mut stale = cut.to_owned();
+        stale.replace_range(0..1, if cut.starts_with('0') { "1" } else { "0" });
+        for compare in [
+            self.frozen_guard(cut, disk, Some(pid ^ 1))?,
+            self.frozen_guard(&stale, disk, Some(pid))?,
+        ] {
+            self.transition(
+                run,
+                Some("target-2"),
+                Some("grant-mismatch"),
+                false,
+                &compare,
+                "get owner",
+            )?;
+        }
+        for expected in [true, false] {
+            self.transition(
+                run,
+                Some("target-2"),
+                Some("recovered-3"),
+                expected,
+                &guard,
+                &op,
+            )?;
+        }
+        self.confirm(run, "recovered-3")
+    }
+
     pub(super) fn admit_frozen(&mut self, run: &Run, cut: &str, disk: &str) -> Result<()> {
         self.minority_read(run, "frozen-minority", "target-2")?;
         self.undispatched(run, &"0".repeat(64), disk, false)?;
@@ -602,12 +651,13 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
     }
 
     #[cfg(target_os = "linux")]
-    pub(super) fn require_granted_only(
+    pub(super) fn check_grant_only(
         &mut self,
         run: &Run,
         cut: &str,
         disk: &str,
         pid: u32,
+        expected: bool,
     ) -> Result<()> {
         ensure!(self.storage_required && pid > 0, "missing storage grant");
         let present = self.frozen_guard(cut, disk, Some(pid))?;
@@ -615,7 +665,7 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             run,
             Some("target-2"),
             Some("grant-only"),
-            true,
+            expected,
             &present,
             "get owner",
         )

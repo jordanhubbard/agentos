@@ -721,3 +721,222 @@ fn granted_receiver_loss_fences_both_sides_of_dispatch_intent() {
         assert!(negative.contains(&format!("put owner {id}-recovered-3")));
     }
 }
+
+#[test]
+fn revoked_paused_grant_requires_a_single_retirement_and_verified_cold_disk() {
+    use sha2::{Digest, Sha256};
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/grant-recovery");
+    for case in [
+        "recover",
+        "grant-damage",
+        "recheck-grant-cold",
+        "recheck-grant-damage",
+    ] {
+        let dir = root.join(case);
+        let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap();
+        let result: Value = serde_json::from_str(&read("result.json")).unwrap();
+        let events: Vec<Value> = read("events.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap()["event"].take())
+            .collect();
+        let unique = |field: &str, value: &str| {
+            let mut rows = events.iter().enumerate().filter(|(_, e)| e[field] == value);
+            let (i, _) = rows.next().unwrap_or_else(|| panic!("missing {value}"));
+            assert!(rows.next().is_none(), "duplicate {value}");
+            i
+        };
+        let phase = |s: &str| unique("phase", s);
+        let tx = |n: usize| {
+            let stem = format!("txn-{n}");
+            let event = &events[unique("transaction", &stem)];
+            let log = read(&format!("{stem}.log"));
+            assert_eq!(event["result"], log.lines().next().unwrap());
+            read(&format!("{stem}.in"))
+        };
+        let ready = &events[phase("retirement-ready")];
+        let pid = ready["pid"].as_u64().unwrap();
+        let disk = ready["disk_sha256"].as_str().unwrap();
+        let cut = ready["cut"].as_str().unwrap();
+        let count = ready["source_records"].as_u64().unwrap();
+        assert!(pid > 0 && (1..64).contains(&count));
+        assert_eq!(ready["running_writers"], 0);
+        let order = [
+            "source-reaped",
+            "commit",
+            "destination-writer",
+            "granted-loss",
+            "destination-revoked",
+            "retirement-ready",
+        ]
+        .map(phase);
+        assert!(order.windows(2).all(|w| w[0] < w[1]));
+        for index in [order[2], order[3], order[4]] {
+            assert_eq!(events[index]["pid"], pid);
+        }
+        let lost = &events[order[3]];
+        assert_eq!(lost["cut"], cut);
+        assert_eq!(lost["paused"], true);
+        assert_eq!(lost["nic_idle"], true);
+        let revoked = &events[order[4]];
+        assert_eq!(revoked["writes"], 0);
+        assert_eq!(revoked["disk"], disk);
+        assert_eq!(revoked["total"], count);
+        assert_eq!(
+            read("destination-retained.log").trim(),
+            "retained write flush read reconnect denied"
+        );
+        assert!(!read("provider-destination.log")
+            .lines()
+            .any(|l| l.starts_with("synced ")));
+        assert!(events.iter().all(|e| !matches!(
+            e["phase"].as_str(),
+            Some("dispatched" | "application-receipt")
+        )));
+        let id = events[unique("to", "grant-only")]["instance"]
+            .as_str()
+            .unwrap();
+        assert_eq!(
+            read("txn-19.log").trim(),
+            format!("SUCCESS\n\nowner\n{id}-target-2")
+        );
+        assert_eq!(
+            read("txn-20.log").trim(),
+            format!("FAILURE\n\nowner\n{id}-target-2")
+        );
+        let present = tx(19);
+        let guard = present.split_once("\n\n").unwrap().0;
+        let key = format!("fence/{id}/destination-2");
+        let grant = format!("value(\"{key}\") = \"{pid}-{cut}\"");
+        assert!(guard.contains(&grant));
+        assert_eq!(
+            tx(20).split_once("\n\n").unwrap().0,
+            guard.replace(&grant, &format!("version(\"{key}\") = \"0\""))
+        );
+        for key in [
+            "activation/{id}/target-2",
+            "fence/{id}/retired-2",
+            "fence/{id}/target-2",
+            "audit/{id}/recovered-3",
+        ] {
+            assert!(guard.contains(&format!("version(\"{}\") = \"0\"", key.replace("{id}", id))));
+        }
+        assert_eq!(result["cleanup"]["children_remaining"], 0);
+        if case.ends_with("grant-damage") {
+            assert_eq!(result["passed"], false);
+            assert!(result["error"]
+                .as_str()
+                .unwrap()
+                .contains("corrupt recovery stage or changed origin"));
+            assert!(phase("retirement-disk-damaged") > order[5]);
+            assert!(!events.iter().any(|e| e["phase"] == "recovery-stage"
+                || e["phase"] == "cold-readback"
+                || (e["to"] == "recovered-3" && e["result"] == "SUCCESS")));
+            continue;
+        }
+        let mut other = cut.to_owned();
+        other.replace_range(..1, if cut.starts_with('0') { "1" } else { "0" });
+        assert_eq!(
+            tx(22),
+            present.replace(&format!("{pid}-{cut}"), &format!("{}-{cut}", pid ^ 1))
+        );
+        assert_eq!(tx(23), present.replace(cut, &other));
+        for n in [22, 23] {
+            assert_eq!(
+                read(&format!("txn-{n}.log")).trim(),
+                format!("FAILURE\n\nowner\n{id}-target-2")
+            );
+        }
+        let takeover = tx(24);
+        assert_eq!(takeover, tx(25));
+        assert_eq!(takeover.trim(),format!("{guard}\n\nput fence/{id}/retired-2 {cut}\nput fence/{id}/target-2 {disk}\nput owner {id}-recovered-3\nput audit/{id}/recovered-3 target-2\n\nget owner"));
+        assert_eq!(read("txn-24.log").trim(), "SUCCESS\n\nOK\n\nOK\n\nOK\n\nOK");
+        assert_eq!(
+            read("txn-25.log").trim(),
+            format!("FAILURE\n\nowner\n{id}-recovered-3")
+        );
+        let indices = [
+            order[5],
+            phase("recovery-stage"),
+            unique("transaction", "txn-24"),
+            unique("transaction", "txn-25"),
+            phase("cold-readback"),
+            unique("transaction", "txn-26"),
+            phase("cold-released"),
+        ];
+        assert!(indices.windows(2).all(|w| w[0] < w[1]));
+        assert!(tx(26).contains(&format!("del owner\nput audit/{id}/released recovered-3")));
+        assert!(read("txn-26.log").starts_with("SUCCESS\n"));
+        let mut sectors = vec![0; 512 * count as usize];
+        for (i, sector) in sectors.chunks_exact_mut(512).enumerate() {
+            let line = format!("{id}-{i}\n");
+            sector[..line.len()].copy_from_slice(line.as_bytes());
+        }
+        let hash = format!("{:x}", Sha256::digest(sectors));
+        assert_eq!(events[indices[4]]["payload_sha256"], hash);
+        assert!(read("cold-readback.console")
+            .lines()
+            .any(|l| l == format!("{hash}  -")));
+        let proof = read("recovered.console");
+        assert!(proof.lines().any(|l| l == format!("durable-{id}")));
+        assert!(proof.contains("3 packets transmitted, 3 packets received, 0% packet loss"));
+        assert_eq!(result["passed"], true);
+        let evidence = &result["evidence"];
+        assert_eq!(evidence["live_fault"], "grant-cold");
+        assert_eq!(evidence["volatile_state_preserved_after_loss"], false);
+        assert_eq!(evidence["grant_revoked"], true);
+        assert_eq!(evidence["activated"], false);
+        assert_eq!(evidence["released"], true);
+        let recovery = &evidence["recovery"];
+        assert_eq!(recovery["epoch"], 3);
+        assert_eq!(recovery["network"], "fresh");
+        assert_eq!(recovery["durable_disk"], disk);
+        assert_ne!(recovery["recovered_disk"], disk);
+        assert!(recovery["loss_to_service_ms"].as_u64().unwrap() < 120000);
+    }
+}
+
+#[test]
+fn published_dispatch_intent_fails_retirement_even_after_storage_revocation() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec24/grant-recovery/recheck-loss");
+    let read = |file: &str| fs::read_to_string(dir.join(file)).unwrap();
+    let result: Value = serde_json::from_str(&read("result.json")).unwrap();
+    let events: Vec<Value> = read("events.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap()["event"].take())
+        .collect();
+    let index = |key: &str, val: &str| events.iter().position(|e| e[key] == val).unwrap();
+    let dispatch = index("phase", "dispatch-intent");
+    let revoked = index("phase", "destination-revoked");
+    let checked = index("to", "grant-only");
+    assert!(
+        dispatch < revoked
+            && revoked < checked
+            && checked < index("phase", "post-intent-cold-refused")
+    );
+    let id = result["evidence"]["instance"].as_str().unwrap();
+    let pid = events[dispatch]["pid"].as_u64().unwrap();
+    let cut = events[dispatch]["cut"].as_str().unwrap();
+    let activation = format!("activation/{id}/target-2");
+    let present = format!("value(\"fence/{id}/destination-2\") = \"{pid}-{cut}\"");
+    let absent = format!("version(\"{activation}\") = \"0\"");
+    let published = read("txn-18.in");
+    assert!(published.contains(&format!("put {activation} {pid}-{cut}\n")));
+    assert!(read("txn-18.log").starts_with("SUCCESS\n"));
+    let probe = read("txn-20.in");
+    for body in [published, probe] {
+        let guard = body.split_once("\n\n").unwrap().0;
+        assert!(guard.contains(&present) && guard.contains(&absent));
+    }
+    assert_eq!(
+        read("txn-20.log").trim(),
+        format!("FAILURE\n\nowner\n{id}-target-2")
+    );
+    assert_eq!(events[checked]["result"], "FAILURE");
+    assert_eq!(events[revoked]["writes"], 0);
+    assert_eq!(result["passed"], true);
+    assert_eq!(result["evidence"]["committed_owner"], "target-2");
+    assert_eq!(result["evidence"]["running_writers"], 0);
+    assert!(!events.iter().any(|e| e["phase"] == "recovery-stage"));
+}

@@ -1,5 +1,7 @@
 # Independent guest state import and durable cold recovery
 
+For committed ARM receiver loss after a storage grant, follow [the cold recovery procedure](dec24/grant-recovery/README.md). A trusted local supervisor needs both process exit and verified storage revocation before it can retire a grant. Dispatch intent blocks this path.
+
 December 20, 2026. Use the [lab dependencies](runbook.md),
 [acceptance criteria](acceptance.md) and [TCB limits](../TCB.md).
 The tested profile is one Buildroot guest with 512 MiB RAM, one vCPU,

@@ -88,3 +88,8 @@ child-handoff/**/*.log -text -whitespace
 child-handoff/**/*.patch -text -whitespace
 trace-fanout/**/*.log -text -whitespace
 trace-fanout/**/*.patch -text -whitespace
+grant-recovery/**/*.log -text -whitespace
+grant-recovery/**/*.in -text -whitespace
+grant-recovery/**/*.http -text -whitespace
+grant-recovery/**/*.console -text -whitespace
+grant-recovery/**/*.serial -text -whitespace

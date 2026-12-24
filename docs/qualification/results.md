@@ -1,5 +1,6 @@
 # Local qualification ledger · 2026-12-19 Pacific
 See [active ARM writer revocation](volume.md#revoke-an-active-guest-storage-grant) for the quorum, NBD and guest failure matrix.
+See [grant retirement and crash recovery](dec24/grant-recovery/README.md) and [the updated paired series](dec24/trace-fanout/README.md).
 See [child response ownership](dec24/child-handoff/README.md) for the Arm late writer and withdrawn capability tests.
 
 See [storage-side revocation](volume.md#exercise-storage-side-revocation) for the ARM guest and stale NBD writer gate.
