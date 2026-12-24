@@ -371,3 +371,63 @@ The following command must produce the report and a nonzero exit.
 d=docs/qualification/dec24/live-repair
 make qualification-check-live-migration FP_RUNS="$d/frame40-1 $d/frame40-2 $d/frame40-3 $d/frame40-4"
 ```
+
+The [single-thread series](single40-series.json) reached the six-run
+cap on the same test host. Every trial verified the 4096 advancing
+pages and reported zero backward clock samples. All six missed the
+application limit and none exercised a shortened retry. The series
+checker exits at the retry gate after emitting both outcomes. Leave
+default TCG unchanged.
+
+| Trial | Final stop through dispatch upper bound (s) | Callback (s) | Total transfer (s) |
+|---|---:|---:|---:|
+| [1](single40-1/result.json) | 3.966822 | 5.914632 | 26.130025 |
+| [2](single40-2/result.json) | 3.859992 | 5.364023 | 26.281710 |
+| [3](single40-3/result.json) | 3.929987 | 5.612956 | 26.624662 |
+| [4](single40-4/result.json) | 4.173994 | 5.899137 | 27.818390 |
+| [5](single40-5/result.json) | 4.208993 | 5.372964 | 26.476690 |
+| [6](single40-6/result.json) | 4.545992 | 6.962798 | 26.617254 |
+
+[Corrupt rescue](single40-repair-bad/events.jsonl), [second
+mismatch](single40-repair-repeat/events.jsonl) and [unprotected
+damage](single40-planned-parallel-damage/events.jsonl) each ended with
+a failed move, the receiver reaped and staged-1 retained. No successful
+target transaction, write grant, commit or dispatch was recorded.
+Each result reports scratch removal and zero remaining children.
+Repeat the command above with repair-bad, repair-repeat and
+planned-parallel-damage as AOS_FP_TARGET_SCAN. Require the specific
+failure "final receiver RAM mismatch, staged owner retained".
+
+### Network replay on all 13 transfers
+
+Replay the [disk pipeline](p40-final.json), [RAM pipeline](frame40-final.json)
+and [single-thread receiver](single40-final.json) separately. The checker
+binds the full retained relay and VMM traces to their event records,
+checks relay timing arithmetic and recomputes the first RX and TX index
+changes, IRQ slot bounds, wake and maintenance counts. Sequence numbers
+are absent from retained packet summaries, so replay cannot repeat the
+original packet-level TCP continuity check. No trace is tamper-proof.
+
+All 13 passed the functional checks. Only p40-3 returned its callback
+under five seconds. First RX queue progress occurred 20.888–1288.859 ms
+after the VMM activation sample. First guest TX progress occurred
+127.746–1430.311 ms after that sample. On the host the first data to ACK
+interval ranged from 113.313 to 1416.306 ms. Never subtract times across
+these clocks. The next useful measurement is the time spent waiting
+for the host network driver, its virtualizer and the VMM separately
+before the first RX index change. These results do not identify a single
+cause or establish a production downtime bound.
+
+```sh
+make test-host policy-check
+cargo test --locked --offline -p xtask
+d=docs/qualification/dec24/live-repair
+make qualification-check-live-migration FP_RUNS="$d/p40-1 $d/p40-2 $d/p40-3"
+make qualification-check-live-migration FP_RUNS="$d/frame40-1 $d/frame40-2 $d/frame40-3 $d/frame40-4"
+make qualification-check-live-migration FP_RUNS="$d/single40-1 $d/single40-2 $d/single40-3 $d/single40-4 $d/single40-5 $d/single40-6"
+```
+
+Host and policy checks passed, including 380 unit tests with one ignored
+and nine live replay tests. Each of the last three commands intentionally
+returns a nonzero status on this retained evidence. The host checker
+changes do not alter the target binaries.

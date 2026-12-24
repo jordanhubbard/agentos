@@ -518,6 +518,83 @@ fn live_accelerator(events: &[Value], role: &str) -> Result<&'static str> {
     bail!("unexpected {role} accelerator or board")
 }
 
+// The VMM clock starts at activation. Never subtract its samples from
+// host relay timestamps or interpret them as a guest Linux CPU budget.
+fn live_queues(trace: &Value, hz: &Value) -> Result<Value> {
+    let rows: Vec<[u64; 7]> = serde_json::from_value(trace["events"].clone())?;
+    ensure!(
+        (1..=255).contains(&rows.len())
+            && trace["lost"] == 0
+            && trace["hz"] == *hz
+            && hz.as_u64().is_some_and(|v| v > 0),
+        "incomplete receiver queue trace"
+    );
+    let mut previous = 0;
+    let mut wakes = 0;
+    let mut maintenance = 0;
+    for (i, &[time, rx, tx, status, slots, pending, reason]) in rows.iter().enumerate() {
+        ensure!(
+            time >= previous
+                && (i > 0 || time == 0)
+                && rx <= 65535
+                && tx <= 65535
+                && status <= 3
+                && slots < 16
+                && slots.count_ones() <= 1
+                && pending <= 1
+                && reason <= 3
+                && (reason == 1) == (i == 0),
+            "invalid live queue sample {i}"
+        );
+        previous = time;
+        wakes += u64::from(reason == 2);
+        maintenance += u64::from(reason == 3);
+    }
+    ensure!(
+        wakes > 0
+            && maintenance > 0
+            && trace["wake"] == wakes
+            && trace["maintenance"] == maintenance
+            && trace["multi_slot_samples"] == 0
+            && trace["rx_progress"] == true
+            && trace["tx_progress"] == true,
+        "inconsistent live queue summary"
+    );
+    let first = |column: usize| {
+        rows.iter()
+            .find(|r| r[column] != rows[0][column])
+            .map(|r| r[0])
+            .context("no live queue progress")
+    };
+    Ok(json!({"first_rx_us":first(1)?,"first_tx_us":first(2)?,"samples":rows.len()}))
+}
+
+#[test]
+fn live_queue_replay_checks_wrap_loss_and_irq_slots() -> Result<()> {
+    let hz = json!(62500000);
+    let trace = json!({"hz":hz,"lost":0,"wake":1,"maintenance":1,"multi_slot_samples":0,
+        "rx_progress":true,"tx_progress":true,
+        "events":[[0,65535,9,0,0,0,1],[35,0,9,1,2,0,2],[49,0,10,0,0,0,3]]});
+    assert_eq!(
+        live_queues(&trace, &hz)?,
+        json!({"first_rx_us":35,"first_tx_us":49,"samples":3})
+    );
+    for (path, value) in [
+        ("/lost", 1),
+        ("/events/2/0", 34),
+        ("/events/2/2", 9),
+        ("/events/1/4", 3),
+        ("/wake", 2),
+        ("/hz", 1),
+        ("/events/2/6", 1),
+    ] {
+        let mut changed = trace.clone();
+        *changed.pointer_mut(path).unwrap() = json!(value);
+        assert!(live_queues(&changed, &hz).is_err(), "{path}");
+    }
+    Ok(())
+}
+
 fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<Value> {
     let events: Vec<_> = entries.iter().map(|v| v["event"].clone()).collect();
     ensure!(
@@ -545,6 +622,14 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
     let setup = unique("live-prepare")?;
     let copy = unique("live-start")?;
     let reply = unique("application-receipt")?;
+    let relay = &events[unique("relay")?];
+    let rx = &events[unique("receiver-rx")?]["trace"];
+    ensure!(
+        relay == &e["relay"] && rx == &e["receiver_rx"],
+        "live network evidence changed"
+    );
+    let network = loss::relay(e, relay)?;
+    let queues = live_queues(rx, &e["export"]["counter_hz"])?;
     let disk: Vec<_> = events
         .iter()
         .enumerate()
@@ -616,7 +701,8 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
         "short transfer interval"
     );
     Ok(
-        json!({"receiver_accel":accelerator,"setup_us":times[copy]-times[setup],"transfer_us":transfer,"including_setup_us":times[reply]-times[setup],"timer":timer,"under_limit":transfer<60_000_000 && stop<LIMIT_US}),
+        json!({"receiver_accel":accelerator,"network":network,"vmm_queues":queues,
+            "setup_us":times[copy]-times[setup],"transfer_us":transfer,"including_setup_us":times[reply]-times[setup],"timer":timer,"under_limit":transfer<60_000_000 && stop<LIMIT_US}),
     )
 }
 

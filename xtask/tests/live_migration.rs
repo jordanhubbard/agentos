@@ -173,6 +173,9 @@ fn damaged_rescue_or_failed_retry_keeps_staged_owner() {
         "final-repair-repeat",
         "share-repair-bad",
         "share-repair-repeat",
+        "single40-repair-bad",
+        "single40-repair-repeat",
+        "single40-planned-parallel-damage",
     ] {
         let dir = repair_proof().join(name);
         let result: Value =
@@ -185,19 +188,38 @@ fn damaged_rescue_or_failed_retry_keeps_staged_owner() {
             .lines()
             .map(|l| serde_json::from_str::<Value>(l).unwrap()["event"].clone())
             .collect();
-        assert!(events.iter().any(|e| e["phase"] == "receiver-mismatch"));
+        let unprotected = name.ends_with("parallel-damage");
+        if unprotected {
+            assert!(events.iter().any(|e| e["phase"] == "planned-damaged"));
+            assert!(events.iter().all(|e| e["phase"] != "rescue-ready"));
+        } else {
+            assert!(events.iter().any(|e| e["phase"] == "receiver-mismatch"));
+        }
         assert!(events.iter().any(|e| e["phase"] == "receiver-scan-rejected"
             && e["owner"] == "staged-1"
             && e["reaped"] == true));
         assert!(!events.iter().any(|e| matches!(
             e["phase"].as_str(),
-            Some("commit" | "destination-writer" | "dispatched" | "application-receipt")
+            Some(
+                "receiver-repaired"
+                    | "commit"
+                    | "destination-writer"
+                    | "destination-granted"
+                    | "dispatch-intent"
+                    | "dispatched"
+                    | "application-receipt"
+            )
         ) || (e["to"] == "target-2" && e["result"] == "SUCCESS")));
         if name.ends_with("bad") {
             assert!(events.iter().any(|e| e["phase"] == "rescue-invalid"));
         } else {
+            let mode = if unprotected {
+                "planned-parallel"
+            } else {
+                "damage"
+            };
             assert!(events.iter().any(|e| e["phase"] == "receiver-scan"
-                && e["mode"] == "damage"
+                && e["mode"] == mode
                 && e["sha256"] != e["expected"]));
         }
     }
