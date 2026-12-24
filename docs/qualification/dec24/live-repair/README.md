@@ -447,3 +447,10 @@ Build with the lock and toolchain above and run sequentially.
 ```sh
 AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-io10 AOS_FP_TARGET_SCAN=repair make qualification-live-migration
 ```
+
+[All three repairs](io10-series.json) resumed. One exercised a
+shortened retry. First virtual RX index changes occurred 1290, 825
+and 960 ms after activation. Callbacks took 7.373491, 7.719898 and
+7.906568 seconds. The last two stop bounds also exceeded 5 seconds.
+The serial logs confirm all seven shorter bindings. The timing failure
+rules this profile out for qualification. Keep the original default.
