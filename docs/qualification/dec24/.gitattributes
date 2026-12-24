@@ -77,3 +77,5 @@ trace-rerun/phases/*.patch -text -whitespace
 trace-rerun/phases/*.log -text -whitespace
 trace-preempt/*.patch -text -whitespace
 trace-preempt/*.log -text -whitespace
+trace-frame/*.patch -text -whitespace
+trace-frame/*.log -text -whitespace

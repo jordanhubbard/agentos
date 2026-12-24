@@ -307,3 +307,9 @@ showed 19 long direct requests across three diagnostic boots. All 19
 included a requester wait of at least 25 ms. Maximum runnable delay
 across all direct and batch windows remained below 7 ms. These captures
 do not change the ordinary campaign verdict.
+
+The [full-frame Arm requester](dec24/trace-frame/README.md) passed
+byte parity and all functional checks in three paired boots. All three
+missed at least one cost limit. The [ordinary archive test](dec24/trace-rerun/README.md#full-ordinary-series-replay)
+replays every successful log and both failures, including the original
+exit receipts and guest order.

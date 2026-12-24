@@ -273,6 +273,102 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 mod tests {
     use super::*;
     #[test]
+    fn full_frame_pilot_costs_match_serial_and_stay_out_of_gate() -> Result<()> {
+        let archive =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-frame");
+        let mut seen = BTreeSet::new();
+        for n in 1..=3 {
+            assert_eq!(
+                fs::read_to_string(archive.join(format!("{n}.rc")))?.trim(),
+                "0"
+            );
+            let raw = fs::read_to_string(archive.join(format!("{n}.log")))?;
+            let serial = verified_serial(&raw)?;
+            super::super::super::trace_schedule(serial)?;
+            let marker = "[child-spawn-parent] lab full frame parity";
+            assert!(
+                serial
+                    .lines()
+                    .filter(|l| l.starts_with("[child-spawn-parent] lab ")
+                        || l.starts_with("[rt] lab "))
+                    .eq([marker])
+            );
+            assert!(measurements(&raw, Profile::Paired).is_err());
+            let (row, key) = segment_costs(serial, Profile::Paired)?;
+            assert!(seen.insert(key));
+            let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
+            for (metric, tag) in [
+                ("publication", "peer"),
+                ("batch", "batch"),
+                ("combined", "paired"),
+            ] {
+                let prefix = format!("[xtask:test] {tag} timing ");
+                let mut lines = raw.lines().filter_map(|l| l.strip_prefix(&prefix));
+                let expected: Value =
+                    serde_json::from_str(lines.next().context("missing metric")?)?;
+                assert!(lines.next().is_none());
+                assert_eq!(normalized[metric], expected, "boot {n} {metric}");
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn ordinary_pressure_archive_preserves_failures_and_order() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let archive =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-rerun");
+        let expected: Value = serde_json::from_slice(&fs::read(archive.join("replay.json"))?)?;
+        let d = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        let mut long = [[0usize; 2]; 2];
+        let mut passed = 0;
+        for n in 1..=BOOTS {
+            let name = format!("{n}.log");
+            let rc = format!("{n}.rc");
+            fs::copy(archive.join(&rc), d.path().join(rc))?;
+            let raw = if matches!(n, 8 | 11) {
+                fs::read_to_string(archive.join(&name))?
+            } else {
+                let mut text = String::new();
+                GzDecoder::new(File::open(archive.join(format!("{name}.gz")))?)
+                    .take(8 * 1024 * 1024 + 1)
+                    .read_to_string(&mut text)?;
+                text
+            };
+            fs::write(d.path().join(name), &raw)?;
+            let result = read_boot(d.path(), n, &mut seen, Profile::Paired);
+            let saved = &expected["samples"][n - 1];
+            if matches!(n, 8 | 11) {
+                assert_eq!(saved["functional"], false);
+                assert_eq!(saved["error"], format!("{:#}", result.unwrap_err()));
+                continue;
+            }
+            let row = result?;
+            let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
+            assert_eq!(&normalized, saved, "boot {n}");
+            assert_eq!(row["schedule_verified"], true);
+            passed += usize::from(
+                ["publication", "batch", "combined"]
+                    .iter()
+                    .all(|k| row[k]["within_cost_target"] == true),
+            );
+            let (plain, traced) =
+                super::super::super::timing_rows(verified_serial(&raw)?, "peer-ticks ")?;
+            for (mode, series) in [plain, traced].iter().enumerate() {
+                assert_eq!(series.len(), 100);
+                for (index, &ticks) in series.iter().enumerate() {
+                    let position = (index + 1 + mode) % 2;
+                    long[mode][position] += usize::from(ticks >= 1_562_500);
+                }
+            }
+        }
+        assert_eq!(seen.len(), 28);
+        assert_eq!(passed, 10);
+        assert_eq!(long, [[27, 31], [39, 34]]);
+        Ok(())
+    }
+    #[test]
     fn adjacent_windows_include_both_segments_and_match_consumption() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-adjacent/adjacent/1.log");
         let parse = |s: &str| measurements(s, Profile::Adjacent);

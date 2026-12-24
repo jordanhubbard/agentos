@@ -4900,3 +4900,13 @@ residence from host off-CPU time and report overlaps without adding them.
 Reject inconsistent or incomplete rows. Use a controlled host suspension
 as a positive control for detecting off-CPU time. No instrumented run
 counts toward the release cost gate.
+
+### Full-frame Arm requester (#492)
+
+Run three paired boots with no timing plugin. Retain the existing eight
+MR wire format, service, 4% scheduling, one-second deadlines, output
+ordering, stall and authority tests. Check allowed and denied responses
+against the legacy client after sampling including all payload bytes.
+Require rate loss below 5% and p99 increase below 10% for direct,
+batch and combined results in each pilot before expanding. Preserve
+every failure. Qualification still requires a separate 30-boot series.

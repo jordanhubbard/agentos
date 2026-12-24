@@ -174,3 +174,28 @@ boots 14, 24, 27 and 29 and packed boots 1, 3, 7, 8, 10, 15 and 24.
 It is a sufficient condition only. It cannot rule out effects of
 earlier work on the next IPC. Future measurements need to separate
 time waiting for a service, CPU replenishment and host preemption.
+
+## Full ordinary series replay
+
+The 28 successful logs are now archived as numbered gzip files with
+their original process receipts. Boots 8 and 11 retain their uncompressed
+failures. Run from the repository root with the locked host dependencies.
+
+```sh
+cargo test --offline --locked -p xtask ordinary_pressure_archive_preserves_failures_and_order
+```
+
+The test runs each receipt and log through the ordinary paired reader,
+compares the complete per-boot JSON (including the digest or failure),
+and counts guest durations of at least 25 ms at 62.5 MHz. Each cell
+contains 1,400 direct observations. The first call is traced in odd
+generations and plain in even ones.
+
+|Direct call|First in pair|Second in pair|
+|---|---:|---:|
+|Plain|27|31|
+|Traced|39|34|
+
+Both positions contribute to long observations. These counts alone
+do not isolate the contribution of call order, earlier work or tracing.
+The test keeps both deadline failures and the 10/30 cost outcome.
