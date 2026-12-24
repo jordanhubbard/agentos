@@ -4,6 +4,17 @@
 use std::{fs, path::Path};
 
 fn correlate(serial: &str, probes: &str) -> [[usize; 6]; 4] {
+    classify(serial, probes, None)
+}
+
+// Group by measured mode, then short or long. Each row records intervals,
+// intervals with each participant enqueued at least once and no enqueue.
+type Attribution = [[[usize; 6]; 2]; 4];
+fn classify(
+    serial: &str,
+    probes: &str,
+    mut attribution: Option<&mut Attribution>,
+) -> [[usize; 6]; 4] {
     assert!(serial
         .lines()
         .any(|l| l.starts_with("PASS [board=qemu_virt_aarch64]:")
@@ -32,6 +43,8 @@ fn correlate(serial: &str, probes: &str) -> [[usize; 6]; 4] {
                 let mut row = events.next().unwrap().split(',');
                 assert_eq!(row.next().unwrap(), name, "interval type mismatch");
                 let [enqueue, idle, irq, ends]: [u64; 4] = row
+                    .by_ref()
+                    .take(4)
                     .map(|x| x.parse().unwrap())
                     .collect::<Vec<_>>()
                     .try_into()
@@ -39,6 +52,26 @@ fn correlate(serial: &str, probes: &str) -> [[usize; 6]; 4] {
                 let t = ticks[traced];
                 assert!(t > 0 && t < 62_500_000);
                 let long = t >= 1_562_500;
+                if let Some(ref mut out) = attribution {
+                    let roles: [u32; 4] = row
+                        .by_ref()
+                        .map(|x| x.parse().unwrap())
+                        .collect::<Vec<_>>()
+                        .try_into()
+                        .unwrap();
+                    assert_eq!(
+                        roles.iter().copied().map(u64::from).sum::<u64>(),
+                        enqueue,
+                        "unaccounted enqueue"
+                    );
+                    let stats = &mut out[2 * group + traced][usize::from(long)];
+                    stats[0] += 1;
+                    for (index, value) in roles.into_iter().enumerate() {
+                        stats[1 + index] += usize::from(value > 0);
+                    }
+                    stats[5] += usize::from(enqueue == 0);
+                }
+                assert!(row.next().is_none());
                 let totals = &mut counts[2 * group + traced];
                 for (total, occurred) in totals.iter_mut().zip([
                     long,
@@ -131,4 +164,61 @@ fn correlate_new_boots() {
     });
     let out = fs::File::create_new(root.join("scheduler.json")).unwrap();
     serde_json::to_writer_pretty(out, &summary).unwrap();
+}
+
+fn attribution(path: &Path, extension: &str) -> Vec<Attribution> {
+    let mut seen = std::collections::BTreeSet::new();
+    (1..=3)
+        .map(|i| {
+            let text = fs::read_to_string(path.join(format!("{i}.{extension}"))).unwrap();
+            let events = fs::read_to_string(path.join(format!("{i}.csv"))).unwrap();
+            let mut out = Attribution::default();
+            let serial = if extension == "log" {
+                assert_eq!(text.matches("=== Serial output ===").count(), 1);
+                text.split_once("=== Serial output ===").unwrap().1
+            } else {
+                &text
+            };
+            assert_eq!(
+                serial
+                    .matches("[child-spawn-parent] paired trace publication 100 signals")
+                    .count(),
+                1
+            );
+            classify(serial, &events, Some(&mut out));
+            assert!(seen.insert(events), "duplicate events");
+            out
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "requires three new identity probe runs"]
+fn attribute_new_boots() {
+    let path = std::path::PathBuf::from(std::env::var_os("SCHED_WORK").unwrap());
+    let results = attribution(&path, "log");
+    let file = fs::File::create_new(path.join("attribution.json")).unwrap();
+    serde_json::to_writer(file, &results).unwrap();
+}
+
+#[test]
+fn replay_role_counts() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-identity");
+    let expected: Vec<Attribution> =
+        serde_json::from_slice(&fs::read(path.join("attribution.json")).unwrap()).unwrap();
+    assert_eq!(attribution(&path, "txt"), expected);
+}
+
+#[test]
+#[should_panic(expected = "unaccounted enqueue")]
+fn reject_inconsistent_attribution() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-identity");
+    let text = fs::read_to_string(path.join("1.txt")).unwrap();
+    classify(
+        &text,
+        "direct,1,0,0,0,0,0,0,0",
+        Some(&mut Attribution::default()),
+    );
 }

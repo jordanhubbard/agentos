@@ -4077,3 +4077,23 @@ request refusals on both resource VMs, a held disk and port, a single
 on-disk transition at the sealed cursor, an untouched suffix and complete
 descendant cleanup. An unexpected death or absent barrier must fail.
 This tests process lifetime on one Linux host with a surviving harness.
+
+## Identify scheduling participants (#492)
+
+In a private one-vCPU diagnostic image only, bracket each of the three
+pressure participants' TCB scheduling binds. Map the bind argument to
+a role inside a host QEMU plugin. Require exactly one distinct nonzero
+TCB per marker and reject incomplete or repeated bindings. Publish
+counts only. Classify every observed release enqueue in all 400 paired
+intervals including an explicit other category. Reject mismatched totals,
+malformed input and changed marker order. Require three complete boots
+and the original deadline. Do not use plugin timings to accept cost.
+
+## Requester refill pilot (#492)
+
+Change only the pressure requester's extra refill slots to eight.
+Retain budget, period, object size, serial and drain scheduling, all
+ordered calls and trace semantics. Require three independent functional
+boots without a plugin or markers and the existing deadline. Keep the
+original cost gates on individual, batch and combined paths. Any miss
+prevents promotion. Three passes only justify a full 30-boot trial.

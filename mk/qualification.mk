@@ -394,9 +394,22 @@ qualification-trace-scheduler-probe:
 .PHONY: qualification-trace-scheduler-replay
 qualification-trace-scheduler-replay:
 	@test -n "$$SCHED_WORK"
-	cargo test --locked --offline -p xtask --test trace_scheduler -- --include-ignored
+	cargo test --locked --offline -p xtask --test trace_scheduler -- --include-ignored --skip attribute_new_boots
 
 .PHONY: qualification-resource-loss
 qualification-resource-loss:
 	@test -n "$$MGMT_DEPS"
 	AOS_RESOURCE_FENCE=loss cargo xtask qualify cluster-remote-fence
+
+.PHONY: qualification-trace-identity-probe qualification-trace-identity-replay
+qualification-trace-identity-probe:
+	@test -n "$$SCHED_WORK" && test -n "$$SEL4_SDK"
+	(cd "$$SCHED_WORK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/header.sha256")
+	(cd "$$SEL4_SDK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/kernel.sha256")
+	pkg-config --exists glib-2.0
+	$(CC) -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" $$(pkg-config --cflags glib-2.0) \
+		docs/qualification/dec24/trace-identity/probe.c -o "$$SCHED_WORK/probe.so"
+
+qualification-trace-identity-replay:
+	@test -n "$$SCHED_WORK"
+	cargo test --locked --offline -p xtask --test trace_scheduler -- --ignored --exact attribute_new_boots

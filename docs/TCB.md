@@ -2990,3 +2990,13 @@ keys. It uses root SSH to read the two counters. Compromise of this
 account voids the experiment. No tenant or production service may
 access its socket, management ports or scratch. See the
 [launcher death trial](qualification/dec24/launcher-loss/README.md).
+
+### Test-only scheduler attribution
+
+The [identity probe](qualification/dec24/trace-identity/README.md)
+reads two general-purpose registers at specific kernel instructions
+inside one private QEMU instance. The plugin can see all guest memory
+and has the host process's authority. It must stay outside deployment
+images. Markers and sampled identities are experimental diagnostics.
+Never load this probe with untrusted or sensitive workloads. Disable
+core dumps for the process. Never export register contents or core files.

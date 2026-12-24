@@ -1,0 +1,19 @@
+000000ffc001a320 <tcbReleaseEnqueue>:
+ffc001a320: f941d005   	ldr	x5, [x0, #0x3a0]
+ffc001a324: b0000063   	adrp	x3, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc001a328: 91040063   	add	x3, x3, #0x100
+ffc001a32c: 91100061   	add	x1, x3, #0x400
+ffc001a330: f94024a4   	ldr	x4, [x5, #0x48]
+ffc001a334: a9431822   	ldp	x2, x6, [x1, #0x30]
+ffc001a338: 8b0410a4   	add	x4, x5, x4, lsl #4
+ffc001a33c: f9403085   	ldr	x5, [x4, #0x60]
+--
+000000ffc001a5d0 <schedContext_bindTCB>:
+ffc001a5d0: a9bf7bfd   	stp	x29, x30, [sp, #-0x10]!
+ffc001a5d4: aa0103ee   	mov	x14, x1
+ffc001a5d8: aa0003ed   	mov	x13, x0
+ffc001a5dc: 910003fd   	mov	x29, sp
+ffc001a5e0: f9402c01   	ldr	x1, [x0, #0x58]
+ffc001a5e4: f901d1c0   	str	x0, [x14, #0x3a0]
+ffc001a5e8: f9000c0e   	str	x14, [x0, #0x18]
+ffc001a5ec: b4000061   	cbz	x1, 0xffc001a5f8 <schedContext_bindTCB+0x28>
