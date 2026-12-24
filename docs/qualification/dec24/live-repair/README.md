@@ -596,3 +596,28 @@ It covers neither physical fencing nor cross-ISA handoff.
 d=docs/qualification/dec24/live-repair
 make qualification-check-live-migration FP_RUNS="$d/sync475-1 $d/sync475-2 $d/sync475-3"
 ```
+
+### Damage refusal and regression checks
+
+With the same profile and environment run each command separately.
+Each must return Make exit 2 with a final receiver RAM mismatch.
+
+```sh
+AOS_FP_TARGET_SCAN=repair-bad timeout -k 15 530 make qualification-live-migration
+AOS_FP_TARGET_SCAN=repair-repeat timeout -k 15 530 make qualification-live-migration
+AOS_FP_TARGET_SCAN=planned-parallel-damage timeout -k 15 530 make qualification-live-migration
+```
+
+The [corrupt rescue](sync475-repair-bad/events.jsonl),
+[second mismatch](sync475-repair-repeat/events.jsonl) and
+[unprotected damage](sync475-planned-parallel-damage/events.jsonl)
+runs each ended in receiver-scan-rejected with staged-1 retained and
+the receiver reaped. No commit, grant or dispatch event occurred.
+All six runs removed scratch and left zero children.
+
+[45 board checks](syncgate.txt) passed with [these inputs](syncgate.sha256).
+A separate clean checkout of af817bd9d1 passed cargo test --locked
+--offline -p xtask (383 main tests passed, one ignored, 11 live replay
+tests passed), make test-host and policy-check. Comparing all JSON in
+the combined log also collected unrelated host tests. Running the series
+command alone reproduced the archived JSON byte for byte.
