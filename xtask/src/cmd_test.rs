@@ -6767,7 +6767,7 @@ fn check_child_spawn(
                         "missing or duplicate scheduling evidence: {marker}");
                 }
             }
-            let costs = peer_costs(&log)?;
+            let costs = live_peer_costs(&log, trace_paired())?;
             println!("[xtask:test] peer timing {costs}");
             if trace_batch_enabled() {
                 anyhow::ensure!(log.contains("[child_spawn_parent]\x1b[0m pressure collector ready"), "missing collector readiness");
@@ -6875,11 +6875,39 @@ fn trace_paired() -> bool {
     std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("2")
 }
 
+// Historical paired logs only have peak breakdowns. A fresh paired
+// boot must also identify the two samples that determine the p99 gate.
+fn live_peer_costs(log: &str, paired: bool) -> anyhow::Result<serde_json::Value> {
+    let costs = peer_costs(log)?;
+    anyhow::ensure!(
+        costs.get("p99_phases").is_some() == paired,
+        "wrong direct phase reporting profile"
+    );
+    Ok(costs)
+}
+
 fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
     check_outcomes(log, "peer", |i| format!("{i:03} status ok"))?;
-    let mut costs = timing_series(log, "peer-ticks ", 1)?;
+    let (plain, traced) = timing_rows(log, "peer-ticks ")?;
+    let samples = [plain, traced];
+    let mut costs = summarize_ticks(samples[0].clone(), samples[1].clone(), 1);
+    let paired = log.lines().any(|l| l.starts_with("peer-p99-phases "));
+    costs["peak_phases"] = peer_phases(log, "peer-phases ", &samples, paired, 0)?;
+    if paired {
+        costs["p99_phases"] = peer_phases(log, "peer-p99-phases ", &samples, true, 1)?;
+    }
+    Ok(costs)
+}
+
+fn peer_phases(
+    log: &str,
+    prefix: &str,
+    samples: &[Vec<u32>; 2],
+    paired: bool,
+    rank: usize,
+) -> anyhow::Result<serde_json::Value> {
     let mut phases = Vec::new();
-    for row in log.lines().filter_map(|l| l.strip_prefix("peer-phases ")) {
+    for row in log.lines().filter_map(|l| l.strip_prefix(prefix)) {
         let fields = row
             .split_whitespace()
             .map(str::parse::<u32>)
@@ -6891,31 +6919,26 @@ fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
             traced as usize == phases.len()
                 && traced < 2
                 && (1..=100).contains(&generation)
-                && (traced == 1 || notify == 0),
+                && ((!paired && traced == 1) || notify == 0),
             "invalid peer phase identity"
         );
         let total = u64::from(ipc) + u64::from(producer) + u64::from(notify);
-        let peak = if traced == 0 {
-            "baseline_max"
-        } else {
-            "traced_max"
-        };
-        let prefix = format!("peer-ticks {generation} ");
-        let sample = log
-            .lines()
-            .find_map(|l| l.strip_prefix(&prefix))
-            .and_then(|r| r.split_whitespace().nth(traced as usize))
-            .and_then(|s| s.parse::<u64>().ok());
+        let mode = &samples[traced as usize];
+        let mut order: Vec<_> = (0..mode.len()).collect();
+        // Stable ties match the producer's strict greater-than comparisons.
+        order.sort_by_key(|&i| std::cmp::Reverse(mode[i]));
+        let index = generation as usize - 1;
         anyhow::ensure!(
-            sample == Some(total) && costs[peak] == total,
+            u64::from(mode[index]) == total
+                && mode[index] == mode[order[rank]]
+                && (!paired || index == order[rank]),
             "peer phase mismatch"
         );
         phases.push(serde_json::json!({"generation":generation,"traced":traced,
             "ipc":ipc,"validation_and_publish":producer,"notify":notify}));
     }
     anyhow::ensure!(phases.len() == 2, "incomplete peer phases");
-    costs["peak_phases"] = phases.into();
-    Ok(costs)
+    Ok(phases.into())
 }
 
 fn batch_costs(log: &str) -> anyhow::Result<serde_json::Value> {
@@ -11247,6 +11270,36 @@ mod tests {
             format!("{log}{log}"),
         ] {
             assert!(super::batch_costs(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn direct_p99_tracks_second_observation_with_stable_ties() {
+        let samples: String = (1..=100)
+            .map(|i| {
+                format!("peer-ticks {i} 10 11\n[child_spawn_parent]\x1b[0m peer {i:03} status ok\n")
+            })
+            .collect();
+        let samples = samples.replace("peer-ticks 5 10 11", "peer-ticks 5 10 17");
+        let legacy = format!("peer-phases 1 0 9 1 0\npeer-phases 5 1 13 4 0\n{samples}");
+        let report = format!("peer-p99-phases 2 0 8 2 0\npeer-p99-phases 1 1 9 2 0\n{legacy}");
+        let costs = super::live_peer_costs(&report, true).unwrap();
+        assert_eq!(costs["traced_p99"], 11);
+        assert_eq!(costs["p99_phases"][1]["generation"], 1);
+        assert_eq!(costs["p99_phases"][0]["generation"], 2);
+        assert!(super::peer_costs(&legacy).is_ok());
+        assert!(super::live_peer_costs(&report, false).is_err());
+        for bad in [
+            report.replace("2 0 8 2 0", "1 0 8 2 0"),
+            report.replace("1 1 9 2 0", "5 1 13 4 0"),
+            report.replace("1 1 9 2 0", "1 1 9 1 1"),
+            report.replace("1 1 9 2 0", "1 1 9 1 0"),
+            report.replace("peer-p99-phases 2 0 8 2 0\n", ""),
+            format!("peer-p99-phases 2 0 8 2 0\n{report}"),
+            format!("peer-p99-phases 1 1 9 2 0\npeer-p99-phases 2 0 8 2 0\n{legacy}"),
+            legacy,
+        ] {
+            assert!(super::live_peer_costs(&bad, true).is_err());
         }
     }
 

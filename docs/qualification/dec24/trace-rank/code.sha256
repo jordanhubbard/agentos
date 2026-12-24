@@ -1,0 +1,3 @@
+0b35fc1602850a53beb932668fa10a2c0d84e83b020156e4ea3ff94b1531ad41  kernel/agentos-root-task/include/contracts/child_spawn_contract.h
+61e537ab6d7014bce7123986a92150e4b9c10772710497c786aa6210bb8f4910  tests/child-spawn/parent_pd.c
+c4af5ab90c10eb5134f56708a42114013993f7738caf6db2cb2f477150873637  xtask/src/cmd_test.rs

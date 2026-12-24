@@ -252,6 +252,7 @@ responses while its own object pool is exhausted.
 The [serial timing probe](docs/qualification/dec24/serial/README.md)
 separates elapsed IPC, validation and publication, and notification time
 for each mode’s slowest sample. These intervals include time off CPU.
+The [paired image](docs/qualification/dec24/trace-rank/README.md) also reports the phases of the individual request that sets p99 in each mode. The host checks generation order and ties against all 100 samples. This diagnostic adds no authority or new clock reads.
 The [short-period stress image](docs/qualification/dec24/peer-pressure/README.md)
 changes only the test parent and serial service to 5 ms per 500 ms.
 Both retain their one percent shares.

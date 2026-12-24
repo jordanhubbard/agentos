@@ -1,0 +1,130 @@
+diff --git a/platform/include/platform/log_ring.h b/platform/include/platform/log_ring.h
+index d352d87f05..d1079b6e5a 100644
+--- a/platform/include/platform/log_ring.h
++++ b/platform/include/platform/log_ring.h
+@@ -30,6 +30,32 @@ typedef struct {
+ _Static_assert(sizeof(aos_log_ring_t) == AOS_LOG_PAGE, "one log ring per page");
+ _Static_assert(sizeof(aos_log_config_t) <= AOS_LOG_PAGE, "log config fits page");
+ 
++/* Producer-private cursor, never shared with the consumer. A reservation
++ * borrows the sole writer until commit or abandonment. Initialize all len
++ * bytes before commit. A failed reservation publishes nothing and leaves
++ * loss accounting to the fallback append. */
++typedef struct {
++    char *data;
++    uint32_t next;
++} aos_log_span_t;
++
++static inline aos_log_span_t aos_log_ring_reserve(aos_log_ring_t *ring, uint32_t len)
++{
++    if (!ring || !len || ring->magic != AOS_LOG_MAGIC) return (aos_log_span_t){0};
++    uint32_t head = __atomic_load_n(&ring->head, __ATOMIC_RELAXED);
++    uint32_t tail = __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE);
++    if (head >= AOS_LOG_DATA || tail >= AOS_LOG_DATA || len > AOS_LOG_DATA - head ||
++        len >= (tail > head ? tail : tail + AOS_LOG_DATA) - head)
++        return (aos_log_span_t){0};
++    uint32_t next = head + len;
++    return (aos_log_span_t){(char *)ring->data + head, next == AOS_LOG_DATA ? 0 : next};
++}
++
++static inline void aos_log_ring_commit(aos_log_ring_t *ring, aos_log_span_t span)
++{
++    __atomic_store_n(&ring->head, span.next, __ATOMIC_RELEASE);
++}
++
+ /* SPSC fast path for fixed-size records without embedded NULs. The caller
+  * supplies exactly len readable bytes, disjoint from the ring. Preserve
+  * the string writer's prefix retention, release order and loss counter. */
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index 23274e8220..4e7391d20c 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -272,6 +272,18 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned traced = (generation + j) & 1u;
+         start = ticks();
++        char *out = line;
++#ifdef AGENTOS_TRACE_PAIRED
++        aos_log_span_t span = {0};
++        if (traced) {
++            span = aos_log_ring_reserve(ring, sizeof(line)-1u);
++            if (span.data) {
++                out = span.data;
++                for (unsigned k = 0; k < 10; ++k) out[k] = line[k];
++                out[10 + AOS_CHILD_BATCH_SIZE] = '\n';
++            }
++        }
++#endif
+         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+             unsigned deny = (i + generation) % 16 == 0;
+             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
+@@ -287,11 +299,12 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+                        serial_log_rd32(rep.data, 4) != 115200u) {
+                 fail("[child-spawn-parent] FAIL batch status\n");
+             }
+-            if (traced) line[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
++            if (traced) out[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
+         }
+         if (traced) {
+ #ifdef AGENTOS_TRACE_PAIRED
+-            if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
++            if (span.data) aos_log_ring_commit(ring, span);
++            else if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
+                 fail("[child-spawn-parent] FAIL batch write\n");
+             ++pair_signals;
+ #else
+diff --git a/tests/platform/test_log_ring.c b/tests/platform/test_log_ring.c
+index a58f6f2341..fd13cd54e7 100644
+--- a/tests/platform/test_log_ring.c
++++ b/tests/platform/test_log_ring.c
+@@ -20,6 +20,7 @@ static void compare_boundaries(void)
+                 memset(expected.data, 0x55, sizeof(expected.data));
+                 aos_log_ring_t actual = expected;
+                 aos_log_ring_t fixed = expected;
++                aos_log_ring_t built = expected;
+                 uint32_t n = 0;
+                 while (text[n]) {
+                     uint32_t next = (expected.head + 1) % AOS_LOG_DATA;
+@@ -32,6 +33,18 @@ static void compare_boundaries(void)
+                 assert(!memcmp(&expected, &actual, sizeof(actual)));
+                 assert(aos_log_ring_append(&fixed, text, len) == n);
+                 assert(!memcmp(&expected, &fixed, sizeof(fixed)));
++                aos_log_span_t span = aos_log_ring_reserve(&built, len);
++                assert(!!span.data == (len && n == len && len <= AOS_LOG_DATA - offset));
++                assert(built.head == offset && built.lost_writes == UINT32_MAX);
++                if (span.data) {
++                    assert(span.data == (char *)built.data + offset);
++                    memcpy(span.data, text, len);
++                    assert(built.head == offset);
++                    aos_log_ring_commit(&built, span);
++                } else {
++                    assert(aos_log_ring_append(&built, text, len) == n);
++                }
++                assert(!memcmp(&expected, &built, sizeof(built)));
+             }
+             text[len] = 'A' + len % 26;
+         }
+@@ -44,6 +57,11 @@ int main(void)
+     memory.before = memory.after = UINT64_C(0x1122334455667788);
+     aos_log_ring_t *r = &memory.ring;
+     r->magic = AOS_LOG_MAGIC;
++    assert(!aos_log_ring_reserve(r, UINT32_MAX).data);
++    aos_log_span_t abandoned = aos_log_ring_reserve(r, 3);
++    assert(abandoned.data);
++    memcpy(abandoned.data, "bad", 3);
++    assert(r->head == r->tail && !r->lost_writes);
+     assert(aos_log_ring_write(r, "abc") == 3);
+     assert(r->head == 3 && !memcmp(r->data, "abc", 3));
+     r->head = r->tail = AOS_LOG_DATA - 2;
+@@ -76,9 +94,11 @@ int main(void)
+     assert(aos_log_ring_write(r, "resumed") == 7 && !r->lost_writes);
+     saved = *r;
+     r->tail = UINT32_MAX;
++    assert(!aos_log_ring_reserve(r, 7).data);
+     assert(!aos_log_ring_append(r, "invalid", 7) && r->lost_writes == 1);
+     r->head = UINT32_MAX;
+     r->tail = 0;
++    assert(!aos_log_ring_reserve(r, 7).data);
+     assert(!aos_log_ring_append(r, "invalid", 7) && r->lost_writes == 2);
+     assert(!memcmp(r->data, saved.data, AOS_LOG_DATA));
+     assert(memory.before == UINT64_C(0x1122334455667788) && memory.after == memory.before);

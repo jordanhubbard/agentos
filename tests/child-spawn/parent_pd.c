@@ -162,8 +162,8 @@ static void require_absent(seL4_CPtr cnode, seL4_CPtr slot, unsigned bits)
 /* Query the existing UART service while this parent's private untyped
  * pool is exhausted. No additional mapping or endpoint is needed. */
 static uint32_t samples[AOS_CHILD_GENERATIONS][2];
-/* Wall time includes descheduling at any boundary. Keep just the slowest
- * pair of observations so diagnostic output cannot perturb later probes. */
+/* Wall time includes descheduling at any boundary. Emit phase breakdowns
+ * only after the measurements so output cannot perturb later probes. */
 struct peer_timing {
     uint64_t generation, ipc, producer, notify, total;
 };
@@ -171,6 +171,8 @@ static struct peer_timing slowest[2];
 #ifdef AGENTOS_TRACE_BATCH
 static uint32_t batch_samples[AOS_CHILD_GENERATIONS][2];
 #ifdef AGENTOS_TRACE_PAIRED
+_Static_assert(AOS_CHILD_GENERATIONS == 100, "p99 is the second largest of 100");
+static struct peer_timing second[2];
 static uint64_t pending_since;
 static uint32_t drain_ticks[AOS_CHILD_GENERATIONS], pair_signals;
 #endif
@@ -194,9 +196,9 @@ static void decimal(uint64_t value)
     while (n) serial_log_putc(&log_channel, digits[--n]);
 }
 
-static void report_peer(unsigned trace, const struct peer_timing *t)
+static void report_peer(const char *prefix, unsigned trace, const struct peer_timing *t)
 {
-    serial_log_puts(&log_channel, "peer-phases ");
+    serial_log_puts(&log_channel, prefix);
     decimal(t->generation);
     serial_log_putc(&log_channel, ' ');
     decimal(trace);
@@ -396,7 +398,7 @@ static void peer_probe(uint64_t generation)
         struct peer_timing observation = { generation, returned - start,
             published - returned, end - published, elapsed };
         if (!elapsed || elapsed >= hz) {
-            report_peer(trace, &observation);
+            report_peer("peer-phases ", trace, &observation);
             serial_log_puts(&log_channel, "peer overrun generation/traced/ticks ");
             decimal(generation);
             serial_log_putc(&log_channel, ' ');
@@ -406,7 +408,17 @@ static void peer_probe(uint64_t generation)
             serial_log_putc(&log_channel, '\n');
             fail("[child-spawn-parent] FAIL peer deadline\n");
         }
-        if (elapsed > slowest[trace].total) slowest[trace] = observation;
+        if (elapsed > slowest[trace].total) {
+#ifdef AGENTOS_TRACE_PAIRED
+            second[trace] = slowest[trace];
+#endif
+            slowest[trace] = observation;
+        }
+#ifdef AGENTOS_TRACE_PAIRED
+        else if (elapsed > second[trace].total) {
+            second[trace] = observation;
+        }
+#endif
         samples[generation - 1][trace] = (uint32_t)elapsed;
     }
 #ifdef AGENTOS_TRACE_BATCH
@@ -887,8 +899,12 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     }
 #endif
     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
-    report_peer(0, &slowest[0]);
-    report_peer(1, &slowest[1]);
+    report_peer("peer-phases ", 0, &slowest[0]);
+    report_peer("peer-phases ", 1, &slowest[1]);
+#ifdef AGENTOS_TRACE_PAIRED
+    report_peer(AOS_CHILD_P99_PREFIX, 0, &second[0]);
+    report_peer(AOS_CHILD_P99_PREFIX, 1, &second[1]);
+#endif
     for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; i++) {
         serial_log_puts(&log_channel, AOS_CHILD_PAIR_PREFIX);
         decimal(i + 1u);

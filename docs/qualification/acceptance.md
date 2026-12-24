@@ -4482,3 +4482,38 @@ the untraced individual call and even ones the untraced batch.
 Reject a repeated timing series even if a new wrapper changes the
 file hash. Reproduce both failures on copies, retain the original
 30+30 verdicts and measurements exactly, then check the new pilots.
+
+### In-place paired batch production (#492)
+
+Keep both request loops, the individual publication, all measured
+boundaries, MCS reservations, ownership, notifications and drain
+checks unchanged. In the traced batch, construct the 64 outcomes
+directly in a contiguous free span, publishing only after validation.
+Use ordinary append for wrap or insufficient space. Check all 4,080
+head positions against the reference writer, including full, invalid
+and wrapping cursors. No head change before commit or on abandonment.
+Run three fresh QEMU pilots with no scheduler instrumentation.
+Require the original protocol, one-second bound and individual,
+batch and combined limits on each before starting a new 30-boot run.
+
+### Direct p99 phase attribution (#492)
+
+Keep original guest clock reads and cost thresholds. On paired images
+report the actual second-largest individual sample in each mode after
+all 100 generations, breaking ties by earlier generation first. Check
+that its identity, phase sum and total match that order statistic and
+that neither paired observation charges a direct signal. Require these
+records for new paired boots and preserve replay of historical series.
+Reject missing, duplicate, swapped, wrong-rank and corrupt records.
+Run three functional paired boots and retain all latency misses.
+
+### Phase diagnostics across 30 paired boots (#492)
+
+Use the original scheduling and append path with p99 reporting to
+characterize the variance of direct requests. Retain all 30 attempted
+boots including misses. Require 100 ordered pairs per functional boot,
+one-second deadlines, raw log digests and replay, with rank and phase
+checks for both modes. Count how often IPC alone already exceeds the
+plain p99 times 1.10. Keep the original per-boot cost verdicts for
+direct, batch and combined measurements. No aggregation can rescue a
+failed boot. Do not mix in the in-place or short-period pilots.

@@ -252,3 +252,13 @@ measure the effect of issuing a single wakeup for the direct trace and
 the following 64 outcomes. The paired measurement separates individual
 publication, shared drain cost and time to observed consumption. All
 boots passed the functional checks. Both cost campaigns failed.
+
+## Locating the direct latency limit
+
+An [in-place writer](dec24/trace-span/README.md) removed the second
+copy of each contiguous batch. Two of three pilots missed the individual
+limits. The [paired p99 report](dec24/trace-rank/README.md) keeps the
+original writer and identifies the two direct observations that set the
+latency comparison. These are the second largest observations in each
+mode, which can come from different generations. The IPC interval
+includes descheduling. The measurements cannot partition CPU usage.

@@ -1,0 +1,44 @@
+; platform/log_ring.h:44
+  402bf4: b85f8289     	ldur	w9, [x20, #-0x8]
+  402bf8: 5289aaaa     	mov	w10, #0x4d55            // =19797
+  402bfc: 72b81bca     	movk	w10, #0xc0de, lsl #16
+--
+; platform/log_ring.h:45
+  402c20: b840452a     	ldr	w10, [x9], #0x4
+; platform/log_ring.h:46
+  402c24: 88dffd2b     	ldar	w11, [x9]
+  402c28: d10163a9     	sub	x9, x29, #0x58
+  402c2c: b90023ec     	str	w12, [sp, #0x20]
+; platform/log_ring.h:47
+  402c30: 713e955f     	cmp	w10, #0xfa5
+  402c34: 540001a8     	b.hi	0x402c68 <run_generation+0x1cb4>
+  402c38: 713fbd7f     	cmp	w11, #0xfef
+--
+; platform/log_ring.h:48
+  402c40: 113fc169     	add	w9, w11, #0xff0
+  402c44: 6b0a017f     	cmp	w11, w10
+  402c48: 1a898169     	csel	w9, w11, w9, hi
+--
+; platform/log_ring.h:47
+  402c50: 7101313f     	cmp	w9, #0x4c
+  402c54: 54000c82     	b.hs	0x402de4 <run_generation+0x1e30>
+  402c58: 5280002a     	mov	w10, #0x1               // =1
+--
+; platform/log_ring.h:56
+  402ddc: 889ffe99     	stlr	w25, [x20]
+  402de0: 14000035     	b	0x402eb4 <run_generation+0x1f00>
+; tests/child-spawn/parent_pd.c:282
+--
+; platform/log_ring.h:51
+  402de8: 8b0a0289     	add	x9, x20, x10
+; platform/log_ring.h:50
+  402dec: 11012d4a     	add	w10, w10, #0x4b
+; platform/log_ring.h:51
+  402df0: 713fc15f     	cmp	w10, #0xff0
+  402df4: b90023ff     	str	wzr, [sp, #0x20]
+; tests/child-spawn/parent_pd.c:282
+--
+; platform/log_ring.h:51
+  402e08: 1a8a03f9     	csel	w25, wzr, w10, eq
+; tests/child-spawn/parent_pd.c:282
+  402e0c: 3900152c     	strb	w12, [x9, #0x5]

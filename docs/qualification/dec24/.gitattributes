@@ -31,3 +31,7 @@ trace-requester/*.patch -text -whitespace
 trace-requester/*.txt -text -whitespace
 trace-burst/*.patch -text -whitespace
 trace-burst/*.txt -text -whitespace
+trace-span/*.patch -text -whitespace
+trace-span/*.txt -text -whitespace
+trace-rank/*.txt -text -whitespace
+trace-rank/series/*.log -text -whitespace
