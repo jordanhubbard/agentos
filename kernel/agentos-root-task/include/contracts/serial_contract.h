@@ -11,8 +11,8 @@
  *   - MSG_SERIAL_OPEN returns a client_slot; all subsequent calls use it.
  *   - The PL011 mux permits multiple clients of the same UART. A slot
  *     belongs to the endpoint badge that opened it until close. Foreign
- *     and closed slots both return SERIAL_ERR_BAD_SLOT. The common transfer
- *     page and broadcast UART input are restricted to trusted clients.
+ *     and closed slots both return SERIAL_ERR_BAD_SLOT. Per-caller transfer
+ *     pages and broadcast UART input are restricted to trusted clients.
  *   - PL011 requests use the full sel4_msg_t frame and exactly the data
  *     length of the corresponding request struct.
  *   - MSG_SERIAL_WRITE data must be placed in serial_shmem before the call.
@@ -34,16 +34,23 @@
 #define SERIAL_MAX_CLIENTS      8u
 
 /*
- * The transfer page (one 4 KB frame the root task maps into every serial
- * client and into serial_pd) is partitioned per client slot: slot s moves
- * its TX/RX bytes through [s * STRIDE, (s + 1) * STRIDE).  Clients at
- * different priorities flush concurrently (a VMM can preempt a lower PD
- * between its copy-in and serial_pd's copy-out), so a shared offset 0 would
- * interleave their lines.  8 slots x 512 B = 4096 B; writes are bounded by
- * SERIAL_MAX_WRITE_BYTES and reads by the stride.
+ * Each PL011 caller has its own transfer page mapped at the same VA.
+ * The driver selects it by the opening badge. Within a page a slot
+ * selects the transfer offset. Clients can open multiple slots.
+ * Writes are bounded by SERIAL_MAX_WRITE_BYTES and reads by the stride.
  */
 #define SERIAL_SHMEM_SLOT_STRIDE 512u
 #define SERIAL_SHMEM_SLOT_OFFSET(slot) ((uint32_t)(slot) * SERIAL_SHMEM_SLOT_STRIDE)
+/* PL011 only. The client VA and slot offsets stay fixed. Driver page
+ * zero is for the unbadged root endpoint. PD i uses driver page i+1.
+ * Root supplies the immutable bitmap in a separate read-only page. */
+#define SERIAL_TRANSFER_PAGE 4096u
+#define SERIAL_TRANSFER_CLIENTS 64u
+#define SERIAL_TRANSFER_CONFIG_VA 0x2b100000UL
+#define SERIAL_TRANSFER_SERVER_VA (SERIAL_TRANSFER_CONFIG_VA + SERIAL_TRANSFER_PAGE)
+#define SERIAL_TRANSFER_BADGE(i) ((UINT64_C(2) << 48) | ((uint64_t)(i) << 32))
+_Static_assert(SERIAL_SHMEM_SLOT_STRIDE * SERIAL_MAX_CLIENTS == SERIAL_TRANSFER_PAGE,
+               "one page per serial caller");
 
 /* ─── Request structs ────────────────────────────────────────────────────── */
 

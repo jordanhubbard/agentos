@@ -216,16 +216,37 @@ uintptr_t uart_mmio_vaddr;
 uintptr_t uart_mmio_vaddr = 0x10001000UL;
 #endif
 
-/*
- * serial_shmem_vaddr — shared memory for TX/RX data transfer.
- * In production the root task maps the transfer frame at this fixed client VA;
- * in tests the harness supplies a static buffer.
- */
 #ifdef AGENTOS_TEST_HOST
 uintptr_t serial_shmem_vaddr;
+static uint64_t test_transfer_mask;
+#define SERIAL_TRANSFER_MASK test_transfer_mask
 #else
-uintptr_t serial_shmem_vaddr = 0x10005000UL;
+static const uintptr_t serial_shmem_vaddr = SERIAL_TRANSFER_SERVER_VA;
+#define SERIAL_TRANSFER_MASK (*(const volatile uint64_t *)SERIAL_TRANSFER_CONFIG_VA)
 #endif
+
+/* A request supplies no frame index. Reject malformed and unassigned
+ * endpoint badges before an OPEN can allocate a slot. Other operations
+ * require that same owner. Badge zero selects the root diagnostic page. */
+static bool transfer_index(sel4_badge_t badge, uint32_t *page)
+{
+    if (!badge) {
+        *page = 0;
+        return true;
+    }
+    uint32_t index = (uint32_t)(badge >> 32) & 0xffffu;
+    if (index >= SERIAL_TRANSFER_CLIENTS || badge != SERIAL_TRANSFER_BADGE(index) ||
+        !(SERIAL_TRANSFER_MASK & (UINT64_C(1) << index))) return false;
+    *page = index + 1u;
+    return true;
+}
+
+static uint8_t *transfer_page(sel4_badge_t badge)
+{
+    uint32_t page;
+    if (!serial_shmem_vaddr || !transfer_index(badge, &page)) return NULL;
+    return (uint8_t *)(serial_shmem_vaddr + (uintptr_t)page * SERIAL_TRANSFER_PAGE);
+}
 
 static serial_client_t clients[SERIAL_MAX_CLIENTS];
 static bool            hw_ready = false;
@@ -526,10 +547,11 @@ static uint32_t handle_write(sel4_badge_t badge, const sel4_msg_t *req,
     if (len > SERIAL_MAX_WRITE_BYTES) len = SERIAL_MAX_WRITE_BYTES;
 
     uint32_t remaining = PL011_WAIT_LIMIT, written = 0;
-    bool ok = hw_ready && serial_shmem_vaddr &&
+    const uint8_t *page = transfer_page(badge);
+    bool ok = hw_ready && page &&
               pl011_put_banner(clients[slot].port_id, &remaining);
     if (ok) {
-        const uint8_t *data = (const uint8_t *)serial_shmem_vaddr +
+        const uint8_t *data = page +
                               SERIAL_SHMEM_SLOT_OFFSET(slot);
         while (written < len) {
 #ifdef AGENTOS_LOG_RING_TEST
@@ -587,7 +609,7 @@ static uint32_t handle_read(sel4_badge_t badge, const sel4_msg_t *req,
     if (max > RX_BUF_SIZE) max = RX_BUF_SIZE;
     if (max > SERIAL_SHMEM_SLOT_STRIDE) max = SERIAL_SHMEM_SLOT_STRIDE;
 
-    uint8_t *shmem = (uint8_t *)serial_shmem_vaddr;
+    uint8_t *shmem = transfer_page(badge);
     uint32_t n     = 0;
     if (shmem) {
         n = rx_drain(&clients[slot].rx, shmem + SERIAL_SHMEM_SLOT_OFFSET(slot),
@@ -736,7 +758,10 @@ static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
     default: return SEL4_ERR_INVALID_OP;
     }
     if (req->length != length) return SEL4_ERR_BAD_ARG;
-    if (req->opcode != MSG_SERIAL_OPEN) {
+    if (req->opcode == MSG_SERIAL_OPEN) {
+        uint32_t page;
+        if (!transfer_index(badge, &page)) return SEL4_ERR_BAD_ARG;
+    } else {
         uint32_t slot = data_rd32(req->data, 0);
         if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open ||
             clients[slot].owner != badge) {
@@ -760,6 +785,7 @@ static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
 void serial_pd_test_init(void)
 {
     hw_ready = false;
+    test_transfer_mask = 0;
 
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
         clients[i].open      = false;

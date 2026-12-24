@@ -6883,6 +6883,13 @@ fn check_child_spawn(
             );
         }
         if serial_rx_test() {
+            anyhow::ensure!(
+                log.lines()
+                    .filter(|line| *line == "[child-spawn-parent] lab private serial page intact")
+                    .count()
+                    == 1,
+                "missing or duplicate serial transfer isolation evidence"
+            );
             for phase in ["first", "second"] {
                 let marker = format!("[child-spawn-parent] lab {phase} IRQ payload OK");
                 anyhow::ensure!(

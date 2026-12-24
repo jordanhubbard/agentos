@@ -364,6 +364,10 @@ static void peer_probe(uint64_t generation)
         /* log_drain opens the first slot and keeps it through the run. */
         if (!serial_log_open(&log_channel) || log_channel.slot == 0u)
             fail("[child-spawn-parent] FAIL missing serial peer\n");
+#ifdef AGENTOS_SERIAL_RX_TEST
+        /* Slot zero is in the collector page, not this client page. */
+        *(volatile uint64_t *)AGENTOS_SERIAL_SHMEM_VA = UINT64_C(0x9b5fd7a1e583c492);
+#endif
         sel4_call(log_channel.ep, &req, &rep);
         if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
             serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
@@ -991,6 +995,11 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     }
 #endif
     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
+#ifdef AGENTOS_SERIAL_RX_TEST
+    if (*(volatile uint64_t *)AGENTOS_SERIAL_SHMEM_VA != UINT64_C(0x9b5fd7a1e583c492))
+        fail("[child-spawn-parent] FAIL serial transfer page alias\n");
+    serial_log_puts(&log_channel, "[child-spawn-parent] lab private serial page intact\n");
+#endif
     report_peer("peer-phases ", 0, &slowest[0]);
     report_peer("peer-phases ", 1, &slowest[1]);
 #ifdef AGENTOS_TRACE_PAIRED

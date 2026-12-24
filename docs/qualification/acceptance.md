@@ -5029,3 +5029,17 @@ Reproduce the six SUN_LEN failures in the original long Linux path,
 then use the same checkout and real Unix listeners for all six tests.
 Keep each socket in its original private directory, avoid process-wide
 directory changes and remove the socket on drop.
+
+### PL011 transfer pages (#503)
+
+On AArch64 assign each allowlisted serial caller its own transfer
+frame. Keep the existing client VA and slot ABI. Root uses its own
+page. Bind driver routing to the entire kernel badge and a read-only
+provisioning map. Fail before access on unknown identities or missing
+pages. Use real host dispatch to test same-offset cross-client TX, RX,
+reopen and invalid identity cases. In the Arm IRQ test put a sentinel
+in the parent's window for the collector slot and require it to survive
+real collector traffic, both RX bursts, pressure and stall recovery.
+The shared-page control must fail. Run the host suite, log isolation
+and collector failure probes, child tests, paired trace and OS gate.
+This changes neither physical UART broadcast nor admission authority.

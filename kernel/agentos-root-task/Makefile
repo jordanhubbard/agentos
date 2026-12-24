@@ -1394,7 +1394,7 @@ $(BUILD_DIR)/serial_uart.pd.o: $(REPO_ROOT_MK)/platform/serial-virt/uart.c
 	$(CC) -c $(CFLAGS) $< -o $@
 $(BUILD_DIR)/serial_pd.o: $(SERVICES_DIR)/serial-mux/serial_x86.c
 else
-$(BUILD_DIR)/serial_pd.o: $(SERVICES_DIR)/serial-mux/serial_pd.c
+$(BUILD_DIR)/serial_pd.o: $(SERVICES_DIR)/serial-mux/serial_pd.c include/contracts/serial_contract.h $(GUEST_CONFIG_STAMP)
 endif
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@

@@ -1588,7 +1588,7 @@ static aos_x86_runner_owner_t g_x86_runner_owners[] = {
 static seL4_CPtr g_log_frames[AOS_LOG_CLIENTS];
 static aos_log_config_t g_log_config;
 
-static seL4_Error log_map_copy(seL4_CPtr vspace, seL4_CPtr frame,
+static seL4_Error map_frame_copy(seL4_CPtr vspace, seL4_CPtr frame,
                               seL4_Word va, int writable)
 {
     seL4_CPtr copy = ut_alloc_slot();
@@ -1607,7 +1607,7 @@ static seL4_Error provision_log_config(const pd_desc_t *pd, uint32_t index,
         g_log_config.clients[index].enabled ? AOS_LOG_CLIENT : AOS_LOG_DISABLED;
     seL4_Error err;
     if (role == AOS_LOG_CLIENT) {
-        err = log_map_copy(vspace, g_log_frames[index], AOS_LOG_CLIENT_VA, 1);
+        err = map_frame_copy(vspace, g_log_frames[index], AOS_LOG_CLIENT_VA, 1);
         if (err) return err;
         err = seL4_CNode_Mint(cnode, AOS_LOG_NOTIFY_CAP, pd->cnode_size_bits,
             seL4_CapInitThreadCNode, g_pd_notifications[drain_index], 64u,
@@ -1616,7 +1616,7 @@ static seL4_Error provision_log_config(const pd_desc_t *pd, uint32_t index,
     } else if (role == AOS_LOG_SERVER) {
         for (uint32_t i = 0; i < g_log_config.count; i++) {
             if (!g_log_frames[i]) continue;
-            err = log_map_copy(vspace, g_log_frames[i],
+            err = map_frame_copy(vspace, g_log_frames[i],
                 AOS_LOG_SERVER_VA + i * AOS_LOG_PAGE, 1);
             if (err) return err;
         }
@@ -1632,7 +1632,7 @@ static seL4_Error provision_log_config(const pd_desc_t *pd, uint32_t index,
     config->slot = index;
     AGENTOS_MEMORY_FENCE();
     seL4_ARCH_Page_Unmap(frame);
-    return log_map_copy(vspace, frame, AOS_LOG_CONFIG_VA, 0);
+    return map_frame_copy(vspace, frame, AOS_LOG_CONFIG_VA, 0);
 }
 #endif
 
@@ -1890,6 +1890,59 @@ static int pd_is_guest_vmm(const pd_desc_t *pd)
     return pd->self_svc_id == SVC_ID_GUEST_VMM_PRIMARY ||
            pd->self_svc_id == SVC_ID_GUEST_VMM_SECONDARY;
 }
+
+static int serial_client(const pd_desc_t *pd)
+{
+    return name_eq(pd->name, "log_drain") || pd_is_guest_vmm(pd) ||
+           name_eq(pd->name, "cc_pd") || name_eq(pd->name, "native_rust_client") ||
+           name_eq(pd->name, "cap_lend_lender") || name_eq(pd->name, "cap_lend_borrower") ||
+           name_eq(pd->name, "child_spawn_parent") || name_eq(pd->name, "framebuffer_client0") ||
+           name_eq(pd->name, "framebuffer_client1") || name_eq(pd->name, "display_ramfb") ||
+           name_eq(pd->name, "framebuffer_queue") || name_eq(pd->name, "test_runner");
+}
+
+#ifdef __aarch64__
+_Static_assert(SYSTEM_MAX_PDS == SERIAL_TRANSFER_CLIENTS && SVC_ID_SERIAL == 2u,
+               "PL011 badge and mask contract");
+static seL4_CPtr serial_frames[SYSTEM_MAX_PDS];
+
+/* Prepare the complete set before starting any caller, irrespective of
+ * descriptor order. The original unbadged page is reserved for root. */
+static int allocate_serial_clients(const system_desc_t *sys)
+{
+    if (!g_serial_shmem_frame_cap || sys->pd_count > SYSTEM_MAX_PDS) return 0;
+    for (uint32_t i = 0; i < sys->pd_count; ++i) {
+        if (!serial_client(&sys->pds[i])) continue;
+        if (ut_alloc_cap(seL4_ARM_SmallPageObject, 0u, &serial_frames[i])) return 0;
+    }
+    return 1;
+}
+
+static seL4_Error map_serial_driver(seL4_CPtr vspace)
+{
+    seL4_Error err = map_frame_copy(vspace, g_serial_shmem_frame_cap,
+                                    SERIAL_TRANSFER_SERVER_VA, 1);
+    if (err) return err;
+    uint64_t mask = 0;
+    for (uint32_t i = 0; i < SYSTEM_MAX_PDS; ++i) {
+        if (!serial_frames[i]) continue;
+        err = map_frame_copy(vspace, serial_frames[i],
+            SERIAL_TRANSFER_SERVER_VA + (i + 1u) * SERIAL_TRANSFER_PAGE, 1);
+        if (err) return err;
+        mask |= UINT64_C(1) << i;
+    }
+    seL4_CPtr frame;
+    err = ut_alloc_cap(seL4_ARM_SmallPageObject, 0u, &frame);
+    if (err) return err;
+    err = pd_vspace_map_device_frame(seL4_CapInitThreadVSpace, frame, RT_VQ_SCRATCH_VA);
+    if (err) return err;
+    *(volatile uint64_t *)RT_VQ_SCRATCH_VA = mask;
+    AGENTOS_MEMORY_FENCE();
+    err = seL4_ARM_Page_Unmap(frame);
+    if (err) return err;
+    return map_frame_copy(vspace, frame, SERIAL_TRANSFER_CONFIG_VA, 0);
+}
+#endif
 
 static int pd_is_serial_frontend(const pd_desc_t *pd)
 {
@@ -3635,6 +3688,10 @@ void root_task_main(const seL4_BootInfo *bi)
     }
 
 #ifdef AGENTOS_LOG_RINGS
+    if (!allocate_serial_clients(sys)) {
+        dbg_puts("[rt] serial client allocation failed; refusing startup\n");
+        return;
+    }
     if (log_drain_index == SYSTEM_MAX_PDS || sys->pd_count > AOS_LOG_CLIENTS) {
         dbg_puts("[rt] missing log drain or excessive clients; refusing boot\n");
         return;
@@ -4972,22 +5029,22 @@ void root_task_main(const seL4_BootInfo *bi)
             }
         }
 
+#ifdef __aarch64__
+        seL4_Error serial_err = seL4_NoError;
+        if (pd->self_svc_id == SVC_ID_SERIAL) {
+            serial_err = map_serial_driver(vspace);
+        } else if (serial_frames[i]) {
+            serial_err = map_frame_copy(vspace, serial_frames[i], SERIAL_SHMEM_VA, 1);
+        }
+        if (serial_err != seL4_NoError) {
+            dbg_puts("[rt] serial page mapping failed; refusing startup\n");
+            return;
+        }
+#else
         /* Map the contract transfer page, never the UART frame, into serial
          * clients that emit boot diagnostics or console proof markers. */
         if (g_serial_shmem_frame_cap != seL4_CapNull &&
-            (name_eq(pd->name, "serial_pd") ||
-             name_eq(pd->name, "log_drain") ||
-             pd_is_guest_vmm(pd) ||
-             name_eq(pd->name, "cc_pd") ||
-             name_eq(pd->name, "native_rust_client") ||
-             name_eq(pd->name, "cap_lend_lender") ||
-             name_eq(pd->name, "cap_lend_borrower") ||
-             name_eq(pd->name, "child_spawn_parent") ||
-             name_eq(pd->name, "framebuffer_client0") ||
-             name_eq(pd->name, "framebuffer_client1") ||
-             name_eq(pd->name, "display_ramfb") ||
-             name_eq(pd->name, "framebuffer_queue") ||
-             name_eq(pd->name, "test_runner"))) {
+            (name_eq(pd->name, "serial_pd") || serial_client(pd))) {
             seL4_Word serial_copy = ut_alloc_slot();
             seL4_Error serial_err = seL4_NotEnoughMemory;
             if (serial_copy != seL4_CapNull) {
@@ -5004,6 +5061,7 @@ void root_task_main(const seL4_BootInfo *bi)
             dbg_hex((seL4_Word)serial_err);
             dbg_puts("\n");
         }
+#endif
 
         /* Queue ownership is architecture-independent. Only serial_virt
          * sees every client page; no client receives another client's page. */

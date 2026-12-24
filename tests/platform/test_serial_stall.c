@@ -9,7 +9,7 @@
 static uint32_t regs[1024];
 static uint8_t page[4096];
 static sel4_msg_t req, rep;
-static const sel4_badge_t owner = 1ull << 32;
+static const sel4_badge_t owner = 0;
 
 static uint32_t dispatch(uint32_t op, uint32_t length, uint32_t value)
 {
@@ -24,6 +24,54 @@ static void receipt(uint32_t code, uint32_t written)
     assert(rep.length == 8 && data_rd32(rep.data, 0) == code);
     assert(data_rd32(rep.data, 4) == written);
     for (unsigned i = 8; i < sizeof(rep.data); i++) assert(!rep.data[i]);
+}
+
+static void check_transfer_pages(void)
+{
+    static uint8_t pages[3][SERIAL_TRANSFER_PAGE];
+    serial_pd_test_init();
+    uart_mmio_vaddr = (uintptr_t)regs;
+    serial_shmem_vaddr = (uintptr_t)pages;
+    test_transfer_mask = 3;
+    uint32_t index;
+    assert(!transfer_index(SERIAL_TRANSFER_BADGE(63), &index));
+    test_transfer_mask |= UINT64_C(1) << 63;
+    assert(transfer_index(SERIAL_TRANSFER_BADGE(63), &index) && index == 64);
+    test_transfer_mask = 3;
+    hw_ready = true;
+    regs[UART_FR/4] = UART_FR_RXFE;
+    const uint64_t first = SERIAL_TRANSFER_BADGE(0), next = SERIAL_TRANSFER_BADGE(1);
+    uint64_t bad[] = {1, first | 1, first ^ (UINT64_C(1) << 48),
+                      SERIAL_TRANSFER_BADGE(2), SERIAL_TRANSFER_BADGE(64), UINT64_MAX};
+    req = (sel4_msg_t){.opcode = MSG_SERIAL_OPEN, .length = 4};
+    for (size_t i = 0; i < sizeof(bad)/sizeof(bad[0]); ++i) {
+        assert(serial_pd_dispatch_one(bad[i], &req, &rep) == SEL4_ERR_BAD_ARG);
+        assert(rep.length == 0 && !clients[0].open);
+    }
+    for (unsigned i = 1; i <= 2; ++i) {
+        uint64_t badge = i == 1 ? first : next;
+        assert(serial_pd_dispatch_one(badge, &req, &rep) == SEL4_ERR_OK);
+        receipt(SERIAL_OK, 0);
+        req.opcode = MSG_SERIAL_WRITE;
+        req.length = 8;
+        data_wr32(req.data, 4, 1);
+        pages[0][0] = 'R';
+        pages[1][0] = 'A';
+        pages[2][0] = 'B';
+        assert(serial_pd_dispatch_one(badge, &req, &rep) == SEL4_ERR_OK);
+        assert(regs[UART_DR/4] == pages[i][0]);
+        rx_push(&clients[0].rx, 'X');
+        req.opcode = MSG_SERIAL_READ;
+        assert(serial_pd_dispatch_one(badge == first ? next : first, &req, &rep) == SEL4_ERR_BAD_ARG);
+        assert(serial_pd_dispatch_one(badge, &req, &rep) == SEL4_ERR_OK);
+        receipt(SERIAL_OK, 1);
+        assert(pages[0][0] == 'R' && pages[i][0] == 'X' && pages[3-i][0] == (i == 1 ? 'B' : 'A'));
+        req.opcode = MSG_SERIAL_CLOSE;
+        req.length = 4;
+        assert(serial_pd_dispatch_one(badge, &req, &rep) == SEL4_ERR_OK);
+        req.opcode = MSG_SERIAL_OPEN;
+    }
+    puts("PASS: PL011 caller-private TX/RX, invalid badges and slot reuse");
 }
 
 int main(void)
@@ -78,5 +126,6 @@ int main(void)
     regs[UART_FR/4] |= UART_FR_TXFF;
     assert(dispatch(MSG_SERIAL_WRITE, 8, 2) == SEL4_ERR_BUSY);
     receipt(SERIAL_ERR_UNAVAILABLE, 0);
+    check_transfer_pages();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }

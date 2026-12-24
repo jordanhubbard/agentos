@@ -923,7 +923,7 @@ gate-guest-io:
 # single line and add new proofs to it.
 gate: test-host test-virtio-backends-build gate-aarch64 gate-x86_64 gate-guest-io \
       test-cc-envelope test-authority test-inspect test-image-verify \
-      test-entropy-unavailable test-cap-lending test-child-spawn test-child-late-write \
+      test-entropy-unavailable test-cap-lending test-child-spawn test-child-late-write test-serial-rx \
       test-trust-anchor test-fault-handler test-riscv64 test-vnet-control test-vnet-two-guest
 
 # test-riscv64 — the riscv64 PD-set proof.

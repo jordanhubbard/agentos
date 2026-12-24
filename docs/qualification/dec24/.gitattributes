@@ -93,3 +93,5 @@ grant-recovery/**/*.in -text -whitespace
 grant-recovery/**/*.http -text -whitespace
 grant-recovery/**/*.console -text -whitespace
 grant-recovery/**/*.serial -text -whitespace
+serial-pages/**/*.log -text -whitespace
+serial-authority/**/*.log -text -whitespace
