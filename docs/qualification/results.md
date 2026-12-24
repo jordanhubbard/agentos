@@ -6426,3 +6426,11 @@ passes and 7 complete cost passes. Boot 14, 16 and 21 missed the
 one-second deadline. Replay agreed with the original failure
 reports. Keep the default producer and exclude instrumented clocks
 from ordinary qualification.
+
+### December 24 · Paired trace deadline reporting (#492)
+
+[Two induced and three natural deadlines](dec24/trace-deadline/README.md)
+now have guest-side timing breakdowns verified against the failures.
+All three natural failures included an intervening plain batch.
+The ordinary series passed 27 functional and 7 complete cost checks
+out of 30. Both live and archived runs failed. Keep #492 open.

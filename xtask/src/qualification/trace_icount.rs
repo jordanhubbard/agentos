@@ -35,7 +35,10 @@ fn instruction_clock_replay() -> Result<()> {
                 assert!(log.len() <= 8 * 1024 * 1024);
                 if matches!(run.as_str(), "original-wall-1" | "original-wall-3") {
                     assert_eq!(status.trim(), "2");
-                    assert_eq!(drain_timeout(&log), Some(if n == 1 { 86 } else { 92 }));
+                    assert_eq!(
+                        drain_timeout(&log),
+                        Some((if n == 1 { 86 } else { 92 }, String::new()))
+                    );
                     assert!(measurements(&log, Profile::Paired).is_err());
                     assert!(!rows.iter().any(|r| r["run"] == run));
                     continue;

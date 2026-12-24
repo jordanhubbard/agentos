@@ -7163,6 +7163,7 @@ fn live_peer_costs(log: &str, paired: bool) -> anyhow::Result<serde_json::Value>
 }
 
 fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
+    anyhow::ensure!(!log.contains("peer-expired"), "expired paired trace");
     check_outcomes(log, "peer", |i| format!("{i:03} status ok"))?;
     let (plain, traced) = timing_rows(log, "peer-ticks ")?;
     let samples = [plain, traced];
@@ -11678,6 +11679,7 @@ mod tests {
             report.replace("1 1 9 2 0", "1 1 9 1 0"),
             report.replace("peer-p99-phases 2 0 8 2 0\n", ""),
             format!("peer-p99-phases 2 0 8 2 0\n{report}"),
+            format!("peer-expired 1 5 5 62500000 62500010\n{report}"),
             format!("peer-p99-phases 1 1 9 2 0\npeer-p99-phases 2 0 8 2 0\n{legacy}"),
             legacy,
         ] {

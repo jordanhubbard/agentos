@@ -1,0 +1,10 @@
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -292,6 +292,7 @@
+     for (unsigned j = first; j < first + count; ++j) {
+         unsigned traced = (generation + j) & 1u;
+         start = ticks();
++    if (generation == 2 && traced) { uint64_t pause = ticks(); while (ticks() - pause < AOS_CHILD_PEER_HZ) seL4_Yield(); }
+         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+             unsigned deny = (i + generation) % 16 == 0;
+             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);

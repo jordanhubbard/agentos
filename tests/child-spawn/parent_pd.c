@@ -335,8 +335,24 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
 #ifdef AGENTOS_TRACE_PAIRED
         if (traced) {
             uint64_t delay = finished - pending_since;
-            if (delay >= AOS_CHILD_PEER_HZ)
+            if (delay >= AOS_CHILD_PEER_HZ) {
+                /* The traced request runs first on odd generations. On
+                 * even ones the plain batch separates it from its drain. */
+                unsigned i = generation - 1;
+                uint32_t control = generation & 1u ? samples[i][0] : batch_samples[i][0];
+                begin_numeric_row(AOS_CHILD_EXPIRED_PREFIX);
+                decimal(generation);
+                serial_log_putc(&log_channel, ' ');
+                decimal(samples[i][1]);
+                serial_log_putc(&log_channel, ' ');
+                decimal(control);
+                serial_log_putc(&log_channel, ' ');
+                decimal(elapsed);
+                serial_log_putc(&log_channel, ' ');
+                decimal(delay);
+                serial_log_putc(&log_channel, '\n');
                 fail("[child-spawn-parent] FAIL paired trace drain deadline\n");
+            }
             drain_ticks[generation - 1] = (uint32_t)delay;
         }
 #endif

@@ -5182,3 +5182,18 @@ the image to the ordinary pilots. No retries or pooled substitutions.
 Replay the logs and require all boot, schedule, authority, fixed pressure,
 cost and deadline checks before any adoption. Keep the default writer
 if the series misses.
+
+### Paired trace deadline breakdown (#492)
+
+Use existing timestamps only after a failed one-second drain deadline.
+Require one bounded record containing generation, traced direct duration,
+intervening plain call or batch, traced batch including drain and total.
+Retain the original fatal verdict. Reject impossible sums, overflow,
+duplicate or misplaced rows and any expired row in a passing capture.
+Retain older failure replay. Inject a real pause between segments and
+inside the batch on separate private images. Require correct attribution
+and nonzero exits. Exercise the ordinary image and host and board gates.
+
+Run a new unchanged-clock 30-boot series on the normal writer with the
+failure-only report. Keep all failures, compare archived replay and
+inspect any natural expirations without inferring a phase from peer count.

@@ -14,6 +14,10 @@ fn verified_serial(log: &str) -> Result<&str> {
 }
 
 fn framed_serial(log: &str) -> Result<&str> {
+    ensure!(
+        !log.contains("peer-expired"),
+        "expired paired trace in passing log"
+    );
     let header = "=== Serial output ===\n";
     let footer = "\n=====================\n";
     let (prefix, output) = log.split_once(header).context("missing serial output")?;
@@ -106,7 +110,7 @@ type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
 // Failure diagnostics are untrusted. Only report the specific deadline
 // when the captured producer line and the launcher's verdict agree.
-fn drain_timeout(log: &str) -> Option<u32> {
+fn drain_timeout(log: &str) -> Option<(u32, String)> {
     const FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
     let (header, output) = log.split_once("=== Serial output ===\n")?;
     let (serial, report) = output.split_once("\n=====================\n")?;
@@ -135,7 +139,43 @@ fn drain_timeout(log: &str) -> Option<u32> {
             }
         }
     }
-    Some(last)
+    // Historical failures did not include a breakdown. Never attribute
+    // timings from a wrapper or a second, contradictory failure.
+    if !log.contains("peer-expired") {
+        return Some((last, String::new()));
+    }
+    if log.matches("peer-expired").count() != 1 {
+        return None;
+    }
+    let raw = serial
+        .lines()
+        .take_while(|l| *l != FAILURE)
+        .find_map(|l| l.strip_prefix("peer-expired "))?;
+    let [generation, direct, control, batch, total]: [u64; 5] = raw
+        .split(' ')
+        .map(str::parse)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?
+        .try_into()
+        .ok()?;
+    let hz = 62_500_000;
+    if !(1..=100).contains(&generation)
+        || generation < u64::from(last)
+        || !(1..hz).contains(&direct)
+        || !(1..hz).contains(&control)
+        || batch == 0
+        || total < hz
+    {
+        return None;
+    }
+    let before = total.checked_sub(batch)?;
+    let other = before.checked_sub(direct)?.checked_sub(control)?;
+    let kind = if generation % 2 == 1 {
+        "plain_direct"
+    } else {
+        "plain_batch"
+    };
+    Some((last, format!(", generation={generation}, direct={direct}, {kind}={control}, transition={other}, before_batch={before}, batch_with_drain={batch}, total_ticks={total}")))
 }
 
 fn read_boot(
@@ -154,9 +194,9 @@ fn read_boot(
     ensure!(log.len() <= 8 * 1024 * 1024, "oversize test log");
     let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
     if status.trim() != "0" {
-        if let Some(last) = drain_timeout(&log) {
+        if let Some((last, detail)) = drain_timeout(&log) {
             bail!(
-                "paired trace drain deadline, peer lines before failure={last}, log_sha256={hash}"
+                "paired trace drain deadline, peer lines before failure={last}{detail}, log_sha256={hash}"
             );
         }
         bail!("test process failed, log_sha256={hash}");
@@ -790,6 +830,46 @@ mod tests {
             assert_eq!(row["publication"]["within_cost_target"], i > 1);
             assert_eq!(row["combined"]["within_cost_target"], true);
             assert_eq!(row["batch"]["within_cost_target"], true);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn expired_segments_match_injected_pause() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/trace-deadline");
+        let temp = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        for (boot, name, expected) in [
+            (1, "gap", "generation=1, direct=18048, plain_direct=4525, transition=62681149, before_batch=62703722, batch_with_drain=6288314, total_ticks=68992036"),
+            (2, "batch", "generation=2, direct=19619, plain_batch=18871746, transition=355, before_batch=18891720, batch_with_drain=72176832, total_ticks=91068552"),
+        ] {
+            let mut log = String::new();
+            GzDecoder::new(File::open(archive.join(format!("{name}.log.gz")))?)
+                .take(8 * 1024 * 1024 + 1).read_to_string(&mut log)?;
+            let rc = fs::read_to_string(archive.join(format!("{name}.rc")))?;
+            assert_eq!(rc.trim(), "2");
+            fs::write(temp.path().join(format!("{boot}.rc")), rc)?;
+            fs::write(temp.path().join(format!("{boot}.log")), &log)?;
+            let err = read_boot(temp.path(), boot, &mut seen, Profile::Paired).unwrap_err();
+            assert!(err.to_string().contains(&format!("peer lines before failure={boot}, {expected}, log_sha256=")));
+            assert!(seen.is_empty());
+            let line = log.lines().find(|l| l.starts_with("peer-expired ")).unwrap();
+            for invalid in [
+                "peer-expired 0 1 1 62500000 62500002",
+                "peer-expired 101 1 1 62500000 62500002",
+                "peer-expired 2 1 1 5 7",
+                "peer-expired 2 1 1 62500000 62500001",
+                "peer-expired 2 1 1 18446744073709551615 62500000",
+                "peer-expired 2 1 1 62500000",
+                "peer-expired 2 1 1 62500000 62500002 3",
+            ] {
+                assert!(drain_timeout(&log.replace(line, invalid)).is_none());
+            }
+            assert!(drain_timeout(&format!("{line}\n{log}")).is_none());
+            assert!(drain_timeout(&format!("{line}\n{}", log.replace(line, ""))).is_none());
         }
         Ok(())
     }

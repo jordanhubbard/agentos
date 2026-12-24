@@ -61,6 +61,7 @@ The [full-width header run](qualification/dec24/serial-header/README.md#standard
 After [RX and quota changes](qualification/dec24/serial-quota/README.md#standard-pressure-on-the-combined-driver), all 30 boots again passed function and authority with 9 complete cost passes.
 The [full-frame reply experiment](qualification/dec24/serial-reply/README.md) missed the individual rate target in all three boots. The original driver remains in use.
 The [short-copy campaign](qualification/dec24/trace-icount/README.md) had three deadline failures and seven complete cost passes. The candidate was rejected.
+With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordinary writer had three drain timeouts and 7/30 complete cost passes. Each timeout included an intervening plain batch.
 
 [Child scheduling tests](qualification/dec24/trace-join/README.md) left the serial cost target open. See the [response ownership tests](qualification/dec24/child-handoff/README.md) for the separate isolation check.
 

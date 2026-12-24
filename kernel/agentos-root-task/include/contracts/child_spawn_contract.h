@@ -418,6 +418,10 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 #define AOS_CHILD_PAIR_PREFIX "peer-ticks "
 #define AOS_CHILD_BATCH_PREFIX "batch-ticks "
 #define AOS_CHILD_DRAIN_PREFIX "peer-drain "
+/* Failed paired drain only. Decimal generation then guest counter ticks
+ * for direct publication, intervening control, batch with drain, total.
+ * Total also includes the untimed transitions between these segments. */
+#define AOS_CHILD_EXPIRED_PREFIX "peer-expired "
 #define AOS_CHILD_WINDOW_PREFIX "window-ticks "
 #define AOS_CHILD_WINDOW_DONE "[child-spawn-parent] contiguous 65-call windows\n"
 #define AOS_CHILD_P99_PREFIX "peer-p99-phases "

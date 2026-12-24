@@ -1,0 +1,10 @@
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -472,6 +472,7 @@
+ #endif
+     }
+ #if defined(AGENTOS_TRACE_BATCH) && !defined(AGENTOS_TRACE_ADJACENT)
++    if (generation == 1) { uint64_t pause = ticks(); while (ticks() - pause < AOS_CHILD_PEER_HZ) seL4_Yield(); }
+     batch_probe(generation, &req, 0, 2);
+ #endif
+ #ifdef AGENTOS_SERIAL_RX_TEST
