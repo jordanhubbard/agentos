@@ -29,6 +29,8 @@ mod replica;
 pub use replica::receive;
 mod disk_efi;
 #[cfg(target_os = "linux")]
+mod disk_move;
+#[cfg(target_os = "linux")]
 mod fp_cancel;
 mod installed_session;
 mod media;

@@ -1,0 +1,29 @@
+[xtask:test] Intel block medium: target.raw
+[xtask:test] QEMU pid=2310068
+[xtask:test] rocky-x86-64-efi-session SSH terminal: PASS
+[xtask:test] rocky-x86-64-efi-session SSH identity: PASS
+[xtask:test] rocky-x86-64-efi-session SSH files-processes: PASS
+[xtask:test] rocky-x86-64-efi-session SSH network: PASS
+[xtask:test] rocky-x86-64-efi-session SSH packages: PASS
+[xtask:test] rocky-x86-64-efi-session SSH upgrade: PASS
+[xtask:test] rocky-x86-64-efi-session SSH persist: PASS
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+3 packets transmitted, 3 received, 0% packet loss, time 2089ms
+/      /dev/vda1 ext4   rw,relatime,seclabel
+/root/new.rpm: digests signatures OK
+which-2.21-29.el9.x86_64
+which-2.21-30.el9_6.x86_64
+AOS-ID 89751918-d1cc-4b19-a7e6-f0b689dfd9cb 9a4209fee6a1483e9256741593ace441 58377dd5-3077-45bc-bbfd-69685261ad41
+[xtask:test] Intel block medium: receiver/disk.raw
+[xtask:test] QEMU pid=2769450
+[xtask:test] rocky-x86-64-efi-restart SSH terminal: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH identity: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH files-processes: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH network: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH packages: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH persist: PASS
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+3 packets transmitted, 3 received, 0% packet loss, time 2060ms
+/      /dev/vda1 ext4   rw,relatime,seclabel
+which-2.21-30.el9_6.x86_64
+AOS-ID a347418c-a6a0-48d5-8f1c-3bc5250e11a6 9a4209fee6a1483e9256741593ace441 58377dd5-3077-45bc-bbfd-69685261ad41

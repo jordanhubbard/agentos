@@ -3823,3 +3823,21 @@ off with the VMM acknowledgement. A third process must verify the
 retained upgrade, different boot ID and unchanged machine and root
 identities, then power off. Reject a modified partition table or EFI
 partition at each boundary. Require clean guardian exit.
+
+## Cold VMX storage transfer (#487)
+
+After the session S5 report and QEMU exit, remove the disposable disk
+from its launch path and retain it read-only. Reject anonymous TLS,
+interruption after 1 MiB and a damaged complete copy without publishing
+a destination. Transfer all bytes to another inode using the private
+volume TLS channel. Require independent digest readback after sync,
+exclusive publication and directory sync. Boot the new disk alone and
+recheck the original digest after the destination exits. Require all
+session checks from #486. No live or remote ownership claim.
+
+## Child-spawn deadline evidence (#488)
+
+Keep the peer counter, frequency and one-second deadline unchanged.
+Record the sample number, traced bit and full observed ticks on failure.
+Check a separate delayed diagnostic build fails with its observed sample,
+then require the normal child-spawn test and complete gate to pass.

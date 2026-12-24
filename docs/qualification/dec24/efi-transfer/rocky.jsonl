@@ -1,0 +1,14 @@
+{"event":{"efi_sha256":"23215414359b7b8b3b547947042e9e0166d529b572e29966f29ccb7af8efd4ea","esp_bytes":134217728,"esp_start":16777216,"grub_config":"85aa939d0d49cc5d9ca58a517e427b5a75e5f85c9514e449dcc68f5463d5dab9","initrd_file":"initramfs-5.14.0-741.22.1.el9_9.x86_64.img","kernel_file":"vmlinuz-5.14.0-741.22.1.el9_9.x86_64"},"us":175139628}
+{"event":{"console_sha256":"4bce6bccc16342d27011bc718f96acd8754549451bdbad7ad5e0e0df67e96940","qemu_pid":2057859,"stage":"root"},"us":316363711}
+{"event":{"efi_checked":"root","esp_sha256":"6c40de5298f20f77e5eed926fe2dbccd5180c662d5cffec7fe8028f779044bd8","mbr_sha256":"c2652834bf8634b08c08b959f363f78a55861ed05f312cefa6f66a2c93917e36"},"us":316522857}
+{"event":{"console_sha256":"6247fa4550c0ae5a6f6a53922d64481dd368fe4339680f6ac751f78b776f7d9b","pty_sha256":"7d9fe14d86e05aa499a4d4f4deff1a25a62e48449984c7e9ecf10adbe2463e47","qemu_pid":2310068,"stage":"session"},"us":538254974}
+{"event":{"efi_checked":"session","esp_sha256":"7daf86ec85a9013621d24cc4d327160a0fbdd2bf077434630d1c1a6652478534","mbr_sha256":"c2652834bf8634b08c08b959f363f78a55861ed05f312cefa6f66a2c93917e36"},"us":538406529}
+{"event":{"bytes":8724152320,"retired":"b273907e4f505d062d7907d65b2edad656d116781783364f7fff5376ea0e6783","source_inode":143163736},"us":542356568}
+{"event":{"anonymous_refused":true},"us":542424010}
+{"event":{"published":false,"rejected_transfer":"short disk at 1048576"},"us":542437047}
+{"event":{"published":false,"rejected_transfer":"cold disk mismatch"},"us":552934266}
+{"event":{"bytes":8724152320,"destination_inode":143917857,"including_faults_ms":25134,"received":"b273907e4f505d062d7907d65b2edad656d116781783364f7fff5376ea0e6783","verified_transfer_ms":10621},"us":563560654}
+{"event":{"console_sha256":"9a67ce3c1a0d1dea081be84f43a96981ac0701ab0cdd2518e7df825bbec5da1a","pty_sha256":"88265f4b52a602de7614db30e0b57f0dd80aa4ee0612e33b133a427b7d3d4135","qemu_pid":2769450,"stage":"restart"},"us":719908479}
+{"event":{"efi_checked":"restart","esp_sha256":"fa4e8d9514f3d95e9577eec27055deb8f951a39b95115869abcd27530fd56fe0","mbr_sha256":"c2652834bf8634b08c08b959f363f78a55861ed05f312cefa6f66a2c93917e36"},"us":720060165}
+{"event":{"retired_unchanged":"b273907e4f505d062d7907d65b2edad656d116781783364f7fff5376ea0e6783"},"us":723988673}
+{"event":{"identity":[["89751918-d1cc-4b19-a7e6-f0b689dfd9cb","9a4209fee6a1483e9256741593ace441","58377dd5-3077-45bc-bbfd-69685261ad41"],["a347418c-a6a0-48d5-8f1c-3bc5250e11a6","9a4209fee6a1483e9256741593ace441","58377dd5-3077-45bc-bbfd-69685261ad41"]],"qemu_pids":[2057859,2310068,2769450],"shutdowns":2},"us":723994744}

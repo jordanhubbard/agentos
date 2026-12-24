@@ -1,0 +1,28 @@
+[xtask:test] Intel block medium: installed.raw
+[xtask:test] QEMU pid=2278774
+[xtask:test] nixos-x86-64-efi-session SSH terminal: PASS
+[xtask:test] nixos-x86-64-efi-session SSH identity: PASS
+[xtask:test] nixos-x86-64-efi-session SSH files-processes: PASS
+[xtask:test] nixos-x86-64-efi-session SSH network: PASS
+[xtask:test] nixos-x86-64-efi-session SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-session SSH upgrade: PASS
+[xtask:test] nixos-x86-64-efi-session SSH persist: PASS
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+3 packets transmitted, 3 received, 0% packet loss, time 2023ms
+/      /dev/vda1 ext4   rw,relatime
+fusermount version: 2.9.9
+fusermount3 version: 3.17.4
+AOS-ID 764b557e-73e3-44fe-ba17-b6d0def1fe46 d592a4e4f8564722bed6961176402156 25f8eb79-fd1c-42f9-8169-0de033d9d6e0
+[xtask:test] Intel block medium: receiver/disk.raw
+[xtask:test] QEMU pid=2782369
+[xtask:test] nixos-x86-64-efi-restart SSH terminal: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH identity: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH files-processes: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH network: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH persist: PASS
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+3 packets transmitted, 3 received, 0% packet loss, time 2064ms
+/      /dev/vda1 ext4   rw,relatime
+fusermount3 version: 3.17.4
+AOS-ID d172952d-6f75-47d1-b262-00e321230902 d592a4e4f8564722bed6961176402156 25f8eb79-fd1c-42f9-8169-0de033d9d6e0

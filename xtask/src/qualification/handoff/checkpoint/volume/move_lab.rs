@@ -17,7 +17,7 @@ const SLOTS: [(&str, u64); 4] = [
 ];
 type Stream = SslStream<Timed>;
 
-fn tls(dir: &Path, client: bool) -> Result<(Stream, Stream)> {
+pub(in super::super::super::super) fn tls(dir: &Path, client: bool) -> Result<(Stream, Stream)> {
     let mut server = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls_server())?;
     identity(&mut server, dir, "sink")?;
     let mut trust = X509StoreBuilder::new()?;

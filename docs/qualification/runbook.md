@@ -2392,6 +2392,7 @@ on lease expiry alone.
 ### Intel installed-distribution tests
 
 For disk-only guest boot, follow the [EFI setup and controls](dec24/disk-efi/README.md) for the extra GRUB, mtools and FAT dependencies.
+For pinned SSH, package upgrades and optional cold disk transfer, use the [EFI session procedure](dec24/efi-transfer/README.md). Keep the retired and received images private.
 
 Use the [disk and session receipts](dec23/guest-disk/README.md) to
 distinguish each stage. Run from an initialized checkout on Linux with

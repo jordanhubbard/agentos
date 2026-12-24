@@ -175,16 +175,14 @@ pub(super) fn verify_boot(run: &Run, disk: &Path, stage: &str) -> Result<()> {
         "wrong EFI disk length"
     );
     raw.seek(SeekFrom::Start(offset))?;
-    let mut digest = Sha256::new();
+    let mut esp = Vec::new();
+    raw.take(ESP_BYTES).read_to_end(&mut esp)?;
+    let baseline = fs::read(run.dir.join("esp.fat"))?;
     ensure!(
-        std::io::copy(&mut raw.take(ESP_BYTES), &mut digest)? == ESP_BYTES,
-        "short EFI read"
-    );
-    let hash = format!("{:x}", digest.finalize());
-    ensure!(
-        sha256_file(&run.dir.join("esp.fat"))? == hash,
+        expected_vars(&baseline, &esp, stage),
         "EFI partition changed at {stage}"
     );
+    let hash = format!("{:x}", Sha256::digest(&esp));
     let console = fs::read_to_string(run.dir.join(format!("{stage}.console")))?;
     ensure!(
         console.contains("aos_disk_boot=1")
@@ -227,4 +225,49 @@ fn reject_altered_boot_records_before_accepting_console() -> Result<()> {
         .contains("EFI partition changed"));
     assert!(!run.dir.join("events.jsonl").exists());
     Ok(())
+}
+
+// Pinned dosfstools 4.2 layout and OVMF NvVars allocation only. Compare
+// every untouched byte with the original ESP, including the EFI program.
+// The digest covers FSInfo, both 20-cluster FAT chains, the long and
+// short directory entries except FAT write time, and the entire variable
+// file. Fail closed on a different layout or firmware variable store.
+fn expected_vars(before: &[u8], after: &[u8], stage: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    if before.len() != ESP_BYTES as usize || before.len() != after.len() {
+        return false;
+    }
+    let mut pinned = Sha256::new();
+    let mut last = 0;
+    for (offset, count) in [
+        (1000, 8),
+        (46580, 80),
+        (1079284, 80),
+        (2081824, 64),
+        (5945856, 10240),
+    ] {
+        if before[last..offset] != after[last..offset] {
+            return false;
+        }
+        last = offset + count;
+        let bytes = &after[offset..last];
+        if offset == 2081824 {
+            let time = u16::from_le_bytes([bytes[54], bytes[55]]);
+            if time >> 11 >= 24 || (time >> 5) & 63 >= 60 || time & 31 >= 30 {
+                return false;
+            }
+            pinned.update(&bytes[..54]);
+            pinned.update(&bytes[56..]);
+        } else {
+            pinned.update(bytes);
+        }
+    }
+    // The first reboot changes OVMF variable ordering and leaves data
+    // past logical EOF. Pin the entire allocated chain, including slack.
+    let expected = match stage {
+        "root" => "08946cdaea7a351da0532cfabb5fe756219064d703591b1cd30d0c4a68427eb3",
+        "session" | "restart" => "0fd78b7c399c6dd5cf39770504bb025408891eeaeb56e67b729e56e246617347",
+        _ => return false,
+    };
+    before[last..] == after[last..] && format!("{:x}", pinned.finalize()) == expected
 }

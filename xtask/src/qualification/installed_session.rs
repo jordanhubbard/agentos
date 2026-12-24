@@ -46,7 +46,19 @@ pub(super) fn prove(
     let restart = profile.replace("-session.toml", "-restart.toml");
     let mut pids = vec![first];
     let mut ids = Vec::new();
+    #[cfg(target_os = "linux")]
+    let mut moved = None;
     for (stage, profile) in [("session", profile), ("restart", restart.as_str())] {
+        #[cfg(target_os = "linux")]
+        let disk = if stage == "restart"
+            && profile.ends_with("-efi-restart.toml")
+            && std::env::var("AOS_TEST_EFI_MOVE").as_deref() == Ok("1")
+        {
+            moved = Some(disk_move::transfer(run, disk)?);
+            moved.as_ref().unwrap().destination.as_path()
+        } else {
+            disk
+        };
         let port = std::net::TcpListener::bind(("127.0.0.1", 0))?
             .local_addr()?
             .port();
@@ -102,6 +114,10 @@ pub(super) fn prove(
         );
     }
     compare(&ids[0], &ids[1])?;
+    #[cfg(target_os = "linux")]
+    if let Some(receipt) = moved {
+        receipt.verify_retired(run)?;
+    }
     run.event(json!({"qemu_pids":pids,"identity":ids,"shutdowns":2}))
 }
 pub(super) fn boot(run: &Run, disk: &Path, profile: &str) -> Result<u32> {
