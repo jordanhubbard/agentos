@@ -1,0 +1,66 @@
+diff --git a/kernel/agentos-root-task/Makefile b/kernel/agentos-root-task/Makefile
+index 9e6202e..f90f8e1 100644
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -1196,6 +1196,7 @@ ifdef CHILD_SPAWN_TEST
+     CFLAGS += -DAGENTOS_TRACE_BATCH=1
+     ifeq ($(CHILD_SPAWN_TEST),4)
+       CFLAGS += -DAGENTOS_TRACE_PAIRED=1
++      CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_PAIRED=1
+     endif
+   else ifeq ($(CHILD_SPAWN_TEST),3)
+     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SHORT=1
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 212361f..c5b3879 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -3315,6 +3315,9 @@ void root_task_main(const seL4_BootInfo *bi)
+     seL4_CPtr g_child_spawn_install_ep   = seL4_CapNull;
+     seL4_CPtr g_child_spawn_install_reply = seL4_CapNull;
+     seL4_CPtr g_child_spawn_install_recv = seL4_CapNull;
++#ifdef AGENTOS_TRACE_PAIRED
++    unsigned paired_serial = 0, paired_parent = 0, paired_collector = 0;
++#endif
+ #ifdef AGENTOS_CHILD_SHORT
+     unsigned short_serial_count = 0u, short_parent_count = 0u;
+ #elif !defined(AGENTOS_TRACE_BATCH)
+@@ -4103,6 +4106,13 @@ void root_task_main(const seL4_BootInfo *bi)
+             if (pressure_service) {
+                 sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
+                 sc_period = AOS_CHILD_SERVICE_PERIOD_US;
++#ifdef AGENTOS_TRACE_PAIRED
++                if (pd->self_svc_id == SVC_ID_SERIAL) {
++                    _Static_assert(4000 * 25u == 100000, "must preserve 4%");
++                    sc_budget = 4000;
++                    sc_period = 100000;
++                }
++#endif
+             }
+ #endif
+             if (pd_is_guest_vmm(pd) || execution_runner) {
+@@ -4147,6 +4157,14 @@ void root_task_main(const seL4_BootInfo *bi)
+                 dbg_puts("\n");
+                 continue;
+             }
++#ifdef AGENTOS_TRACE_PAIRED
++            if (frequent_refills && pd->self_svc_id == SVC_ID_SERIAL &&
++                sc_budget == 4000 && sc_period == 100000) ++paired_serial;
++            if (frequent_refills && sc_budget == 2000u && sc_period == 50000u) {
++                if (name_eq(pd->name, "child_spawn_parent")) ++paired_parent;
++                if (pd->self_svc_id == SVC_ID_LOG_DRAIN) ++paired_collector;
++            }
++#endif
+ #ifdef AGENTOS_CHILD_SHORT
+             if (sc_budget == AOS_CHILD_SHORT_BUDGET_US &&
+                 sc_period == AOS_CHILD_SHORT_PERIOD_US && !frequent_refills) {
+@@ -6417,6 +6435,10 @@ void root_task_main(const seL4_BootInfo *bi)
+         (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                                 g_child_spawn_install_recv, 64u);
+         seL4_SetCapReceivePath(seL4_CapInitThreadCNode, seL4_CapNull, 0u);
++#ifdef AGENTOS_TRACE_PAIRED
++        if (paired_parent == 1 && paired_serial == 1 && paired_collector == 1)
++            serial_log_puts(&probe_log, "[rt] paired serial 4000/100000 others 2000/50000 us\n");
++#endif
+ #ifdef AGENTOS_CHILD_SHORT
+         /* Direct UART access ends before the parent is configured. Report
+          * through the existing service after the last timed generation. */

@@ -6775,6 +6775,7 @@ fn check_child_spawn(
             let costs = live_peer_costs(&log, trace_paired())?;
             println!("[xtask:test] peer timing {costs}");
             if trace_batch_enabled() {
+                trace_schedule(&log)?;
                 anyhow::ensure!(log.contains("[child_spawn_parent]\x1b[0m pressure collector ready"), "missing collector readiness");
                 println!("[xtask:test] batch timing {}", batch_costs(&log)?);
                 if let Some(paired) = paired_costs(&log, trace_paired())? {
@@ -6869,6 +6870,25 @@ fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
         );
         println!("[xtask:test] pressure wave {wave} passed");
     }
+    Ok(())
+}
+
+fn trace_schedule(log: &str) -> anyhow::Result<()> {
+    const DONE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+    const BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills";
+    const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
+    let events = log.lines().filter(|line| {
+        *line == DONE
+            || *line == INSTALLED
+            || line.starts_with("[rt] trace SC")
+            || line.starts_with("[rt] paired ")
+            || line.starts_with("[rt] short serial SC")
+            || line.starts_with("[rt] serial 5000/")
+    });
+    anyhow::ensure!(
+        events.eq([DONE, BOUND, INSTALLED]),
+        "missing, conflicting or misplaced pressure scheduling evidence"
+    );
     Ok(())
 }
 

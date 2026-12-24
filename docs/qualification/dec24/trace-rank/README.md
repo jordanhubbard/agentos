@@ -117,3 +117,8 @@ counts and all 30 sample objects matched. The final reader also
 reproduced the [prior paired](paired-replay.json) and
 [prior control](control-replay.json) campaign summaries and every
 sample in the [original archive](../trace-paired/README.md).
+
+The [binding-aware reader](../trace-asym/README.md#verifying-the-pressure-schedule)
+now reports the missing profile receipt first on this archive.
+It preserves the cost misses. Comparing all 30 sample objects with
+only the new schedule_verified field removed reproduced every value.

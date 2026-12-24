@@ -87,6 +87,11 @@ fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<TimingKey>, paired: bool)
         .read_to_string(&mut log)?;
     ensure!(log.len() <= 8 * 1024 * 1024, "oversize test log");
     let (mut row, key) = measurements(&log, paired)?;
+    // Preserve measurements from historical logs but never qualify a
+    // series without the post-bind record inside every serial stream.
+    row["schedule_verified"] = super::super::trace_schedule(verified_serial(&log)?)
+        .is_ok()
+        .into();
     let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
     ensure!(seen.insert(key), "duplicate guest timing series");
     row["boot"] = n.into();
@@ -135,7 +140,12 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             .count()
     };
     let functional = samples.iter().filter(|s| s["functional"] == true).count();
+    let scheduled = samples
+        .iter()
+        .filter(|s| s["schedule_verified"] == true)
+        .count();
     let mut summary = json!({"replay":replay.is_some(),"functional":functional,"boots":BOOTS,
+        "schedule_verified":scheduled,
         "target":target,"batch_pass":pass("batch"),"samples":samples});
     let primary = if paired { "publication" } else { "direct" };
     summary[format!("{primary}_pass")] = pass(primary).into();
@@ -151,6 +161,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         "incomplete functional series, see timings.json"
     );
     ensure!(
+        scheduled == BOOTS,
+        "unverified pressure scheduling profile, see timings.json"
+    );
+    ensure!(
         pass(primary) == BOOTS && pass("batch") == BOOTS && (!paired || pass("combined") == BOOTS),
         "M3 cost exceeded, see timings.json"
     );
@@ -160,6 +174,25 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn require_post_bind_record_inside_serial() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-short/base1.log");
+        let bound = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills";
+        let installed = "[rt] child-spawn: root installed child fault handler";
+        let check = |log: &str| super::super::super::trace_schedule(verified_serial(log)?);
+        let good = raw.replacen(installed, &format!("{bound}\n{installed}"), 1);
+        check(&good)?;
+        for bad in [
+            format!("{raw}\n{bound}\n"),
+            good.replace(bound, &format!("{bound}\n{bound}")),
+            good.replace(bound, &format!("[rt] paired serial 800/20000\n{bound}")),
+            good.replace(bound, &bound.replace("2000/50000", "800/20000")),
+            raw.replacen(installed, &format!("{installed}\n{bound}"), 1),
+        ] {
+            assert!(check(&bad).is_err());
+        }
+        Ok(())
+    }
     #[test]
     fn verdict_cannot_supply_missing_collector_evidence() {
         let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
@@ -281,6 +314,7 @@ mod tests {
         }
         let first = read_boot(d.path(), 1, &mut seen, true).unwrap();
         assert_eq!(first["functional"], true);
+        assert_eq!(first["schedule_verified"], false);
         assert_eq!(first["publication"]["within_cost_target"], false);
         assert_eq!(
             read_boot(d.path(), 2, &mut seen, true)

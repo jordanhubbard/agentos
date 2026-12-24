@@ -3030,6 +3030,8 @@ The [direct signal observer](qualification/dec24/trace-signal/README.md) shares 
 
 The [short write trial](qualification/dec24/trace-short/README.md) adds a public label to the PL011 endpoint in a disposable image only. The driver accepts two words, checks count and slot width, then reuses the same authenticated badge and open-slot checks. The log collector must validate the three-word reply. No capability changes.
 
+The [pressure profile check](qualification/dec24/trace-asym/README.md) counts bindings only in the child-spawn batch and paired images. It trusts the root task, serial service and capture path. The receipt records successful configuration and binding, without authenticating logs or proving CPU usage.
+
 ### Guest I/O fencing experiment
 
 The [guest trial](qualification/dec24/guest-fence/README.md) trusts the

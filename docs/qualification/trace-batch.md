@@ -293,3 +293,5 @@ from normal qualification.
 [Direct notification observations](dec24/trace-signal/README.md) correlate requester waits with collector dispatches. Extra scheduling context storage failed the direct cost criteria in three boots.
 
 [Two-register collector writes](dec24/trace-short/README.md) passed malformed-frame and foreign-slot checks. The third boot missed the direct and combined cost limits.
+
+[Serial-only scheduling trials and binding checks](dec24/trace-asym/README.md) retain the original 4% profile. Fresh runs require a post-bind receipt, and historical replay preserves timings with an explicit scheduling verdict.

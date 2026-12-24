@@ -1,0 +1,30 @@
+{
+  "baseline_max": 61896302,
+  "baseline_median": 3723.0,
+  "baseline_p99": 10340,
+  "calls_per_sample": 1,
+  "hz": 62500000,
+  "median_rate_loss": 0.7594495057181625,
+  "p99_latency_increase": 2.2522243713733077,
+  "pairs": 100,
+  "peak_phases": [
+    {
+      "generation": 32,
+      "ipc": 5742,
+      "notify": 0,
+      "traced": 0,
+      "validation_and_publish": 61890560
+    },
+    {
+      "generation": 52,
+      "ipc": 3210,
+      "notify": 38235,
+      "traced": 1,
+      "validation_and_publish": 90
+    }
+  ],
+  "traced_max": 41535,
+  "traced_median": 15477.0,
+  "traced_p99": 33628,
+  "within_cost_target": false
+}

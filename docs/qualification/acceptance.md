@@ -4724,3 +4724,53 @@ unchanged. Require malformed short frames to fail before UART access,
 foreign slots denied and partial receipt recovery via test-log-rings.
 Preserve ordinary frame rejection and the same rate, p99, loss and
 deadline criteria. Require all three pilots before the longer campaign.
+
+### Serial scheduling alone in the paired profile (#492)
+
+Compare three boots each with serial at 800 µs per 20 ms and 4 ms
+per 100 ms. Keep requester and collector at 2 ms per 50 ms, preserve
+4% shares, extra refill counts, original writer, full IPC and untraced
+controls. Require a serial receipt after successful configuration of
+all three roles. Reject a profile on any protocol, deadline or cost
+miss. Check the original 100 pairs, ordering, denials, loss and recovery.
+Compare with the three unchanged paired boots in trace-short. Record
+different burst and latency bounds even though shares are unchanged.
+
+### Batch scheduling evidence (#492)
+
+Require the batch and paired test images to report a unique post-bind
+receipt after timings for requester, collector and serial, all with
+extra refills and 2000/50000 µs. Reject absent, conflicting, duplicate
+or misplaced receipts in live checks and prevent unmarked archives
+from passing a new qualification. Retain historical timing replay.
+Run both real QEMU profiles and negative reader tests. This is a
+test-image check, with no scheduling or capability change.
+
+### Overlapping end copies (#492)
+
+In a disposable paired test, copy contiguous 16–32 and 64–128 byte
+records with two bounded inline transfers of half the upper size.
+Exercise all ring offsets, branch edges, short space, wrap and loss
+against the byte reference, including unaligned exact-size sources
+under sanitizers. Inspect linked requester code for external calls.
+Preserve the post-bind receipt and require all original protocol and
+cost limits on three paired pilots before a qualification campaign.
+
+### Compact status event (#492)
+
+On the paired image only, move formatting of a successful, validated
+direct status response to the collector. Preserve the immediate ring
+publication and charge formatting through the paired drain. Use the
+immutable parent label and a reserved record in the pressure protocol.
+Reject other identities and malformed, surplus or out-of-range fields
+as status evidence. Verify exact output through the host serial driver,
+full 100-generation ordered QEMU stream, original controls, stalled
+collector, loss and recovery. Require all three cost limits at each
+of three boots before any campaign.
+
+### Scheduling drift injection (#492)
+
+In a disposable paired build, deliberately give serial 4 ms per
+100 ms while leaving the required binding check unchanged. Expect
+a real boot to complete 100 ordered batches and fail specifically on
+missing scheduling evidence. Require the unmodified profile to pass.

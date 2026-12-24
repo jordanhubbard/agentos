@@ -59,3 +59,7 @@ trace-signal/refill/*.log -text -whitespace
 trace-signal/observed/*.log -text -whitespace
 trace-short/*.log -text -whitespace
 trace-short/*.patch -text -whitespace
+trace-asym/*.patch -text -whitespace
+trace-asym/*.log -text -whitespace
+trace-asym/*/*.log -text -whitespace
+trace-asym/*/*.patch -text -whitespace

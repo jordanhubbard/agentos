@@ -3317,7 +3317,9 @@ void root_task_main(const seL4_BootInfo *bi)
     seL4_CPtr g_child_spawn_install_recv = seL4_CapNull;
 #ifdef AGENTOS_CHILD_SHORT
     unsigned short_serial_count = 0u, short_parent_count = 0u;
-#elif !defined(AGENTOS_TRACE_BATCH)
+#elif defined(AGENTOS_TRACE_BATCH)
+    unsigned bound_parent = 0, bound_serial = 0, bound_collector = 0;
+#else
     unsigned normal_serial_count = 0u, normal_parent_count = 0u;
 #endif
 #endif
@@ -4213,6 +4215,15 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 continue;
             }
+#ifdef AGENTOS_TRACE_BATCH
+            /* Count only successfully bound contexts in the pressure image. */
+            if (frequent_refills && sc_bits == seL4_MinSchedContextBits + 3u &&
+                sc_budget == 2000u && sc_period == 50000u) {
+                if (name_eq(pd->name, "child_spawn_parent")) ++bound_parent;
+                else if (pd->self_svc_id == SVC_ID_SERIAL) ++bound_serial;
+                else if (pd->self_svc_id == SVC_ID_LOG_DRAIN) ++bound_collector;
+            }
+#endif
 #ifdef AGENTOS_RECEIVER_GROUPS
 #ifdef AGENTOS_RECEIVER_SHORT_VMM
             if (short_monitor) {
@@ -6424,7 +6435,10 @@ void root_task_main(const seL4_BootInfo *bi)
             serial_log_puts(&probe_log, "[rt] short serial SC configured\n");
         if (short_parent_count == 1u)
             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
-#elif !defined(AGENTOS_TRACE_BATCH)
+#elif defined(AGENTOS_TRACE_BATCH)
+        if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+            serial_log_puts(&probe_log, "[rt] trace SC bound parent serial collector 2000/50000 us extra refills\n");
+#else
         if (normal_serial_count == 1u && normal_parent_count == 1u)
             serial_log_puts(&probe_log, "[rt] serial 5000/500000 parent 10000/1000000 us\n");
 #endif
