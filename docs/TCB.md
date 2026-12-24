@@ -704,6 +704,17 @@ CREATE/BOOT, bidirectional console proof, destruction and stale-handle
 rejection. Ordinary single-guest boot/teardown tests bypass manager CREATE
 and cannot qualify this scheduling bridge on their own.
 
+The [seven-guest40 experiment](qualification/dec24/live-repair/README.md#redistributing-the-primary-reservation)
+changes the primary guest and monitor split only for the QEMU ARM
+execute-import build. The primary guest gets 40 ms per 100 ms and
+its monitor gets 1 ms per 10 ms. The scheduler contract keeps the
+secondary guest at 25 ms per 100 ms. The initial root task and the
+manager share the client selection rule. No new capabilities are
+granted. A smaller monitor reservation can delay device emulation.
+The sum of the nominal shares does not guarantee admission safety
+or bound interference from other scheduling contexts. This profile
+requires explicit selection and has no physical qualification.
+
 For the ARM GICv2 virtual CPU interface, root now moves each guest's initial
 mapped frame capability to `vm_manager`. The manager is the sole runtime
 mapping owner for this interface; VMMs receive no device-frame capability.

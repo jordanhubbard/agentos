@@ -8,6 +8,7 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
+pub(super) use checkpoint::check_period;
 #[cfg(target_os = "linux")]
 pub(super) mod gateway;
 mod resident;

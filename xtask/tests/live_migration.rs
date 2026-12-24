@@ -171,6 +171,8 @@ fn damaged_rescue_or_failed_retry_keeps_staged_owner() {
         "fast-repair-repeat",
         "final-repair-bad",
         "final-repair-repeat",
+        "share-repair-bad",
+        "share-repair-repeat",
     ] {
         let dir = repair_proof().join(name);
         let result: Value =
@@ -253,5 +255,50 @@ fn clean_protected_series_keeps_independent_scans() {
         assert!(r.get("repair").is_none());
         assert_eq!(r["atomic_readback"], true);
         assert!(r["planned_scan"]["overlap_min_us"].as_u64().unwrap() > 0);
+    }
+}
+
+#[test]
+fn split_reservation_requires_both_serial_markers() {
+    let root = repair_proof();
+    let first = root.join("share475-1");
+    let trial = |dir: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .env("AOS_REQUIRE_LIVE", "1")
+            .args(["check-fp-series", "--"])
+            .arg(dir)
+            .arg(root.join("share475-2"))
+            .arg(root.join("share475-3"))
+            .output()
+            .unwrap()
+    };
+    let baseline = trial(&first);
+    assert!(!baseline.status.success());
+    let report: Value = serde_json::from_slice(&baseline.stdout).unwrap();
+    assert_eq!(report["functional"], true);
+    assert_eq!(report["all_callbacks_under_limit"], false);
+    assert_eq!(report["retry_coverage"], false);
+    let tmp = tempfile::tempdir().unwrap();
+    for file in [
+        "result.json",
+        "events.jsonl",
+        "clock-start.console",
+        "clock-finish.console",
+    ] {
+        fs::copy(first.join(file), tmp.path().join(file)).unwrap();
+    }
+    let serial = fs::read_to_string(first.join("target.serial")).unwrap();
+    for altered in [
+        None,
+        Some(serial.replace("only 1000/", "only 2500/")),
+        Some(serial.replace("56 40000/", "56 25000/")),
+        Some(serial.repeat(2)),
+    ] {
+        if let Some(bytes) = altered {
+            fs::write(tmp.path().join("target.serial"), bytes).unwrap();
+        }
+        let rejected = trial(tmp.path());
+        assert!(!rejected.status.success() && rejected.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&rejected.stderr).contains("receiver"));
     }
 }

@@ -3634,3 +3634,13 @@ retry requirements. Verify both complete fence pairs, independent
 paused receiver scans, final storage ownership, TCP response, timers
 and page progress. A corrupted rescue or second failure must block
 activation. Keep deadline misses alongside functional results.
+
+### Redistribution of the primary receiver reservation (#475)
+
+Keep the same v7 repair workloads, full five-second callback and
+stop bounds, retry coverage and 60-second transfer limit. Select
+seven-guest40 explicitly. Require primary monitor and guest shares
+of 10% and 40% in the receiver's serial evidence, seven unchanged
+service markers and 56 guest refills. Check secondary client
+configuration separately. Reject missing, inconsistent and mixed
+profile records. Repeat both corruption controls.

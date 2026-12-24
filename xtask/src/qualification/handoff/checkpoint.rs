@@ -19,6 +19,7 @@ pub(in super::super) use scheduling::replay_cpu;
 pub(in super::super) mod volume;
 mod warm;
 mod writes;
+pub(in super::super) use import::check_period;
 use import::import_stopped;
 pub(super) use import::load;
 #[cfg(target_os = "linux")]
@@ -157,7 +158,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 && std::env::var("AOS_FP_JOB").as_deref() == Ok("background-plain")
                 && matches!(
                     std::env::var("AOS_RECEIVER_PERIOD").as_deref(),
-                    Ok("seven-refill" | "seven-refill-10ms")
+                    Ok("seven-refill" | "seven-refill-10ms" | "seven-guest40")
                 )
                 && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1")
                 && std::env::var("AOS_FP_VERIFY").as_deref() == Ok("parallel")

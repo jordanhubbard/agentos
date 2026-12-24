@@ -110,7 +110,13 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
     let mut services = Vec::new();
     let combined = matches!(
         profile,
-        "seven" | "seven-vcpu" | "seven-vmm" | "seven-refill" | "seven-refill-10ms" | "eight"
+        "seven"
+            | "seven-vcpu"
+            | "seven-vmm"
+            | "seven-refill"
+            | "seven-refill-10ms"
+            | "seven-guest40"
+            | "eight"
     );
     if combined || profile == "net" {
         services.extend(["net_pd", "net_virt"]);
@@ -132,19 +138,22 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
     Ok(services)
 }
 
-fn check_period(serial: &str, profile: &str) -> Result<Value> {
+pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Result<Value> {
     let mut cadence = serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
     let fast = profile == "seven-refill-10ms";
-    let refill = profile == "seven-refill" || fast;
-    let monitor = profile == "seven-vmm" || profile == "seven-refill";
+    let guest40 = profile == "seven-guest40";
+    let refill = profile == "seven-refill" || fast || guest40;
+    let monitor = profile == "seven-vmm" || profile == "seven-refill" || guest40;
     let mut capacity = serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver guest extra refills "));
     ensure!(
         capacity.next()
-            == refill.then_some(if fast {
+            == refill.then_some(if guest40 {
+                "56 40000/100000"
+            } else if fast {
                 "56 2500/10000"
             } else {
                 "56 25000/100000"
@@ -156,7 +165,8 @@ fn check_period(serial: &str, profile: &str) -> Result<Value> {
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM only "));
     ensure!(
-        monitors.next() == monitor.then_some("2500/10000") && monitors.next().is_none(),
+        monitors.next() == monitor.then_some(if guest40 { "1000/10000" } else { "2500/10000" })
+            && monitors.next().is_none(),
         "unexpected receiver VMM-only scheduling period"
     );
     let short = profile == "seven-vcpu" || fast;
@@ -3254,6 +3264,19 @@ mod tests {
         );
         let capacity = "[rt] receiver guest extra refills 56 25000/100000\n";
         let extended = format!("{monitor}{capacity}");
+        let split = extended
+            .replace("only 2500/", "only 1000/")
+            .replace("56 25000/", "56 40000/");
+        let pair = check_period(&split, "seven-guest40").unwrap();
+        assert_eq!(pair["extra_sc_bytes"], 8064);
+        assert!(check_period(&split, "seven-refill").is_err());
+        for wrong in [
+            &extended,
+            &split.replace("only 1000/", "only 2500/"),
+            &split.replace("56 40000/", "56 25000/"),
+        ] {
+            assert!(check_period(wrong, "seven-guest40").is_err());
+        }
         assert_eq!(
             check_period(&extended, "seven-refill").unwrap()["extra_sc_bytes"],
             8064

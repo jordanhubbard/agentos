@@ -203,3 +203,44 @@ with one ignored, six live integration replay tests and the Make host
 checks. Replaying the three undamaged records produced the retained
 report byte for byte. The board gates cover the default build. The
 opt-in scheduling profile was exercised by the three migration trials.
+
+## Redistributing the primary reservation
+
+The opt-in `seven-guest40` profile is confined to QEMU ARM execute-import
+builds. The primary monitor uses 1000 µs of 10000 µs and the primary
+guest uses 40000 µs of 100000 µs. The sum stays at 50% nominal CPU
+share. The [contract](../../../../kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h)
+keeps the secondary guest at 25%. Manager reconstruction uses the same
+client-specific policy. The four builds in `make test-guest-scheduling-host`
+exercise both clients and scratch-slot cleanup with stubbed kernel calls.
+Only the primary import path ran under seL4 here. Neither successful
+guest reconstruction nor freedom from monitor starvation follows.
+
+The first three trials used the same target code. [First build](share-1.sha256),
+[host checks added](share-2.sha256) and [serial replay added](share-3.sha256)
+record the source overlays on 2827e882fa. The reader recomputes the
+profile from target.serial and checks the event against it. This checks
+consistency of local evidence under a trusted host.
+
+|Trial|Transfer (s)|Stop upper bound (s)|Repair (s)|Callback (s)|
+|---|---:|---:|---:|---:|
+|[1](share475-1/result.json)|21.941628|3.840992|0.819043|4.444537|
+|[2](share475-2/result.json)|23.893181|3.825993|0.785371|4.593435|
+|[3](share475-3/result.json)|23.037904|4.373994|0.821344|5.464035|
+
+[Concurrent host work](share-first-three.json) included a board gate.
+The third trial missed the callback limit. None exercised a shortened
+retry. The [undamaged control](share-protected/result.json) responded
+in 3.575503 s. [Invalid rescue](share-repair-bad/events.jsonl) and
+[repeat damage](share-repair-repeat/events.jsonl) left the staged owner
+in place. The default scheduling profile is unchanged.
+
+For a separate comparison, wait for the regression gate to finish and
+leave the existing ARM soak running. Run three transfers sequentially.
+If none exercises a shortened retry, extend through the first such
+retry or six total trials. Retain every trial irrespective of timing.
+Use the original time limits, including all retries.
+
+```sh
+AOS_LIVE_PERIOD=seven-guest40 AOS_FP_TARGET_SCAN=repair make qualification-live-migration
+```

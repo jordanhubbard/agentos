@@ -43,4 +43,17 @@
 #define AOS_GUEST_SCHED_PERIOD_US 100000u
 #endif
 
+/* Only the primary execute-import pair may redistribute its half core.
+ * The second guest and any execution runners retain their own budgets. */
+#ifdef AGENTOS_RECEIVER_GUEST40
+#if !defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_RECEIVER_SHORT_VCPU)
+#error Invalid guest share experiment
+#endif
+#define AOS_PRIMARY_MONITOR_BUDGET_US 1000u
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 40000u : AOS_GUEST_SCHED_BUDGET_US)
+#else
+#define AOS_PRIMARY_MONITOR_BUDGET_US 2500u
+#define AOS_GUEST_CLIENT_BUDGET_US(client) AOS_GUEST_SCHED_BUDGET_US
+#endif
+
 #endif

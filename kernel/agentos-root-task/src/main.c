@@ -2390,7 +2390,7 @@ static seL4_Error setup_vmm_guest_vcpu(const pd_desc_t *pd,
     err = seL4_SchedControl_ConfigureFlags(
               schedcontrol_for_node(bi, sched_node_for_pd(pd)),
               (seL4_SchedContext)guest_sc_slot,
-              VMM_SC_BUDGET_US,
+              AOS_GUEST_CLIENT_BUDGET_US(pd_is_secondary_guest_vmm(pd) ? 1u : 0u),
               VMM_SC_PERIOD_US,
               AOS_GUEST_EXTRA_REFILLS,
               0u,
@@ -4046,7 +4046,7 @@ void root_task_main(const seL4_BootInfo *bi)
                 sc_period = VMM_SC_PERIOD_US;
 #ifdef AGENTOS_RECEIVER_SHORT_VMM
                 if (short_monitor) {
-                    sc_budget /= 10u;
+                    sc_budget = AOS_PRIMARY_MONITOR_BUDGET_US;
                     sc_period /= 10u;
                 }
 #endif
@@ -4141,8 +4141,14 @@ void root_task_main(const seL4_BootInfo *bi)
 #ifdef AGENTOS_RECEIVER_SHORT_VMM
             if (short_monitor) {
                 serial_log_t *log = root_diagnostic_log();
-                if (!log || sc_budget != 2500u || sc_period != 10000u || !frequent_refills) return;
+                if (!log || sc_budget != AOS_PRIMARY_MONITOR_BUDGET_US || sc_period != 10000u || !frequent_refills) return;
+#ifdef AGENTOS_RECEIVER_GUEST40
+                _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US * 10u + AOS_GUEST_CLIENT_BUDGET_US(0) == 50000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u, "pair CPU contract changed");
+                serial_log_puts(log, "[rt] receiver primary VMM only 1000/10000\n");
+#else
                 serial_log_puts(log, "[rt] receiver primary VMM only 2500/10000\n");
+#endif
             }
 #endif
             if (short_period && sc_budget == 1000u && sc_period == 100000u) {
@@ -5620,7 +5626,11 @@ void root_task_main(const seL4_BootInfo *bi)
 #else
                 _Static_assert(VMM_SC_BUDGET_US == 25000u && VMM_SC_PERIOD_US == 100000u,
                                "invalid long refill profile");
+#ifdef AGENTOS_RECEIVER_GUEST40
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 40000/100000\n");
+#else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");
+#endif
 #endif
             }
 #endif

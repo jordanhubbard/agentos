@@ -23,7 +23,16 @@ seL4_Error seL4_SchedControl_ConfigureFlags(seL4_CPtr control, seL4_CPtr sc,
     assert(live == 7 && !scheduled && !deletes);
     assert(control == AOS_GUEST_SCHED_CONTROL_BASE + client);
     assert(sc == AOS_GUEST_SCHED_SCRATCH_BASE + AOS_GUEST_SCHED_SC);
+#ifdef AGENTOS_RECEIVER_GUEST40
+    assert(period == 100000 && !badge && !flags);
+    assert(budget == (client == 0 ? 40000u : 25000u));
+    assert(AOS_PRIMARY_MONITOR_BUDGET_US == 1000u);
+    if (client == 0) assert(budget + AOS_PRIMARY_MONITOR_BUDGET_US * 10u == period / 2u);
+#elif defined(AGENTOS_RECEIVER_SHORT_VCPU)
+    assert(budget == 2500 && period == 10000 && !badge && !flags);
+#else
     assert(budget == 25000 && period == 100000 && !badge && !flags);
+#endif
 #ifdef AGENTOS_RECEIVER_REFILLS
     assert(extra == 56);
 #else

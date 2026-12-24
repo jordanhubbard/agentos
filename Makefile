@@ -1332,6 +1332,10 @@ test-guest-scheduling-host:
 	@$(BUILD_TMP_DIR)/test_guest_scheduling
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_refill
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest40
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest40
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_SHORT_VCPU=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_short_refill
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_short_refill
 test-host: test-x86-profile-host
 .PHONY: test-x86-profile-host
 test-x86-profile-host:

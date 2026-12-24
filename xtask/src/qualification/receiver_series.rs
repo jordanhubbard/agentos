@@ -1060,10 +1060,23 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             source = Some(period.to_owned());
         }
         if let Some(period) = v.get("receiver_period") {
+            // Require both guest and monitor markers for the split reservation.
+            // Check other profiles too when the original serial log is available.
+            let serial = dir.join("target.serial");
+            if live && (period == "seven-guest40" || serial.try_exists()?) {
+                let actual = handoff::check_period(
+                    &fs::read_to_string(serial).context("missing receiver serial")?,
+                    period.as_str().context("invalid receiver period")?,
+                )?;
+                ensure!(
+                    actual == *v,
+                    "receiver serial disagrees with scheduling receipt"
+                );
+            }
             ensure!(
                 if live {
                     let fast = period == "seven-refill-10ms";
-                    (period == "seven-refill" || fast)
+                    (period == "seven-refill" || period == "seven-guest40" || fast)
                         && v["short_vcpu"] == fast
                         && v["short_monitor_only"] == !fast
                         && v["short_services"]
