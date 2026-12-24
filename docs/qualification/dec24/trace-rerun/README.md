@@ -135,3 +135,42 @@ from phases and run the same single-boot Make target. The Rust test
 `cargo test --locked -p xtask --lib direct_ipc_floor -- --nocapture`
 checks the archived logs. Removing a row or increasing an interval
 above the corresponding total is rejected.
+
+## Independent packed campaign
+
+The [30 additional launches](packed/series.images) produced one
+image hash. Each process exited zero. All 30 logs passed the [packed
+reader](packed-series.json) with distinct numeric sequences, ordered
+outcomes, correct quotas and timings within the functional deadlines.
+The [cost gate failed](packed-series-result.json). The longest
+observed request-to-drain interval was 46,943,347 ticks, about 751 ms.
+The host rejected replay without an input directory. Replaying the
+ordinary series in packed mode rejected the 28 functional logs for
+missing the required marker and preserved both failed processes.
+
+|Observed per-boot result|Ordinary|Packed|
+|---|---:|---:|
+|Completed protocol|28/30|30/30|
+|Direct cost pass|14/30|17/30|
+|Batch cost pass|22/30|17/30|
+|Combined cost pass|21/30|17/30|
+|All cost limits|10/30|10/30|
+|Median of direct rate losses on completed boots|3.56%|1.77%|
+|Completed boots missing direct rate|11|5|
+|Completed boots missing direct p99|7|9|
+
+The trials used different CPU sets and ran under changing host load.
+The lower observed median does not establish causality. None of the
+rate or latency limits changed. Keep the current service and ring
+format in production.
+
+A useful lower bound also exists in the ordinary campaign records.
+If both distinct traced requests ranked first and second by total
+latency each spent at least 110% of the plain p99 inside IPC, then
+the second slowest traced IPC is already at or above the limit.
+Holding all those IPC intervals fixed, removing every post-return
+tick would still miss the strict target. This applies to ordinary
+boots 14, 24, 27 and 29 and packed boots 1, 3, 7, 8, 10, 15 and 24.
+It is a sufficient condition only. It cannot rule out effects of
+earlier work on the next IPC. Future measurements need to separate
+time waiting for a service, CPU replenishment and host preemption.

@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 302,
+  "error": "M3 cost exceeded, see timings.json",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "trace-series"
+}
