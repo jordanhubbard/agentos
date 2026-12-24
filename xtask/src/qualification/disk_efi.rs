@@ -4,7 +4,7 @@ use super::*;
 use std::io::{Read, Seek, SeekFrom, Write};
 
 const ESP_BYTES: u64 = 128 << 20;
-const VERSION: &str = "5.14.0-741.22.1.el9_9.x86_64";
+pub(super) const VERSION: &str = "5.14.0-741.22.1.el9_9.x86_64";
 const CMDLINE: &str = "earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 root=/dev/vda1 rootfstype=ext4 rw rd.driver.pre=virtio_pci,virtio_console,virtio_blk,virtio_net panic=0 aos_disk_boot=1";
 
 fn entry(mbr: &[u8; 512], capacity: u64) -> Result<[u8; 16]> {
@@ -50,12 +50,18 @@ fn prepare(
     let partition = entry(&mbr, capacity)?;
     let config = run.dir.join("grub.cfg");
     let loader = run.dir.join("BOOTX64.EFI");
-    fs::write(
-        &config,
+    let selection = if capacity == BYTES && rocky_kernel::enabled() {
+        ensure!(
+            kernel == format!("vmlinuz-{VERSION}"),
+            "invalid kernel trial profile"
+        );
+        format!("set root=(hd0,msdos1)\nset ver={VERSION}\nif [ -s /boot/aos-new ]; then set ver={}; fi\nlinux /boot/vmlinuz-$ver {params}\ninitrd /boot/initramfs-$ver.img\nboot\n", rocky_kernel::NEXT)
+    } else {
         format!(
             "set root=(hd0,msdos1)\nlinux /boot/{kernel} {params}\ninitrd /boot/{initrd}\nboot\n"
-        ),
-    )?;
+        )
+    };
+    fs::write(&config, selection)?;
     run.step(
         "loader",
         Command::new("grub-mkstandalone")
@@ -266,7 +272,9 @@ fn expected_vars(before: &[u8], after: &[u8], stage: &str) -> bool {
     // past logical EOF. Pin the entire allocated chain, including slack.
     let expected = match stage {
         "root" => "08946cdaea7a351da0532cfabb5fe756219064d703591b1cd30d0c4a68427eb3",
-        "session" | "restart" => "0fd78b7c399c6dd5cf39770504bb025408891eeaeb56e67b729e56e246617347",
+        "session" | "restart" | "rollback" => {
+            "0fd78b7c399c6dd5cf39770504bb025408891eeaeb56e67b729e56e246617347"
+        }
         _ => return false,
     };
     before[last..] == after[last..] && format!("{:x}", pinned.finalize()) == expected

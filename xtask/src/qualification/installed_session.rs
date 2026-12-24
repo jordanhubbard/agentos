@@ -48,7 +48,17 @@ pub(super) fn prove(
     let mut ids = Vec::new();
     #[cfg(target_os = "linux")]
     let mut moved = None;
-    for (stage, profile) in [("session", profile), ("restart", restart.as_str())] {
+    let trial = rocky_kernel::enabled() && profile == "rocky-amd64-efi-session.toml";
+    let mut stages = vec![("session", profile), ("restart", restart.as_str())];
+    if trial {
+        stages.push(("rollback", restart.as_str()));
+    }
+    for (stage, profile) in stages {
+        let mut command = Command::new(&exe);
+        command.env_remove("AOS_ROCKY_STAGE");
+        if trial {
+            command.env("AOS_ROCKY_STAGE", stage);
+        }
         #[cfg(target_os = "linux")]
         let disk = if stage == "restart"
             && profile.ends_with("-efi-restart.toml")
@@ -66,7 +76,7 @@ pub(super) fn prove(
         fs::write(&known, format!("[127.0.0.1]:{port} {public}\n"))?;
         let result = run.step(
             stage,
-            Command::new(&exe)
+            command
                 .env_remove("AOS_TEST_MEDIA_LOAD")
                 .env("AOS_TEST_HIDE_POPCNT", "0")
                 .args([
@@ -86,7 +96,7 @@ pub(super) fn prove(
                 .args([
                     "--x86-block-write",
                     "--timeout-secs",
-                    "480",
+                    if trial { "900" } else { "480" },
                     "--ssh-port",
                     &port.to_string(),
                     "--x86-ssh-key",
@@ -94,7 +104,7 @@ pub(super) fn prove(
                 .arg(&key)
                 .arg("--x86-ssh-known-hosts")
                 .arg(&known),
-            950,
+            if trial { 1250 } else { 950 },
         );
         let log = fs::read_to_string(run.dir.join(format!("{stage}.log")))?;
         let pid = capture(run, stage, &log);
@@ -102,6 +112,9 @@ pub(super) fn prove(
         let pid = pid?;
         if profile.ends_with("-efi-session.toml") || profile.ends_with("-efi-restart.toml") {
             disk_efi::verify_boot(run, disk, stage)?;
+            if trial {
+                rocky_kernel::verify(run, stage, &log)?;
+            }
         }
         ensure!(!pids.contains(&pid), "duplicate QEMU PID");
         pids.push(pid);
@@ -114,11 +127,15 @@ pub(super) fn prove(
         );
     }
     compare(&ids[0], &ids[1])?;
+    if trial {
+        compare(&ids[0], &ids[2])?;
+        compare(&ids[1], &ids[2])?;
+    }
     #[cfg(target_os = "linux")]
     if let Some(receipt) = moved {
         receipt.verify_retired(run)?;
     }
-    run.event(json!({"qemu_pids":pids,"identity":ids,"shutdowns":2}))
+    run.event(json!({"qemu_pids":pids,"identity":ids,"shutdowns":ids.len()}))
 }
 pub(super) fn boot(run: &Run, disk: &Path, profile: &str) -> Result<u32> {
     let status = run.step(

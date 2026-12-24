@@ -1,0 +1,20 @@
+5.14.0-741.38.1.el9_9.x86_64
+hvc0
+crw-------. 1 root root 229, 0 Sep 15 00:00 /dev/hvc0
+crw-------. 1 root root 229, 1 Sep 15 00:00 /dev/hvc1
+crw-------. 1 root root 229, 2 Sep 15 00:00 /dev/hvc2
+crw-------. 1 root root 229, 3 Sep 15 00:00 /dev/hvc3
+crw-------. 1 root root 229, 4 Sep 15 00:00 /dev/hvc4
+crw-------. 1 root root 229, 5 Sep 15 00:00 /dev/hvc5
+crw-------. 1 root root 229, 6 Sep 15 00:00 /dev/hvc6
+crw-------. 1 root root 229, 7 Sep 15 00:00 /dev/hvc7
+virtio_console         49152  0
+virtio_net             94208  0
+net_failover           24576  1 virtio_net
+virtio_blk             40960  1
+inactive
+-rw-r--r--   1 root     root        16228 Sep 12 12:54 usr/lib/modules/5.14.0-741.38.1.el9_9.x86_64/kernel/drivers/block/virtio_blk.ko.xz
+-rw-r--r--   1 root     root        41632 Sep 12 12:54 usr/lib/modules/5.14.0-741.38.1.el9_9.x86_64/kernel/drivers/net/virtio_net.ko.xz
+5.14.0-741.38.1.el9_9.x86_64
+disabled
+active

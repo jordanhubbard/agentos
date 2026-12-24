@@ -45,6 +45,7 @@ mod quorum;
 mod receiver_series;
 #[cfg(target_os = "linux")]
 mod recovery_integrity;
+pub(super) mod rocky_kernel;
 mod rocky_root;
 pub use arm::port::arm_operator;
 #[cfg(target_os = "linux")]

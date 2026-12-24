@@ -1,0 +1,9 @@
+test cmd_test::qualification::rocky_kernel::kernel_stage_binds_console_ssh_and_selection ... ok
+test cmd_test::qualification::rocky_kernel::refuse_altered_and_indirect_packages ... ok
+test result: ok. 392 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.37s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 392 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.44s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.
+test result: ok. 392 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.10s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities

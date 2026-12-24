@@ -53,6 +53,9 @@ fn inspect(run: &Run, disk: &Path, booted: bool) -> Result<String> {
     if booted {
         return installed_session::pin(run, &part);
     }
+    if rocky_kernel::enabled() {
+        rocky_kernel::stage(run, &part, disk, start * 512, count * 512)?;
+    }
     let release = view("cat /etc/rocky-release")?;
     let boot = view("ls -p /boot")?;
     ensure!(
@@ -66,6 +69,11 @@ fn inspect(run: &Run, disk: &Path, booted: bool) -> Result<String> {
 }
 
 pub(super) fn test(run: &Run, session: bool, disk_efi: bool) -> Result<Value> {
+    ensure!(
+        !rocky_kernel::enabled()
+            || (session && disk_efi && std::env::var_os("AOS_TEST_EFI_MOVE").is_none()),
+        "kernel trial needs local EFI session"
+    );
     let exe = std::env::current_exe()?;
     run.step(
         "fetch",

@@ -1,0 +1,9 @@
+kernel trial session 5.14.0-741.22.1.el9_9.x86_64
+/root/k0.rpm: OK
+/root/k1.rpm: OK
+/root/k2.rpm: OK
+/root/k3.rpm: OK
+/root/k0.rpm: digests signatures OK
+/root/k1.rpm: digests signatures OK
+/root/k2.rpm: digests signatures OK
+/root/k3.rpm: digests signatures OK

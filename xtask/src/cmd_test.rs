@@ -5669,6 +5669,18 @@ fn x86_linux_login_reader_with_artifacts(
                                     | "rocky-x86-64-efi-session"
                                     | "rocky-x86-64-efi-restart"
                             ) {
+                                if let Ok(stage) = std::env::var("AOS_ROCKY_STAGE") {
+                                    anyhow::ensure!(
+                                        matches!(
+                                            profile.id.as_str(),
+                                            "rocky-x86-64-efi-session" | "rocky-x86-64-efi-restart"
+                                        ) && qualification::rocky_kernel::enabled(),
+                                        "unexpected kernel trial"
+                                    );
+                                    qualification::rocky_kernel::prove(
+                                        &stage, key, port, &known, deadline,
+                                    )?;
+                                }
                                 let offset = std::fs::read(target_log_path)?.len();
                                 // Let the pinned SSH channel acknowledge the timer before
                                 // systemd stops sshd. Require the independent S5 report too.
@@ -10230,8 +10242,11 @@ fn spawn_ssh_probe(
         .with_context(|| format!("failed to launch SSH probe for {user} on port {port}"))
 }
 
-fn wait_ssh_probe(mut child: Child, timeout: Duration) -> anyhow::Result<std::process::Output> {
-    let deadline = Instant::now() + timeout.min(Duration::from_secs(45));
+fn wait_ssh_probe(child: Child, timeout: Duration) -> anyhow::Result<std::process::Output> {
+    wait_ssh_until(child, Instant::now() + timeout.min(Duration::from_secs(45)))
+}
+
+fn wait_ssh_until(mut child: Child, deadline: Instant) -> anyhow::Result<std::process::Output> {
     loop {
         if child.try_wait()?.is_some() {
             return child.wait_with_output().context("collect SSH probe output");
