@@ -357,14 +357,42 @@ impl Target<'_> {
             self.mem.read_exact_at(&mut byte, last)?;
             self.mem.write_all_at(&[byte[0] ^ 1], last)?;
         }
-        let mut digest = RamDigest::default();
-        let mut buf = vec![0; FRAME];
-        for &offset in self.offsets {
-            self.mem.read_exact_at(&mut buf, offset)?;
-            digest.update(&buf, id);
-        }
-        digest.finish(512 << 20)
+        scan_frames(self.mem, self.offsets, FRAME, id, 512 << 20)
     }
+}
+
+fn scan_frames(
+    mem: &File,
+    offsets: &[u64],
+    frame: usize,
+    id: &[u8],
+    expected: u64,
+) -> Result<String> {
+    let mut digest = RamDigest::default();
+    import::pipeline_frames(
+        offsets,
+        frame,
+        |offset, buf| Ok(mem.read_exact_at(buf, offset)?),
+        |buf| digest.update(buf, id),
+    )?;
+    digest.finish(expected)
+}
+
+#[test]
+fn receiver_scan_checks_order_split_token_length_and_read_errors() -> Result<()> {
+    let mem = tempfile::tempfile()?;
+    mem.write_all_at(b"efgh5678abcd1234", 0)?;
+    let map = [8, 0, 12, 4];
+    let scan = |token: &[u8]| scan_frames(&mem, &map, 4, token, 16);
+    assert_eq!(
+        scan(b"defgh12")?,
+        format!("{:x}", Sha256::digest(b"abcdefgh12345678"))
+    );
+    assert!(scan(b"5678abcd").is_err());
+    assert!(scan_frames(&mem, &map[..3], 4, b"def", 16).is_err());
+    mem.set_len(15)?;
+    assert!(scan(b"def").is_err());
+    Ok(())
 }
 
 #[test]

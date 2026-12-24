@@ -505,16 +505,40 @@ fn stage_ram(
     Ok(())
 }
 
-// One writer, one ordered digest consumer. Only two frame buffers
-// circulate. Neither the reader nor the hasher can mutate a buffer
-// while the other side owns it. Keep the return queue large enough
-// for both buffers, including on early I/O failure.
 fn pipeline_ram(
     mut input: impl Read,
     mem: &File,
     offsets: &[u64],
     frame: usize,
     pin: &Value,
+) -> Result<()> {
+    let mut digest = Sha256::new();
+    pipeline_frames(
+        offsets,
+        frame,
+        |offset, buf| {
+            input.read_exact(buf)?;
+            mem.write_all_at(buf, offset)?;
+            Ok(())
+        },
+        |buf| digest.update(buf),
+    )?;
+    ensure!(input.read(&mut [0])? == 0, "excess RAM data");
+    if format!("{:x}", digest.finalize()) != *pin {
+        return Err(anyhow::Error::msg(RamMismatch));
+    }
+    Ok(())
+}
+
+// One I/O owner, one ordered digest consumer. Only two frame buffers
+// circulate. Neither the reader nor the hasher can mutate a buffer
+// while the other side owns it. Keep the return queue large enough
+// for both buffers, including on early I/O failure.
+pub(super) fn pipeline_frames(
+    offsets: &[u64],
+    frame: usize,
+    mut transfer: impl FnMut(u64, &mut [u8]) -> Result<()>,
+    mut hash: impl FnMut(&[u8]) + Send,
 ) -> Result<()> {
     use std::sync::mpsc::sync_channel;
     let (recycle, ready) = sync_channel(2);
@@ -523,27 +547,23 @@ fn pipeline_ram(
         recycle.send(vec![0; frame])?;
     }
     std::thread::scope(|scope| -> Result<()> {
-        let worker =
-            std::thread::Builder::new().spawn_scoped(scope, move || -> Result<String> {
-                let mut digest = Sha256::new();
-                for buf in work {
-                    digest.update(&buf);
-                    recycle
-                        .send(buf)
-                        .map_err(|_| anyhow::anyhow!("RAM writer closed"))?;
-                }
-                Ok(format!("{:x}", digest.finalize()))
-            })?;
+        let worker = std::thread::Builder::new().spawn_scoped(scope, move || -> Result<()> {
+            for buf in work {
+                hash(&buf);
+                recycle
+                    .send(buf)
+                    .map_err(|_| anyhow::anyhow!("RAM producer closed"))?;
+            }
+            Ok(())
+        })?;
         let copy = (|| -> Result<()> {
             for &offset in offsets {
                 let mut buf = ready.recv()?;
-                input.read_exact(&mut buf)?;
-                mem.write_all_at(&buf, offset)?;
+                transfer(offset, &mut buf)?;
                 submit
                     .send(buf)
                     .map_err(|_| anyhow::anyhow!("RAM digest consumer closed"))?;
             }
-            ensure!(input.read(&mut [0])? == 0, "excess RAM data");
             Ok(())
         })();
         drop(submit);
@@ -551,10 +571,7 @@ fn pipeline_ram(
             .join()
             .map_err(|_| anyhow::anyhow!("RAM digest worker panicked"))?;
         copy?;
-        if digest? != *pin {
-            return Err(anyhow::Error::msg(RamMismatch));
-        }
-        Ok(())
+        digest
     })
 }
 
