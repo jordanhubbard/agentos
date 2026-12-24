@@ -1,0 +1,4 @@
+AGENTOS_TRACE_BATCH
+AGENTOS_TRACE_PAIRED
+src/main.c
+rt_main.o

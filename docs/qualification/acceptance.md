@@ -4330,3 +4330,13 @@ the older busy-only profile separate. Require three consecutive guarded
 transfers, both seal orders and complete retry coverage. Retain every
 miss. Do not accept a campaign merely because shortening a period
 eliminated all busy observations.
+
+### Collector scheduling window (#492)
+
+In an isolated paired image halve only the log drain reservation and
+period to 1000/25000 µs. Retain the requester and serial service at
+2000/50000 µs, the 4% CPU shares and all refill slots. Run three
+separate uninstrumented boots. Keep the original controls, all 100
+generations, ordered decisions, failure recovery and deadlines.
+Each publication, batch and combined timing must meet both cost limits
+on every boot to justify a 30-boot campaign. Record all misses.
