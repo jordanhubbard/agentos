@@ -715,6 +715,14 @@ The sum of the nominal shares does not guarantee admission safety
 or bound interference from other scheduling contexts. This profile
 requires explicit selection and has no physical qualification.
 
+The optional seven-io10 receiver keeps the seven-guest40 split and
+changes the MCS periods for net_pd, net_virt, serial_pd, serial_virt,
+virtio_blk, blk_virt and block_pd. Each receives 100 µs per 10 ms.
+The service budgets still total seven percent of one CPU. Shorter
+refills can increase scheduler overhead and reduce the amount of
+work completed per activation. The root task reports each binding
+after successful setup. This grants no additional device access.
+
 For the ARM GICv2 virtual CPU interface, root now moves each guest's initial
 mapped frame capability to `vm_manager`. The manager is the sole runtime
 mapping owner for this interface; VMMs receive no device-frame capability.

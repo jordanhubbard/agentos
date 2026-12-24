@@ -431,3 +431,19 @@ Host and policy checks passed, including 380 unit tests with one ignored
 and nine live replay tests. Each of the last three commands intentionally
 returns a nonzero status on this retained evidence. The host checker
 changes do not alter the target binaries.
+
+### Shorter service periods
+
+The [seven-io10 overlay](io10.sha256) on 671880fdf2 selects a
+100 µs budget per 10 ms in the QEMU AArch64 execute-import receiver.
+This preserves seven one-percent service shares while shortening
+the longest nominal wait for replenishment. The pinned seL4 source
+has KERNEL_WCET 10 µs in src/plat/qemu-arm-virt/config.cmake and a
+minimum budget of twice WCET at scale one in include/kernel/sporadic.h.
+Require serial evidence for the actual service list after configuration
+and binding. Keep the guest and monitor on the seven-guest40 split.
+Build with the lock and toolchain above and run sequentially.
+
+```sh
+AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-io10 AOS_FP_TARGET_SCAN=repair make qualification-live-migration
+```

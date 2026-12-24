@@ -3644,3 +3644,15 @@ of 10% and 40% in the receiver's serial evidence, seven unchanged
 service markers and 56 guest refills. Check secondary client
 configuration separately. Reject missing, inconsistent and mixed
 profile records. Repeat both corruption controls.
+
+### Receiver I/O at ten millisecond periods (#475)
+
+Test seven-io10 only on the QEMU ARM v7 execute-import receiver.
+Keep seven-guest40 CPU shares, client budgets, refill capacity,
+source profile, live pages, recovery gates and timing limits.
+Require seven unique serial bindings at 100/10000 us and reject
+mixed or absent timing evidence. Compare first RX and TX progress,
+relay latency and full callback on sequential transfers. Stop at
+three trials with a shortened retry or extend through the first
+such retry up to six. Preserve every trial. Check a corrupt rescue,
+repeated damage and unprotected corruption before qualifying.

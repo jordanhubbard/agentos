@@ -116,6 +116,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-refill"
             | "seven-refill-10ms"
             | "seven-guest40"
+            | "seven-io10"
             | "eight"
     );
     if combined || profile == "net" {
@@ -143,7 +144,8 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
     let fast = profile == "seven-refill-10ms";
-    let guest40 = profile == "seven-guest40";
+    let io10 = profile == "seven-io10";
+    let guest40 = profile == "seven-guest40" || io10;
     let refill = profile == "seven-refill" || fast || guest40;
     let monitor = profile == "seven-vmm" || profile == "seven-refill" || guest40;
     let mut capacity = serial
@@ -174,10 +176,19 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         cadence.next() == short.then_some("2500/10000") && cadence.next().is_none(),
         "unexpected receiver VMM or guest scheduling period"
     );
-    let mut bound: Vec<_> = serial
+    let mut bound = Vec::new();
+    let expected = if io10 { "100/10000 " } else { "1000/100000 " };
+    for line in serial
         .lines()
-        .filter_map(|s| s.strip_prefix("[rt] receiver 1000/100000 "))
-        .collect();
+        .filter_map(|s| s.strip_prefix("[rt] receiver "))
+    {
+        if line.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            bound.push(
+                line.strip_prefix(expected)
+                    .context("wrong receiver service reservation")?,
+            );
+        }
+    }
     bound.sort_unstable();
     ensure!(
         bound == receiver_services(profile)?,
@@ -3285,6 +3296,15 @@ mod tests {
             .replace("only 2500/", "only 1000/")
             .replace("56 25000/", "56 40000/");
         let pair = check_period(&split, "seven-guest40").unwrap();
+        let io = split.replace("1000/100000 ", "100/10000 ");
+        assert_eq!(
+            check_period(&io, "seven-io10").unwrap()["extra_sc_bytes"],
+            8064
+        );
+        assert!(check_period(&io, "seven-guest40").is_err());
+        assert!(check_period(&split, "seven-io10").is_err());
+        assert!(check_period(&format!("{io}{net}"), "seven-io10").is_err());
+        assert!(check_period(&io.replacen("100/10000 ", "101/10000 ", 1), "seven-io10").is_err());
         assert_eq!(pair["extra_sc_bytes"], 8064);
         assert!(check_period(&split, "seven-refill").is_err());
         for wrong in [

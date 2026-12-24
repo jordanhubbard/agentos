@@ -3686,6 +3686,12 @@ void root_task_main(const seL4_BootInfo *bi)
 
 #ifdef AGENTOS_RECEIVER_GROUPS
     const char *bindings[SYSTEM_MAX_PDS];
+#ifdef AGENTOS_RECEIVER_IO10
+    enum { service_budget = 100, service_period = 10000 };
+#else
+    enum { service_budget = 1000, service_period = 100000 };
+#endif
+    _Static_assert(service_budget * 100u == service_period, "I/O share changed");
     unsigned bound = 0;
 #endif
 #ifdef AGENTOS_PC99_RECYCLE
@@ -3712,6 +3718,8 @@ void root_task_main(const seL4_BootInfo *bi)
             for (unsigned j = 0; j < bound; j++) {
 #ifdef AGENTOS_SOURCE_BLOCK_TEST
                 const char *prefix = "[rt] source 1000/100000 ";
+#elif defined(AGENTOS_RECEIVER_IO10)
+                const char *prefix = "[rt] receiver 100/10000 ";
 #else
                 const char *prefix = "[rt] receiver 1000/100000 ";
 #endif
@@ -4031,8 +4039,8 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
 #ifdef AGENTOS_RECEIVER_GROUPS
             if (short_period) {
-                sc_budget /= 10u;
-                sc_period /= 10u;
+                sc_budget = service_budget;
+                sc_period = service_period;
             }
 #endif
 #ifdef AGENTOS_TRACE_BATCH
@@ -4151,7 +4159,7 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
             }
 #endif
-            if (short_period && sc_budget == 1000u && sc_period == 100000u) {
+            if (short_period && sc_budget == service_budget && sc_period == service_period) {
                 bindings[bound++] = pd->name;
             }
 #endif

@@ -1,0 +1,5 @@
+64ff86104bd1c7d9ffcc40e08c710b299f48ce75377a35359f7cc5a77c39e29a  kernel/agentos-root-task/Makefile
+67397d49b8b9352843fd457858d6fec7d19544f2948f41e8cc39407edf040ab9  kernel/agentos-root-task/src/main.c
+572f569ae55985c4edc60d18e24f423d663f045484599ae2b0237ccddf0843e9  xtask/src/qualification/handoff/checkpoint.rs
+b68aa530a85149ac4ba6c343b2388d1ba9fe099225b0954e180614b9eea54d1a  xtask/src/qualification/handoff/checkpoint/import.rs
+b7ed994b109be38d809835b9cd54e0afb94d346fac6c601084d376023042825b  xtask/src/qualification/receiver_series.rs
