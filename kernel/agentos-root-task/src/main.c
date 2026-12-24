@@ -1918,25 +1918,35 @@ static int allocate_serial_clients(const system_desc_t *sys)
     return 1;
 }
 
-static seL4_Error map_serial_driver(seL4_CPtr vspace)
+static seL4_Error map_serial_driver(seL4_CPtr vspace, const system_desc_t *sys)
 {
     seL4_Error err = map_frame_copy(vspace, g_serial_shmem_frame_cap,
                                     SERIAL_TRANSFER_SERVER_VA, 1);
     if (err) return err;
-    uint64_t mask = 0;
-    for (uint32_t i = 0; i < SYSTEM_MAX_PDS; ++i) {
+    serial_transfer_policy_t policy = {0};
+    for (uint32_t i = 0; i < sys->pd_count; ++i) {
         if (!serial_frames[i]) continue;
         err = map_frame_copy(vspace, serial_frames[i],
             SERIAL_TRANSFER_SERVER_VA + (i + 1u) * SERIAL_TRANSFER_PAGE, 1);
         if (err) return err;
-        mask |= UINT64_C(1) << i;
+        uint64_t bit = UINT64_C(1) << i;
+        policy.clients |= bit;
+#ifdef AGENTOS_SERIAL_RX_TEST
+        if (name_eq(sys->pds[i].name, "child_spawn_parent")) policy.receive |= bit;
+#endif
+#ifdef AGENTOS_SEL4_TEST_IMAGE
+        if (name_eq(sys->pds[i].name, "test_runner")) {
+            policy.receive |= bit;
+            policy.configure |= bit;
+        }
+#endif
     }
     seL4_CPtr frame;
     err = ut_alloc_cap(seL4_ARM_SmallPageObject, 0u, &frame);
     if (err) return err;
     err = pd_vspace_map_device_frame(seL4_CapInitThreadVSpace, frame, RT_VQ_SCRATCH_VA);
     if (err) return err;
-    *(volatile uint64_t *)RT_VQ_SCRATCH_VA = mask;
+    *(serial_transfer_policy_t *)RT_VQ_SCRATCH_VA = policy;
     AGENTOS_MEMORY_FENCE();
     err = seL4_ARM_Page_Unmap(frame);
     if (err) return err;
@@ -5032,7 +5042,7 @@ void root_task_main(const seL4_BootInfo *bi)
 #ifdef __aarch64__
         seL4_Error serial_err = seL4_NoError;
         if (pd->self_svc_id == SVC_ID_SERIAL) {
-            serial_err = map_serial_driver(vspace);
+            serial_err = map_serial_driver(vspace, sys);
         } else if (serial_frames[i]) {
             serial_err = map_frame_copy(vspace, serial_frames[i], SERIAL_SHMEM_VA, 1);
         }

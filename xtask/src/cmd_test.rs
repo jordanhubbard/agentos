@@ -6863,6 +6863,21 @@ fn check_child_spawn(
         );
         check_child_authority(&log, late_write)?;
         check_fixed_pressure(&log, fixed_pressure)?;
+        for (marker, expected) in [
+            (
+                "[child-spawn-parent] OK: serial input denied",
+                !trace_batch_enabled(),
+            ),
+            (
+                "[child-spawn-parent] OK: serial configuration denied",
+                !trace_batch_enabled() || serial_rx_test(),
+            ),
+        ] {
+            anyhow::ensure!(
+                log.lines().filter(|line| *line == marker).count() == usize::from(expected),
+                "missing, duplicate or unexpected diagnostic serial authority result for {marker}"
+            );
+        }
         if short {
             for marker in [
                 "[rt] short parent SC configured",

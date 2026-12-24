@@ -1061,6 +1061,30 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
+#if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+    /* A valid owned slot alone must never confer baud control. Only
+     * the dedicated IRQ image endows this caller with input. */
+    sel4_msg_t control = {.opcode = MSG_SERIAL_CONFIGURE,
+                          .length = sizeof(struct serial_req_configure)};
+    sel4_msg_t denial = {0};
+    serial_log_wr32(control.data, 0, log_channel.slot);
+    serial_log_wr32(control.data, 4, 115200u);
+    sel4_call(log_channel.ep, &control, &denial);
+    if (denial.opcode != SEL4_ERR_FORBIDDEN || denial.length != 4 ||
+        serial_log_rd32(denial.data, 0) != SERIAL_ERR_DENIED)
+        fail("[child-spawn-parent] FAIL serial configuration authority\n");
+#ifndef AGENTOS_SERIAL_RX_TEST
+    control.opcode = MSG_SERIAL_READ;
+    control.length = sizeof(struct serial_req_read);
+    serial_log_wr32(control.data, 4, 1u);
+    sel4_call(log_channel.ep, &control, &denial);
+    if (denial.opcode != SEL4_ERR_FORBIDDEN || denial.length != 4 ||
+        serial_log_rd32(denial.data, 0) != SERIAL_ERR_DENIED)
+        fail("[child-spawn-parent] FAIL serial input authority\n");
+    serial_log_puts(&log_channel, "[child-spawn-parent] OK: serial input denied\n");
+#endif
+    serial_log_puts(&log_channel, "[child-spawn-parent] OK: serial configuration denied\n");
+#endif
     run_generation(0);
     park();
 }

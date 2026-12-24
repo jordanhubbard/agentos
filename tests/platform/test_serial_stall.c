@@ -7,9 +7,9 @@
 #include "../../services/serial-mux/serial_pd.c"
 
 static uint32_t regs[1024];
-static uint8_t page[4096];
+static uint8_t page[2][SERIAL_TRANSFER_PAGE];
 static sel4_msg_t req, rep;
-static const sel4_badge_t owner = 0;
+static const sel4_badge_t owner = SERIAL_TRANSFER_BADGE(0);
 
 static uint32_t dispatch(uint32_t op, uint32_t length, uint32_t value)
 {
@@ -32,15 +32,16 @@ static void check_transfer_pages(void)
     serial_pd_test_init();
     uart_mmio_vaddr = (uintptr_t)regs;
     serial_shmem_vaddr = (uintptr_t)pages;
-    test_transfer_mask = 3;
+    test_policy.clients = 3;
     uint32_t index;
     assert(!transfer_index(SERIAL_TRANSFER_BADGE(63), &index));
-    test_transfer_mask |= UINT64_C(1) << 63;
+    test_policy.clients |= UINT64_C(1) << 63;
     assert(transfer_index(SERIAL_TRANSFER_BADGE(63), &index) && index == 64);
-    test_transfer_mask = 3;
+    test_policy.clients = 3;
     hw_ready = true;
     regs[UART_FR/4] = UART_FR_RXFE;
     const uint64_t first = SERIAL_TRANSFER_BADGE(0), next = SERIAL_TRANSFER_BADGE(1);
+    test_policy.receive = 3;
     uint64_t bad[] = {1, first | 1, first ^ (UINT64_C(1) << 48),
                       SERIAL_TRANSFER_BADGE(2), SERIAL_TRANSFER_BADGE(64), UINT64_MAX};
     req = (sel4_msg_t){.opcode = MSG_SERIAL_OPEN, .length = 4};
@@ -74,9 +75,63 @@ static void check_transfer_pages(void)
     puts("PASS: PL011 caller-private TX/RX, invalid badges and slot reuse");
 }
 
+static void check_operation_grants(void)
+{
+    static uint8_t pages[3][SERIAL_TRANSFER_PAGE];
+    const sel4_badge_t reader = SERIAL_TRANSFER_BADGE(0);
+    const sel4_badge_t writer = SERIAL_TRANSFER_BADGE(1);
+    serial_pd_test_init();
+    test_policy.clients = 3;
+    test_policy.receive = 1;
+    serial_shmem_vaddr = (uintptr_t)pages;
+    uart_mmio_vaddr = (uintptr_t)regs;
+    regs[UART_FR/4] = UART_FR_RXFE;
+    hw_ready = true;
+    req = (sel4_msg_t){.opcode = MSG_SERIAL_OPEN, .length = 4};
+    assert(serial_pd_dispatch_one(reader, &req, &rep) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 0);
+    assert(serial_pd_dispatch_one(writer, &req, &rep) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 1);
+    deliver_rx('Y', SERIAL_ERR_PARITY);
+    assert(clients[0].rx_count == 1 && clients[0].err_flags == SERIAL_ERR_PARITY);
+    assert(!clients[1].rx_count && !clients[1].err_flags);
+    assert(clients[1].rx.head == clients[1].rx.tail);
+    req.opcode = MSG_SERIAL_READ;
+    req.length = 8;
+    data_wr32(req.data, 4, 1u);
+    assert(serial_pd_dispatch_one(reader, &req, &rep) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 1);
+    assert(pages[1][0] == 'Y');
+    data_wr32(req.data, 0, 1u);
+    pages[2][SERIAL_SHMEM_SLOT_OFFSET(1)] = '!';
+    assert(serial_pd_dispatch_one(writer, &req, &rep) == SEL4_ERR_FORBIDDEN);
+    assert(rep.length == 4 && data_rd32(rep.data, 0) == SERIAL_ERR_DENIED);
+    assert(pages[2][SERIAL_SHMEM_SLOT_OFFSET(1)] == '!');
+    data_wr32(req.data, 0, 0);
+    req.opcode = MSG_SERIAL_CONFIGURE;
+    req.length = 12;
+    data_wr32(req.data, 4, 9600u);
+    uint32_t prior = regs[UART_IBRD/4];
+    assert(serial_pd_dispatch_one(reader, &req, &rep) == SEL4_ERR_FORBIDDEN);
+    assert(rep.length == 4 && data_rd32(rep.data, 0) == SERIAL_ERR_DENIED);
+    assert(regs[UART_IBRD/4] == prior && clients[0].baud == 115200u);
+    req.opcode = MSG_SERIAL_CLOSE;
+    req.length = 4;
+    assert(serial_pd_dispatch_one(reader, &req, &rep) == SEL4_ERR_OK);
+    req.opcode = MSG_SERIAL_OPEN;
+    assert(serial_pd_dispatch_one(writer, &req, &rep) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 0);
+    deliver_rx('Z', SERIAL_ERR_OVERRUN);
+    assert(!clients[0].receive && !clients[0].configure);
+    assert(!clients[0].rx_count && !clients[0].err_flags);
+    puts("PASS: PL011 input and baud authority, RX counters, errors and reuse");
+}
+
 int main(void)
 {
     serial_pd_test_init();
+    test_policy.clients = 1;
+    test_policy.configure = 1;
     uart_mmio_vaddr = (uintptr_t)regs;
     serial_shmem_vaddr = (uintptr_t)page;
     regs[UART_CR/4] = 0x123;
@@ -93,7 +148,7 @@ int main(void)
     assert(dispatch(MSG_SERIAL_WRITE, 8, 3) == SEL4_ERR_BUSY);
     receipt(SERIAL_ERR_UNAVAILABLE, 0);
     serial_shmem_vaddr = (uintptr_t)page;
-    memcpy(page, "TX!", 3);
+    memcpy(page[1], "TX!", 3);
     assert(serial_pd_dispatch_one(owner + 1, &req, &rep) == SEL4_ERR_BAD_ARG);
     assert(!regs[UART_DR/4] && rep.length == 4 && !clients[0].tx_count);
     assert(dispatch(MSG_SERIAL_WRITE, 8, 3) == SEL4_ERR_BUSY);
@@ -127,5 +182,6 @@ int main(void)
     assert(dispatch(MSG_SERIAL_WRITE, 8, 2) == SEL4_ERR_BUSY);
     receipt(SERIAL_ERR_UNAVAILABLE, 0);
     check_transfer_pages();
+    check_operation_grants();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }

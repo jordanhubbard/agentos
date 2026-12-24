@@ -8,7 +8,7 @@
 void log_serial_driver_check_owners(void)
 {
     const sel4_badge_t first = SERIAL_TRANSFER_BADGE(1), second = SERIAL_TRANSFER_BADGE(2);
-    test_transfer_mask = 6;
+    test_policy.clients = 6;
     const uint32_t ops[] = {MSG_SERIAL_READ, MSG_SERIAL_WRITE, MSG_SERIAL_CONFIGURE,
                            MSG_SERIAL_STATUS, MSG_SERIAL_CLOSE};
     const uint32_t lengths[] = {8, 8, 12, 4, 4};

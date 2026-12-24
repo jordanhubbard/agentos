@@ -250,8 +250,10 @@ The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds 
 The default Arm serial reservation is 5 ms per 500 ms, preserving a 1% share. The original one-second requester period can still produce near-second waits. Explicit receiver and pressure profiles keep their own reservations.
 The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
 The PL011 service now binds each open slot to the full caller badge and
-validates IPC frame sizes before dispatch. Trusted diagnostic clients still
-share a writable page and the UART stream. The child test checks peer
+validates IPC frame sizes before dispatch. Arm diagnostic clients share
+the output stream. Each has its own [staging page](docs/qualification/dec24/serial-pages/README.md).
+Only designated test images grant input or configuration to specific callers.
+The child test checks peer
 responses while its own object pool is exhausted.
 The [serial timing probe](docs/qualification/dec24/serial/README.md)
 separates elapsed IPC, validation and publication, and notification time

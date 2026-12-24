@@ -61,7 +61,12 @@ static serial_log_t g_test_log = {
 };
 
 void microkit_dbg_putc(int c) { serial_log_putc(&g_test_log, (char)c); }
-void microkit_dbg_puts(const char *s) { serial_log_puts(&g_test_log, s); }
+/* TAP builds a line from several calls. Flush on newline or buffer limit
+ * so concurrent diagnostics cannot splice between fields of a short line. */
+void microkit_dbg_puts(const char *s)
+{
+    for (; s && *s; ++s) microkit_dbg_putc(*s);
+}
 void microkit_dbg_put32(seL4_Uint32 x)
 {
     char buf[11];

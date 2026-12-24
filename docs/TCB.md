@@ -98,12 +98,17 @@ diagnostic trusts firmware, U-Boot, the debug kernel and Microkit monitor.
 Its worker and observer own no device frames, guest memory or IRQs.
 
 On the PL011 path the trusted driver checks the opening endpoint badge on
-every client-slot call and rejects requests of the wrong size. Its transfer
-page remains writable by multiple diagnostic clients (the allowlist at
-`g_serial_shmem_frame_cap` in `kernel/agentos-root-task/src/main.c`).
-Slot checks protect dispatch only. Keep those clients within the same trust
-boundary for UART data. They can change shared bytes, consume free slots and
-receive replicated input. Do not grant this interface to arbitrary agents.
+every client-slot call and rejects requests of the wrong size. Arm root
+allocates a 4 KiB page per allowlisted PD and reserves badge zero for its
+own page. The driver can access all pages. Root supplies a read-only policy
+for its sparse page bank, input and baud changes. Protect descriptor names
+and minting of endpoint caps. Delegating the same badge would share identity.
+Ordinary diagnostic clients may write but cannot subscribe to UART input
+or reconfigure the port. The IRQ test parent gets input and the contract
+runner gets both operations in their respective test images.
+Output has no authenticated origin. Clients can consume all free slots or
+interfere with timing. Do not grant this interface to arbitrary agents.
+See [operation tests](qualification/dec24/serial-authority/README.md).
 The x86 driver and the separate virtio serial queues have distinct contracts.
 The [v0.8.0 release](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0)
 at `619652b34fa9458338fd69514773a86a167ce992` qualifies VNET routing and CRUD

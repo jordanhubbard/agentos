@@ -54,7 +54,9 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 24
 
-[Paired pressure](qualification/dec24/trace-fanout/README.md) passed all 30 protocol and authority checks but only 11 complete cost checks.
+[Arm PL011 diagnostics](qualification/dec24/serial-authority/README.md) now have per-caller staging pages. Only designated test callers get input or baud authority. Shared output and slot exhaustion still constrain tenant use.
+
+[Paired pressure](qualification/dec24/trace-fanout/README.md) passed all 30 protocol and authority checks but only 11 complete cost checks. [After the PL011 changes](qualification/dec24/serial-authority/README.md#paired-cost-on-the-combined-source), 30/30 passed function and authority again and 10/30 met every cost limit.
 
 [Child scheduling tests](qualification/dec24/trace-join/README.md) left the serial cost target open. See the [response ownership tests](qualification/dec24/child-handoff/README.md) for the separate isolation check.
 

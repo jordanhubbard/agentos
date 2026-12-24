@@ -1,0 +1,13 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+AOS_TRACE_PAIRED=1 cargo xtask qualify trace-series
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask qualify trace-series`
+Qualification evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/pages503/policy/measure/_build/evidence/trace-series-zsUqG7
+{"elapsed_ms":397,"error":"M3 cost exceeded, see timings.json","evidence":null,"passed":false,"schema":1,"suite":"trace-series"}
+Error: M3 cost exceeded, see timings.json
+make: *** [mk/qualification.mk:93: qualification-trace-paired] Error 1

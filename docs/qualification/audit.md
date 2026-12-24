@@ -109,11 +109,14 @@ the 15 default names. Optional test and x86 owners are identified separately.
   confidence, P0. Root mints distinct caller badges. The new dispatcher checks
   the whole badge and length before slot access and clears unused reply words.
   A caller reusing its own badge and index still has no generation check.
-  The existing shared transfer page and broadcast input require mutual
-  trust. Before admitting tenants, either retire direct access in favor of
-  the frontend or grant private buffers, quotas and generation-tagged handles.
-  Both change the client ABI. Require the M2/M3 negative cases on both sides
-  of any upgrade. The service may still run out of open slots.
+  Shared staging let a writer corrupt another caller's output without
+  invoking IPC. Opening a slot exposed physical input and permitted baud
+  changes. High severity and confidence, P0. [Per-PD pages](dec24/serial-pages/README.md)
+  and [explicit grants](dec24/serial-authority/README.md) retain the Arm
+  client layout. Deploy root and driver together. Mixed versions are unsafe.
+  Before tenant admission, mediate output through the frontend or add quotas
+  and generation-tagged handles. Repeat M2/M3 denial tests after upgrades.
+  A caller can still exhaust slots or forge output on the shared sink.
 * **Guest** follows `guest-profiles/buildroot.toml`, `xtask/src/cmd_fetch_guest.rs`,
   `platform/guest-vmm/guest_vmm.c`, `platform/net-virt`, `libvmm`,
   `services/command-console` and `services/vm-manager`. Boot profile pins

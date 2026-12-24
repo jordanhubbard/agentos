@@ -63,6 +63,7 @@ typedef struct {
 #define SEL4_ERR_BAD_ARG     4u
 #define SEL4_ERR_NO_MEM      5u
 #define SEL4_ERR_BUSY        6u
+#define SEL4_ERR_FORBIDDEN    9u
 
 typedef uint32_t (*sel4_handler_fn)(sel4_badge_t badge,
                                      const sel4_msg_t *req,
@@ -194,6 +195,7 @@ typedef struct {
 typedef struct {
     bool      open;
     sel4_badge_t owner;
+    bool      receive, configure;
     uint32_t  port_id;
     uint32_t  baud;
     uint32_t  flags;
@@ -218,11 +220,11 @@ uintptr_t uart_mmio_vaddr = 0x10001000UL;
 
 #ifdef AGENTOS_TEST_HOST
 uintptr_t serial_shmem_vaddr;
-static uint64_t test_transfer_mask;
-#define SERIAL_TRANSFER_MASK test_transfer_mask
+static serial_transfer_policy_t test_policy;
+#define SERIAL_POLICY test_policy
 #else
 static const uintptr_t serial_shmem_vaddr = SERIAL_TRANSFER_SERVER_VA;
-#define SERIAL_TRANSFER_MASK (*(const volatile uint64_t *)SERIAL_TRANSFER_CONFIG_VA)
+#define SERIAL_POLICY (*(const volatile serial_transfer_policy_t *)SERIAL_TRANSFER_CONFIG_VA)
 #endif
 
 /* A request supplies no frame index. Reject malformed and unassigned
@@ -236,7 +238,7 @@ static bool transfer_index(sel4_badge_t badge, uint32_t *page)
     }
     uint32_t index = (uint32_t)(badge >> 32) & 0xffffu;
     if (index >= SERIAL_TRANSFER_CLIENTS || badge != SERIAL_TRANSFER_BADGE(index) ||
-        !(SERIAL_TRANSFER_MASK & (UINT64_C(1) << index))) return false;
+        !(SERIAL_POLICY.clients & (UINT64_C(1) << index))) return false;
     *page = index + 1u;
     return true;
 }
@@ -419,6 +421,16 @@ static uint32_t rx_drain(rx_ring_t *r, uint8_t *dst, uint32_t max)
 
 /* ── Hardware RX poll ────────────────────────────────────────────────────── */
 
+static void deliver_rx(uint8_t c, uint32_t err)
+{
+    for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
+        if (!clients[i].open || !clients[i].receive || clients[i].port_id != 0) continue;
+        rx_push(&clients[i].rx, c);
+        clients[i].rx_count++;
+        clients[i].err_flags |= err;
+    }
+}
+
 static void poll_hw_rx(void)
 {
     if (!hw_ready) return;
@@ -432,13 +444,7 @@ static void poll_hw_rx(void)
         if (dr & UART_DR_FE) err |= SERIAL_ERR_FRAMING;
         if (dr & UART_DR_PE) err |= SERIAL_ERR_PARITY;
 
-        /* Deliver to every open slot on port_id 0 (default physical port) */
-        for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
-            if (!clients[i].open || clients[i].port_id != 0) continue;
-            rx_push(&clients[i].rx, c);
-            clients[i].rx_count++;
-            if (err) clients[i].err_flags |= err;
-        }
+        deliver_rx(c, err);
     }
 
     pl011_wr(UART_ICR, 0x7FFu);  /* clear all interrupt flags */
@@ -460,7 +466,10 @@ static void poll_hw_rx(void)
 static uint32_t handle_open(sel4_badge_t badge, const sel4_msg_t *req,
                               sel4_msg_t *rep, void *ctx)
 {
-    (void)badge; (void)ctx;
+    (void)ctx;
+    uint32_t page;
+    if (!transfer_index(badge, &page)) return SEL4_ERR_BAD_ARG;
+    uint64_t bit = page ? UINT64_C(1) << (page - 1u) : 0;
 
     uint32_t port_id = data_rd32(req->data, 0);
 
@@ -469,6 +478,8 @@ static uint32_t handle_open(sel4_badge_t badge, const sel4_msg_t *req,
 
         clients[i].open      = true;
         clients[i].owner     = badge;
+        clients[i].receive   = (SERIAL_POLICY.receive & bit) != 0;
+        clients[i].configure = (SERIAL_POLICY.configure & bit) != 0;
         clients[i].port_id   = port_id;
         clients[i].baud      = 115200;
         clients[i].flags     = 0;
@@ -603,6 +614,11 @@ static uint32_t handle_read(sel4_badge_t badge, const sel4_msg_t *req,
         rep->length = 8;
         return SEL4_ERR_BAD_ARG;
     }
+    if (!clients[slot].receive) {
+        data_wr32(rep->data, 0, SERIAL_ERR_DENIED);
+        rep->length = 4;
+        return SEL4_ERR_FORBIDDEN;
+    }
 
     poll_hw_rx();
 
@@ -688,6 +704,11 @@ static uint32_t handle_configure(sel4_badge_t badge, const sel4_msg_t *req,
         rep->length = 4;
         return SEL4_ERR_BAD_ARG;
     }
+    if (!clients[slot].configure) {
+        data_wr32(rep->data, 0, SERIAL_ERR_DENIED);
+        rep->length = 4;
+        return SEL4_ERR_FORBIDDEN;
+    }
 
     /* Reprogram hardware only for the "master" port (port_id == 0).
      * Virtual ports share the physical baud rate. */
@@ -758,10 +779,7 @@ static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
     default: return SEL4_ERR_INVALID_OP;
     }
     if (req->length != length) return SEL4_ERR_BAD_ARG;
-    if (req->opcode == MSG_SERIAL_OPEN) {
-        uint32_t page;
-        if (!transfer_index(badge, &page)) return SEL4_ERR_BAD_ARG;
-    } else {
+    if (req->opcode != MSG_SERIAL_OPEN) {
         uint32_t slot = data_rd32(req->data, 0);
         if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open ||
             clients[slot].owner != badge) {
@@ -785,7 +803,7 @@ static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
 void serial_pd_test_init(void)
 {
     hw_ready = false;
-    test_transfer_mask = 0;
+    test_policy = (serial_transfer_policy_t){0};
 
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
         clients[i].open      = false;

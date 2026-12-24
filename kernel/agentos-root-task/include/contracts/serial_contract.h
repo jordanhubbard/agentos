@@ -12,7 +12,8 @@
  *   - The PL011 mux permits multiple clients of the same UART. A slot
  *     belongs to the endpoint badge that opened it until close. Foreign
  *     and closed slots both return SERIAL_ERR_BAD_SLOT. Per-caller transfer
- *     pages and broadcast UART input are restricted to trusted clients.
+ *     pages are restricted to trusted clients. READ and CONFIGURE also
+ *     require separate grants. Port zero does not imply permission.
  *   - PL011 requests use the full sel4_msg_t frame and exactly the data
  *     length of the corresponding request struct.
  *   - MSG_SERIAL_WRITE data must be placed in serial_shmem before the call.
@@ -43,9 +44,15 @@
 #define SERIAL_SHMEM_SLOT_OFFSET(slot) ((uint32_t)(slot) * SERIAL_SHMEM_SLOT_STRIDE)
 /* PL011 only. The client VA and slot offsets stay fixed. Driver page
  * zero is for the unbadged root endpoint. PD i uses driver page i+1.
- * Root supplies the immutable bitmap in a separate read-only page. */
+ * Root supplies the immutable policy in a separate read-only page. */
 #define SERIAL_TRANSFER_PAGE 4096u
 #define SERIAL_TRANSFER_CLIENTS 64u
+/* One bit per PD index. Root diagnostic calls have neither privilege. */
+typedef struct serial_transfer_policy {
+    uint64_t clients;
+    uint64_t receive;
+    uint64_t configure;
+} serial_transfer_policy_t;
 #define SERIAL_TRANSFER_CONFIG_VA 0x2b100000UL
 #define SERIAL_TRANSFER_SERVER_VA (SERIAL_TRANSFER_CONFIG_VA + SERIAL_TRANSFER_PAGE)
 #define SERIAL_TRANSFER_BADGE(i) ((UINT64_C(2) << 48) | ((uint64_t)(i) << 32))
@@ -140,4 +147,5 @@ enum serial_error {
     SERIAL_ERR_BAD_BAUD     = 4,
     SERIAL_ERR_NOT_OPEN     = 5,
     SERIAL_ERR_UNAVAILABLE  = 6,  /* SEL4_ERR_BUSY, preserve accepted prefix */
+    SERIAL_ERR_DENIED       = 7,  /* SEL4_ERR_FORBIDDEN, no hardware access */
 };

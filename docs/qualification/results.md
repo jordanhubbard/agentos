@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+See [Arm serial page isolation](dec24/serial-pages/README.md) and [UART input and configuration grants](dec24/serial-authority/README.md).
 See [active ARM writer revocation](volume.md#revoke-an-active-guest-storage-grant) for the quorum, NBD and guest failure matrix.
 See [grant retirement and crash recovery](dec24/grant-recovery/README.md) and [the updated paired series](dec24/trace-fanout/README.md).
 See [child response ownership](dec24/child-handoff/README.md) for the Arm late writer and withdrawn capability tests.

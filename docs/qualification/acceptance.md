@@ -5043,3 +5043,19 @@ real collector traffic, both RX bursts, pressure and stall recovery.
 The shared-page control must fail. Run the host suite, log isolation
 and collector failure probes, child tests, paired trace and OS gate.
 This changes neither physical UART broadcast nor admission authority.
+
+### PL011 operation authority (#504)
+
+Keep normal Arm diagnostics output-only. Refuse input and baud
+changes before hardware access, retain foreign-slot denials and
+avoid queuing bytes or recording input counts and errors in an
+unauthorized slot. In the IRQ image allow input only to the pressure
+parent, with no configuration authority. In the contract image
+authorize the test runner for both. Exercise the old driver failure,
+the ordinary denial and both positive profiles on Arm QEMU. Check
+revocation by slot reuse on the host and retain the original log,
+paired, guest console and OS regressions.
+
+The first #504 contract run split TAP point 7 around entropy diagnostics.
+Require all 16 points intact on three consecutive Arm boots with strict
+parsing unchanged. Retain the rejected transcript.
