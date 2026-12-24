@@ -277,3 +277,8 @@ sporadic requester trials use the original clock without the plugin.
 [Shortening both endpoint periods](dec24/trace-dual/README.md)
 missed batch rate in six boots. Separate instrumented runs found long
 requester waits after the final reply in 106 of 300 traced batches.
+
+[Deadline-limited polling](dec24/trace-cursor/README.md) checked
+consumption without yielding and detected a withheld wake in six boots.
+All missed the batch latency limit. The series reader now verifies
+stall and recovery directly from the producer-tagged serial lines.

@@ -44,3 +44,5 @@ trace-wait/sporadic/*.txt -text -whitespace
 trace-dual/*.patch -text -whitespace
 trace-dual/*/*.log -text -whitespace
 trace-dual/*/*.txt -text -whitespace
+trace-cursor/*.patch -text -whitespace
+trace-cursor/*/*.log -text -whitespace

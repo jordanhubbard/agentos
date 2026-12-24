@@ -5,17 +5,52 @@ use std::collections::BTreeSet;
 
 const BOOTS: usize = 30;
 
-fn measurements(log: &str, paired: bool) -> Result<(Value, TimingKey)> {
-    let (_, serial) = log
-        .split_once("=== Serial output ===")
-        .context("missing serial output")?;
+fn verified_serial(log: &str) -> Result<&str> {
+    let header = "=== Serial output ===\n";
+    let footer = "\n=====================\n";
+    let (prefix, output) = log.split_once(header).context("missing serial output")?;
+    let (serial, verdict) = output.split_once(footer).context("missing serial footer")?;
     ensure!(
-        serial
+        (prefix.is_empty() || prefix.ends_with('\n'))
+            && !output.contains(header)
+            && !verdict.lines().any(|line| line == footer.trim()),
+        "ambiguous serial output"
+    );
+    ensure!(
+        verdict
             .lines()
-            .any(|l| l.starts_with("PASS [board=qemu_virt_aarch64]:")
-                && l.contains("100 ordered batches of 64")),
+            .filter(|l| l.starts_with("PASS [board=qemu_virt_aarch64]:")
+                && l.contains("100 ordered batches of 64"))
+            .count()
+            == 1,
         "missing verified boot"
     );
+    // The harness repeats markers in its verdict. Only accept collector
+    // evidence inside the serial stream, with the actual producer tag.
+    let events = serial.lines().filter_map(|line| {
+        let msg = line
+            .strip_prefix("\x1b[36m")
+            .unwrap_or(line)
+            .strip_prefix("[child_spawn_parent]\x1b[0m ")?;
+        match msg {
+            "pressure collector ready" => Some("ready"),
+            "peer 001 status ok" => Some("first"),
+            "producer reports incomplete writes=0x00000020" => Some("loss"),
+            "service progressed during stall and trace recovered" => Some("recovered"),
+            _ if msg.starts_with("batch 100 ") => Some("last"),
+            _ if msg.starts_with("producer reports incomplete writes") => Some("unexpected loss"),
+            _ => None,
+        }
+    });
+    ensure!(
+        events.eq(["ready", "first", "last", "loss", "recovered"]),
+        "missing or out-of-order collector evidence"
+    );
+    Ok(serial)
+}
+
+fn measurements(log: &str, paired: bool) -> Result<(Value, TimingKey)> {
+    let serial = verified_serial(log)?;
     let direct = super::super::peer_costs(serial)?;
     let batch = super::super::batch_costs(serial)?;
     let row = if let Some(combined) = super::super::paired_costs(serial, paired)? {
@@ -121,6 +156,85 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn verdict_cannot_supply_missing_collector_evidence() {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        let loss = "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020";
+        let recovery =
+            "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered";
+        let serial = verified_serial(raw).unwrap();
+        assert!(serial.contains(loss) && serial.contains(recovery) && !serial.contains("PASS ["));
+        for bad in [
+            raw.replacen("pressure collector ready", "", 1),
+            raw.replacen(loss, "", 1),
+            raw.replacen(recovery, "", 1),
+            raw.replacen(loss, &loss.replace("parent", "child"), 1),
+            raw.replacen(loss, &loss.replace("0020", "001f"), 1),
+            raw.replacen(recovery, &format!("{recovery}\n{recovery}"), 1),
+            raw.replacen(loss, "swap", 1)
+                .replacen(recovery, loss, 1)
+                .replacen("swap", recovery, 1),
+            format!("{raw}\n=== Serial output ===\n"),
+            format!("{raw}\n=====================\n"),
+        ] {
+            assert!(verified_serial(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn paired_cursor_timeout_precedes_timing_and_matches_schedule() -> Result<()> {
+        let dir =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-cursor");
+        let timeout =
+            "\x1b[36m[child_spawn_parent]\x1b[0m cursor expired under withheld notification";
+        let schedule = "[rt] paired parent and serial 800/20000 with refills";
+        let mut seen = BTreeSet::new();
+        for variant in ["original", "dual"] {
+            for n in 1..=3 {
+                let raw = fs::read_to_string(dir.join(variant).join(format!("{n}.log")))?;
+                let serial = verified_serial(&raw)?;
+                let lines: Vec<_> = serial.lines().collect();
+                let index = |s: &str| {
+                    lines
+                        .iter()
+                        .position(|l| l.ends_with(s))
+                        .context("missing marker")
+                };
+                assert_eq!(lines.iter().filter(|l| **l == timeout).count(), 1);
+                assert!(
+                    index("service progressed during stall and trace recovered")? < index(timeout)?
+                );
+                assert!(
+                    index(timeout)?
+                        < lines
+                            .iter()
+                            .position(|l| l.starts_with("peer-ticks "))
+                            .context("missing timings")?
+                );
+                assert_eq!(
+                    lines.iter().filter(|l| **l == schedule).count(),
+                    usize::from(variant == "dual")
+                );
+                let (measured, key) = measurements(&raw, true)?;
+                assert!(seen.insert(key));
+                let decoded: Value = serde_json::from_slice(&serde_json::to_vec(&measured)?)?;
+                for (label, field) in [
+                    ("peer", "publication"),
+                    ("batch", "batch"),
+                    ("paired", "combined"),
+                ] {
+                    let prefix = format!("[xtask:test] {label} timing ");
+                    let stored = raw
+                        .lines()
+                        .find_map(|l| l.strip_prefix(&prefix))
+                        .context("missing timing")?;
+                    assert_eq!(decoded[field], serde_json::from_str::<Value>(stored)?);
+                }
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn shared_signal_requires_order_complete_timing_and_end_to_end_deadline() {
         let mut log = String::from("[child-spawn-parent] paired trace publication 100 signals\n");

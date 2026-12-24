@@ -4589,3 +4589,29 @@ Separate host times before and after the marker. Account for waits
 of at least 10 ms on either side, matched by role. Preserve misses,
 verify negative replay cases and exclude instrumented runs from cost
 qualification. Retain the original writer and both 20 ms periods.
+
+### Deadline-limited cursor polling (#492)
+
+In disposable paired pressure images, replace the batch yield loop
+with acquire loads of the existing consumer cursor bounded by the
+same guest clock deadline. Do not grant a timer, scheduling control
+or a new notification. After the last timed pair, require the same
+wait to expire with notification withheld for 10 ms and the ring
+unchanged. Require subsequent service progress, 32 losses and
+successful drain recovery. Reject missing or duplicate timeout proof.
+Compare three uninstrumented boots each at the original 2 ms / 50 ms
+and dual 800 µs / 20 ms endpoint settings. Require the existing
+ordering, one-second deadlines and <5% rate loss and <10% p99 increase
+for individual, batch and combined costs on every boot before a
+30-boot campaign. Preserve all misses. Active polling spends the
+requester's own budget and is confined to the experiment.
+
+### Replay of paired and control collector failures (#492)
+
+Offline qualification must verify real serial lines for readiness,
+the last batch, exactly 32 dropped writes and subsequent recovery
+in sequence. Reject missing, duplicated, reordered, incorrectly
+attributed or altered evidence even if the host PASS text still
+quotes those strings. Separate serial content from the process
+verdict and refuse ambiguous boundaries. Exercise the parser on
+both paired and control boots and on the retained six cursor trials.
