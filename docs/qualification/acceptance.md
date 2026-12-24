@@ -3900,3 +3900,34 @@ hold output across drains, retain long-line chunking, keep loss notices
 separate, and account for every affected line on an ambiguous reply.
 Require the real dispatcher host tests before boot trials. Do not
 adopt a scheduler change or collector variant on a small trial alone.
+
+## Loss after grant before dispatch (#493)
+
+Run the Linux seven-net20 planned-parallel ARM workload with grant-loss.
+After source exit and commit, kill and reap the paused receiver with a
+private idle NIC. Require zero synced receiver writes, retained write,
+flush, read and reconnect refusals, stopped provider and unchanged full
+disks. With every other frozen restart predicate true, prove the exact
+grant is present and reject an actual takeover. Require target-2 ownership,
+no activation, no running writers and clean teardown. Replay adjacent
+pre-grant recovery, corrupt disk and post-intent refusal as controls.
+
+### Paired drain attribution (#492)
+
+In an isolated diagnostic build, retain the 100-generation protocol and
+all timing limits. Measure the traced batch through append, return from
+signal and final tail observation. Count yields and require a consistent
+breakdown for each sample. Compare against the original raw campaign
+timings. Extra reads and reporting preclude substituting the probe for
+a cost campaign.
+
+## Installed Rocky EFI kernel upgrade and rollback (#494)
+
+Use the Rocky 9.9 installer, a pinned set of four 741.38.1 RPMs from
+BaseOS and a private disk. Check package signatures in the guest.
+Require a new initramfs and kernel alongside 741.22.1, acknowledged S5
+before changing boot selection, refusal of damaged boot material, and
+disk-only EFI boot of the new kernel. Retain the original selection
+for a separate rollback boot. Require the same machine, filesystem,
+host key and durable state, fresh boot IDs, network and S5. Changing
+GRUB configuration alone cannot establish a GRUB version upgrade.

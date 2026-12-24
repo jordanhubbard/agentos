@@ -539,6 +539,24 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         disk: &str,
         expected: bool,
     ) -> Result<()> {
+        let compare = self.frozen_guard(cut, disk, None)?;
+        let id = &self.instance;
+        let op = format!(
+            "put owner {id}-recovered-3\n\
+            put fence/{id}/target-2 {disk}\n\
+            put audit/{id}/recovered-3 target-2"
+        );
+        self.transition(
+            run,
+            Some("target-2"),
+            Some("recovered-3"),
+            expected,
+            &compare,
+            &op,
+        )
+    }
+
+    fn frozen_guard(&self, cut: &str, disk: &str, granted: Option<u32>) -> Result<String> {
         ensure!(
             !self.spare
                 && [cut, disk]
@@ -557,26 +575,38 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             version(\"audit/{id}/recovered-3\") = \"0\""
         );
         if self.storage_required {
+            let grant = match granted {
+                Some(pid) => format!("value(\"fence/{id}/destination-2\") = \"{pid}-{cut}\""),
+                None => format!("version(\"fence/{id}/destination-2\") = \"0\""),
+            };
             // The transfer fence binds both records to one cut. Refuse
             // even a granted-but-undispatched destination in this path.
             compare.push_str(&format!(
                 "\nvalue(\"fence/{id}/storage-1\") = \"{cut}\"\n\
-                 version(\"fence/{id}/destination-2\") = \"0\"\n\
+                 {grant}\n\
                  version(\"fence/{id}/retired-2\") = \"0\""
             ));
         }
-        let op = format!(
-            "put owner {id}-recovered-3\n\
-            put fence/{id}/target-2 {disk}\n\
-            put audit/{id}/recovered-3 target-2"
-        );
+        Ok(compare)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn require_granted_only(
+        &mut self,
+        run: &Run,
+        cut: &str,
+        disk: &str,
+        pid: u32,
+    ) -> Result<()> {
+        ensure!(self.storage_required && pid > 0, "missing storage grant");
+        let present = self.frozen_guard(cut, disk, Some(pid))?;
         self.transition(
             run,
             Some("target-2"),
-            Some("recovered-3"),
-            expected,
-            &compare,
-            &op,
+            Some("grant-only"),
+            true,
+            &present,
+            "get owner",
         )
     }
 

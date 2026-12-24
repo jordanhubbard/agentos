@@ -1,0 +1,47 @@
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index 23274e8220..576ccf841c 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -172,6 +172,7 @@ static struct peer_timing slowest[2];
+ static uint32_t batch_samples[AOS_CHILD_GENERATIONS][2];
+ #ifdef AGENTOS_TRACE_PAIRED
+ static uint64_t pending_since;
++static uint32_t phases[AOS_CHILD_GENERATIONS][4];
+ static uint32_t drain_ticks[AOS_CHILD_GENERATIONS], pair_signals;
+ #endif
+ #endif
+@@ -298,11 +299,21 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+             if (aos_log_ring_write(ring, line) != sizeof(line)-1u)
+                 fail("[child-spawn-parent] FAIL batch write\n");
+ #endif
++            uint64_t appended = ticks();
+             seL4_Signal(AOS_LOG_NOTIFY_CAP);
++            uint64_t signaled = ticks();
++            uint32_t yields = 0;
+             while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+                 if (ticks() - start >= AOS_CHILD_PEER_HZ) break;
++                ++yields;
+                 seL4_Yield();
+             }
++            uint64_t consumed = ticks();
++            uint32_t *row = phases[generation - 1];
++            row[0] = appended - start;
++            row[1] = signaled - appended;
++            row[2] = consumed - signaled;
++            row[3] = yields;
+         }
+         uint64_t finished = ticks();
+         uint64_t elapsed = finished - start;
+@@ -910,6 +921,12 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+         decimal(i + 1u);
+         serial_log_putc(&log_channel, ' ');
+         decimal(drain_ticks[i]);
++        serial_log_puts(&log_channel, "\nbatch-phases ");
++        decimal(i + 1u);
++        for (unsigned k = 0; k < 4; ++k) {
++            serial_log_putc(&log_channel, ' ');
++            decimal(phases[i][k]);
++        }
+         serial_log_putc(&log_channel, '\n');
+ #endif
+ #endif

@@ -165,6 +165,35 @@ impl Target {
         let before = writes::records(&File::open(source)?, id)?;
         let after = writes::records(&File::open(path)?, id)?;
         let synced = verify_writes(&log, pid, before, after)?;
+        self.invalidate(run, path, pid, hash, synced, before, after)
+    }
+    pub(in super::super::super) fn revoke_paused(
+        &mut self,
+        run: &Run,
+        id: &str,
+        path: &Path,
+        pid: u32,
+        pin: &str,
+    ) -> Result<()> {
+        self.readback(run, id, "final", pin)?;
+        let log = fs::read_to_string(run.dir.join("provider-destination.log"))?;
+        ensure!(
+            !log.lines().any(|l| l.starts_with("synced ")),
+            "paused receiver wrote to disk"
+        );
+        let count = writes::records(&File::open(path)?, id)?;
+        self.invalidate(run, path, pid, pin.to_owned(), 0, count, count)
+    }
+    fn invalidate(
+        &mut self,
+        run: &Run,
+        path: &Path,
+        pid: u32,
+        hash: String,
+        synced: usize,
+        before: usize,
+        after: usize,
+    ) -> Result<()> {
         let next = grant()?;
         ensure!(
             next != self.key && advance(&self.dir, &self.key, &next)?,

@@ -88,6 +88,9 @@ The [in-flight grant test](docs/qualification/dec24/node-agents/README.md#grant-
 The [protected receiver](docs/qualification/receiver.md#post-fence-ram-repair) retains a checked source RAM image until the local handoff ends. It can repair RAM once on the same isolated receiver before granting execution.
 The [receiver loss experiment](docs/qualification/receiver.md#receiver-loss-after-import) retires a paused receiver and its volume service before creating a new pair. The controller retains the guest handoff and its isolated network peer across the process change.
 The [pre-grant loss trial](docs/qualification/dec24/live-cold/README.md) cold boots from verified disk only while the trusted controller can prove local process exit and the quorum confirms no storage grant or dispatch. It loses guest RAM and active connections.
+The [grant-loss trials](docs/qualification/dec24/grant/README.md) revoke the
+local disk key after killing the paused receiver. The recorded grant alone
+blocks frozen restart, even before dispatch intent.
 The [reserved variant](docs/qualification/receiver.md#reserved-receiver-after-import) pays for a third board during source execution. It transfers the frozen guest to that paused board only after retiring the first destination and rechecking the fence.
 The [parallel option](docs/qualification/receiver.md#parallel-spare-transfer) overlaps spare RAM and disk staging and then runs both final RAM readers together. The controller joins the workers before advancing either barrier.
 The [storage loss experiment](docs/qualification/receiver.md#storage-service-loss) keeps the imported guest paused while its NBD backend fails. It checks the failed read, retires the board, rechecks ownership and uses a separately admitted spare. The controller can copy rescue RAM during the frozen source sweep.
@@ -244,7 +247,9 @@ Both retain their one percent shares.
 The [paired trace experiment](docs/qualification/dec24/trace-paired/README.md)
 uses one notification for two records in a finite producer. The existing
 collector and normal notification policy are unchanged. Both 30-boot
-profiles missed the tracing cost targets.
+profiles missed the tracing cost targets. In [three diagnostic boots](docs/qualification/dec24/trace-phases/README.md),
+most batch time elapsed before notification. The breakdown includes
+ordinary service work and does not isolate the extra cost of tracing.
 
 This document describes the implemented system and its supported composition
 boundaries. It replaces the original March 2026 vision document, which remains

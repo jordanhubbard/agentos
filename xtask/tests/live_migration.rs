@@ -609,3 +609,115 @@ fn committed_loss_distinguishes_pregrant_recovery_from_dispatch() {
         assert_eq!(evidence["released"], true);
     }
 }
+
+#[test]
+fn granted_receiver_loss_fences_both_sides_of_dispatch_intent() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/grant");
+    for name in ["grant", "intent"] {
+        let read = |file: &str| fs::read_to_string(root.join(name).join(file)).unwrap();
+        let result: Value = serde_json::from_str(&read("result.json")).unwrap();
+        let events: Vec<Value> = read("events.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap()["event"].clone())
+            .collect();
+        let index = |field: &str, value: &str| {
+            let indices: Vec<_> = events
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| (e[field] == value).then_some(i))
+                .collect();
+            assert_eq!(indices.len(), 1, "{field} {value}");
+            indices[0]
+        };
+        let phase = |value: &str| index("phase", value);
+        assert_eq!(result["passed"], true);
+        assert_eq!(result["cleanup"]["children_remaining"], 0);
+        assert_eq!(result["cleanup"]["scratch_removed"], true);
+        let receipt = &result["evidence"];
+        assert_eq!(receipt["committed_owner"], "target-2");
+        assert_eq!(receipt["activated"], false);
+        assert_eq!(receipt["running_writers"], 0);
+        assert_eq!(receipt["grant_revoked"], true);
+        assert_eq!(
+            receipt["live_fault"],
+            if name == "grant" {
+                "grant-loss"
+            } else {
+                "loss"
+            }
+        );
+        assert!(receipt.get("live_migration").is_none());
+        let granted = phase("destination-writer");
+        let lost = phase("granted-loss");
+        let revoked = phase("destination-revoked");
+        let refused = index("to", "recovered-3");
+        let end = phase(if name == "grant" {
+            "granted-cold-refused"
+        } else {
+            "post-intent-cold-refused"
+        });
+        assert!(phase("source-reaped") < phase("commit") && phase("commit") < granted);
+        assert!(granted < lost && lost < revoked && revoked < refused && refused < end);
+        assert!(events.iter().all(|e| !matches!(
+            e["phase"].as_str(),
+            Some("dispatched" | "application-receipt" | "recovery-stage" | "cold-http")
+        )));
+        let pid = events[granted]["pid"].as_u64().unwrap();
+        let cut = events[granted]["cut"].as_str().unwrap();
+        assert!(pid > 0 && cut.len() == 64);
+        assert_eq!(events[lost]["pid"], pid);
+        assert_eq!(events[lost]["cut"], cut);
+        assert_eq!(events[lost]["paused"], true);
+        assert_eq!(events[lost]["nic_idle"], true);
+        let revoke = &events[revoked];
+        assert_eq!(revoke["pid"], pid);
+        assert_eq!(revoke["writes"], 0);
+        assert!(revoke["first"].as_u64().unwrap() > 0);
+        assert_eq!(revoke["first"], revoke["total"]);
+        assert_eq!(
+            read("destination-retained.log").trim(),
+            "retained write flush read reconnect denied"
+        );
+        for side in [&events[revoked..refused], &events[refused + 1..end]] {
+            assert!(side
+                .iter()
+                .any(|e| e["to"] == "rollback-1" && e["result"] == "FAILURE"));
+        }
+        assert_eq!(
+            revoke["denied"],
+            serde_json::json!(["write", "flush", "read", "reconnect"])
+        );
+        assert_eq!(events[end]["disk"], revoke["disk"]);
+        assert_eq!(events[end]["cut"], cut);
+        assert_eq!(events[refused]["result"], "FAILURE");
+        if name == "intent" {
+            assert!(granted < phase("dispatch-intent") && phase("dispatch-intent") < lost);
+            continue;
+        }
+        assert!(events
+            .iter()
+            .all(|e| e["phase"] != "dispatch-intent" && e["to"] != "dispatch"));
+        let probe = index("to", "grant-only");
+        assert!(revoked < probe && probe < refused);
+        assert_eq!(events[probe]["result"], "SUCCESS");
+        let id = events[probe]["instance"].as_str().unwrap();
+        let grant = format!("fence/{id}/destination-2");
+        for (file, outcome) in [("present.log", "SUCCESS"), ("takeover.log", "FAILURE")] {
+            assert_eq!(
+                read(file).trim(),
+                format!("{outcome}\n\nowner\n{id}-target-2")
+            );
+        }
+        let positive = read("present.in");
+        let negative = read("takeover.in");
+        let guard = positive.split_once("\n\n").unwrap().0;
+        let present = format!("value(\"{grant}\") = \"{pid}-{cut}\"");
+        assert!(guard.contains(&present));
+        assert!(guard.contains(&format!("version(\"activation/{id}/target-2\") = \"0\"")));
+        assert_eq!(
+            guard.replace(&present, &format!("version(\"{grant}\") = \"0\"")),
+            negative.split_once("\n\n").unwrap().0
+        );
+        assert!(negative.contains(&format!("put owner {id}-recovered-3")));
+    }
+}

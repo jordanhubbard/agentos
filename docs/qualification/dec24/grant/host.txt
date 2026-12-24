@@ -1,0 +1,8 @@
+test result: ok. 390 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.18s
+test granted_receiver_loss_fences_both_sides_of_dispatch_intent ... ok
+test committed_loss_distinguishes_pregrant_recovery_from_dispatch ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test collector_delay_is_bounded_by_the_charged_batch ... ok
+test result: ok. 390 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.18s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.

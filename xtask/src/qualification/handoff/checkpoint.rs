@@ -122,6 +122,7 @@ enum ColdLoss {
 pub(super) struct CopyPlan {
     cold_loss: Option<ColdLoss>,
     limit_fault: bool,
+    grant_loss: bool,
     loss_fault: bool,
     pub reserved_receiver: bool,
     pub stream: bool,
@@ -150,12 +151,13 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         Some("cold-damage") => Some(ColdLoss::Damage),
         _ => None,
     };
+    let grant_loss = fault.as_deref() == Some(std::ffi::OsStr::new("grant-loss"));
     if let Some(v) = &fault {
         ensure!(
             guest_clock::live()
                 && (v == "limit"
                     || v == "loss"
-                    || (cold_loss.is_some()
+                    || ((cold_loss.is_some() || grant_loss)
                         && cfg!(target_os = "linux")
                         && matches!(suite, Suite::CheckpointFpMove)
                         && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20")))
@@ -398,6 +400,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     Ok(CopyPlan {
         cold_loss,
         limit_fault,
+        grant_loss,
         loss_fault,
         reserved_receiver: std::env::var("AOS_FP_TARGET_SCAN").is_ok_and(|v| backing::reserved(&v)),
         stream,
@@ -498,6 +501,7 @@ pub(super) fn test(
     let CopyPlan {
         cold_loss,
         limit_fault,
+        grant_loss,
         loss_fault,
         reserved_receiver,
         stream,
@@ -1564,6 +1568,7 @@ pub(super) fn test(
             cluster: cluster.as_mut(),
             admission: None,
             cold_loss,
+            grant_loss,
             loss: loss_fault
                 || matches!(
                     suite,
@@ -1677,6 +1682,15 @@ pub(super) fn test(
                     "missing pre-grant recovery"
                 );
                 result["live_fault"] = json!("cold");
+            } else if grant_loss {
+                ensure!(
+                    result["grant_revoked"] == true
+                        && result["committed_owner"] == "target-2"
+                        && result["running_writers"] == 0
+                        && result["activated"] != true,
+                    "missing granted receiver loss"
+                );
+                result["live_fault"] = json!("grant-loss");
             } else if loss_fault {
                 ensure!(
                     result["committed_owner"] == "target-2" && result["activated"] != true,

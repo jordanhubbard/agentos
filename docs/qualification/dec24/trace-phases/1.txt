@@ -1,0 +1,404 @@
+[xtask:test] peer timing {"baseline_max":2916136,"baseline_median":5339.5,"baseline_p99":2727059,"calls_per_sample":1,"hz":62500000,"median_rate_loss":0.09553654611671047,"p99_latency_increase":-0.14950318273275354,"pairs":100,"peak_phases":[{"generation":7,"ipc":2916068,"notify":0,"traced":0,"validation_and_publish":68},{"generation":8,"ipc":2892205,"notify":0,"traced":1,"validation_and_publish":247}],"traced_max":2892452,"traced_median":5903.5,"traced_p99":2319355,"within_cost_target":false}
+[xtask:test] batch timing {"baseline_max":12693518,"baseline_median":3240796.0,"baseline_p99":6564261,"calls_per_sample":64,"hz":62500000,"median_rate_loss":0.09105656670931672,"p99_latency_increase":0.9180360134979397,"pairs":100,"traced_max":12876851,"traced_median":3565454.0,"traced_p99":12590489,"within_cost_target":false}
+[xtask:test] paired timing {"baseline_max":12699800,"baseline_median":3369401.5,"baseline_p99":8944131,"calls_per_sample":65,"drain_max":19154438,"drain_p99":18735379,"hz":62500000,"median_rate_loss":0.07006805302657604,"p99_latency_increase":0.41013140348682287,"pairs":100,"traced_max":13023725,"traced_median":3623277.5,"traced_p99":12612400,"within_cost_target":false}
+peer-ticks 1 4877 20003
+batch-ticks 1 3099673 3195529
+peer-drain 1 3227048
+batch-phases 1 3163048 27369 1269 0
+peer-ticks 2 8312 10832
+batch-ticks 2 3136419 3206899
+peer-drain 2 6354511
+batch-phases 2 3184444 22320 51 0
+peer-ticks 3 3420 5058
+batch-ticks 3 3138029 6065563
+peer-drain 3 6074314
+batch-phases 3 6039838 25522 103 0
+peer-ticks 4 5295 4109
+batch-ticks 4 3147822 3156252
+peer-drain 4 6308526
+batch-phases 4 3082523 22317 50806 1
+peer-ticks 5 3506 5440
+batch-ticks 5 3129173 3156206
+peer-drain 5 3165454
+batch-phases 5 3133686 22382 52 0
+peer-ticks 6 5384 3716
+batch-ticks 6 3164277 3147803
+peer-drain 6 6316414
+batch-phases 6 3127069 20597 53 0
+peer-ticks 7 2916136 5126
+batch-ticks 7 3161700 3146589
+peer-drain 7 6068319
+batch-phases 7 219012 20986 2906462 2
+peer-ticks 8 4901 2892452
+batch-ticks 8 3198245 3256898
+peer-drain 8 9347978
+batch-phases 8 3234707 22041 64 0
+peer-ticks 9 3403 5074
+batch-ticks 9 3113206 3146675
+peer-drain 9 3155479
+batch-phases 9 3124495 22035 55 0
+peer-ticks 10 5175 4093
+batch-ticks 10 3145466 3168816
+peer-drain 10 6318760
+batch-phases 10 3145523 23129 68 0
+peer-ticks 11 2617058 7135
+batch-ticks 11 6327073 6379918
+peer-drain 11 9004737
+batch-phases 11 6355974 23763 70 0
+peer-ticks 12 7704 146874
+batch-ticks 12 6130027 12876851
+peer-drain 12 19154438
+batch-phases 12 9333433 23199 3519972 1
+peer-ticks 13 6185 10368
+batch-ticks 13 3114151 9549627
+peer-drain 13 9566592
+batch-phases 13 9524952 24517 68 0
+peer-ticks 14 8439 5746
+batch-ticks 14 3411348 3138399
+peer-drain 14 6555997
+batch-phases 14 3112391 25817 75 0
+peer-ticks 15 6282 11176
+batch-ticks 15 12693518 9560914
+peer-drain 15 9578858
+batch-phases 15 3328022 24610 6208145 5
+peer-ticks 16 4862 3454
+batch-ticks 16 6263234 3290757
+peer-drain 16 9557856
+batch-phases 16 3255943 34640 75 0
+peer-ticks 17 3453 107171
+batch-ticks 17 6511811 3166382
+peer-drain 17 3277399
+batch-phases 17 3141673 24532 65 0
+peer-ticks 18 7596 16748
+batch-ticks 18 3589338 6226275
+peer-drain 18 9832815
+batch-phases 18 6008516 217556 74 0
+peer-ticks 19 3975 6198
+batch-ticks 19 3892073 5488779
+peer-drain 19 5499402
+batch-phases 19 5466793 21844 57 0
+peer-ticks 20 5467 252473
+batch-ticks 20 6017577 6479705
+peer-drain 20 12750179
+batch-phases 20 6444614 34880 69 0
+peer-ticks 21 7005 9594
+batch-ticks 21 6253983 9630713
+peer-drain 21 9647774
+batch-phases 21 9599483 31046 67 0
+peer-ticks 22 13177 8120
+batch-ticks 22 6197042 12529804
+peer-drain 22 18735379
+batch-phases 22 12506323 23325 55 0
+peer-ticks 23 16302 29770
+batch-ticks 23 6264077 6337560
+peer-drain 23 6384016
+batch-phases 23 6314583 22820 62 0
+peer-ticks 24 5480 3504
+batch-ticks 24 3176496 3190002
+peer-drain 24 6370426
+batch-phases 24 3165759 24076 63 0
+peer-ticks 25 3615 6538
+batch-ticks 25 6564261 3206820
+peer-drain 25 3217320
+batch-phases 25 3183361 23313 57 0
+peer-ticks 26 8099 6039
+batch-ticks 26 3202491 6259442
+peer-drain 26 9468307
+batch-phases 26 6235261 24039 54 0
+peer-ticks 27 4100 6331
+batch-ticks 27 3475226 6029271
+peer-drain 27 6040059
+batch-phases 27 3355975 2416420 256721 2
+peer-ticks 28 5401 3256
+batch-ticks 28 3138823 3184315
+peer-drain 28 6326756
+batch-phases 28 3147878 36258 79 0
+peer-ticks 29 369308 5528
+batch-ticks 29 3208571 3246063
+peer-drain 29 3621450
+batch-phases 29 3218990 26919 58 0
+peer-ticks 30 5108 3813
+batch-ticks 30 5452065 3918151
+peer-drain 30 9374470
+batch-phases 30 3892416 25514 75 0
+peer-ticks 31 5223 8260
+batch-ticks 31 3760395 5598661
+peer-drain 31 5612579
+batch-phases 31 5500951 97542 56 0
+peer-ticks 32 25100 233344
+batch-ticks 32 3503833 6068412
+peer-drain 32 9805992
+batch-phases 32 6044387 23875 58 0
+peer-ticks 33 3966 6146
+batch-ticks 33 3458732 5962755
+peer-drain 33 5973259
+batch-phases 33 5645626 316639 66 0
+peer-ticks 34 5448 3533
+batch-ticks 34 3377116 6268121
+peer-drain 34 9649107
+batch-phases 34 6244730 23252 56 0
+peer-ticks 35 3118 5253
+batch-ticks 35 6033215 6245287
+peer-drain 35 6254014
+batch-phases 35 6220646 24507 55 0
+peer-ticks 36 5616 12870
+batch-ticks 36 6445194 9176835
+peer-drain 36 15635315
+batch-phases 36 9154357 21946 407 0
+peer-ticks 37 4256 6745
+batch-ticks 37 6454359 6831447
+peer-drain 37 6851460
+batch-phases 37 6807148 23754 397 0
+peer-ticks 38 27783 35830
+batch-ticks 38 6071569 6273257
+peer-drain 38 12381119
+batch-phases 38 6243676 29432 51 0
+peer-ticks 39 46918 21911
+batch-ticks 39 5774984 12590489
+peer-drain 39 12659733
+batch-phases 39 12553086 37224 59 0
+peer-ticks 40 107155 26722
+batch-ticks 40 5872143 3348654
+peer-drain 40 9247855
+batch-phases 40 3318854 29664 53 0
+peer-ticks 41 5970 20760
+batch-ticks 41 5679452 3203875
+peer-drain 41 3230972
+batch-phases 41 3179340 24355 74 0
+peer-ticks 42 5621 3681
+batch-ticks 42 3144655 3167777
+peer-drain 42 6316465
+batch-phases 42 3145714 21932 54 0
+peer-ticks 43 12098 77050
+batch-ticks 43 3451287 3326137
+peer-drain 43 3415792
+batch-phases 43 3304569 21094 354 0
+peer-ticks 44 9672 21923
+batch-ticks 44 5791452 3594112
+peer-drain 44 9408022
+batch-phases 44 3562732 31211 59 0
+peer-ticks 45 22553 20845
+batch-ticks 45 3240628 6128294
+peer-drain 45 6172028
+batch-phases 45 5894341 233779 78 0
+peer-ticks 46 11670 4033
+batch-ticks 46 3180939 8874785
+peer-drain 46 12060125
+batch-phases 46 8849000 25308 353 0
+peer-ticks 47 3564 6030
+batch-ticks 47 3190030 9412866
+peer-drain 47 9422888
+batch-phases 47 9389558 22791 388 0
+peer-ticks 48 6386 6204
+batch-ticks 48 3137886 3796477
+peer-drain 48 6940945
+batch-phases 48 3773503 22832 56 0
+peer-ticks 49 3488 5455
+batch-ticks 49 3155023 3536796
+peer-drain 49 3546092
+batch-phases 49 3154340 382277 66 0
+peer-ticks 50 5013 3712
+batch-ticks 50 3495197 3237622
+peer-drain 50 6736914
+batch-phases 50 3214192 23277 67 0
+peer-ticks 51 30925 6326
+batch-ticks 51 5789797 3617683
+peer-drain 51 3655315
+batch-phases 51 3581390 36122 84 0
+peer-ticks 52 7106 5490
+batch-ticks 52 5854488 3534646
+peer-drain 52 9394999
+batch-phases 52 3263470 270973 71 0
+peer-ticks 53 4059 5951
+batch-ticks 53 3223759 3196025
+peer-drain 53 3206348
+batch-phases 53 3173764 22123 56 0
+peer-ticks 54 5243 3748
+batch-ticks 54 3152076 3215450
+peer-drain 54 6371580
+batch-phases 54 3193701 21595 70 0
+peer-ticks 55 3947 5756
+batch-ticks 55 3597303 5443999
+peer-drain 55 5454104
+batch-phases 55 5423214 20298 355 0
+peer-ticks 56 4616 3662
+batch-ticks 56 5434434 3618884
+peer-drain 56 9057341
+batch-phases 56 3595656 22693 391 0
+peer-ticks 57 3484 21702
+batch-ticks 57 5955554 3190476
+peer-drain 57 3216032
+batch-phases 57 3168813 21531 52 0
+peer-ticks 58 8224 49126
+batch-ticks 58 3348015 6367406
+peer-drain 58 9765256
+batch-phases 58 6276769 90491 60 0
+peer-ticks 59 4266 14622
+batch-ticks 59 6288581 6350724
+peer-drain 59 6369941
+batch-phases 59 6262519 88051 58 0
+peer-ticks 60 4647 20779
+batch-ticks 60 5901519 6358383
+peer-drain 60 12280992
+batch-phases 60 6307241 50969 85 0
+peer-ticks 61 53120 5473
+batch-ticks 61 6214945 3636859
+peer-drain 61 3695808
+batch-phases 61 3594325 42392 60 0
+peer-ticks 62 5102 3654
+batch-ticks 62 3242518 6237292
+peer-drain 62 9483845
+batch-phases 62 6208474 28658 60 0
+peer-ticks 63 4152 2319355
+batch-ticks 63 3492324 3279569
+peer-drain 63 5603411
+batch-phases 63 3252286 27138 54 0
+peer-ticks 64 6481 4260
+batch-ticks 64 3172968 6117832
+peer-drain 64 9295547
+batch-phases 64 6089103 28571 54 0
+peer-ticks 65 57756 5338
+batch-ticks 65 6064783 3238991
+peer-drain 65 3302416
+batch-phases 65 3209446 29069 347 0
+peer-ticks 66 81114 3500
+batch-ticks 66 6056653 3662689
+peer-drain 66 9726708
+batch-phases 66 3612046 50093 404 0
+peer-ticks 67 4038 9028
+batch-ticks 67 6308772 6195581
+peer-drain 67 6209057
+batch-phases 67 6136597 58784 105 0
+peer-ticks 68 144765 4101
+batch-ticks 68 6104117 5997065
+peer-drain 68 12242140
+batch-phases 68 5970831 25708 380 0
+peer-ticks 69 4113 5872
+batch-ticks 69 3159340 9364981
+peer-drain 69 9375332
+batch-phases 69 6560914 2803875 75 0
+peer-ticks 70 13153 6425
+batch-ticks 70 3138139 6194184
+peer-drain 70 9339130
+batch-phases 70 6170773 23266 56 0
+peer-ticks 71 3465 5456
+batch-ticks 71 3179807 3175165
+peer-drain 71 3184436
+batch-phases 71 3152828 22201 53 0
+peer-ticks 72 6274 5444
+batch-ticks 72 3154354 3169860
+peer-drain 72 6330361
+batch-phases 72 3146542 23176 56 0
+peer-ticks 73 5497 9321
+batch-ticks 73 3175779 3207454
+peer-drain 73 3222776
+batch-phases 73 3184459 22849 55 0
+peer-ticks 74 5794 3980
+batch-ticks 74 3240964 5943013
+peer-drain 74 9188285
+batch-phases 74 5918969 23919 51 0
+peer-ticks 75 3449 5348
+batch-ticks 75 3113636 3240647
+peer-drain 75 3249827
+batch-phases 75 3216225 24280 55 0
+peer-ticks 76 5039 3474
+batch-ticks 76 3188097 6130570
+peer-drain 76 9322497
+batch-phases 76 6108356 22062 55 0
+peer-ticks 77 3378 5068
+batch-ticks 77 3111022 3209034
+peer-drain 77 3217746
+batch-phases 77 3185536 23353 60 0
+peer-ticks 78 4864 3593
+batch-ticks 78 3162229 6108004
+peer-drain 78 9274376
+batch-phases 78 5902430 205444 54 0
+peer-ticks 79 6761 11892
+batch-ticks 79 6006467 3284386
+peer-drain 79 3303433
+batch-phases 79 3256255 27966 59 0
+peer-ticks 80 13687 3659
+batch-ticks 80 6138641 3217475
+peer-drain 80 9360346
+batch-phases 80 3195073 22254 54 0
+peer-ticks 81 8975 5951
+batch-ticks 81 3179032 6196989
+peer-drain 81 6212313
+batch-phases 81 6153208 43637 60 0
+peer-ticks 82 5835 39230
+batch-ticks 82 3145817 3183384
+peer-drain 82 6368784
+batch-phases 82 3158119 25127 63 0
+peer-ticks 83 16382 26568
+batch-ticks 83 3165705 3174446
+peer-drain 83 3217784
+batch-phases 83 3152264 21753 52 0
+peer-ticks 84 4929 3613
+batch-ticks 84 3170755 6150816
+peer-drain 84 9325602
+batch-phases 84 6098616 52033 72 0
+peer-ticks 85 3344 14952
+batch-ticks 85 3145158 3202485
+peer-drain 85 3221132
+batch-phases 85 3172697 29653 53 0
+peer-ticks 86 2727059 4668
+batch-ticks 86 3138738 3358865
+peer-drain 86 6502639
+batch-phases 86 3313262 45396 73 0
+peer-ticks 87 3302 5209
+batch-ticks 87 3139196 3155977
+peer-drain 87 3164771
+batch-phases 87 3132704 23127 66 0
+peer-ticks 88 4978 3216
+batch-ticks 88 6002831 3159278
+peer-drain 88 9165678
+batch-phases 88 3132829 25974 345 0
+peer-ticks 89 3260 13066
+batch-ticks 89 3127440 3191647
+peer-drain 89 3208204
+batch-phases 89 3164797 26649 106 0
+peer-ticks 90 4775 3594
+batch-ticks 90 5958680 3265204
+peer-drain 90 9227702
+batch-phases 90 3241289 23776 60 0
+peer-ticks 91 3403 5474
+batch-ticks 91 3161013 6033381
+peer-drain 91 6042566
+batch-phases 91 6002000 31216 65 0
+peer-ticks 92 4897 3370
+batch-ticks 92 3139360 6036957
+peer-drain 92 9180059
+batch-phases 92 6011835 24625 355 0
+peer-ticks 93 3748 6398
+batch-ticks 93 3160361 3169095
+peer-drain 93 3179607
+batch-phases 93 3136391 32541 63 0
+peer-ticks 94 5164 3834
+batch-ticks 94 3198335 6291355
+peer-drain 94 9493943
+batch-phases 94 6254801 36403 59 0
+peer-ticks 95 3631 5935
+batch-ticks 95 3097831 3186161
+peer-drain 95 3196082
+batch-phases 95 3163837 22152 69 0
+peer-ticks 96 4902 3594
+batch-ticks 96 3184879 3136980
+peer-drain 96 6325789
+batch-phases 96 3114900 21901 89 0
+peer-ticks 97 3730 4976
+batch-ticks 97 6174981 3157487
+peer-drain 97 3166416
+batch-phases 97 3135126 22223 53 0
+peer-ticks 98 8414 3655
+batch-ticks 98 3168912 3192922
+peer-drain 98 6366056
+batch-phases 98 3167765 24600 425 0
+peer-ticks 99 3580 4468
+batch-ticks 99 3121466 3141810
+peer-drain 99 3150185
+batch-phases 99 3119327 22008 346 0
+peer-ticks 100 5861 31637
+batch-ticks 100 3130592 3187213
+peer-drain 100 6349804
+batch-phases 100 3148653 38358 110 0
+PASS [board=qemu_virt_aarch64]: found marker "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz + [child-spawn-parent] OK: 100 ordered batches of 64 status outcomes + [child_spawn_parent][0m producer reports incomplete writes=0x00000020 + [child_spawn_parent][0m service progressed during stall and trace recovered + [child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure + [child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages + [child-spawn-parent] OK: endowment failed, child never started, ledger empty + [child-spawn-parent] OK: child used endowment, response and paddr verified + [rt] child-spawn: root installed child fault handler + [rt] child-spawn: expected withheld-page fault verified + pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0 + [child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities"

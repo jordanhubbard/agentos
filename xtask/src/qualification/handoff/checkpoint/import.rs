@@ -76,6 +76,7 @@ pub(super) struct Live<'a> {
     pub cluster: Option<&'a mut quorum::Cluster>,
     // The replacement lacks a host timestamp for the last pre-crash write.
     pub admission: Option<(u64, u64)>,
+    pub grant_loss: bool,
     pub loss: bool,
     pub standby: Option<warm::Standby>,
     pub peer: UnixStream,
@@ -2072,9 +2073,57 @@ pub(super) fn import_stopped(
                 target.admit(run, id, &digest, hash, dst.vm.0.id(), store, recovered)?;
                 ensure!(dst.status()? == "paused", "receiver ran during grant");
                 store.storage_stop(run, dir, "granted")?;
-                target_dispatch(run, store, &digest, dst.vm.0.id(), recovered)?;
-                store.storage_stop(run, dir, "intent")?;
+                if !live.grant_loss {
+                    target_dispatch(run, store, &digest, dst.vm.0.id(), recovered)?;
+                    store.storage_stop(run, dir, "intent")?;
+                }
+                if live.grant_loss || (guest_clock::live() && live.loss) {
+                    ensure!(
+                        !recovered
+                            && live.controller.is_none()
+                            && live.writer.is_some()
+                            && dst.status()? == "paused",
+                        "invalid grant loss boundary"
+                    );
+                    warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+                    let pid = dst.vm.0.id();
+                    let mut target = dst.destination.take().context("missing storage provider")?;
+                    dst.crash()?;
+                    run.event(json!({"phase":"granted-loss","pid":pid,"cut":digest,"paused":true,"nic_idle":true}))?;
+                    target.revoke_paused(run, id, &disk, pid, hash)?;
+                    target.stop(run)?;
+                    store.require_fenced(run)?;
+                    if live.grant_loss {
+                        store.require_granted_only(run, &digest, hash, pid)?;
+                    }
+                    store.undispatched(run, &digest, hash, false)?;
+                    store.require_fenced(run)?;
+                    ensure!(
+                        sha256_file(&disk)? == hash
+                            && sha256_file(&dir.join("source.raw"))? == hash,
+                        "disk changed after grant loss"
+                    );
+                    let (phase, scope) = if live.grant_loss {
+                        (
+                            "granted-cold-refused",
+                            "granted receiver lost before dispatch",
+                        )
+                    } else {
+                        (
+                            "post-intent-cold-refused",
+                            "granted receiver lost after dispatch intent",
+                        )
+                    };
+                    run.event(json!({"phase":phase,"cut":digest,"disk":hash,"running_writers":0}))?;
+                    receipt["scope"] = json!(scope);
+                    receipt["grant_revoked"] = json!(true);
+                    receipt["running_writers"] = json!(0);
+                    receipt["source_records"] = json!(writes::verify_source(dir, id)?);
+                    receipt["committed_owner"] = json!("target-2");
+                    return Ok(receipt);
+                }
             }
+            ensure!(!live.grant_loss, "missing granted receiver");
             if live.loss
                 || matches!(
                     live.controller,
@@ -3159,6 +3208,7 @@ pub(in super::super::super) fn restore_sealed(
         image,
         cluster: Some(store),
         admission: Some(admission),
+        grant_loss: false,
         loss: false,
         standby: Some(standby),
         peer,

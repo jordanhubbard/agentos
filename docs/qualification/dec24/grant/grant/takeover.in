@@ -1,0 +1,15 @@
+value("owner") = "18f420616731c770-target-2"
+value("fence/18f420616731c770/source-1") = "nbd-v1-54692946115dee1e090a011a78e40c4994a4ad75bde8a0dd974344a9efe51653"
+value("audit/18f420616731c770/target-2") = "staged-1"
+version("activation/18f420616731c770/target-2") = "0"
+version("fence/18f420616731c770/target-2") = "0"
+version("audit/18f420616731c770/recovered-3") = "0"
+value("fence/18f420616731c770/storage-1") = "54692946115dee1e090a011a78e40c4994a4ad75bde8a0dd974344a9efe51653"
+version("fence/18f420616731c770/destination-2") = "0"
+version("fence/18f420616731c770/retired-2") = "0"
+
+put owner 18f420616731c770-recovered-3
+put fence/18f420616731c770/target-2 ecdfb70df5a2fb7397957e163c3a082677db6190245d6deeb7d4ffe75fe8f1e9
+put audit/18f420616731c770/recovered-3 target-2
+
+get owner
