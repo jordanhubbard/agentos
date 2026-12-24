@@ -1,0 +1,11 @@
+{
+  "elapsed_ms": 87222927,
+  "error": null,
+  "evidence": {
+    "cycles": 91,
+    "scope": "24h repeated boots and transfers"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "soak"
+}

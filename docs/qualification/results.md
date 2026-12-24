@@ -6408,3 +6408,12 @@ serial isolation and three functional paired boots. All three exceeded
 earlier quota campaign by request position gave 5.41% and 4.04% direct
 loss on pooled first and second calls. Only 9/30 boots passed all
 original limits. The order analysis cannot substitute for qualification.
+
+### December 24 · Pinned Arm soak (#460)
+
+[Replay and cleanup](dec24/soak/README.md) passed for 91 uninterrupted
+Ubuntu mixed boots paired with separate local Buildroot board handoffs
+in 87,222,927 ms on 6ec8036387. Median stop to running was 1668 ms.
+All mixed boots produced a udev timeout warning before passing.
+The [older runs](dec23/soak/README.md) remain interrupted. No later
+changes or physical deployments are covered by this result.

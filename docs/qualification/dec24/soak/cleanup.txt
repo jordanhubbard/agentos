@@ -1,0 +1,5 @@
+Thu Dec 24 22:31:21 UTC 2026
+Service cgroup absent or empty, original main PID gone, port 12748 no TCP listener
+Clean revision 6ec80363878f3f0b6bce95bd99c9835635fd5d0d
+91 handoff scratch paths absent
+364 recorded Ubuntu QEMU, guardian, owner and worker PIDs absent

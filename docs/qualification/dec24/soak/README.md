@@ -4,6 +4,60 @@
 [Acceptance](../../acceptance.md#december-24--460-retained-evidence) ·
 [Earlier interruption](../../dec23/soak/README.md)
 
+## Verdict for the pinned source
+
+**Passed** on madmax, December 23 22:17:26 to December 24 22:31:09 UTC.
+The [result](result.json) covers 91 complete pairs over 87,222,927 ms.
+[Events](events.jsonl) and [replay](replay.json) show a clean
+[6ec8036387](https://github.com/jordanhubbard/agentos/commit/6ec80363878f3f0b6bce95bd99c9835635fd5d0d)
+throughout, with no partial pair. Pair 90 ended 157.221 s short of
+24 hours. Pair 91 crossed the limit and finished successfully.
+No time from the earlier 27-pair interruption or 48-pair modified
+control was included.
+
+Each pair ran native workloads alongside Ubuntu live AArch64,
+including three interleaved network checks and functional SSH.
+A separate volatile Buildroot board then underwent a local QEMU
+stop-and-copy handoff. This covers repeated boots and transfers.
+It does not demonstrate one continuously running workload, per-guest
+live migration, durable writes, cross-host fencing, physical isolation
+or endurance of subsequent changes. All 91 mixed logs contained the
+Ubuntu warning “Timed out while waiting for udev queue to empty”
+before eventual successful checks. No root cause was established.
+
+|Measurement|Minimum|Median|Maximum|
+|---|---:|---:|---:|
+|Mixed command, ms|727898|854326|1427910|
+|Ubuntu authenticated boot, ms|555611|658269|1187588|
+|Handoff command, ms|51038|56794|73063|
+|Stop to destination running, ms|1651|1668|1722|
+|Request to payload, ms|2482|3563|4704|
+|QMP RAM bytes transferred|216615870|216734643|216824715|
+|Volatile writer samples|5|6|7|
+
+The stop interval ends at QMP running status. The application witness
+comes later. These are distinct measurements. [Service start](running.txt),
+[terminal journal](finished.txt) and [cleanup](cleanup.txt) agree with
+the final receipt. Each handoff reported zero remaining children.
+After exit the service was inactive, no recorded process remained,
+no scratch directory remained and TCP 12748 had no listener.
+
+The private archive on madmax is under
+`$HOME/.local/state/agentos/qualification/soak-ztnXGi`.
+All 2641 file digests matched both the originals and the archived
+copies. Replaying the archive reproduced the original report exactly.
+[Manifest digest](private.sha256) identifies that file set. The
+public summaries alone cannot rerun the evidence checks.
+
+For a new run use a dedicated clean checkout at the pinned commit,
+SDK 2.3.1-agentos-e60776ac-cr2, QEMU 10.2.1 TCG, the Ubuntu live and
+Buildroot bundles and a free loopback port. Follow the [runbook](../../runbook.md).
+Allow 26 hours for the final pair. Use the newer reader for replay.
+
+```sh
+make qualification-soak QEMU_TEST_SSH_PORT=12748
+```
+
 ## Verification changes
 
 The [reader](../../../../xtask/src/qualification/soak.rs) now checks
