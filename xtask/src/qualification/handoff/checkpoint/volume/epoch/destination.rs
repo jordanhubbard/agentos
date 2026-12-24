@@ -102,6 +102,22 @@ impl Target {
         recovered: bool,
     ) -> Result<()> {
         self.readback(run, id, "committed", hash)?;
+        if let Some(base) = std::env::var_os("AOS_REMOTE_LANES") {
+            let base = PathBuf::from(base);
+            let start = Instant::now();
+            while !base.join("granted").try_exists()? {
+                ensure!(
+                    !base.join("abort").try_exists()?,
+                    "remote release interrupted"
+                );
+                ensure!(
+                    start.elapsed() < Duration::from_secs(60),
+                    "remote grant deadline"
+                );
+                sleep(Duration::from_millis(2));
+            }
+            run.event(json!({"phase":"remote-grant","wait_us":start.elapsed().as_micros()}))?;
+        }
         ensure!(
             store.instance == id && pid > 0 && self.retained.is_none(),
             "wrong destination"
@@ -165,6 +181,9 @@ impl Target {
         let before = writes::records(&File::open(source)?, id)?;
         let after = writes::records(&File::open(path)?, id)?;
         let synced = verify_writes(&log, pid, before, after)?;
+        if let Some(lanes) = std::env::var_os("AOS_REMOTE_LANES") {
+            fs::write(PathBuf::from(lanes).join("final-volume"), &hash)?;
+        }
         self.invalidate(run, path, pid, hash, synced, before, after)
     }
     pub(in super::super::super) fn revoke_paused(

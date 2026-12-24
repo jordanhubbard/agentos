@@ -11,6 +11,7 @@ mod checkpoint;
 pub(super) use checkpoint::check_period;
 #[cfg(target_os = "linux")]
 pub(super) mod gateway;
+mod lanes;
 mod resident;
 #[cfg(target_os = "linux")]
 pub(super) use checkpoint::volume;
@@ -71,11 +72,19 @@ fn private_network(
         "-netdev",
         "hubport,hubid=0,id=uplink,netdev=wan",
     ]);
+    let remote = std::env::var_os("AOS_REMOTE_LANES").map(PathBuf::from);
+    let endpoint = |name: &str| {
+        if remote.is_some() {
+            dir.join(format!("{name}-uplink"))
+        } else {
+            dir.join(name)
+        }
+    };
     for node in ["source", "target"] {
         cmd.arg("-netdev")
             .arg(format!(
                 "stream,id={node},server=on,addr.type=unix,addr.path={}",
-                dir.join(node).display()
+                endpoint(node).display()
             ))
             .arg("-netdev")
             .arg(format!("hubport,hubid=0,id={node}port,netdev={node}"));
@@ -83,7 +92,10 @@ fn private_network(
     let mut switch = run.launch(&mut cmd, "network")?;
     for _ in 0..100 {
         ensure!(switch.0.try_wait()?.is_none(), "network failed");
-        if dir.join("target").exists() {
+        if endpoint("target").exists() {
+            if let Some(base) = &remote {
+                lanes::attach(dir, base)?;
+            }
             let stream = UnixStream::connect(&peer)?;
             stream.set_read_timeout(Some(Duration::from_secs(12)))?;
             stream.set_write_timeout(Some(Duration::from_secs(12)))?;

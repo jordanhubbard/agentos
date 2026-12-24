@@ -1,0 +1,20 @@
+   Compiling openssl-sys v0.9.119
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling openssl v0.10.83
+   Compiling native-tls v0.2.18
+   Compiling zstd-safe v7.4.2
+   Compiling zstd v0.13.6
+   Compiling tokio-native-tls v0.3.1
+   Compiling hyper-tls v0.5.0
+   Compiling reqwest v0.11.27
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.3qKcEb/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.99s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Blocking waiting for file lock on package cache
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+clang -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.3qKcEb/_build/tmp/test_log_ring
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.3qKcEb/_build/tmp/test_log_ring
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan

@@ -161,8 +161,9 @@ static void writer(void)
         // Keep submitting to both servers after a fence. Never advertise
         // an unsynced sector. The duplicate is deliberately stale.
         if (synced == UINT32_MAX) {
-            if (seq)
-                (void)call(1, UPDATE, seq - 1, 0);
+            if (seq && call(1, UPDATE, seq - 1, 0) == UINT32_MAX && live_io && !role &&
+                call(1, QUERY, 0, 0) == UINT32_MAX)
+                stale_io();
         } else {
             if (synced != seq + 1)
                 errx(1, "wrong receipt");
@@ -286,10 +287,60 @@ static void server(void)
     }
 }
 
+// One preconnected SSH client per service. Only the server can issue
+// a withdrawal proof or consume an epoch grant. Losing stdin leaves
+// the resource at its last committed step.
+static void step(unsigned op, const char *expected)
+{
+    int fd = local();
+    char buf[64];
+    if (connect(fd, (void *)&control, sizeof control) ||
+        write(fd, &op, sizeof op) != sizeof op)
+        err(1, "control");
+    ssize_t n = read(fd, buf, sizeof buf);
+    close(fd);
+    if (n != (ssize_t)strlen(expected) || memcmp(buf, expected, n))
+        errx(1, "unexpected step %u", op);
+}
+static void await_step(const char *message, char token)
+{
+    char c;
+    puts(message);
+    fflush(stdout);
+    if (read(0, &c, 1) != 1 || c != token)
+        errx(1, "abandoned step");
+}
+static void cutover(void)
+{
+    await_step("prepared", '-');
+    unsigned query = 3, epoch, frozen;
+    char state[128] = {0};
+    step(0, "applied\n");
+    int fd = local();
+    if (connect(fd, (void *)&control, sizeof control) ||
+        write(fd, &query, sizeof query) != sizeof query ||
+        read(fd, state, sizeof state - 1) <= 0 ||
+        sscanf(state, "%u %u", &epoch, &frozen) != 2 || epoch || !frozen)
+        errx(1, "seal status");
+    close(fd);
+    fprintf(stderr, "sealed-next %u\n", frozen);
+    step(0, "refused\n");
+    step(1, "refused\n");
+    step(2, "refused\n");
+    await_step("sealed", '+');
+    step(2, "applied\n");
+    puts("granted");
+}
+
 int main(int argc, char **argv)
 {
     signal(SIGPIPE, SIG_IGN);
     guest_io = access("/etc/guest-io", F_OK) == 0;
+    live_io = access("/etc/live-io", F_OK) == 0;
+    if (live_io && argc == 2 && !strcmp(argv[1], "cutover")) {
+        cutover();
+        return 0;
+    }
     int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
     if (wait ||
         (argc == 2 && strlen(argv[1]) == 1 && strchr(guest_io ? "01234" : "0123", argv[1][0]))) {

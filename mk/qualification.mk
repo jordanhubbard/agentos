@@ -198,7 +198,7 @@ qualification-live-migration: qualification-storage-tools
 	AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD="$${AOS_LIVE_PERIOD:-seven-refill}" AOS_RECEIVER_IPC=1 \
 	AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer AOS_FP_PRECOPY=copy \
 	AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read \
-	AOS_FP_BACKOFF=context AOS_FP_TARGET_SCAN="$${AOS_FP_TARGET_SCAN:-planned-parallel}" \
+	AOS_FP_BACKOFF="$${AOS_LIVE_BACKOFF:-context}" AOS_FP_TARGET_SCAN="$${AOS_FP_TARGET_SCAN:-planned-parallel}" \
 	cargo xtask qualify checkpoint-fp-move
 
 .PHONY: qualification-check-live-migration
@@ -423,3 +423,9 @@ qualification-guest-fence:
 qualification-guest-fence-loss:
 	@test -n "$$MGMT_DEPS" && test -n "$$AOS_MANAGED_DIR"
 	AOS_RESOURCE_FENCE=guest AOS_GUEST_LAUNCHER_LOSS=1 cargo xtask qualify cluster-remote-fence
+
+.PHONY: qualification-live-fence
+qualification-live-fence: qualification-storage-tools
+	@test -n "$$MGMT_DEPS"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -pthread -DAOS_LIVE_REPLICA tests/platform/epoch_provider.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/remote-provider.so
+	AOS_LIVE_PERIOD="$${AOS_LIVE_PERIOD:-seven-net20}" AOS_RECEIVER_CPU="$${AOS_RECEIVER_CPU:-1}" AOS_RESOURCE_FENCE=live AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify cluster-remote-fence

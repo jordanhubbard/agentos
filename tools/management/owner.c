@@ -64,6 +64,27 @@ int main(int argc, char **argv)
     if (service < 1024 || service > 65535) return 1;
     const char *id = argv[1];
     char epoch = argv[2][0], buf[SECTOR], expected[SECTOR];
+    if (argc == 5 && epoch == '2' &&
+        (!strcmp(argv[4], "live-owner") || !strcmp(argv[4], "live-start"))) {
+        int arbiter = !strcmp(argv[4], "live-owner");
+        char token;
+        puts("prepared");
+        fflush(stdout);
+        if (arbiter) {
+            if (read(0, &token, 1) != 1 || token != '?' || transact(id, epoch, service, 1))
+                return 1;
+            puts("partial refused");
+            fflush(stdout);
+        }
+        if (read(0, &token, 1) != 1 || token != '!' || !transact(id, epoch, service, arbiter))
+            return 1;
+        if (arbiter) {
+            puts("ownership committed");
+            return 0;
+        }
+        execl("/bin/aos-custody", "aos-custody", "writer", argv[1], argv[2], (char *)NULL);
+        err(1, "live writer unavailable");
+    }
     int pending = argc == 5 && !strcmp(argv[4], "wait-start") && epoch == '2';
     int remote = pending || (argc == 5 && !strcmp(argv[4], "remote"));
     if (argc == 5 && !remote) {

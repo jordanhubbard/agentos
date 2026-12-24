@@ -26,6 +26,7 @@ image:
 	  $(CC) -static -Os -Wall -Wextra -Werror owner.c -o "$$tree/bin/aos-owner"
 	  if [[ -f "$$MGMT_CREDS/data.key" ]]; then
 	    if [[ "$${AOS_RESOURCE_FENCE:-}" = guest ]] && [[ -n "$$MGMT_CREDS" ]]; then touch "$$tree/etc/guest-io"; fi
+	    if [[ "$${AOS_RESOURCE_FENCE:-}" = live ]]; then touch "$$tree/etc/guest-io" "$$tree/etc/live-io"; fi
 	    $(CC) -Os -Wall -Wextra -Werror custody.c -o "$$tree/bin/aos-custody" -lssl -lcrypto
 	    install $(LIB)/{libssl.so.3,libcrypto.so.3,libzstd.so.1} "$$tree/lib/x86_64-linux-gnu/"
 	    install -m 600 "$$MGMT_CREDS"/{data.key,data.crt,*.data.crt,other.key,other.crt} "$$tree/etc/"

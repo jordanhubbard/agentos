@@ -1,0 +1,69 @@
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 8b127d49ac..a5b09be714 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -1597,7 +1597,7 @@ static seL4_Error provision_log_config(const pd_desc_t *pd, uint32_t index,
+         if (err) return err;
+         err = seL4_CNode_Mint(cnode, AOS_LOG_NOTIFY_CAP, pd->cnode_size_bits,
+             seL4_CapInitThreadCNode, g_pd_notifications[drain_index], 64u,
+-            seL4_CapRights_new(0, 0, 0, 1), AOS_LOG_WAKE);
++            seL4_CapRights_new(0, 0, 0, 1), AOS_LOG_WAKE | aos_log_select(index));
+         if (err) return err;
+     } else if (role == AOS_LOG_SERVER) {
+         for (uint32_t i = 0; i < g_log_config.count; i++) {
+diff --git a/platform/include/platform/log_ring.h b/platform/include/platform/log_ring.h
+index d352d87f05..812ec287c5 100644
+--- a/platform/include/platform/log_ring.h
++++ b/platform/include/platform/log_ring.h
+@@ -13,6 +13,11 @@
+ #define AOS_LOG_SERVER_VA UINT64_C(0x2b000000)
+ #define AOS_LOG_NOTIFY_CAP 31u
+ #define AOS_LOG_WAKE (UINT64_C(1) << 63)
++/* One high tag distinguishes IPC. Slots 0 and 63 share a scan bit. */
++static inline uint64_t aos_log_select(uint32_t slot)
++{
++    return UINT64_C(1) << (slot % 63u);
++}
+ #define AOS_LOG_DISABLED 0u
+ #define AOS_LOG_CLIENT 1u
+ #define AOS_LOG_SERVER 2u
+diff --git a/services/log-drain/log_drain.c b/services/log-drain/log_drain.c
+index 2ee25643f4..4f484684fc 100644
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -801,7 +801,14 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
+ #else
+         seL4_MessageInfo_t info = seL4_Recv(my_ep, &badge);
+ #endif
+-        if (badge == AOS_LOG_WAKE) { drain_all(); continue; }
++        if (badge & AOS_LOG_WAKE) {
++            for (uint32_t i = 0; i < ring_count; ++i) {
++                log_ring_state_t *rs = &ring_states[i];
++                if (rs->active && (badge & aos_log_select(rs->slot)))
++                    drain_ring(rs->slot, rs);
++            }
++            continue;
++        }
+         sel4_msg_t req = {0}, rep = {0};
+         if (seL4_MessageInfo_get_length(info) == _SEL4_MR_COUNT)
+             _sel4_mrs_to_msg(&req);
+diff --git a/tests/platform/test_log_ring.c b/tests/platform/test_log_ring.c
+index a58f6f2341..aefd8f9a4f 100644
+--- a/tests/platform/test_log_ring.c
++++ b/tests/platform/test_log_ring.c
+@@ -40,6 +40,15 @@ static void compare_boundaries(void)
+ 
+ int main(void)
+ {
++    for (unsigned i = 0; i < AOS_LOG_CLIENTS; ++i) {
++        uint64_t a = aos_log_select(i);
++        assert(a && !(a & (a - 1)) && !(a & AOS_LOG_WAKE));
++        for (unsigned j = 0; j < AOS_LOG_CLIENTS; ++j) {
++            uint64_t badge = AOS_LOG_WAKE | a | aos_log_select(j);
++            for (unsigned k = 0; k < AOS_LOG_CLIENTS; ++k)
++                assert(!!(badge & aos_log_select(k)) == (k % 63 == i % 63 || k % 63 == j % 63));
++        }
++    }
+     compare_boundaries();
+     memory.before = memory.after = UINT64_C(0x1122334455667788);
+     aos_log_ring_t *r = &memory.ring;

@@ -3011,3 +3011,21 @@ or access to the Unix sockets could impersonate a board. Keep these
 streams private to the experiment. The observer retains console and
 administrative authority across service launcher loss. No new agentOS
 PD receives device authority.
+
+### Remote resources during Arm migration
+
+The [live resource experiment](qualification/dec24/live-fence/README.md)
+adds the local nbdkit write-through plugin, libnbd client, Ethernet
+relays and preconnected SSH sessions to the guest fencing lab's TCB.
+The Linux test host owns private channels and local read replicas.
+One dedicated worker pair and one raw volume start from scratch per
+trial. Admission binds each worker identity to one role. No network
+object conveys seL4 authority. The storage and publication VMs
+independently verify the active credential on each operation and
+withdraw it before posting their proofs. The local migration controller
+still has to verify state, revoke the source and authorize its target.
+The two quorums can disagree after a crash. Failures can leave zero
+running guests or a remote writer grant without a running guest.
+A privileged host can forge the local release indication, inspect
+traffic and change VM state. No tenant receives that access, and no
+formal assurance is claimed for these services or the configuration.

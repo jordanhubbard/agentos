@@ -4145,3 +4145,65 @@ and period together. Keep the same 4% share, full refill capacity,
 unchanged requester and collector and unchanged workload. Reject the
 candidate if any of three pilot boots misses the functional checks,
 one second deadline or any individual, batch or combined cost limit.
+
+## Planned transfer with remote resource enforcement (#497)
+
+Run the existing seven-net20 pages, journal, clock and established TCP
+workload unchanged. Retain the release timing checks. Require separate
+authenticated authorization of each published Ethernet frame and durable
+remote acknowledgement of guest writes, plus local grant checks and
+standby readback. Compare the complete remote volume with the final
+destination image. A source must lose both lanes before Beta starts.
+Check early, partial, repeated and stale operations, progress on both
+sides, independent server counters and teardown. Preserve timing misses.
+Exercise both withdrawal orders and interrupt the transfer before,
+during and after grant with controller loss before qualification.
+
+## Remote journal write grouping (#497)
+
+Compare the original sector exchanges with one authenticated write of
+up to 16 contiguous sectors per exchange. Preserve the original guest
+write and flush behavior, single active credential, complete byte
+comparison, synced receipt, stale refusal and overflow bounds. Test
+a final-sector write and reject an extent that crosses the end.
+Use the original retry policy and all timing limits. Keep the two
+campaigns separate and report individual misses.
+
+## Live resource transfer retry policy (#497)
+
+In the grouped-write lab compare the existing context and drain
+policies. Retain the same timing windows and the same 12-attempt
+ceiling. Use the existing generation-checked drain hint only to time
+a retry. Require an actual completed drain observation, shortened
+context retry and changed waits across a minimum of three consecutive
+successful boots. Preserve misses and stop a campaign on functional
+failure. Keep the default local transfer on context.
+
+## Selective log wakeup diagnostic (#492)
+
+Compare a test-only badge mask with the all-client scan. Preserve the
+existing write-only notification right, ring identities, CPU budgets,
+complete ordered output and paired deadlines. Require all single and
+coalesced masks to cover each intended slot, including the last slot,
+and all three cost checks in three original-clock pilot boots before
+any wider campaign. Keep this change out of normal images.
+
+## Source block cadence under live load (#497)
+
+The first grouped drain completed after 1321 ms of waiting. Exercise
+the existing 1000/100000 µs source block service bindings on the
+remote live profile. Keep the three 1% shares, seven-net20 receiver,
+drain policy, exact byte check and every deadline. Require all three
+binding records at launch and reject mixed series. Stop a series at
+the first functional failure. Require all three boots, both withdrawal
+orders and the existing retry coverage before qualification.
+
+## Short record copy (#492)
+
+Inspect the linked requester for a freestanding memcpy call on small
+record publication. Pilot a bounded inline copy for contiguous records
+of at most 32 bytes together with the badge experiment. Retain wrap,
+loss and complete-page equivalence and test each short length on the
+host. Keep original deadlines, wake accounting and all measurement
+windows. Record original and new calls in the linked image and all
+three trials before considering a larger series.

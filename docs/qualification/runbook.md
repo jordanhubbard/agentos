@@ -1,4 +1,6 @@
 # Qualification runbook
+
+See the [combined live migration and resource lab](dec24/live-fence/README.md) for the isolated QEMU topology, commands, interruption points and evidence restrictions.
 See [sequential ARM process failures](volume.md#sequential-arm-process-failures) for custody transfer and interrupted spare recovery.
 See [unannounced ARM controller failure](volume.md#unannounced-controller-failure) for randomized kills and missing quorum acknowledgments.
 See [fenced ARM controller recovery](volume.md#fenced-arm-controller-recovery) for loss before or after a storage grant and refusal after dispatch intent.

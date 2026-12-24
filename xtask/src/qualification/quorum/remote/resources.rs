@@ -4,6 +4,7 @@
 use super::*;
 use std::process::Stdio;
 mod guest;
+mod live;
 pub(super) mod loss;
 
 const ROLES: [&str; 4] = ["alpha", "beta", "storage", "network"];
@@ -152,7 +153,7 @@ impl Links {
                 &format!("virtio-net-pci,netdev=lane{i},mac=52:54:00:73:{subnet:02x}:{last:02x}"),
             ]);
         }
-        if guest_mode() && matches!(role, "alpha" | "beta") {
+        if (guest_mode() || live_mode()) && matches!(role, "alpha" | "beta") {
             for (nr, label) in [(2, "guest-block"), (3, "guest-http")] {
                 cmd.args([
                     "-chardev",
@@ -454,57 +455,116 @@ pub(super) fn test(
     )?;
     decide(run, &arbiter, "premature", &id, 2, service, false)?;
     let first = progress(run, service, &id, 1, before)?;
-    let mut retired = None;
-    for (i, key) in order.iter().enumerate() {
-        let node = if *key == "storage" {
-            &storage
-        } else {
-            &network
-        };
-        rpc(run, node, "withdraw", "0", "applied")?;
-        rpc(run, node, "repeat-withdraw", "0", "refused")?;
-        rpc(run, node, "rollback", "1", "refused")?;
-        if i == 0 {
-            decide(run, &arbiter, "partial", &id, 2, service, false)?;
-            successor.crash(run)?;
-            output(
-                store
-                    .ctl("root")
-                    .args(["user", "revoke-role", "successor", "successor"]),
-            )?;
-            retired = Some(lose_leader(run, &mut store)?);
+    let (mut transfer, frozen, promoted, retired) = if live_mode() {
+        rpc(
+            run,
+            &new,
+            "before-decision",
+            &format!("denied {id} 2"),
+            "inactive refused",
+        )?;
+        successor.crash(run)?;
+        output(
+            store
+                .ctl("root")
+                .args(["user", "revoke-role", "successor", "successor"]),
+        )?;
+        let retired = lose_leader(run, &mut store)?;
+        match live::transfer(run, &links, [&storage, &network, &arbiter, &new], order[0])? {
+            live::Transfer::Granted(child, frozen, promoted) => {
+                (Some(child), frozen, promoted, Some(retired))
+            }
+            live::Transfer::Interrupted(child, fault) => {
+                arbiter.crash(run)?;
+                let report =
+                    live::interrupted(run, &links, &store, [&storage, &network], child, &fault)?;
+                for node in [&mut old, &mut new, &mut network, &mut storage] {
+                    node.monitor.quit(&mut node.process)?;
+                }
+                use sha2::{Digest, Sha256};
+                let hash = format!("{:x}", Sha256::digest(&fs::read(disk)?[8192 * 512..]));
+                ensure!(
+                    report["source_sha256"] == hash,
+                    "guest volume changed after interruption"
+                );
+                run.event(json!({"phase":"interrupted-volume","sha256":hash}))?;
+                return Ok(report);
+            }
         }
-    }
-    // Neither server may accept the old epoch even while the owner key
-    // still points to it. The source receives no shutdown or pause command.
-    let mut frozen = 0;
-    for node in [&storage, &network] {
-        rpc(run, node, "no-grant", "2", "refused")?;
-        let [active, next, ..] = status(run, node, "sealed")?;
-        ensure!(active == 0 && next > first, "resource not sealed");
-        if node.role == "storage" {
-            frozen = next;
+    } else {
+        let mut retired = None;
+        for (i, key) in order.iter().enumerate() {
+            let node = if *key == "storage" {
+                &storage
+            } else {
+                &network
+            };
+            rpc(run, node, "withdraw", "0", "applied")?;
+            rpc(run, node, "repeat-withdraw", "0", "refused")?;
+            rpc(run, node, "rollback", "1", "refused")?;
+            if i == 0 {
+                decide(run, &arbiter, "partial", &id, 2, service, false)?;
+                successor.crash(run)?;
+                output(
+                    store
+                        .ctl("root")
+                        .args(["user", "revoke-role", "successor", "successor"]),
+                )?;
+                retired = Some(lose_leader(run, &mut store)?);
+            }
         }
-    }
-    rpc(
-        run,
-        &new,
-        "before-decision",
-        &format!("denied {id} 2"),
-        "inactive refused",
-    )?;
-    let promoted = promote(
-        run,
-        &links,
-        [&arbiter, &new, &storage, &network],
-        frozen,
-        first,
-    )?;
+        // Neither server may accept the old epoch even while the owner key
+        // still points to it. The source receives no shutdown or pause command.
+        let mut frozen = 0;
+        for node in [&storage, &network] {
+            rpc(run, node, "no-grant", "2", "refused")?;
+            let [active, next, ..] = status(run, node, "sealed")?;
+            ensure!(active == 0 && next > first, "resource not sealed");
+            if node.role == "storage" {
+                frozen = next;
+            }
+        }
+        rpc(
+            run,
+            &new,
+            "before-decision",
+            &format!("denied {id} 2"),
+            "inactive refused",
+        )?;
+        let promoted = promote(
+            run,
+            &links,
+            [&arbiter, &new, &storage, &network],
+            frozen,
+            first,
+        )?;
+        (None, frozen, promoted, retired)
+    };
     decide(run, &arbiter, "replay", &id, 2, service, false)?;
     verify_voters(run, &arbiter, &id, 2, retired)?;
     launch(run, &new, &id, 2, service, true)?;
     for node in [&network, &storage] {
         rpc(run, node, "duplicate-next", "2", "refused")?;
+    }
+    let mut migration = Value::Null;
+    if let Some(child) = transfer.as_mut() {
+        child
+            .finish(300)
+            .context("guest transfer failed, see transfer.log")?;
+        for node in [&storage, &network] {
+            let counts = guest::sample(run, &links, &node.role, node.admin, "live")?;
+            ensure!(
+                counts[0] > 0
+                    && counts[1] > 0
+                    && counts[2] > 0
+                    && counts[3] == 0
+                    && counts[5] == 0
+                    && (node.role != "storage" || counts[4] > 0 && counts[4] < counts[2]),
+                "missing guest progress or stale refusal on {}",
+                node.role
+            );
+        }
+        migration = live::replay(run)?;
     }
     let last = progress(run, service, &id, 2, promoted)?;
     arbiter.crash(run)?;
@@ -540,7 +600,16 @@ pub(super) fn test(
         node.monitor.quit(&mut node.process)?;
     }
     let data = fs::read(disk)?;
-    let journal = if guest_mode() {
+    let journal = if live_mode() {
+        use sha2::{Digest, Sha256};
+        let hash = format!("{:x}", Sha256::digest(&data[8192 * 512..]));
+        ensure!(
+            hash == fs::read_to_string(links.dir.join("final-volume"))?,
+            "remote volume mismatch"
+        );
+        run.event(json!({"phase":"remote-volume","sha256":hash}))?;
+        &data[..8192 * 512]
+    } else if guest_mode() {
         guest::verify(run, &data, &id)?;
         &data[..8192 * 512]
     } else {
@@ -548,11 +617,17 @@ pub(super) fn test(
     };
     let (one, two) = history(journal, &id, first, later)?;
     ensure!(one == frozen as usize, "write after seal");
+    if live_mode() {
+        ensure!(
+            migration["under_limit"] == true && migration["live"]["under_limit"] == true,
+            "remote migration deadline missed, see transfer.json"
+        );
+    }
     run.event(
         json!({"phase":"verified","source":one,"destination":two,"volume":sha256_file(disk)?}),
     )?;
     Ok(
-        json!({"first_witness":order[0],"instance":id,"source":one,"destination":two,"sealed":frozen,"guest_io":guest_mode(),"scope":"single host, live source, separate storage and publication VMs"}),
+        json!({"first_witness":order[0],"instance":id,"source":one,"destination":two,"sealed":frozen,"guest_io":guest_mode(),"live_io":live_mode(),"scope":"single host, live source, separate storage and publication VMs"}),
     )
 }
 

@@ -20,10 +20,36 @@ static int tls_data(SSL *s, void *buf, size_t size, int sending)
     return 1;
 }
 
+// The private virtual switch accepts only the bytes returned by the
+// publication VM. One frame per authenticated operation. A zero length
+// reply explicitly refuses the frame, including over retained streams.
+enum { FRAME = 6, MAX_FRAME = 16384 };
+static int live_io;
+static void publish_frame(SSL *s, unsigned lane, unsigned len)
+{
+    unsigned char frame[MAX_FRAME];
+    if (!live_io || disk >= 0 || len < 14 || len > sizeof frame ||
+        !tls_data(s, frame, len, 0))
+        return;
+    uint32_t result = 0;
+    if (active == lane + 1) {
+        ++accepted[lane];
+        result = htonl(len);
+    } else {
+        ++blocked[lane];
+    }
+    if (tls_data(s, &result, sizeof result, 1) && result)
+        (void)tls_data(s, frame, len, 1);
+}
+
 // The caller serializes requests with grant and seal. Only a credential
 // bound to the active epoch may see or alter the fixed guest region.
 static void guest_request(SSL *s, unsigned lane, uint32_t op, uint32_t sector)
 {
+    if (op == FRAME) {
+        publish_frame(s, lane, sector);
+        return;
+    }
     unsigned char data[SECTOR] = {0};
     uint32_t reply = UINT32_MAX;
     if (op == BLOCK_WRITE && !tls_data(s, data, sizeof data, 0))
@@ -162,6 +188,49 @@ static void http(int fd)
     }
 }
 
+static uint32_t request_frame(unsigned char *frame, unsigned n)
+{
+    uint32_t request[2] = {htonl(FRAME), htonl(n)}, reply;
+    int fd = endpoint(3 + role, 0);
+    SSL *s = session(fd, 1);
+    if (!s || !tls_data(s, request, sizeof request, 1) ||
+        !tls_data(s, frame, n, 1) || !tls_data(s, &reply, 4, 0) ||
+        (reply && (reply != request[1] || !tls_data(s, frame, n, 0))))
+        errx(1, "frame transport");
+    SSL_free(s);
+    close(fd);
+    return reply;
+}
+
+// Once both lanes deny the synthetic writer, reuse its still valid
+// identity to exercise the actual guest opcodes. Acceptance of the last
+// sector sentinel also invalidates the final whole-volume comparison.
+static void stale_io(void)
+{
+    unsigned char data[SECTOR] = {0xff};
+    if (request_data(BLOCK_WRITE, GUEST_SECTORS - 1, data) ||
+        request_data(BLOCK_READ, GUEST_SECTORS - 1, data) ||
+        request_frame(data, 14))
+        errx(1, "stale worker admitted");
+}
+
+static void frames(int port_fd)
+{
+    for (;;) {
+        unsigned char frame[MAX_FRAME];
+        uint32_t len;
+        channel_io(port_fd, &len, 4, 0);
+        unsigned n = ntohl(len);
+        if (n < 14 || n > sizeof frame)
+            return;
+        channel_io(port_fd, frame, n, 0);
+        uint32_t reply = request_frame(frame, n);
+        channel_io(port_fd, &reply, 4, 1);
+        if (reply)
+            channel_io(port_fd, frame, n, 1);
+    }
+}
+
 static void bridge(unsigned nr, const char *name)
 {
     pid_t pid = fork();
@@ -188,6 +257,8 @@ static void bridge(unsigned nr, const char *name)
             if (poll(&p, 1, 100) > 0 && (p.revents & POLLOUT) && !(p.revents & POLLHUP)) {
                 if (nr == 2)
                     blocks(fd);
+                else if (live_io)
+                    frames(fd);
                 else
                     http(fd);
                 _exit(0);

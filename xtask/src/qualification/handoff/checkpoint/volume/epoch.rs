@@ -115,7 +115,13 @@ impl Provider {
         let mut cmd = Command::new("nbdkit");
         cmd.args(["--foreground", "--exit-with-parent", "-U"])
             .arg(&socket)
-            .arg(tools.join("epoch-provider.so"))
+            .arg(
+                tools.join(if std::env::var_os("AOS_REMOTE_LANES").is_some() {
+                    "remote-provider.so"
+                } else {
+                    "epoch-provider.so"
+                }),
+            )
             .arg(format!("root={}", dir.display()));
         if matches!(phase, "destination" | "retired") {
             cmd.arg("destination=yes");

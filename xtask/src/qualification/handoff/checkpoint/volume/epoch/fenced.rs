@@ -159,6 +159,10 @@ impl Source {
             "retained access or disk changed"
         );
         run.event(json!({"phase":"storage-revoked","disk":hash,"source_pid":pid,"writes":writes,"retained_denied":["write","flush","read","reconnect"]}))?;
+        if let Some(base) = std::env::var_os("AOS_REMOTE_LANES") {
+            let base = PathBuf::from(base);
+            File::create_new(base.join("cut"))?;
+        }
         Ok(Frozen {
             provider: self.provider,
             hash,

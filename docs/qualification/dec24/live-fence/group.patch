@@ -1,0 +1,97 @@
+diff --git a/tools/management/guest_io.h b/tools/management/guest_io.h
+index 186ee9ad25..9d21374dee 100644
+--- a/tools/management/guest_io.h
++++ b/tools/management/guest_io.h
+@@ -42,10 +42,46 @@ static void publish_frame(SSL *s, unsigned lane, unsigned len)
+         (void)tls_data(s, frame, len, 1);
+ }
+ 
++// Live NBD writes carry 1..16 contiguous sectors. The operation encodes
++// the count so an untrusted frame cannot supply an arbitrary byte size.
++enum { WRITE_BASE = 6, WRITE_LIMIT = 16 };
++static unsigned extent_count(unsigned op)
++{
++    return op > WRITE_BASE && op <= WRITE_BASE + WRITE_LIMIT ? op - WRITE_BASE : 0;
++}
++static int valid_extent(unsigned sector, unsigned count)
++{
++    return count && count <= WRITE_LIMIT && sector <= GUEST_SECTORS - count;
++}
++static void write_extent(SSL *s, unsigned lane, unsigned sector, unsigned count)
++{
++    unsigned char data[WRITE_LIMIT * SECTOR];
++    unsigned len = count * SECTOR;
++    uint32_t reply = UINT32_MAX;
++    if (!live_io || disk < 0 || !count || count > WRITE_LIMIT || !tls_data(s, data, len, 0))
++        return;
++    if (valid_extent(sector, count)) {
++        if (active == lane + 1) {
++            if (pwrite(disk, data, len, (COUNT + sector) * SECTOR) != len || fdatasync(disk))
++                err(1, "extent write");
++            ++accepted[lane];
++            reply = htonl(lane + 1);
++        } else {
++            ++blocked[lane];
++            ++blocked_writes[lane];
++        }
++    }
++    (void)tls_data(s, &reply, sizeof reply, 1);
++}
++
+ // The caller serializes requests with grant and seal. Only a credential
+ // bound to the active epoch may see or alter the fixed guest region.
+ static void guest_request(SSL *s, unsigned lane, uint32_t op, uint32_t sector)
+ {
++    if (extent_count(op)) {
++        write_extent(s, lane, sector, extent_count(op));
++        return;
++    }
+     if (op == FRAME) {
+         publish_frame(s, lane, sector);
+         return;
+@@ -84,15 +120,17 @@ done:
+ static int request_data(unsigned op, unsigned sector, unsigned char data[SECTOR])
+ {
+     unsigned lane = op == FETCH;
++    unsigned count = extent_count(op);
++    unsigned written = count ? count * SECTOR : op == BLOCK_WRITE ? SECTOR : 0;
+     int fd = endpoint(1 + 2 * lane + role, 0);
+     SSL *s = session(fd, lane);
+     uint32_t req[] = {htonl(op), htonl(sector)}, reply;
+     if (!s || !tls_data(s, req, sizeof req, 1) ||
+-        (op == BLOCK_WRITE && !tls_data(s, data, SECTOR, 1)) ||
++        (written && !tls_data(s, data, written, 1)) ||
+         !tls_data(s, &reply, sizeof reply, 0))
+         errx(1, "guest transport");
+     if (reply != UINT32_MAX &&
+-        (ntohl(reply) != role + 1 || (op != BLOCK_WRITE && !tls_data(s, data, SECTOR, 0))))
++        (ntohl(reply) != role + 1 || (!written && !tls_data(s, data, SECTOR, 0))))
+         errx(1, "invalid guest reply");
+     SSL_free(s);
+     close(fd);
+@@ -146,7 +184,15 @@ static void blocks(int fd)
+         if (cmd == 1)
+             channel_io(fd, bytes, len, 0);
+         int ok = cmd != 3 || call(0, QUERY, 0, 0) != UINT32_MAX;
+-        for (unsigned i = 0; ok && i < len; i += SECTOR) {
++        unsigned i = 0;
++        while (ok && live_io && cmd == 1 && i < len) {
++            unsigned count = (len - i) / SECTOR;
++            if (count > WRITE_LIMIT)
++                count = WRITE_LIMIT;
++            ok = request_data(WRITE_BASE + count, (offset + i) / SECTOR, bytes + i);
++            i += count * SECTOR;
++        }
++        for (; ok && i < len; i += SECTOR) {
+             if (cmd == 1)
+                 memcpy(data, bytes + i, SECTOR);
+             ok = request_data(cmd ? BLOCK_WRITE : BLOCK_READ, (offset + i) / SECTOR, data);
+@@ -208,7 +254,7 @@ static uint32_t request_frame(unsigned char *frame, unsigned n)
+ static void stale_io(void)
+ {
+     unsigned char data[SECTOR] = {0xff};
+-    if (request_data(BLOCK_WRITE, GUEST_SECTORS - 1, data) ||
++    if (request_data(WRITE_BASE + 1, GUEST_SECTORS - 1, data) ||
+         request_data(BLOCK_READ, GUEST_SECTORS - 1, data) ||
+         request_frame(data, 14))
+         errx(1, "stale worker admitted");

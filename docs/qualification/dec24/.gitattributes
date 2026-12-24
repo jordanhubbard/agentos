@@ -1,0 +1,6 @@
+# Preserve raw serial bytes and unified diff context in qualification evidence.
+live-fence/*/guest/*.console -text -whitespace
+live-fence/*/guest/*.serial -text -whitespace
+live-fence/*.patch -text -whitespace
+trace-badge/*.patch -text -whitespace
+trace-inline/*.patch -text -whitespace

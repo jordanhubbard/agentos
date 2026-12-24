@@ -21,6 +21,39 @@
 #define KEY 64
 static int root = -1;
 static bool fault, guest, source, destination;
+#ifdef AOS_LIVE_REPLICA
+#include <libnbd.h>
+#include <pthread.h>
+// All clients of this provider share one authenticated worker lane.
+// Serialize the complete exchange across nbdkit connections. Never
+// acknowledge locally after a broken connection or a remote refusal.
+static struct nbd_handle *replica;
+static pthread_mutex_t lane_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool failed;
+static bool mirror(const void *data, uint32_t count, uint64_t offset) {
+  const char *dir = getenv("AOS_REMOTE_LANES");
+  char path[108];
+  if (!dir || (!source && !destination) || !count || (count | offset) % 512)
+    return false;
+  int n = snprintf(path, sizeof path, "%s/%s/guest-block", dir,
+                   source ? "alpha" : "beta");
+  if (n <= 0 || n >= (int)sizeof path || pthread_mutex_lock(&lane_lock))
+    return false;
+  if (!replica && !failed) {
+    replica = nbd_create();
+    if (!replica || nbd_connect_unix(replica, path) ||
+        nbd_get_size(replica) != CAPACITY)
+      failed = true;
+  }
+  if (!failed && nbd_pwrite(replica, data, count, offset, 0))
+    failed = true;
+  bool ok = !failed;
+  if (!ok)
+    nbdkit_error("remote write refused at %" PRIu64, offset);
+  pthread_mutex_unlock(&lane_lock);
+  return ok;
+}
+#endif
 struct client {
   int gate, disk;
   char grant[KEY];
@@ -188,6 +221,9 @@ static int write_block(void *handle, const void *data, uint32_t count,
   }
   bool ok = !(flags & ~NBDKIT_FLAG_FUA) && offset <= CAPACITY &&
             count <= CAPACITY - offset &&
+#ifdef AOS_LIVE_REPLICA
+            mirror(data, count, offset) &&
+#endif
             pwrite(c->disk, data, count, offset) == count &&
             fdatasync(c->disk) == 0;
   if (!ok)

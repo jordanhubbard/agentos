@@ -111,7 +111,13 @@ impl Board {
     }
 }
 
-fn sample(run: &Run, links: &Links, role: &str, port: u16, label: &str) -> Result<[u32; 6]> {
+pub(super) fn sample(
+    run: &Run,
+    links: &Links,
+    role: &str,
+    port: u16,
+    label: &str,
+) -> Result<[u32; 6]> {
     let name = format!("guest-{role}-{label}");
     let home = links.dir.join(role);
     let mut ssh =
