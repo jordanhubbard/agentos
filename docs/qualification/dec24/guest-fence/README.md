@@ -145,3 +145,9 @@ this result. No kernel proof extends to the adapters or harness.
 
 [Host checks](host.txt) include 398 passing main-suite tests with one
 ignored, the two archive tests and the host regression output.
+
+[Board verdicts](gate.txt) from `make gate` cover 25 AArch64, 10 x86
+and 10 RISC-V checks on 88938137ae with the listed runner inputs.
+The archive-only integration tests ran separately. Local evidence
+paths are omitted. [Live transfer with both services](https://github.com/jordanhubbard/agentos/issues/497)
+remains a separate qualification.
