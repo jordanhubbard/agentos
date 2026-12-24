@@ -1,6 +1,7 @@
 //! Single trusted administrator. The durable intent and enrollment must
 //! originate in one transaction. An acknowledgement is never a grant.
 use super::*;
+mod contention;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,8 +35,8 @@ fn revision(store: &Cluster, key: &str) -> Result<u64> {
         .context("missing rotation revision")
 }
 
-fn cut(run: &Run, phase: &str) -> Result<()> {
-    run.event(json!({"issuer_cut":phase}))?;
+fn cut(run: &Run, phase: &str, claim: &str) -> Result<()> {
+    run.event(json!({"issuer_cut":phase,"claim":claim}))?;
     File::create_new(run.dir.join("cut"))?;
     sleep(Duration::from_secs(30));
     bail!("missed issuer fault")
@@ -69,6 +70,7 @@ pub fn serve() -> Result<()> {
     let after = format!("v1-{name}-{new}-{digest}");
     let key = format!("enrollment/{name}");
     let intent = format!("rotation/{name}");
+    let lock = format!("rotation-claims/{name}");
     let retired = get(&store, &state(name))?;
     let token = retired
         .strip_prefix("retired-")
@@ -97,7 +99,7 @@ pub fn serve() -> Result<()> {
     if let Some(prior) = input.publish {
         ensure!(!has_role(&store, &successor, name)?, "premature role");
         let guards = format!(
-            "{base}\n{}\nmod(\"{key}\") = \"{prior}\"\nversion(\"{intent}\") = \"0\"",
+            "{base}\n{}\nmod(\"{key}\") = \"{prior}\"\nversion(\"{intent}\") = \"0\"\nversion(\"{lock}\") = \"0\"",
             equal(&key, &before)
         );
         store.transition_as(
@@ -132,19 +134,43 @@ pub fn serve() -> Result<()> {
         equal(&key, &after),
         equal(&intent, &pending)
     );
+    let nonce = output(command("openssl").args(["rand", "-hex", "16"]))?;
+    ensure!(valid_nonce(&nonce), "bad claim nonce");
+    let claim = format!("{rev}-{nonce}");
+    // A lease timeout cannot fence a delayed administrative RPC.
+    // Only the holder can finish, or the guardian at a known safe cut.
+    contention::barrier(&run, "ready", "begin")?;
+    match txn_as(
+        &run,
+        &store,
+        "root",
+        &lock,
+        &[guards.clone(), format!("version(\"{lock}\") = \"0\"")],
+        &format!("put {lock} {claim}"),
+    )?
+    .as_str()
+    {
+        "reserved" => (),
+        "refused" => return run.event(json!({"refused":"claim","node":name})),
+        _ => bail!("issuer claim unconfirmed"),
+    }
+    run.event(json!({"claimed":claim,"node":name}))?;
+    contention::barrier(&run, "held", "finish")?;
+    let guards = format!("{guards}\n{}", equal(&lock, &claim));
     store.transition_as(
         &run,
         ("root", root(&store)),
-        Some("pending"),
+        Some("claimed"),
         Some("checked"),
         true,
         (&guards, &format!("get {key}")),
     )?;
     if input.publish.is_some() && name == ARM {
-        return cut(&run, "before-grant");
+        return cut(&run, "before-grant", &claim);
     }
     let already = has_role(&store, &successor, name)?;
     if !already {
+        run.event(json!({"grant_attempt":name,"claim":claim}))?;
         output(
             store
                 .ctl("root")
@@ -152,7 +178,7 @@ pub fn serve() -> Result<()> {
         )?;
     }
     if input.publish.is_some() {
-        return cut(&run, "after-grant");
+        return cut(&run, "after-grant", &claim);
     }
     ensure!(
         !has_role(&store, name, name)? && has_role(&store, &successor, name)?,
@@ -164,7 +190,7 @@ pub fn serve() -> Result<()> {
         Some("checked"),
         Some("done"),
         true,
-        (&guards, &format!("put {intent} {done}")),
+        (&guards, &format!("put {intent} {done}\ndel {lock}")),
     )?;
     run.event(json!({"reconciled":name,"grant_already_present":already,"revision":rev}))
 }
@@ -207,6 +233,9 @@ fn spawn(
         .env("PATH", std::env::var_os("PATH").context("PATH")?)
         .env("TMPDIR", tmp)
         .arg("qualification-rotation-issuer");
+    if matches!(phase, "race-a" | "race-b") {
+        cmd.env("AOS_TEST_ISSUER_RACE", "1");
+    }
     Ok((
         run.launch_input(&mut cmd, &label, input.into(), true)?,
         evidence,
@@ -263,6 +292,12 @@ pub(super) fn exercise(run: &Run, store: &mut Cluster, init: &Init) -> Result<()
     )?;
     for principal in [name, successor.as_str(), "controller"] {
         roles::deny(run, store, principal, &["put", &intent, &orphan])?;
+        roles::deny(
+            run,
+            store,
+            principal,
+            &["del", &format!("rotation-claims/{name}")],
+        )?;
     }
     let tmp = private_dir().tempdir()?;
     let (mut original, dir) = spawn(run, store, init, "first", Some(init.revision), tmp.path())?;
@@ -274,6 +309,7 @@ pub(super) fn exercise(run: &Run, store: &mut Cluster, init: &Init) -> Result<()
         );
         sleep(Duration::from_millis(25));
     }
+    let held = contention::verify_hold(run, store, init, &dir, "paused")?;
     original.0.kill()?;
     ensure!(
         original.0.wait()?.signal() == Some(libc::SIGKILL),
@@ -287,16 +323,14 @@ pub(super) fn exercise(run: &Run, store: &mut Cluster, init: &Init) -> Result<()
     );
     run.event(json!({"issuer_killed":original.0.id(),"node":name,"granted":granted}))?;
     enrollment::restart_as(run, store, &format!("issuer-{name}"), "controller")?;
-    for phase in ["resume", "replay"] {
-        let event = reconcile(run, store, init, phase)?;
-        if phase == "resume" {
-            ensure!(
-                event["reconciled"] == *name && event["grant_already_present"] == granted,
-                "wrong recovery"
-            );
-        } else {
-            ensure!(event["refused"] == "consumed", "reused rotation");
-        }
-    }
+    ensure!(
+        contention::verify_hold(run, store, init, &dir, "restarted")? == held,
+        "claim changed across restart"
+    );
+    contention::recover(run, store, init, &held, granted)?;
+    ensure!(
+        reconcile(run, store, init, "replay")?["refused"] == "consumed",
+        "reused rotation"
+    );
     Ok(())
 }

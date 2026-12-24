@@ -3775,3 +3775,14 @@ the exact fenced incarnation, issuer identities, enrollment and intent
 revision and read current role assignments before granting or recording
 an existing grant. Refuse missing, stale or consumed decisions. Preserve
 denial of old credentials, peer progress, new probes and safe drain.
+
+### Concurrent issuer recovery (#482)
+
+Require an exclusive, non-expiring quorum claim before issuing a
+credential grant. Reject a contender during the original issuer's
+controlled pause and after confirmed death and voter restart. Release
+only the exact claim at a proven quiescent cut. Race two fresh processes
+at the claim transaction, reject stale cleanup against the winner and
+require a single completion coupled to claim removal. Preserve both
+rotation cuts, probe and denial checks, consumed replay and cleanup.
+No takeover on elapsed time or ambiguous role RPC.

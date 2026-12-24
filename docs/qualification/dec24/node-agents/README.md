@@ -200,3 +200,43 @@ made about a lost in-flight RPC, automatic authority failover, continuous
 availability, simultaneous physical failure or exactly-once operation.
 If there is no matching pending decision, keep the node unavailable
 and verify the old fence, actual roles and enrollment independently.
+
+## Competing rotation issuers
+
+[Issue 482](https://github.com/jordanhubbard/agentos/issues/482).
+The installed-agents command above now races two executable instances
+per node. They use one trusted administrator and one private quorum.
+The issuer must claim rotation-claims/NODE in a transaction comparing
+the pending record, enrollment, both revisions, retirement and fence.
+A claim contains the rotation revision and a random nonce. It has no
+lease. Completion records consumption and removes the matching claim in
+one transaction. A failed or ambiguous acquisition cannot issue a grant.
+
+The harness holds the original issuer at a known point with no
+outstanding grant RPC. It checks that the recorded claim matches the
+quorum, tries another issuer, kills and waits for the exact original
+child, restarts the voters and tries another issuer again. Both attempts
+must fail. Only then may the harness conditionally release the original
+claim. Timing out cannot establish process death. When the exit status
+or RPC outcome cannot be established, leave the claim in place.
+
+Both replacements finish validation before the harness releases their
+start barriers. They compete in etcd. The winner waits while the
+harness checks the loser's refusal and attempts a delayed release using
+the dead issuer's nonce. The delayed release must fail. The winner
+then rechecks its authority and reconciles the actual role assignment.
+
+|Node|Winner PID|Refused PID|Grant attempts by winner|
+|---|---:|---:|---:|
+|ARM virt|2300545|2300547|1|
+|PC99|2358776|2358805|0|
+
+[Run cluster-agents-oGTlE8](claims.json) used 0cb0c76f8f with
+[these inputs](claims.sha256). The [selected events](claims.jsonl)
+are grouped by source and use process-local times. The PC99 original
+issuer had already granted the role. All controls, replacement probes
+and drain passed in 105.473 s. No children or scratch remained.
+The same inputs passed the locked xtask tests (385 main tests passed,
+one ignored) and make test-host policy-check. This covers cooperating
+issuers under one administrator. An independent root writer can bypass
+the protocol. In-flight grant loss and remote fencing remain unqualified.
