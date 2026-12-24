@@ -6434,3 +6434,16 @@ now have guest-side timing breakdowns verified against the failures.
 All three natural failures included an intervening plain batch.
 The ordinary series passed 27 functional and 7 complete cost checks
 out of 30. Both live and archived runs failed. Keep #492 open.
+
+### December 24 · Matched pressure and QEMU placement (#492)
+
+The [adjacent workload](dec24/trace-contiguous/README.md) now uses
+the same group allocation, refused 61st chunk and revocation checks
+as the paired workload. Six matched pilots passed functional checks.
+Only one met all individual, batch, sum and window limits.
+
+[Host placement trials](dec24/trace-placement/README.md) kept the
+ordinary interleaved image identical across four settings. Ten of 12
+completed and two met every cost limit. The other two failed the drain
+deadline. Neither change qualifies a performance claim. Keep the
+ordinary paired workload and existing placement defaults.

@@ -5197,3 +5197,34 @@ and nonzero exits. Exercise the ordinary image and host and board gates.
 Run a new unchanged-clock 30-boot series on the normal writer with the
 failure-only report. Keep all failures, compare archived replay and
 inspect any natural expirations without inferring a phase from peer count.
+
+### Contiguous workload under matched pool pressure (#492)
+
+Before comparing scheduling, demonstrate the historical adjacent mode
+can pass its functional gate without the paired mode's fixed pressure
+receipt. Require the same 60 allocations, rejected 61st allocation,
+boundary revocations, authority, budgets, trace loss and collector
+recovery as the ordinary paired image. Preserve 100 alternating
+individual plus 64-operation windows per mode and all four cost checks.
+Reject replay of absent, duplicated, misplaced or conflicting pressure
+proof. Compare three boots with the deployed writer and three with the
+private short-copy pilot. Keep both earlier baselines. No adoption
+without an ordinary 30-boot qualifying series.
+
+### Paired Arm service under host placement changes (#492)
+
+Use the original paired image and clock on a shared i9-14900KF. Rotate
+three profiles across three trials each. Restrict these test processes
+only to CPU 28, CPU 8, or CPU 8 with a per-task minimum utilization hint
+of 1024. No changes to shared governors, reservations or priorities.
+Record live QEMU thread affinity, effective utilization hints and policy.
+Require one image across all profiles. Retain all functional, pressure,
+authority, cost and one-second requirements. These are diagnostic pilots.
+Do not mix profiles in a qualifying series or equate a hint with a
+measured CPU frequency. Require three clean pilots before considering a
+new campaign for a specific profile.
+
+After CPU 28 met individual limits and missed batch p99 on all three
+boots, run the remaining combination with the same per-task hint on
+CPU 28 on the same image. Keep these three additional boots separate
+from the rotation and require all the same checks.

@@ -6721,6 +6721,10 @@ const CHILD_AUTHORITY: &[&str] = &[
     "[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities",
 ];
 
+const PAIR_SIGNALS: &str = "[child-spawn-parent] paired trace publication 100 signals";
+const ADJACENT_WINDOWS: &str = "[child-spawn-parent] contiguous 65-call windows";
+const BATCH_COMPLETE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+
 fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
     anyhow::ensure!(
         log.lines()
@@ -6728,6 +6732,30 @@ fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
             .eq(fixed.then_some(FIXED_PRESSURE)),
         "missing, duplicate or unexpected fixed pressure evidence"
     );
+    if fixed {
+        let mut markers = log.lines().filter(|line| {
+            [
+                PAIR_SIGNALS,
+                FIXED_PRESSURE,
+                ADJACENT_WINDOWS,
+                BATCH_COMPLETE,
+            ]
+            .contains(line)
+        });
+        let signals = markers.next();
+        let pressure = markers.next();
+        let mut batch = markers.next();
+        if batch == Some(ADJACENT_WINDOWS) {
+            batch = markers.next();
+        }
+        anyhow::ensure!(
+            signals == Some(PAIR_SIGNALS)
+                && pressure == Some(FIXED_PRESSURE)
+                && batch == Some(BATCH_COMPLETE)
+                && markers.next().is_none(),
+            "misplaced fixed pressure evidence"
+        );
+    }
     Ok(())
 }
 
@@ -6843,7 +6871,7 @@ fn check_child_spawn(
         },
     ];
     required.extend_from_slice(CHILD_AUTHORITY);
-    let fixed_pressure = std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("2");
+    let fixed_pressure = matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
     if fixed_pressure {
         required.push(FIXED_PRESSURE);
     }
@@ -7283,7 +7311,7 @@ fn profile_costs(
     paired: bool,
     adjacent: bool,
 ) -> anyhow::Result<Option<serde_json::Value>> {
-    let contiguous = "[child-spawn-parent] contiguous 65-call windows";
+    let contiguous = ADJACENT_WINDOWS;
     anyhow::ensure!(
         log.lines().filter(|l| *l == contiguous).count() == usize::from(adjacent)
             && (!adjacent || paired)
@@ -7308,7 +7336,7 @@ fn profile_costs(
             "out of order contiguous timing fields"
         );
     }
-    let marker = "[child-spawn-parent] paired trace publication 100 signals";
+    let marker = PAIR_SIGNALS;
     let rows: Vec<_> = log
         .lines()
         .filter_map(|l| l.strip_prefix("peer-drain "))

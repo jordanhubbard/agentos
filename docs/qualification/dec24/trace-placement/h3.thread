@@ -1,0 +1,22 @@
+Thu Dec 24 23:44:10 UTC 2026
+555866
+Name:	qemu-system-aar
+Cpus_allowed_list:	8
+effective uclamp.min                         :                 1024
+effective uclamp.max                         :                 1024
+policy                                       :                    0
+prio                                         :                  120
+555867
+Name:	qemu-system-aar
+Cpus_allowed_list:	8
+effective uclamp.min                         :                 1024
+effective uclamp.max                         :                 1024
+policy                                       :                    0
+prio                                         :                  120
+555868
+Name:	qemu-system-aar
+Cpus_allowed_list:	8
+effective uclamp.min                         :                 1024
+effective uclamp.max                         :                 1024
+policy                                       :                    0
+prio                                         :                  120

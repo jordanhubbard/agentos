@@ -205,10 +205,12 @@ fn read_boot(
     // Preserve measurements from historical logs but never qualify a
     // series without the post-bind record inside every serial stream.
     let serial = verified_serial(&log)?;
-    row["pressure_verified"] =
-        super::super::check_fixed_pressure(serial, profile == Profile::Paired)
-            .is_ok()
-            .into();
+    row["pressure_verified"] = super::super::check_fixed_pressure(
+        serial,
+        matches!(profile, Profile::Paired | Profile::Adjacent),
+    )
+    .is_ok()
+    .into();
     row["authority_verified"] = super::super::check_child_authority(serial, false)
         .is_ok()
         .into();
@@ -941,3 +943,7 @@ mod trace_fanout;
 #[cfg(test)]
 #[path = "trace_icount.rs"]
 mod trace_icount;
+
+#[cfg(test)]
+#[path = "trace_placement.rs"]
+mod trace_placement;

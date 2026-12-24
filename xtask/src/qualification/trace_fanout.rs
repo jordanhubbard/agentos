@@ -121,3 +121,58 @@ fn fixed_footprint_receipt() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn adjacent_pressure_requires_ordered_receipt() -> Result<()> {
+    use super::super::super::{ADJACENT_WINDOWS, FIXED_PRESSURE, PAIR_SIGNALS};
+    use flate2::read::GzDecoder;
+    use std::io::Read;
+    let archive =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-contiguous");
+    let capture = |name: &str| -> Result<String> {
+        assert_eq!(
+            fs::read_to_string(archive.join(format!("{name}.rc")))?.trim(),
+            "0"
+        );
+        let mut log = String::new();
+        GzDecoder::new(File::open(archive.join(format!("{name}.log.gz")))?)
+            .take(8 * 1024 * 1024 + 1)
+            .read_to_string(&mut log)?;
+        Ok(log)
+    };
+    let dir = private_dir().tempdir()?;
+    fs::write(dir.path().join("1.rc"), "0\n")?;
+    let verified = |s: &str| -> Result<bool> {
+        fs::write(dir.path().join("1.log"), s)?;
+        let row = read_boot(dir.path(), 1, &mut BTreeSet::new(), Profile::Adjacent)?;
+        assert_eq!(row["authority_verified"], true);
+        assert_eq!(row["schedule_verified"], true);
+        assert_eq!(row["combined"]["window"]["pairs"], 100);
+        Ok(row["pressure_verified"] == true)
+    };
+    // Older captures remain measurable but cannot establish the new bound.
+    assert!(!verified(&capture("before-1")?)?);
+    let current = capture("standard-1")?;
+    assert!(verified(&current)?);
+    let historical = current.replacen(FIXED_PRESSURE, "", 1);
+    assert!(!verified(&historical)?);
+    let insert = |proof: &str| {
+        historical.replacen(ADJACENT_WINDOWS, &format!("{proof}\n{ADJACENT_WINDOWS}"), 1)
+    };
+    assert!(!verified(&insert(
+        &FIXED_PRESSURE.replace("60 chunks", "59 chunks")
+    ))?);
+    assert!(!verified(&insert(&format!(
+        "{FIXED_PRESSURE}\n{FIXED_PRESSURE}"
+    )))?);
+    for marker in [PAIR_SIGNALS, ADJACENT_WINDOWS] {
+        let wrong = if marker == PAIR_SIGNALS {
+            format!("{FIXED_PRESSURE}\n{marker}")
+        } else {
+            format!("{marker}\n{FIXED_PRESSURE}")
+        };
+        assert!(!verified(&historical.replacen(marker, &wrong, 1))?);
+    }
+    assert!(!verified(&format!("{FIXED_PRESSURE}\n{historical}"))?);
+    Ok(())
+}

@@ -1201,7 +1201,7 @@ ifdef CHILD_SPAWN_TEST
     ifneq ($(filter 4 5 6,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_TRACE_PAIRED=1
     endif
-    ifeq ($(CHILD_SPAWN_TEST),4)
+    ifneq ($(filter 4 5,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_TRACE_FIXED_PRESSURE=1
     endif
     ifeq ($(CHILD_SPAWN_TEST),6)
