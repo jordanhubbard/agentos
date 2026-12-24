@@ -4517,3 +4517,25 @@ checks for both modes. Count how often IPC alone already exceeds the
 plain p99 times 1.10. Keep the original per-boot cost verdicts for
 direct, batch and combined measurements. No aggregation can rescue a
 failed boot. Do not mix in the in-place or short-period pilots.
+
+### Individual median cost under paired pressure (#492)
+
+In a disposable paired image retain the existing timestamps through
+IPC for both modes in all 100 generations. Print them after the
+measurements. Keep the original reader checks and validate every
+IPC duration against its matching total, including peak and p99
+components. Identify the two observations defining each median and
+separately rank the IPC and remaining times. Never add medians of
+independently ranked components to infer total cost. Retain three
+boots and compare against a second three-boot run changing only the
+fixed-record copy path. Use the same unmodified cost limits, service
+budgets, timing boundaries, authority, loss and failure checks.
+
+### Fixed copy without median diagnostics (#492)
+
+The short-copy instrumented boots all met the direct rate limit but
+one crossed the p99 limit. Remove only the median diagnostics, keep
+the paired p99 reader, and run three new pilots with the copy change
+on the current source. Require three functional passes with the same
+deadline and cost thresholds on each for a new qualification campaign.
+Do not promote on the strength of the component medians alone.

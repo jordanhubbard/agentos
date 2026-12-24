@@ -262,3 +262,8 @@ original writer and identifies the two direct observations that set the
 latency comparison. These are the second largest observations in each
 mode, which can come from different generations. The IPC interval
 includes descheduling. The measurements cannot partition CPU usage.
+
+[Median attribution](dec24/trace-median/README.md) pairs all 100
+individual observations per mode with time through IPC. The short-copy
+experiment reduced observed post-return medians but missed the latency
+limit without the additional diagnostics. Both changes remain experimental.

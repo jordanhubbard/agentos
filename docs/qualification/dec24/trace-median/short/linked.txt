@@ -1,0 +1,55 @@
+; platform/log_ring.h:52
+  40240c: 394dd3ed     	ldrb	w13, [sp, #0x374]
+  402410: 8b0a02ec     	add	x12, x23, x10
+; platform/log_ring.h:52
+  402414: 394dd7ee     	ldrb	w14, [sp, #0x375]
+; platform/log_ring.h:60
+  402418: 11004d4a     	add	w10, w10, #0x13
+; platform/log_ring.h:52
+  40241c: 3900318d     	strb	w13, [x12, #0xc]
+  402420: 394ddbed     	ldrb	w13, [sp, #0x376]
+; platform/log_ring.h:61
+  402424: 713fc15f     	cmp	w10, #0xff0
+; platform/log_ring.h:52
+  402428: 3900358e     	strb	w14, [x12, #0xd]
+  40242c: 394ddfee     	ldrb	w14, [sp, #0x377]
+; platform/log_ring.h:61
+  402430: 1a8a03ea     	csel	w10, wzr, w10, eq
+; platform/log_ring.h:52
+  402434: 3900398d     	strb	w13, [x12, #0xe]
+  402438: 394dc3ed     	ldrb	w13, [sp, #0x370]
+  40243c: 39003d8e     	strb	w14, [x12, #0xf]
+  402440: 394dc7ee     	ldrb	w14, [sp, #0x371]
+  402444: 3900218d     	strb	w13, [x12, #0x8]
+  402448: 394dcbed     	ldrb	w13, [sp, #0x372]
+  40244c: 3900258e     	strb	w14, [x12, #0x9]
+  402450: 394dcfee     	ldrb	w14, [sp, #0x373]
+  402454: 3900298d     	strb	w13, [x12, #0xa]
+  402458: 394db3ed     	ldrb	w13, [sp, #0x36c]
+  40245c: 39002d8e     	strb	w14, [x12, #0xb]
+  402460: 394db7ee     	ldrb	w14, [sp, #0x36d]
+  402464: 3900118d     	strb	w13, [x12, #0x4]
+  402468: 394dbbed     	ldrb	w13, [sp, #0x36e]
+  40246c: 3900158e     	strb	w14, [x12, #0x5]
+  402470: 394dbfee     	ldrb	w14, [sp, #0x36f]
+  402474: 3900198d     	strb	w13, [x12, #0x6]
+  402478: 394da3ed     	ldrb	w13, [sp, #0x368]
+  40247c: 39001d8e     	strb	w14, [x12, #0x7]
+  402480: 394da7ee     	ldrb	w14, [sp, #0x369]
+  402484: 3900018d     	strb	w13, [x12]
+  402488: 394dabed     	ldrb	w13, [sp, #0x36a]
+  40248c: 3900058e     	strb	w14, [x12, #0x1]
+  402490: 394dafee     	ldrb	w14, [sp, #0x36b]
+  402494: 3900098d     	strb	w13, [x12, #0x2]
+; platform/log_ring.h:54
+  402498: 394de3ed     	ldrb	w13, [sp, #0x378]
+; platform/log_ring.h:52
+  40249c: 39000d8e     	strb	w14, [x12, #0x3]
+; platform/log_ring.h:54
+  4024a0: 394de7ee     	ldrb	w14, [sp, #0x379]
+  4024a4: 3900418d     	strb	w13, [x12, #0x10]
+  4024a8: 394debed     	ldrb	w13, [sp, #0x37a]
+  4024ac: 3900458e     	strb	w14, [x12, #0x11]
+  4024b0: 3900498d     	strb	w13, [x12, #0x12]
+; platform/log_ring.h:62
+  4024b4: 1400000b     	b	0x4024e0 <run_generation+0x11f4>

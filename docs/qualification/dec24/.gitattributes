@@ -35,3 +35,6 @@ trace-span/*.patch -text -whitespace
 trace-span/*.txt -text -whitespace
 trace-rank/*.txt -text -whitespace
 trace-rank/series/*.log -text -whitespace
+trace-median/*.patch -text -whitespace
+trace-median/*/*.log -text -whitespace
+trace-median/*/*.txt -text -whitespace
