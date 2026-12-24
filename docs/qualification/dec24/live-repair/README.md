@@ -277,3 +277,34 @@ transfer. The rerun used the [generation-two procedure](../../volume.md)
 with the existing fixture verified against saved hashes before and
 after the run. This checks storage restart independently of the live
 callback deadline.
+
+### Pipelined disk reads on c9721f8280
+
+Replayed the [three sequential repairs](p40-series.json) on 57a266361f
+with the [storage overlay](pipeline.sha256). The first two trials
+included one and two shortened context retries respectively. Every
+transfer completed under 60 s and advanced all 4096 pages without a
+backward clock sample. All final stop bounds passed, but two callbacks
+exceeded five seconds.
+
+| Trial | Early, committed, granted disk reads (ms) | First invalid volume response (ms) | Final stop through dispatch upper bound (s) | Callback (s) |
+|---|---|---:|---:|---:|
+| [1](p40-1/events.jsonl) | 36, 48, 40 | 104 | 3.811356 | 5.179321 |
+| [2](p40-2/events.jsonl) | 38, 46, 41 | 858 | 4.760502 | 5.791587 |
+| [3](p40-3/events.jsonl) | 40, 38, 40 | 85 | 3.515986 | 4.289949 |
+
+The three disk checks together took 118–125 ms per transfer, compared
+with 174–434 ms before the change. The invalid volume interval runs
+from import-buffers-verified to wrong_volume_rejected. It includes
+host and VMM scheduling, submission and a real boot-block read.
+The event stamps alone cannot attribute it to any single component.
+
+For the next series keep the same stopping rule and timing requirements.
+Overlap reads of the paused receiver backing file with ordered digest
+updates. Retain the entire guest token search, length and frame mapping
+checks and independent QMP readback after repair. Record host CPU
+samples with the existing diagnostic option.
+
+```sh
+AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-guest40 AOS_FP_TARGET_SCAN=repair make qualification-live-migration
+```
