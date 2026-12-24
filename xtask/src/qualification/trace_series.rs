@@ -16,36 +16,18 @@ fn verified_serial(log: &str) -> Result<&str> {
             && !verdict.lines().any(|line| line == footer.trim()),
         "ambiguous serial output"
     );
+    let mut verdicts = verdict
+        .lines()
+        .filter(|l| l.starts_with("PASS [board=") || l.starts_with("FAIL [board="));
     ensure!(
-        verdict
-            .lines()
-            .filter(|l| l.starts_with("PASS [board=qemu_virt_aarch64]:")
+        verdicts
+            .next()
+            .is_some_and(|l| l.starts_with("PASS [board=qemu_virt_aarch64]:")
                 && l.contains("100 ordered batches of 64"))
-            .count()
-            == 1,
-        "missing verified boot"
+            && verdicts.next().is_none(),
+        "missing or conflicting boot verdict"
     );
-    // The harness repeats markers in its verdict. Only accept collector
-    // evidence inside the serial stream, with the actual producer tag.
-    let events = serial.lines().filter_map(|line| {
-        let msg = line
-            .strip_prefix("\x1b[36m")
-            .unwrap_or(line)
-            .strip_prefix("[child_spawn_parent]\x1b[0m ")?;
-        match msg {
-            "pressure collector ready" => Some("ready"),
-            "peer 001 status ok" => Some("first"),
-            "producer reports incomplete writes=0x00000020" => Some("loss"),
-            "service progressed during stall and trace recovered" => Some("recovered"),
-            _ if msg.starts_with("batch 100 ") => Some("last"),
-            _ if msg.starts_with("producer reports incomplete writes") => Some("unexpected loss"),
-            _ => None,
-        }
-    });
-    ensure!(
-        events.eq(["ready", "first", "last", "loss", "recovered"]),
-        "missing or out-of-order collector evidence"
-    );
+    super::super::check_pressure_order(serial)?;
     Ok(serial)
 }
 
@@ -64,7 +46,9 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
         "identical-workload diagnostic excluded from qualification"
     );
     let lab = serial.lines().filter(|line| {
-        line.starts_with("[child-spawn-parent] lab ") || line.starts_with("[rt] lab ")
+        line.starts_with("[child-spawn-parent] lab ")
+            || line.starts_with("[rt] lab ")
+            || line.starts_with("[serial_pd] lab ")
     });
     if profile == Profile::PackedReplay {
         ensure!(
@@ -272,6 +256,48 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn instrumented_driver_is_excluded_even_with_valid_rows() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        measurements(raw, Profile::Paired)?;
+        for marker in [
+            "[serial_pd] lab split report writes",
+            "[serial_pd] lab 304 complete report writes",
+        ] {
+            let observed = raw.replacen("peer-ticks 1 ", &format!("{marker}\npeer-ticks 1 "), 1);
+            verified_serial(&observed)?;
+            assert!(measurements(&observed, Profile::Paired).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn reject_crossed_outcomes_and_contradictory_verdicts() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-frame/1.log");
+        let serial = verified_serial(raw)?;
+        let exchange = |a: &str, b: &str| {
+            let x = serial.lines().find(|s| s.contains(a)).unwrap();
+            let y = serial.lines().find(|s| s.contains(b)).unwrap();
+            raw.replacen(x, "<tmp>", 1)
+                .replacen(y, x, 1)
+                .replacen("<tmp>", y, 1)
+        };
+        for altered in [
+            exchange(" peer 042 ", " batch 042 "),
+            exchange(" batch 042 ", " peer 043 "),
+        ] {
+            assert!(
+                verified_serial(&altered).is_err(),
+                "crossed outcomes accepted"
+            );
+        }
+        for verdict in [
+            "FAIL [board=qemu_virt_aarch64]: failed",
+            "PASS [board=other]: unrelated",
+        ] {
+            assert!(verified_serial(&format!("{raw}\n{verdict}\n")).is_err());
+        }
+        Ok(())
+    }
     #[test]
     fn full_frame_pilot_costs_match_serial_and_stay_out_of_gate() -> Result<()> {
         let archive =

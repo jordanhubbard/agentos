@@ -6788,7 +6788,7 @@ fn check_child_spawn(
             println!("[xtask:test] peer timing {costs}");
             if trace_batch_enabled() {
                 trace_schedule(&log)?;
-                anyhow::ensure!(log.contains("[child_spawn_parent]\x1b[0m pressure collector ready"), "missing collector readiness");
+                check_pressure_order(&log)?;
                 println!("[xtask:test] batch timing {}", batch_costs(&log)?);
                 if let Some(paired) = profile_costs(&log, trace_paired(), trace_adjacent())? {
                     println!("[xtask:test] paired timing {paired}");
@@ -7064,6 +7064,34 @@ fn peer_phases(
     }
     anyhow::ensure!(phases.len() == 2, "incomplete peer phases");
     Ok(phases.into())
+}
+
+// Each producer has one FIFO. Independent validation of each kind
+// alone allows the next decision to overtake the preceding batch.
+fn check_pressure_order(log: &str) -> anyhow::Result<()> {
+    let events = log.lines().filter_map(|line| {
+        let msg = line
+            .strip_prefix("\x1b[36m")
+            .unwrap_or(line)
+            .strip_prefix("[child_spawn_parent]\x1b[0m ")?;
+        match msg {
+            "pressure collector ready" => Some("ready"),
+            "producer reports incomplete writes=0x00000020" => Some("loss"),
+            "service progressed during stall and trace recovered" => Some("recovered"),
+            _ if msg.starts_with("peer ") => Some("peer"),
+            _ if msg.starts_with("batch ") => Some("batch"),
+            _ if msg.starts_with("producer reports incomplete writes") => Some("unexpected loss"),
+            _ => None,
+        }
+    });
+    let expected = std::iter::once("ready")
+        .chain(["peer", "batch"].into_iter().cycle().take(200))
+        .chain(["loss", "recovered"]);
+    anyhow::ensure!(
+        events.eq(expected),
+        "missing or out-of-order collector evidence"
+    );
+    Ok(())
 }
 
 fn batch_costs(log: &str) -> anyhow::Result<serde_json::Value> {

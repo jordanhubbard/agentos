@@ -79,3 +79,5 @@ trace-preempt/*.patch -text -whitespace
 trace-preempt/*.log -text -whitespace
 trace-frame/*.patch -text -whitespace
 trace-frame/*.log -text -whitespace
+trace-snapshot/**/*.log -text -whitespace
+trace-snapshot/**/*.patch -text -whitespace

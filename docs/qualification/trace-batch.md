@@ -313,3 +313,16 @@ byte parity and all functional checks in three paired boots. All three
 missed at least one cost limit. The [ordinary archive test](dec24/trace-rerun/README.md#full-ordinary-series-replay)
 replays every successful log and both failures, including the original
 exit receipts and guest order.
+
+[Ring reuse and timing framing](dec24/trace-snapshot/README.md)
+exposed interleaving of partial timing fields with UART output in
+three early-release experiments. Keep the collector's synchronous
+release boundary. The pressure requester now submits each numeric
+row as one serial write. Live and archived batch checks require
+alternating direct and batch decisions for all 100 generations,
+including readiness, loss and recovery in the producer's stream.
+
+The [framed requester campaign](dec24/trace-snapshot/README.md#ordinary-30-boot-campaign)
+passed protocol checks and scheduling validation in all 30 boots.
+Only nine passed all three cost comparisons. Offline replay matched
+every sample and retained the failing cost verdict.

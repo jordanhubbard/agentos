@@ -1,0 +1,1 @@
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/observer/old/tests/platform/test_log_serial.c:134: main: Assertion `output_len == 2 * (sizeof(captured) - 1) / 3' failed.

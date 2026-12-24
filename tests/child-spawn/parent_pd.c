@@ -188,6 +188,21 @@ static uint64_t ticks(void)
     return t;
 }
 
+/* serial_log_puts flushes even without a newline. A separate prefix
+ * request lets another writer split the row. The longest row contains
+ * at most five u64 fields, four spaces and the final newline. */
+static void begin_numeric_row(const char *prefix)
+{
+    enum { suffix_max = 5u * 20u + 5u };
+    _Static_assert(SERIAL_MAX_WRITE_BYTES > suffix_max, "numeric report capacity");
+    if (log_channel.used) serial_log_flush(&log_channel);
+    while (*prefix) {
+        if (log_channel.used >= SERIAL_MAX_WRITE_BYTES - suffix_max || *prefix == '\n')
+            fail("[child-spawn-parent] FAIL numeric prefix\n");
+        serial_log_putc(&log_channel, *prefix++);
+    }
+}
+
 static void decimal(uint64_t value)
 {
     char digits[20];
@@ -201,7 +216,7 @@ static void decimal(uint64_t value)
 
 static void report_peer(const char *prefix, unsigned trace, const struct peer_timing *t)
 {
-    serial_log_puts(&log_channel, prefix);
+    begin_numeric_row(prefix);
     decimal(t->generation);
     serial_log_putc(&log_channel, ' ');
     decimal(trace);
@@ -326,7 +341,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
         }
 #endif
         if (!elapsed || elapsed >= AOS_CHILD_PEER_HZ) {
-            serial_log_puts(&log_channel, "batch overrun generation/traced/ticks ");
+            begin_numeric_row("batch overrun generation/traced/ticks ");
             decimal(generation);
             serial_log_putc(&log_channel, ' ');
             decimal(traced);
@@ -408,7 +423,7 @@ static void peer_probe(uint64_t generation)
             published - returned, end - published, elapsed };
         if (!elapsed || elapsed >= hz) {
             report_peer("peer-phases ", trace, &observation);
-            serial_log_puts(&log_channel, "peer overrun generation/traced/ticks ");
+            begin_numeric_row("peer overrun generation/traced/ticks ");
             decimal(generation);
             serial_log_putc(&log_channel, ' ');
             decimal(trace);
@@ -447,7 +462,7 @@ static void peer_probe(uint64_t generation)
         if (rep.opcode != SEL4_ERR_OK || rep.length != sizeof(struct serial_reply_status) ||
             serial_log_rd32(rep.data, 8) != count || serial_log_rd32(rep.data, 16))
         {
-            serial_log_puts(&log_channel, "IRQ observed count flags ");
+            begin_numeric_row("IRQ observed count flags ");
             decimal(serial_log_rd32(rep.data, 8));
             serial_log_putc(&log_channel, 32);
             decimal(serial_log_rd32(rep.data, 16));
@@ -953,7 +968,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     report_peer(AOS_CHILD_P99_PREFIX, 1, &second[1]);
 #endif
     for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; i++) {
-        serial_log_puts(&log_channel, AOS_CHILD_PAIR_PREFIX);
+        begin_numeric_row(AOS_CHILD_PAIR_PREFIX);
         decimal(i + 1u);
         serial_log_putc(&log_channel, ' ');
         decimal(samples[i][0]);
@@ -961,7 +976,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         decimal(samples[i][1]);
         serial_log_putc(&log_channel, '\n');
 #ifdef AGENTOS_TRACE_BATCH
-        serial_log_puts(&log_channel, AOS_CHILD_BATCH_PREFIX);
+        begin_numeric_row(AOS_CHILD_BATCH_PREFIX);
         decimal(i + 1u);
         serial_log_putc(&log_channel, ' ');
         decimal(batch_samples[i][0]);
@@ -969,13 +984,13 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         decimal(batch_samples[i][1]);
         serial_log_putc(&log_channel, '\n');
 #ifdef AGENTOS_TRACE_PAIRED
-        serial_log_puts(&log_channel, AOS_CHILD_DRAIN_PREFIX);
+        begin_numeric_row(AOS_CHILD_DRAIN_PREFIX);
         decimal(i + 1u);
         serial_log_putc(&log_channel, ' ');
         decimal(drain_ticks[i]);
         serial_log_putc(&log_channel, '\n');
 #ifdef AGENTOS_TRACE_ADJACENT
-        serial_log_puts(&log_channel, AOS_CHILD_WINDOW_PREFIX);
+        begin_numeric_row(AOS_CHILD_WINDOW_PREFIX);
         decimal(i + 1u);
         serial_log_putc(&log_channel, ' ');
         decimal(windows[i][0]);

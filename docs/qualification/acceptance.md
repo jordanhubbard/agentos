@@ -4910,3 +4910,33 @@ against the legacy client after sampling including all payload bytes.
 Require rate loss below 5% and p99 increase below 10% for direct,
 batch and combined results in each pilot before expanding. Preserve
 every failure. Qualification still requires a separate 30-boot series.
+
+### Collector private snapshot (#492)
+
+Use a dedicated lab image. Require bounded byte copies before release
+of each producer slot, including wrap and immediate producer reuse during
+the first UART write. Check retained bytes and new bytes on successive
+drains through the serial dispatcher. Repeat isolation, collector write
+fault, PL011 pressure and three paired boots. Preserve scheduling,
+loss checks, original deadlines and complete ordered serial evidence.
+Ring release after copying is an earlier acknowledgement boundary.
+Even passing pilot costs cannot qualify the original synchronous
+collector or establish physical delivery latency.
+
+### Cross-stream replay order (#492)
+
+Reject a batch delivered before its own direct decision and a direct
+decision overtaking the previous batch even when each subsequence
+is individually valid. Reject conflicting launcher verdicts. Exercise
+an altered real log, replay the complete campaign and rerun the live
+paired profile. Do not recover missing fields by splicing serial lines.
+
+### Timing report framing (#492)
+
+Keep timing prefixes and all their numbers together through the newline
+in one bounded serial request. Preserve the original synchronous
+collector and all measurement endpoints. Check paired, adjacent and
+unpaired pressure, IRQ input and default child-spawn. Require 100
+complete timing rows per applicable series and the existing checks.
+Exercise deliberate interleaving as a negative and do not treat the
+UART as atomic across multiple messages. Run the default gate.
