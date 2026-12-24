@@ -1655,6 +1655,7 @@ pub(super) fn test(
                 result["live_fault"] = json!("loss");
             } else {
                 result["live_migration"] = json!("pages");
+                result["initramfs_async"] = json!(false);
             }
         }
         if stop_read {

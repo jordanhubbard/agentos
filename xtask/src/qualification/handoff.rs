@@ -811,6 +811,21 @@ pub(super) fn supervise(
         None,
     )?;
     run.event(json!({"login":login,"epoch":1,"owner":"source"}))?;
+    if guest_clock::live() {
+        // Measure the actual boot parameter before starting any timed work.
+        let output = src.challenge(&mut cc,&profile,
+            r#"read -r bootargs </proc/cmdline && printf 'source-%s %s\n' bootargs "$bootargs" && printf 'boot-%s\n' checked"#,
+            "boot-checked")?;
+        let mut lines = output
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("source-bootargs "));
+        let args = lines.next().context("missing Buildroot kernel arguments")?;
+        ensure!(
+            lines.next().is_none() && args == "console=hvc0 panic=-1 initramfs_async=0",
+            "unexpected live Buildroot command line: {args:?}"
+        );
+        run.event(json!({"phase":"source-bootargs","value":args}))?;
+    }
 
     let body = id.repeat(1024);
     let digest = format!("{:x}", Sha256::digest(body.as_bytes()));

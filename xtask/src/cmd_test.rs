@@ -12434,6 +12434,30 @@ mod tests {
     }
 
     #[test]
+    fn buildroot_rejects_the_observed_init_failure_before_prompt_timeout() {
+        let profile = test_profile("buildroot");
+        let recorded: serde_json::Value = serde_json::from_str(include_str!(
+            "../../docs/qualification/dec24/live-repair/net20-3/result.json"
+        ))
+        .unwrap();
+        let failure = recorded["error"].as_str().unwrap();
+        assert!(failure.contains("Failed to execute /init (error -26)"));
+        for message in [
+            failure,
+            "Kernel panic - not syncing: No working init found.",
+            "Initramfs unpacking failed",
+            "Failed to execute /init (error -26)\n# ",
+        ] {
+            assert!(reject_profile_console(Some(&profile.console), message).is_err());
+        }
+        assert!(reject_profile_console(
+            Some(&profile.console),
+            "Run /init as init process\nWelcome to Buildroot"
+        )
+        .is_ok());
+    }
+
+    #[test]
     fn console_recovery_and_rejection_policy_comes_from_profile() {
         let profile = test_profile("freebsd");
         let transcript = "ld-elf.so.1: /lib/libedit.so.8: Unsupported version 0 \

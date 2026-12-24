@@ -539,3 +539,34 @@ from any follow-up with a different kernel command line.
 
 The [ring regression gate](ringgate.txt) passed 45 board checks on
 a9bb0ea0f1 with [this overlay](ringgate.sha256).
+
+[Network scheduling regression gate](netgate.txt) passed 45 board
+checks on a7b9046ef7 with [the recorded inputs](netgate.sha256).
+
+### Buildroot startup control
+
+Base 2e4a507ef3 plus [these files](sync475.sha256). The Buildroot
+profile (including alias linux) now requests synchronous unpacking
+with [initramfs_async=0](https://www.kernel.org/doc/html/next/admin-guide/kernel-parameters.html).
+Kernel and initrd pins are unchanged. The generated DTB pin changed.
+Rebuild images that use this profile. The [decoded DTB difference](buildroot-bootargs.diff)
+contains only the chosen boot arguments. This experiment cannot
+establish the cause of the intermittent /init failure. A host test
+replays the recorded panic through the profile rejection check.
+
+Run with the same SDK, lockfile and service dependencies as above.
+Keep independent clones for the board suite and transfer series.
+The host also ran the separate soak. Measurements include contention.
+
+```sh
+cargo test --locked --offline -p xtask
+make test-host policy-check test-guest-scheduling-host
+cargo xtask fetch-guest --profile buildroot.toml
+export AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-net20
+AOS_FP_TARGET_SCAN=repair timeout -k 15 530 make qualification-live-migration
+```
+
+Repeat with fresh evidence directories until three attempts and a
+shortened context retry, up to six attempts. Stop on functional failure.
+Check the measured guest command line before starting the workload.
+Reject a mixed series with historical trials lacking that measurement.

@@ -3686,3 +3686,14 @@ changed to 200 µs every 20 ms. Require both new serial bindings
 and all five original 1000/100000 µs service bindings. Keep the
 same driver, queue and VMM timestamp checks and all deadline,
 retry and damage criteria. Never combine these profiles in a series.
+
+### Buildroot PID 1 startup during migration (#475)
+
+Use the same Buildroot kernel and initrd with initramfs_async=0.
+Check the regenerated device tree differs only in bootargs. Reject
+unpacking failure, /init execution failure and panic directly from
+the CC console. Verify /proc/cmdline in each fresh live guest before
+any migration workload. Require a new unmixed transfer series under
+the existing repair, retry, timing and integrity gates. Preserve
+the original boot failure. Successful runs cannot prove causality
+or exclude a rare recurrence.

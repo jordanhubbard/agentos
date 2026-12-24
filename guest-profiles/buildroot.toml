@@ -5,7 +5,7 @@ extends = "linux-base.toml"
 aliases = ["buildroot", "linux"]
 
 [boot]
-command_line = "console=hvc0 panic=-1"
+command_line = "console=hvc0 panic=-1 initramfs_async=0"
 
 [artifacts.kernel]
 source = "https://trustworthy.systems/Downloads/libvmm/images/85000f3f42a882e4476e57003d53f2bbec8262b0-linux.tar.gz"
@@ -15,7 +15,7 @@ sha256 = "014ed61d3fc5dfe8ebeb708b6e3c6d989df23f84ad9050675aeb674ca2c0f382"
 [artifacts.dtb]
 source = "generated:linux.dts+buildroot-overlay.dts"
 cache = "_build/qemu_virt_aarch64/vm.dtb"
-sha256 = "cf95f86766d41cc355b7544a91572b8a418f6db1b84facf1e29547ad50c6408d"
+sha256 = "f20b21dc22303876e659e3a6e832da390be5c33b6ed4ff198498c4509a36b2bd"
 
 [artifacts.initrd]
 source = "https://trustworthy.systems/Downloads/libvmm/images/6dcd1debf64e6d69b178cd0f46b8c4ae7cebe2a5-rootfs.cpio.gz.tar.gz"
@@ -38,6 +38,7 @@ args = { devices = "net,block,console", scope = "emulated" }
 adapter = "expect"
 success = ["# "]
 require = ["Welcome to Buildroot"]
+reject = ["Kernel panic - not syncing:", "Initramfs unpacking failed", "Failed to execute /init"]
 probe_line = "ifconfig eth0 10.0.2.15 up && ping -c 1 -W 5 10.0.2.2 && printf 'agentos-net-%s\\n' roundtrip"
 probe_marker = "agentos-net-roundtrip"
 probe_timeout_secs = 60

@@ -489,3 +489,36 @@ fn live_receive_stage_times_bind_to_their_service_logs() {
         );
     }
 }
+
+#[test]
+fn live_repair_requires_consistent_measured_boot_arguments() {
+    let root = repair_proof();
+    let first = root.join("sync475-1");
+    let reject = |dir: &Path, reason: &str| {
+        let result = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .env("AOS_REQUIRE_LIVE", "1")
+            .args(["check-fp-series", "--"])
+            .arg(dir)
+            .arg(root.join("net20-1"))
+            .arg(root.join("net20-2"))
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            !result.status.success() && result.stdout.is_empty() && error.contains(reason),
+            "{error}"
+        );
+    };
+    reject(&first, "mixed live Buildroot startup modes");
+    let tmp = tempfile::tempdir().unwrap();
+    for entry in fs::read_dir(&first).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), tmp.path().join(entry.file_name())).unwrap();
+    }
+    let log = tmp.path().join("events.jsonl");
+    let raw = fs::read_to_string(&log).unwrap();
+    fs::write(&log, raw.replace("initramfs_async=0", "initramfs_async=1")).unwrap();
+    reject(tmp.path(), "unexpected live Buildroot startup");
+    fs::write(&log, raw.replace("source-bootargs", "missing-bootargs")).unwrap();
+    reject(tmp.path(), "missing source-bootargs");
+}

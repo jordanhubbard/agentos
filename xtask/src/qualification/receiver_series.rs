@@ -620,6 +620,22 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
         Ok(i)
     };
     let setup = unique("live-prepare")?;
+    let boot = if let Some(mode) = e.get("initramfs_async") {
+        let index = unique("source-bootargs")?;
+        ensure!(
+            mode == false
+                && index < setup
+                && events[index]["value"] == "console=hvc0 panic=-1 initramfs_async=0",
+            "unexpected live Buildroot startup"
+        );
+        Some(false)
+    } else {
+        ensure!(
+            events.iter().all(|v| v["phase"] != "source-bootargs"),
+            "undeclared Buildroot startup"
+        );
+        None
+    };
     let copy = unique("live-start")?;
     let reply = unique("application-receipt")?;
     let relay = &events[unique("relay")?];
@@ -701,7 +717,7 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
         "short transfer interval"
     );
     Ok(
-        json!({"receiver_accel":accelerator,"network":network,"vmm_queues":queues,
+        json!({"receiver_accel":accelerator,"initramfs_async":boot,"network":network,"vmm_queues":queues,
             "setup_us":times[copy]-times[setup],"transfer_us":transfer,"including_setup_us":times[reply]-times[setup],"timer":timer,"under_limit":transfer<60_000_000 && stop<LIMIT_US}),
     )
 }
@@ -1803,6 +1819,10 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             ensure!(
                 first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
                 "mixed live receiver accelerators"
+            );
+            ensure!(
+                first["live"]["initramfs_async"] == row["live"]["initramfs_async"],
+                "mixed live Buildroot startup modes"
             );
             ensure!(
                 first["receiver_cpu"].is_object() == row["receiver_cpu"].is_object(),
