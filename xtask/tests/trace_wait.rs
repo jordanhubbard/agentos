@@ -3,6 +3,8 @@
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
+#[path = "trace_wait/batch.rs"]
+mod batch;
 
 #[derive(Default)]
 struct Window {
@@ -66,6 +68,10 @@ fn windows(csv: &str) -> Result<Vec<Window>> {
 }
 
 fn summarize(log: &str, csv: &str) -> Result<Value> {
+    ensure!(
+        !log.lines().any(|line| line == batch::PROFILE),
+        "batch profile"
+    );
     let win = windows(csv)?;
     ensure!(log
         .lines()

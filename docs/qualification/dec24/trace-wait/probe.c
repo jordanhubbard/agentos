@@ -64,10 +64,15 @@ enum event {
   ROLE2,
   BOUND
 };
-static struct sample {
+struct sample {
   unsigned event, role;
   uint64_t stamp;
-} samples[512];
+};
+#ifdef AOS_BATCH_OBSERVER
+static struct sample samples[32768];
+#else
+static struct sample samples[512];
+#endif
 static unsigned used, request;
 static const char *const names[] = {"enqueue", "wake",     "switch", "idle",
                                     "start",   "returned", "finish"};

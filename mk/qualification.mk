@@ -447,6 +447,10 @@ qualification-live-fence: qualification-storage-tools
 qualification-live-fence-series:
 	@timeout -k 30 3300 cargo xtask qualify cluster-live-series
 
+.PHONY: qualification-trace-wait-batch-probe
+qualification-trace-wait-batch-probe: TRACE_PROBE_FLAGS := -DAOS_BATCH_OBSERVER=1
+qualification-trace-wait-batch-probe: qualification-trace-wait-probe
+
 .PHONY: qualification-trace-wait-probe
 qualification-trace-wait-probe:
 	@test -n "$$SCHED_WORK" && test -n "$$SEL4_SDK"
@@ -454,9 +458,14 @@ qualification-trace-wait-probe:
 	(cd "$$SEL4_SDK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/kernel.sha256")
 	pkg-config --exists glib-2.0
 	$(CC) -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" $$(pkg-config --cflags glib-2.0) \
-		docs/qualification/dec24/trace-wait/probe.c -o "$$SCHED_WORK/probe.so"
+		$(TRACE_PROBE_FLAGS) docs/qualification/dec24/trace-wait/probe.c -o "$$SCHED_WORK/probe.so"
 
 .PHONY: qualification-trace-wait-replay
 qualification-trace-wait-replay:
 	@test -n "$$SCHED_WORK"
 	cargo test --locked --offline -p xtask --test trace_wait -- --ignored --exact new_release_waits
+
+.PHONY: qualification-trace-wait-batch-replay
+qualification-trace-wait-batch-replay:
+	@test -n "$$SCHED_WORK"
+	cargo test --locked --offline -p xtask --test trace_wait -- --ignored --exact batch::capture

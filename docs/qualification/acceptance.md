@@ -4563,3 +4563,29 @@ serial marker and compiled flags. Run three boots without the plugin,
 checking all original costs, ordered functional assertions, loss and
 deadlines. Reject the candidate on any miss. Do not claim equivalent
 temporal isolation from equal nominal shares.
+
+### Shorter release windows for both IPC endpoints (#492)
+
+The release queue observations implicated both requester and serial
+but no long collector wait. In an isolated paired build test 800 µs
+per 20 ms on those two scheduling contexts, keeping every 4% share,
+all refills, collector at 2 ms per 50 ms, capabilities, clock, workload,
+loss checks, one-second bounds and cost limits. Confirm both settings
+in serial after successful configuration. Run three fresh boots on
+the original writer and three with the previously measured inline
+copy. Reject on any cost or protocol miss. Collect a separate
+scheduler diagnostic if the latency limit still fails. Preserve
+the original profile for comparison.
+
+### Batch release attribution (#492)
+
+The first dual-window boot lost 24.8% batch rate. In a separate
+instrumented diagnostic mark batch start, the boundary after all 64
+IPC replies and before publication, and end after observed consumption.
+Match each marked interval to the actual generation and trace mode.
+Require at least 64 serial dispatches before the publication marker,
+ordered functional passes, 200 windows per boot and three boots.
+Separate host times before and after the marker. Account for waits
+of at least 10 ms on either side, matched by role. Preserve misses,
+verify negative replay cases and exclude instrumented runs from cost
+qualification. Retain the original writer and both 20 ms periods.

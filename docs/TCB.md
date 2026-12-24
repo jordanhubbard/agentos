@@ -3015,6 +3015,8 @@ images. Markers and sampled identities are experimental diagnostics.
 Never load this probe with untrusted or sensitive workloads. Disable
 core dumps for the process. Never export register contents or core files.
 
+The [batch diagnostic](qualification/dec24/trace-dual/README.md) uses the same trusted host observer with increased host event storage and no additional guest authority.
+
 The [release queue probe](qualification/dec24/trace-wait/README.md)
 uses the same private test boundary. It matches identities locally
 and exports only roles, event order and relative host times. The

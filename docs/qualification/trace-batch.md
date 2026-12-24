@@ -273,3 +273,7 @@ scheduler callbacks in a private QEMU experiment to the 200 individual
 requests per boot. The probe is restricted to the pinned kernel and
 header and grants no additional authority to the requester. Separate
 sporadic requester trials use the original clock without the plugin.
+
+[Shortening both endpoint periods](dec24/trace-dual/README.md)
+missed batch rate in six boots. Separate instrumented runs found long
+requester waits after the final reply in 106 of 300 traced batches.

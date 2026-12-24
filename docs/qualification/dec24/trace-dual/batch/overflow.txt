@@ -1,0 +1,11 @@
+invalid trace event at line 130
+[36m[child_spawn_parent][0m batch 072 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 073 status ok
+[36m[child_spawn_parent][0m batch 073 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+=====================
+
+FAIL [board=qemu_virt_aarch64]: QEMU exited with status exit status: 81 while waiting for required runtime evidence
+Error: test failed for board qemu_virt_aarch64: QEMU exited with status exit status: 81 while waiting for required runtime evidence
+make[1]: *** [Makefile:1901: test-child-spawn] Error 1
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9'
+make: *** [Makefile:1893: test-trace-paired] Error 2

@@ -41,3 +41,6 @@ trace-median/*/*.txt -text -whitespace
 trace-wait/*.patch -text -whitespace
 trace-wait/*.txt -text -whitespace
 trace-wait/sporadic/*.txt -text -whitespace
+trace-dual/*.patch -text -whitespace
+trace-dual/*/*.log -text -whitespace
+trace-dual/*/*.txt -text -whitespace
