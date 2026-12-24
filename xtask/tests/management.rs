@@ -183,6 +183,70 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
     }
     Ok(())
 }
+// The socket stays inside the private target directory. Never expose QMP
+// to the SSH guest or copy general-purpose registers into test evidence.
+fn installer_state(dir: &Path) -> Result<serde_json::Value> {
+    use std::io::{BufRead, BufReader, Read};
+    use std::os::unix::net::UnixStream;
+    let socket = UnixStream::connect(dir.join("installer.qmp"))?;
+    socket.set_write_timeout(Some(Duration::from_secs(1)))?;
+    let mut reader = BufReader::new(socket);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut read = |request: Option<serde_json::Value>| -> Result<serde_json::Value> {
+        if let Some(cmd) = &request {
+            writeln!(reader.get_mut(), "{cmd}")?;
+        }
+        for _ in 0..16 {
+            let mut line = String::new();
+            reader
+                .get_ref()
+                .set_read_timeout(Some(deadline.saturating_duration_since(Instant::now())))?;
+            (&mut reader).take(16384).read_line(&mut line)?;
+            ensure!(line.ends_with('\n'), "truncated QMP response");
+            let mut reply: serde_json::Value = serde_json::from_str(&line)?;
+            if reply.get("event").is_some() {
+                continue;
+            }
+            if request.is_none() {
+                ensure!(reply.get("QMP").is_some(), "missing QMP greeting");
+                return Ok(reply);
+            }
+            ensure!(
+                reply.get("return").is_some(),
+                "installer observation failed"
+            );
+            return Ok(reply["return"].take());
+        }
+        anyhow::bail!("too many QMP events")
+    };
+    read(None)?;
+    read(Some(json!({"execute":"qmp_capabilities"})))?;
+    let status = read(Some(json!({"execute":"query-status"})))?;
+    let mut info = |what: &str| -> Result<String> {
+        let value = read(Some(
+            json!({"execute":"human-monitor-command","arguments":{"command-line":what}}),
+        ))?;
+        Ok(value
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing monitor text"))?
+            .to_owned())
+    };
+    let registers = info("info registers")?;
+    let field = |name: &str| -> Result<u64> {
+        let hex = registers
+            .split_whitespace()
+            .find_map(|s| s.strip_prefix(name))
+            .ok_or_else(|| anyhow::anyhow!("missing {name}"))?;
+        Ok(u64::from_str_radix(hex, 16)?)
+    };
+    let usb = info("info usb")?;
+    Ok(
+        json!({"status":status["status"],"pc":format!("{:#x}",field("PC=")?),
+        "pstate":format!("{:#x}",field("PSTATE=")?),
+        "usb_disks":usb.lines().filter(|l|l.contains("Product QEMU USB MSD")).count()}),
+    )
+}
+
 fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> Result<()> {
     let pi = stage == "arm-installer";
     let installer = stage == "installer" || pi;
@@ -351,7 +415,21 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             ]);
         }
     }
+    let paused = pi && env::var_os("AOS_TEST_MGMT_PAUSE").is_some();
+    if pi {
+        cmd.args([
+            "-qmp",
+            "unix:installer.qmp,server=on,wait=off",
+            "-trace",
+            "enable=arm_gt_cval_write,file=timer.trace",
+        ]);
+        if paused {
+            cmd.arg("-S");
+        }
+    }
     let mut target = vm(&mut cmd, &out.join(format!("{stage}.qemu")))?;
+    let boot = Instant::now();
+    let mut next_sample = Duration::from_secs(2);
     let marker = if arm {
         "AOS node management UART ready"
     } else if pi {
@@ -370,6 +448,39 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
         sleep(Duration::from_secs(1));
         let serial = client.command("if test -f /run/target; then cat /run/target; fi")?;
         fs::write(&capture, &serial)?;
+        if pi && boot.elapsed() >= next_sample {
+            // A monitor request can wake QEMU's event loop. Record timer
+            // activity before the query, without asking the CPU to resume.
+            let timer_bytes = fs::metadata(dir.join("timer.trace")).ok().map(|m| m.len());
+            let state = installer_state(dir).unwrap_or_else(|e| json!({"error":e.to_string()}));
+            let writer = serial.contains("AOS scanning");
+            next_sample = boot.elapsed() + Duration::from_secs(if writer { 30 } else { 4 });
+            let mut file = fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(out.join("startup.jsonl"))?;
+            writeln!(
+                file,
+                "{}",
+                json!({"elapsed_ms":boot.elapsed().as_millis(),"state":state,
+                "serial_bytes":serial.len(),"firmware":serial.contains("UEFI firmware"),
+                "loading":serial.contains("BdsDxe: loading"),"writer":writer,"timer_trace_bytes":timer_bytes })
+            )?;
+            if paused {
+                ensure!(
+                    state["status"] == "prelaunch"
+                        && state["pc"] == "0x0"
+                        && state["usb_disks"] == 2
+                        && serial.is_empty(),
+                    "invalid pause observation"
+                );
+                anyhow::bail!("injected ARM prelaunch pause");
+            }
+        }
+        ensure!(
+            start.elapsed().as_secs() < 430,
+            "deadline expired waiting for {marker}"
+        );
         if serial.contains(marker) {
             ensure!(target.0.try_wait()?.is_none(), "offline observation");
             if arm {

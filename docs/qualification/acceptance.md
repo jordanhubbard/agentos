@@ -3946,3 +3946,13 @@ coordinator to commit before its new writer starts. Inspect every complete
 record for order and a single owner change after shutdown. Preserve failed
 attempts and distinguish virtual resource custody on one trusted host from
 remote physical power fencing.
+
+## ARM management installer startup (#496)
+
+Keep the pinned writer, firmware, SSH checks, disk hashes, live progress
+markers and shutdown deadline. Record bounded host-only observations
+of virtual CPU state, USB enumeration and firmware progress on a stall.
+Exercise the diagnostic path with an intentionally paused emulator and
+confirm that it fails the run. Distinguish a forced pause from a spontaneous
+hang. Repeat all four roles on fresh disks and preserve failures. Require
+a causal explanation before closing the intermittent startup issue.

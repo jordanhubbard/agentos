@@ -6,6 +6,7 @@
 
 **Status:** Authoritative architecture and implementation design
 
+The [ARM installer startup monitor](docs/qualification/dec24/arm-startup/README.md) polls the private QEMU monitor from the test host. Timing observations can wake the emulator. The SSH shell has no monitor access.
 The [management VM takeover test](docs/qualification/dec24/remote-fence/README.md) uses separate coordinator and worker VMs with a three-voter quorum. One trusted Linux host still controls the virtual disk lock and network listener. Only the disposable fence-lab image permits reverse SSH forwarding.
 The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.
 The [direct v7 recovery lab](docs/qualification/volume.md#controller-loss-after-direct-v7-pre-copy) seals the final guest state in supervisor scratch and gates a fresh execution on retirement of the old provider and absence of prior activation intent.
