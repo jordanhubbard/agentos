@@ -173,9 +173,9 @@ static uint64_t ticks(void)
     return t;
 }
 
-static void decimal(uint32_t value)
+static void decimal(uint64_t value)
 {
-    char digits[10];
+    char digits[20];
     unsigned n = 0;
     do {
         digits[n++] = (char)('0' + value % 10u);
@@ -278,7 +278,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
             serial_log_putc(&log_channel, ' ');
             decimal(traced);
             serial_log_putc(&log_channel, ' ');
-            decimal((uint32_t)elapsed);
+            decimal(elapsed);
             serial_log_putc(&log_channel, '\n');
             fail("[child-spawn-parent] FAIL batch deadline\n");
         }
@@ -337,8 +337,16 @@ static void peer_probe(uint64_t generation)
             seL4_Signal(AOS_LOG_NOTIFY_CAP);
         }
         uint64_t elapsed = ticks() - start;
-        if (!elapsed || elapsed >= hz)
+        if (!elapsed || elapsed >= hz) {
+            serial_log_puts(&log_channel, "peer overrun generation/traced/ticks ");
+            decimal(generation);
+            serial_log_putc(&log_channel, ' ');
+            decimal(trace);
+            serial_log_putc(&log_channel, ' ');
+            decimal(elapsed);
+            serial_log_putc(&log_channel, '\n');
             fail("[child-spawn-parent] FAIL peer deadline\n");
+        }
         samples[generation - 1][trace] = (uint32_t)elapsed;
     }
 #ifdef AGENTOS_TRACE_BATCH
