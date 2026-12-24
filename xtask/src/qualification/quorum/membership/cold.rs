@@ -2,6 +2,7 @@
 //! A lease limits acquisition. Losing a lease can never free an owner.
 use super::*;
 mod loss;
+pub(in super::super::super) mod node;
 mod service;
 pub use service::monitor;
 pub(in super::super::super) use service::test as service_test;
@@ -37,19 +38,25 @@ fn grant(req: &Request, cert: &str) -> String {
     )
 }
 fn txn(run: &Run, store: &Cluster, guards: &[String], writes: &str) -> Result<String> {
+    txn_as(run, store, "controller", OWNER, guards, writes)
+}
+
+fn txn_as(
+    run: &Run,
+    store: &Cluster,
+    role: &str,
+    fallback: &str,
+    guards: &[String],
+    writes: &str,
+) -> Result<String> {
     let mut f = tempfile::tempfile()?;
-    let body = format!("{}\n\n{writes}\n\nget {OWNER}\n\n", guards.join("\n"));
+    let body = format!("{}\n\n{writes}\n\nget {fallback}\n\n", guards.join("\n"));
     fs::write(run.dir.join("reservation.in"), &body)?;
     f.write_all(body.as_bytes())?;
     f.rewind()?;
     // etcdctl 3.5.16 txn can outlive --command-timeout without quorum.
     // A missing reply never authorizes a boot or an automatic retry.
-    let mut child = run.launch_input(
-        store.ctl("controller").arg("txn"),
-        "reservation",
-        f.into(),
-        true,
-    )?;
+    let mut child = run.launch_input(store.ctl(role).arg("txn"), "reservation", f.into(), true)?;
     let result = child.finish(9);
     if child.0.try_wait()?.is_none() {
         child.0.kill()?;
@@ -525,18 +532,22 @@ pub(in super::super::super) fn test(run: &Run) -> Result<Value> {
 pub use loss::operator as fence_operator;
 
 fn client_store(req: &Request, private: tempfile::TempDir) -> Cluster {
+    client_at(&req.endpoint, &req.nonce, private)
+}
+
+fn client_at(endpoint: &str, nonce: &str, private: tempfile::TempDir) -> Cluster {
     Cluster {
         members: vec![],
         commands: vec![],
         initial_status: Value::Null,
-        endpoints: vec![req.endpoint.clone()],
+        endpoints: vec![endpoint.to_owned()],
         peer_endpoints: vec![],
         index: 0,
         seq: 0,
         storage_required: false,
         discard_volume_commit: false,
         capacity: None,
-        instance: req.nonce.clone(),
+        instance: nonce.to_owned(),
         spare: false,
         barrier: None,
         admission_socket: None,

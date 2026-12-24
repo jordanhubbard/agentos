@@ -275,7 +275,8 @@ qualification-admission-kit:
 qualification-desktop-write:
 	cargo test --offline -p xtask identical_sata_write -- --ignored --nocapture
 
-installed_suites := qualification-installed-cold qualification-installed-service qualification-installed-nodes qualification-installed-gateways \
+installed_suites := qualification-installed-cold qualification-installed-service qualification-installed-agents \
+    qualification-installed-nodes qualification-installed-gateways \
 	qualification-installed-guest-io qualification-installed-guest-recover
 .PHONY: $(installed_suites)
 $(installed_suites):

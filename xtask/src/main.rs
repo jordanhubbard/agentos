@@ -81,6 +81,9 @@ enum Cmd {
     QualificationMonitor,
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
+    QualificationInstalledNode,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
     QualificationFenceOperator {
         #[arg(long)]
         resume: bool,
@@ -204,6 +207,8 @@ fn main() -> anyhow::Result<()> {
         Cmd::QualificationColdBoot => cmd_test::qualification::cold_boot(),
         #[cfg(target_os = "linux")]
         Cmd::QualificationMonitor => cmd_test::qualification::monitor(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationInstalledNode => cmd_test::qualification::installed_node(),
         #[cfg(target_os = "linux")]
         Cmd::QualificationFenceOperator { resume } => {
             cmd_test::qualification::fence_operator(resume)

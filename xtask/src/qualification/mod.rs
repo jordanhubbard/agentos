@@ -52,6 +52,8 @@ pub use quorum::membership::cold::fence_operator;
 #[cfg(target_os = "linux")]
 pub use quorum::membership::cold::monitor;
 #[cfg(target_os = "linux")]
+pub use quorum::membership::cold::node::serve as installed_node;
+#[cfg(target_os = "linux")]
 pub use quorum::membership::cold::serve as cold_boot;
 #[cfg(target_os = "linux")]
 pub use quorum::membership::gateway::recovery::serve as recovery_client;
@@ -106,6 +108,8 @@ enum Suite {
     ClusterCold,
     #[cfg(target_os = "linux")]
     ClusterService,
+    #[cfg(target_os = "linux")]
+    ClusterAgents,
     #[cfg(target_os = "linux")]
     ClusterGateways,
     #[cfg(target_os = "linux")]
@@ -474,6 +478,8 @@ fn suite_name(suite: Suite) -> &'static str {
         #[cfg(target_os = "linux")]
         Suite::ClusterService => "cluster-service",
         #[cfg(target_os = "linux")]
+        Suite::ClusterAgents => "cluster-agents",
+        #[cfg(target_os = "linux")]
         Suite::ClusterGateways => "cluster-gateways",
         #[cfg(target_os = "linux")]
         Suite::ClusterGuest => "cluster-guest",
@@ -723,6 +729,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ClusterCold => quorum::membership::cold::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterService => quorum::membership::cold::service_test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::ClusterAgents => quorum::membership::cold::node::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterGateways => quorum::membership::gateway::test(&run),
             #[cfg(target_os = "linux")]

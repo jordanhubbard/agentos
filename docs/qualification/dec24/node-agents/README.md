@@ -1,0 +1,117 @@
+# Independent installed board processes
+
+[Issue 479](https://github.com/jordanhubbard/agentos/issues/479).
+This Linux experiment separates QEMU custody by node. The earlier
+[monitor rotation](../installed-service/README.md) uses one launcher
+and a different protocol. Neither experiment installs a host daemon.
+
+## Reproduce
+
+Prepare the [cold suite inputs](../../dec23/cold/README.md) on Linux
+with the pinned SDK, QEMU, etcd and etcdctl. Use the December 23
+[Cargo lock](../../dec23/guest-disk/qualification.lock). Set the
+installed PC99 disk path and digest as in the enrollment procedure.
+Supply the ARM virt boot archive, firmware and empty registry profile.
+Keep private scratch on a filesystem supporting hard links and use
+a kernel with Landlock ABI 6, seccomp and process descriptors.
+
+```sh
+export ARMVIRT_BOOT_DIR="$PWD/_build/evidence/armvirt-zpq2Mm"
+TMPDIR=/var/tmp timeout -k 20 720 make qualification-installed-agents
+```
+
+Use the printed cluster-agents directory. Preserve the main and worker
+event logs separately. Each process has its own monotonic time origin.
+The guardian cleans up lab processes and disposable disk copies. These
+tests never operate on physical boot media.
+
+## Authority
+
+```text
+trusted Linux harness and subreaper
+    |  root and controller credentials
+    v
+three private etcd voters over mTLS
+    |                                  |
+    | PC99 control and reply           | ARM control and reply
+    v                                  v
+confined PC99 worker               confined ARM virt worker
+    | QMP                              | QMP and command UART
+    v                                  v
+PC99 QEMU                          ARM virt QEMU
+```
+
+Each worker receives one node key and its own read-only staged
+media. The Linux process restrictions are applied before opening
+the node key or starting QEMU. Direct opens of the peer's key and
+disk must fail with permission denied. The harness and all node
+processes remain trusted. The worker and its emulator share a host
+confinement boundary. In particular this does not isolate the
+node's credential from a compromised local emulator.
+
+|Authority|Read|Write|
+|---|---|---|
+|Node|Own enrollment, state, command and proposal|Own proposal only|
+|Controller|Enrollment and nodes|Nodes, including commands, retirement and instance history|
+|Lab administrator|All voter state and staged inputs|Roles, certificates, enrollment and lab lifetime|
+
+A controller transaction reserves an empty or exactly retired slot
+with a never-used nonce. Before starting a board the node transaction
+checks enrollment bytes and revision, reserved state and empty proposal.
+The node proposes the certificate-bound incarnation. The controller
+compares the proposal, enrollment and reservation, records the instance
+once and activates it. The worker accepts ordered probe and drain
+requests for that token. Each acknowledgement compares command and
+state together. Drain requires a successful comparison before QMP quit
+and a second comparison afterwards. Polling uses a 200 ms interval,
+a 300 second service deadline plus in-flight operations, and at most
+128 commands per process.
+
+For injected loss the parent pins its sole QEMU descendant under the
+selected worker, kills the worker, waits for that specific adopted
+emulator and requires SIGKILL. Only then does it retire the matching
+state and receipt. Normal drain requires the worker to exit cleanly.
+Absent a confirmed outcome, preserve the reservation and require an
+independent fence. A missed reply cannot authorize another launch.
+
+## Results
+
+Base 92b5cc5ff8 with [these inputs](overlay.sha256). The
+[initial run](node479.json) failed before boot with an
+[etcd permission error](admission.stderr). Granting read alone
+on a proposal key replaced its previous write permission. The
+[correction](node479b.json) granted read/write on precisely that
+key and added explicit peer-write and own-state denial checks.
+That single-loss run passed in 52.038 seconds.
+
+The [two-loss run](result.json) cluster-agents-P5hkE8 took 71.995 s.
+[Selected events](events.jsonl) retain process-local timestamps and
+the controller's ordered acknowledgements.
+
+|Fault|Retired worker and emulator|Survivor|New worker and emulator|
+|---|---|---|---|
+|ARM loss|132422 and 132845|PC99 worker 91113|140542 and 141060|
+|PC99 loss|91113 and 106846|ARM worker 140542|149831 and 165476|
+
+The original PC99 worker acknowledged three probes with the same
+incarnation. PC99 checks demonstrate process survival and QMP running
+status only. The replacement ARM worker acknowledged four probes
+and drain. Each checked the seL4 command channel for an empty guest
+registry. Both duplicate and stale ARM attempts failed before QEMU
+creation. Final images matched the original hashes. The final workers
+drained, scratch was removed and no child remained.
+
+The two workers still share the host kernel, harness lifetime, private
+quorum and administrator. They assume trusted workers and controller.
+There is no remote power or writable storage fence, independent physical
+host, guest migration, or application continuity guarantee here.
+
+### Regression checks
+
+The final inputs passed `cargo test --locked --offline -p xtask`
+(385 main tests passed, one ignored), `make test-host policy-check`,
+[make qualification-installed-service](service.json) in 48.854 s and
+[make qualification-installed-cold](cold.json) in 269.593 s with
+18 boots. The latter two directories are cluster-service-SpcISR
+and cluster-cold-fyk2sG. This change affects the Linux qualification
+harness, with no target image or kernel changes.

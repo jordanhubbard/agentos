@@ -3737,3 +3737,18 @@ Before accepting a second probe rotate the monitor identity across
 the voter restart. Check old read and write denial, receipt recovery
 by the replacement, and rejection of whitespace around an otherwise
 valid request without any extra QMP probe.
+
+### Independent installed launchers (#479)
+
+Use real installed PC99 and ARM virt media under separate confined
+processes. Require exclusive admission by a fresh authorization and
+matching media, rejection of duplicate and stale starts before QEMU,
+peer disk and key denial, and a separately confirmed health response
+from each node. Kill only the ARM worker. Verify the exact emulator
+was reaped before allowing replacement. Keep the same PC99 instance
+responsive across loss and replacement. Require new ARM identity,
+normal drain, unchanged input hashes and zero child or scratch leaks.
+
+Repeat with the PC99 worker lost after ARM replacement. Require fresh
+ARM command-channel responses across the second fault, exact process
+death and a new PC99 incarnation. Compare drain authority before quit.
