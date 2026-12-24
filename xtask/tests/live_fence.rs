@@ -28,7 +28,7 @@ fn unique<'a>(rows: &'a [Value], fields: Value) -> Result<&'a Value> {
     Ok(event)
 }
 
-fn validate(rows: &[Value], guest: &[Value], point: &str) -> Result<String> {
+fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Result<String> {
     let (epoch, active, first, steps) = match point {
         "before" => (1, 0, "storage", 3),
         "during" => (2, 0, "network", 4),
@@ -51,11 +51,29 @@ fn validate(rows: &[Value], guest: &[Value], point: &str) -> Result<String> {
     ];
     let cut = unique(rows, json!({"phase":"remote-cut"}))?;
     let id = cut["instance"].as_str().context("id")?;
+    let challenged = stream && point == "after";
+    for (records, phase, count) in [
+        (rows, "beta-stream-confirmed", usize::from(challenged)),
+        (guest, "beta-stream-denied", usize::from(challenged)),
+        (guest, "alpha-stream-denied", 0),
+    ] {
+        ensure!(
+            records.iter().filter(|e| e["phase"] == phase).count() == count,
+            "unexpected {phase} count"
+        );
+    }
     let mut sequence = rows
         .iter()
         .skip_while(|r| r["phase"] != "remote-cut")
         .skip(1);
     for (role, reply) in &expected[..steps] {
+        if challenged && *role == "storage" && *reply == "granted" {
+            ensure!(
+                sequence.next().context("missing confirmation")?["phase"]
+                    == "beta-stream-confirmed",
+                "misordered stream challenge"
+            );
+        }
         let record = sequence.next().context("short barrier")?;
         ensure!(
             record["phase"] == "live-barrier"
@@ -97,6 +115,8 @@ fn validate(rows: &[Value], guest: &[Value], point: &str) -> Result<String> {
             io["accepted"][0].as_u64().unwrap_or(0) > 0
                 && io["accepted"][1] == 0
                 && io["blocked"][0].as_u64().unwrap_or(0) > 0
+                && io["blocked"][1] == u64::from(challenged && role == "network")
+                && io["blocked_writes"][1] == 0
         );
         if role == "storage" {
             ensure!(io["blocked_writes"][0].as_u64().unwrap_or(0) > 0);
@@ -122,9 +142,11 @@ fn validate(rows: &[Value], guest: &[Value], point: &str) -> Result<String> {
 
 #[test]
 fn independent_owner_start_and_grants() -> Result<()> {
-    check_interruptions("live-fence/interrupt497", false)?;
-    check_interruptions("held-write/h250", true)?;
-    check_interruptions("held-write/h100", true)
+    check_interruptions("live-fence/interrupt497", false, None)?;
+    check_interruptions("held-write/h250", true, None)?;
+    check_interruptions("held-write/h100", true, None)?;
+    check_interruptions("stream/loss-", true, Some("w1"))?;
+    check_interruptions("stream/group-loss-", true, Some("x1"))
 }
 
 fn check_first_drain(guest: &[Value]) -> Result<()> {
@@ -153,7 +175,8 @@ fn check_first_drain(guest: &[Value]) -> Result<()> {
     Ok(())
 }
 
-fn check_interruptions(prefix: &str, held: bool) -> Result<()> {
+fn check_interruptions(prefix: &str, held: bool, reference: Option<&str>) -> Result<()> {
+    let stream = reference.is_some();
     let mut ids = BTreeSet::new();
     for point in ["before", "during", "after"] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -161,6 +184,13 @@ fn check_interruptions(prefix: &str, held: bool) -> Result<()> {
             .join(format!("{prefix}{point}"));
         let rows = events(&dir)?;
         let guest = events(&dir.join("guest"))?;
+        if let Some(reference) = reference {
+            let paired = dir.parent().context("missing series")?.join(reference);
+            ensure!(
+                fs::read(dir.join("inputs.sha256"))? == fs::read(paired.join("inputs.sha256"))?,
+                "different worker inputs for {prefix}{point}"
+            );
+        }
         if held {
             check_first_drain(&guest)?;
             for phase in ["source-write-held", "fp-retry", "held-write-verified"] {
@@ -183,7 +213,15 @@ fn check_interruptions(prefix: &str, held: bool) -> Result<()> {
                 ensure!(result["error"] == "remote release interrupted");
             }
         }
-        assert!(ids.insert(validate(&rows, &guest, point)?));
+        assert!(ids.insert(validate(&rows, &guest, point, stream)?));
+        if stream && point == "after" {
+            let mut bad = rows.clone();
+            bad.retain(|r| r["phase"] != "beta-stream-confirmed");
+            assert!(validate(&bad, &guest, point, stream).is_err());
+            let mut missing = guest.clone();
+            missing.retain(|r| r["phase"] != "beta-stream-denied");
+            assert!(validate(&rows, &missing, point, stream).is_err());
+        }
         for phase in [
             "live-barrier",
             "interrupted-authority",
@@ -192,11 +230,11 @@ fn check_interruptions(prefix: &str, held: bool) -> Result<()> {
         ] {
             let mut bad = rows.clone();
             bad.retain(|r| r["phase"] != phase);
-            assert!(validate(&bad, &guest, point).is_err(), "{phase}");
+            assert!(validate(&bad, &guest, point, stream).is_err(), "{phase}");
         }
         let mut bad = guest;
         bad.push(json!({"phase":"dispatch-intent"}));
-        assert!(validate(&rows, &bad, point).is_err());
+        assert!(validate(&rows, &bad, point, stream).is_err());
     }
     Ok(())
 }

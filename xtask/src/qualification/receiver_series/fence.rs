@@ -57,6 +57,19 @@ pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<()> {
     for manifest in &manifests[1..] {
         ensure!(profile(manifest)? == first, "mixed resource inputs");
     }
+    // The transport-only and challenged labs use the same worker binary.
+    // Keep them separate even when all management input hashes match.
+    let mut previous = None;
+    for dir in pairs.iter().step_by(2) {
+        let challenged = events(dir)?
+            .iter()
+            .any(|e| e["phase"] == "beta-stream-confirmed");
+        ensure!(
+            previous.is_none_or(|v| v == challenged),
+            "mixed stream challenges"
+        );
+        previous = Some(challenged);
+    }
     Ok(())
 }
 
@@ -263,6 +276,45 @@ fn validate(
     expect("remote-volume", "", "")?;
     ensure!(stream.next().is_none(), "unexpected resource event");
 
+    let probes = guest.iter().any(|e| {
+        matches!(
+            e["phase"].as_str(),
+            Some("beta-stream-denied" | "alpha-stream-denied")
+        )
+    });
+    ensure!(
+        probes == rows.iter().any(|r| r["phase"] == "beta-stream-confirmed"),
+        "missing stream challenge confirmation"
+    );
+    if probes {
+        one(rows, "beta-stream-confirmed", None)?;
+        let pos = |key: &str, tag: &str| rows.iter().position(|e| e[key] == tag);
+        let confirmed = pos("phase", "beta-stream-confirmed").context("missing confirmation")?;
+        ensure!(
+            pos("reply", "start permitted").is_some_and(|p| p < confirmed)
+                && pos("reply", "granted").is_some_and(|p| p > confirmed),
+            "confirmation outside start and grant"
+        );
+        let mut previous = None;
+        for phase in [
+            "storage-revoked",
+            "beta-stream-denied",
+            "remote-grant",
+            "alpha-stream-denied",
+            "destination-writer",
+        ] {
+            one(guest, phase, None)?;
+            let pos = guest
+                .iter()
+                .position(|e| e["phase"] == phase)
+                .context("missing probe")?;
+            ensure!(
+                previous.is_none_or(|p| pos > p),
+                "out of order stream probe"
+            );
+            previous = Some(pos);
+        }
+    }
     for role in ["storage", "network"] {
         let io = one(rows, "guest-counters", Some(role))?;
         ensure!(
@@ -270,7 +322,7 @@ fn validate(
                 && number(&io["accepted"][0])? > 0
                 && number(&io["accepted"][1])? > 0
                 && number(&io["blocked"][0])? > 0
-                && io["blocked"][1] == 0
+                && io["blocked"][1] == u64::from(probes && role == "network")
                 && io["blocked_writes"][1] == 0,
             "missing guest traffic or stale refusal on {role}"
         );
@@ -386,6 +438,50 @@ mod tests {
         assert!(profile(&raw.replace(INPUTS[0], "missing")).is_err());
         assert!(profile(&format!("{raw}{raw}")).is_err());
         assert!(profile(&raw.replace("  tools/", "z  tools/")).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn retained_frame_authority() -> Result<()> {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/stream");
+        let dir = base.join("w1");
+        let guest = dir.join("guest");
+        let row = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
+        let result = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
+        let rows = events(&dir)?;
+        let inside = events(&guest)?;
+        check(&dir, &guest, &row)?;
+        let other = base.join("t1");
+        let mixed = [dir.clone(), guest, other.clone(), other.join("guest")];
+        assert!(same_profile(&mixed)
+            .unwrap_err()
+            .to_string()
+            .contains("mixed stream challenges"));
+        for tag in ["alpha-stream-denied", "beta-stream-denied"] {
+            let mut bad = inside.clone();
+            bad.retain(|e| e["phase"] != tag);
+            assert!(validate(&rows, &bad, &row, &result).is_err());
+            let mut bad = inside.clone();
+            let index = bad.iter().position(|e| e["phase"] == tag).unwrap();
+            let grant = bad
+                .iter()
+                .position(|e| e["phase"] == "remote-grant")
+                .unwrap();
+            bad.swap(index, grant);
+            assert!(validate(&rows, &bad, &row, &result).is_err());
+        }
+        let mut bad = rows.clone();
+        bad.retain(|e| e["phase"] != "beta-stream-confirmed");
+        assert!(validate(&bad, &inside, &row, &result).is_err());
+        for count in [0, 2] {
+            let mut bad = rows.clone();
+            let io = bad
+                .iter_mut()
+                .find(|e| e["role"] == "network" && e["phase"] == "guest-counters")
+                .unwrap();
+            io["blocked"][1] = json!(count);
+            assert!(validate(&bad, &inside, &row, &result).is_err());
+        }
         Ok(())
     }
 

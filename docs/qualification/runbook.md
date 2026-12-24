@@ -4,6 +4,7 @@ See the [combined live migration and resource lab](dec24/live-fence/README.md) f
 Use [paired resource and guest replay](dec24/live-sockets/README.md) to verify the two ownership barriers and enforce the live-series limits.
 See the [source block scheduling experiments](dec24/source-period/README.md) for the 100 ms and 250 ms profiles and their retry coverage limits.
 See [pending journal writes](dec24/held-write/README.md) to exercise busy export, verify the durable retry and replay deadline failures.
+See [retained publication connections](dec24/stream/README.md) to challenge both workers on existing TLS streams and compare sector and grouped writes.
 See [sequential ARM process failures](volume.md#sequential-arm-process-failures) for custody transfer and interrupted spare recovery.
 See [unannounced ARM controller failure](volume.md#unannounced-controller-failure) for randomized kills and missing quorum acknowledgments.
 See [fenced ARM controller recovery](volume.md#fenced-arm-controller-recovery) for loss before or after a storage grant and refusal after dispatch intent.

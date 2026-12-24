@@ -19,3 +19,7 @@ held-write/*.patch -text -whitespace
 held-write/*/guest/*.serial -text -whitespace
 held-write/*/guest/*.console -text -whitespace
 held-write/*/guest/events.jsonl -text -whitespace
+stream/*.patch -text -whitespace
+stream/*/guest/*.serial -text -whitespace
+stream/*/guest/*.console -text -whitespace
+stream/*/guest/events.jsonl -text -whitespace

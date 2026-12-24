@@ -4410,3 +4410,22 @@ nonzero IPv4 TCP forward to 10.0.3.15 port 8181 on the publisher and
 none on the other service or workers. Reject duplicate, missing,
 wildcard and malformed forwards. Retain the later disk and port
 exclusion probes, active stale denials and interruption checks.
+
+### Retained live publication channel (#497)
+
+Compare the held-write 100 ms source series with a lab-only persistent
+frame transport. Keep the resource identities, mutual TLS pins, lane
+bindings, per-frame ownership checks, fresh stale probes, exact bytes,
+timers and cleanup. Permit one ordered frame stream per lane on the
+network service only. A stream provides no grant. Require refusal on
+a retained stream after withdrawal and before grant, plus a positive
+frame after grant. Interrupt the arbiter before, during and after grant.
+Require all three transfers to meet existing retry, transfer, stop and
+application limits for qualification. Preserve aborts and misses.
+
+For a separate combined trial use the challenged transport and the
+existing grouped write pilot. Keep the 16-sector maximum, validate
+extent boundaries, sync each write, check the entire remote disk and
+require the same held-write, ownership, integrity and timing evidence.
+Never pool grouped and sector samples. Keep the independent fault
+campaign tied to its exact worker binary.
