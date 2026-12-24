@@ -175,6 +175,9 @@ _Static_assert(AOS_CHILD_GENERATIONS == 100, "p99 is the second largest of 100")
 static struct peer_timing second[2];
 static uint64_t pending_since;
 static uint32_t drain_ticks[AOS_CHILD_GENERATIONS], pair_signals;
+#ifdef AGENTOS_TRACE_ADJACENT
+static uint32_t windows[AOS_CHILD_GENERATIONS][2];
+#endif
 #endif
 #endif
 
@@ -255,7 +258,7 @@ static void stalled_drain(sel4_msg_t *req)
 }
 
 #ifdef AGENTOS_TRACE_BATCH
-static void batch_probe(unsigned generation, sel4_msg_t *req)
+static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, unsigned count)
 {
     aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
     char line[10 + AOS_CHILD_BATCH_SIZE + 2] = "batch 000 ";
@@ -271,7 +274,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
         seL4_Yield();
     }
 #endif
-    for (unsigned j = 0; j < 2; ++j) {
+    for (unsigned j = first; j < first + count; ++j) {
         unsigned traced = (generation + j) & 1u;
         start = ticks();
         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
@@ -308,6 +311,12 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
         }
         uint64_t finished = ticks();
         uint64_t elapsed = finished - start;
+#ifdef AGENTOS_TRACE_ADJACENT
+        uint64_t window = finished - pending_since;
+        if (!window || window >= AOS_CHILD_PEER_HZ)
+            fail("[child-spawn-parent] FAIL contiguous window deadline\n");
+        windows[generation - 1][traced] = (uint32_t)window;
+#endif
 #ifdef AGENTOS_TRACE_PAIRED
         if (traced) {
             uint64_t delay = finished - pending_since;
@@ -420,9 +429,15 @@ static void peer_probe(uint64_t generation)
         }
 #endif
         samples[generation - 1][trace] = (uint32_t)elapsed;
+#ifdef AGENTOS_TRACE_ADJACENT
+        /* Charge validation, accounting and batch setup to the same
+         * transaction. Restore the slot before the other direct call. */
+        pending_since = start;
+        batch_probe(generation, &req, j, 1);
+#endif
     }
-#ifdef AGENTOS_TRACE_BATCH
-    batch_probe(generation, &req);
+#if defined(AGENTOS_TRACE_BATCH) && !defined(AGENTOS_TRACE_ADJACENT)
+    batch_probe(generation, &req, 0, 2);
 #endif
     if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
 }
@@ -927,6 +942,15 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         serial_log_putc(&log_channel, ' ');
         decimal(drain_ticks[i]);
         serial_log_putc(&log_channel, '\n');
+#ifdef AGENTOS_TRACE_ADJACENT
+        serial_log_puts(&log_channel, AOS_CHILD_WINDOW_PREFIX);
+        decimal(i + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(windows[i][0]);
+        serial_log_putc(&log_channel, ' ');
+        decimal(windows[i][1]);
+        serial_log_putc(&log_channel, '\n');
+#endif
 #endif
 #endif
     }
@@ -936,6 +960,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     if (pair_signals != AOS_CHILD_GENERATIONS)
         fail("[child-spawn-parent] FAIL paired signal count\n");
     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);
+#ifdef AGENTOS_TRACE_ADJACENT
+    serial_log_puts(&log_channel, AOS_CHILD_WINDOW_DONE);
+#endif
 #endif
     serial_log_puts(&log_channel, AOS_CHILD_BATCH_DONE);
 #elif defined(AGENTOS_CHILD_SHORT)

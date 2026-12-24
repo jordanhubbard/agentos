@@ -3032,6 +3032,8 @@ The [short write trial](qualification/dec24/trace-short/README.md) adds a public
 
 The [pressure profile check](qualification/dec24/trace-asym/README.md) counts bindings only in the child-spawn batch and paired images. It trusts the root task, serial service and capture path. The receipt records successful configuration and binding, without authenticating logs or proving CPU usage.
 
+The [contiguous pressure profile](qualification/dec24/trace-adjacent/README.md) runs both segments of one mode before switching modes. Elapsed windows remain private to the test requester until serial reporting. The test adds no authority and trusts the producer, collector, counter and serial path like the original paired profile.
+
 ### Guest I/O fencing experiment
 
 The [guest trial](qualification/dec24/guest-fence/README.md) trusts the

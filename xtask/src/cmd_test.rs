@@ -1909,6 +1909,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         if args.assert_child_spawn {
             make_args.push(String::from(if args.peer_pressure {
                 "CHILD_SPAWN_TEST=3"
+            } else if trace_adjacent() {
+                "CHILD_SPAWN_TEST=5"
             } else if trace_paired() {
                 "CHILD_SPAWN_TEST=4"
             } else if trace_batch_enabled() {
@@ -6778,7 +6780,7 @@ fn check_child_spawn(
                 trace_schedule(&log)?;
                 anyhow::ensure!(log.contains("[child_spawn_parent]\x1b[0m pressure collector ready"), "missing collector readiness");
                 println!("[xtask:test] batch timing {}", batch_costs(&log)?);
-                if let Some(paired) = paired_costs(&log, trace_paired())? {
+                if let Some(paired) = profile_costs(&log, trace_paired(), trace_adjacent())? {
                     println!("[xtask:test] paired timing {paired}");
                 }
             }
@@ -6893,11 +6895,18 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
 }
 
 fn trace_batch_enabled() -> bool {
-    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("1" | "2"))
+    matches!(
+        std::env::var("AOS_TRACE_BATCH").as_deref(),
+        Ok("1" | "2" | "3")
+    )
 }
 
 fn trace_paired() -> bool {
-    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("2")
+    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"))
+}
+
+fn trace_adjacent() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("3")
 }
 
 // Historical paired logs only have peak breakdowns. A fresh paired
@@ -6993,7 +7002,41 @@ fn check_outcomes(log: &str, kind: &str, expected: impl Fn(usize) -> String) -> 
     Ok(())
 }
 
+#[cfg(test)]
 fn paired_costs(log: &str, paired: bool) -> anyhow::Result<Option<serde_json::Value>> {
+    profile_costs(log, paired, false)
+}
+
+fn profile_costs(
+    log: &str,
+    paired: bool,
+    adjacent: bool,
+) -> anyhow::Result<Option<serde_json::Value>> {
+    let contiguous = "[child-spawn-parent] contiguous 65-call windows";
+    anyhow::ensure!(
+        log.lines().filter(|l| *l == contiguous).count() == usize::from(adjacent)
+            && (!adjacent || paired)
+            && log
+                .lines()
+                .filter(|l| l.starts_with("window-ticks"))
+                .count()
+                == if adjacent { 100 } else { 0 },
+        "wrong trace window profile"
+    );
+    let windows = adjacent
+        .then(|| timing_rows(log, "window-ticks "))
+        .transpose()?;
+    if adjacent {
+        let fields = ["peer-ticks", "batch-ticks", "peer-drain", "window-ticks"];
+        let order = log.lines().filter_map(|line| {
+            let field = line.split_once(' ')?.0;
+            fields.contains(&field).then_some(field)
+        });
+        anyhow::ensure!(
+            order.eq(fields.into_iter().cycle().take(400)),
+            "out of order contiguous timing fields"
+        );
+    }
     let marker = "[child-spawn-parent] paired trace publication 100 signals";
     let rows: Vec<_> = log
         .lines()
@@ -7027,10 +7070,19 @@ fn paired_costs(log: &str, paired: bool) -> anyhow::Result<Option<serde_json::Va
         );
         let (generation, delay) = row.split_once(' ').context("missing drain interval")?;
         let delay = delay.parse::<u32>()?;
-        // Both loops use (generation + j) & 1. From the traced call
-        // through consumption we also run the plain call on odd
-        // generations, or the plain batch on even generations.
-        let intervening = if i % 2 == 0 { base[i] } else { plain[i] };
+        // Only the original interleaved profile includes a plain
+        // transaction segment between publication and consumption.
+        let intervening = match &windows {
+            Some((control, instrumented)) => {
+                anyhow::ensure!(
+                    control[i] >= base[i] + plain[i] && instrumented[i] == delay,
+                    "inconsistent contiguous window"
+                );
+                0
+            }
+            None if i % 2 == 0 => base[i],
+            None => plain[i],
+        };
         base[i] += plain[i];
         trace[i] += charged[i];
         anyhow::ensure!(
@@ -7045,6 +7097,9 @@ fn paired_costs(log: &str, paired: bool) -> anyhow::Result<Option<serde_json::Va
     anyhow::ensure!(outcomes.next().is_none(), "extra paired record");
     delays.sort_unstable();
     let mut result = summarize_ticks(base, trace, 65);
+    if let Some((control, instrumented)) = windows {
+        result["window"] = summarize_ticks(control, instrumented, 65);
+    }
     result["drain_p99"] = delays[98].into();
     result["drain_max"] = delays[99].into();
     Ok(Some(result))

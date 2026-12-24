@@ -1890,6 +1890,10 @@ test-cap-lending:
 test-peer-pressure:
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --peer-pressure --timeout-secs $(QEMU_TEST_TIMEOUT)
 
+.PHONY: test-trace-adjacent
+test-trace-adjacent:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=3
+
 .PHONY: test-trace-paired
 test-trace-paired:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=2

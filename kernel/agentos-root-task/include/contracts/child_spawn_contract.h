@@ -409,6 +409,8 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
 #define AOS_CHILD_PAIR_PREFIX "peer-ticks "
 #define AOS_CHILD_BATCH_PREFIX "batch-ticks "
 #define AOS_CHILD_DRAIN_PREFIX "peer-drain "
+#define AOS_CHILD_WINDOW_PREFIX "window-ticks "
+#define AOS_CHILD_WINDOW_DONE "[child-spawn-parent] contiguous 65-call windows\n"
 #define AOS_CHILD_P99_PREFIX "peer-p99-phases "
 #define AOS_CHILD_PAIRED_DONE "[child-spawn-parent] paired trace publication 100 signals\n"
 #define AOS_CHILD_BATCH_SIZE 64u

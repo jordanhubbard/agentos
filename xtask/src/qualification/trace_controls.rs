@@ -38,7 +38,7 @@ fn report(dir: &Path) -> Result<Vec<Value>> {
             let raw = fs::read_to_string(dir.join(format!("{i}.log")))?;
             let serial = verified_serial(&raw)?;
             ensure!(
-                matches!(measurements(&raw, true), Err(e) if e.to_string().contains("diagnostic")),
+                matches!(measurements(&raw, Profile::Paired), Err(e) if e.to_string().contains("diagnostic")),
                 "expected an excluded diagnostic"
             );
             let key = [

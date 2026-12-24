@@ -49,15 +49,29 @@ fn verified_serial(log: &str) -> Result<&str> {
     Ok(serial)
 }
 
-fn measurements(log: &str, paired: bool) -> Result<(Value, TimingKey)> {
+#[derive(Clone, Copy, PartialEq)]
+enum Profile {
+    Batch,
+    Paired,
+    Adjacent,
+}
+
+fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
     let serial = verified_serial(log)?;
     ensure!(
         !serial.lines().any(|line| line.starts_with("control-")),
         "identical-workload diagnostic excluded from qualification"
     );
-    let direct = super::super::peer_costs(serial)?;
+    let adjacent = profile == Profile::Adjacent;
+    let direct = if adjacent {
+        super::super::live_peer_costs(serial, true)?
+    } else {
+        super::super::peer_costs(serial)?
+    };
     let batch = super::super::batch_costs(serial)?;
-    let row = if let Some(combined) = super::super::paired_costs(serial, paired)? {
+    let row = if let Some(combined) =
+        super::super::profile_costs(serial, profile != Profile::Batch, adjacent)?
+    {
         json!({"publication":direct,"batch":batch,"combined":combined})
     } else {
         json!({"direct":direct,"batch":batch})
@@ -74,7 +88,12 @@ fn measurements(log: &str, paired: bool) -> Result<(Value, TimingKey)> {
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
-fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<TimingKey>, paired: bool) -> Result<Value> {
+fn read_boot(
+    dir: &Path,
+    n: usize,
+    seen: &mut BTreeSet<TimingKey>,
+    profile: Profile,
+) -> Result<Value> {
     ensure!(
         fs::read_to_string(dir.join(format!("{n}.rc")))?.trim() == "0",
         "test process failed"
@@ -86,7 +105,7 @@ fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<TimingKey>, paired: bool)
         .take(8 * 1024 * 1024 + 1)
         .read_to_string(&mut log)?;
     ensure!(log.len() <= 8 * 1024 * 1024, "oversize test log");
-    let (mut row, key) = measurements(&log, paired)?;
+    let (mut row, key) = measurements(&log, profile)?;
     // Preserve measurements from historical logs but never qualify a
     // series without the post-bind record inside every serial stream.
     row["schedule_verified"] = super::super::trace_schedule(verified_serial(&log)?)
@@ -101,15 +120,17 @@ fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<TimingKey>, paired: bool)
 }
 
 pub(super) fn test(run: &Run) -> Result<Value> {
-    let paired = match std::env::var_os("AOS_TRACE_PAIRED") {
-        None => false,
-        Some(v) if v == "1" => true,
+    let profile = match std::env::var_os("AOS_TRACE_PAIRED") {
+        None => Profile::Batch,
+        Some(v) if v == "1" => Profile::Paired,
+        Some(v) if v == "adjacent" => Profile::Adjacent,
         _ => bail!("unknown trace series profile"),
     };
-    let target = if paired {
-        "test-trace-paired"
-    } else {
-        "test-trace-batch"
+    let paired = profile != Profile::Batch;
+    let target = match profile {
+        Profile::Paired => "test-trace-paired",
+        Profile::Batch => "test-trace-batch",
+        Profile::Adjacent => "test-trace-adjacent",
     };
     // Explicit replay is for offline measurement only. Do not label it a fresh run.
     let replay = std::env::var_os("AOS_TRACE_REPLAY").map(PathBuf::from);
@@ -128,7 +149,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
                 if status.is_ok() { "0\n" } else { "1\n" },
             )?;
         }
-        let row = read_boot(dir, n, &mut seen, paired)
+        let row = read_boot(dir, n, &mut seen, profile)
             .unwrap_or_else(|e| json!({"boot":n,"functional":false,"error":format!("{e:#}")}));
         run.event(row.clone())?;
         samples.push(row);
@@ -152,6 +173,13 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     if paired {
         summary["combined_pass"] = pass("combined").into();
     }
+    let windows = samples
+        .iter()
+        .filter(|s| s["combined"]["window"]["within_cost_target"] == true)
+        .count();
+    if profile == Profile::Adjacent {
+        summary["window_pass"] = windows.into();
+    }
     fs::write(
         run.dir.join("timings.json"),
         serde_json::to_vec_pretty(&summary)?,
@@ -165,7 +193,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         "unverified pressure scheduling profile, see timings.json"
     );
     ensure!(
-        pass(primary) == BOOTS && pass("batch") == BOOTS && (!paired || pass("combined") == BOOTS),
+        pass(primary) == BOOTS
+            && pass("batch") == BOOTS
+            && (!paired || pass("combined") == BOOTS)
+            && (profile != Profile::Adjacent || windows == BOOTS),
         "M3 cost exceeded, see timings.json"
     );
     Ok(summary)
@@ -174,6 +205,41 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn adjacent_windows_include_both_segments_and_match_consumption() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-adjacent/adjacent/1.log");
+        let parse = |s: &str| measurements(s, Profile::Adjacent);
+        let (report, _) = parse(raw)?;
+        let window = &report["combined"]["window"];
+        assert_eq!(window["calls_per_sample"], 65);
+        assert_eq!(window["baseline_p99"], 6266900);
+        assert_eq!(window["traced_p99"], 9434762);
+        assert_eq!(window["traced_max"], report["combined"]["drain_max"]);
+        assert_eq!(window["within_cost_target"], false);
+        assert!(measurements(raw, Profile::Paired).is_err());
+        assert!(measurements(raw, Profile::Batch).is_err());
+        assert!(parse(include_str!(
+            "../../../docs/qualification/dec24/trace-asym/paired.log"
+        ))
+        .is_err());
+
+        let row = "window-ticks 1 3141808 9434762";
+        let drain = "peer-drain 1 9434762";
+        for bad in [
+            raw.replace(row, ""),
+            raw.replace(row, &format!("{row}\n{row}")),
+            raw.replace(row, "window-ticks 1 3141394 9434762"),
+            raw.replace(row, "window-ticks 1 62500000 9434762"),
+            raw.replace(row, "window-ticks 1 3141808 9434761"),
+            raw.replace("9434762", "9398882"),
+            raw.replace(&format!("{drain}\n{row}"), &format!("{row}\n{drain}")),
+            raw.replace("contiguous 65-call windows", "unknown profile"),
+        ] {
+            assert_ne!(raw, bad);
+            assert!(parse(&bad).is_err());
+        }
+        Ok(())
+    }
     #[test]
     fn require_post_bind_record_inside_serial() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-short/base1.log");
@@ -252,7 +318,7 @@ mod tests {
                     lines.iter().filter(|l| **l == schedule).count(),
                     usize::from(variant == "dual")
                 );
-                let (measured, key) = measurements(&raw, true)?;
+                let (measured, key) = measurements(&raw, Profile::Paired)?;
                 assert!(seen.insert(key));
                 let decoded: Value = serde_json::from_slice(&serde_json::to_vec(&measured)?)?;
                 for (label, field) in [
@@ -312,12 +378,12 @@ mod tests {
             fs::write(d.path().join(format!("{i}.rc")), "0\n").unwrap();
             fs::write(d.path().join(format!("{i}.log")), log).unwrap();
         }
-        let first = read_boot(d.path(), 1, &mut seen, true).unwrap();
+        let first = read_boot(d.path(), 1, &mut seen, Profile::Paired).unwrap();
         assert_eq!(first["functional"], true);
         assert_eq!(first["schedule_verified"], false);
         assert_eq!(first["publication"]["within_cost_target"], false);
         assert_eq!(
-            read_boot(d.path(), 2, &mut seen, true)
+            read_boot(d.path(), 2, &mut seen, Profile::Paired)
                 .unwrap_err()
                 .to_string(),
             "duplicate guest timing series"
@@ -336,7 +402,7 @@ mod tests {
                 expected["serial_sha256"],
                 format!("{:x}", Sha256::digest(raw.as_bytes()))
             );
-            let (row, key) = measurements(&raw, true).unwrap();
+            let (row, key) = measurements(&raw, Profile::Paired).unwrap();
             // Compare both reports after the same JSON float decoding.
             let row: Value = serde_json::from_slice(&serde_json::to_vec(&row).unwrap()).unwrap();
             assert!(seen.insert(key));
@@ -355,12 +421,12 @@ mod tests {
         let d = private_dir().tempdir().unwrap();
         let path = d.path();
         let mut seen = BTreeSet::new();
-        assert!(read_boot(path, 1, &mut seen, false).is_err());
+        assert!(read_boot(path, 1, &mut seen, Profile::Batch).is_err());
         fs::write(path.join("1.rc"), "2\n").unwrap();
-        assert!(read_boot(path, 1, &mut seen, false).is_err());
+        assert!(read_boot(path, 1, &mut seen, Profile::Batch).is_err());
         assert!(measurements(
             "=== Serial output ===\nPASS [board=qemu_virt_aarch64]: 100 ordered batches of 64",
-            false
+            Profile::Batch
         )
         .is_err());
     }

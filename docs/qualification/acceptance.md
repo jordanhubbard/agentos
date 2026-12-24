@@ -4774,3 +4774,20 @@ In a disposable paired build, deliberately give serial 4 ms per
 100 ms while leaving the required binding check unchanged. Expect
 a real boot to complete 100 ordered batches and fail specifically on
 missing scheduling evidence. Require the unmodified profile to pass.
+
+### Contiguous status and decision batches (#492)
+
+Keep the original paired and control images. In a separate Arm pressure
+profile run each status call immediately before its own 64-call batch,
+alternating which mode goes first. Keep the 4% post-bind requirement,
+direct publication, one wake, ordered events, reply checks, collector
+stall, 32 losses, recovery and all original deadlines. Require each
+mode's full 65-call elapsed time to include both measured segments and
+all intervening work and remain below one second. Match the traced
+elapsed time exactly to observed consumption. Preserve the component
+sum and require both sum and full elapsed costs, plus publication and
+batch, to meet the original <5% median rate loss and <10% p99 increase.
+Reject mixed profiles, missing and malformed rows, inconsistent
+durations and duplicate workloads. Run three pilot boots and compare
+actual time to consumption with three unchanged paired controls before
+any 30-boot qualification claim.
