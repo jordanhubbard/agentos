@@ -6712,7 +6712,45 @@ fn trace_batch_enabled() -> bool {
 
 fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
     check_outcomes(log, "peer", |i| format!("{i:03} status ok"))?;
-    timing_series(log, "peer-ticks ", 1)
+    let mut costs = timing_series(log, "peer-ticks ", 1)?;
+    let mut phases = Vec::new();
+    for row in log.lines().filter_map(|l| l.strip_prefix("peer-phases ")) {
+        let fields = row
+            .split_whitespace()
+            .map(str::parse::<u32>)
+            .collect::<Result<Vec<_>, _>>()?;
+        let &[generation, traced, ipc, producer, notify] = fields.as_slice() else {
+            anyhow::bail!("bad peer phase row");
+        };
+        anyhow::ensure!(
+            traced as usize == phases.len()
+                && traced < 2
+                && (1..=100).contains(&generation)
+                && (traced == 1 || notify == 0),
+            "invalid peer phase identity"
+        );
+        let total = u64::from(ipc) + u64::from(producer) + u64::from(notify);
+        let peak = if traced == 0 {
+            "baseline_max"
+        } else {
+            "traced_max"
+        };
+        let prefix = format!("peer-ticks {generation} ");
+        let sample = log
+            .lines()
+            .find_map(|l| l.strip_prefix(&prefix))
+            .and_then(|r| r.split_whitespace().nth(traced as usize))
+            .and_then(|s| s.parse::<u64>().ok());
+        anyhow::ensure!(
+            sample == Some(total) && costs[peak] == total,
+            "peer phase mismatch"
+        );
+        phases.push(serde_json::json!({"generation":generation,"traced":traced,
+            "ipc":ipc,"validation_and_publish":producer,"notify":notify}));
+    }
+    anyhow::ensure!(phases.len() == 2, "incomplete peer phases");
+    costs["peak_phases"] = phases.into();
+    Ok(costs)
 }
 
 fn batch_costs(log: &str) -> anyhow::Result<serde_json::Value> {
@@ -10985,11 +11023,17 @@ mod tests {
         let log: String = (1..=100)
             .map(|i| format!("peer-ticks {i} 10 11\n\x1b[36m[child_spawn_parent]\x1b[0m peer {i:03} status ok\n"))
             .collect();
+        let log = format!("peer-phases 1 0 9 1 0\npeer-phases 2 1 8 1 2\n{log}");
         assert_eq!(
             super::peer_costs(&log).unwrap()["within_cost_target"],
             false
         );
         for invalid in [
+            log.replace("peer-phases 1 0 9 1 0\n", ""),
+            log.replace("9 1 0", "8 1 1"),
+            log.replace("8 1 2", "8 1 3"),
+            log.replace("ticks 2 10 11", "ticks 2 10 10"),
+            log.replace("ticks 3 10 11", "ticks 3 10 12"),
             log.replacen("ticks 1 ", "ticks 2 ", 1),
             log.replacen("\x1b[36m", "[cc_pd] STATUS after FEAT_OK write=\x1b[36m", 1),
             log.replacen("10 11", "10 62500000", 1),

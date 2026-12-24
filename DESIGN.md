@@ -234,6 +234,9 @@ The PL011 service now binds each open slot to the full caller badge and
 validates IPC frame sizes before dispatch. Trusted diagnostic clients still
 share a writable page and the UART stream. The child test checks peer
 responses while its own object pool is exhausted.
+The [serial timing probe](docs/qualification/dec24/serial/README.md)
+separates elapsed IPC, validation and publication, and notification time
+for each mode’s slowest sample. These intervals include time off CPU.
 
 This document describes the implemented system and its supported composition
 boundaries. It replaces the original March 2026 vision document, which remains

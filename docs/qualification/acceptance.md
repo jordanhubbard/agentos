@@ -3841,3 +3841,13 @@ Keep the peer counter, frequency and one-second deadline unchanged.
 Record the sample number, traced bit and full observed ticks on failure.
 Check a separate delayed diagnostic build fails with its observed sample,
 then require the normal child-spawn test and complete gate to pass.
+
+## Serial latency attribution (#489)
+
+Under concurrent QEMU load retain 100 paired plain and traced requests,
+the private pool pressure and the strict 62,500,000 tick deadline. Split
+slow observations into IPC, producer and notification intervals without
+printing inside the timed region. Vary one scheduling context period at
+a time in disposable images to distinguish refill latency from trace cost.
+Preserve misses and inconclusive runs. Require both child-spawn profiles,
+host tests and the complete gate before accepting a change.
