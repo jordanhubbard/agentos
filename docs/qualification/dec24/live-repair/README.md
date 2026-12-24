@@ -308,3 +308,66 @@ samples with the existing diagnostic option.
 ```sh
 AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-guest40 AOS_FP_TARGET_SCAN=repair make qualification-live-migration
 ```
+
+### Receiver RAM and CPU diagnostics
+
+The [RAM changes](frames.sha256) build on the storage overlay. The
+host suite passed 379 unit tests with one ignored. The new backing
+reader and the restore writer share a bounded two-frame pipeline.
+Only the controller touches the file. The worker receives owned buffers
+in guest physical order. A read failure closes the channel and joins
+the worker before returning. The existing independent QMP path remains
+on the controller. At two MiB per frame this costs one extra two MiB
+buffer per backing scan.
+
+The [initial three trials](frame40-initial.json) missed the callback
+deadline and lacked retry coverage. Each preserved the current CPU
+sampling windows in result.json and the underlying counters in
+receiver-cpu.json. The live checker now recomputes those windows like
+the recovery checker. It refuses a series mixing instrumented and
+uninstrumented trials. Observer cost and process identifiers remain
+reported metadata. Linux schedstat counts the host TCG thread. It
+cannot identify the running guest thread or why execution slept.
+
+| Trial | Callback (s) | First data to ACK (ms) | TCG CPU during that interval (ms) | TCG host run queue over entire callback window (ms) |
+|---|---:|---:|---:|---:|
+| [1](frame40-1/result.json) | 7.208780 | 1416 | 100 | 6.0 |
+| [2](frame40-2/result.json) | 6.142447 | 893 | 51 | 4.0 |
+| [3](frame40-3/result.json) | 5.772300 | 815 | 54 | 2.5 |
+
+The CPU windows bracket packet timestamps with adjacent samples at
+approximately 5 ms intervals. The second run also had a temporary
+host wait-channel observer on the target QEMU threads. These samples
+are diagnostic only. Do not attribute the gap to a particular lock,
+device or guest scheduler based on them.
+
+[Trial four](frame40-4/result.json) added two shortened retries. Its
+callback took 6.165747 s. The [full series](frame40-series.json) met
+the stop-through-dispatch limit in every run, and missed the application
+limit in every run. Keep the original measurements alongside the
+[replay including CPU windows](frame40-replay.json).
+
+### Single-thread receiver comparison
+
+The [diagnostic overlay](single.sha256) adds an opt-in receiver
+accelerator setting for the planned pages profile. Keep the source
+on default TCG and the destination on the same virt-10.2, Cortex-A57,
+one-vCPU model. Set only the destination to tcg,thread=single.
+Require replay to distinguish both launch commands and reject mixed
+accelerators, changed CPU windows and inconsistent CPU sampling.
+Keep the same three-to-six run stopping rule and all deadlines.
+
+```sh
+AOS_LIVE_RECEIVER_TCG=single AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-guest40 AOS_FP_TARGET_SCAN=repair make qualification-live-migration
+```
+
+Host regression passed with 379 unit tests, one ignored and nine live
+replay tests, followed by `make test-host policy-check`. Replaying
+the four default TCG records from a Linux checkout retained all four
+deadline misses and reconstructed 644, 439, 341 and 434 samples.
+The following command must produce the report and a nonzero exit.
+
+```sh
+d=docs/qualification/dec24/live-repair
+make qualification-check-live-migration FP_RUNS="$d/frame40-1 $d/frame40-2 $d/frame40-3 $d/frame40-4"
+```

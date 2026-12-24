@@ -302,3 +302,107 @@ fn split_reservation_requires_both_serial_markers() {
         assert!(String::from_utf8_lossy(&rejected.stderr).contains("receiver"));
     }
 }
+
+#[test]
+fn live_cpu_windows_require_raw_samples_and_consistent_instrumentation() {
+    let root = repair_proof();
+    let sampled = root.join("frame40-1");
+    let check = |first: &Path, reason: &str| {
+        let result = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .env("AOS_REQUIRE_LIVE", "1")
+            .args(["check-fp-series", "--"])
+            .arg(first)
+            .arg(root.join("p40-2"))
+            .arg(root.join("p40-3"))
+            .output()
+            .unwrap();
+        assert!(!result.status.success() && result.stdout.is_empty());
+        let message = String::from_utf8_lossy(&result.stderr);
+        assert!(message.contains(reason), "{message}");
+    };
+    // A complete first trial must reach cross-trial comparison.
+    check(&sampled, "mixed receiver CPU sampling");
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    for file in [
+        "result.json",
+        "events.jsonl",
+        "target.serial",
+        "clock-start.console",
+        "clock-finish.console",
+    ] {
+        fs::copy(sampled.join(file), dir.join(file)).unwrap();
+    }
+    check(dir, "receiver CPU replay");
+    fs::copy(
+        sampled.join("receiver-cpu.json"),
+        dir.join("receiver-cpu.json"),
+    )
+    .unwrap();
+    let result = dir.join("result.json");
+    let mut row: Value = serde_json::from_slice(&fs::read(&result).unwrap()).unwrap();
+    row["evidence"]["receiver_cpu"]["submit_callback"]["cpu_ns"] = Value::Null;
+    fs::write(&result, row.to_string()).unwrap();
+    check(dir, "receiver CPU windows changed");
+    row["evidence"]
+        .as_object_mut()
+        .unwrap()
+        .remove("receiver_cpu");
+    fs::write(&result, row.to_string()).unwrap();
+    check(dir, "unreported receiver CPU trace");
+}
+
+#[test]
+fn reject_mixed_or_ambiguous_live_receiver_launches() {
+    let root = repair_proof();
+    let first = root.join("p40-1");
+    let tmp = tempfile::tempdir().unwrap();
+    for file in [
+        "result.json",
+        "target.serial",
+        "clock-start.console",
+        "clock-finish.console",
+    ] {
+        fs::copy(first.join(file), tmp.path().join(file)).unwrap();
+    }
+    let mut events: Vec<Value> = fs::read_to_string(first.join("events.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let at = events
+        .iter()
+        .position(|v| v["event"]["launch"] == "target")
+        .unwrap();
+    let original = events[at]["event"]["command"].as_str().unwrap().to_owned();
+    for (mode, reason) in [
+        ("tcg,thread=single", "mixed live receiver accelerators"),
+        ("kvm", "unexpected target accelerator"),
+        ("tcg\" \"-accel\" \"tcg", "ambiguous target accelerator"),
+    ] {
+        events[at]["event"]["command"] =
+            Value::String(original.replacen("\"tcg\"", &format!("\"{mode}\""), 1));
+        fs::write(
+            tmp.path().join("events.jsonl"),
+            events
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+        .unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .env("AOS_REQUIRE_LIVE", "1")
+            .args(["check-fp-series", "--"])
+            .arg(tmp.path())
+            .arg(root.join("p40-2"))
+            .arg(root.join("p40-3"))
+            .output()
+            .unwrap();
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && output.stdout.is_empty() && message.contains(reason),
+            "{message}"
+        );
+    }
+}

@@ -136,12 +136,23 @@ impl Node {
         let mut cmd = Command::new("qemu-system-aarch64");
         let machine = "virt-10.2,virtualization=on,highmem=off,secure=off";
         let log = run.dir.join(format!("{name}.serial"));
+        let mut accelerator = "tcg";
+        if let Some(mode) = std::env::var_os("AOS_LIVE_RECEIVER_TCG") {
+            ensure!(
+                guest_clock::live() && mode == "single",
+                "AOS_LIVE_RECEIVER_TCG requires single and the live pages workload"
+            );
+            if boot != Boot::Source {
+                ensure!(boot == Boot::Standby, "expected a prebooted live receiver");
+                accelerator = "tcg,thread=single";
+            }
+        }
         cmd.args([
             "-nodefaults",
             "-machine",
             machine,
             "-accel",
-            "tcg",
+            accelerator,
             "-cpu",
             "cortex-a57",
             "-smp",

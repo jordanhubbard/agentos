@@ -497,8 +497,34 @@ fn sweep_reports_reject_inconsistent_or_mixed_profiles() -> Result<()> {
 
 // Re-evaluate trusted local receipts without starting another board. The
 // transcript is evidence from the controller, not an authenticated log.
+fn live_accelerator(events: &[Value], role: &str) -> Result<&'static str> {
+    let mut launches = events.iter().filter(|v| v["launch"] == role);
+    let command = launches
+        .next()
+        .and_then(|v| v["command"].as_str())
+        .with_context(|| format!("missing {role} launch"))?;
+    ensure!(
+        launches.next().is_none() && command.matches("\"-accel\"").count() == 1,
+        "ambiguous {role} accelerator"
+    );
+    for accel in ["tcg", "tcg,thread=single"] {
+        let prefix = format!(
+            r#""qemu-system-aarch64" "-nodefaults" "-machine" "virt-10.2,virtualization=on,highmem=off,secure=off" "-accel" "{accel}" "-cpu" "cortex-a57" "-smp" "1" "#
+        );
+        if command.starts_with(&prefix) {
+            return Ok(accel);
+        }
+    }
+    bail!("unexpected {role} accelerator or board")
+}
+
 fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<Value> {
     let events: Vec<_> = entries.iter().map(|v| v["event"].clone()).collect();
+    ensure!(
+        live_accelerator(&events, "source")? == "tcg",
+        "unexpected source TCG mode"
+    );
+    let accelerator = live_accelerator(&events, "target")?;
     let times: Vec<_> = entries
         .iter()
         .map(|v| v["us"].as_u64().context("missing live time"))
@@ -590,7 +616,7 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
         "short transfer interval"
     );
     Ok(
-        json!({"setup_us":times[copy]-times[setup],"transfer_us":transfer,"including_setup_us":times[reply]-times[setup],"timer":timer,"under_limit":transfer<60_000_000 && stop<LIMIT_US}),
+        json!({"receiver_accel":accelerator,"setup_us":times[copy]-times[setup],"transfer_us":transfer,"including_setup_us":times[reply]-times[setup],"timer":timer,"under_limit":transfer<60_000_000 && stop<LIMIT_US}),
     )
 }
 
@@ -623,6 +649,22 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "incomplete v7 transfer"
     );
     let mut row = timings(e)?;
+    if live {
+        // The relay and raw schedstat samples must reconstruct every
+        // reported window. Never accept an orphaned observer file.
+        #[cfg(target_os = "linux")]
+        {
+            let cpu = handoff::replay_cpu(dir, e).context("receiver CPU replay")?;
+            if !cpu.is_null() {
+                row["receiver_cpu"] = cpu;
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        ensure!(
+            e["receiver_cpu"].is_null() && !dir.join("receiver-cpu.json").try_exists()?,
+            "receiver CPU replay requires Linux"
+        );
+    }
     let seed = e
         .get("parallel_seed")
         .map(|v| v.as_bool().context("invalid seed mode"))
@@ -1553,6 +1595,14 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
             "duplicate workload or cut"
         );
         if let Some(first) = rows.first() {
+            ensure!(
+                first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
+                "mixed live receiver accelerators"
+            );
+            ensure!(
+                first["receiver_cpu"].is_object() == row["receiver_cpu"].is_object(),
+                "mixed receiver CPU sampling"
+            );
             ensure!(
                 first["transactions"]["wait"] == row["transactions"]["wait"],
                 "mixed transaction wait methods"
