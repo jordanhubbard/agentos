@@ -1,0 +1,149 @@
+test result: ok. 389 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.29s
+PASS [board=qemu_virt_aarch64]: found marker "agentOS boot complete"
+PASS [board=x86_64_generic]: found marker "x86_64: signed PD manifest verified, 5 of 5 PDs started, [rt] boot complete, 0 fault report(s)"
+PASS [board=qemu_virt_aarch64]: found marker "emulated virtio-net: guest probed + DRIVER_OK + pumped + guest IPA/MAC; profile VirtIO ["net"] scope=emulated satisfied"
+PASS [board=qemu_virt_aarch64]: found marker "emulated virtio-blk: guest configured queue + DRIVER_OK + completed request; profile VirtIO ["block"] scope=emulated satisfied"
+PASS [board=qemu_virt_aarch64]: found marker "CC console API saw ubuntu handle 0 prompt "agentos-linux login:" and guest completed console probe "agentos-linux-proof"; profile VirtIO ["console"] scope=emulated satisfied"
+PASS [board=qemu_virt_aarch64]: found marker "cc envelope probe 1: in-envelope MSG_CC_LIST_GUESTS admitted (CC_OK)"
+PASS [board=qemu_virt_aarch64]: found marker "cc envelope probe 2: credential differing in its final byte refused the connection"
+PASS [board=qemu_virt_aarch64]: found marker "cc envelope probe 3: out-of-envelope MSG_CC_SNAPSHOT refused with CC_ERR_NOT_PERMITTED"
+PASS [board=qemu_virt_aarch64]: found marker "boot authority counts matched the compiled descriptor (serial_pd/cc_pd each own their one IRQ handler; net_virt/blk_virt/serial_virt own none; fault_handler holds its IPC buffer plus exactly one fault-ring frame and no IRQ); CC and agentctl agree; repeat stable"
+PASS [board=qemu_virt_aarch64]: found marker "[cc_pd] authority: valid boot page read before write probe + [rt] authority: expected read-only page write fault verified"
+PASS [board=qemu_virt_aarch64]: found marker "root boot observations returned by CC and agentctl; invalid requests rejected; repeat stable"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] boot manifest OK: signature verified + agentOS boot complete (unmodified image, board qemu_virt_aarch64)"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] pd nameserver: ELF digest MISMATCH against signed manifest; refusing boot; "agentOS boot complete" absent (board qemu_virt_aarch64)"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] refusing boot: PD image manifest failed verification; "agentOS boot complete" absent (board qemu_virt_aarch64)"
+PASS [board=x86_64_generic]: found marker "[rt] boot manifest OK: signature verified + [rt] boot complete (unmodified image, board x86_64_generic)"
+PASS [board=x86_64_generic]: found marker "[rt] pd nameserver: ELF digest MISMATCH against signed manifest; refusing boot; "[rt] boot complete" absent (board x86_64_generic)"
+PASS [board=x86_64_generic]: found marker "[rt] refusing boot: PD image manifest failed verification; "[rt] boot complete" absent (board x86_64_generic)"
+PASS [board=qemu_virt_riscv64]: found marker "[rt] boot manifest OK: signature verified + [rt] boot complete (unmodified image, board qemu_virt_riscv64)"
+PASS [board=qemu_virt_riscv64]: found marker "[rt] pd nameserver: ELF digest MISMATCH against signed manifest; refusing boot; "[rt] boot complete" absent (board qemu_virt_riscv64)"
+PASS [board=qemu_virt_riscv64]: found marker "[rt] refusing boot: PD image manifest failed verification; "[rt] boot complete" absent (board qemu_virt_riscv64)"
+PASS [board=qemu_virt_aarch64]: found marker "entropy_pd reachable via cc_pd relay; well-formed request -> AOS_ENTROPY_ERR_UNAVAILABLE (no virtio-rng device wired on QEMU virt, not a working entropy source); over-length request -> AOS_ENTROPY_ERR_RANGE"
+PASS [board=qemu_virt_aarch64]: found marker "[cap-lend-lender] OK: lent and transferred + [cap-lend-borrower] OK: received and verified pattern + [cap-lend-borrower] OK: sub-delegated copy minted and alive + [cap-lend-lender] OK: revoked original + [cap-lend-borrower] OK: sub-delegated copy dead after revoke + [cap-lend-probe] OK: borrower access faulted after revoke"
+[xtask:test] peer timing {"baseline_max":115718,"baseline_median":2020.5,"baseline_p99":12225,"calls_per_sample":1,"hz":62500000,"median_rate_loss":0.7393407727536605,"p99_latency_increase":2.321717791411043,"pairs":100,"peak_phases":[{"generation":14,"ipc":115620,"notify":0,"traced":0,"validation_and_publish":98},{"generation":4,"ipc":3805,"notify":61984381,"traced":1,"validation_and_publish":53}],"traced_max":61988239,"traced_median":7751.5,"traced_p99":40608,"within_cost_target":false}
+peer-phases 14 0 115620 98 0
+peer-phases 4 1 3805 53 61984381
+peer-ticks 1 2491 20200
+peer-ticks 2 2317 8360
+peer-ticks 3 1940 8431
+peer-ticks 4 2085 61988239
+peer-ticks 5 3778 19743
+peer-ticks 6 2861 9827
+peer-ticks 7 1692 8903
+peer-ticks 8 2408 7179
+peer-ticks 9 2299 7301
+peer-ticks 10 2186 7283
+peer-ticks 11 1525 7281
+peer-ticks 12 4902 14396
+peer-ticks 13 3738 18440
+peer-ticks 14 115718 37913
+peer-ticks 15 9880 40608
+peer-ticks 16 12225 24721
+peer-ticks 17 3627 19921
+peer-ticks 18 3274 8749
+peer-ticks 19 1895 6581
+peer-ticks 20 2146 6001
+peer-ticks 21 1487 7823
+peer-ticks 22 1999 6234
+peer-ticks 23 1528 9003
+peer-ticks 24 1994 6537
+peer-ticks 25 1517 6633
+peer-ticks 26 2183 6329
+peer-ticks 27 1545 6785
+peer-ticks 28 1944 6557
+peer-ticks 29 1694 9270
+peer-ticks 30 2924 7347
+peer-ticks 31 1622 7166
+peer-ticks 32 2413 7743
+peer-ticks 33 1644 7035
+peer-ticks 34 2656 7147
+peer-ticks 35 1696 7452
+peer-ticks 36 2029 6131
+peer-ticks 37 1542 6697
+peer-ticks 38 1997 6080
+peer-ticks 39 2820 16580
+peer-ticks 40 3498 12307
+peer-ticks 41 1634 7165
+peer-ticks 42 1751 6160
+peer-ticks 43 1898 9182
+peer-ticks 44 2679 7120
+peer-ticks 45 3395 7435
+peer-ticks 46 2502 8005
+peer-ticks 47 1757 10755
+peer-ticks 48 2868 7361
+peer-ticks 49 1805 6985
+peer-ticks 50 2336 6036
+peer-ticks 51 1459 6663
+peer-ticks 52 2790 6943
+peer-ticks 53 1553 7760
+peer-ticks 54 8681 11114
+peer-ticks 55 1749 9420
+peer-ticks 56 1651 6996
+peer-ticks 57 1689 7603
+peer-ticks 58 1969 7010
+peer-ticks 59 1729 7512
+peer-ticks 60 6598 15961
+peer-ticks 61 1961 10055
+peer-ticks 62 2221 7386
+peer-ticks 63 2826 14845
+peer-ticks 64 4251 13544
+peer-ticks 65 2903 12304
+peer-ticks 66 3703 11989
+peer-ticks 67 1788 9076
+peer-ticks 68 3757 8384
+peer-ticks 69 1762 8197
+peer-ticks 70 1624 8445
+peer-ticks 71 1742 8528
+peer-ticks 72 1569 8799
+peer-ticks 73 2138 9596
+peer-ticks 74 2035 8117
+peer-ticks 75 1529 6900
+peer-ticks 76 6707 8838
+peer-ticks 77 1445 8033
+peer-ticks 78 2077 6478
+peer-ticks 79 1573 8643
+peer-ticks 80 2847 7486
+peer-ticks 81 1839 7318
+peer-ticks 82 2012 6206
+peer-ticks 83 1606 6942
+peer-ticks 84 2791 7638
+peer-ticks 85 1540 6934
+peer-ticks 86 1853 6408
+peer-ticks 87 1457 6185
+peer-ticks 88 1788 6209
+peer-ticks 89 1572 9983
+peer-ticks 90 2398 7664
+peer-ticks 91 1814 7673
+peer-ticks 92 2692 7573
+peer-ticks 93 1341 8486
+peer-ticks 94 2448 7883
+peer-ticks 95 3047 16655
+peer-ticks 96 3347 7981
+peer-ticks 97 1599 8115
+peer-ticks 98 1933 7404
+peer-ticks 99 3038 16941
+peer-ticks 100 3497 7772
+PASS [board=qemu_virt_aarch64]: found marker "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz + [child-spawn-parent] default scheduler profile + [child_spawn_parent][0m producer reports incomplete writes=0x00000020 + [child_spawn_parent][0m service progressed during stall and trace recovered + [child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure + [child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages + [child-spawn-parent] OK: endowment failed, child never started, ledger empty + [child-spawn-parent] OK: child used endowment, response and paddr verified + [rt] child-spawn: root installed child fault handler + [rt] child-spawn: expected withheld-page fault verified + pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0 + [child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] boot manifest OK: signature verified + agentOS boot complete (vendor anchor, unmodified image, board qemu_virt_aarch64)"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] pd nameserver: ELF digest MISMATCH against signed manifest; refusing boot; "agentOS boot complete" absent (board qemu_virt_aarch64)"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] TRUST ANCHOR: none (development, not gating) -- does NOT gate boot on a manifest/digest MISMATCH + [rt] pd nameserver: ELF digest MISMATCH against signed manifest; CONTINUING -- none (development, not gating) trust anchor does not gate boot + agentOS boot complete (development anchor on qemu_virt_aarch64: mismatch REPORTED naming nameserver, boot COMPLETED)"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] boot manifest OK: signature verified + agentOS boot complete (vendor anchor, unmodified image, board qemu_virt_aarch64)"
+PASS [board=qemu_virt_aarch64]: found marker "MMU enabled, jumping to seL4... (loader-stage marker only -- see Shape B above); QEMU stayed up and produced none of ["[rt] UART mapped", "[rt] TRUST ANCHOR:", "[rt] starting", "agentOS boot complete"] for 10s afterwards, and the control pass of the same build without the flag booted to completion (board qemu_virt_aarch64)"
+PASS [board=qemu_virt_aarch64]: found marker "inspect reports trust anchor tier 2 (machine-owner) on a running system"
+PASS [board=x86_64_generic]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] boot manifest OK: signature verified + [rt] boot complete (vendor anchor, unmodified image, board x86_64_generic)"
+PASS [board=x86_64_generic]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] pd nameserver: ELF digest MISMATCH against signed manifest; refusing boot; "[rt] boot complete" absent (board x86_64_generic)"
+PASS [board=x86_64_generic]: found marker "[rt] TRUST ANCHOR: none (development, not gating) -- does NOT gate boot on a manifest/digest MISMATCH + [rt] pd nameserver: ELF digest MISMATCH against signed manifest; CONTINUING -- none (development, not gating) trust anchor does not gate boot + [rt] boot complete (development anchor on x86_64_generic: mismatch REPORTED naming nameserver, boot COMPLETED)"
+PASS [board=x86_64_generic]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] boot manifest OK: signature verified + [rt] boot complete (vendor anchor, unmodified image, board x86_64_generic)"
+PASS [board=x86_64_generic]: found marker "[rt] trust anchor state INVALID (POSITIVE Step 0b refusal marker); QEMU stayed up and produced none of ["[rt] root_task_main:", "[rt] TRUST ANCHOR:", "[rt] starting", "[rt] boot complete"] for 10s afterwards, and the control pass of the same build without the flag booted to completion (board x86_64_generic)"
+PASS [board=x86_64_generic]: found marker "[rt] TRUST ANCHOR: machine-owner -- gates boot on a manifest/digest mismatch + [rt] boot complete (machine-owner anchor, vendor key absent, board x86_64_generic; boot-banner half only -- no cc_pd in this PD set, so no inspect snapshot to read)"
+PASS [board=qemu_virt_riscv64]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] boot manifest OK: signature verified + [rt] boot complete (vendor anchor, unmodified image, board qemu_virt_riscv64)"
+PASS [board=qemu_virt_riscv64]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] pd nameserver: ELF digest MISMATCH against signed manifest; refusing boot; "[rt] boot complete" absent (board qemu_virt_riscv64)"
+PASS [board=qemu_virt_riscv64]: found marker "[rt] TRUST ANCHOR: none (development, not gating) -- does NOT gate boot on a manifest/digest MISMATCH + [rt] pd nameserver: ELF digest MISMATCH against signed manifest; CONTINUING -- none (development, not gating) trust anchor does not gate boot + [rt] boot complete (development anchor on qemu_virt_riscv64: mismatch REPORTED naming nameserver, boot COMPLETED)"
+PASS [board=qemu_virt_riscv64]: found marker "[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch + [rt] boot manifest OK: signature verified + [rt] boot complete (vendor anchor, unmodified image, board qemu_virt_riscv64)"
+PASS [board=qemu_virt_riscv64]: found marker "paging enabled, jumping to seL4... (loader-stage marker only -- see Shape B above); QEMU stayed up and produced none of ["[rt] UART mapped", "[rt] TRUST ANCHOR:", "[rt] starting", "[rt] boot complete"] for 10s afterwards, and the control pass of the same build without the flag booted to completion (board qemu_virt_riscv64)"
+PASS [board=qemu_virt_riscv64]: found marker "[rt] TRUST ANCHOR: machine-owner -- gates boot on a manifest/digest mismatch + [rt] boot complete (machine-owner anchor, vendor key absent, board qemu_virt_riscv64; boot-banner half only -- no cc_pd in this PD set, so no inspect snapshot to read)"
+PASS [board=qemu_virt_aarch64]: found marker "fault_handler reached its IPC loop and round-tripped its fault ring at offset 0, at the last entry slot and at the final byte of the 256 KiB ring"
+PASS [board=qemu_virt_riscv64]: found marker "riscv64: signed PD manifest verified, 9 of 9 PDs started, [rt] boot complete, 0 known fault report(s)"
+PASS [board=qemu_virt_aarch64]: found marker "VNET control CRUD verified through seL4"
+PASS [board=qemu_virt_aarch64]: found marker "two-guest VNET routing and durable reconciliation verified; evidence _build/evidence/vnet-two-guest-L2bNXB"

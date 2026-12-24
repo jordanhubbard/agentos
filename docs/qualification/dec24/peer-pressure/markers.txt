@@ -1,0 +1,240 @@
+wave-1-1.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 62 0 10948 30947918 0
+peer-phases 46 1 30986953 203 12125
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-1-2.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 60 0 219487 69 0
+peer-phases 94 1 30976341 205 13516
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-1-3.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 1 0 30993053 90 0
+peer-phases 38 1 30981400 147 10688
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-1-4.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 75 0 30978868 65 0
+peer-phases 41 1 4657 122 30990951
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-1-5.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 58 0 11660 114 0
+peer-phases 96 1 30980343 147 13088
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-1-6.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 58 0 10286 74 0
+peer-phases 95 1 26537 184 13725
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-1-7.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 52 0 181214 73 0
+peer-phases 79 1 5673 135 116622
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-1-8.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 37 0 10531 55 0
+peer-phases 79 1 4009 133 30994044
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-2-1.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 62 0 30988823 59 0
+peer-phases 1 1 7933 30963875 2330
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-2-2.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 2 0 30956104 47 0
+peer-phases 1 1 31020995 6970 11090
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-2-3.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 64 0 33733 80 0
+peer-phases 71 1 30980756 175 11384
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-2-4.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 48 0 31041218 84 0
+peer-phases 82 1 3090 102 30991890
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-2-5.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 2 0 30957263 56 0
+peer-phases 18 1 30980475 137 11721
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-2-6.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 42 0 30983941 63 0
+peer-phases 1 1 31019842 7122 10693
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-2-7.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 80 0 30970172 192 0
+peer-phases 93 1 30982462 161 13258
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-2-8.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 85 0 30969738 67 0
+peer-phases 80 1 20505 232 53160
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-3-1.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 68 0 13354 103 0
+peer-phases 75 1 3801 126 30999116
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-3-2.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 2 0 82658 89 0
+peer-phases 68 1 26662 320 30965761
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-3-3.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 4 0 170506 91 0
+peer-phases 87 1 30982527 141 12608
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-3-4.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 58 0 5167 30972030 0
+peer-phases 71 1 22075 374 31054370
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-3-5.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 45 0 30985314 60 0
+peer-phases 5 1 10163 222 30986623
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-3-6.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 6 0 30912347 71 0
+peer-phases 51 1 5321 145 30989245
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-3-7.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 1 0 46218 114 0
+peer-phases 1 1 135169 8390 72051
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified
+wave-3-8.log
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 72 0 19153 170 0
+peer-phases 80 1 31018598 508 64613
+[child-spawn-parent] short serial profile 5000/500000 us
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[rt] short serial SC configured
+[rt] short parent SC configured
+[rt] child-spawn: expected withheld-page fault verified

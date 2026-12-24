@@ -411,6 +411,9 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
 #define AOS_CHILD_BATCH_SIZE 64u
 #define AOS_CHILD_SERVICE_BUDGET_US 2000u
 #define AOS_CHILD_SERVICE_PERIOD_US 50000u
+#define AOS_CHILD_SHORT_BUDGET_US 5000u
+#define AOS_CHILD_SHORT_PERIOD_US 500000u
+#define AOS_CHILD_SHORT_DONE "[child-spawn-parent] short serial profile 5000/500000 us\n"
 #define AOS_CHILD_COLLECTOR_READY "pressure collector ready\n"
 /* One character per validated reply, A for admitted, D for denied.
  * Slot zero probes rotate with the generation, every sixteenth call. */

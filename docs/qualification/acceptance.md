@@ -3851,3 +3851,17 @@ printing inside the timed region. Vary one scheduling context period at
 a time in disposable images to distinguish refill latency from trace cost.
 Preserve misses and inconclusive runs. Require both child-spawn profiles,
 host tests and the complete gate before accepting a change.
+
+## Short-period serial pressure (#490)
+
+Keep the default child test and ordinary boot settings. Build an explicit
+AArch64 test variant with the parent and serial PD at 5 ms per 500 ms
+each, unchanged refill slots, authority, log drain and peer deadline.
+Require three waves of eight concurrent QEMU instances, 100 ordered plain
+and traced samples each below one second per instance, original collector
+stall/recovery, negative access, pool exhaustion, teardown and root fault
+checks. Require distinct logs, bounded completion and per-run cost reports.
+Reject profile mismatch and any missing, stalled or failing replica. Compare
+to the original default, run the batch test, host checks and gate. This
+measures progress of the tested participants, without a global fairness
+or trace cost guarantee.

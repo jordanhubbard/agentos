@@ -878,6 +878,8 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
 #ifdef AGENTOS_TRACE_BATCH
     serial_log_puts(&log_channel, AOS_CHILD_BATCH_DONE);
+#elif defined(AGENTOS_CHILD_SHORT)
+    serial_log_puts(&log_channel, AOS_CHILD_SHORT_DONE);
 #else
     serial_log_puts(&log_channel, "[child-spawn-parent] default scheduler profile\n");
 #endif

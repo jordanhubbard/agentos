@@ -3308,6 +3308,9 @@ void root_task_main(const seL4_BootInfo *bi)
     seL4_CPtr g_child_spawn_install_ep   = seL4_CapNull;
     seL4_CPtr g_child_spawn_install_reply = seL4_CapNull;
     seL4_CPtr g_child_spawn_install_recv = seL4_CapNull;
+#ifdef AGENTOS_CHILD_SHORT
+    unsigned short_serial_count = 0u, short_parent_count = 0u;
+#endif
 #endif
 
     const system_desc_t *sys = SYSTEM_DESC;
@@ -4046,6 +4049,16 @@ void root_task_main(const seL4_BootInfo *bi)
 
             seL4_Word sc_budget = PD_DEFAULT_SC_BUDGET_US;
             seL4_Word sc_period = PD_DEFAULT_SC_PERIOD_US;
+#ifdef AGENTOS_CHILD_SHORT
+            /* Pressure image only. Keep both shares, SC sizes and refill slots. */
+            _Static_assert(2u * AOS_CHILD_SHORT_BUDGET_US == PD_DEFAULT_SC_BUDGET_US &&
+                           2u * AOS_CHILD_SHORT_PERIOD_US == PD_DEFAULT_SC_PERIOD_US,
+                           "short serial profile must halve budget and period");
+            if (name_eq(pd->name, "child_spawn_parent") || pd->self_svc_id == SVC_ID_SERIAL) {
+                sc_budget = AOS_CHILD_SHORT_BUDGET_US;
+                sc_period = AOS_CHILD_SHORT_PERIOD_US;
+            }
+#endif
 #ifdef AGENTOS_PC99_SURVIVE
             if (i == PC99_CLIENT_INDEX) {
                 sc_budget = PC99_BUDGET_US;
@@ -4106,6 +4119,13 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 continue;
             }
+#ifdef AGENTOS_CHILD_SHORT
+            if (sc_budget == AOS_CHILD_SHORT_BUDGET_US &&
+                sc_period == AOS_CHILD_SHORT_PERIOD_US && !frequent_refills) {
+                if (pd->self_svc_id == SVC_ID_SERIAL) ++short_serial_count;
+                if (name_eq(pd->name, "child_spawn_parent")) ++short_parent_count;
+            }
+#endif
 
             /*
              * seL4_TCB_SetSchedParams (MCS) — binds the SC, sets priority,
@@ -6352,6 +6372,14 @@ void root_task_main(const seL4_BootInfo *bi)
         (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
                                 g_child_spawn_install_recv, 64u);
         seL4_SetCapReceivePath(seL4_CapInitThreadCNode, seL4_CapNull, 0u);
+#ifdef AGENTOS_CHILD_SHORT
+        /* Direct UART access ends before the parent is configured. Report
+         * through the existing service after the last timed generation. */
+        if (short_serial_count == 1u)
+            serial_log_puts(&probe_log, "[rt] short serial SC configured\n");
+        if (short_parent_count == 1u)
+            serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
+#endif
         serial_log_puts(&probe_log, install_status == 0u ?
             AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_EP_INSTALLED :
             "[rt] child-spawn: fault-handler install REFUSED\n");

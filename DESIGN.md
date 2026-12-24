@@ -237,6 +237,9 @@ responses while its own object pool is exhausted.
 The [serial timing probe](docs/qualification/dec24/serial/README.md)
 separates elapsed IPC, validation and publication, and notification time
 for each mode’s slowest sample. These intervals include time off CPU.
+The [short-period stress image](docs/qualification/dec24/peer-pressure/README.md)
+changes only the test parent and serial service to 5 ms per 500 ms.
+Both retain their one percent shares.
 
 This document describes the implemented system and its supported composition
 boundaries. It replaces the original March 2026 vision document, which remains

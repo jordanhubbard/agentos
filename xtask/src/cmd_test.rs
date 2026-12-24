@@ -1405,6 +1405,11 @@ fn anchor_env_for_probe(
 
 pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     anyhow::ensure!(
+        !args.peer_pressure
+            || (args.assert_child_spawn && !args.no_build && !trace_batch_enabled()),
+        "peer pressure requires a fresh child-spawn test without trace batches"
+    );
+    anyhow::ensure!(
         !(args.assert_vnet_control || args.assert_vnet_two_guest)
             || (args.board == "qemu_virt_aarch64" && !args.no_build),
         "VNET qualification requires a fresh ARM image"
@@ -1902,7 +1907,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             make_args.push(String::from("CAP_LEND_TEST=1"));
         }
         if args.assert_child_spawn {
-            make_args.push(String::from(if trace_batch_enabled() {
+            make_args.push(String::from(if args.peer_pressure {
+                "CHILD_SPAWN_TEST=3"
+            } else if trace_batch_enabled() {
                 "CHILD_SPAWN_TEST=2"
             } else {
                 "CHILD_SPAWN_TEST=1"
@@ -2314,6 +2321,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         } else {
             None
         };
+    if args.peer_pressure {
+        return peer_pressure(&repo_root, Duration::from_secs(args.timeout_secs));
+    }
     let tmp_dir = qemu_tmp_dir(&repo_root);
     std::fs::create_dir_all(&tmp_dir)
         .with_context(|| format!("failed to create {}", tmp_dir.display()))?;
@@ -2588,78 +2598,13 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             &mut qemu,
         )
     } else if args.assert_child_spawn {
-        // T6 run-time child domain creation
-        // (tests/child-spawn/{parent,child}_pd.c). Four probes, in the
-        // order the parent runs them:
-        //
-        //   Probe 3 -- the deliberately doomed spawn (its endowment names
-        //     an empty slot) is refused at the endowment step, leaves
-        //     nothing staged, never signals, and records nothing.
-        //   Probe 1 -- the real child reads the exact pattern from the
-        //     endowed frame, invokes its endowed FRAME CAPABILITY
-        //     (seL4_ARM_Page_GetAddress) and reports a physical address
-        //     the parent independently confirms, then signals through its
-        //     endowed Signal-only Notification.
-        //   Probe 2 -- the child's next access, at a page the parent
-        //     deliberately withheld, faults. The marker is emitted by the
-        //     ROOT TASK's fault oracle (main.c's AGENTOS_CHILD_SPAWN_TEST
-        //     ROOT_PROBE_* block) after matching the exact badge, address
-        //     and direction, so neither a timeout nor an unrelated fault
-        //     can satisfy it. The badged endpoint the oracle keys on is
-        //     installed on the CHILD's TCB by root, from root's own
-        //     CSpace: no PD holds a capability to root's fault endpoint,
-        //     so the marker cannot be produced by a message a PD
-        //     composes -- only by a real kernel fault IPC. (Stripping
-        //     send rights from a copy handed to the parent was tried and
-        //     is rejected: MCS validFaultHandler() requires Send plus
-        //     Grant or GrantReply.) The residual is that the parent
-        //     chooses which of its threads it presents to root's
-        //     installer, so the marker proves a real fault by a thread
-        //     the parent created, not specifically by the child; see the
-        //     oracle comment in main.c. Step 5 of the task brief (endow
-        //     the withheld page too, rebuild, watch this command FAIL on
-        //     exactly this marker) is what establishes that it is not
-        //     vacuous.
-        //   Probe 4 -- the endowment-delta ledger, rendered through T4's
-        //     own authority formatter. The pd= line is asserted verbatim:
-        //     a row for the child with exactly one notification and one
-        //     frame and nothing else. It is a report, not a proof --
-        //     see platform/endow_ledger.h.
-        wait_for_all_markers_unless(
+        check_child_spawn(
             &log_path,
-            Some("[child-spawn-parent] FAIL"),
-            &[
-                "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
-                if trace_batch_enabled() { "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes" } else { "[child-spawn-parent] default scheduler profile" },
-                "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
-                "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered",
-                "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
-                "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
-                "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
-                "[child-spawn-parent] OK: child used endowment, response and paddr verified",
-                "[rt] child-spawn: root installed child fault handler",
-                "[rt] child-spawn: expected withheld-page fault verified",
-                "pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 \
-                 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0",
-                "[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities",
-            ],
-            Duration::from_secs(args.timeout_secs),
             &mut qemu,
+            Duration::from_secs(args.timeout_secs),
+            false,
         )
-        .and_then(|markers| {
-            let log = std::fs::read_to_string(&log_path)?;
-            anyhow::ensure!(
-                log.lines().any(|line| line == "[cc_pd] STATUS after FEAT_OK write=0x000000000000000b"),
-                "missing complete CC startup status line"
-            );
-            let costs = peer_costs(&log)?;
-            println!("[xtask:test] peer timing {costs}");
-            if trace_batch_enabled() {
-                anyhow::ensure!(log.contains("[child_spawn_parent]\x1b[0m pressure collector ready"), "missing collector readiness");
-                println!("[xtask:test] batch timing {}", batch_costs(&log)?);
-            }
-            Ok(markers)
-        })
+        .map(|(markers, _)| markers)
     } else if args.authority_probe == Some(2) {
         wait_for_all_markers(
             &log_path,
@@ -6704,6 +6649,186 @@ fn verify_trust_anchor_probe(
 
         other => anyhow::bail!("unknown trust anchor probe {other}"),
     }
+}
+
+fn check_child_spawn(
+    log_path: &Path,
+    qemu: &mut Child,
+    timeout: Duration,
+    short: bool,
+) -> anyhow::Result<(String, serde_json::Value)> {
+    // T6 run-time child domain creation
+    // (tests/child-spawn/{parent,child}_pd.c). Four probes, in the
+    // order the parent runs them:
+    //
+    //   Probe 3 -- the deliberately doomed spawn (its endowment names
+    //     an empty slot) is refused at the endowment step, leaves
+    //     nothing staged, never signals, and records nothing.
+    //   Probe 1 -- the real child reads the exact pattern from the
+    //     endowed frame, invokes its endowed FRAME CAPABILITY
+    //     (seL4_ARM_Page_GetAddress) and reports a physical address
+    //     the parent independently confirms, then signals through its
+    //     endowed Signal-only Notification.
+    //   Probe 2 -- the child's next access, at a page the parent
+    //     deliberately withheld, faults. The marker is emitted by the
+    //     ROOT TASK's fault oracle (main.c's AGENTOS_CHILD_SPAWN_TEST
+    //     ROOT_PROBE_* block) after matching the exact badge, address
+    //     and direction, so neither a timeout nor an unrelated fault
+    //     can satisfy it. The badged endpoint the oracle keys on is
+    //     installed on the CHILD's TCB by root, from root's own
+    //     CSpace: no PD holds a capability to root's fault endpoint,
+    //     so the marker cannot be produced by a message a PD
+    //     composes -- only by a real kernel fault IPC. (Stripping
+    //     send rights from a copy handed to the parent was tried and
+    //     is rejected: MCS validFaultHandler() requires Send plus
+    //     Grant or GrantReply.) The residual is that the parent
+    //     chooses which of its threads it presents to root's
+    //     installer, so the marker proves a real fault by a thread
+    //     the parent created, not specifically by the child; see the
+    //     oracle comment in main.c. Step 5 of the task brief (endow
+    //     the withheld page too, rebuild, watch this command FAIL on
+    //     exactly this marker) is what establishes that it is not
+    //     vacuous.
+    //   Probe 4 -- the endowment-delta ledger, rendered through T4's
+    //     own authority formatter. The pd= line is asserted verbatim:
+    //     a row for the child with exactly one notification and one
+    //     frame and nothing else. It is a report, not a proof --
+    //     see platform/endow_ledger.h.
+    let profile = if short {
+        "[child-spawn-parent] short serial profile 5000/500000 us"
+    } else if trace_batch_enabled() {
+        "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes"
+    } else {
+        "[child-spawn-parent] default scheduler profile"
+    };
+    wait_for_all_markers_unless(
+            log_path,
+            Some("[child-spawn-parent] FAIL"),
+            &[
+                "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
+                profile,
+                "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
+                "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered",
+                "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
+                "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
+                "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
+                "[child-spawn-parent] OK: child used endowment, response and paddr verified",
+                "[rt] child-spawn: root installed child fault handler",
+                "[rt] child-spawn: expected withheld-page fault verified",
+                "pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 \
+                 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0",
+                "[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities",
+            ],
+            timeout,
+            qemu,
+        )
+        .and_then(|markers| {
+            let log = std::fs::read_to_string(log_path)?;
+            anyhow::ensure!(
+                log.lines().any(|line| line == "[cc_pd] STATUS after FEAT_OK write=0x000000000000000b"),
+                "missing complete CC startup status line"
+            );
+            if short {
+                for marker in ["[rt] short parent SC configured", "[rt] short serial SC configured"] {
+                    anyhow::ensure!(log.lines().filter(|line| *line == marker).count() == 1,
+                        "missing or duplicate scheduling evidence: {marker}");
+                }
+            }
+            let costs = peer_costs(&log)?;
+            println!("[xtask:test] peer timing {costs}");
+            if trace_batch_enabled() {
+                anyhow::ensure!(log.contains("[child_spawn_parent]\x1b[0m pressure collector ready"), "missing collector readiness");
+                println!("[xtask:test] batch timing {}", batch_costs(&log)?);
+            }
+            Ok((markers, costs))
+        })
+}
+
+fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let evidence = root.join("_build/evidence");
+    std::fs::create_dir_all(&evidence)?;
+    let dir = tempfile::Builder::new()
+        .prefix("peer-pressure-")
+        .tempdir_in(evidence)?
+        .keep();
+    println!("[xtask:test] pressure evidence {}", dir.display());
+    let build = root.join("_build/qemu_virt_aarch64");
+    let hashes = || -> anyhow::Result<_> {
+        Ok([
+            sha256_file(&build.join("loader.elf"))?,
+            sha256_file(&build.join("agentos.img"))?,
+        ])
+    };
+    let images = hashes()?;
+    let mut rows = Vec::new();
+    for wave in 1..=3 {
+        let sockets = tempfile::Builder::new()
+            .prefix("agentos-cc-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in("/tmp")?;
+        let mut boards = Vec::new();
+        for slot in 1..=8 {
+            let log = dir.join(format!("wave-{wave}-{slot}.log"));
+            let socket = sockets.path().join(format!("{slot}.sock"));
+            let child = spawn_qemu_with_guest(
+                "qemu_virt_aarch64",
+                root,
+                &log,
+                &socket,
+                None,
+                None,
+                0,
+                false,
+                false,
+                false,
+                false,
+                None,
+                false,
+                None,
+                false,
+                false,
+            )?;
+            boards.push((slot, log, ChildGuard::new(child)));
+        }
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = boards
+                .into_iter()
+                .map(|(slot, log, mut child)| {
+                    scope.spawn(move || {
+                        let start = Instant::now();
+                        let result = check_child_spawn(&log, &mut child, timeout, true);
+                        let mut row = serde_json::json!({"wave":wave,"slot":slot,
+                        "elapsed_ms":start.elapsed().as_millis(),"passed":result.is_ok()});
+                        match result {
+                            Ok((_, costs)) => row["timing"] = costs,
+                            Err(e) => row["error"] = format!("{e:#}").into(),
+                        }
+                        row
+                    })
+                })
+                .collect();
+            for job in jobs {
+                rows.push(
+                    job.join()
+                        .map_err(|_| anyhow::anyhow!("pressure worker panicked"))?,
+                );
+            }
+            Ok::<_, anyhow::Error>(())
+        })?;
+        let stable = hashes()? == images;
+        let passed = stable && rows.iter().all(|row| row["passed"] == true);
+        let report = serde_json::json!({"loader":images[0],"image":images[1],"stable":stable,
+            "passed":passed && rows.len()==24,"runs":rows});
+        std::fs::write(dir.join("report.json"), serde_json::to_vec_pretty(&report)?)?;
+        anyhow::ensure!(
+            passed,
+            "failed peer pressure wave {wave}, see {}",
+            dir.display()
+        );
+        println!("[xtask:test] pressure wave {wave} passed");
+    }
+    Ok(())
 }
 
 fn trace_batch_enabled() -> bool {
