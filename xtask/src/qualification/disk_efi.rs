@@ -105,6 +105,8 @@ fn prepare(
     raw.seek(SeekFrom::Start(462))?;
     raw.write_all(&partition)?;
     raw.sync_all()?;
+    mbr[462..478].copy_from_slice(&partition);
+    fs::write(run.dir.join("efi.mbr"), mbr)?;
     let digest = sha256_file(&loader)?;
     run.event(json!({"esp_start":capacity/512,"esp_bytes":ESP_BYTES,"efi_sha256":digest,"grub_config":sha256_file(&config)?,"kernel_file":kernel,"initrd_file":initrd}))?;
     Ok(digest)
@@ -155,4 +157,74 @@ pub(super) fn nixos(run: &Run, root: &Path, system: &str) -> Result<(PathBuf, St
     let digest=prepare(run,&disk,BYTES+(1<<20),"kernel","initrd",
         &format!("earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 init={system}/init nohibernate root=fstab loglevel=7 lsm=landlock,yama,bpf panic=0 aos_disk_boot=1"))?;
     Ok((disk, digest))
+}
+
+// Compare the offline builder's records only after QEMU has exited.
+pub(super) fn verify_boot(run: &Run, disk: &Path, stage: &str) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let mut raw = File::open(disk)?;
+    let mut mbr = [0; 512];
+    raw.read_exact(&mut mbr)?;
+    ensure!(
+        fs::read(run.dir.join("efi.mbr"))? == mbr,
+        "partition table changed at {stage}"
+    );
+    let offset = u64::from(u32::from_le_bytes(mbr[470..474].try_into().unwrap())) * 512;
+    ensure!(
+        raw.metadata()?.len() == offset + ESP_BYTES,
+        "wrong EFI disk length"
+    );
+    raw.seek(SeekFrom::Start(offset))?;
+    let mut digest = Sha256::new();
+    ensure!(
+        std::io::copy(&mut raw.take(ESP_BYTES), &mut digest)? == ESP_BYTES,
+        "short EFI read"
+    );
+    let hash = format!("{:x}", digest.finalize());
+    ensure!(
+        sha256_file(&run.dir.join("esp.fat"))? == hash,
+        "EFI partition changed at {stage}"
+    );
+    let console = fs::read_to_string(run.dir.join(format!("{stage}.console")))?;
+    ensure!(
+        console.contains("aos_disk_boot=1")
+            && console.contains("vda: vda1 vda2")
+            && console.contains("EXT4-fs (vda1): mounted filesystem"),
+        "missing disk boot at {stage}"
+    );
+    run.event(json!({"efi_checked":stage,"esp_sha256":hash,"mbr_sha256":format!("{:x}",Sha256::digest(mbr))}))
+}
+
+#[test]
+fn reject_altered_boot_records_before_accepting_console() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let run = Run {
+        root: tmp.path().into(),
+        dir: tmp.path().into(),
+        start: Instant::now(),
+    };
+    let image = run.dir.join("disk");
+    let mut raw = File::create_new(&image)?;
+    let mut mbr = [0; 512];
+    mbr[470..474].copy_from_slice(&2048u32.to_le_bytes());
+    raw.write_all(&mbr)?;
+    raw.set_len((1 << 20) + ESP_BYTES)?;
+    fs::write(run.dir.join("efi.mbr"), mbr)?;
+    File::create_new(run.dir.join("esp.fat"))?.set_len(ESP_BYTES)?;
+    raw.seek(SeekFrom::Start(446))?;
+    raw.write_all(&[1])?;
+    assert!(verify_boot(&run, &image, "root")
+        .unwrap_err()
+        .to_string()
+        .contains("partition table changed"));
+    raw.seek(SeekFrom::Start(0))?;
+    raw.write_all(&mbr)?;
+    raw.seek(SeekFrom::End(-1))?;
+    raw.write_all(&[1])?;
+    assert!(verify_boot(&run, &image, "root")
+        .unwrap_err()
+        .to_string()
+        .contains("EFI partition changed"));
+    assert!(!run.dir.join("events.jsonl").exists());
+    Ok(())
 }

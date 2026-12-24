@@ -36,10 +36,12 @@ pub(super) fn protected(suite: Suite) -> bool {
                 | Suite::NixosDisk
                 | Suite::NixosRoot
                 | Suite::NixosEfi
+                | Suite::NixosEfiSession
                 | Suite::NixosSession
                 | Suite::RockyDisk
                 | Suite::RockyRoot
                 | Suite::RockyEfi
+                | Suite::RockyEfiSession
                 | Suite::RockySession
                 | Suite::ArmReconcile
                 | Suite::ArmFence

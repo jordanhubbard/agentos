@@ -88,6 +88,9 @@ pub(super) fn prove(
         let pid = capture(run, stage, &log);
         result?;
         let pid = pid?;
+        if profile.ends_with("-efi-session.toml") || profile.ends_with("-efi-restart.toml") {
+            disk_efi::verify_boot(run, disk, stage)?;
+        }
         ensure!(!pids.contains(&pid), "duplicate QEMU PID");
         pids.push(pid);
         ids.push(identity(&fs::read_to_string(

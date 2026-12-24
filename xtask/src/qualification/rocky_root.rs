@@ -24,8 +24,14 @@ pub(super) fn root_region(sector: &[u8; 512], capacity: u64) -> Result<(u64, u64
 fn inspect(run: &Run, disk: &Path, booted: bool) -> Result<String> {
     let mut sector = [0; 512];
     let mut file = File::open(disk)?;
-    ensure!(file.metadata()?.len() == BYTES, "wrong disk size");
     file.read_exact(&mut sector)?;
+    if booted && run.dir.join("efi.mbr").try_exists()? {
+        disk_efi::verify_boot(run, disk, "root")?;
+        // Only remove the verified second entry in the local parser copy.
+        sector[462..478].fill(0);
+    } else {
+        ensure!(file.metadata()?.len() == BYTES, "wrong disk size");
+    }
     let (start, count) = root_region(&sector, BYTES)?;
     let tmp = private_dir().tempdir()?;
     let part = tmp.path().join("root.ext4");
@@ -161,8 +167,19 @@ pub(super) fn test(run: &Run, session: bool, disk_efi: bool) -> Result<Value> {
                 && console.contains("login:"),
             "missing EFI boot proof"
         );
+        if session {
+            let public = inspect(run, &disk, true)?;
+            installed_session::prove(
+                run,
+                pid,
+                &disk,
+                &key,
+                &public,
+                "rocky-amd64-efi-session.toml",
+            )?;
+        }
         return Ok(
-            json!({"release":release,"installer":"offline QEMU KVM","root":"agentOS Intel VMX","disk_efi":digest,"pid":pid,"login_prompt":true,"console":sha256_file(&run.dir.join("root.console"))?}),
+            json!({"release":release,"installer":"offline QEMU KVM","root":"agentOS Intel VMX","authenticated":session,"disk_efi":digest,"pid":pid,"login_prompt":true,"console":sha256_file(&run.dir.join("root.console"))?}),
         );
     }
     let first = installed_session::boot(run, &disk, "rocky-amd64-root.toml")?;

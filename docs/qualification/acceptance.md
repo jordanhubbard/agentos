@@ -3813,3 +3813,13 @@ Use a separate pinned configuration for /dev/vda1, build a complete
 private disk with an EFI partition, boot through agentOS VMX with no
 fw_cfg boot payload, and verify the expected installed system, root
 mount, switch and login. Preserve the raw ext4 direct boot profile.
+
+## Installed EFI guest sessions (#486)
+
+Each distribution must reach a real disk-only login, authenticate by
+pinned SSH in a second VMX process, verify vda1 and the disk boot
+argument, reach the gateway, upgrade an installed package and power
+off with the VMM acknowledgement. A third process must verify the
+retained upgrade, different boot ID and unchanged machine and root
+identities, then power off. Reject a modified partition table or EFI
+partition at each boundary. Require clean guardian exit.

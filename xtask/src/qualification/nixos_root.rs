@@ -456,8 +456,24 @@ pub(super) fn test(run: &Run, session: bool, efi: bool) -> Result<Value> {
                 && text.contains(system),
             "missing NixOS EFI proof"
         );
+        if let Some(public) = server {
+            disk_efi::verify_boot(run, &installed, "root")?;
+            let public = public
+                .split_whitespace()
+                .take(2)
+                .collect::<Vec<_>>()
+                .join(" ");
+            installed_session::prove(
+                run,
+                pid,
+                &installed,
+                &key,
+                &public,
+                "nixos-amd64-efi-session.toml",
+            )?;
+        }
         return Ok(
-            json!({"system":system,"closure_paths":536,"login_prompt":true,"disk_efi":digest,"pid":pid,"console":sha256_file(&run.dir.join("root.console"))?}),
+            json!({"system":system,"closure_paths":536,"login_prompt":true,"authenticated":session,"disk_efi":digest,"pid":pid,"console":sha256_file(&run.dir.join("root.console"))?}),
         );
     }
     let first = installed_session::boot(run, &disk, "nixos-amd64-root.toml")?;

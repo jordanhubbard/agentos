@@ -1,0 +1,20 @@
+schema = 2
+id = "rocky-x86-64-efi-restart"
+status = "runtime"
+extends = "rocky-amd64-efi.toml"
+aliases = ["rocky-amd64-efi-restart"]
+
+[[host.test]]
+action = "wait-ssh"
+args = { account = "root", marker = "Linux", prompt = "# " }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "network", script = "grep -w aos_disk_boot=1 /proc/cmdline; ip -brief address; ping -c 3 -W 5 10.0.2.2" }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "packages", script = "grep -F 'Rocky Linux release 9.9' /etc/rocky-release; findmnt --source /dev/vda1 --target /; rpm -q tree; rpm -V tree; tree --version; rpm -q which-2.21-30.el9_6.x86_64; rpm -V which; which uname" }
+[[host.test]]
+action = "ssh-check"
+args = { name = "persist", script = "test -s /root/before-boot; test -s /root/before-root; test -s /root/before-machine; cat /proc/sys/kernel/random/boot_id > /tmp/current-boot; grep -E '^[0-9a-f-]{36}$' /tmp/current-boot; test $(cat /root/before-boot) != $(cat /tmp/current-boot); cmp /etc/machine-id /root/before-machine; findmnt -no UUID / > /tmp/current-root; cmp /tmp/current-root /root/before-root; printf '\\nAOS-ID %s %s %s\\n' $(cat /proc/sys/kernel/random/boot_id) $(cat /etc/machine-id) $(findmnt -no UUID /); sync" }

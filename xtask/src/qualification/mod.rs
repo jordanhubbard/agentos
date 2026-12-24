@@ -220,10 +220,13 @@ enum Suite {
     #[cfg(target_os = "linux")]
     NixosEfi,
     #[cfg(target_os = "linux")]
+    NixosEfiSession,
+    #[cfg(target_os = "linux")]
     NixosSession,
     RockyDisk,
     RockyRoot,
     RockyEfi,
+    RockyEfiSession,
     RockySession,
     NixosLoad,
     NixosHour,
@@ -592,10 +595,13 @@ fn suite_name(suite: Suite) -> &'static str {
         #[cfg(target_os = "linux")]
         Suite::NixosEfi => "nixos-efi",
         #[cfg(target_os = "linux")]
+        Suite::NixosEfiSession => "nixos-efi-session",
+        #[cfg(target_os = "linux")]
         Suite::NixosSession => "nixos-session",
         Suite::RockyDisk => "rocky-disk",
         Suite::RockyRoot => "rocky-root",
         Suite::RockyEfi => "rocky-efi",
+        Suite::RockyEfiSession => "rocky-efi-session",
         Suite::RockySession => "rocky-session",
         Suite::NixosLoad => "nixos-load",
         Suite::NixosHour => "nixos-hour",
@@ -771,17 +777,21 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ArmFence => arm::port::fence(&run),
             Suite::Pi5Capture => arm::capture(&run),
             Suite::LargeInitrd => large_initrd(&run),
-            Suite::RockyRoot | Suite::RockyEfi | Suite::RockySession => rocky_root::test(
-                &run,
-                matches!(suite, Suite::RockySession),
-                matches!(suite, Suite::RockyEfi),
-            ),
+            Suite::RockyRoot | Suite::RockyEfi | Suite::RockyEfiSession | Suite::RockySession => {
+                rocky_root::test(
+                    &run,
+                    matches!(suite, Suite::RockySession | Suite::RockyEfiSession),
+                    matches!(suite, Suite::RockyEfi | Suite::RockyEfiSession),
+                )
+            }
             #[cfg(target_os = "linux")]
-            Suite::NixosRoot | Suite::NixosEfi | Suite::NixosSession => nixos_root::test(
-                &run,
-                matches!(suite, Suite::NixosSession),
-                matches!(suite, Suite::NixosEfi),
-            ),
+            Suite::NixosRoot | Suite::NixosEfi | Suite::NixosEfiSession | Suite::NixosSession => {
+                nixos_root::test(
+                    &run,
+                    matches!(suite, Suite::NixosSession | Suite::NixosEfiSession),
+                    matches!(suite, Suite::NixosEfi | Suite::NixosEfiSession),
+                )
+            }
             Suite::NixosDisk | Suite::RockyDisk => {
                 media_disk::test(&run, matches!(suite, Suite::RockyDisk))
             }

@@ -5698,7 +5698,10 @@ fn x86_linux_login_reader_with_artifacts(
                         )?;
                         if let Some(profile) = profile {
                             let known = log_path.with_extension("known_hosts");
-                            if profile.id == "rocky-x86-64-session" {
+                            if matches!(
+                                profile.id.as_str(),
+                                "rocky-x86-64-session" | "rocky-x86-64-efi-session"
+                            ) {
                                 send_rocky_packages(key, port, &known, deadline)?;
                             }
                             guest_session::prove(
@@ -5714,6 +5717,10 @@ fn x86_linux_login_reader_with_artifacts(
                                     | "rocky-x86-64-restart"
                                     | "nixos-x86-64-session"
                                     | "nixos-x86-64-restart"
+                                    | "nixos-x86-64-efi-session"
+                                    | "nixos-x86-64-efi-restart"
+                                    | "rocky-x86-64-efi-session"
+                                    | "rocky-x86-64-efi-restart"
                             ) {
                                 let offset = std::fs::read(target_log_path)?.len();
                                 // Let the pinned SSH channel acknowledge the timer before
