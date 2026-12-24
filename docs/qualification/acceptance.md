@@ -3752,3 +3752,15 @@ normal drain, unchanged input hashes and zero child or scratch leaks.
 Repeat with the PC99 worker lost after ARM replacement. Require fresh
 ARM command-channel responses across the second fault, exact process
 death and a new PC99 incarnation. Compare drain authority before quit.
+
+### Replacement node credentials (#480)
+
+In the installed-agent suite keep the original keys and actively try
+them against the private quorum. Revoke each lost identity before
+retirement. Require read and write denial and no rights for a pending
+successor. Compare the old certificate, media, enrollment revision,
+exact retired state and process-fence marker before changing enrollment.
+Require stale revision and repeated rotation refusal. Attempt forged
+current acknowledgements with revoked credentials before and after
+a full voter restart. Require valid new responses from both replacements,
+peer denials, unchanged boot media and final cleanup.

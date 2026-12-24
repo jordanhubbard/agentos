@@ -2,6 +2,17 @@ use super::*;
 use crate::cmd_test::qualification::cleanup::{children, pin, subreaper};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::ExitStatusExt;
+mod rotation;
+
+impl Init {
+    fn principal(&self) -> String {
+        if self.rotated {
+            format!("{}-next", self.node)
+        } else {
+            self.node.clone()
+        }
+    }
+}
 
 struct Agent {
     child: Process,
@@ -16,12 +27,15 @@ fn start(run: &Run, init: &Init, label: &str) -> Result<Agent> {
     let mut init = init.clone();
     init.evidence = run.dir.join(label);
     fs::create_dir(&init.evidence)?;
-    for file in [
-        "member.crt".to_owned(),
-        format!("{}.key", init.node),
-        format!("{}.crt", init.node),
-    ] {
-        fs::copy(init.secret.join(&file), scratch.path().join(file))?;
+    fs::copy(
+        init.secret.join("member.crt"),
+        scratch.path().join("member.crt"),
+    )?;
+    for ext in ["key", "crt"] {
+        fs::copy(
+            init.secret.join(format!("{}.{ext}", init.principal())),
+            scratch.path().join(format!("{}.{ext}", init.node)),
+        )?;
     }
     let mut f = tempfile::tempfile()?;
     serde_json::to_writer(&mut f, &init)?;
@@ -99,7 +113,7 @@ fn admit(
         );
         sleep(Duration::from_millis(150));
     };
-    let identity = certificate(&init.secret, name)?;
+    let identity = certificate(&init.secret, &init.principal())?;
     ensure!(
         token
             .strip_prefix(&format!("{identity}-1-"))
@@ -280,6 +294,7 @@ fn configure(
     ensure!(peer_disk.is_file(), "peer media absent");
     Ok(Init {
         node: name.into(),
+        rotated: false,
         endpoint: store.endpoints[0].clone(),
         nonce: String::new(),
         revision,
@@ -294,7 +309,7 @@ pub(in super::super::super::super::super) fn test(run: &Run) -> Result<Value> {
     subreaper()?;
     let (input, disks) = inputs(run, None)?;
     let disks = disks.context("installed disks required")?;
-    let mut store = bootstrap(run, &[])?;
+    let mut store = bootstrap(run, &["pc99-next", "armvirt-next"])?;
     enrollment::provision(run, &store, &input)?;
     let rev = revisions(&store)?;
     let mut pc_init = configure(run, &store, &input, PC, ARM, rev[0])?;
@@ -305,8 +320,10 @@ pub(in super::super::super::super::super) fn test(run: &Run) -> Result<Value> {
     lose_worker(run, &mut arm)?;
     ensure!(get(&store, &state(ARM))? == arm.token, "premature release");
     pc.action(run, &mut store, false)?;
-    arm.retire(run, &mut store, "reaped")?;
-    let old = arm_init.clone();
+    let mut old = arm_init.clone();
+    rotation::replace(run, &mut store, &arm, &mut arm_init)?;
+    // A fresh credential must still fail the old launch request.
+    old.rotated = true;
     let mut next = admit(run, &mut store, &mut arm_init, Some(&arm.token), "arm-next")?;
     ensure!(arm.token != next.token, "ARM identity reused");
     reject(run, &old, "stale")?;
@@ -315,7 +332,7 @@ pub(in super::super::super::super::super) fn test(run: &Run) -> Result<Value> {
     lose_worker(run, &mut pc)?;
     ensure!(get(&store, &state(PC))? == pc.token, "premature PC release");
     next.action(run, &mut store, false)?;
-    pc.retire(run, &mut store, "reaped")?;
+    rotation::replace(run, &mut store, &pc, &mut pc_init)?;
     let mut desktop = admit(
         run,
         &mut store,
@@ -324,6 +341,10 @@ pub(in super::super::super::super::super) fn test(run: &Run) -> Result<Value> {
         "desktop-next",
     )?;
     ensure!(desktop.token != pc.token, "PC identity reused");
+    rotation::check(run, &store, &desktop, &next)?;
+    enrollment::restart_as(run, &mut store, "rotated", "controller")?;
+    rotation::check(run, &store, &desktop, &next)?;
+    desktop.action(run, &mut store, false)?;
     next.action(run, &mut store, false)?;
     next.action(run, &mut store, true)?;
     desktop.action(run, &mut store, true)?;
@@ -331,6 +352,7 @@ pub(in super::super::super::super::super) fn test(run: &Run) -> Result<Value> {
     Ok(
         json!({"physical":false,"installed":true,"pc_worker":pc.child.0.id(),"pc_instance":pc.token,
         "pc_after":desktop.token,"arm_before":arm.token,"arm_after":next.token,
-        "pc_probes":pc.seq,"arm_after_probes":next.seq-1,"drained":true}),
+        "pc_probes":pc.seq,"arm_after_probes":next.seq-1,"drained":true,
+        "credentials_rotated":2,"voters_restarted":3}),
     )
 }

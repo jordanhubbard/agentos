@@ -1,0 +1,28 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 77873,
+  "error": null,
+  "evidence": {
+    "arm_after": "64094fb7d2dc002daf45a7d1e1dbd64004102ffac9d0efeac34d796c4e36d799-1-cc4841dafbc0345557359faebe452247",
+    "arm_after_probes": 4,
+    "arm_before": "9e47b16ffc71bc6c3c5ea8949abb7a232928e77aceff090b4fe9431e13afee3f-1-091ac05306c6f8fa673ba8d99f82501a",
+    "credentials_rotated": 2,
+    "drained": true,
+    "installed": true,
+    "pc_after": "711f4d1748c558de8ec9fc21eb5631c0b47353fc1fd553ac3ca4997bc006e0b8-1-474899ed6a997a73c8f699b84cd8585b",
+    "pc_instance": "d3c735a23f8635bf0ce3f476e7c7317da8734754ed5f3e8cfbeb7b1217e4d1aa-1-e4a70d69944bfb601ab26c09ebed88b1",
+    "pc_probes": 3,
+    "pc_worker": 1624719,
+    "physical": false,
+    "voters_restarted": 3
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-agents"
+}

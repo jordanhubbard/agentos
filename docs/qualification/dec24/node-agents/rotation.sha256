@@ -1,0 +1,3 @@
+d5b9d2c01ed807303588e9b1aa228b3373153c8bb4d4380382617c0c1a8508cc  xtask/src/qualification/quorum/membership/cold/node.rs
+ac9a2cfe342277643516b691e9bc4901474d49b19be21dca91e4675a4502b095  xtask/src/qualification/quorum/membership/cold/node/lab.rs
+71454455ba5c4b9ea8290b7768104248e6bfaeb59df5c4a0ba252bc0d1b16e81  xtask/src/qualification/quorum/membership/cold/node/lab/rotation.rs

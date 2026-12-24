@@ -9,6 +9,10 @@ pub(in super::super::super::super) use lab::test;
 #[serde(deny_unknown_fields)]
 struct Init {
     node: String,
+    // The parent chooses which credential to stage. The child only
+    // sees its own node alias, never a selectable credential path.
+    #[serde(skip)]
+    rotated: bool,
     endpoint: String,
     nonce: String,
     revision: u64,
@@ -51,7 +55,11 @@ pub fn serve() -> Result<()> {
     );
     let scratch = std::env::temp_dir();
     supervisor::launcher_jail(&init.secret, &init.media, &init.evidence, &scratch)?;
-    for path in [init.secret.join(format!("{other}.key")), init.peer_disk] {
+    for path in [
+        init.secret.join(format!("{other}.key")),
+        init.secret.join(format!("{other}-next.key")),
+        init.peer_disk,
+    ] {
         ensure!(
             File::open(path).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied),
             "peer file accessible"

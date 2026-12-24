@@ -115,3 +115,43 @@ The final inputs passed `cargo test --locked --offline -p xtask`
 18 boots. The latter two directories are cluster-service-SpcISR
 and cluster-cold-fyk2sG. This change affects the Linux qualification
 harness, with no target image or kernel changes.
+
+## Credential replacement
+
+[Issue 480](https://github.com/jordanhubbard/agentos/issues/480).
+Earlier workers received the same private key on replacement.
+A stale launch request failed, but anyone retaining the old credential
+still had the node role. That role includes writing the proposal used
+for acknowledgements. The installed-agents suite now stages a distinct
+mTLS identity for each replacement. Run the same Make command above.
+
+The trusted lab administrator creates the successor with no role.
+After local process loss, remove the node role from the old identity
+and test denial. The controller retires the fenced incarnation. A root
+transaction compares the previous certificate and media registration,
+its exact revision, the retired token, its reaped marker and an empty
+proposal key. Only then change enrollment. Read back the new record
+and revision before granting the existing narrow role to the successor.
+The child receives one staged certificate and key under its local alias.
+
+The [run](rotation.json) on 7ac05e8239 plus [these files](rotation.sha256)
+took 77.873 seconds. The [selected process records](rotation.jsonl)
+are grouped by source with local clocks. Full local evidence is in
+cluster-agents-uUZ8SE. For each node the pre-retirement attempt, wrong
+revision and replay failed. ARM enrollment moved from revision 3 to 19
+and PC99 from 2 to 33. Each old identity attempted to write a correctly
+formatted acknowledgement for the live replacement's next request
+before and after restarting all three voters. All four writes and the
+old command reads were denied. The new identities retained no peer
+write authority. Both answered new challenges and drained. Scratch
+was removed and no tracked child remained. The same files passed
+`cargo test --locked --offline -p xtask` (385 main tests passed,
+one ignored) and `make test-host policy-check`.
+
+The issuer and harness retain the old test keys. Denials exercise new
+etcdctl calls with the old credentials. They do not establish TLS
+session eviction or certificate revocation outside this quorum.
+Enrollment and role administration are separate operations. In a gap,
+keep the node unavailable and reconcile the exact enrollment and role
+assignments before any retry. This run tests one replacement per node
+with the administrator alive throughout.
