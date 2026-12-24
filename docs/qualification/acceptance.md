@@ -4539,3 +4539,27 @@ the paired p99 reader, and run three new pilots with the copy change
 on the current source. Require three functional passes with the same
 deadline and cost thresholds on each for a new qualification campaign.
 Do not promote on the strength of the component medians alone.
+
+### Release queue residence during individual IPC (#492)
+
+On the pinned single-vCPU diagnostic image, bracket each of the 200
+direct requests at start, return and finish. Observe entry into the
+kernel release queue, removal by awaken, dispatch, and idle entry.
+Keep guest ticks separate from host elapsed time. Verify distinct
+bound identities without exporting register values. Match each direct
+interval to serial generation, mode and guest ticks including p99.
+Retain three functional boots and reject malformed sequences. Report
+whether any observed release wait spans at least 25 ms for the
+requester or serial service and whether this occurs before or after
+IPC return. No performance qualification under the diagnostic plugin.
+
+### Sporadic requester under direct trace load (#492)
+
+Compare a paired image using seL4_SchedContext_Sporadic only for the
+requester with the original constant-bandwidth configuration. Keep
+2 ms every 50 ms, all refills, other bindings, capabilities and original
+trace protocol and clock unchanged. Require a post-configuration
+serial marker and compiled flags. Run three boots without the plugin,
+checking all original costs, ordered functional assertions, loss and
+deadlines. Reject the candidate on any miss. Do not claim equivalent
+temporal isolation from equal nominal shares.

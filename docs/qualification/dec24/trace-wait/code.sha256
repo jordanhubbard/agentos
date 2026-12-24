@@ -1,0 +1,4 @@
+69b35d170d5b5df817ef1e700bf7de2f305eefeba04a539f92f878a5b00a3e1c  kernel/agentos-root-task/src/main.c
+593590077622068b472eeb0654ee57c22d24906abd50620fcf7dae972967ec11  kernel/agentos-root-task/Makefile
+92b8e44e5f04cb62e56aa4ed2132597298a15c97336be1e0d1f4ea489e42049b  tests/child-spawn/parent_pd.c
+621a296625cb946eb4add6497de4f4593d012aeb20dda7b6900fed9138fad525  xtask/src/cmd_test.rs

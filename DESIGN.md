@@ -264,6 +264,7 @@ most batch time elapsed before notification. The breakdown includes
 ordinary service work and does not isolate the extra cost of tracing.
 The [scheduler probe](docs/qualification/dec24/trace-scheduler/README.md) counted release queue and idle events during both plain and traced requests. Its host access is confined to disposable diagnostic runs.
 The [role-specific probe](docs/qualification/dec24/trace-identity/README.md) correlates release enqueue events with three fixed scheduling binds inside a single private QEMU process. No protection domain gains register or scheduler access.
+The [release wait probe](docs/qualification/dec24/trace-wait/README.md) pairs queue entry with wakeup and dispatch around the direct call. In three private QEMU boots, both the requester and serial service exhibited release waits over 25 ms. Host times include QEMU descheduling.
 
 This document describes the implemented system and its supported composition
 boundaries. It replaces the original March 2026 vision document, which remains

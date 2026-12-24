@@ -38,3 +38,6 @@ trace-rank/series/*.log -text -whitespace
 trace-median/*.patch -text -whitespace
 trace-median/*/*.log -text -whitespace
 trace-median/*/*.txt -text -whitespace
+trace-wait/*.patch -text -whitespace
+trace-wait/*.txt -text -whitespace
+trace-wait/sporadic/*.txt -text -whitespace

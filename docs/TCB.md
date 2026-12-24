@@ -3015,6 +3015,12 @@ images. Markers and sampled identities are experimental diagnostics.
 Never load this probe with untrusted or sensitive workloads. Disable
 core dumps for the process. Never export register contents or core files.
 
+The [release queue probe](qualification/dec24/trace-wait/README.md)
+uses the same private test boundary. It matches identities locally
+and exports only roles, event order and relative host times. The
+requester receives no kernel objects or scheduling privileges. The
+probe trusts the pinned kernel, marker instructions and host clock.
+
 ### Guest I/O fencing experiment
 
 The [guest trial](qualification/dec24/guest-fence/README.md) trusts the

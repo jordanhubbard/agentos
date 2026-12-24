@@ -267,3 +267,9 @@ includes descheduling. The measurements cannot partition CPU usage.
 individual observations per mode with time through IPC. The short-copy
 experiment reduced observed post-return medians but missed the latency
 limit without the additional diagnostics. Both changes remain experimental.
+
+[Release queue residence](dec24/trace-wait/README.md) relates host
+scheduler callbacks in a private QEMU experiment to the 200 individual
+requests per boot. The probe is restricted to the pinned kernel and
+header and grants no additional authority to the requester. Separate
+sporadic requester trials use the original clock without the plugin.
