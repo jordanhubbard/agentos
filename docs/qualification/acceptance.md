@@ -3764,3 +3764,14 @@ Require stale revision and repeated rotation refusal. Attempt forged
 current acknowledgements with revoked credentials before and after
 a full voter restart. Require valid new responses from both replacements,
 peer denials, unchanged boot media and final cleanup.
+
+### Loss of a node credential issuer (#481)
+
+Kill the issuing executable after publishing enrollment and a durable
+intent in one transaction for ARM. For PC99 kill it after the grant
+but before recording completion. Restart the three voters at each cut.
+Require a new executable with no inherited phase or token to verify
+the exact fenced incarnation, issuer identities, enrollment and intent
+revision and read current role assignments before granting or recording
+an existing grant. Refuse missing, stale or consumed decisions. Preserve
+denial of old credentials, peer progress, new probes and safe drain.

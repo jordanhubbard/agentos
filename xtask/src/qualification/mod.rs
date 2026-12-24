@@ -52,6 +52,8 @@ pub use quorum::membership::cold::fence_operator;
 #[cfg(target_os = "linux")]
 pub use quorum::membership::cold::monitor;
 #[cfg(target_os = "linux")]
+pub use quorum::membership::cold::node::issuer::serve as rotation_issuer;
+#[cfg(target_os = "linux")]
 pub use quorum::membership::cold::node::serve as installed_node;
 #[cfg(target_os = "linux")]
 pub use quorum::membership::cold::serve as cold_boot;

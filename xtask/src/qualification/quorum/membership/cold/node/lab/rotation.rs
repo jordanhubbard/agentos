@@ -47,20 +47,13 @@ pub(super) fn replace(run: &Run, store: &mut Cluster, lost: &Agent, init: &mut I
     rotate(store, init.revision, false)?;
     lost.retire(run, store, "reaped")?;
     rotate(store, init.revision - 1, false)?;
-    rotate(store, init.revision, true)?;
+    issuer::exercise(run, store, init)?;
     rotate(store, init.revision, false)?;
     let revision = revisions(store)?[usize::from(name == ARM)];
     ensure!(
         revision > init.revision && get(store, &key)? == after,
         "rotation readback failed"
     );
-    // Role reassignment is a separate administrative RPC. A crash
-    // before this point leaves no worker with the role.
-    output(
-        store
-            .ctl("root")
-            .args(["user", "grant-role", &successor, name]),
-    )?;
     run.event(
         json!({"assigned":successor,"node":name,"old_certificate":old,"certificate":new,
         "prior_revision":init.revision,"revision":revision,"retired":token}),

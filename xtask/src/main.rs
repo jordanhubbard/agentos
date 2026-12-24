@@ -84,6 +84,9 @@ enum Cmd {
     QualificationInstalledNode,
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
+    QualificationRotationIssuer,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
     QualificationFenceOperator {
         #[arg(long)]
         resume: bool,
@@ -209,6 +212,8 @@ fn main() -> anyhow::Result<()> {
         Cmd::QualificationMonitor => cmd_test::qualification::monitor(),
         #[cfg(target_os = "linux")]
         Cmd::QualificationInstalledNode => cmd_test::qualification::installed_node(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationRotationIssuer => cmd_test::qualification::rotation_issuer(),
         #[cfg(target_os = "linux")]
         Cmd::QualificationFenceOperator { resume } => {
             cmd_test::qualification::fence_operator(resume)

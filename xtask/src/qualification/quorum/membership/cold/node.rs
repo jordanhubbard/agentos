@@ -2,6 +2,7 @@
 //! The remote protocol consists only of exact, incarnation-bound commands.
 use super::*;
 use crate::cmd_test::{CcClient, MSG_CC_LIST_GUESTS};
+pub(in super::super::super::super) mod issuer;
 mod lab;
 pub(in super::super::super::super) use lab::test;
 

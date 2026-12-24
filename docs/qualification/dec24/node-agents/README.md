@@ -155,3 +155,48 @@ Enrollment and role administration are separate operations. In a gap,
 keep the node unavailable and reconcile the exact enrollment and role
 assignments before any retry. This run tests one replacement per node
 with the administrator alive throughout.
+
+## Recovery after issuer loss
+
+[Issue 481](https://github.com/jordanhubbard/agentos/issues/481)
+extends the installed-agents command above. One trusted administrator
+serializes changes and retains its private credentials, the voter data
+and immutable boot inputs. The harness kills only disposable issuer
+children. A replacement executable gets the node name, endpoint,
+media and evidence locations, public certificates and privileged
+quorum credentials. It gets no previous issuer memory, stage, grant
+decision, revision or incarnation token.
+
+The publisher checks the retired token, exit fence, absent proposal
+and control, old enrollment and revision. One root transaction records
+the new enrollment and a pending authorization in rotation/NODE.
+A fresh issuer reads the retirement, recomputes certificate and media
+identities and requires the authorization and enrollment to share a
+modification revision. It compares both values and revisions with the
+fence and retirement before acting. The lost principal must have no
+role. Read the successor's role set, grant only if absent, and verify
+both sets again before conditionally recording completion. Refuse a
+missing, independently written or consumed authorization.
+
+|Node|Injected loss|Fresh issuer decision|Enrollment revision|
+|---|---|---|---:|
+|ARM virt|After publishing, before granting|Granted the missing role|21|
+|PC99|After granting, before completion|Confirmed the existing role|38|
+
+[Run cluster-agents-GYAHnq](issuer.json) used 8db51a76a8 with
+[these inputs](issuer.sha256) and took 102.078 seconds. The
+[selected records](issuer.jsonl) are grouped by source. Each issuer
+death was followed by all three voters restarting before reconciliation.
+A third quorum restart repeated the credential denials after both
+replacements. Each node rejected all three invalid authorization
+controls. Both new workers answered and drained. Scratch was removed
+with zero children left. Locked xtask tests (385 main tests passed,
+one ignored) and make test-host policy-check passed on the same inputs.
+
+Role assignment is a separate RPC from the data transaction. This
+requires one trusted administrator and excludes concurrent administrative
+writers. The PC99 fault follows a successful grant reply. No claim is
+made about a lost in-flight RPC, automatic authority failover, continuous
+availability, simultaneous physical failure or exactly-once operation.
+If there is no matching pending decision, keep the node unavailable
+and verify the old fence, actual roles and enrollment independently.
