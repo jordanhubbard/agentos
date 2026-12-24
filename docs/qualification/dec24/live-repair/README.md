@@ -1,0 +1,135 @@
+# Live ARM receiver repair before ownership transfer
+
+[Issue 475](https://github.com/jordanhubbard/agentos/issues/475) extends
+the [December 21 test bed](../../dec21/live-migration/README.md).
+Use that exact v7 EL0 profile and the same network, timer, page,
+storage, quorum and cleanup checks. This is recovery of the paused
+destination after the source has exited. It does not restart the
+source or cover a crash after ownership transfer.
+
+## Protocol and acceptance
+
+The optional `protected` scan retains a 512 MiB rescue file while
+the frozen source undergoes its last RAM sweep. Compare the complete
+capture and sweep digests, synchronize the copy and directory, and
+verify the opened rescue file during destination inspection. The host
+controller, QEMU, local files, quorum, network relay and storage
+providers remain trusted. The extra file contains private guest data
+and must remain in the protected scratch directory.
+
+For `repair` the controller flips a byte in the last receiver frame.
+Before writing any recovered frame, require a mismatch, paused vCPU,
+idle NIC, both ownership checks in the first fence and the rescue
+descriptor matching the source digest. Rehash the complete stream
+while writing all 256 frames. Require a new receiver export, overlapping
+independent QMP and backing reads with the same digest, and a second
+quorum fence. Only then proceed through the ordinary storage denial,
+commit readback, write grant and dispatch checks. Replay requires 13
+transactions before the commit readback in a repaired run and nine
+in an ordinary run. Each extra pair must contain a rejected rollback
+and successful staged-owner check in order.
+
+Require three consecutive successful transfers, a shortened context
+retry somewhere in the series, callback and final stop each below
+5 seconds, and transfer below 60 seconds. An individual functional
+pass can still miss these deadlines. A damaged rescue file or repeated
+receiver mismatch must leave staged-1 in place, reap the receiver and
+prevent write grant and dispatch. The unprotected damage test retains
+[its existing refusal](../../dec21/live-migration/damage466/result.json).
+
+## Trial history
+
+All source overlays are relative to 2827e882fa on the same Intel
+Linux host. The first build lacked the local NBD headers. Restoring
+the prepared NBD tools, library and include paths fixed the build.
+The original reader expected nine transactions even after repair.
+It rejected valid commit readback until the two full fence sequences
+were accounted for. Tests also remove each added transaction and
+require replay to fail before producing a functional report.
+
+|Implementation and run conditions|Application callbacks in seconds|Outcome|
+|---|---|---|
+|[Sequential capture](initial.sha256), three concurrent transfers|6.451891, 5.290124, 5.417668|[Functional](initial-series.json), no shortened retry, deadline missed|
+|[Overlapping capture and pipelined restoration](overlap.sha256), sequential transfers alongside fault trials|4.686113, 5.902375, 4.739581|[Replay](overlap-series.json) covered retries and missed the deadline once|
+|Same files with `taskset -c 0-15` on migration commands|5.437804, 5.232828, 4.885488|[Replay](core-series.json) missed twice|
+|[Parallel rescue verification](precheck.sha256), first trial|4.446773|Single functional trial|
+
+The performance cores were shared. Load, eligible cuts and network
+timing varied. These observations do not isolate the effect of CPU
+affinity. The [final files](final.sha256) add regression tests to the
+parallel verification change. The locked xtask unit run reported
+378 passes and one ignored test. All four live migration integration
+tests and `make test-host policy-check` passed.
+
+## Reproduction
+
+Prepare the [host dependencies](../../receiver.md#planned-parallel-validation)
+and a local checkout per concurrent job. Supply the NBD development
+headers and library on the compiler search paths. Start with no AOS
+overrides. Each invocation prints its evidence directory.
+
+```sh
+export TMPDIR=/var/tmp
+for trial in 1 2 3; do
+    AOS_FP_TARGET_SCAN=repair timeout -k 15 530 make qualification-live-migration || exit 1
+done
+AOS_FP_TARGET_SCAN=protected timeout -k 15 530 make qualification-live-migration
+AOS_FP_TARGET_SCAN=repair-bad timeout -k 15 530 make qualification-live-migration
+AOS_FP_TARGET_SCAN=repair-repeat timeout -k 15 530 make qualification-live-migration
+cargo test --offline -p xtask --test live_migration
+```
+
+The two negative commands must exit unsuccessfully specifically at the
+receiver rejection step. Inspect each result and event log. For a new
+series supply the three fresh directories in chronological order as
+space-separated FP_RUNS to `make qualification-check-live-migration`.
+The event logs are local measurements from the trusted controller.
+Clock console files contain workload counters. Guest RAM and disks
+are excluded.
+
+## Final measurements
+
+Each row includes the same 512 MiB verification, storage migration
+and live guest workloads. The columns are seconds. Stop is the upper
+bound through dispatch. Callback begins with the first cut attempt
+and includes retries and the retained peer's response. Transfer
+excludes setup. Repair includes both fence checks, rewrite and final
+scan, with input verification overlapped before repair.
+
+|Trial|Transfer|Stop|Repair|Callback|
+|---|---:|---:|---:|---:|
+|[1](final475-1/result.json)|23.642870|3.581993|0.918373|4.415825|
+|[2](final475-2/result.json)|22.955294|3.535994|0.809511|4.631404|
+|[3](final475-3/result.json)|22.304824|3.574993|0.779489|4.789808|
+|[4](final475-4/result.json)|26.326513|4.177220|0.795682|6.190048|
+
+[The first three](first-three.json) finished within the timing limits
+and advanced 4096 tracked pages each without recorded clock reversals.
+The reader refused this batch because no context retry was shortened.
+A fourth trial followed without dropping any prior result.
+
+The [undamaged control](final-protected/result.json) returned its
+callback in 4.015602 s. [A corrupt rescue](final-repair-bad/events.jsonl)
+and [a second mismatch](final-repair-repeat/events.jsonl) both stopped
+before commit and dispatch. Both negative results intentionally have
+passed=false. Their regression test checks the retained staged owner,
+reaped receiver and scratch cleanup.
+
+**The [four-run series](series4.json) fails the callback deadline.**
+Trial four exercised one shortened retry with a 23 ms wait. It
+preserved page progress and monotonic clock samples. The relay
+recorded 914.945 ms from first to last data and another 1011.031 ms
+to the callback SYN. These intervals are part of the application
+measurement. Do not subtract them to claim a pass. Investigate
+receiver scheduling and the delayed guest TCP acknowledgment under
+the same load. Physical network and machine effects are unknown.
+
+Replay the retained measurements from the checkout root. Expect a
+functional report, retry coverage and a nonzero exit for the deadline.
+The final test-only extension also checks both negative results
+against the same authority and cleanup criteria.
+
+```sh
+p=docs/qualification/dec24/live-repair
+FP_RUNS="$p/final475-1 $p/final475-2 $p/final475-3 $p/final475-4" make qualification-check-live-migration
+```

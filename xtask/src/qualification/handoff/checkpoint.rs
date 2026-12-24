@@ -160,7 +160,12 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 && std::env::var("AOS_FP_VERIFY").as_deref() == Ok("parallel")
                 && matches!(
                     std::env::var("AOS_FP_TARGET_SCAN").as_deref(),
-                    Ok("planned-parallel" | "planned-parallel-damage")
+                    Ok("planned-parallel"
+                        | "planned-parallel-damage"
+                        | "repair"
+                        | "repair-bad"
+                        | "repair-repeat"
+                        | "protected")
                 )
                 && [
                     "AOS_RECOVERY_TIMER",
@@ -2728,7 +2733,9 @@ fn export_guest(
         }
         let rebuild = receiver.seed.as_ref().is_some_and(precopy::Seed::rebuild);
         let scan = std::env::var("AOS_FP_TARGET_SCAN").ok();
-        let concurrent = scan.as_deref().is_some_and(backing::concurrent_rescue);
+        let concurrent = scan.as_deref().is_some_and(|mode| {
+            backing::concurrent_rescue(mode) || (guest_clock::live() && backing::protected(mode))
+        });
         let capture = |file: &File| -> Result<_> {
             let start = Instant::now();
             let (pin, _) = backing::capture(
@@ -2857,7 +2864,8 @@ fn export_guest(
             })?;
             Ok((hash, begin.elapsed().as_micros()))
         };
-        let parallel = matches!(target.mode, "compare-parallel" | "planned-parallel");
+        let parallel = matches!(target.mode, "compare-parallel" | "planned-parallel")
+            || (guest_clock::live() && target.mode == "protected");
         let (digest, elapsed, reference) = if parallel {
             std::thread::scope(|scope| -> Result<_> {
                 // QMP stays on the controller. Both readers see the same paused board.

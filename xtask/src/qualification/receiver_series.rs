@@ -700,9 +700,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let replacing = replacement.is_some();
     let reserved = replacement.is_some_and(|r| r["reserved"] == true);
     let parallel_spare = scan.is_some_and(|s| s["mode"] == "compare-parallel");
-    let planned = scan.is_some_and(|s| s["mode"] == "planned-parallel");
+    let planned =
+        scan.is_some_and(|s| s["mode"] == "planned-parallel" || (live && s["mode"] == "protected"));
     ensure!(
-        !planned || (!replacing && repair.is_none()),
+        !planned || (!replacing && (repair.is_none() || live)),
         "planned scan with replacement"
     );
     ensure!(
@@ -757,8 +758,11 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     }
     if let Some(r) = repair {
         ensure!(
-            scan.is_some_and(|s| s["mode"] == "compare")
-                && matches!(r["mode"].as_str(), Some("protected" | "repair"))
+            scan.is_some_and(|s| if live {
+                s["mode"] == "planned-parallel"
+            } else {
+                s["mode"] == "compare"
+            }) && matches!(r["mode"].as_str(), Some("protected" | "repair"))
                 && r["cut"] == cut
                 && r["sha256"] == hash
                 && r["bytes"] == 512 << 20
@@ -781,8 +785,8 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 && e["readback"]["ram_sha256"] == hash
                 && v["scan_us"].as_u64().is_some_and(|n| n > 0)
                 && match v["mode"].as_str() {
-                    Some("file" | "protected") => v.get("qmp_us") == Some(&Value::Null),
-                    Some("compare-parallel" | "planned-parallel") => {
+                    Some("file" | "protected") if !live => v.get("qmp_us") == Some(&Value::Null),
+                    Some("compare-parallel" | "planned-parallel" | "protected") => {
                         let times = paired_times(v, true, "qmp_us", "scan_us")?;
                         let overlap = times["overlap_min_us"].as_u64().unwrap_or_default();
                         row[if planned {
@@ -1024,7 +1028,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                         && v.get("transaction").is_none(),
                     "misplaced planned readback"
                 );
-                row["atomic_readback"] = json!(txns.check_readback(&entry)?);
+                row["atomic_readback"] = json!(txns.check_readback(&entry, repair.is_some())?);
                 readback_us = entry["us"].as_u64();
             }
             if v["phase"] == "commit" {
@@ -1235,7 +1239,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             }
             "fp-verified" => v["accepted"] == true,
             "rescue-ready" => {
-                if concurrent {
+                if concurrent || (live && protected) {
                     let times = paired_times(v, true, "capture_us", "sweep_us")?;
                     ensure!(
                         times["overlap_min_us"].as_u64().unwrap_or_default() > 0

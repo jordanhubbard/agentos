@@ -102,3 +102,101 @@ fn live_faults_stop_at_the_expected_boundary() {
         }
     }
 }
+
+fn repair_proof() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/live-repair")
+}
+
+#[test]
+fn live_repair_replays_fences_and_reports_a_real_deadline_miss() {
+    let root = repair_proof();
+    let replay = |first: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .env("AOS_REQUIRE_LIVE", "1")
+            .args(["check-fp-series", "--"])
+            .arg(first)
+            .arg(root.join("fast2"))
+            .arg(root.join("fast3"))
+            .output()
+            .unwrap()
+    };
+    let first = root.join("fast1");
+    let trial = replay(&first);
+    assert!(!trial.status.success());
+    assert!(String::from_utf8_lossy(&trial.stderr).contains("application deadline missed"));
+    let report: Value = serde_json::from_slice(&trial.stdout).unwrap();
+    assert_eq!(report["functional"], true);
+    assert_eq!(report["all_callbacks_under_limit"], false);
+    assert_eq!(report["retry_coverage"], true);
+    for row in report["trials"].as_array().unwrap() {
+        assert_eq!(row["atomic_readback"], true);
+        assert_eq!(row["repair"]["bytes"], 512 << 20);
+        assert!(row["rescue_times"]["overlap_min_us"].as_u64().unwrap() > 0);
+    }
+    let temp = tempfile::tempdir().unwrap();
+    for file in ["result.json", "clock-start.console", "clock-finish.console"] {
+        fs::copy(first.join(file), temp.path().join(file)).unwrap();
+    }
+    let log = fs::read_to_string(first.join("events.jsonl")).unwrap();
+    for target in [
+        "txn-12",
+        "txn-13",
+        "txn-14",
+        "txn-15",
+        "receiver-mismatch",
+        "receiver-repaired",
+        "rescue-ready",
+    ] {
+        let altered = log
+            .lines()
+            .filter(|l| {
+                let entry: Value = serde_json::from_str(l).unwrap();
+                entry["event"]["transaction"] != target && entry["event"]["phase"] != target
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(temp.path().join("events.jsonl"), altered + "\n").unwrap();
+        let rejected = replay(temp.path());
+        assert!(
+            !rejected.status.success() && rejected.stdout.is_empty(),
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn damaged_rescue_or_failed_retry_keeps_staged_owner() {
+    for name in [
+        "fast-repair-bad",
+        "fast-repair-repeat",
+        "final-repair-bad",
+        "final-repair-repeat",
+    ] {
+        let dir = repair_proof().join(name);
+        let result: Value =
+            serde_json::from_slice(&fs::read(dir.join("result.json")).unwrap()).unwrap();
+        assert_eq!(result["passed"], false);
+        assert_eq!(result["cleanup"]["children_remaining"], 0);
+        assert_eq!(result["cleanup"]["scratch_removed"], true);
+        let events: Vec<_> = fs::read_to_string(dir.join("events.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap()["event"].clone())
+            .collect();
+        assert!(events.iter().any(|e| e["phase"] == "receiver-mismatch"));
+        assert!(events.iter().any(|e| e["phase"] == "receiver-scan-rejected"
+            && e["owner"] == "staged-1"
+            && e["reaped"] == true));
+        assert!(!events.iter().any(|e| matches!(
+            e["phase"].as_str(),
+            Some("commit" | "destination-writer" | "dispatched" | "application-receipt")
+        ) || (e["to"] == "target-2" && e["result"] == "SUCCESS")));
+        if name.ends_with("bad") {
+            assert!(events.iter().any(|e| e["phase"] == "rescue-invalid"));
+        } else {
+            assert!(events.iter().any(|e| e["phase"] == "receiver-scan"
+                && e["mode"] == "damage"
+                && e["sha256"] != e["expected"]));
+        }
+    }
+}

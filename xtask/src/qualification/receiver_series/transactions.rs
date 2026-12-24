@@ -33,14 +33,15 @@ const EXPECTED: [(&str, &str, bool); 12] = [
 ];
 
 impl Window {
-    pub fn check_readback(&self, entry: &Value) -> Result<bool> {
+    pub fn check_readback(&self, entry: &Value, repaired: bool) -> Result<bool> {
         let v = &entry["event"];
         let revision = v["commit_revision"].as_u64().context("missing revision")?;
         ensure!(
             self.measured
                 && self.active
-                && self.count == 9
-                && self.fences == 0
+                && !self.pending
+                && self.count == 9 + 2 * self.fences
+                && self.fences == if repaired { 2 } else { 0 }
                 && entry["us"].as_u64().is_some_and(|t| t >= self.last)
                 && revision > 0
                 && v["reverse_cas"] == false
@@ -314,4 +315,34 @@ fn contended_slot_requires_refusal_before_admission() -> Result<()> {
     assert!(slot.observe(&busy, &id).is_err());
     assert!(!slot.finished());
     Ok(())
+}
+
+#[test]
+fn planned_readback_requires_both_completed_repair_fences() {
+    let event = json!({"us":100,"event":{"commit_revision":8,"commit_snapshot":8,
+        "from":"staged-1","reverse_cas":false,"cooldown_remaining_s":900}});
+    for repaired in [false, true] {
+        for fences in 0..=3 {
+            for count in 8..=15 {
+                for pending in [false, true] {
+                    let window = Window {
+                        measured: true,
+                        active: true,
+                        fences,
+                        count,
+                        pending,
+                        last: 99,
+                        ..Window::default()
+                    };
+                    let expected = !pending
+                        && if repaired {
+                            (fences, count) == (2, 13)
+                        } else {
+                            (fences, count) == (0, 9)
+                        };
+                    assert_eq!(window.check_readback(&event, repaired).is_ok(), expected);
+                }
+            }
+        }
+    }
 }

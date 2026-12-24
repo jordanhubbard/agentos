@@ -2663,6 +2663,14 @@ An ambiguous post-commit failure must withhold dispatch and preserve the
 decision for reconciliation. Never infer permission to restart the source
 from a failed read.
 
+For [live receiver repair](qualification/dec24/live-repair/README.md),
+the rescue reader and repair pipeline are also trusted. The reader
+checks an opened file while the controller inspects paused RAM. The
+writer passes owned buffers to the digest worker. The controller must
+join both workers and verify the restored image independently before
+activation. The private copy has the same sensitivity as guest RAM.
+Quorum proofs do not make a compromised local host trustworthy.
+
 ### Activation after controller replacement
 
 The supervisor alone retains local QMP, disk and switch custody. The

@@ -1498,13 +1498,41 @@ pub(super) fn import_stopped(
     } else {
         None
     };
-    let mut received = export_guest(
-        run,
-        readback.path(),
-        &mut dst,
-        id,
-        Snapshot::Receiver(target),
-    );
+    // Verify the opened rescue descriptor
+    // concurrently with the paused receiver, then hash it again on restore.
+    let protected_mode = scan_mode.as_deref().filter(|m| backing::protected(m));
+    let precheck = guest_clock::live() && protected_mode.is_some();
+    let verify = || {
+        export_guest(
+            run,
+            readback.path(),
+            &mut dst,
+            id,
+            Snapshot::Receiver(target),
+        )
+    };
+    let (mut received, checked) = if precheck {
+        let mode = protected_mode.context("missing live protection")?;
+        let path = dir.join("rescue.bin");
+        let pin = export["ram_sha256"]
+            .as_str()
+            .context("missing rescue pin")?;
+        std::thread::scope(|scope| -> Result<_> {
+            let reader = std::thread::Builder::new()
+                .spawn_scoped(scope, move || open_rescue(&path, pin, mode))?;
+            let result = verify();
+            let rescue = reader
+                .join()
+                .map_err(|_| anyhow::anyhow!("rescue reader panicked"))??;
+            ensure!(
+                rescue.1 || result.is_err(),
+                "live rescue changed during receiver verification"
+            );
+            Ok((result, Some(rescue)))
+        })?
+    } else {
+        (verify(), None)
+    };
     let mut repaired = None;
     if let Some(mode) = scan_mode.as_deref().filter(|m| backing::protected(m)) {
         if received.as_ref().is_err_and(|e| e.is::<RamMismatch>()) {
@@ -1519,22 +1547,19 @@ pub(super) fn import_stopped(
             let pin = export["ram_sha256"]
                 .as_str()
                 .context("missing rescue pin")?;
-            if mode == "repair-bad" {
-                use std::os::unix::fs::OpenOptionsExt;
-                let mut byte = [0];
-                component(&path, 512 << 20)?.read_exact_at(&mut byte, 0)?;
-                File::options()
-                    .write(true)
-                    .custom_flags(libc::O_NOFOLLOW)
-                    .open(&path)?
-                    .write_all_at(&[byte[0] ^ 1], 0)?;
-            }
-            let mut input = component(&path, 512 << 20)?;
-            if !rescue_matches(&mut input, pin)? {
+            let (input, valid) = match checked {
+                Some(rescue) => rescue,
+                None => open_rescue(&path, pin, mode)?,
+            };
+            if !valid {
                 run.event(json!({"phase":"rescue-invalid","cut":cut}))?;
             } else {
                 ensure!(mode != "repair-bad", "corrupted rescue accepted");
-                stage_ram(input, &mem, &offsets, BLOCK as usize, &export["ram_sha256"])?;
+                if guest_clock::live() {
+                    pipeline_ram(input, &mem, &offsets, BLOCK as usize, &export["ram_sha256"])?;
+                } else {
+                    stage_ram(input, &mem, &offsets, BLOCK as usize, &export["ram_sha256"])?;
+                }
                 let fresh = private_dir().tempdir_in(dir)?;
                 let retry = backing::Target {
                     mem: &mem,
@@ -1544,6 +1569,8 @@ pub(super) fn import_stopped(
                     expected: pin,
                     mode: if mode == "repair-repeat" {
                         "damage"
+                    } else if guest_clock::live() {
+                        "planned-parallel"
                     } else {
                         "compare"
                     },
@@ -3461,4 +3488,19 @@ fn rescue_rechecks_the_pinned_descriptor_during_restore() -> Result<()> {
     assert!(error.is::<RamMismatch>());
     assert!(!rescue_matches(&mut component(&path, 16)?, &pin)?);
     Ok(())
+}
+fn open_rescue(path: &Path, pin: &str, mode: &str) -> Result<(File, bool)> {
+    if mode == "repair-bad" {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut byte = [0];
+        component(path, 512 << 20)?.read_exact_at(&mut byte, 0)?;
+        File::options()
+            .write(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(path)?
+            .write_all_at(&[byte[0] ^ 1], 0)?;
+    }
+    let mut input = component(path, 512 << 20)?;
+    let valid = rescue_matches(&mut input, pin)?;
+    Ok((input, valid))
 }

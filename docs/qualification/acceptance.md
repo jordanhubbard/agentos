@@ -3616,3 +3616,21 @@ a version change in a dedicated user profile. Install the local FUSE
 2.9.9 tools, use nix-env to upgrade to 3.17.4, verify replacement of
 the old tool and run the new version before and after a cold boot.
 Do not mount any FUSE filesystems or modify the system closure.
+
+### Operator crash cuts (#473 and #474)
+
+Run [both cuts](dec23/cold/README.md#fencing-operator-restart) with
+private installed PC99 and ARM virt inputs. Require a durable proof
+bound to both active incarnations. Test death after publication and
+death while running under an independent Linux subreaper. Require
+refusal before publication, after stale evidence and on replay. Restart
+all voters before replacement and recheck original media and cleanup.
+
+### Live receiver repair (#475)
+
+Use the [live repair protocol](dec24/live-repair/README.md) on the
+existing v7 live pages workload. Preserve the original timing and
+retry requirements. Verify both complete fence pairs, independent
+paused receiver scans, final storage ownership, TCP response, timers
+and page progress. A corrupted rescue or second failure must block
+activation. Keep deadline misses alongside functional results.
