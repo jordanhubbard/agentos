@@ -244,3 +244,26 @@ Use the original time limits, including all retries.
 ```sh
 AOS_LIVE_PERIOD=seven-guest40 AOS_FP_TARGET_SCAN=repair make qualification-live-migration
 ```
+
+### Sequential comparison on 57a266361f
+
+The [regression gate](gate40.txt) passed 45 checks on the recorded
+[overlay](gate40.sha256). After that gate ended, the [sequential
+series](q40-series.json) ran on a clean checkout with the existing soak
+still active. The shared host was not otherwise reserved.
+
+| Trial | Shortened retries | Repair (s) | Final stop through dispatch upper bound (s) | Callback (s) | Transfer (s) |
+|---|---:|---:|---:|---:|---:|
+| [1](q40-1/result.json) | 0 | 0.824580 | 4.834987 | 5.730289 | 23.055131 |
+| [2](q40-2/result.json) | 1 | 0.808183 | 4.118648 | 6.365663 | 25.862642 |
+| [3](q40-3/result.json) | 0 | 0.797565 | 5.099994 | 6.476629 | 27.937706 |
+
+All three advanced 4096 pages with zero reported backward clock steps.
+All missed the five-second application limit. Trial 3 also exceeded
+the dispatch bound. A functional pass does not qualify this profile.
+
+For the next comparison retain the same sequential stopping rule,
+limits and profile. Overlap ordered hashing with reads using two
+1 MiB buffers and wait for storage and quorum subprocess exit using
+the existing bounded transaction wait. Require the same three full
+disk digests, verified ownership transitions and cleanup.
