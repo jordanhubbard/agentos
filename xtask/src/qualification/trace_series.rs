@@ -1,10 +1,11 @@
 //! Keep functional outcomes separate from the M3 overhead gate.
 use super::*;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 const BOOTS: usize = 30;
 
-fn measurements(log: &str, paired: bool) -> Result<Value> {
+fn measurements(log: &str, paired: bool) -> Result<(Value, TimingKey)> {
     let (_, serial) = log
         .split_once("=== Serial output ===")
         .context("missing serial output")?;
@@ -17,14 +18,24 @@ fn measurements(log: &str, paired: bool) -> Result<Value> {
     );
     let direct = super::super::peer_costs(serial)?;
     let batch = super::super::batch_costs(serial)?;
-    if let Some(combined) = super::super::paired_costs(serial, paired)? {
-        Ok(json!({"publication":direct,"batch":batch,"combined":combined}))
+    let row = if let Some(combined) = super::super::paired_costs(serial, paired)? {
+        json!({"publication":direct,"batch":batch,"combined":combined})
     } else {
-        Ok(json!({"direct":direct,"batch":batch}))
-    }
+        json!({"direct":direct,"batch":batch})
+    };
+    let key = [
+        super::super::timing_rows(serial, "peer-ticks ")?,
+        super::super::timing_rows(serial, "batch-ticks ")?,
+    ];
+    Ok((row, key))
 }
 
-fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<String>, paired: bool) -> Result<Value> {
+// A wrapper, PID, path or different whitespace can change a log digest
+// without changing any guest observations. Compare both full numeric
+// sequences in generation order. Keep the file digest for provenance.
+type TimingKey = [(Vec<u32>, Vec<u32>); 2];
+
+fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<TimingKey>, paired: bool) -> Result<Value> {
     ensure!(
         fs::read_to_string(dir.join(format!("{n}.rc")))?.trim() == "0",
         "test process failed"
@@ -36,9 +47,9 @@ fn read_boot(dir: &Path, n: usize, seen: &mut BTreeSet<String>, paired: bool) ->
         .take(8 * 1024 * 1024 + 1)
         .read_to_string(&mut log)?;
     ensure!(log.len() <= 8 * 1024 * 1024, "oversize test log");
-    let mut row = measurements(&log, paired)?;
-    let hash = sha256_file(&path)?;
-    ensure!(seen.insert(hash.clone()), "duplicate log");
+    let (mut row, key) = measurements(&log, paired)?;
+    let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
+    ensure!(seen.insert(key), "duplicate guest timing series");
     row["boot"] = n.into();
     row["functional"] = true.into();
     row["log_sha256"] = hash.into();
@@ -114,25 +125,77 @@ mod tests {
     fn shared_signal_requires_order_complete_timing_and_end_to_end_deadline() {
         let mut log = String::from("[child-spawn-parent] paired trace publication 100 signals\n");
         for i in 1..=100 {
-            log.push_str(&format!("[child_spawn_parent]\x1b[0m peer {i:03} status ok\n[child_spawn_parent]\x1b[0m batch {i:03} AD\npeer-ticks {i} 5 6\nbatch-ticks {i} 25 26\npeer-drain {i} 40\n"));
+            let delay = if i % 2 == 1 { 37 } else { 57 };
+            log.push_str(&format!("[child_spawn_parent]\x1b[0m peer {i:03} status ok\n[child_spawn_parent]\x1b[0m batch {i:03} AD\npeer-ticks {i} 5 6\nbatch-ticks {i} 25 26\npeer-drain {i} {delay}\n"));
         }
         let parse = |s: &str| super::super::super::paired_costs(s, true);
         let report = parse(&log).unwrap().unwrap();
         assert_eq!(report["baseline_median"], 30.0);
         assert_eq!(report["traced_max"], 32);
-        assert_eq!(report["drain_max"], 40);
+        assert_eq!(report["drain_max"], 57);
         assert_eq!(report["within_cost_target"], false);
         assert!(super::super::super::paired_costs(&log, false).is_err());
         for bad in [
             log.replace("100 signals", "99 signals"),
             log.replace("peer 003", "batch 003"),
-            log.replace("peer-drain 3 40\n", ""),
-            log.replace("peer-drain 3 40", "peer-drain 2 40"),
-            log.replace("peer-drain 3 40", "peer-drain 3 31"),
-            log.replace("peer-drain 3 40", "peer-drain 3 62500000"),
+            log.replace("peer-drain 3 37\n", ""),
+            log.replace("peer-drain 3 37", "peer-drain 2 37"),
+            log.replace("peer-drain 3 37", "peer-drain 3 36"),
+            log.replace("peer-drain 4 57", "peer-drain 4 56"),
+            log.replace("peer-drain 3 37", "peer-drain 3 62500000"),
             log.replace("batch-ticks 4 25", "batch-ticks 4 62499995"),
         ] {
             assert!(parse(&bad).is_err());
+        }
+    }
+    #[test]
+    fn changed_wrapper_cannot_reuse_guest_samples() {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        let copy = format!(
+            "another run\n{}",
+            raw.replace("batch-ticks ", "batch-ticks  ")
+        );
+        let d = private_dir().tempdir().unwrap();
+        let mut seen = BTreeSet::new();
+        for (i, log) in [(1, raw), (2, copy.as_str())] {
+            fs::write(d.path().join(format!("{i}.rc")), "0\n").unwrap();
+            fs::write(d.path().join(format!("{i}.log")), log).unwrap();
+        }
+        let first = read_boot(d.path(), 1, &mut seen, true).unwrap();
+        assert_eq!(first["functional"], true);
+        assert_eq!(first["publication"]["within_cost_target"], false);
+        assert_eq!(
+            read_boot(d.path(), 2, &mut seen, true)
+                .unwrap_err()
+                .to_string(),
+            "duplicate guest timing series"
+        );
+    }
+    #[test]
+    fn requester_burst_measurements_match_guest_ticks() {
+        let dir =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-burst");
+        let mut seen = BTreeSet::new();
+        for n in 1..=3 {
+            let raw = fs::read_to_string(dir.join(format!("{n}.txt"))).unwrap();
+            let expected: Value =
+                serde_json::from_slice(&fs::read(dir.join(format!("{n}.json"))).unwrap()).unwrap();
+            assert_eq!(
+                expected["serial_sha256"],
+                format!("{:x}", Sha256::digest(raw.as_bytes()))
+            );
+            let (row, key) = measurements(&raw, true).unwrap();
+            // Compare both reports after the same JSON float decoding.
+            let row: Value = serde_json::from_slice(&serde_json::to_vec(&row).unwrap()).unwrap();
+            assert!(seen.insert(key));
+            for (field, saved) in [
+                ("publication", "peer"),
+                ("batch", "batch"),
+                ("combined", "paired"),
+            ] {
+                assert_eq!(row[field], expected[saved]);
+            }
+            assert_eq!(row["publication"]["within_cost_target"], false);
         }
     }
     #[test]

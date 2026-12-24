@@ -1,0 +1,694 @@
+=== Serial output ===
+
+agentOS loader
+image magic: 0x4147454e544f5300
+image ok, loading kernel...
+kernel loaded: pstart=0x0000000060000000 pend=0x0000000060242000 entry=0x000000ffc0000000
+loading root_task...
+root_task loaded: pstart=0x0000000068000000 pend=0x000000006838c000 entry=0x0000000068000000
+setting up page tables...
+enabling MMU...
+MMU enabled, jumping to seL4...
+[rt] UART mapped, direct PL011 output active
+[rt] serial transfer frame cap err=0x0000000000000000
+[rt] GIC vCPU frame cap err=0x0000000000000000 cap=0x0000000000000672
+[rt] virtio-mmio frame cap err=0x0000000000000000 cap=0x0000000000000673
+[rt] host blk virtio-mmio frame cap err=0x0000000000000000 cap=0x0000000000000674
+[rt] host blk magic=0x0000000074726976 version=0x0000000000000002 device=0x0000000000000000
+[rt] host net virtio-mmio frame cap err=0x0000000000000000 cap=0x0000000000000678
+[rt] entropy queue frame allocation err=0x0000000000000000
+[rt] host secondary block page cap err=0x0000000000000000 cap=0x000000000000067b
+[rt] devUT pa=0x0000000000000000 sz=0x0000000008000000
+[rt] devUT pa=0x0000000008001000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008002000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008004000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008008000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008011000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008012000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008014000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008018000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008020000 sz=0x0000000000010000
+[rt] devUT pa=0x0000000008031000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008032000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008034000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008038000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008040000 sz=0x0000000000040000
+[rt] devUT pa=0x0000000008080000 sz=0x0000000000080000
+[rt] devUT pa=0x0000000008100000 sz=0x0000000000100000
+[rt] devUT pa=0x0000000008200000 sz=0x0000000000200000
+[rt] devUT pa=0x0000000008400000 sz=0x0000000000400000
+[rt] devUT pa=0x0000000008800000 sz=0x0000000000800000
+[rt] devUT pa=0x0000000009000000 sz=0x0000000001000000
+[rt] devUT pa=0x000000000a000000 sz=0x0000000002000000
+[rt] devUT pa=0x000000000c000000 sz=0x0000000004000000
+[rt] devUT pa=0x0000000010000000 sz=0x0000000010000000
+[rt] devUT pa=0x0000000020000000 sz=0x0000000020000000
+[rt] devUT pa=0x0000000040000000 sz=0x0000000020000000
+[rt] devUT pa=0x00000000c0000000 sz=0x0000000040000000
+[rt] devUT pa=0x0000000100000000 sz=0x0000000100000000
+[rt] devUT pa=0x0000000200000000 sz=0x0000000200000000
+[rt] devUT pa=0x0000000400000000 sz=0x0000000400000000
+[rt] devUT pa=0x0000000800000000 sz=0x0000000800000000
+[rt] devUT pa=0x0000001000000000 sz=0x0000001000000000
+[rt] devUT pa=0x0000002000000000 sz=0x0000002000000000
+[rt] devUT pa=0x0000004000000000 sz=0x0000004000000000
+[rt] devUT pa=0x0000008000000000 sz=0x0000008000000000
+[rt] fault_ep=0x000000000000067c fe=0x0000000000000000
+[rt] early guest RAM large-page reservation err=0x0000000000000000
+[rt] ================================================================
+[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch
+[rt] ================================================================
+[rt] boot manifest OK: signature verified
+[rt] WARNING: DEVELOPMENT-signed image (dev key, not for production use)
+[rt] starting 0x0000000000000010 PDs
+[rt] pd[0x0000000000000000] nameserver: vspace...
+[rt] pd elf nameserver.elf found @0x0000000068051440 sz=0x000000000002e4c0 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003ee vspace=0x000000000000089f ipc_va=0x0000000010000000 ipc_cap=0x00000000000008b3
+[rt] pd TCB ok tcb=0x00000000000003ef
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] reply_slot=0x00000000000008b8
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000001] log_drain: vspace...
+[rt] pd elf log_drain.elf found @0x000000006807f900 sz=0x000000000002aa10 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003f4 vspace=0x00000000000008b9 ipc_va=0x0000000010000000 ipc_cap=0x00000000000008d0
+[rt] pd TCB ok tcb=0x00000000000003f5
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] serial transfer page map err=0x0000000000000000
+[rt] reply_slot=0x00000000000008e5
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000002] serial_pd: vspace...
+[rt] pd elf serial_pd.elf found @0x00000000680aa310 sz=0x0000000000029650 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003fa vspace=0x00000000000008e6 ipc_va=0x0000000010000000 ipc_cap=0x00000000000008f9
+[rt] pd TCB ok tcb=0x00000000000003fb
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[serial_pd] PL011 UART ready — 115200 8N1
+[log_drain] starting — agentOS log drain
+[log_drain] ready — waiting for PD ring registrations
+[36m[nameserver][0m 
+[36m[nameserver][0m ╔══════════════════════════════════════╗
+[36m[nameserver][0m ║           agentOS v0.1.0             ║
+[36m[nameserver][0m ║  The OS for Agents, by Agents        ║
+[36m[nameserver][0m ╚══════════════════════════════════════╝
+[36m[nameserver][0m [boot] protection domain: nameserver starting
+[36m[nameserver][0m [nameserver] ready — service discovery active
+[36m[virtio_blk][0m 
+[36m[virtio_blk][0m ╔══════════════════════════════════════╗
+[36m[virtio_blk][0m ║           agentOS v0.1.0             ║
+[36m[virtio_blk][0m ║  The OS for Agents, by Agents        ║
+[36m[virtio_blk][0m ╚══════════════════════════════════════╝
+[36m[virtio_blk][0m [boot] protection domain: virtio_blk starting
+[36m[virtio_blk][0m [virtio_blk] Initializing virtio-blk driver...
+[36m[virtio_blk][0m [virtio_blk] WARNING: device absent, all ops return BLK_ERR_NODEV
+[36m[block_pd][0m 
+[36m[block_pd][0m ╔══════════════════════════════════════╗
+[cc_pd] STATUS after FEAT_OK write=0x000000000000000b
+[36m[block_pd][0m ║           agentOS v0.1.0             ║
+[36m[block_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[block_pd][0m ╚══════════════════════════════════════╝
+[36m[block_pd][0m [boot] protection domain: block_pd starting
+[36m[block_pd][0m [block_pd] Ready — passive prio 165, 8 handle slots, virtio transport on ch1
+[36m[blk_virt][0m 
+[36m[blk_virt][0m ╔══════════════════════════════════════╗
+[36m[blk_virt][0m ║           agentOS v0.1.0             ║
+[36m[blk_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[blk_virt][0m ╚══════════════════════════════════════╝
+[36m[blk_virt][0m [boot] protection domain: blk_virt starting
+[36m[blk_virt][0m [blk_virt] READY: contract v5, persistent wakeups, capability-bound clients/media, no device caps
+[36m[net_pd][0m 
+[36m[net_pd][0m ╔══════════════════════════════════════╗
+[36m[net_pd][0m ║           agentOS v0.1.0             ║
+[36m[net_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[net_pd][0m ╚══════════════════════════════════════╝
+[36m[net_pd][0m [boot] protection domain: net_pd starting
+[36m[net_pd][0m [net_pd] Initialising net_pd (raw seL4 IPC, no priority constraint)
+[36m[net_pd][0m [net_pd] HOST_READY: virtio-net bus.16 at 0x06200000 with private DMA
+[36m[net_pd][0m [net_pd] READY — max_clients=16 hw=1
+[36m[net_virt][0m 
+[36m[net_virt][0m ╔══════════════════════════════════════╗
+[36m[net_virt][0m ║           agentOS v0.1.0             ║
+[36m[net_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[net_virt][0m ╚══════════════════════════════════════╝
+[36m[net_virt][0m [boot] protection domain: net_virt starting
+[36m[net_virt][0m [net_virt] READY: contract v6, isolated capability-bound clients, no device caps
+[36m[serial_virt][0m [serial_virt] READY: isolated serial queue service v4
+[36m[entropy_pd][0m 
+[36m[entropy_pd][0m ╔══════════════════════════════════════╗
+[36m[entropy_pd][0m ║           agentOS v0.1.0             ║
+[36m[entropy_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[entropy_pd][0m ╚══════════════════════════════════════╝
+[36m[entropy_pd][0m [boot] protection domain: entropy_pd starting
+[36m[entropy_pd][0m [entropy_pd] WARNING: no virtio-rng device frame provisioned; serving AOS_ENTROPY_ERR_UNAVAILABLE
+[36m[fault_handler][0m [fault_handler] Initialized. capacity=5000+ fault entries, 48B each
+[36m[fault_handler][0m [fault_handler] ring self-check: PASS va=0x0000000032000000 magic=0x00000000fa17dead capacity=0x00000000000013b0 span=0x000000000003ffff
+[36m[fault_handler][0m [fault_handler] Ready — priority 250, passive, monitoring all PD faults
+[cc_pd] VirtIO serial ready
+[36m[child_spawn_parent][0m pressure collector ready
+agentOS boot complete
+[36m[child_spawn_parent][0m peer 001 status ok
+[36m[child_spawn_parent][0m batch 001 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 002 status ok
+[36m[child_spawn_parent][0m batch 002 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 003 status ok
+[36m[child_spawn_parent][0m batch 003 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 004 status ok
+[36m[child_spawn_parent][0m batch 004 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 005 status ok
+[36m[child_spawn_parent][0m batch 005 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 006 status ok
+[36m[child_spawn_parent][0m batch 006 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 007 status ok
+[36m[child_spawn_parent][0m batch 007 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 008 status ok
+[36m[child_spawn_parent][0m batch 008 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 009 status ok
+[36m[child_spawn_parent][0m batch 009 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 010 status ok
+[36m[child_spawn_parent][0m batch 010 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 011 status ok
+[36m[child_spawn_parent][0m batch 011 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 012 status ok
+[36m[child_spawn_parent][0m batch 012 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 013 status ok
+[36m[child_spawn_parent][0m batch 013 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 014 status ok
+[36m[child_spawn_parent][0m batch 014 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 015 status ok
+[36m[child_spawn_parent][0m batch 015 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 016 status ok
+[36m[child_spawn_parent][0m batch 016 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 017 status ok
+[36m[child_spawn_parent][0m batch 017 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 018 status ok
+[36m[child_spawn_parent][0m batch 018 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 019 status ok
+[36m[child_spawn_parent][0m batch 019 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 020 status ok
+[36m[child_spawn_parent][0m batch 020 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 021 status ok
+[36m[child_spawn_parent][0m batch 021 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 022 status ok
+[36m[child_spawn_parent][0m batch 022 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 023 status ok
+[36m[child_spawn_parent][0m batch 023 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 024 status ok
+[36m[child_spawn_parent][0m batch 024 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 025 status ok
+[36m[child_spawn_parent][0m batch 025 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 026 status ok
+[36m[child_spawn_parent][0m batch 026 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 027 status ok
+[36m[child_spawn_parent][0m batch 027 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 028 status ok
+[36m[child_spawn_parent][0m batch 028 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 029 status ok
+[36m[child_spawn_parent][0m batch 029 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 030 status ok
+[36m[child_spawn_parent][0m batch 030 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 031 status ok
+[36m[child_spawn_parent][0m batch 031 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 032 status ok
+[36m[child_spawn_parent][0m batch 032 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 033 status ok
+[36m[child_spawn_parent][0m batch 033 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 034 status ok
+[36m[child_spawn_parent][0m batch 034 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 035 status ok
+[36m[child_spawn_parent][0m batch 035 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 036 status ok
+[36m[child_spawn_parent][0m batch 036 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 037 status ok
+[36m[child_spawn_parent][0m batch 037 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 038 status ok
+[36m[child_spawn_parent][0m batch 038 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 039 status ok
+[36m[child_spawn_parent][0m batch 039 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 040 status ok
+[36m[child_spawn_parent][0m batch 040 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 041 status ok
+[36m[child_spawn_parent][0m batch 041 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 042 status ok
+[36m[child_spawn_parent][0m batch 042 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 043 status ok
+[36m[child_spawn_parent][0m batch 043 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 044 status ok
+[36m[child_spawn_parent][0m batch 044 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 045 status ok
+[36m[child_spawn_parent][0m batch 045 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 046 status ok
+[36m[child_spawn_parent][0m batch 046 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 047 status ok
+[36m[child_spawn_parent][0m batch 047 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 048 status ok
+[36m[child_spawn_parent][0m batch 048 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 049 status ok
+[36m[child_spawn_parent][0m batch 049 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 050 status ok
+[36m[child_spawn_parent][0m batch 050 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 051 status ok
+[36m[child_spawn_parent][0m batch 051 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 052 status ok
+[36m[child_spawn_parent][0m batch 052 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 053 status ok
+[36m[child_spawn_parent][0m batch 053 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 054 status ok
+[36m[child_spawn_parent][0m batch 054 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 055 status ok
+[36m[child_spawn_parent][0m batch 055 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 056 status ok
+[36m[child_spawn_parent][0m batch 056 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 057 status ok
+[36m[child_spawn_parent][0m batch 057 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 058 status ok
+[36m[child_spawn_parent][0m batch 058 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 059 status ok
+[36m[child_spawn_parent][0m batch 059 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 060 status ok
+[36m[child_spawn_parent][0m batch 060 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 061 status ok
+[36m[child_spawn_parent][0m batch 061 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 062 status ok
+[36m[child_spawn_parent][0m batch 062 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 063 status ok
+[36m[child_spawn_parent][0m batch 063 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 064 status ok
+[36m[child_spawn_parent][0m batch 064 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 065 status ok
+[36m[child_spawn_parent][0m batch 065 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 066 status ok
+[36m[child_spawn_parent][0m batch 066 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 067 status ok
+[36m[child_spawn_parent][0m batch 067 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 068 status ok
+[36m[child_spawn_parent][0m batch 068 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 069 status ok
+[36m[child_spawn_parent][0m batch 069 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 070 status ok
+[36m[child_spawn_parent][0m batch 070 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 071 status ok
+[36m[child_spawn_parent][0m batch 071 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 072 status ok
+[36m[child_spawn_parent][0m batch 072 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 073 status ok
+[36m[child_spawn_parent][0m batch 073 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 074 status ok
+[36m[child_spawn_parent][0m batch 074 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 075 status ok
+[36m[child_spawn_parent][0m batch 075 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 076 status ok
+[36m[child_spawn_parent][0m batch 076 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 077 status ok
+[36m[child_spawn_parent][0m batch 077 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 078 status ok
+[36m[child_spawn_parent][0m batch 078 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 079 status ok
+[36m[child_spawn_parent][0m batch 079 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 080 status ok
+[36m[child_spawn_parent][0m batch 080 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 081 status ok
+[36m[child_spawn_parent][0m batch 081 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 082 status ok
+[36m[child_spawn_parent][0m batch 082 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 083 status ok
+[36m[child_spawn_parent][0m batch 083 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 084 status ok
+[36m[child_spawn_parent][0m batch 084 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 085 status ok
+[36m[child_spawn_parent][0m batch 085 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 086 status ok
+[36m[child_spawn_parent][0m batch 086 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 087 status ok
+[36m[child_spawn_parent][0m batch 087 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 088 status ok
+[36m[child_spawn_parent][0m batch 088 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 089 status ok
+[36m[child_spawn_parent][0m batch 089 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 090 status ok
+[36m[child_spawn_parent][0m batch 090 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 091 status ok
+[36m[child_spawn_parent][0m batch 091 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 092 status ok
+[36m[child_spawn_parent][0m batch 092 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 093 status ok
+[36m[child_spawn_parent][0m batch 093 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 094 status ok
+[36m[child_spawn_parent][0m batch 094 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 095 status ok
+[36m[child_spawn_parent][0m batch 095 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 096 status ok
+[36m[child_spawn_parent][0m batch 096 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 097 status ok
+[36m[child_spawn_parent][0m batch 097 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 098 status ok
+[36m[child_spawn_parent][0m batch 098 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 099 status ok
+[36m[child_spawn_parent][0m batch 099 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 100 status ok
+[36m[child_spawn_parent][0m batch 100 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m producer reports incomplete writes=0x00000020
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m .............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 94 0 772140 67 0
+peer-phases 93 1 765157 231 0
+peer-ticks 1 5244 759816
+batch-ticks 1 3163884 6242469
+peer-drain 1 7027697
+peer-ticks 2 5288 4082
+batch-ticks 2 3911265 3966454
+peer-drain 2 7882114
+peer-ticks 3 3563 8842
+batch-ticks 3 4724389 6276710
+peer-drain 3 6289488
+peer-ticks 4 715637 40052
+batch-ticks 4 5497520 6274611
+peer-drain 4 11817903
+peer-ticks 5 6623 8587
+batch-ticks 5 10117736 14917718
+peer-drain 5 14933271
+peer-ticks 6 5572 3707
+batch-ticks 6 4699751 3943039
+peer-drain 6 8646801
+peer-ticks 7 3691 5433
+batch-ticks 7 3771732 4713022
+peer-drain 7 4850580
+peer-ticks 8 5042 3773
+batch-ticks 8 5455923 3966241
+peer-drain 8 9426294
+peer-ticks 9 3449 5312
+batch-ticks 9 3941614 4704586
+peer-drain 9 4713674
+peer-ticks 10 10747 3646
+batch-ticks 10 4688338 4700623
+peer-drain 10 9392886
+peer-ticks 11 3395 5534
+batch-ticks 11 3961856 3954536
+peer-drain 11 3963783
+peer-ticks 12 4886 3658
+batch-ticks 12 4717038 3945747
+peer-drain 12 8666733
+peer-ticks 13 3847 5402
+batch-ticks 13 4673458 4711133
+peer-drain 13 4720708
+peer-ticks 14 5401 3704
+batch-ticks 14 3909029 3191669
+peer-drain 14 7104771
+peer-ticks 15 3475 728974
+batch-ticks 15 3186277 3929159
+peer-drain 15 4661992
+peer-ticks 16 5695 3810
+batch-ticks 16 3161743 3950281
+peer-drain 16 7116387
+peer-ticks 17 3561 5510
+batch-ticks 17 4689584 3930240
+peer-drain 17 3939631
+peer-ticks 18 4959 3615
+batch-ticks 18 3935759 3942501
+peer-drain 18 7882193
+peer-ticks 19 3401 5165
+batch-ticks 19 6276459 3965236
+peer-drain 19 3974062
+peer-ticks 20 5995 4382
+batch-ticks 20 3913022 3937241
+peer-drain 20 7854976
+peer-ticks 21 3493 5326
+batch-ticks 21 4717556 3924682
+peer-drain 21 3933820
+peer-ticks 22 5099 3556
+batch-ticks 22 3968230 3894867
+peer-drain 22 7866982
+peer-ticks 23 3792 5263
+batch-ticks 23 4650203 3191354
+peer-drain 23 3200707
+peer-ticks 24 5147 3810
+batch-ticks 24 3170270 3903228
+peer-drain 24 7077599
+peer-ticks 25 3695 5932
+batch-ticks 25 5445891 3928291
+peer-drain 25 3938239
+peer-ticks 26 13329 3812
+batch-ticks 26 3993252 3911094
+peer-drain 26 7908439
+peer-ticks 27 3483 4974
+batch-ticks 27 7713325 4029531
+peer-drain 27 4038344
+peer-ticks 28 4845 751621
+batch-ticks 28 4746211 12631059
+peer-drain 28 18129327
+peer-ticks 29 3532 5229
+batch-ticks 29 6237491 4003350
+peer-drain 29 4012428
+peer-ticks 30 6214 14729
+batch-ticks 30 4688771 6117701
+peer-drain 30 10821561
+peer-ticks 31 3957 12604
+batch-ticks 31 7858711 5615992
+peer-drain 31 6261648
+peer-ticks 32 5258 3902
+batch-ticks 32 6265184 8603877
+peer-drain 32 14877105
+peer-ticks 33 3372 33482
+batch-ticks 33 10104775 6277728
+peer-drain 33 6314848
+peer-ticks 34 4666 16329
+batch-ticks 34 4642424 6273287
+peer-drain 34 10932328
+peer-ticks 35 722118 5357
+batch-ticks 35 5464362 5595281
+peer-drain 35 6323184
+peer-ticks 36 754231 7247
+batch-ticks 36 4732063 7124795
+peer-drain 36 11864423
+peer-ticks 37 3646 6653
+batch-ticks 37 3924094 4695696
+peer-drain 37 4706330
+peer-ticks 38 5803 4009
+batch-ticks 38 3896622 4727412
+peer-drain 38 8628345
+peer-ticks 39 3852 5743
+batch-ticks 39 3175934 3908959
+peer-drain 39 3918922
+peer-ticks 40 5643 3918
+batch-ticks 40 3144163 3930372
+peer-drain 40 7078755
+peer-ticks 41 4215 5555
+batch-ticks 41 4660944 3950314
+peer-drain 41 3960445
+peer-ticks 42 5947 3321
+batch-ticks 42 3914358 4096728
+peer-drain 42 8015005
+peer-ticks 43 4427 5961
+batch-ticks 43 4657599 4725378
+peer-drain 43 4736091
+peer-ticks 44 6716 9607
+batch-ticks 44 4716491 4701367
+peer-drain 44 9427984
+peer-ticks 45 3534 5592
+batch-ticks 45 3925926 3897540
+peer-drain 45 3906988
+peer-ticks 46 712827 7029
+batch-ticks 46 6277827 3966618
+peer-drain 46 10251756
+peer-ticks 47 6322 739278
+batch-ticks 47 5506864 4727051
+peer-drain 47 5473027
+peer-ticks 48 9371 730474
+batch-ticks 48 4721382 3964987
+peer-drain 48 9417154
+peer-ticks 49 3420 5059
+batch-ticks 49 5470357 4692704
+peer-drain 49 4701476
+peer-ticks 50 13392 3562
+batch-ticks 50 7015448 3999984
+peer-drain 50 11019251
+peer-ticks 51 3663 5850
+batch-ticks 51 3930228 3948162
+peer-drain 51 3957948
+peer-ticks 52 6715 4021
+batch-ticks 52 3165756 3937638
+peer-drain 52 7871406
+peer-ticks 53 4095 6396
+batch-ticks 53 4652466 3937868
+peer-drain 53 3968927
+peer-ticks 54 5409 4568
+batch-ticks 54 3909975 3186703
+peer-drain 54 7101587
+peer-ticks 55 3548 5846
+batch-ticks 55 4672550 3951301
+peer-drain 55 3961073
+peer-ticks 56 13244 4222
+batch-ticks 56 3901092 3282462
+peer-drain 56 7188134
+peer-ticks 57 728308 6374
+batch-ticks 57 7009599 6388008
+peer-drain 57 7123211
+peer-ticks 58 5869 3807
+batch-ticks 58 3918535 3969392
+peer-drain 58 7892086
+peer-ticks 59 3308 5775
+batch-ticks 59 7879999 4730480
+peer-drain 59 4740245
+peer-ticks 60 6308 735841
+batch-ticks 60 5616749 3922042
+peer-drain 60 10275053
+peer-ticks 61 3623 5575
+batch-ticks 61 5511846 5519044
+peer-drain 61 5528550
+peer-ticks 62 7783 5644
+batch-ticks 62 8718357 10038973
+peer-drain 62 18763313
+peer-ticks 63 29637 6170
+batch-ticks 63 7063401 12531748
+peer-drain 63 12567946
+peer-ticks 64 5853 659993
+batch-ticks 64 11112529 5800299
+peer-drain 64 17573213
+peer-ticks 65 3915 6286
+batch-ticks 65 3975973 4096941
+peer-drain 65 4107544
+peer-ticks 66 5210 4030
+batch-ticks 66 3156540 3932539
+peer-drain 66 7093408
+peer-ticks 67 3435 5763
+batch-ticks 67 3957615 3905122
+peer-drain 67 3914633
+peer-ticks 68 6433 3820
+batch-ticks 68 3910945 3164992
+peer-drain 68 7080128
+peer-ticks 69 3151 737293
+batch-ticks 69 3898881 4746194
+peer-drain 69 5487024
+peer-ticks 70 5292 6108
+batch-ticks 70 3897678 3171266
+peer-drain 70 7075372
+peer-ticks 71 3476 5428
+batch-ticks 71 5511354 4741405
+peer-drain 71 5485667
+peer-ticks 72 4818 3785
+batch-ticks 72 3924499 6280397
+peer-drain 72 10209011
+peer-ticks 73 3640 5702
+batch-ticks 73 6286379 4709793
+peer-drain 73 4719431
+peer-ticks 74 5457 3723
+batch-ticks 74 3951936 3192110
+peer-drain 74 7148099
+peer-ticks 75 3506 5202
+batch-ticks 75 4658045 3185352
+peer-drain 75 3194381
+peer-ticks 76 5005 4227
+batch-ticks 76 3908872 3186869
+peer-drain 76 7100342
+peer-ticks 77 3485 5577
+batch-ticks 77 3930917 3180481
+peer-drain 77 3189875
+peer-ticks 78 5575 4000
+batch-ticks 78 3931880 4696745
+peer-drain 78 8633605
+peer-ticks 79 3963 5385
+batch-ticks 79 4692547 4709835
+peer-drain 79 4719499
+peer-ticks 80 5929 3959
+batch-ticks 80 3965482 3933063
+peer-drain 80 7902837
+peer-ticks 81 3698 8713
+batch-ticks 81 4675639 5499987
+peer-drain 81 5512774
+peer-ticks 82 5452 3722
+batch-ticks 82 4689984 9406953
+peer-drain 82 14100926
+peer-ticks 83 3528 5218
+batch-ticks 83 3923118 3939986
+peer-drain 83 3949063
+peer-ticks 84 4989 3712
+batch-ticks 84 4666428 3965194
+peer-drain 84 8635702
+peer-ticks 85 745208 5270
+batch-ticks 85 3957393 3175231
+peer-drain 85 3926183
+peer-ticks 86 5073 3677
+batch-ticks 86 3909027 3974432
+peer-drain 86 7887711
+peer-ticks 87 3638 5728
+batch-ticks 87 7001732 7072376
+peer-drain 87 7082066
+peer-ticks 88 5418 4052
+batch-ticks 88 6246377 4712463
+peer-drain 88 10980865
+peer-ticks 89 3571 5306
+batch-ticks 89 9445954 5490152
+peer-drain 89 5499387
+peer-ticks 90 5490 9131
+batch-ticks 90 5483414 3184956
+peer-drain 90 8677845
+peer-ticks 91 3322 5768
+batch-ticks 91 7090028 6260578
+peer-drain 91 6270050
+peer-ticks 92 5140 3717
+batch-ticks 92 6271414 6284361
+peer-drain 92 12559830
+peer-ticks 93 5151 765388
+batch-ticks 93 6233380 3178492
+peer-drain 93 3949473
+peer-ticks 94 772207 4160
+batch-ticks 94 3158392 4703009
+peer-drain 94 7865843
+peer-ticks 95 4056 5739
+batch-ticks 95 3902606 4051339
+peer-drain 95 4061444
+peer-ticks 96 5401 3885
+batch-ticks 96 4686354 5539205
+peer-drain 96 10229771
+peer-ticks 97 3454 5430
+batch-ticks 97 3896399 3192348
+peer-drain 97 3201597
+peer-ticks 98 5013 747360
+batch-ticks 98 3148626 3941629
+peer-drain 98 7838015
+peer-ticks 99 3504 5767
+batch-ticks 99 4730573 3924027
+peer-drain 99 3933647
+peer-ticks 100 4722 4254
+batch-ticks 100 3150592 3921199
+peer-drain 100 7076769
+[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz
+[child-spawn-parent] paired trace publication 100 signals
+[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[child-spawn-parent] OK: endowment failed, child never started, ledger empty
+[rt] child-spawn: root installed child fault handler
+[child-spawn-parent] spawned ok, waiting
+[rt] child-spawn: expected withheld-page fault verified
+[child-spawn-parent] OK: child used endowment, response and paddr verified
+[child-spawn-parent] endowment delta (report, not proof; seL4 has no cap enumeration):
+pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0
+total=2
+truncated_adds=0
+saturated=0
+[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities
+=====================
+
+PASS [board=qemu_virt_aarch64]: found marker "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz + [child-spawn-parent] OK: 100 ordered batches of 64 status outcomes + [child_spawn_parent][0m producer reports incomplete writes=0x00000020 + [child_spawn_parent][0m service progressed during stall and trace recovered + [child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure + [child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages + [child-spawn-parent] OK: endowment failed, child never started, ledger empty + [child-spawn-parent] OK: child used endowment, response and paddr verified + [rt] child-spawn: root installed child fault handler + [rt] child-spawn: expected withheld-page fault verified + pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0 + [child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities"

@@ -6979,11 +6979,15 @@ fn paired_costs(log: &str, paired: bool) -> anyhow::Result<Option<serde_json::Va
         );
         let (generation, delay) = row.split_once(' ').context("missing drain interval")?;
         let delay = delay.parse::<u32>()?;
+        // Both loops use (generation + j) & 1. From the traced call
+        // through consumption we also run the plain call on odd
+        // generations, or the plain batch on even generations.
+        let intervening = if i % 2 == 0 { base[i] } else { plain[i] };
         base[i] += plain[i];
         trace[i] += charged[i];
         anyhow::ensure!(
             generation.parse::<usize>()? == i + 1
-                && delay >= trace[i]
+                && delay >= trace[i] + intervening
                 && delay < 62_500_000
                 && base[i] < 62_500_000,
             "invalid paired drain interval"

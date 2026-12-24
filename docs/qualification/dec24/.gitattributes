@@ -29,3 +29,5 @@ guest-period/*/guest/*.console -text -whitespace
 guest-period/*/guest/events.jsonl -text -whitespace
 trace-requester/*.patch -text -whitespace
 trace-requester/*.txt -text -whitespace
+trace-burst/*.patch -text -whitespace
+trace-burst/*.txt -text -whitespace

@@ -1,0 +1,1 @@
+{"batch_pass":11,"boots":30,"combined_pass":14,"functional":27,"publication_pass":14,"replay":true,"target":"test-trace-paired","rejected":[{"boot":1,"error":"invalid paired drain interval","functional":false},{"boot":2,"error":"invalid paired drain interval","functional":false},{"boot":4,"error":"duplicate guest timing series","functional":false}]}

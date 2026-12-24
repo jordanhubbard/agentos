@@ -4463,3 +4463,22 @@ reservations. Verify the paired root flags, run three uninstrumented
 QEMU boots and check ordered outcomes, loss, stalled-collector
 progress, one-second limits and all cost thresholds. No aggregate
 claim without a separate 30-boot campaign.
+
+### Requester burst limit (#492)
+
+Test a requester alone at 500 µs per 12.5 ms while serial and drain
+each retain 2 ms every 50 ms. Check the compiled root flags and image
+hashes. Preserve all refill slots, original paired protocol, unmodified
+guest clock, loss, stall and output checks and one-second deadlines.
+Require three consecutive uninstrumented QEMU boots under both cost
+limits in direct, batch and combined measurements before a 30-boot run.
+Compare with the earlier all-participant and requester-only trials.
+
+### Paired trace evidence integrity (#492)
+
+For each generation reject a drain shorter than the traced calls
+plus the intervening untraced interval. Odd generations include
+the untraced individual call and even ones the untraced batch.
+Reject a repeated timing series even if a new wrapper changes the
+file hash. Reproduce both failures on copies, retain the original
+30+30 verdicts and measurements exactly, then check the new pilots.
