@@ -219,9 +219,39 @@ bool aos_x86_config_io(aos_x86_config_t *s, uint16_t port, unsigned width,
 {
     if (!s || !value || (width != 1u && width != 2u && width != 4u)) return false;
     if (s->powered_off) return false;
+    /* GRUB can fall back to PIT calibration. Only the guest-private
+     * single-vCPU PCI machine has a channel 2 gate. Three PM ticks
+     * per PIT tick, binary low/high count and polled OUT2 only. */
+    if (s->pci_s5 && write && width==1u && port==0x43u && (uint8_t)*value==0xb0u) {
+        s->pit2_loaded=false;
+        s->pit2_bytes=2;
+        return true;
+    }
+    if (s->pci_s5 && write && width==1u && port==0x42u && s->pit2_bytes) {
+        if (s->pit2_bytes==2) {
+            s->pit2_loaded=false;
+            s->pit2_low=(uint8_t)*value;
+            s->pit2_bytes=1;
+        } else {
+            uint32_t count=s->pit2_low | ((uint32_t)(uint8_t)*value << 8);
+            s->pit2_remaining=3u*(count ? count : 65536u);
+            s->pit2_epoch=timer_ticks;
+            s->pit2_loaded=true;
+            s->pit2_bytes=2;
+        }
+        return true;
+    }
     if (s->pci_s5 && port==0x61u && width==1u) {
+        if (s->pit2_loaded) {
+            if (timer_ticks<s->pit2_epoch) return false;
+            if (s->speaker_control & 1u) {
+                uint64_t delta=timer_ticks-s->pit2_epoch;
+                s->pit2_remaining-=delta<s->pit2_remaining ? (uint32_t)delta : s->pit2_remaining;
+            }
+            s->pit2_epoch=timer_ticks;
+        }
         if (write) s->speaker_control=(uint8_t)(*value & 3u);
-        else *value=s->speaker_control;
+        else *value=s->speaker_control | (s->pit2_loaded && !s->pit2_remaining ? 0x20u : 0u);
         return true;
     }
     /* PIIX reset control, independent of the overlapping PCI address port.
@@ -261,7 +291,7 @@ bool aos_x86_config_io(aos_x86_config_t *s, uint16_t port, unsigned width,
         if (!write) *value=0xffu;
         return true;
     }
-    /* No PIT clock or IRQ0 source is advertised. Linux still writes its
+    /* No channel 0 clock or IRQ0 source is advertised. Linux still writes its
      * channel-0 shutdown sequence after selecting the LAPIC clockevent.
      * Accept only mode-0 reset and its two zero count bytes; do not pretend
      * to supply PIT calibration, periodic interrupts or a running counter. */

@@ -1,0 +1,24 @@
+session
+Linux version 6.18.68
+aos_loader=2.12
+[xtask:test] nixos-x86-64-efi-session SSH network: PASS
+[xtask:test] nixos-x86-64-efi-session SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-session SSH persist: PASS
+authenticated loader 2.12
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+restart
+Linux version 6.18.68
+aos_loader=2.14
+[xtask:test] nixos-x86-64-efi-restart SSH network: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH persist: PASS
+authenticated loader 2.14
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+rollback
+Linux version 6.18.68
+aos_loader=2.12
+[xtask:test] nixos-x86-64-efi-restart SSH network: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH persist: PASS
+authenticated loader 2.12
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"

@@ -5669,6 +5669,11 @@ fn x86_linux_login_reader_with_artifacts(
                                     | "rocky-x86-64-efi-session"
                                     | "rocky-x86-64-efi-restart"
                             ) {
+                                if std::env::var_os("AOS_GRUB_EXPECT").is_some() {
+                                    qualification::grub::prove(
+                                        key, port, &known, account, deadline,
+                                    )?;
+                                }
                                 if let Ok(stage) = std::env::var("AOS_ROCKY_STAGE") {
                                     anyhow::ensure!(
                                         matches!(

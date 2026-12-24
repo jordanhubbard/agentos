@@ -61,22 +61,26 @@ fn prepare(
             "set root=(hd0,msdos1)\nlinux /boot/{kernel} {params}\ninitrd /boot/{initrd}\nboot\n"
         )
     };
-    fs::write(&config, selection)?;
-    run.step(
-        "loader",
-        Command::new("grub-mkstandalone")
-            .args([
-                "-O",
-                "x86_64-efi",
-                "--modules=part_msdos ext2 linux",
-                "--locales=",
-                "--fonts=",
-                "-o",
-            ])
-            .arg(&loader)
-            .arg(format!("boot/grub/grub.cfg={}", config.display())),
-        60,
-    )?;
+    if grub::enabled() {
+        grub::build(run, &selection, &loader)?;
+    } else {
+        fs::write(&config, selection)?;
+        run.step(
+            "loader",
+            Command::new("grub-mkstandalone")
+                .args([
+                    "-O",
+                    "x86_64-efi",
+                    "--modules=part_msdos ext2 linux",
+                    "--locales=",
+                    "--fonts=",
+                    "-o",
+                ])
+                .arg(&loader)
+                .arg(format!("boot/grub/grub.cfg={}", config.display())),
+            60,
+        )?;
+    }
     let esp = run.dir.join("esp.fat");
     File::create_new(&esp)?.set_len(ESP_BYTES)?;
     run.step(
@@ -183,13 +187,27 @@ pub(super) fn verify_boot(run: &Run, disk: &Path, stage: &str) -> Result<()> {
     raw.seek(SeekFrom::Start(offset))?;
     let mut esp = Vec::new();
     raw.take(ESP_BYTES).read_to_end(&mut esp)?;
-    let baseline = fs::read(run.dir.join("esp.fat"))?;
+    let mut baseline = fs::read(run.dir.join("esp.fat"))?;
+    if grub::enabled() {
+        grub::expect_slot(run, &mut baseline, stage)?;
+    }
     ensure!(
         expected_vars(&baseline, &esp, stage),
         "EFI partition changed at {stage}"
     );
     let hash = format!("{:x}", Sha256::digest(&esp));
     let console = fs::read_to_string(run.dir.join(format!("{stage}.console")))?;
+    if grub::enabled() {
+        let marker = if stage == "restart" {
+            "aos_loader=2.14"
+        } else {
+            "aos_loader=2.12"
+        };
+        ensure!(
+            console.split_whitespace().any(|s| s == marker),
+            "missing EFI selector {marker}"
+        );
+    }
     ensure!(
         console.contains("aos_disk_boot=1")
             && console.contains("vda: vda1 vda2")

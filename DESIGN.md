@@ -6,6 +6,7 @@
 
 **Status:** Authoritative architecture and implementation design
 
+The [offline GRUB trial](docs/qualification/dec24/grub/README.md) requires guest shutdown before modifying a disposable EFI slot. The single-vCPU PCI model now provides a private mode 0 PIT channel 2 countdown for polled calibration. It adds no IRQ or physical I/O access.
 The [ARM installer startup monitor](docs/qualification/dec24/arm-startup/README.md) polls the private QEMU monitor from the test host. Timing observations can wake the emulator. The SSH shell has no monitor access.
 The [management VM takeover test](docs/qualification/dec24/remote-fence/README.md) uses separate coordinator and worker VMs with a three-voter quorum. One trusted Linux host still controls the virtual disk lock and network listener. Only the disposable fence-lab image permits reverse SSH forwarding.
 The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.

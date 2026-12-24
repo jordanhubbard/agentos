@@ -165,8 +165,48 @@ static void reset_tests(void)
     assert(a.reset_requested && !b.reset_requested);
 }
 
+static void pit2_tests(void)
+{
+    aos_x86_config_t a;
+    assert(aos_x86_config_init(&a,0x8000000));
+    uint32_t val=0x123400b0;
+    assert(!aos_x86_config_io(&a,0x43,1,true,&val,0));
+    a.pci_s5=true;
+    aos_x86_config_t b=a;
+    reject(&a,0x42,1,true);
+    reject(&a,0x43,1,true);
+    assert(aos_x86_config_io(&a,0x43,1,true,&val,0));
+    reject(&a,0x42,2,true);
+    reject(&a,0x42,1,false);
+    val=0xffffff02;
+    assert(aos_x86_config_io(&a,0x42,1,true,&val,1));
+    val=0;
+    assert(aos_x86_config_io(&a,0x42,1,true,&val,2));
+    assert(aos_x86_config_io(&a,0x61,1,false,&val,99) && !val);
+    val=1;
+    assert(aos_x86_config_io(&a,0x61,1,true,&val,100));
+    val=0;
+    assert(aos_x86_config_io(&a,0x61,1,true,&val,102));
+    val=1;
+    assert(aos_x86_config_io(&a,0x61,1,true,&val,200));
+    assert(aos_x86_config_io(&a,0x61,1,false,&val,203) && val==1);
+    assert(!aos_x86_config_io(&a,0x61,1,false,&val,202) && val==1);
+    assert(aos_x86_config_io(&a,0x61,1,false,&val,204) && val==33);
+    assert(io(&b,0x61,1,false,0)==0);
+    val=0;
+    assert(aos_x86_config_io(&a,0x42,1,true,&val,205));
+    assert(aos_x86_config_io(&a,0x42,1,true,&val,206));
+    assert(aos_x86_config_io(&a,0x61,1,false,&val,206+196607) && val==1);
+    assert(aos_x86_config_io(&a,0x61,1,false,&val,206+196608) && val==33);
+    assert(aos_x86_config_init(&a,0x8000000));
+    a.pci_s5=true;
+    assert(io(&a,0x61,1,false,0)==0);
+    reject(&a,0x42,1,true);
+}
+
 int main(void)
 {
+    pit2_tests();
     reset_tests();
     boot_tests();
     early_tests();

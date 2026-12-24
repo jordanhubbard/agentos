@@ -3956,3 +3956,19 @@ Exercise the diagnostic path with an intentionally paused emulator and
 confirm that it fails the run. Distinguish a forced pause from a spontaneous
 hang. Repeat all four roles on fresh disks and preserve failures. Require
 a causal explanation before closing the intermittent startup issue.
+
+## Offline GRUB upgrade and rollback (#494)
+
+Exercise separate Rocky and NixOS EFI session profiles on private
+regular files only. Require signed-index package hashes for two GRUB
+versions, refusal of a modified candidate, exact EFI slot and full
+partition validation, clean S5 before replacement, a changed boot ID
+and the same SSH host identity, a version-specific command line over
+pinned SSH and early serial, retained writes, and three disk-only boots
+through old, new and restored GRUB. Keep installed kernels fixed during
+this test. A successful cold replacement cannot prove power-loss safety.
+
+The first Rocky trial exited on a PIT channel 2 command in GRUB 2.12.
+Before repeating, test byte-only mode 0 programming, gate pause and
+resume, terminal count, zero reload, isolation, malformed I/O and reset
+using the guest PM clock. Require actual disk boot through GRUB.

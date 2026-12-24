@@ -49,13 +49,21 @@ pub(super) fn prove(
     #[cfg(target_os = "linux")]
     let mut moved = None;
     let trial = rocky_kernel::enabled() && profile == "rocky-amd64-efi-session.toml";
+    let loader = grub::enabled();
     let mut stages = vec![("session", profile), ("restart", restart.as_str())];
-    if trial {
+    if trial || loader {
         stages.push(("rollback", restart.as_str()));
     }
     for (stage, profile) in stages {
         let mut command = Command::new(&exe);
         command.env_remove("AOS_ROCKY_STAGE");
+        command.env_remove("AOS_GRUB_EXPECT");
+        if loader {
+            command.env(
+                "AOS_GRUB_EXPECT",
+                if stage == "restart" { "2.14" } else { "2.12" },
+            );
+        }
         if trial {
             command.env("AOS_ROCKY_STAGE", stage);
         }
@@ -125,9 +133,20 @@ pub(super) fn prove(
             log.contains("profile functional SSH session passed; guest poweroff observed"),
             "missing authenticated session"
         );
+        if loader {
+            let ver = if stage == "restart" { "2.14" } else { "2.12" };
+            ensure!(
+                log.contains(&format!("authenticated loader {ver}")),
+                "no SSH loader readback"
+            );
+            run.event(json!({"authenticated_loader":ver,"boot":stage}))?;
+            if stage != "rollback" {
+                grub::replace(run, disk, stage == "session")?;
+            }
+        }
     }
     compare(&ids[0], &ids[1])?;
-    if trial {
+    if trial || loader {
         compare(&ids[0], &ids[2])?;
         compare(&ids[1], &ids[2])?;
     }

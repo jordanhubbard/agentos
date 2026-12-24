@@ -1747,7 +1747,9 @@ _Noreturn void aos_x86_firmware_run(seL4_CPtr ep, aos_x86_vmenter_entry_t entry)
                 uint64_t delta = timestamp() - started;
                 ticks = (delta / hz) * 3579545u + ((delta % hz) * 3579545u) / hz;
             }
-            /* PM timer reads require a known clock; other ports do not. */
+            /* Both the PM timer and PIT calibration use the virtual clock. */
+            if (!hz && port==0x43u && write && width==1u && (uint8_t)value==0xb0u)
+                stop(ep, AOS_X86_VTX_PROOF_FAIL, 0x434c4bu, rip, port);
             uint16_t pm_base = ((uint16_t)config.pm[0x41] << 8) | (config.pm[0x40] & 0xc0u);
             /* A terminal interrupt may hide the caller of a firmware delay.
              * Before the first HLT, retain the PM polling site's own stack. */

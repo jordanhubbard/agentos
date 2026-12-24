@@ -32,6 +32,7 @@ mod disk_efi;
 mod disk_move;
 #[cfg(target_os = "linux")]
 mod fp_cancel;
+pub(super) mod grub;
 mod installed_session;
 mod media;
 pub(super) mod media_disk;
@@ -705,6 +706,14 @@ pub fn run(args: Args) -> Result<()> {
 fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
     let name = suite_name(suite);
     let result = (|| -> Result<Value> {
+        if grub::enabled() {
+            ensure!(
+                matches!(name, "rocky-efi-session" | "nixos-efi-session")
+                    && !rocky_kernel::enabled()
+                    && std::env::var_os("AOS_TEST_EFI_MOVE").is_none(),
+                "GRUB trial requires a local EFI session"
+            );
+        }
         if portable(suite)? {
             run.event(
                 json!({"portable_runner_sha256":sha256_file(Path::new("/proc/self/exe"))?,

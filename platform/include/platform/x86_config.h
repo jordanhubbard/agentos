@@ -32,6 +32,11 @@ typedef struct {
     bool reset_requested;
     bool pci_s5, powered_off; /* Private single-vCPU PCI shutdown. */
     uint8_t speaker_control; /* Legacy gate and speaker bits, no audio output. */
+    /* Private PIT channel 2 mode 0. No IRQ, speaker or channel 0 clock. */
+    uint8_t pit2_bytes, pit2_low;
+    bool pit2_loaded;
+    uint32_t pit2_remaining; /* in virtual ACPI PM timer ticks */
+    uint64_t pit2_epoch;
     aos_x86_rtc_t rtc;
     /* Private ACPI PM1: polled TMR_STS/W1C, no enabled SCI sources; control
      * retains SCI_EN, BM_RLD and SLP_TYP. Only PCI S5 accepts SLP_EN. */
