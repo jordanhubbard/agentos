@@ -205,6 +205,10 @@ qualification-live-migration: qualification-storage-tools
 qualification-check-live-migration:
 	@set -f; AOS_REQUIRE_LIVE=1 cargo xtask check-fp-series -- $$FP_RUNS
 
+.PHONY: qualification-check-live-fence
+qualification-check-live-fence:
+	@set -f; cargo xtask check-live-fence -- $$FENCE_PAIRS
+
 .PHONY: qualification-check-soak
 qualification-check-soak:
 	@test -n "$$SOAK_RUN" && test -n "$$SOAK_REVISION" || { echo "set SOAK_RUN and SOAK_REVISION"; exit 1; }
@@ -429,3 +433,7 @@ qualification-live-fence: qualification-storage-tools
 	@test -n "$$MGMT_DEPS"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -pthread -DAOS_LIVE_REPLICA tests/platform/epoch_provider.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/remote-provider.so
 	AOS_LIVE_PERIOD="$${AOS_LIVE_PERIOD:-seven-net20}" AOS_RECEIVER_CPU="$${AOS_RECEIVER_CPU:-1}" AOS_RESOURCE_FENCE=live AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify cluster-remote-fence
+
+.PHONY: qualification-live-fence-series
+qualification-live-fence-series:
+	@timeout -k 30 3300 cargo xtask qualify cluster-live-series

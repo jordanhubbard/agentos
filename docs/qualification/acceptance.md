@@ -4207,3 +4207,113 @@ loss and complete-page equivalence and test each short length on the
 host. Keep original deadlines, wake accounting and all measurement
 windows. Record original and new calls in the linked image and all
 three trials before considering a larger series.
+
+## Live resource socket latency (#497)
+
+Test TCP_NODELAY at both ends of each private resource connection.
+Keep per-operation pinned mutual authentication, the full disk sync,
+exact wire byte checks and both ownership proofs. Run the sector
+profile with drain backoff, storage then network then storage first.
+Require three consecutive functional transfers, both timing limits,
+a shortened retry and a completed drain observation. Preserve all
+misses and stop on functional failure. Recheck all three interruption
+points before adopting a change to the live profile.
+
+## Missing application intervals (#497)
+
+On an ambiguous HTTP download, preserve relative TCP data ranges
+and acknowledgement offsets on the private test link. Distinguish
+repeated sequence space from missing bytes even across 32-bit wrap.
+Refuse mixed clients and truncated traces. Bound the report by retained
+samples. Exclude payload, endpoint identifiers and absolute sequence
+numbers. A diagnostic cannot turn a failed transfer into a pass.
+Test out-of-order segments, overlap, gaps, wrap and missing observations.
+
+## Word copies in the serial IPC path (#492)
+
+Inspect the linked requester before and after replacing little-endian
+byte assembly with compiler word copies in a disposable checkout.
+Check all request and reply words including unused bytes, labels,
+length clamp and 4-byte alignment against the byte model. Preserve
+scheduling, trace format, call and wake counts, and all timing limits.
+Run three paired QEMU boots without probes. Require all cost comparisons
+on every pilot before promotion or a new 30-boot campaign.
+
+## Coupled resource and guest replay (#497)
+
+Reconstruct each guest trial with the existing live checker. Require
+one unique paired resource run per trial, both seal orders across the
+series, controller and voter loss, ordered partial refusal and grants,
+blocked stale I/O, mutual-authentication rejection, disk equality and
+cleanup. Bind identifiers and deadlines to the replayed guest data.
+Reject missing, spliced and reordered evidence and retain deadline
+misses in the report. Require observed drain, changed wait and shortened
+retry for a drain campaign. Keep ordinary local series independent.
+
+## Source block service under immediate TCP writes (#497)
+
+Repeat the sector drain series with the earlier live-block source
+patch. Keep the same 1% block reservations with 100 ms periods,
+the seven-net20 receiver and one authenticated session per request.
+Use paired resource and guest replay and the exact same timing limits.
+Keep ambiguous transfer failures and any relative TCP diagnostics.
+
+## Combined word copies and bounded collector packets (#492)
+
+Two word-copy boots met direct limits. Test the same copies with
+the existing bounded same-producer collector packet patch to reduce
+serial submissions. Require the dispatch integration checks including
+truncated acknowledgement loss, the original direct and batch checks
+and all three cost limits on three paired boots. Preserve both labels,
+all 65 outcomes and every deadline. Use no kernel or timing probe.
+
+## Resource profile binding (#497)
+
+Reject an apparent series assembled from different storage protocols
+or TCP policies even if the same guest profile passed on both.
+Compare the management build recipe, worker and owner sources,
+guest I/O protocol and NBD provider using per-run SHA-256 manifests.
+Reject absent, malformed and duplicate required entries. Treat this
+as a consistency check of trusted local inputs, without remote attestation.
+
+## Controller evidence latency (#497)
+
+Measure 128 single-writer appends to new private evidence files on
+each local ext4 device. Compare explicit fdatasync with O_DSYNC using
+the same record bytes, open per record, append and close. Require
+byte-for-byte readback after the final close. Do not disable durable
+writes, move the active soak, change mount settings or use memory
+storage. Evaluate an independent disk using the unchanged live
+profile only if the measurement warrants a resource placement test.
+
+## Reserved event file in the live transfer worker (#497)
+
+Limit the experiment to the dedicated Linux checkpoint-fp-move
+worker with independent resource lanes. Keep one complete write and
+fdatasync per event, valid newline-delimited JSON after each success
+and the existing launch ordering. Never reuse an old log. Preserve
+earlier records on capacity or write failure and stop on error.
+Exercise concurrent writers, a short write and exhaustion before VM
+trials. Record the selected mode and reject mixed replay. Compare
+the original sector workload without socket or schedule changes.
+Keep both seal orders, drain coverage and all timing checks.
+
+## Automated live fence campaign (#497)
+
+One Make command must run three independent guardians, request both
+seal orders, retain every failure and replay the actual paired paths.
+Continue through a timing miss only when the fresh guest proof,
+resource transcript and exit status agree on a deadline-only failure.
+Stop on malformed, ambiguous, missing or unrelated evidence. Never
+report a passing series after any miss. Use the same limits, guest
+workload, CPU sampling and existing timeouts. Verify path validation
+and execute the real QEMU campaign.
+
+## Campaign replay after a rebuild (#497)
+
+The first campaign completed all three guest transfers but failed
+to launch its own replay from a deleted executable path. The final
+checker must run from the same Linux executable image even when its
+old name is unlinked. Keep the process deadline and compare aggregate
+output against a separate invocation on the same receipts. Test
+self-exec after unlinking only a disposable copy.

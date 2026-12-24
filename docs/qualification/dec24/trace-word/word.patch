@@ -1,0 +1,32 @@
+diff --git a/kernel/agentos-root-task/include/sel4_ipc.h b/kernel/agentos-root-task/include/sel4_ipc.h
+index 9f635e3479..dca83e8e7b 100644
+--- a/kernel/agentos-root-task/include/sel4_ipc.h
++++ b/kernel/agentos-root-task/include/sel4_ipc.h
+@@ -83,9 +83,13 @@ static inline void _sel4_msg_to_mrs(const sel4_msg_t *msg)
+     for (uint32_t w = 0; w < _SEL4_MR_DATA_COUNT; w++) {
+         seL4_Word word = 0;
+         const uint8_t *src = msg->data + w * sizeof(seL4_Word);
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
++        __builtin_memcpy(&word, src, sizeof word);
++#else
+         for (uint32_t b = 0; b < sizeof(seL4_Word); b++) {
+             word |= ((seL4_Word)src[b]) << (b * 8u);
+         }
++#endif
+         microkit_mr_set(_SEL4_MR_DATA_START + w, word);
+     }
+ }
+@@ -100,9 +104,13 @@ static inline void _sel4_mrs_to_msg(sel4_msg_t *msg)
+     for (uint32_t w = 0; w < _SEL4_MR_DATA_COUNT; w++) {
+         seL4_Word word = microkit_mr_get(_SEL4_MR_DATA_START + w);
+         uint8_t *dst = msg->data + w * sizeof(seL4_Word);
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
++        __builtin_memcpy(dst, &word, sizeof word);
++#else
+         for (uint32_t b = 0; b < sizeof(seL4_Word); b++) {
+             dst[b] = (uint8_t)((word >> (b * 8u)) & 0xFFu);
+         }
++#endif
+     }
+ }
+ 

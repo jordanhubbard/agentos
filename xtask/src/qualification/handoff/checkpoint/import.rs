@@ -2229,6 +2229,13 @@ pub(super) fn import_stopped(
                 bail!("missing private relay trace");
             };
             let intervals = relay::intervals(outbound, inbound, submit, body.len() / 2);
+            if intervals
+                .as_ref()
+                .is_none_or(|v| v["download_tail"].is_null())
+            {
+                run.event(json!({"phase":"ambiguous-download",
+                    "relative":relay::download_ranges(outbound, inbound, body.len() / 2)}))?;
+            }
             let event = json!({"phase":"relay","submit_us":submit,"submitted_us":submitted,
                               "intervals_us":intervals,"outbound":outbound,"inbound":inbound});
             run.event(event.clone())?;

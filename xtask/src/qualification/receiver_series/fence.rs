@@ -1,0 +1,576 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Bind fresh guest replay to the independent management lab transcript.
+//! These local files are trusted test outputs, not signed service proofs.
+use super::*;
+
+const INPUTS: [&str; 5] = [
+    "tools/management/Makefile",
+    "tools/management/custody.c",
+    "tools/management/guest_io.h",
+    "tools/management/owner.c",
+    "tests/platform/epoch_provider.c",
+];
+
+pub(crate) fn record_resource_inputs(run: &Run) -> Result<()> {
+    let mut manifest = String::new();
+    for file in INPUTS {
+        let hash = sha256_file(&run.root.join(file))?;
+        manifest.push_str(&format!("{hash}  {file}\n"));
+    }
+    let mut output = File::create_new(run.dir.join("inputs.sha256"))?;
+    output.write_all(manifest.as_bytes())?;
+    output.sync_all()?;
+    Ok(())
+}
+
+fn profile(manifest: &str) -> Result<Vec<&str>> {
+    INPUTS
+        .iter()
+        .map(|file| {
+            let mut found = manifest.lines().filter_map(|line| {
+                let (hash, name) = line.split_once("  ")?;
+                (name == *file).then_some(hash)
+            });
+            let hash = found
+                .next()
+                .with_context(|| format!("no digest for {file}"))?;
+            ensure!(
+                found.next().is_none()
+                    && hash.len() == 64
+                    && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+                "invalid digest for {file}"
+            );
+            Ok(hash)
+        })
+        .collect()
+}
+
+pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<()> {
+    let manifests = pairs
+        .iter()
+        .step_by(2)
+        .map(|d| {
+            fs::read_to_string(d.join("inputs.sha256")).with_context(|| d.display().to_string())
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let first = profile(manifests.first().context("no resource manifest")?)?;
+    for manifest in &manifests[1..] {
+        ensure!(profile(manifest)? == first, "mixed resource inputs");
+    }
+    Ok(())
+}
+
+fn events(dir: &Path) -> Result<Vec<Value>> {
+    fs::read_to_string(dir.join("events.jsonl"))?
+        .lines()
+        .map(|line| {
+            let mut record: Value = serde_json::from_str(line)?;
+            ensure!(record["event"].is_object(), "missing event");
+            Ok(record["event"].take())
+        })
+        .collect()
+}
+
+fn one<'a>(rows: &'a [Value], phase: &str, role: Option<&str>) -> Result<&'a Value> {
+    let mut found = rows
+        .iter()
+        .filter(|e| e["phase"] == phase && role.is_none_or(|r| e["role"] == r));
+    let value = found
+        .next()
+        .with_context(|| format!("missing {phase} {role:?}"))?;
+    ensure!(found.next().is_none(), "duplicate {phase} {role:?}");
+    Ok(value)
+}
+
+fn number(v: &Value) -> Result<u64> {
+    v.as_u64().context("missing counter")
+}
+
+pub(super) fn reserved(dir: &Path) -> Result<bool> {
+    let events = events(dir)?;
+    let mut markers = events
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r["phase"] == "reserved-events");
+    let Some((index, marker)) = markers.next() else {
+        return Ok(false);
+    };
+    ensure!(
+        index == 0
+            && markers.next().is_none()
+            && marker["bytes"] == 262144
+            && fs::metadata(dir.join("events.jsonl"))?.len() == 262144,
+        "invalid event reservation"
+    );
+    Ok(true)
+}
+
+fn refusals(rows: &[Value], id: &str) -> Result<()> {
+    let resources = one(rows, "both-running", None)?;
+    let port = number(&resources["port_reserved"])?;
+    ensure!(
+        resources["disk_locked"] == true && (1..=65535).contains(&port),
+        "resources not held"
+    );
+    let progress = one(rows, "supervisor-stopped", None)?;
+    ensure!(
+        progress["window"] == "independent-read"
+            && number(&progress["last"])? > number(&progress["first"])?,
+        "no independent progress"
+    );
+    for (name, role, reply) in [
+        ("foreign", "beta", "wrong certificate refused"),
+        ("early", "beta", "inactive refused"),
+        ("before-decision", "beta", "inactive refused"),
+        ("duplicate-next", "network", "refused"),
+        ("duplicate-next", "storage", "refused"),
+    ] {
+        let mut matching = rows
+            .iter()
+            .filter(|r| r["action"] == name && r["role"] == role);
+        ensure!(
+            matching.next().context("missing refusal")?["response"] == reply
+                && matching.next().is_none(),
+            "bad {name} response"
+        );
+    }
+    for name in [
+        "premature",
+        "replay",
+        "stale-2",
+        "wrong-port-2",
+        "duplicate-2",
+    ] {
+        let mut matching = rows.iter().filter(|r| r["transaction"] == name);
+        let entry = matching.next().context("missing rejected transaction")?;
+        ensure!(
+            matching.next().is_none() && entry["applied"] == false,
+            "invalid {name} decision"
+        );
+        if name.ends_with("-2") {
+            let target = number(&entry["service"])?;
+            ensure!(
+                entry["role"] == "beta"
+                    && (1..=65535).contains(&target)
+                    && (target != port) == (name == "wrong-port-2")
+                    && entry["token"]
+                        == if name == "stale-2" {
+                            "0000000000000000"
+                        } else {
+                            id
+                        },
+                "wrong {name} challenge"
+            );
+        } else {
+            ensure!(entry["role"] == "arbiter", "wrong arbiter");
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check(dir: &Path, guest: &Path, row: &Value) -> Result<(String, String)> {
+    let result: Value = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
+    let saved: Value = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
+    ensure!(&saved == row, "resource copy differs from replay");
+    validate(&events(dir)?, &events(guest)?, row, &result)
+}
+
+fn validate(
+    rows: &[Value],
+    guest: &[Value],
+    row: &Value,
+    result: &Value,
+) -> Result<(String, String)> {
+    ensure!(
+        row["live"].is_object()
+            && row["context_mode"] == true
+            && row["pressure"] == true
+            && row["ownership_replayed"] == true
+            && row["receiver_period"] == "seven-net20"
+            && row["receiver_cpu"].is_object(),
+        "wrong live profile"
+    );
+    let id = one(rows, "remote-cut", None)?["instance"]
+        .as_str()
+        .context("missing resource ID")?;
+    let election = one(rows, "election", None)?;
+    ensure!(
+        !id.is_empty()
+            && election["owner"] == format!("{id}-1")
+            && number(&election["before"])? < number(&election["after"])?
+            && number(&election["leader"])? != number(&election["removed"])?
+            && one(rows, "remote-ready", None)?["instance"] == id,
+        "wrong resource election or release"
+    );
+
+    refusals(rows, id)?;
+    let mut stream = rows.iter().filter(|e| {
+        matches!(
+            e["phase"].as_str(),
+            Some(
+                "power-loss"
+                    | "election"
+                    | "live-barrier"
+                    | "remote-cut"
+                    | "remote-ready"
+                    | "remote-replay"
+                    | "remote-volume"
+            )
+        )
+    });
+    let mut expect = |phase: &str, role: &str, reply: &str| -> Result<()> {
+        let event = stream.next().context("short resource sequence")?;
+        ensure!(
+            event["phase"] == phase
+                && (role.is_empty() || event["role"] == role)
+                && (reply.is_empty() || event["reply"] == reply),
+            "expected {phase} {role} {reply}"
+        );
+        Ok(())
+    };
+    for role in ["controller", "successor"] {
+        expect("power-loss", role, "")?;
+    }
+    expect("election", "", "")?;
+    for role in ["storage", "network", "arbiter", "beta"] {
+        expect("live-barrier", role, "prepared")?;
+    }
+    expect("remote-cut", "", "")?;
+    let first = rows
+        .iter()
+        .find(|r| r["phase"] == "live-barrier" && r["reply"] == "sealed")
+        .and_then(|r| r["role"].as_str())
+        .context("missing seal")?;
+    let second = match first {
+        "storage" => "network",
+        "network" => "storage",
+        _ => bail!("unknown seal"),
+    };
+    for (role, reply) in [
+        (first, "sealed"),
+        ("arbiter", "partial refused"),
+        (second, "sealed"),
+        ("arbiter", "ownership committed"),
+        ("beta", "start permitted"),
+        ("storage", "granted"),
+        ("network", "granted"),
+    ] {
+        expect("live-barrier", role, reply)?;
+    }
+    expect("remote-ready", "", "")?;
+    expect("remote-replay", "", "")?;
+    expect("power-loss", "arbiter", "")?;
+    expect("remote-volume", "", "")?;
+    ensure!(stream.next().is_none(), "unexpected resource event");
+
+    for role in ["storage", "network"] {
+        let io = one(rows, "guest-counters", Some(role))?;
+        ensure!(
+            io["stage"] == "live"
+                && number(&io["accepted"][0])? > 0
+                && number(&io["accepted"][1])? > 0
+                && number(&io["blocked"][0])? > 0
+                && io["blocked"][1] == 0
+                && io["blocked_writes"][1] == 0,
+            "missing guest traffic or stale refusal on {role}"
+        );
+        let writes = number(&io["blocked_writes"][0])?;
+        ensure!(
+            if role == "storage" {
+                writes > 0 && writes < number(&io["blocked"][0])?
+            } else {
+                writes == 0
+            },
+            "wrong blocked operations on {role}"
+        );
+        let mut previous = 0;
+        for phase in ["overlap", "continued"] {
+            let r = one(rows, phase, Some(role))?;
+            let next = number(&r["next"])?;
+            ensure!(
+                r["active"] == 2
+                    && number(&r["new_refused"])? >= 2
+                    && number(&r["old_refused"])? > 0
+                    && number(&r["tls_rejected"])? > 0
+                    && next > previous,
+                "missing {phase} protection or progress on {role}"
+            );
+            previous = next;
+        }
+    }
+    let denied = json!(["write", "flush", "read", "reconnect"]);
+    let dest = one(guest, "destination-revoked", None)?;
+    let disk = dest["disk"].as_str().context("missing disk")?;
+    ensure!(
+        disk.len() == 64
+            && disk.bytes().all(|c| c.is_ascii_hexdigit())
+            && one(rows, "remote-volume", None)?["sha256"] == disk
+            && dest["denied"] == denied
+            && one(guest, "storage-revoked", None)?["retained_denied"] == denied,
+        "disk proof mismatch"
+    );
+    let mut last = None;
+    for phase in [
+        "storage-revoked",
+        "source-reaped",
+        "remote-grant",
+        "destination-writer",
+        "dispatch-intent",
+        "dispatched",
+        "application-receipt",
+        "destination-revoked",
+    ] {
+        one(guest, phase, None)?;
+        let pos = guest
+            .iter()
+            .position(|e| e["phase"] == phase)
+            .context("missing guest step")?;
+        ensure!(last.is_none_or(|p| p < pos), "out of order {phase}");
+        last = Some(pos);
+    }
+
+    let r = one(rows, "remote-replay", None)?;
+    let met = row["under_limit"] == true && row["live"]["under_limit"] == true;
+    ensure!(
+        r["instance"] == row["instance"]
+            && r["cut"] == row["cut"]
+            && r["stop_us"] == row["final_stop"]["through_dispatch_max_us"]
+            && r["transfer_us"] == row["live"]["transfer_us"]
+            && r["application_us"] == row["application_us"]
+            && r["deadline"] == met,
+        "replay binding mismatch"
+    );
+    ensure!(
+        result["cleanup"]["children_remaining"] == 0
+            && result["cleanup"]["scratch_removed"] == true
+            && result["passed"] == met,
+        "resource result mismatch"
+    );
+    if met {
+        let e = &result["evidence"];
+        let verified = one(rows, "verified", None)?;
+        ensure!(
+            e["instance"] == id
+                && e["live_io"] == true
+                && e["first_witness"] == first
+                && e["source"] == e["sealed"]
+                && e["source"] == verified["source"]
+                && e["destination"] == verified["destination"],
+            "wrong verified ownership"
+        );
+    } else {
+        ensure!(
+            result["error"] == "remote migration deadline missed, see transfer.json",
+            "unexpected failure"
+        );
+    }
+    Ok((id.to_owned(), first.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bind_resource_profiles() -> Result<()> {
+        let base =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/live-fence");
+        let mut pairs = ["sd4971", "sd4972", "sd4973"]
+            .into_iter()
+            .flat_map(|s| [base.join(s), base.join(s).join("guest")])
+            .collect::<Vec<_>>();
+        same_profile(&pairs)?;
+        pairs[4] = base.join("ld4971");
+        assert!(same_profile(&pairs).is_err());
+        let raw = fs::read_to_string(pairs[0].join("inputs.sha256"))?;
+        assert!(profile(&raw.replace(INPUTS[0], "missing")).is_err());
+        assert!(profile(&format!("{raw}{raw}")).is_err());
+        assert!(profile(&raw.replace("  tools/", "z  tools/")).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn bind_resource_and_guest_receipts() -> Result<()> {
+        let base =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/live-fence");
+        for (name, other) in [
+            ("sd4971", "sd4972"),
+            ("sd4972", "sd4973"),
+            ("sd4973", "ld4971"),
+        ] {
+            let dir = base.join(name);
+            let guest = dir.join("guest");
+            let row = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
+            let result = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
+            let rows = events(&dir)?;
+            let inside = events(&guest)?;
+            check(&dir, &guest, &row)?;
+            assert!(check(&dir, &base.join(other).join("guest"), &row).is_err());
+            for (key, tag, field) in [
+                ("phase", "remote-replay", "cut"),
+                ("phase", "remote-volume", "sha256"),
+                ("phase", "election", "owner"),
+                ("phase", "overlap", "tls_rejected"),
+                ("phase", "continued", "active"),
+                ("phase", "guest-counters", "blocked"),
+                ("transaction", "replay", "applied"),
+                ("action", "duplicate-next", "response"),
+                ("phase", "remote-ready", "instance"),
+                ("phase", "both-running", "disk_locked"),
+            ] {
+                let mut bad = rows.clone();
+                bad.iter_mut().find(|r| r[key] == tag).unwrap()[field] = Value::Null;
+                assert!(validate(&bad, &inside, &row, &result).is_err(), "{tag}");
+            }
+            let mut bad = rows.clone();
+            let commit = bad
+                .iter()
+                .position(|r| r["reply"] == "ownership committed")
+                .unwrap();
+            let start = bad
+                .iter()
+                .position(|r| r["reply"] == "start permitted")
+                .unwrap();
+            bad.swap(commit, start);
+            assert!(validate(&bad, &inside, &row, &result).is_err());
+            let mut missing = inside;
+            missing.retain(|r| r["phase"] != "remote-grant");
+            assert!(validate(&rows, &missing, &row, &result).is_err());
+        }
+        Ok(())
+    }
+}
+
+fn child_path(parent: &Path, log: &Path, prefix: &str) -> Result<PathBuf> {
+    let output = fs::read_to_string(log)?;
+    let mut paths = output
+        .lines()
+        .filter_map(|s| s.strip_prefix("Qualification evidence: "));
+    let child = Path::new(paths.next().context("missing child path")?);
+    ensure!(
+        paths.next().is_none()
+            && child.parent() == Some(parent)
+            && child
+                .file_name()
+                .is_some_and(|s| s.to_string_lossy().starts_with(prefix))
+            && fs::symlink_metadata(child)?.is_dir(),
+        "unexpected child evidence in {}",
+        log.display()
+    );
+    Ok(child.to_owned())
+}
+
+// Each Make invocation runs the same guarded single-transfer scenario.
+// Only an independently replayed deadline miss may advance a failed run.
+pub(crate) fn live_campaign(run: &Run) -> Result<Value> {
+    ensure!(
+        std::env::var_os("AOS_RESOURCE_INTERRUPT").is_none(),
+        "interruption trials must run individually"
+    );
+    let parent = run.dir.parent().context("no evidence parent")?;
+    let mut pairs = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (i, order) in ["storage", "network", "storage"].into_iter().enumerate() {
+        let label = format!("transfer-{}", i + 1);
+        let mut child = run.launch(
+            Command::new("make")
+                .arg("qualification-live-fence")
+                .arg(format!("AOS_FENCE_FIRST={order}"))
+                .env_remove("AOS_LAB_PARENT"),
+            &label,
+        )?;
+        // A failed wait cannot be confused with an ordinary nonzero Make exit.
+        let status = child.finish_status(1050)?;
+        ensure!(status.code().is_some(), "abnormal trial exit");
+        let outer = child_path(
+            parent,
+            &run.dir.join(format!("{label}.log")),
+            "cluster-remote-fence-",
+        )?;
+        let inner = child_path(parent, &outer.join("transfer.log"), "checkpoint-fp-move-")?;
+        run.event(json!({"phase":"pair","trial":i+1,"resource":outer,"guest":inner,"order":order,"exit":status.code()}))?;
+        let row = fp_trial(&inner, false)?;
+        let (id, first) = check(&outer, &inner, &row)?;
+        let timely = row["under_limit"] == true && row["live"]["under_limit"] == true;
+        ensure!(
+            seen.insert(id) && first == order && timely == status.success(),
+            "wrong trial, withdrawal order or exit status"
+        );
+        pairs.extend([outer, inner]);
+        same_profile(&pairs)?;
+    }
+    run.step(
+        "replay",
+        replay_command()
+            .arg("check-live-fence")
+            .arg("--")
+            .args(&pairs),
+        90,
+    )?;
+    Ok(json!({"pairs":pairs,"replay":"replay.log"}))
+}
+
+#[test]
+fn campaign_paths_are_unique_local_directories() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let log = dir.path().join("trial.log");
+    let child = dir.path().join("lab-1");
+    let link = dir.path().join("lab-2");
+    fs::create_dir(&child)?;
+    std::os::unix::fs::symlink(&child, &link)?;
+    let marker = format!("Qualification evidence: {}\n", child.display());
+    fs::write(&log, &marker)?;
+    assert_eq!(child_path(dir.path(), &log, "lab-")?, child);
+    assert!(child_path(dir.path(), &log, "guest-").is_err());
+    for s in [
+        String::new(),
+        marker.repeat(2),
+        format!("Qualification evidence: {}\n", link.display()),
+        format!("Qualification evidence: {}\n", dir.path().display()),
+    ] {
+        fs::write(&log, s)?;
+        assert!(child_path(dir.path(), &log, "lab-").is_err());
+    }
+    Ok(())
+}
+
+// Cargo can replace the directory entry during a nested build. Executing
+// the Linux process link directly keeps this worker's image pinned even
+// when readlink would return a path suffixed with " (deleted)".
+fn replay_command() -> Command {
+    Command::new("/proc/self/exe")
+}
+
+#[test]
+fn replay_after_executable_replacement() -> Result<()> {
+    const MARKER: &str = "AOS_TEST_REPLAY_REPLACED";
+    if std::env::var_os(MARKER).is_some() {
+        // Wait for the parent to remove its private link and close the pipe.
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        ensure!(!std::env::current_exe()?.exists());
+        let output = replay_command().arg("--list").output()?;
+        ensure!(
+            output.status.success()
+                && String::from_utf8(output.stdout)?
+                    .contains("replay_after_executable_replacement")
+        );
+        return Ok(());
+    }
+    // A freshly copied binary can still be open for writing in another
+    // test's forked child before exec. Link the already running image so
+    // there is never a writable descriptor or a cross-filesystem copy.
+    let image = std::env::current_exe()?;
+    let tmp = tempfile::tempdir_in(image.parent().context("test binary directory")?)?;
+    let copy = tmp.path().join("runner");
+    fs::hard_link(&image, &copy)?;
+    let mut child = Command::new(&copy)
+        .env(MARKER, "1")
+        .args(["replay_after_executable_replacement", "--nocapture"])
+        .stdin(Stdio::piped())
+        .spawn()?;
+    fs::remove_file(&copy)?;
+    drop(child.stdin.take());
+    ensure!(child.wait()?.success(), "replay child failed");
+    Ok(())
+}

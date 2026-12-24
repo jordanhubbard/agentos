@@ -20,6 +20,8 @@ mod drain;
 #[cfg(target_os = "linux")]
 pub mod lab;
 #[cfg(target_os = "linux")]
+mod reserved_events;
+#[cfg(target_os = "linux")]
 pub use cleanup::{guard, inner};
 mod guest_clock;
 mod soak;
@@ -120,6 +122,8 @@ enum Suite {
     ClusterAgents,
     #[cfg(target_os = "linux")]
     ClusterRemoteFence,
+    #[cfg(target_os = "linux")]
+    ClusterLiveSeries,
     #[cfg(target_os = "linux")]
     ClusterGateways,
     #[cfg(target_os = "linux")]
@@ -260,6 +264,12 @@ struct Run {
 }
 impl Run {
     fn event(&self, data: Value) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        if let Some(result) = reserved_events::append(&self.dir.join("events.jsonl"), || {
+            serde_json::to_vec(&json!({"us":self.start.elapsed().as_micros(),"event":data}))
+        }) {
+            return result;
+        }
         let mut out = File::options()
             .create(true)
             .append(true)
@@ -336,11 +346,15 @@ impl Run {
 struct Process(Child);
 impl Process {
     fn finish(&mut self, secs: u64) -> Result<()> {
+        let s = self.finish_status(secs)?;
+        ensure!(s.success(), "process failed: {s}");
+        Ok(())
+    }
+    fn finish_status(&mut self, secs: u64) -> Result<std::process::ExitStatus> {
         let start = Instant::now();
         loop {
             if let Some(s) = self.0.try_wait()? {
-                ensure!(s.success(), "process failed: {s}");
-                return Ok(());
+                return Ok(s);
             }
             ensure!(
                 start.elapsed() < Duration::from_secs(secs),
@@ -509,6 +523,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::ClusterAgents => "cluster-agents",
         #[cfg(target_os = "linux")]
         Suite::ClusterRemoteFence => "cluster-remote-fence",
+        #[cfg(target_os = "linux")]
+        Suite::ClusterLiveSeries => "cluster-live-series",
         #[cfg(target_os = "linux")]
         Suite::ClusterGateways => "cluster-gateways",
         #[cfg(target_os = "linux")]
@@ -719,6 +735,18 @@ pub fn run(args: Args) -> Result<()> {
 fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
     let name = suite_name(suite);
     let result = (|| -> Result<Value> {
+        #[cfg(target_os = "linux")]
+        if matches!(suite, Suite::CheckpointFpMove)
+            && std::env::var_os("AOS_RESERVED_EVENTS").is_some()
+        {
+            ensure!(
+                std::env::var("AOS_RESERVED_EVENTS").as_deref() == Ok("1")
+                    && std::env::var_os("AOS_REMOTE_LANES").is_some()
+                    && receipt == "scenario.json",
+                "reserved event file requires live resource worker"
+            );
+            reserved_events::enable(&run)?;
+        }
         if nix_kernel::enabled() {
             ensure!(
                 name == "nixos-efi-session"
@@ -785,7 +813,16 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             #[cfg(target_os = "linux")]
             Suite::ClusterAgents => quorum::membership::cold::node::test(&run),
             #[cfg(target_os = "linux")]
-            Suite::ClusterRemoteFence => quorum::remote::test(&run),
+            Suite::ClusterLiveSeries => receiver_series::live_campaign(&run),
+            #[cfg(target_os = "linux")]
+            Suite::ClusterRemoteFence => {
+                if std::env::var("AOS_RESOURCE_FENCE").as_deref() == Ok("live") {
+                    receiver_series::record_resource_inputs(&run)
+                        .and_then(|_| quorum::remote::test(&run))
+                } else {
+                    quorum::remote::test(&run)
+                }
+            }
             #[cfg(target_os = "linux")]
             Suite::ClusterGateways => quorum::membership::gateway::test(&run),
             #[cfg(target_os = "linux")]

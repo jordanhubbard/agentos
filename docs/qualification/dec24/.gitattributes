@@ -4,3 +4,8 @@ live-fence/*/guest/*.serial -text -whitespace
 live-fence/*.patch -text -whitespace
 trace-badge/*.patch -text -whitespace
 trace-inline/*.patch -text -whitespace
+trace-word/*.patch -text -whitespace
+live-sockets/*.patch -text -whitespace
+live-sockets/*/guest/*.console -text -whitespace
+live-sockets/*/guest/*.serial -text -whitespace
+live-sockets/*/guest/events.jsonl -text -whitespace

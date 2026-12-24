@@ -1,0 +1,1 @@
+PASS 256 full serial IPC buffer comparisons at 4-byte alignment

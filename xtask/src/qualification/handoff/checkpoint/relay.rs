@@ -61,6 +61,72 @@ pub(super) struct Trace {
     dropped: Option<usize>,
 }
 
+// Only for failed attribution. The first observed segment need not
+// be the lowest. Anchor at the lowest sequence in the small lab flow.
+// Repeated sequence space says nothing about payload equality.
+pub(super) fn download_ranges(
+    out: &Trace,
+    input: &Trace,
+    expected: usize,
+) -> Option<serde_json::Value> {
+    if [out, input]
+        .iter()
+        .any(|t| t.invalid || t.partial || t.omitted != 0 || t.samples.len() > LIMIT)
+    {
+        return None;
+    }
+    let data = input
+        .samples
+        .iter()
+        .filter(|s| s.service == 80 && s.bytes != 0);
+    let first = data.clone().next()?;
+    if first.client == 0
+        || input
+            .samples
+            .iter()
+            .chain(&out.samples)
+            .filter(|s| s.service == 80)
+            .any(|s| s.client != first.client || s.flags & 0x16 != 0x10)
+    {
+        return None;
+    }
+    // Each observation spans at most one IPv4 packet. Reject unrelated
+    // sequence space before computing a distance or recording any offsets.
+    let offset = |seq: u32| {
+        let delta = i64::from(seq.wrapping_sub(first.seq) as i32);
+        (delta.abs() <= (LIMIT * 65535) as i64).then_some(delta)
+    };
+    let base = data
+        .clone()
+        .map(|s| offset(s.seq))
+        .collect::<Option<Vec<_>>>()?
+        .into_iter()
+        .min()?;
+    let mut segments = Vec::new();
+    let mut wire = 0;
+    for s in data {
+        let start = offset(s.seq)? - base;
+        let bytes = i64::from(u16::try_from(s.bytes).ok()?);
+        segments.push((start, start + bytes));
+        wire += bytes;
+    }
+    let mut acks = Vec::new();
+    for s in out.samples.iter().filter(|s| s.service == 80) {
+        acks.push(offset(s.ack)? - base);
+    }
+    let mut ordered = segments.clone();
+    ordered.sort_unstable();
+    let (mut end, mut unique) = (0, 0);
+    for (lo, hi) in ordered {
+        unique += (hi - end.max(lo)).max(0);
+        end = end.max(hi);
+    }
+    Some(
+        serde_json::json!({"segments":segments,"acks":acks,"expected":expected,
+        "wire":wire,"unique":unique,"repeated":wire-unique,"internal_gaps":end-unique}),
+    )
+}
+
 // The split response is already established. Accept only the simple
 // lab case with no server FIN, no reset and no retransmitted data.
 // Refuse ambiguous flows without dropping the original coarse trace.
@@ -371,6 +437,50 @@ impl<R: Read> Read for Tap<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn report_ranges_without_accepting_ambiguous_data() {
+        let point = |seq, bytes| Sample {
+            us: 12,
+            service: 80,
+            flags: 16,
+            bytes,
+            client: 49152,
+            seq,
+            ack: 6,
+        };
+        let mut input = Trace {
+            samples: vec![
+                point(1, 3),
+                point(u32::MAX - 1, 4),
+                point(1, 3),
+                point(5, 1),
+            ],
+            ..Trace::default()
+        };
+        let mut out = Trace {
+            samples: vec![point(22, 0)],
+            ..Trace::default()
+        };
+        assert_eq!(
+            download_ranges(&out, &input, 8).unwrap(),
+            serde_json::json!({
+                "segments":[[3,6],[0,4],[3,6],[7,8]], "acks":[8],
+                "expected":8,"wire":11,"unique":7,"repeated":4,"internal_gaps":1
+            })
+        );
+        assert!(intervals(&out, &input, 1, 8).is_none());
+        out.samples[0].ack = 1 << 31;
+        assert!(download_ranges(&out, &input, 8).is_none());
+        out.samples[0].ack = 6;
+        input.partial = true;
+        assert!(download_ranges(&out, &input, 8).is_none());
+        input.partial = false;
+        out.omitted = 1;
+        assert!(download_ranges(&out, &input, 8).is_none());
+        out.omitted = 0;
+        input.samples[1].client += 1;
+        assert!(download_ranges(&out, &input, 8).is_none());
+    }
     #[test]
     fn attribution_requires_complete_ordered_observations() {
         let point = |us, service, flags, bytes| Sample {

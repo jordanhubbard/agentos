@@ -1,0 +1,5 @@
+Error: mixed resource inputs
+    resource copy differs from replay
+Error: reused resource instance
+Error: need three or more complete runs
+Error: application deadline missed

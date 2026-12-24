@@ -1,0 +1,4 @@
+{"round":0,"method":"fdatasync","median_ns":6462606,"p99_ns":8206249}
+{"round":1,"method":"O_DSYNC","median_ns":6450663,"p99_ns":7831971}
+{"round":2,"method":"O_DSYNC","median_ns":6462816,"p99_ns":8258904}
+{"round":3,"method":"fdatasync","median_ns":6442928,"p99_ns":8725495}

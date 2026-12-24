@@ -4,6 +4,9 @@ use super::*;
 use std::collections::BTreeSet;
 
 mod context;
+mod fence;
+pub(super) use fence::live_campaign;
+pub(crate) use fence::record_resource_inputs;
 mod job;
 mod loss;
 mod ownership;
@@ -1792,13 +1795,36 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     Ok(row)
 }
 
-pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
-    ensure!(runs.len() >= 3, "need three or more runs");
+pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
+    let stride = if fenced { 2 } else { 1 };
+    ensure!(
+        runs.len() >= 3 * stride && runs.len() % stride == 0,
+        "need three or more complete runs"
+    );
+    let mut resources = BTreeSet::new();
+    if fenced {
+        fence::same_profile(runs)?;
+    }
+    let mut orders = BTreeSet::new();
     let mut ids = BTreeSet::new();
     let mut cuts = BTreeSet::new();
     let mut rows: Vec<Value> = Vec::new();
-    for dir in runs {
-        let row = fp_trial(dir, false).with_context(|| dir.display().to_string())?;
+    for pair in runs.chunks_exact(stride) {
+        let dir = &pair[stride - 1];
+        let mut row = fp_trial(dir, false).with_context(|| dir.display().to_string())?;
+        if fenced {
+            let (id, order) =
+                fence::check(&pair[0], dir, &row).with_context(|| pair[0].display().to_string())?;
+            ensure!(resources.insert(id.clone()), "reused resource instance");
+            orders.insert(order.clone());
+            let reserved = fence::reserved(dir)?;
+            ensure!(
+                rows.first()
+                    .is_none_or(|r| r["resources"]["reserved"] == reserved),
+                "mixed event file modes"
+            );
+            row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
+        }
         ensure!(
             std::env::var_os("AOS_REQUIRE_LIVE").is_none() || row["live"].is_object(),
             "expected live migration"
@@ -1890,14 +1916,19 @@ pub fn check_fp_series(runs: &[PathBuf]) -> Result<()> {
         }
         rows.push(row);
     }
+    ensure!(
+        !fenced || orders.len() == 2,
+        "both withdrawal orders required"
+    );
     let shortened = rows[0]["context_mode"] != true
         // Drain coverage requires a completed signal below. Polling may
         // take longer than the corresponding fixed sleep.
-        || rows[0]["context_retry"]["drain"] == true
+        || (!fenced && rows[0]["context_retry"]["drain"] == true)
         || rows
             .iter()
             .any(|r| r["context_retry"]["shortened"].as_u64().unwrap_or(0) > 0);
-    let changed = (rows[0]["context_retry"]["paced"] != true
+    let changed = ((!fenced || rows[0]["context_retry"]["drain"] != true)
+        && rows[0]["context_retry"]["paced"] != true
         && rows[0]["context_retry"]["split"] != true)
         || rows
             .iter()

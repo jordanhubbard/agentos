@@ -50,6 +50,12 @@ enum Cmd {
         #[arg(required = true, num_args = 3..)]
         runs: Vec<std::path::PathBuf>,
     },
+    /// Alternate resource evidence and guest evidence paths for each transfer.
+    #[cfg(target_os = "linux")]
+    CheckLiveFence {
+        #[arg(required = true, num_args = 6..)]
+        pairs: Vec<std::path::PathBuf>,
+    },
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
     QualificationGuard(cmd_test::qualification::Args),
@@ -191,7 +197,9 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::CheckSoak { run, revision } => cmd_test::qualification::check_soak(&run, &revision),
         #[cfg(target_os = "linux")]
-        Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs),
+        Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs, false),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckLiveFence { pairs } => cmd_test::qualification::check_fp_series(&pairs, true),
         #[cfg(target_os = "linux")]
         Cmd::QualificationGuard(a) => cmd_test::qualification::guard(a),
         #[cfg(target_os = "linux")]

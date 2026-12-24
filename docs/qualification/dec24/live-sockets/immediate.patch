@@ -1,0 +1,23 @@
+diff --git a/tools/management/custody.c b/tools/management/custody.c
+index 4e404c58c8..5e8b84da44 100644
+--- a/tools/management/custody.c
++++ b/tools/management/custody.c
+@@ -4,6 +4,7 @@
+ #include <arpa/inet.h>
+ #include <fcntl.h>
+ #include <linux/fs.h>
++#include <netinet/tcp.h>
+ #include <openssl/ssl.h>
+ #include <poll.h>
+ #include <signal.h>
+@@ -51,6 +52,10 @@ static void setup(unsigned lane, int wrong)
+ 
+ static SSL *session(int fd, unsigned lane)
+ {
++    // Do not delay a second short TLS record behind the peer's ACK timer.
++    const int immediate = 1;
++    if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &immediate, sizeof immediate))
++        err(1, "TCP_NODELAY");
+     struct timeval limit = {.tv_sec = 2};
+     if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit) ||
+         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit))
