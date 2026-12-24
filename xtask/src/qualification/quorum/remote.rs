@@ -195,7 +195,7 @@ impl Machine {
         if let Some(links) = links {
             links.attach(&mut cmd, role)?;
         }
-        let mut process = run.launch(&mut cmd, &format!("{role}-vm"))?;
+        let mut process = service(run, &mut cmd, &format!("{role}-vm"))?;
         let mut monitor = Monitor::open(&qmp, &mut process)?;
         ensure!(
             monitor.call("query-name", json!({}))?["name"] == role
@@ -555,17 +555,29 @@ fn lose_leader(run: &Run, store: &mut Cluster) -> Result<usize> {
     Ok(index)
 }
 
+fn loss_child() -> bool {
+    std::env::var("AOS_RESOURCE_FENCE").as_deref() == Ok("loss")
+        && std::env::var("AOS_FENCE_CHILD").as_deref() == Ok("1")
+}
+fn service(run: &Run, cmd: &mut Command, name: &str) -> Result<Process> {
+    run.spawn_logged(cmd, name, std::process::Stdio::null(), false, !loss_child())
+}
+
 pub(in super::super) fn test(run: &Run) -> Result<Value> {
+    if std::env::var("AOS_RESOURCE_FENCE").as_deref() == Ok("loss") && !loss_child() {
+        return resources::loss::exercise(run);
+    }
     let id = format!(
         "{:016x}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_nanos() as u64
     );
-    let mut store = Cluster::bootstrap(run, &id, false, &USERS)?;
+    let mut store = Cluster::bootstrap_with(run, &id, false, &USERS, service)?;
     let split = match std::env::var_os("AOS_RESOURCE_FENCE") {
         None => false,
         Some(value) if value == "1" => true,
+        Some(_) if loss_child() => true,
         _ => bail!("unexpected resource fence mode"),
     };
     permissions(&store, split)?;

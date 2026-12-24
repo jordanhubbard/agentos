@@ -287,6 +287,16 @@ impl Run {
         input: Stdio,
         split: bool,
     ) -> Result<Process> {
+        self.spawn_logged(cmd, name, input, split, true)
+    }
+    fn spawn_logged(
+        &self,
+        cmd: &mut Command,
+        name: &str,
+        input: Stdio,
+        split: bool,
+        _bind: bool,
+    ) -> Result<Process> {
         let file = File::create(self.dir.join(format!("{name}.log")))?;
         // Do not parse diagnostics (e.g. election warnings) as protocol bytes.
         let errors = if split {
@@ -301,7 +311,9 @@ impl Run {
             .stdout(file)
             .stderr(errors);
         #[cfg(target_os = "linux")]
-        super::bind_to_launcher(cmd);
+        if _bind {
+            super::bind_to_launcher(cmd);
+        }
         Ok(Process(
             cmd.spawn().with_context(|| format!("launch {name}"))?,
         ))

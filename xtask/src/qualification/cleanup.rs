@@ -57,7 +57,7 @@ pub(super) fn protected(suite: Suite) -> bool {
         )
 }
 
-fn child(run: &Run, suite: Suite, mode: &str) -> Result<Command> {
+pub(super) fn child(run: &Run, suite: Suite, mode: &str) -> Result<Command> {
     let mut cmd = Command::new(std::env::current_exe()?);
     cmd.arg(mode)
         .arg(suite.to_possible_value().context("suite name")?.get_name())
@@ -173,7 +173,7 @@ fn publish(run: &Run, name: &str, value: &Value) -> Result<()> {
 // child. No other thread waits on its children. A child that exits
 // between the WNOHANG check and kill remains an unreaped zombie, so its
 // PID cannot be recycled in that interval. Never signal a process group.
-fn drain() -> Result<Vec<i32>> {
+pub(super) fn drain() -> Result<Vec<i32>> {
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut reaped = Vec::new();
     loop {
@@ -336,6 +336,7 @@ pub fn guard(args: Args) -> Result<()> {
     );
     let mut cmd = child(&run, args.suite, "qualification-inner")?;
     cmd.env_remove("AOS_GUEST_CUT")
+        .env_remove("AOS_FENCE_CHILD")
         .env_remove("AOS_OBSERVER_BOOT")
         .env_remove("AOS_SCRATCH_FD")
         .env_remove("AOS_SCRATCH_PATH")

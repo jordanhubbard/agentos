@@ -3,11 +3,17 @@
 //! public host forward, peer key, or QMP access.
 use super::*;
 use std::process::Stdio;
+pub(super) mod loss;
 
 const ROLES: [&str; 4] = ["alpha", "beta", "storage", "network"];
-fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32) -> Result<u32> {
+fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32, first: u32) -> Result<u32> {
     use std::os::{fd::OwnedFd, unix::net::UnixStream};
-    let (trigger, release) = UnixStream::pair()?;
+    let (trigger, local) = UnixStream::pair()?;
+    let release = if loss_child() {
+        UnixStream::connect(loss::socket())?
+    } else {
+        local
+    };
     let owner = format!("/bin/aos-owner {} 2 {}", links.id, links.service);
     let grant = "/bin/aos-custody wait-grant";
     let commands = [
@@ -39,7 +45,13 @@ fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32) -> Resul
     let mut jobs = Vec::new();
     for (node, (command, initial, response, input)) in nodes.into_iter().zip(commands) {
         let label = format!("barrier-{}", node.role);
-        let mut job = run.launch_input(node.tunnel().arg(command), &label, input, true)?;
+        let mut job = run.spawn_logged(
+            node.tunnel().arg(command),
+            &label,
+            input,
+            true,
+            !loss_child(),
+        )?;
         let log = run.dir.join(format!("{label}.log"));
         let started = Instant::now();
         while fs::read_to_string(&log)? != initial {
@@ -51,6 +63,17 @@ fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32) -> Resul
         }
         run.event(json!({"phase":"prepared","role":node.role,"response":initial.trim()}))?;
         jobs.push((job, label, log, format!("{initial}{response}")));
+    }
+    if loss_child() {
+        loss::cut(
+            run,
+            links,
+            frozen,
+            first,
+            nodes,
+            jobs.iter().map(|j| j.0 .0.id()).collect(),
+        )?;
+        bail!("launcher survived");
     }
     let last = observe_without_supervisor(
         run,
@@ -224,8 +247,11 @@ fn rpc(run: &Run, node: &Machine, label: &str, args: &str, expected: &str) -> Re
 }
 
 fn status(run: &Run, node: &Machine, label: &str) -> Result<[u32; 5]> {
-    let name = format!("{}-{label}", node.role);
-    let mut process = run.launch_query(node.ssh().arg("/bin/aos-custody 3"), &name)?;
+    read_status(run, node.ssh(), &node.role, label)
+}
+fn read_status(run: &Run, mut ssh: Command, role: &str, label: &str) -> Result<[u32; 5]> {
+    let name = format!("{role}-{label}");
+    let mut process = run.launch_query(ssh.arg("/bin/aos-custody 3"), &name)?;
     process.finish(12)?;
     let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
     let [active, next, old, new, bad]: [u32; 5] = response
@@ -235,7 +261,7 @@ fn status(run: &Run, node: &Machine, label: &str) -> Result<[u32; 5]> {
         .try_into()
         .ok()
         .context("invalid resource status")?;
-    run.event(json!({"role":node.role,"phase":label,"active":active,"next":next,"old_refused":old,"new_refused":new,"tls_rejected":bad}))?;
+    run.event(json!({"role":role,"phase":label,"active":active,"next":next,"old_refused":old,"new_refused":new,"tls_rejected":bad}))?;
     Ok([active, next, old, new, bad])
 }
 
@@ -445,7 +471,13 @@ pub(super) fn test(
         &format!("denied {id} 2"),
         "inactive refused",
     )?;
-    let promoted = promote(run, &links, [&arbiter, &new, &storage, &network], frozen)?;
+    let promoted = promote(
+        run,
+        &links,
+        [&arbiter, &new, &storage, &network],
+        frozen,
+        first,
+    )?;
     decide(run, &arbiter, "replay", &id, 2, service, false)?;
     verify_voters(run, &arbiter, &id, 2, retired)?;
     launch(run, &new, &id, 2, service, true)?;

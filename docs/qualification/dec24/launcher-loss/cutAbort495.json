@@ -1,0 +1,26 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [
+      4137675,
+      4137698,
+      90902,
+      91357,
+      91405,
+      3811,
+      21268,
+      4155331,
+      4169059,
+      4183761
+    ],
+    "scratch_removed": true,
+    "worker_status": "exit status: 1"
+  },
+  "elapsed_ms": 80273,
+  "error": "invalid arbiter response",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}

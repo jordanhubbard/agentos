@@ -4063,3 +4063,17 @@ report an explicit failed comparison first. Permit one fixed arbiter
 request over a private stream only after the observer sees the stopped
 worker. Require six increments from the replacement before resuming.
 Then repeat the independent read with the arbiter and all voters gone.
+
+## Launcher death before resource promotion (#495)
+
+For both withdrawal orders repeat the live partition scenario through
+loss of the controllers and one elected voter. Kill the process that
+spawned the services after all four SSH commands have reported their
+initial states. Require the test subreaper to observe SIGKILL and adopt
+exactly five VMs, two voters and four pending clients. Only then release
+the fixed arbiter request. Require all four successful exits and exact
+replies. Require advancing replacement receipts and increasing stale
+request refusals on both resource VMs, a held disk and port, a single
+on-disk transition at the sealed cursor, an untouched suffix and complete
+descendant cleanup. An unexpected death or absent barrier must fail.
+This tests process lifetime on one Linux host with a surviving harness.

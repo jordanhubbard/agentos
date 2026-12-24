@@ -2977,3 +2977,16 @@ During promotion the observer can release one preconfigured arbiter
 command through a private socket. It cannot select an owner or epoch.
 Its observer holds a pidfd to resume that process. Never direct these
 experiments at real machines or reuse lab storage for recovery.
+
+### Resource launcher death lab
+
+Only the nested loss test lets its voter, QEMU and four pre-armed SSH
+processes survive their direct parent. A Linux subreaper outside that
+parent and the normal cleanup guardian remain trusted. After a confirmed
+SIGKILL the subreaper checks the adopted process set and sends one byte
+to the pending arbiter SSH client. It holds no assigned voter identity.
+Its Unix account can read the staging directory, including privileged
+keys. It uses root SSH to read the two counters. Compromise of this
+account voids the experiment. No tenant or production service may
+access its socket, management ports or scratch. See the
+[launcher death trial](qualification/dec24/launcher-loss/README.md).

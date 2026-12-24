@@ -1,0 +1,12 @@
+--- a/xtask/src/qualification/quorum/remote/resources/loss.rs
++++ b/xtask/src/qualification/quorum/remote/resources/loss.rs
+@@ -169,8 +169,7 @@
+     let disk = cut.home.join("disk.raw");
+     held(run, &disk, cut.service, "after-death")?;
+     run.event(json!({"phase":"launcher-reaped","launcher":cut.launcher,"signal":status.signal(),"services":services,"clients":cut.clients}))?;
+-    let (mut trigger, _) = listener.accept()?;
+-    trigger.write_all(b"!")?;
++    let (trigger, _) = listener.accept()?;
+     drop(trigger);
+     replies(run, &cut)?;
+     let a = sample(run, &cut, "after-transfer")?;

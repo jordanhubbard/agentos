@@ -168,6 +168,15 @@ impl Cluster {
         Ok(this)
     }
     fn bootstrap(run: &Run, id: &str, spare: bool, principals: &[&str]) -> Result<Self> {
+        Self::bootstrap_with(run, id, spare, principals, Run::launch)
+    }
+    fn bootstrap_with(
+        run: &Run,
+        id: &str,
+        spare: bool,
+        principals: &[&str],
+        launch: fn(&Run, &mut Command, &str) -> Result<Process>,
+    ) -> Result<Self> {
         let private = private_dir().tempdir()?;
         let p = private.path();
         run.event(json!({"etcd":output(command("etcd").arg("--version"))?}))?;
@@ -189,7 +198,7 @@ impl Cluster {
         for i in 0..3 {
             let name = format!("n{i}");
             let mut cmd = member_command(i, id, clients, peers, p, p, &client_ca);
-            members.push(run.launch(&mut cmd, &name)?);
+            members.push(launch(run, &mut cmd, &name)?);
             commands.push(cmd);
         }
         let mut this = Self {

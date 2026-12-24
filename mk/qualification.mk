@@ -395,3 +395,8 @@ qualification-trace-scheduler-probe:
 qualification-trace-scheduler-replay:
 	@test -n "$$SCHED_WORK"
 	cargo test --locked --offline -p xtask --test trace_scheduler -- --include-ignored
+
+.PHONY: qualification-resource-loss
+qualification-resource-loss:
+	@test -n "$$MGMT_DEPS"
+	AOS_RESOURCE_FENCE=loss cargo xtask qualify cluster-remote-fence
