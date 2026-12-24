@@ -1,0 +1,373 @@
+[
+  {
+    "exact_dispatch": 99,
+    "long": [
+      {
+        "after_ns": 991264603,
+        "before_ns": 57856,
+        "before_ticks": 3591,
+        "generation": 36,
+        "notify_ticks": 61954018,
+        "post_dispatch": [
+          [
+            4,
+            66783
+          ],
+          [
+            1,
+            991007236
+          ],
+          [
+            3,
+            991116677
+          ],
+          [
+            2,
+            991173040
+          ],
+          [
+            3,
+            991289415
+          ],
+          [
+            1,
+            991310392
+          ]
+        ],
+        "sequence": 72,
+        "traced": true,
+        "wait_after_ns": [
+          990936588,
+          0,
+          0
+        ],
+        "wait_before_ns": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "after_ns": 501,
+        "before_ns": 991087069,
+        "before_ticks": 61942944,
+        "generation": 51,
+        "notify_ticks": 0,
+        "post_dispatch": [],
+        "sequence": 102,
+        "traced": false,
+        "wait_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "wait_before_ns": [
+          990888226,
+          0,
+          0
+        ]
+      },
+      {
+        "after_ns": 565,
+        "before_ns": 990275902,
+        "before_ticks": 61892249,
+        "generation": 57,
+        "notify_ticks": 0,
+        "post_dispatch": [],
+        "sequence": 114,
+        "traced": false,
+        "wait_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "wait_before_ns": [
+          990122036,
+          0,
+          0
+        ]
+      }
+    ],
+    "long_before": [
+      2,
+      0
+    ],
+    "long_signal": 1,
+    "median_gap_ns": [
+      10014,
+      36145,
+      95070,
+      19608,
+      16724
+    ],
+    "other_dispatch": 1,
+    "peak_notification": {
+      "after_ns": 991264603,
+      "before_ns": 57856,
+      "before_ticks": 3591,
+      "generation": 36,
+      "notify_ticks": 61954018,
+      "post_dispatch": [
+        [
+          4,
+          66783
+        ],
+        [
+          1,
+          991007236
+        ],
+        [
+          3,
+          991116677
+        ],
+        [
+          2,
+          991173040
+        ],
+        [
+          3,
+          991289415
+        ],
+        [
+          1,
+          991310392
+        ]
+      ],
+      "sequence": 72,
+      "traced": true,
+      "wait_after_ns": [
+        990936588,
+        0,
+        0
+      ],
+      "wait_before_ns": [
+        0,
+        0,
+        0
+      ]
+    },
+    "signals_with_collector": 100
+  },
+  {
+    "exact_dispatch": 100,
+    "long": [
+      {
+        "after_ns": 668,
+        "before_ns": 990591188,
+        "before_ticks": 61911944,
+        "generation": 2,
+        "notify_ticks": 0,
+        "post_dispatch": [],
+        "sequence": 3,
+        "traced": false,
+        "wait_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "wait_before_ns": [
+          990344867,
+          0,
+          0
+        ]
+      }
+    ],
+    "long_before": [
+      1,
+      0
+    ],
+    "long_signal": 0,
+    "median_gap_ns": [
+      11101,
+      39823,
+      103415,
+      20183,
+      16957
+    ],
+    "other_dispatch": 0,
+    "peak_notification": {
+      "after_ns": 296570,
+      "before_ns": 116406,
+      "before_ticks": 7240,
+      "generation": 59,
+      "notify_ticks": 18541,
+      "post_dispatch": [
+        [
+          3,
+          150281
+        ],
+        [
+          2,
+          217407
+        ],
+        [
+          3,
+          348694
+        ],
+        [
+          1,
+          386735
+        ]
+      ],
+      "sequence": 117,
+      "traced": true,
+      "wait_after_ns": [
+        0,
+        0,
+        0
+      ],
+      "wait_before_ns": [
+        0,
+        0,
+        0
+      ]
+    },
+    "signals_with_collector": 100
+  },
+  {
+    "exact_dispatch": 99,
+    "long": [
+      {
+        "after_ns": 991069715,
+        "before_ns": 63276,
+        "before_ticks": 3924,
+        "generation": 33,
+        "notify_ticks": 61941825,
+        "post_dispatch": [
+          [
+            4,
+            72130
+          ],
+          [
+            1,
+            990822792
+          ],
+          [
+            3,
+            990918913
+          ],
+          [
+            2,
+            990978645
+          ],
+          [
+            3,
+            991089818
+          ],
+          [
+            1,
+            991116444
+          ]
+        ],
+        "sequence": 65,
+        "traced": true,
+        "wait_after_ns": [
+          990747549,
+          0,
+          0
+        ],
+        "wait_before_ns": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "after_ns": 243603,
+        "before_ns": 991050737,
+        "before_ticks": 61940644,
+        "generation": 81,
+        "notify_ticks": 15200,
+        "post_dispatch": [
+          [
+            3,
+            991074504
+          ],
+          [
+            2,
+            991140056
+          ],
+          [
+            3,
+            991256459
+          ],
+          [
+            1,
+            991277457
+          ]
+        ],
+        "sequence": 161,
+        "traced": true,
+        "wait_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "wait_before_ns": [
+          990911607,
+          0,
+          0
+        ]
+      }
+    ],
+    "long_before": [
+      0,
+      1
+    ],
+    "long_signal": 1,
+    "median_gap_ns": [
+      9960,
+      36216,
+      94929,
+      19338,
+      16830
+    ],
+    "other_dispatch": 1,
+    "peak_notification": {
+      "after_ns": 991069715,
+      "before_ns": 63276,
+      "before_ticks": 3924,
+      "generation": 33,
+      "notify_ticks": 61941825,
+      "post_dispatch": [
+        [
+          4,
+          72130
+        ],
+        [
+          1,
+          990822792
+        ],
+        [
+          3,
+          990918913
+        ],
+        [
+          2,
+          990978645
+        ],
+        [
+          3,
+          991089818
+        ],
+        [
+          1,
+          991116444
+        ]
+      ],
+      "sequence": 65,
+      "traced": true,
+      "wait_after_ns": [
+        990747549,
+        0,
+        0
+      ],
+      "wait_before_ns": [
+        0,
+        0,
+        0
+      ]
+    },
+    "signals_with_collector": 100
+  }
+]

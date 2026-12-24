@@ -475,3 +475,9 @@ qualification-trace-controls-report:
 	@test -n "$$TRACE_CONTROLS"
 	cargo test --locked --offline -p xtask --lib trace_controls::capture -- --ignored
 	@test -s "$$TRACE_CONTROLS/controls.json"
+
+.PHONY: qualification-trace-signal-replay
+qualification-trace-signal-replay:
+	@test -n "$$SCHED_WORK"
+	cargo test --locked --offline -p xtask --test trace_wait -- --ignored --exact signal::capture
+	@test -s "$$SCHED_WORK/signal.json"

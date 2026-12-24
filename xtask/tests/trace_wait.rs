@@ -5,6 +5,8 @@ use serde_json::{json, Value};
 use std::{fs, path::Path};
 #[path = "trace_wait/batch.rs"]
 mod batch;
+#[path = "trace_wait/signal.rs"]
+mod signal;
 
 #[derive(Default)]
 struct Window {

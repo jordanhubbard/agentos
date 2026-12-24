@@ -3026,6 +3026,8 @@ and exports only roles, event order and relative host times. The
 requester receives no kernel objects or scheduling privileges. The
 probe trusts the pinned kernel, marker instructions and host clock.
 
+The [direct signal observer](qualification/dec24/trace-signal/README.md) shares the release queue probe trust boundary. The alternate image allocates eight times the scheduling context storage for selected roles. Neither experiment adds a guest endpoint or grants scheduling control to the requester.
+
 ### Guest I/O fencing experiment
 
 The [guest trial](qualification/dec24/guest-fence/README.md) trusts the

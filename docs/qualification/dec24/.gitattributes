@@ -53,3 +53,7 @@ trace-controls/*.log -text -whitespace
 trace-uart/pressure/*.log -text -whitespace
 trace-uart/*.patch -text -whitespace
 trace-uart/period/*.log -text -whitespace
+trace-signal/*.patch -text -whitespace
+trace-signal/*.log -text -whitespace
+trace-signal/refill/*.log -text -whitespace
+trace-signal/observed/*.log -text -whitespace

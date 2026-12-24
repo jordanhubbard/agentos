@@ -1,0 +1,581 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --timeout-secs 300
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --timeout-secs 300`
+[xtask:test] Building BOARD=qemu_virt_aarch64 selection=none...
+make[1]: Entering directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9'
+board/qemu_virt_aarch64/release/elf/sel4.elf: OK
+board/x86_64_generic/release/elf/sel4.elf: OK
+board/x86_64_generic_vtx/release/elf/sel4.elf: OK
+board/qemu_virt_riscv64/release/elf/sel4.elf: OK
+board/x86_64_generic/release/elf/sel4_32.elf: OK
+board/x86_64_generic_vtx/release/elf/sel4_32.elf: OK
+board/qemu_virt_aarch64/release/lib/microkit.ld: OK
+board/x86_64_generic/release/lib/microkit.ld: OK
+board/x86_64_generic_vtx/release/lib/microkit.ld: OK
+board/qemu_virt_riscv64/release/lib/microkit.ld: OK
+Candidate version, kernel hashes and required header presence verified.
+✓ Microkit SDK 2.3.1-agentos-e60776ac-cr2: /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080
+
+╔══════════════════════════════════════════╗
+║   agentOS — building kernel (qemu_virt_aarch64)   ║
+╚══════════════════════════════════════════╝
+
+make[2]: Entering directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/kernel/agentos-root-task'
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/guest_vmm_primary.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/pd_entry.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/log.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/guest_vmm_primary.elf
+cargo run -p xtask -- gen-pd-bundle \
+	--system /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos-child-spawn-test.toml \
+	--pd-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64 \
+	--out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos_pd_bundle.bin \
+	--manifest-out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos_pd_manifest.bin \
+	--pubkey-header-out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/boot_manifest_pubkey.h  \
+	--anchor-selection-stamp /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/trust_anchor_selection.stamp
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/cargo/debug/xtask gen-pd-bundle --system /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos-child-spawn-test.toml --pd-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64 --out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos_pd_bundle.bin --manifest-out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos_pd_manifest.bin --pubkey-header-out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/boot_manifest_pubkey.h --anchor-selection-stamp /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/trust_anchor_selection.stamp`
+[gen-pd-bundle] wrote /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos_pd_bundle.bin: 3365520 bytes, 16 PD(s)
+[gen-pd-bundle] WARNING: AGENTOS_BUNDLE_SIGNING_KEY points at the well-known in-tree DEVELOPMENT key (kernel/agentos-root-task/keys/dev_signing_key.seed). This key is DEVELOPMENT-SIGNED and must not be treated as coming from any trusted build pipeline, regardless of which trust anchor tier this build selects.
+[gen-pd-bundle] wrote /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos_pd_manifest.bin: 1376 bytes, 16 entries, trust anchor tier VENDOR (vendor key present, mok key absent), signed with DEVELOPMENT key (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/kernel/agentos-root-task/keys/dev_signing_key.seed)
+[gen-pd-bundle] wrote /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/boot_manifest_pubkey.h
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9 -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DBOARD_qemu_virt_aarch64 -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64 -DAGENTOS_CHILD_SPAWN_TEST=1 src/main.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_main.o
+cd /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64 && llvm-objcopy \
+	--input-target=binary \
+	--output-target=elf64-littleaarch64 \
+	--binary-architecture=aarch64 \
+	--rename-section .data=.pd_bundle,alloc,load,data,contents \
+	--redefine-sym _binary_agentos_pd_bundle_bin_start=__pd_bundle_start \
+	--redefine-sym _binary_agentos_pd_bundle_bin_end=__pd_bundle_end \
+	--redefine-sym _binary_agentos_pd_bundle_bin_size=__pd_bundle_size \
+	agentos_pd_bundle.bin agentos_pd_bundle.o
+cd /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64 && llvm-objcopy \
+	--input-target=binary \
+	--output-target=elf64-littleaarch64 \
+	--binary-architecture=aarch64 \
+	--rename-section .data=.pd_manifest,alloc,load,data,contents \
+	--redefine-sym _binary_agentos_pd_manifest_bin_start=__pd_manifest_start \
+	--redefine-sym _binary_agentos_pd_manifest_bin_end=__pd_manifest_end \
+	--redefine-sym _binary_agentos_pd_manifest_bin_size=__pd_manifest_size \
+	agentos_pd_manifest.bin agentos_pd_manifest.o
+ld.lld  -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/tools/ld/root_task.ld /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_start_aarch64.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_main.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_ep_alloc.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_cap_accounting.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_pd_tcb.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_ut_alloc.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_pd_vspace.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_cap_audit.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_vos_create.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_pd_bundle_stub.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_authority_kindmap.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_boot_manifest.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_system_desc_aarch64.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_inspect_snapshot.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/rt_authority.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/sha256_mini.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/ed25519_verify.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/monocypher.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/trust_anchor.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos_pd_bundle.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos_pd_manifest.o -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/root_task.elf
+make -C /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/kernel/loader \
+	BUILD_DIR=/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64 \
+	AGENTOS_ARCH=aarch64
+make[3]: Entering directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/kernel/loader'
+make[3]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/kernel/loader'
+cargo run -p xtask -- gen-image \
+	--arch aarch64 \
+	--system /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos-child-spawn-test.toml \
+	--kernel /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf \
+	--root-task /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/root_task.elf \
+	--pd-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64 \
+	--out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos.img
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/cargo/debug/xtask gen-image --arch aarch64 --system /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos-child-spawn-test.toml --kernel /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf --root-task /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/root_task.elf --pd-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64 --out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos.img`
+[gen-image] wrote /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos.img: 7809792 bytes, 16 PD(s), arch=aarch64
+make[2]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/kernel/agentos-root-task'
+
+✓ Build complete: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/qemu_virt_aarch64/agentos.img
+
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9'
+[xtask:test] Launching QEMU for board=qemu_virt_aarch64...
+[xtask:test] QEMU stderr: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/_build/tmp/agentos-qemu-qus7lr.qemu.stderr
+[xtask:test] QEMU pid=1321920
+[xtask:test] peer timing {"baseline_max":8988,"baseline_median":3682.5,"baseline_p99":8929,"calls_per_sample":1,"hz":62500000,"median_rate_loss":0.7558104837372766,"p99_latency_increase":6936.590883637586,"pairs":100,"peak_phases":[{"generation":38,"ipc":8921,"notify":0,"traced":0,"validation_and_publish":67},{"generation":81,"ipc":4152,"notify":15200,"traced":1,"validation_and_publish":61936492}],"traced_max":61955844,"traced_median":15080.5,"traced_p99":61945749,"within_cost_target":false}
+
+=== Serial output ===
+
+agentOS loader
+image magic: 0x4147454e544f5300
+image ok, loading kernel...
+kernel loaded: pstart=0x0000000060000000 pend=0x0000000060242000 entry=0x000000ffc0000000
+loading root_task...
+root_task loaded: pstart=0x0000000068000000 pend=0x0000000068388000 entry=0x0000000068000000
+setting up page tables...
+enabling MMU...
+MMU enabled, jumping to seL4...
+[rt] UART mapped, direct PL011 output active
+[rt] serial transfer frame cap err=0x0000000000000000
+[rt] GIC vCPU frame cap err=0x0000000000000000 cap=0x000000000000066e
+[rt] virtio-mmio frame cap err=0x0000000000000000 cap=0x000000000000066f
+[rt] host blk virtio-mmio frame cap err=0x0000000000000000 cap=0x0000000000000670
+[rt] host blk magic=0x0000000074726976 version=0x0000000000000002 device=0x0000000000000000
+[rt] host net virtio-mmio frame cap err=0x0000000000000000 cap=0x0000000000000674
+[rt] entropy queue frame allocation err=0x0000000000000000
+[rt] host secondary block page cap err=0x0000000000000000 cap=0x0000000000000677
+[rt] devUT pa=0x0000000000000000 sz=0x0000000008000000
+[rt] devUT pa=0x0000000008001000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008002000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008004000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008008000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008011000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008012000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008014000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008018000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008020000 sz=0x0000000000010000
+[rt] devUT pa=0x0000000008031000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008032000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008034000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008038000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008040000 sz=0x0000000000040000
+[rt] devUT pa=0x0000000008080000 sz=0x0000000000080000
+[rt] devUT pa=0x0000000008100000 sz=0x0000000000100000
+[rt] devUT pa=0x0000000008200000 sz=0x0000000000200000
+[rt] devUT pa=0x0000000008400000 sz=0x0000000000400000
+[rt] devUT pa=0x0000000008800000 sz=0x0000000000800000
+[rt] devUT pa=0x0000000009000000 sz=0x0000000001000000
+[rt] devUT pa=0x000000000a000000 sz=0x0000000002000000
+[rt] devUT pa=0x000000000c000000 sz=0x0000000004000000
+[rt] devUT pa=0x0000000010000000 sz=0x0000000010000000
+[rt] devUT pa=0x0000000020000000 sz=0x0000000020000000
+[rt] devUT pa=0x0000000040000000 sz=0x0000000020000000
+[rt] devUT pa=0x00000000c0000000 sz=0x0000000040000000
+[rt] devUT pa=0x0000000100000000 sz=0x0000000100000000
+[rt] devUT pa=0x0000000200000000 sz=0x0000000200000000
+[rt] devUT pa=0x0000000400000000 sz=0x0000000400000000
+[rt] devUT pa=0x0000000800000000 sz=0x0000000800000000
+[rt] devUT pa=0x0000001000000000 sz=0x0000001000000000
+[rt] devUT pa=0x0000002000000000 sz=0x0000002000000000
+[rt] devUT pa=0x0000004000000000 sz=0x0000004000000000
+[rt] devUT pa=0x0000008000000000 sz=0x0000008000000000
+[rt] fault_ep=0x0000000000000678 fe=0x0000000000000000
+[rt] early guest RAM large-page reservation err=0x0000000000000000
+[rt] ================================================================
+[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch
+[rt] ================================================================
+[rt] boot manifest OK: signature verified
+[rt] WARNING: DEVELOPMENT-signed image (dev key, not for production use)
+[rt] starting 0x0000000000000010 PDs
+[rt] pd[0x0000000000000000] nameserver: vspace...
+[rt] pd elf nameserver.elf found @0x0000000068051440 sz=0x000000000002e4d0 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003ea vspace=0x000000000000089b ipc_va=0x0000000010000000 ipc_cap=0x00000000000008af
+[rt] pd TCB ok tcb=0x00000000000003eb
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] reply_slot=0x00000000000008b4
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000001] log_drain: vspace...
+[rt] pd elf log_drain.elf found @0x000000006807f910 sz=0x000000000002aa20 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003f0 vspace=0x00000000000008b5 ipc_va=0x0000000010000000 ipc_cap=0x00000000000008cc
+[rt] pd TCB ok tcb=0x00000000000003f1
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] serial transfer page map err=0x0000000000000000
+[rt] reply_slot=0x00000000000008e1
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000002] serial_pd: vspace...
+[rt] pd elf serial_pd.elf found @0x00000000680aa330 sz=0x0000000000029c90 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003f6 vspace=0x00000000000008e2 ipc_va=0x0000000010000000 ipc_cap=0x00000000000008f5
+[rt] pd TCB ok tcb=0x00000000000003f7
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[serial_pd] PL011 UART ready — 115200 8N1
+[log_drain] starting — agentOS log drain
+[log_drain] ready — waiting for PD ring registrations
+[36m[nameserver][0m 
+[36m[nameserver][0m ╔══════════════════════════════════════╗
+[36m[nameserver][0m ║           agentOS v0.1.0             ║
+[36m[nameserver][0m ║  The OS for Agents, by Agents        ║
+[36m[nameserver][0m ╚══════════════════════════════════════╝
+[36m[nameserver][0m [boot] protection domain: nameserver starting
+[36m[nameserver][0m [nameserver] ready — service discovery active
+[36m[fault_handler][0m [fault_handler] Initialized. capacity=5000+ fault entries, 48B each
+[36m[fault_handler][0m [fault_handler] ring self-check: PASS va=0x0000000032000000 magic=0x00000000fa17dead capacity=0x00000000000013b0 span=0x000000000003ffff
+[36m[fault_handler][0m [fault_handler] Ready — priority 250, passive, monitoring all PD faults
+[36m[virtio_blk][0m 
+[36m[virtio_blk][0m ╔══════════════════════════════════════╗
+[36m[virtio_blk][0m ║           agentOS v0.1.0             ║
+[36m[virtio_blk][0m ║  The OS for Agents, by Agents        ║
+[36m[virtio_blk][0m ╚══════════════════════════════════════╝
+[36m[virtio_blk][0m [boot] protection domain: virtio_blk starting
+[36m[virtio_blk][0m [virtio_blk] Initializing virtio-blk driver...
+[36m[virtio_blk][0m [virtio_blk] WARNING: device absent, all ops return BLK_ERR_NODEV
+[36m[block_pd][0m 
+[36m[block_pd][0m ╔══════════════════════════════════════╗
+[36m[block_pd][0m ║           agentOS v0.1.0             ║
+[36m[block_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[block_pd][0m ╚══════════════════════════════════════╝
+[36m[block_pd][0m [boot] protection domain: block_pd starting
+[36m[blk_virt][0m 
+[36m[blk_virt][0m ╔══════════════════════════════════════╗
+[36m[blk_virt][0m ║           agentOS v0.1.0             ║
+[36m[blk_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[blk_virt][0m ╚══════════════════════════════════════╝
+[36m[blk_virt][0m [boot] protection domain: blk_virt starting
+[36m[blk_virt][0m [blk_virt] READY: contract v5, persistent wakeups, capability-bound clients/media, no device caps
+[36m[net_pd][0m 
+[36m[net_pd][0m ╔══════════════════════════════════════╗
+[36m[net_pd][0m ║           agentOS v0.1.0             ║
+[36m[net_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[net_pd][0m ╚══════════════════════════════════════╝
+[36m[net_pd][0m [boot] protection domain: net_pd starting
+[36m[net_pd][0m [net_pd] Initialising net_pd (raw seL4 IPC, no priority constraint)
+[36m[net_pd][0m [net_pd] HOST_READY: virtio-net bus.16 at 0x06200000 with private DMA
+[36m[net_pd][0m [net_pd] READY — max_clients=16 hw=1
+[36m[net_virt][0m 
+[36m[net_virt][0m ╔══════════════════════════════════════╗
+[36m[net_virt][0m ║           agentOS v0.1.0             ║
+[36m[net_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[net_virt][0m ╚══════════════════════════════════════╝
+[36m[net_virt][0m [boot] protection domain: net_virt starting
+[36m[net_virt][0m [net_virt] READY: contract v6, isolated capability-bound clients, no device caps
+[36m[serial_virt][0m [serial_virt] READY: isolated serial queue service v4
+[36m[entropy_pd][0m 
+[36m[entropy_pd][0m ╔══════════════════════════════════════╗
+[36m[entropy_pd][0m ║           agentOS v0.1.0             ║
+[36m[entropy_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[entropy_pd][0m ╚══════════════════════════════════════╝
+[36m[entropy_pd][0m [boot] protection domain: entropy_pd starting
+[36m[entropy_pd][0m [entropy_pd] WARNING: no virtio-rng device frame provisioned; serving AOS_ENTROPY_ERR_UNAVAILABLE
+[36m[block_pd][0m [block_pd] Ready — passive prio 165, 8 handle slots, virtio transport on ch1
+[cc_pd] STATUS after FEAT_OK write=0x000000000000000b
+[36m[child_spawn_parent][0m peer 001 status ok
+[36m[child_spawn_parent][0m peer 002 status ok
+[cc_pd] VirtIO serial ready
+agentOS boot complete
+[36m[child_spawn_parent][0m peer 003 status ok
+[36m[child_spawn_parent][0m peer 004 status ok
+[36m[child_spawn_parent][0m peer 005 status ok
+[36m[child_spawn_parent][0m peer 006 status ok
+[36m[child_spawn_parent][0m peer 007 status ok
+[36m[child_spawn_parent][0m peer 008 status ok
+[36m[child_spawn_parent][0m peer 009 status ok
+[36m[child_spawn_parent][0m peer 010 status ok
+[36m[child_spawn_parent][0m peer 011 status ok
+[36m[child_spawn_parent][0m peer 012 status ok
+[36m[child_spawn_parent][0m peer 013 status ok
+[36m[child_spawn_parent][0m peer 014 status ok
+[36m[child_spawn_parent][0m peer 015 status ok
+[36m[child_spawn_parent][0m peer 016 status ok
+[36m[child_spawn_parent][0m peer 017 status ok
+[36m[child_spawn_parent][0m peer 018 status ok
+[36m[child_spawn_parent][0m peer 019 status ok
+[36m[child_spawn_parent][0m peer 020 status ok
+[36m[child_spawn_parent][0m peer 021 status ok
+[36m[child_spawn_parent][0m peer 022 status ok
+[36m[child_spawn_parent][0m peer 023 status ok
+[36m[child_spawn_parent][0m peer 024 status ok
+[36m[child_spawn_parent][0m peer 025 status ok
+[36m[child_spawn_parent][0m peer 026 status ok
+[36m[child_spawn_parent][0m peer 027 status ok
+[36m[child_spawn_parent][0m peer 028 status ok
+[36m[child_spawn_parent][0m peer 029 status ok
+[36m[child_spawn_parent][0m peer 030 status ok
+[36m[child_spawn_parent][0m peer 031 status ok
+[36m[child_spawn_parent][0m peer 032 status ok
+[36m[child_spawn_parent][0m peer 033 status ok
+[36m[child_spawn_parent][0m peer 034 status ok
+[36m[child_spawn_parent][0m peer 035 status ok
+[36m[child_spawn_parent][0m peer 036 status ok
+[36m[child_spawn_parent][0m peer 037 status ok
+[36m[child_spawn_parent][0m peer 038 status ok
+[36m[child_spawn_parent][0m peer 039 status ok
+[36m[child_spawn_parent][0m peer 040 status ok
+[36m[child_spawn_parent][0m peer 041 status ok
+[36m[child_spawn_parent][0m peer 042 status ok
+[36m[child_spawn_parent][0m peer 043 status ok
+[36m[child_spawn_parent][0m peer 044 status ok
+[36m[child_spawn_parent][0m peer 045 status ok
+[36m[child_spawn_parent][0m peer 046 status ok
+[36m[child_spawn_parent][0m peer 047 status ok
+[36m[child_spawn_parent][0m peer 048 status ok
+[36m[child_spawn_parent][0m peer 049 status ok
+[36m[child_spawn_parent][0m peer 050 status ok
+[36m[child_spawn_parent][0m peer 051 status ok
+[36m[child_spawn_parent][0m peer 052 status ok
+[36m[child_spawn_parent][0m peer 053 status ok
+[36m[child_spawn_parent][0m peer 054 status ok
+[36m[child_spawn_parent][0m peer 055 status ok
+[36m[child_spawn_parent][0m peer 056 status ok
+[36m[child_spawn_parent][0m peer 057 status ok
+[36m[child_spawn_parent][0m peer 058 status ok
+[36m[child_spawn_parent][0m peer 059 status ok
+[36m[child_spawn_parent][0m peer 060 status ok
+[36m[child_spawn_parent][0m peer 061 status ok
+[36m[child_spawn_parent][0m peer 062 status ok
+[36m[child_spawn_parent][0m peer 063 status ok
+[36m[child_spawn_parent][0m peer 064 status ok
+[36m[child_spawn_parent][0m peer 065 status ok
+[36m[child_spawn_parent][0m peer 066 status ok
+[36m[child_spawn_parent][0m peer 067 status ok
+[36m[child_spawn_parent][0m peer 068 status ok
+[36m[child_spawn_parent][0m peer 069 status ok
+[36m[child_spawn_parent][0m peer 070 status ok
+[36m[child_spawn_parent][0m peer 071 status ok
+[36m[child_spawn_parent][0m peer 072 status ok
+[36m[child_spawn_parent][0m peer 073 status ok
+[36m[child_spawn_parent][0m peer 074 status ok
+[36m[child_spawn_parent][0m peer 075 status ok
+[36m[child_spawn_parent][0m peer 076 status ok
+[36m[child_spawn_parent][0m peer 077 status ok
+[36m[child_spawn_parent][0m peer 078 status ok
+[36m[child_spawn_parent][0m peer 079 status ok
+[36m[child_spawn_parent][0m peer 080 status ok
+[36m[child_spawn_parent][0m peer 081 status ok
+[36m[child_spawn_parent][0m peer 082 status ok
+[36m[child_spawn_parent][0m peer 083 status ok
+[36m[child_spawn_parent][0m peer 084 status ok
+[36m[child_spawn_parent][0m peer 085 status ok
+[36m[child_spawn_parent][0m peer 086 status ok
+[36m[child_spawn_parent][0m peer 087 status ok
+[36m[child_spawn_parent][0m peer 088 status ok
+[36m[child_spawn_parent][0m peer 089 status ok
+[36m[child_spawn_parent][0m peer 090 status ok
+[36m[child_spawn_parent][0m peer 091 status ok
+[36m[child_spawn_parent][0m peer 092 status ok
+[36m[child_spawn_parent][0m peer 093 status ok
+[36m[child_spawn_parent][0m peer 094 status ok
+[36m[child_spawn_parent][0m peer 095 status ok
+[36m[child_spawn_parent][0m peer 096 status ok
+[36m[child_spawn_parent][0m peer 097 status ok
+[36m[child_spawn_parent][0m peer 098 status ok
+[36m[child_spawn_parent][0m peer 099 status ok
+[36m[child_spawn_parent][0m peer 100 status ok
+[36m[child_spawn_parent][0m producer reports incomplete writes=0x00000020
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m .............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 38 0 8921 67 0
+peer-phases 81 1 4152 61936492 15200
+signal-phases 1 1 8610 7882 12757
+peer-ticks 1 4377 29249
+signal-phases 2 1 3160 120 10689
+peer-ticks 2 4922 13969
+signal-phases 3 1 6353 125 14607
+peer-ticks 3 3041 21085
+signal-phases 4 1 3097 94 11818
+peer-ticks 4 6530 15009
+signal-phases 5 1 5604 162 12674
+peer-ticks 5 3277 18440
+signal-phases 6 1 3152 147 11948
+peer-ticks 6 8929 15247
+signal-phases 7 1 6958 148 12649
+peer-ticks 7 3200 19755
+signal-phases 8 1 3543 117 10645
+peer-ticks 8 5509 14305
+signal-phases 9 1 3420 142 9988
+peer-ticks 9 3389 13550
+signal-phases 10 1 3497 134 10491
+peer-ticks 10 5089 14122
+signal-phases 11 1 5064 140 11931
+peer-ticks 11 3466 17135
+signal-phases 12 1 3041 86 9840
+peer-ticks 12 3618 12967
+signal-phases 13 1 6785 722 12166
+peer-ticks 13 3187 19673
+signal-phases 14 1 5332 124 11314
+peer-ticks 14 4853 16770
+signal-phases 15 1 5700 132 11431
+peer-ticks 15 3367 17263
+signal-phases 16 1 3816 165 11613
+peer-ticks 16 5844 15594
+signal-phases 17 1 4440 116 11644
+peer-ticks 17 3350 16200
+signal-phases 18 1 3215 141 10863
+peer-ticks 18 5972 14219
+signal-phases 19 1 5832 171 12788
+peer-ticks 19 3169 18791
+signal-phases 20 1 3235 133 11140
+peer-ticks 20 6425 14508
+signal-phases 21 1 7405 183 11826
+peer-ticks 21 3447 19414
+signal-phases 22 1 3044 132 12324
+peer-ticks 22 5035 15500
+signal-phases 23 1 4409 144 10325
+peer-ticks 23 3284 14878
+signal-phases 24 1 3615 122 10190
+peer-ticks 24 4706 13927
+signal-phases 25 1 5497 181 15248
+peer-ticks 25 2987 20926
+signal-phases 26 1 3579 169 12385
+peer-ticks 26 6513 16133
+signal-phases 27 1 4714 136 11054
+peer-ticks 27 3272 15904
+signal-phases 28 1 3048 116 11432
+peer-ticks 28 5012 14596
+signal-phases 29 1 5794 115 11160
+peer-ticks 29 3015 17069
+signal-phases 30 1 3878 152 11270
+peer-ticks 30 6969 15300
+signal-phases 31 1 4955 127 11992
+peer-ticks 31 3475 17074
+signal-phases 32 1 3130 116 10562
+peer-ticks 32 4559 13808
+signal-phases 33 1 3788 136 61941825
+peer-ticks 33 3381 61945749
+signal-phases 34 1 3268 150 9327
+peer-ticks 34 3785 12745
+signal-phases 35 1 4120 125 9548
+peer-ticks 35 3266 13793
+signal-phases 36 1 2913 79 10343
+peer-ticks 36 4021 13335
+signal-phases 37 1 6846 137 12758
+peer-ticks 37 3351 19741
+signal-phases 38 1 3349 135 10683
+peer-ticks 38 8988 14167
+signal-phases 39 1 5925 170 11119
+peer-ticks 39 3685 17214
+signal-phases 40 1 3487 119 11855
+peer-ticks 40 5220 15461
+signal-phases 41 1 3329 83 12946
+peer-ticks 41 3525 16358
+signal-phases 42 1 3256 131 10485
+peer-ticks 42 4981 13872
+signal-phases 43 1 6377 133 11534
+peer-ticks 43 3275 18044
+signal-phases 44 1 3162 143 10517
+peer-ticks 44 4766 13822
+signal-phases 45 1 4737 114 10861
+peer-ticks 45 3317 15712
+signal-phases 46 1 3398 170 12722
+peer-ticks 46 6532 16290
+signal-phases 47 1 5312 117 11641
+peer-ticks 47 3257 17070
+signal-phases 48 1 3543 130 10281
+peer-ticks 48 4554 13954
+signal-phases 49 1 5386 141 12016
+peer-ticks 49 3617 17543
+signal-phases 50 1 3201 135 9489
+peer-ticks 50 4503 12825
+signal-phases 51 1 4246 145 9473
+peer-ticks 51 3439 13864
+signal-phases 52 1 3284 158 10782
+peer-ticks 52 5103 14224
+signal-phases 53 1 4011 143 10001
+peer-ticks 53 3130 14155
+signal-phases 54 1 3445 110 9720
+peer-ticks 54 3695 13275
+signal-phases 55 1 5964 165 12563
+peer-ticks 55 3426 18692
+signal-phases 56 1 3183 130 9683
+peer-ticks 56 4366 12996
+signal-phases 57 1 3988 115 9838
+peer-ticks 57 3239 13941
+signal-phases 58 1 3374 162 10931
+peer-ticks 58 4895 14467
+signal-phases 59 1 4044 150 10889
+peer-ticks 59 3352 15083
+signal-phases 60 1 3497 121 9539
+peer-ticks 60 3855 13157
+signal-phases 61 1 5077 134 12017
+peer-ticks 61 3307 17228
+signal-phases 62 1 3161 113 10204
+peer-ticks 62 3934 13478
+signal-phases 63 1 3978 128 10173
+peer-ticks 63 3284 14279
+signal-phases 64 1 3505 163 11049
+peer-ticks 64 5359 14717
+signal-phases 65 1 4086 118 10757
+peer-ticks 65 3665 14961
+signal-phases 66 1 3588 139 9835
+peer-ticks 66 4383 13562
+signal-phases 67 1 5549 162 12307
+peer-ticks 67 3318 18018
+signal-phases 68 1 3206 110 10079
+peer-ticks 68 4008 13395
+signal-phases 69 1 5848 176 10758
+peer-ticks 69 3315 16782
+signal-phases 70 1 3305 162 11506
+peer-ticks 70 5744 14973
+signal-phases 71 1 4142 146 10671
+peer-ticks 71 3265 14959
+signal-phases 72 1 3185 128 10124
+peer-ticks 72 4193 13437
+signal-phases 73 1 5804 160 12198
+peer-ticks 73 3538 18162
+signal-phases 74 1 3434 137 10635
+peer-ticks 74 6205 14206
+signal-phases 75 1 5082 152 11586
+peer-ticks 75 3456 16820
+signal-phases 76 1 3459 174 9503
+peer-ticks 76 4789 13136
+signal-phases 77 1 4453 150 10484
+peer-ticks 77 3149 15087
+signal-phases 78 1 3411 148 10839
+peer-ticks 78 5390 14398
+signal-phases 79 1 4082 124 9619
+peer-ticks 79 3465 13825
+signal-phases 80 1 3278 106 9490
+peer-ticks 80 5891 12874
+signal-phases 81 1 4152 61936492 15200
+peer-ticks 81 3372 61955844
+signal-phases 82 1 3984 192 11718
+peer-ticks 82 5726 15894
+signal-phases 83 1 4855 137 9709
+peer-ticks 83 3131 14701
+signal-phases 84 1 3284 157 11104
+peer-ticks 84 5032 14545
+signal-phases 85 1 5211 162 10915
+peer-ticks 85 3680 16288
+signal-phases 86 1 3628 130 10288
+peer-ticks 86 3640 14046
+signal-phases 87 1 5008 131 12220
+peer-ticks 87 3335 17359
+signal-phases 88 1 3593 109 9189
+peer-ticks 88 3788 12891
+signal-phases 89 1 4433 138 11578
+peer-ticks 89 3265 16149
+signal-phases 90 1 3176 101 10887
+peer-ticks 90 4461 14164
+signal-phases 91 1 4594 155 12960
+peer-ticks 91 3335 17709
+signal-phases 92 1 3322 126 11630
+peer-ticks 92 4689 15078
+signal-phases 93 1 4224 149 11399
+peer-ticks 93 3165 15772
+signal-phases 94 1 3421 155 12449
+peer-ticks 94 5232 16025
+signal-phases 95 1 5102 163 11372
+peer-ticks 95 3498 16637
+signal-phases 96 1 3605 126 11246
+peer-ticks 96 5351 14977
+signal-phases 97 1 5030 133 13261
+peer-ticks 97 3554 18424
+signal-phases 98 1 3198 125 11171
+peer-ticks 98 3750 14494
+signal-phases 99 1 4811 164 11600
+peer-ticks 99 3202 16575
+signal-phases 100 1 3871 171 12906
+peer-ticks 100 5956 16948
+[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz
+[child-spawn-parent] default scheduler profile
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[child-spawn-parent] OK: endowment failed, child never started, ledger empty
+[rt] serial 5000/500000 parent 10000/1000000 us
+[rt] child-spawn: root installed child fault handler
+[child-spawn-parent] spawned ok, waiting
+[child-spawn-parent] OK: child used endowment, response and paddr verified
+[child-spawn-parent] endowment delta (report, not proof; seL4 has no cap enumeration):
+pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0
+total=2
+truncated_adds=0
+saturated=0
+[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities
+[rt] child-spawn: expected withheld-page fault verified
+=====================
+
+PASS [board=qemu_virt_aarch64]: found marker "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz + [child-spawn-parent] default scheduler profile + [child_spawn_parent][0m producer reports incomplete writes=0x00000020 + [child_spawn_parent][0m service progressed during stall and trace recovered + [child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure + [child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages + [child-spawn-parent] OK: endowment failed, child never started, ledger empty + [child-spawn-parent] OK: child used endowment, response and paddr verified + [rt] child-spawn: root installed child fault handler + [rt] child-spawn: expected withheld-page fault verified + pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0 + [child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities"

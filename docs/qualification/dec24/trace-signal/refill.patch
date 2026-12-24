@@ -1,0 +1,45 @@
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 212361f43e..ddbc24ed9e 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4040,6 +4040,9 @@ void root_task_main(const seL4_BootInfo *bi)
+             const bool short_monitor = pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd);
+ #endif
+             const bool frequent_refills=frame_service || cc_service || execution_runner
++#if defined(AGENTOS_CHILD_SPAWN_TEST) && !defined(AGENTOS_CHILD_SHORT) && !defined(AGENTOS_TRACE_BATCH)
++                || name_eq(pd->name, "child_spawn_parent")
++#endif
+ #ifdef AGENTOS_RECEIVER_GROUPS
+                 || short_period
+ #endif
+@@ -4156,7 +4159,7 @@ void root_task_main(const seL4_BootInfo *bi)
+ #elif defined(AGENTOS_CHILD_SPAWN_TEST) && !defined(AGENTOS_TRACE_BATCH)
+             if (!frequent_refills && pd->self_svc_id == SVC_ID_SERIAL &&
+                 sc_budget == 5000u && sc_period == 500000u) ++normal_serial_count;
+-            if (!frequent_refills && name_eq(pd->name, "child_spawn_parent") &&
++            if (frequent_refills && seL4_MaxExtraRefills(sc_bits) > 0u && name_eq(pd->name, "child_spawn_parent") &&
+                 sc_budget == 10000u && sc_period == 1000000u) ++normal_parent_count;
+ #endif
+ 
+@@ -6426,7 +6429,7 @@ void root_task_main(const seL4_BootInfo *bi)
+             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
+ #elif !defined(AGENTOS_TRACE_BATCH)
+         if (normal_serial_count == 1u && normal_parent_count == 1u)
+-            serial_log_puts(&probe_log, "[rt] serial 5000/500000 parent 10000/1000000 us\n");
++            serial_log_puts(&probe_log, "[rt] serial 5000/500000 parent 10000/1000000 us max refills\n");
+ #endif
+         serial_log_puts(&probe_log, install_status == 0u ?
+             AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_EP_INSTALLED :
+diff --git a/xtask/src/cmd_test.rs b/xtask/src/cmd_test.rs
+index 2d4b90370c..88772ac06e 100644
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -6769,7 +6769,7 @@ fn check_child_spawn(
+                 }
+             } else if !trace_batch_enabled() {
+                 anyhow::ensure!(log.lines().filter(|l| *l ==
+-                    "[rt] serial 5000/500000 parent 10000/1000000 us").count() == 1,
++                    "[rt] serial 5000/500000 parent 10000/1000000 us max refills").count() == 1,
+                     "missing or duplicate default serial scheduling evidence");
+             }
+             let costs = live_peer_costs(&log, trace_paired())?;

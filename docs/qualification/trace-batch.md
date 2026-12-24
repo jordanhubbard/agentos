@@ -289,3 +289,5 @@ The paired boot still missed combined latency. [Two identical untraced
 workloads](dec24/trace-controls/README.md) showed sensitivity of
 combined p99 to run-to-run timing variation. Diagnostic logs are excluded
 from normal qualification.
+
+[Direct notification observations](dec24/trace-signal/README.md) correlate requester waits with collector dispatches. Extra scheduling context storage failed the direct cost criteria in three boots.

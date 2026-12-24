@@ -4667,3 +4667,51 @@ endpoint settings after successful kernel configuration in the normal
 child test. Retain the two pre-change failures, rerun child checks on
 the failing CPU set and require the full gate plus log-ring regression.
 Continue reporting cost separately. Do not infer a physical bound.
+
+### Direct signal attribution (#492)
+
+Observe the ordinary Arm service reservation after the near-second
+notification interval. Place the middle marker immediately before
+the traced signal or the equivalent plain end timestamp. Require
+one serial dispatch and return before that boundary, 200 windows
+and all 100 alternating pairs per complete boot. Retain the three
+traced phases in guest ticks, require exact reconstruction of every
+sample, and match requester, serial and collector dispatch and
+release waits on the host clock. Classify intervals at least 250 ms
+long, separate exposure before and after signal and inspect the worst
+case. Retain three captures including failures, verify malformed-input
+rejection and exclude the plugin from cost claims. Leave the default
+kernel, budgets, authority, IPC and deadlines unchanged.
+
+### Requester refill storage on ordinary direct notifications (#492)
+
+The first diagnostic observed a requester queued for about 991 ms
+after the signal boundary and before collector dispatch. In a separate
+trial retain the direct 10/1000 ms requester, 5/500 ms serial reservation,
+collector, notification, slot ownership and deadlines. Increase only
+the requester SC storage by three size bits and enable its maximum
+extra refills. Require exact post-configuration confirmation, three
+uninstrumented boots, 100 pairs, protocol and stall recovery, one-second
+deadline and the original <5% rate loss and <10% p99 increase. Retain
+failures. A pilot cannot replace a 30-boot cost campaign.
+
+### Refill attribution (#492)
+
+The first larger-SC boot peaked near 496 ms through notification.
+Use the same direct diagnostic to observe whether that delay is now
+on another participant. Require the larger-SC confirmation exclusively,
+the same 200 matched windows and phase sums, exact outcomes and 100
+pairs on each of three instrumented boots. Reject profile mixing,
+changed phase sums and duplicate telemetry. Compare waits by role,
+retaining misses and separating these measurements from cost.
+
+### Direct dispatch composition (#492)
+
+Count complete traced windows in which post-marker dispatch visits
+collector, serial, collector and requester in that exact order. For
+these windows separately report host median time from marker to first
+collector dispatch, each of the next three dispatch gaps and the gap
+to finish. Retain all other windows in the totals. Check that the
+five component durations exactly cover the post-marker interval.
+Dispatch gaps include scheduler and kernel time. They cannot be used
+as thread CPU consumption or substituted for guest timing.
