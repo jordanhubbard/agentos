@@ -2402,6 +2402,7 @@ on lease expiry alone.
 
 ### Intel installed-distribution tests
 
+For supervised withdrawal of old NBD clients, use the [EFI fencing procedure](dec24/efi-fence/README.md). Both firmware variables are required before installation.
 For disk-only guest boot, follow the [EFI setup and controls](dec24/disk-efi/README.md) for the extra GRUB, mtools and FAT dependencies.
 For pinned SSH, package upgrades and optional cold disk transfer, use the [EFI session procedure](dec24/efi-transfer/README.md). Keep the retired and received images private.
 

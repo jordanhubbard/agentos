@@ -485,3 +485,13 @@ qualification-trace-signal-replay:
 	@test -n "$$SCHED_WORK"
 	cargo test --locked --offline -p xtask --test trace_wait -- --ignored --exact signal::capture
 	@test -s "$$SCHED_WORK/signal.json"
+
+.PHONY: qualification-rocky-efi-fence qualification-nixos-efi-fence
+qualification-rocky-efi-fence qualification-nixos-efi-fence: qualification-storage-tools
+	AOS_EFI_FENCE=1 AOS_TEST_EFI_MOVE=1 AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify $(patsubst qualification-%-efi-fence,%-efi-session,$@)
+
+.PHONY: test-efi-fence
+test-efi-fence: qualification-storage-tools
+	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo test --locked -p xtask --lib cmd_test::qualification::efi_fence::retained_efi_capability -- --ignored --exact >"$(BUILD_TMP_DIR)/efi-fence-test.log" || { cat "$(BUILD_TMP_DIR)/efi-fence-test.log"; exit 1; }
+	@cat "$(BUILD_TMP_DIR)/efi-fence-test.log"
+	@grep -q "test result: ok. 1 passed; 0 failed" "$(BUILD_TMP_DIR)/efi-fence-test.log"

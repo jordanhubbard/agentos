@@ -22,6 +22,7 @@
   } while (0)
 #define JOURNAL (6u << 20)
 static const char *instance;
+static int64_t capacity = 64 << 20;
 
 static struct nbd_handle *connect_epoch(const char *file, int allowed) {
   char grant[65] = {0};
@@ -36,7 +37,7 @@ static struct nbd_handle *connect_epoch(const char *file, int allowed) {
     nbd_close(h);
     return NULL;
   }
-  CHECK(rc == 0 && nbd_get_size(h) == (64 << 20));
+  CHECK(rc == 0 && nbd_get_size(h) == capacity);
   return h;
 }
 static void record(struct nbd_handle *h, int n) {
@@ -124,20 +125,39 @@ int main(int argc, char **argv) {
           nbd_get_errno() == EPERM);
     disk_digest(h);
     nbd_close(h);
-  } else if (!strcmp(mode, "retained")) {
+  } else if (!strcmp(mode, "retained") || !strcmp(mode, "efi")) {
+    bool efi = !strcmp(mode, "efi");
+    if (efi) {
+      if (!strcmp(instance, "0000008724152320"))
+        capacity = 8724152320LL;
+      else if (!strcmp(instance, "0000008725200896"))
+        capacity = 8725200896LL;
+      else
+        CHECK(false);
+    }
     struct nbd_handle *old = connect_epoch("first", 1);
     unsigned char data[512];
     CHECK(nbd_pread(old, data, sizeof data, 1 << 20, 0) == 0);
+    if (efi) {
+      CHECK(nbd_pwrite(old, data, sizeof data, 1 << 20, 0) == 0);
+      CHECK(nbd_flush(old, 0) == 0);
+    }
     int fd = open("retained-ready", O_CREAT | O_EXCL | O_WRONLY, 0600);
     CHECK(fd >= 0);
     close(fd);
-    CHECK(getchar() == '!');
-    CHECK(nbd_pwrite(old, poison, sizeof poison, 1 << 20, 0) == -1 &&
-          nbd_get_errno() == EPERM);
-    CHECK(nbd_flush(old, 0) == -1 && nbd_get_errno() == EPERM);
-    CHECK(nbd_pread(old, data, sizeof data, 1 << 20, 0) == -1 &&
-          nbd_get_errno() == EPERM);
-    connect_epoch("first", 0);
+    for (int i = 0; i < (efi ? 2 : 1); ++i) {
+      CHECK(getchar() == '!');
+      CHECK(nbd_pwrite(old, poison, sizeof poison, 1 << 20, 0) == -1 &&
+            nbd_get_errno() == EPERM);
+      CHECK(nbd_flush(old, 0) == -1 && nbd_get_errno() == EPERM);
+      CHECK(nbd_pread(old, data, sizeof data, 1 << 20, 0) == -1 &&
+            nbd_get_errno() == EPERM);
+      connect_epoch("first", 0);
+      if (efi) {
+        puts("stale access refused");
+        fflush(stdout);
+      }
+    }
     nbd_close(old);
     puts("retained write flush read reconnect denied");
   } else if (!strcmp(mode, "rotate")) {

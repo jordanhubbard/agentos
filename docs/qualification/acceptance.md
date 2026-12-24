@@ -4840,3 +4840,17 @@ and after the IRQ dispatch fix. Send two independent eight-byte bursts
 into QEMU's PL011, require exact cumulative counts and clean flags before
 any read polling, check the shared-slot bytes, then finish all 100
 generations. Exclude stimulated runs from timing qualification.
+
+### Installed EFI disk fencing (#498)
+
+On private nested Intel VMX, require both Rocky and NixOS to boot from
+disk, upgrade through SSH and shut down with VMM S5. Require provider
+write receipts for each QEMU PID in the upgrade and restart. Admit a
+second local NBD connection before source withdrawal. Under the durable
+I/O lock remove the old grant before copying. Require EPERM for read,
+write and flush on that retained connection plus refusal of reconnect
+before transfer and again after the receiver shuts down. Keep the
+failed TLS, truncated copy and corrupt copy checks. Require distinct
+destination storage, unchanged retired digest, SSH identity and package
+persistence. Reject unexpected capacities. Preserve the original ARM
+epoch test. No physical or independent-host claim.

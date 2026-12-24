@@ -33,6 +33,8 @@ mod disk_efi;
 #[cfg(target_os = "linux")]
 mod disk_move;
 #[cfg(target_os = "linux")]
+mod efi_fence;
+#[cfg(target_os = "linux")]
 mod fp_cancel;
 pub(super) mod grub;
 mod installed_session;
@@ -746,6 +748,12 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
                 "reserved event file requires live resource worker"
             );
             reserved_events::enable(&run)?;
+        }
+        if std::env::var_os("AOS_EFI_FENCE").is_some() {
+            #[cfg(not(target_os = "linux"))]
+            bail!("EFI fencing requires Linux");
+            #[cfg(target_os = "linux")]
+            efi_fence::preflight(&run, name)?;
         }
         if nix_kernel::enabled() {
             ensure!(

@@ -48,6 +48,8 @@ pub(super) fn prove(
     let mut ids = Vec::new();
     #[cfg(target_os = "linux")]
     let mut moved = None;
+    #[cfg(target_os = "linux")]
+    let mut retired_export = None;
     let trial = rocky_kernel::enabled() && profile == "rocky-amd64-efi-session.toml";
     let loader = grub::enabled();
     let mut stages = vec![("session", profile), ("restart", restart.as_str())];
@@ -81,6 +83,19 @@ pub(super) fn prove(
         } else {
             disk
         };
+        let mut medium = disk;
+        #[cfg(target_os = "linux")]
+        let mut export = None;
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("AOS_EFI_FENCE").is_some() {
+            ensure!(
+                std::env::var("AOS_TEST_EFI_MOVE").as_deref() == Ok("1")
+                    && profile.ends_with(&format!("-efi-{stage}.toml")),
+                "fencing requires EFI transfer"
+            );
+            export = Some(efi_fence::Export::start(run, disk, stage)?);
+            medium = &export.as_ref().unwrap().uri;
+        }
         let port = std::net::TcpListener::bind(("127.0.0.1", 0))?
             .local_addr()?
             .port();
@@ -104,7 +119,7 @@ pub(super) fn prove(
                     profile,
                     "--x86-block-image",
                 ])
-                .arg(&disk)
+                .arg(medium)
                 .args([
                     "--x86-block-write",
                     "--timeout-secs",
@@ -122,6 +137,18 @@ pub(super) fn prove(
         let pid = capture(run, stage, &log);
         result?;
         let pid = pid?;
+        #[cfg(target_os = "linux")]
+        if let Some(mut current) = export {
+            current.withdraw(run, pid)?;
+            if stage == "session" {
+                retired_export = Some(current);
+            } else {
+                retired_export
+                    .as_mut()
+                    .context("missing source export")?
+                    .deny(run, 2)?;
+            }
+        }
         if profile.ends_with("-efi-session.toml") || profile.ends_with("-efi-restart.toml") {
             disk_efi::verify_boot(run, disk, stage)?;
             if nix_kernel::enabled() {

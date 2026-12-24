@@ -242,6 +242,7 @@ keeps two guest kernels and a fixed GRUB selector. It verified a new
 initramfs with the console driver and a return to the original kernel
 on the same disk. Physical acceptance remains open.
 The [cold EFI transfer](docs/qualification/dec24/efi-transfer/README.md) requires an acknowledged guest shutdown before the supervisor retires the local launch path. A new VMX process boots the verified receiver disk. The original process, guest RAM, TCP sessions and device state do not resume.
+The [EFI fencing test](docs/qualification/dec24/efi-fence/README.md) removes the source NBD grant under the provider I/O lock before disk copy. A retained client must fail before transfer and after destination shutdown. The local supervisor remains trusted.
 The single-vCPU PCI guest can request ACPI S5. The VMM parks the guest and reports through seL4. A separate driver notification reports dual-media initialization on the qualification board. [PCI details](docs/qualification/pci.md#poweroff-and-secondary-disk-qualification) describe the authority and shutdown boundary.
 The [writer experiment](docs/qualification/writer.md) resumes a periodic guest disk writer across two independent, same-host AArch64 seL4 boards. It requires private host access to both VMMs and disks.
 The deployed VMM cannot export an individual guest to another host.

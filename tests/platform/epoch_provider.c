@@ -1,5 +1,6 @@
-// Linux lab only. One private 64 MiB image, one local authority lock.
-// Each connection retains its original grant across owner changes.
+// Linux lab only. One private 64 MiB or installed EFI image, one local
+// authority lock. Each connection retains its original grant across owner
+// changes.
 #define _GNU_SOURCE
 #define NBDKIT_API_VERSION 2
 #define THREAD_MODEL NBDKIT_THREAD_MODEL_SERIALIZE_REQUESTS
@@ -18,6 +19,7 @@
 #include <unistd.h>
 
 #define CAPACITY (64u << 20)
+static uint64_t capacity = CAPACITY;
 #define KEY 64
 static int root = -1;
 static bool fault, guest, source, destination;
@@ -60,6 +62,15 @@ struct client {
 };
 
 static int config(const char *key, const char *value) {
+  if (!strcmp(key, "efi-bytes") && capacity == CAPACITY) {
+    if (!strcmp(value, "8724152320"))
+      capacity = UINT64_C(8724152320);
+    else if (!strcmp(value, "8725200896"))
+      capacity = UINT64_C(8725200896);
+    else
+      return -1;
+    return 0;
+  }
   if (!strcmp(key, "destination") && !strcmp(value, "yes")) {
     destination = true;
     return 0;
@@ -135,6 +146,8 @@ static int leave(struct client *c, bool ok) {
   return 0;
 }
 static void *connect_client(int readonly) {
+  if (capacity != CAPACITY && (source || destination || guest || fault))
+    return NULL;
   const char *grant = nbdkit_export_name();
   if (readonly || nbdkit_peer_uid() != geteuid() || !grant ||
       strlen(grant) != KEY)
@@ -145,7 +158,7 @@ static void *connect_client(int readonly) {
   memcpy(c->grant, grant, KEY);
   c->gate = local("gate", O_RDWR, 0);
   c->disk = local(source ? "source.raw" : "work.raw", fault ? O_RDONLY : O_RDWR,
-                  CAPACITY);
+                  capacity);
   if (c->gate < 0 || c->disk < 0 || enter(c) || leave(c, true)) {
     disconnect_client(c);
     return NULL;
@@ -154,7 +167,7 @@ static void *connect_client(int readonly) {
 }
 static int64_t size(void *handle) {
   (void)handle;
-  return CAPACITY;
+  return capacity;
 }
 static int read_block(void *handle, void *data, uint32_t count, uint64_t offset,
                       uint32_t flags) {
@@ -165,7 +178,7 @@ static int read_block(void *handle, void *data, uint32_t count, uint64_t offset,
     nbdkit_error("injected storage read error");
     return leave(c, false);
   }
-  return leave(c, !flags && offset <= CAPACITY && count <= CAPACITY - offset &&
+  return leave(c, !flags && offset <= capacity && count <= capacity - offset &&
                       pread(c->disk, data, count, offset) == count);
 }
 static int write_block(void *handle, const void *data, uint32_t count,
@@ -178,8 +191,9 @@ static int write_block(void *handle, const void *data, uint32_t count,
                  !faccessat(root, "arm-hold", F_OK, 0) &&
                  unlinkat(root, "arm-hold", 0) == 0;
   if (pending || held ||
-      (!guest && !source && !destination && offset == (6u << 20) + 1024 &&
-       count == 512 && ((const uint8_t *)data)[0] == 0xff)) {
+      (capacity == CAPACITY && !guest && !source && !destination &&
+       offset == (6u << 20) + 1024 && count == 512 &&
+       ((const uint8_t *)data)[0] == 0xff)) {
     int fd =
         openat(root, "queued", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
     if (fd < 0)
@@ -194,7 +208,7 @@ static int write_block(void *handle, const void *data, uint32_t count,
     }
   }
   if (enter(c)) {
-    if (held || source || destination)
+    if (held || source || destination || capacity != CAPACITY)
       fprintf(stderr,
               "fenced peer=%" PRId64 " offset=%" PRIu64 " count=%" PRIu32 "\n",
               nbdkit_peer_pid(), offset, count);
@@ -219,8 +233,8 @@ static int write_block(void *handle, const void *data, uint32_t count,
       return -1;
     }
   }
-  bool ok = !(flags & ~NBDKIT_FLAG_FUA) && offset <= CAPACITY &&
-            count <= CAPACITY - offset &&
+  bool ok = !(flags & ~NBDKIT_FLAG_FUA) && offset <= capacity &&
+            count <= capacity - offset &&
 #ifdef AOS_LIVE_REPLICA
             mirror(data, count, offset) &&
 #endif
