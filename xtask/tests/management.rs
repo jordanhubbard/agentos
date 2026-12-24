@@ -417,6 +417,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     }
     let paused = pi && env::var_os("AOS_TEST_MGMT_PAUSE").is_some();
     if pi {
+        xtask::arm_efi::select_poll_backend(&mut cmd);
         cmd.args([
             "-qmp",
             "unix:installer.qmp,server=on,wait=off",
@@ -442,17 +443,23 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     let capture = out.join(format!("{stage}.console"));
     loop {
         ensure!(
-            target.0.try_wait()?.is_none() && start.elapsed().as_secs() < 430,
+            target.0.try_wait()?.is_none(),
             "target ended before live {marker}"
         );
         sleep(Duration::from_secs(1));
         let serial = client.command("if test -f /run/target; then cat /run/target; fi")?;
         fs::write(&capture, &serial)?;
-        if pi && boot.elapsed() >= next_sample {
-            // A monitor request can wake QEMU's event loop. Record timer
-            // activity before the query, without asking the CPU to resume.
+        let expired = start.elapsed() >= Duration::from_secs(430);
+        if pi && (expired || boot.elapsed() >= next_sample) {
+            // A monitor request can wake QEMU's event loop. Successful
+            // runs must reach readback without any such intervention.
             let timer_bytes = fs::metadata(dir.join("timer.trace")).ok().map(|m| m.len());
-            let state = installer_state(dir).unwrap_or_else(|e| json!({"error":e.to_string()}));
+            let diagnostic = paused || expired;
+            let state = if diagnostic {
+                installer_state(dir).unwrap_or_else(|e| json!({"error":e.to_string()}))
+            } else {
+                serde_json::Value::Null
+            };
             let writer = serial.contains("AOS scanning");
             next_sample = boot.elapsed() + Duration::from_secs(if writer { 30 } else { 4 });
             let mut file = fs::OpenOptions::new()
@@ -462,7 +469,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             writeln!(
                 file,
                 "{}",
-                json!({"elapsed_ms":boot.elapsed().as_millis(),"state":state,
+                json!({"elapsed_ms":boot.elapsed().as_millis(),"state":state,"qmp":diagnostic,
                 "serial_bytes":serial.len(),"firmware":serial.contains("UEFI firmware"),
                 "loading":serial.contains("BdsDxe: loading"),"writer":writer,"timer_trace_bytes":timer_bytes })
             )?;

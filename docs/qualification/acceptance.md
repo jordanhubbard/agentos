@@ -3981,3 +3981,13 @@ a guest-side refusal of a missing generation, selection, upgrade and
 rollback across S5, distinct boot IDs and durable package and file checks.
 Verify the active system path and running kernel in each guest and in
 early console output. Keep the EFI loader fixed.
+
+## ARM installer event loop (#496)
+
+Compare 20 default and 20 fallback QEMU starts under the same syscall
+tracing load. Alternate the backend by replica and round. Require all
+fallback starts to reach the writer within 11 seconds without a monitor
+request. Retain failures, timer trace and host wait evidence. Constrain
+the change to the Linux AAVMF emulator process. Repeat the forced-pause
+negative control and three complete four-role SSH trials with no monitor
+traffic before successful readback. Exercise the standalone EFI path too.

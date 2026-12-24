@@ -1,0 +1,6 @@
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+strace -- version 6.19
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+5cad3da09a08de32cbb5f35165306816f6820d08

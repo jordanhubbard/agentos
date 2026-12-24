@@ -1,0 +1,11 @@
+{"display":"inventory-pc","first_ms":1633,"interval_ms":8010,"ppm_sha256":"c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf","uart":true}
+{"case":"inventory-pc","elapsed_ms":21374,"shutdown":true}
+{"bytes":67108864,"case":"inventory-pc","unchanged":"sata"}
+{"bytes":67108864,"case":"inventory-pc","unchanged":"nvme"}
+{"case":"inventory-pc","firmware":"OVMF","observed":"AOS inventory complete"}
+{"display":"inventory-screen","first_ms":1653,"interval_ms":8009,"ppm_sha256":"c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf","uart":false}
+{"case":"inventory-screen","elapsed_ms":21592,"shutdown":true}
+{"bytes":67108864,"case":"inventory-screen","unchanged":"sata"}
+{"bytes":67108864,"case":"inventory-screen","unchanged":"nvme"}
+{"case":"inventory-arm","elapsed_ms":26076,"shutdown":true}
+{"case":"inventory-arm","firmware":"AAVMF","observed":"AOS inventory complete"}

@@ -372,3 +372,7 @@ qualification-nixos-disk qualification-nixos-root qualification-nixos-efi qualif
 qualification-remote-fence:
 	@test -n "$$MGMT_DEPS" || { echo "set MGMT_DEPS to the pinned management dependencies"; exit 1; }
 	cargo xtask qualify cluster-remote-fence
+
+.PHONY: qualification-arm-efi-timers
+qualification-arm-efi-timers:
+	timeout -k 10 400 cargo test --offline -p xtask --test arm_efi_timers -- --ignored --nocapture

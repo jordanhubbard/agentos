@@ -1,6 +1,8 @@
 // Public library surface — shared types and command implementations.
 // The binary entry point (src/main.rs) re-uses everything from here.
 
+#[cfg(target_os = "linux")]
+pub mod arm_efi;
 pub mod boot_manifest;
 mod build_paths;
 pub mod cmd_ci_matrix;

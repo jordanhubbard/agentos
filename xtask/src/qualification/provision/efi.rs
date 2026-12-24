@@ -234,6 +234,10 @@ fn launch(
         )
     };
     let mut q = Command::new(format!("qemu-system-{arch}"));
+    #[cfg(target_os = "linux")]
+    if arm {
+        crate::arm_efi::select_poll_backend(&mut q);
+    }
     q.args([
         "-machine",
         board,

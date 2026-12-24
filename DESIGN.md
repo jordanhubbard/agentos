@@ -8,7 +8,7 @@
 
 The [NixOS generation trial](docs/qualification/dec24/nixos-kernel/README.md) preinstalls both closures on a private EFI disk. Guest root selects the generation and boot marker across planned S5 shutdowns. The two writes are independent.
 The [offline GRUB trial](docs/qualification/dec24/grub/README.md) requires guest shutdown before modifying a disposable EFI slot. The single-vCPU PCI model now provides a private mode 0 PIT channel 2 countdown for polled calibration. It adds no IRQ or physical I/O access.
-The [ARM installer startup monitor](docs/qualification/dec24/arm-startup/README.md) polls the private QEMU monitor from the test host. Timing observations can wake the emulator. The SSH shell has no monitor access.
+The [Linux ARM installer launcher](docs/qualification/dec24/arm-poll/README.md) makes io_uring setup unavailable to its AAVMF QEMU child. Startup sampling is passive until a deadline or injected pause. Only the host harness can query the private monitor.
 The [management VM takeover test](docs/qualification/dec24/remote-fence/README.md) uses separate coordinator and worker VMs with a three-voter quorum. One trusted Linux host still controls the virtual disk lock and network listener. Only the disposable fence-lab image permits reverse SSH forwarding.
 The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.
 The [direct v7 recovery lab](docs/qualification/volume.md#controller-loss-after-direct-v7-pre-copy) seals the final guest state in supervisor scratch and gates a fresh execution on retirement of the old provider and absence of prior activation intent.

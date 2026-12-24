@@ -1,5 +1,7 @@
 # ARM EFI startup under management SSH
 
+Historical polling experiment. The [current launcher](../arm-poll/README.md) uses passive sampling on the success path.
+
 [Acceptance](../../acceptance.md#arm-management-installer-startup-496) ·
 [Issue 496](https://github.com/jordanhubbard/agentos/issues/496) ·
 [Harness](../../../../xtask/tests/management.rs)
