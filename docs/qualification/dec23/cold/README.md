@@ -188,3 +188,7 @@ Both cuts rely on the same Linux kernel and the trusted harness. If
 the last witness dies before publication or any exit cannot be proved,
 leave ownership in place and stop dispatch pending independent fencing.
 Neither test transfers guest CPU state or grants storage ownership.
+
+The [operator restart regression](operator-gate.txt) passed 45 board
+checks on the first operator overlay. The later live operator cut was
+tested separately with the installed suite and host checks above.
