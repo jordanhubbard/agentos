@@ -62,6 +62,7 @@ typedef struct {
 #define SEL4_ERR_INVALID_OP  1u
 #define SEL4_ERR_BAD_ARG     4u
 #define SEL4_ERR_NO_MEM      5u
+#define SEL4_ERR_BUSY        6u
 
 typedef uint32_t (*sel4_handler_fn)(sel4_badge_t badge,
                                      const sel4_msg_t *req,
@@ -137,41 +138,7 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 
 /* ── Contract opcodes ────────────────────────────────────────────────────── */
 
-#ifndef MSG_SERIAL_OPEN
-#define MSG_SERIAL_OPEN       0x2001u
-#define MSG_SERIAL_CLOSE      0x2002u
-#define MSG_SERIAL_WRITE      0x2003u
-#define MSG_SERIAL_READ       0x2004u
-#define MSG_SERIAL_STATUS     0x2005u
-#define MSG_SERIAL_CONFIGURE  0x2006u
-#endif
-
-#ifndef SERIAL_OK
-#define SERIAL_OK             0u
-#define SERIAL_ERR_NO_SLOTS   1u
-#define SERIAL_ERR_BAD_SLOT   3u
-#define SERIAL_ERR_BAD_BAUD   4u
-#endif
-
-#ifndef SERIAL_MAX_CLIENTS
-#define SERIAL_MAX_CLIENTS    8u
-#endif
-
-#ifndef SERIAL_MAX_WRITE_BYTES
-#define SERIAL_MAX_WRITE_BYTES 256u
-#endif
-
-/* Per-slot transfer-page layout; mirrors contracts/serial_contract.h. */
-#ifndef SERIAL_SHMEM_SLOT_STRIDE
-#define SERIAL_SHMEM_SLOT_STRIDE 512u
-#define SERIAL_SHMEM_SLOT_OFFSET(slot) ((uint32_t)(slot) * SERIAL_SHMEM_SLOT_STRIDE)
-#endif
-
-#ifndef SERIAL_ERR_OVERRUN
-#define SERIAL_ERR_OVERRUN (1u << 0)
-#define SERIAL_ERR_FRAMING (1u << 1)
-#define SERIAL_ERR_PARITY  (1u << 2)
-#endif
+#include "contracts/serial_contract.h"
 
 /* Nameserver opcode */
 #ifndef OP_NS_REGISTER
@@ -313,7 +280,29 @@ static inline void     pl011_wr(uint32_t off, uint32_t v) { *uart_reg(off) = v; 
  * Formula: IBRD = floor(UARTCLK / (16 * baud))
  *          FBRD = round((UARTCLK / (16 * baud) - IBRD) * 64)
  */
-static void pl011_set_baud(uint32_t baud)
+/* Bound work conditional on each MMIO access returning. This is a
+ * per-operation count of blocked samples, not a wall clock guarantee. */
+#define PL011_WAIT_LIMIT 65536u
+#ifdef AGENTOS_LOG_RING_TEST
+static bool force_full;
+#endif
+static inline uint32_t pl011_flags(void)
+{
+#ifdef AGENTOS_LOG_RING_TEST
+    if (force_full) return UART_FR_TXFF;
+#endif
+    return pl011_rd(UART_FR);
+}
+
+static bool pl011_wait_clear(uint32_t mask, uint32_t *remaining)
+{
+    while (pl011_flags() & mask) {
+        if (--*remaining == 0) return false;
+    }
+    return true;
+}
+
+static bool pl011_set_baud(uint32_t baud, bool initial)
 {
     uint32_t ibrd, fbrd;
 
@@ -328,45 +317,47 @@ static void pl011_set_baud(uint32_t baud)
     /* Must be done while UART is disabled */
     uint32_t cr = pl011_rd(UART_CR);
     pl011_wr(UART_CR, 0);
-    while (pl011_rd(UART_FR) & UART_FR_BUSY) {}
+    uint32_t remaining = PL011_WAIT_LIMIT;
+    if (!pl011_wait_clear(UART_FR_BUSY, &remaining)) {
+        pl011_wr(UART_CR, cr);
+        return false;
+    }
 
     pl011_wr(UART_IBRD,  ibrd);
     pl011_wr(UART_FBRD,  fbrd);
     pl011_wr(UART_LCR_H, UART_LCR_WLEN8 | UART_LCR_FEN);
-    pl011_wr(UART_CR, cr | UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE);
+    if (initial) pl011_wr(UART_IMSC, 1u << 4);
+    pl011_wr(UART_CR, (initial ? 0u : cr) | UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE);
+    return true;
 }
 
-static void pl011_init(void)
+static bool pl011_init(void)
 {
-    pl011_wr(UART_CR, 0);
-    while (pl011_rd(UART_FR) & UART_FR_BUSY) {}
-
-    pl011_wr(UART_IBRD,  13);
-    pl011_wr(UART_FBRD,  1);
-    pl011_wr(UART_LCR_H, UART_LCR_WLEN8 | UART_LCR_FEN);
-    pl011_wr(UART_IMSC,  (1u << 4));  /* RXIM: interrupt on RX */
-    pl011_wr(UART_CR,    UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE);
+    return pl011_set_baud(115200, true);
 }
 
-static void pl011_putc(char c)
+static bool pl011_putc(char c, uint32_t *remaining)
 {
 #if defined(AGENTOS_TEST_HOST) && defined(SERIAL_PD_TEST_PUTC)
+    (void)remaining;
     extern void SERIAL_PD_TEST_PUTC(char c);
     SERIAL_PD_TEST_PUTC(c);
 #else
-    while (pl011_rd(UART_FR) & UART_FR_TXFF) {}
+    if (!pl011_wait_clear(UART_FR_TXFF, remaining)) return false;
     pl011_wr(UART_DR, (uint32_t)(uint8_t)c);
 #endif
+    return true;
 }
 
-static void pl011_puts(const char *s)
+static bool pl011_puts(const char *s, uint32_t *remaining)
 {
-    for (; *s; s++) pl011_putc(*s);
+    for (; *s; s++) if (!pl011_putc(*s, remaining)) return false;
+    return true;
 }
 
-static void pl011_put_banner(uint32_t port_id)
+static bool pl011_put_banner(uint32_t port_id, uint32_t *remaining)
 {
-    if (port_id == 0) return;
+    if (port_id == 0) return true;
 
     char buf[11] = "[port00] ";
     uint32_t n = port_id;
@@ -376,10 +367,10 @@ static void pl011_put_banner(uint32_t port_id)
         buf[7] = ']';
         buf[8] = ' ';
         buf[9] = '\0';
-        pl011_puts(buf + 4);  /* "[NN] " */
+        return pl011_puts(buf + 4, remaining);
     } else {
         buf[5] = (char)('0' + n);
-        pl011_puts(buf);
+        return pl011_puts(buf, remaining);
     }
 }
 
@@ -534,20 +525,35 @@ static uint32_t handle_write(sel4_badge_t badge, const sel4_msg_t *req,
 
     if (len > SERIAL_MAX_WRITE_BYTES) len = SERIAL_MAX_WRITE_BYTES;
 
-    const uint8_t *data = (const uint8_t *)serial_shmem_vaddr +
-                          SERIAL_SHMEM_SLOT_OFFSET(slot);
-
-    if (hw_ready && serial_shmem_vaddr) {
-        pl011_put_banner(clients[slot].port_id);
-        for (uint32_t i = 0; i < len; i++)
-            pl011_putc((char)data[i]);
+    uint32_t remaining = PL011_WAIT_LIMIT, written = 0;
+    bool ok = hw_ready && serial_shmem_vaddr &&
+              pl011_put_banner(clients[slot].port_id, &remaining);
+    if (ok) {
+        const uint8_t *data = (const uint8_t *)serial_shmem_vaddr +
+                              SERIAL_SHMEM_SLOT_OFFSET(slot);
+        while (written < len) {
+#ifdef AGENTOS_LOG_RING_TEST
+            /* Only the isolated log test image recognizes this payload. */
+            force_full = written == 2 && len == 3 &&
+                data[0] == 'T' && data[1] == 'X' && data[2] == '!';
+#endif
+            if (!pl011_putc((char)data[written], &remaining)) {
+                ok = false;
+                break;
+            }
+            written++;
+        }
+#ifdef AGENTOS_LOG_RING_TEST
+        force_full = false;
+#endif
     }
 
-    clients[slot].tx_count += len;
-    data_wr32(rep->data, 0, SERIAL_OK);
-    data_wr32(rep->data, 4, len);
+    clients[slot].tx_count += written;
+    if (!ok) clients[slot].err_flags |= SERIAL_ERR_TX_STALLED;
+    data_wr32(rep->data, 0, ok ? SERIAL_OK : SERIAL_ERR_UNAVAILABLE);
+    data_wr32(rep->data, 4, written);
     rep->length = 8;
-    return SEL4_ERR_OK;
+    return ok ? SEL4_ERR_OK : SEL4_ERR_BUSY;
 }
 
 /*
@@ -661,13 +667,15 @@ static uint32_t handle_configure(sel4_badge_t badge, const sel4_msg_t *req,
         return SEL4_ERR_BAD_ARG;
     }
 
-    clients[slot].baud  = baud;
-    clients[slot].flags = flags;
-
     /* Reprogram hardware only for the "master" port (port_id == 0).
      * Virtual ports share the physical baud rate. */
-    if (clients[slot].port_id == 0 && hw_ready)
-        pl011_set_baud(baud);
+    if (clients[slot].port_id == 0 && (!hw_ready || !pl011_set_baud(baud, false))) {
+        data_wr32(rep->data, 0, SERIAL_ERR_UNAVAILABLE);
+        rep->length = 4;
+        return SEL4_ERR_BUSY;
+    }
+    clients[slot].baud  = baud;
+    clients[slot].flags = flags;
 
     data_wr32(rep->data, 0, SERIAL_OK);
     rep->length = 4;
@@ -871,14 +879,13 @@ void serial_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     }
 
     /* Initialise PL011 UART hardware if MMIO is mapped */
-    if (uart_mmio_vaddr) {
-        pl011_init();
+    if (uart_mmio_vaddr && pl011_init()) {
         hw_ready = true;
         seL4_IRQHandler_Ack(SERIAL_UART_IRQ_CAP);
-        pl011_puts("[serial_pd] PL011 UART ready — 115200 8N1\n");
+        uint32_t remaining = PL011_WAIT_LIMIT;
+        pl011_puts("[serial_pd] PL011 UART ready — 115200 8N1\n", &remaining);
     } else {
-        dbg_puts("[serial_pd] WARNING: uart_mmio_vaddr not mapped "
-                 "(x86 or misconfigured manifest)\n");
+        dbg_puts("[serial_pd] WARNING: UART unavailable\n");
     }
 
     /* Self-register with nameserver so other PDs can discover "serial" */

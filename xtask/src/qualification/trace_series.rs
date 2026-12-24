@@ -51,6 +51,10 @@ fn verified_serial(log: &str) -> Result<&str> {
 
 fn measurements(log: &str, paired: bool) -> Result<(Value, TimingKey)> {
     let serial = verified_serial(log)?;
+    ensure!(
+        !serial.lines().any(|line| line.starts_with("control-")),
+        "identical-workload diagnostic excluded from qualification"
+    );
     let direct = super::super::peer_costs(serial)?;
     let batch = super::super::batch_costs(serial)?;
     let row = if let Some(combined) = super::super::paired_costs(serial, paired)? {
@@ -327,3 +331,7 @@ mod tests {
         .is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "trace_controls.rs"]
+mod trace_controls;

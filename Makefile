@@ -1831,6 +1831,8 @@ test-vnet-host:
 
 test-log-ring-host:
 	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote kernel/agentos-root-task/include tests/platform/test_serial_stall.c -o $(BUILD_TMP_DIR)/test_serial_stall
+	timeout 10 $(BUILD_TMP_DIR)/test_serial_stall
 	$(CC) -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o $(BUILD_TMP_DIR)/test_log_ring
 	$(BUILD_TMP_DIR)/test_log_ring
 

@@ -1,0 +1,70 @@
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index f67175af0d..da75c6b4c1 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -255,6 +255,36 @@ static void stalled_drain(sel4_msg_t *req)
+ }
+ 
+ #ifdef AGENTOS_TRACE_BATCH
++static uint32_t controls[2][AOS_CHILD_GENERATIONS][2];
++
++/* Both labels use this exact function. Assign labels after measurement. */
++static __attribute__((noinline)) uint32_t plain_control(unsigned generation,
++                                                       unsigned count, sel4_msg_t *req)
++{
++    serial_log_wr32(req->data, 0, log_channel.slot);
++    uint64_t start = ticks();
++    for (unsigned i = 0; i < count; ++i) {
++        unsigned deny = count > 1 && (i + generation) % 16 == 0;
++        if (count > 1) serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
++        sel4_msg_t rep = {0};
++        sel4_call(log_channel.ep, req, &rep);
++        if (deny) {
++            if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
++                serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
++                fail("[child-spawn-parent] FAIL control denial\n");
++        } else if (rep.opcode != SEL4_ERR_OK ||
++                   rep.length != sizeof(struct serial_reply_status) ||
++                   serial_log_rd32(rep.data, 0) != SERIAL_OK ||
++                   serial_log_rd32(rep.data, 4) != 115200u) {
++            fail("[child-spawn-parent] FAIL control status\n");
++        }
++    }
++    uint64_t elapsed = ticks() - start;
++    if (!elapsed || elapsed >= AOS_CHILD_PEER_HZ)
++        fail("[child-spawn-parent] FAIL control deadline\n");
++    return (uint32_t)elapsed;
++}
++
+ static void batch_probe(unsigned generation, sel4_msg_t *req)
+ {
+     aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
+@@ -328,6 +358,12 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+         }
+         batch_samples[generation - 1][traced] = (uint32_t)elapsed;
+     }
++    for (unsigned group = 0; group < 2; ++group) {
++        for (unsigned j = 0; j < 2; ++j) {
++            uint32_t duration = plain_control(generation, group ? AOS_CHILD_BATCH_SIZE : 1u, req);
++            controls[group][generation - 1][(generation + j) & 1u] = duration;
++        }
++    }
+     serial_log_wr32(req->data, 0, log_channel.slot);
+ }
+ 
+@@ -927,6 +963,15 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+         serial_log_putc(&log_channel, ' ');
+         decimal(drain_ticks[i]);
+         serial_log_putc(&log_channel, '\n');
++        for (unsigned group = 0; group < 2; ++group) {
++            serial_log_puts(&log_channel, group ? "control-batch " : "control-peer ");
++            decimal(i + 1);
++            serial_log_putc(&log_channel, ' ');
++            decimal(controls[group][i][0]);
++            serial_log_putc(&log_channel, ' ');
++            decimal(controls[group][i][1]);
++            serial_log_putc(&log_channel, '\n');
++        }
+ #endif
+ #endif
+     }

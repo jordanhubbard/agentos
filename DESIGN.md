@@ -245,6 +245,8 @@ The [cold EFI transfer](docs/qualification/dec24/efi-transfer/README.md) require
 The single-vCPU PCI guest can request ACPI S5. The VMM parks the guest and reports through seL4. A separate driver notification reports dual-media initialization on the qualification board. [PCI details](docs/qualification/pci.md#poweroff-and-secondary-disk-qualification) describe the authority and shutdown boundary.
 The [writer experiment](docs/qualification/writer.md) resumes a periodic guest disk writer across two independent, same-host AArch64 seL4 boards. It requires private host access to both VMMs and disks.
 The deployed VMM cannot export an individual guest to another host.
+The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds blocked flag reads, reports partial FIFO acceptance and preserves configuration on a busy timeout. Serial enqueue does not guarantee delivery.
+The default Arm serial reservation is 5 ms per 500 ms, preserving a 1% share. The original one-second requester period can still produce near-second waits. Explicit receiver and pressure profiles keep their own reservations.
 The PL011 service now binds each open slot to the full caller badge and
 validates IPC frame sizes before dispatch. Trusted diagnostic clients still
 share a writable page and the UART stream. The child test checks peer

@@ -4615,3 +4615,55 @@ attributed or altered evidence even if the host PASS text still
 quotes those strings. Separate serial content from the process
 verdict and refuse ambiguous boundaries. Exercise the parser on
 both paired and control boots and on the retained six cursor trials.
+
+### PL011 stalls on the trace path (#492)
+
+Limit failed TX-full flag reads per request including the port prefix.
+Limit busy waits at init and baud change. Preserve old control and
+client configuration on failure. Account only payload bytes accepted
+by the UART and explicitly reject unavailable hardware or transfer
+memory. Require owner checks before any device work. Exercise stuck,
+partial and recovered writes, status, ownership and configuration in
+the actual driver on the host. In a QEMU log-ring test image force
+TX-full after a prefix, verify the error and byte count over IPC, an
+unconfirmed-message notice, no suffix or replay and successful later
+output. Regress log isolation, collector failure, paired pressure,
+host checks and the default gate. No new production probe interface,
+no physical timing or cost claim.
+
+### Identical untraced workload timing control (#492)
+
+A separate diagnostic adds two untraced direct requests and two
+untraced batches per generation after the existing paired protocol.
+Use the same status validation, rejection schedule, alternating order,
+clock, budgets and pressure. Confirm both control labels execute the
+same code. Require 100 observations per label for each interval, full
+paired outcomes, withheld wake, loss and recovery in three boots.
+Record the original median rate and p99 comparisons in both directions.
+Reject diagnostic logs from normal qualification even when the
+standard paired rows pass. No subtraction, change of threshold or
+promotion of these samples into a cost campaign.
+
+### PL011 deadline regression (#492)
+
+After a default gate miss, retain the phase record and first image
+hash, repeat the default gate at the original threshold and separately
+repeat the same child test. Compare with the existing pressure profile
+at 5/500 ms for both endpoints in all three waves of eight boards.
+Require 100 generations per successful boot, verified pool exhaustion,
+denials and recovery, unchanged images per wave and both maxima below
+one second. No replacement of a failed default trial with another
+profile and no assumption that host times are repeatable.
+
+### Default Arm serial service period (#492)
+
+Two runs of the same default image exceeded the one-second limit in
+plain generation 2. Test 5 ms per 500 ms for the ordinary Arm serial
+service only, holding its one-percent share, priority, object size and
+refill settings. Preserve the parent and collector at 10 ms per second.
+Keep explicit receiver and batch schedules, direct timing boundaries,
+the 24-board short profile and the one-second deadline. Verify both
+endpoint settings after successful kernel configuration in the normal
+child test. Retain the two pre-change failures, rerun child checks on
+the failing CPU set and require the full gate plus log-ring regression.
+Continue reporting cost separately. Do not infer a physical bound.

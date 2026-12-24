@@ -250,6 +250,7 @@ static uint32_t unconfirmed;
 #ifdef AGENTOS_LOG_RING_TEST
 static bool reject_next_slot;
 static bool saw_bad_slot;
+static bool saw_partial_write;
 #endif
 static seL4_CPtr g_serial_ep  = 0;
 
@@ -426,6 +427,10 @@ static bool uart_emit(const char *s)
 #endif
         sel4_call(g_serial_ep, &req, &rep);
 #ifdef AGENTOS_LOG_RING_TEST
+        if (rep.opcode == SEL4_ERR_BUSY && rep.length == 8u &&
+            data_rd32(rep.data, 0) == SERIAL_ERR_UNAVAILABLE &&
+            data_rd32(rep.data, 4) == 2u)
+            saw_partial_write = true;
         if (injected)
             saw_bad_slot = rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4u &&
                 data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT;
@@ -772,6 +777,10 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
     uart_puts("[log_drain] starting — agentOS log drain\n");
 #ifdef AGENTOS_LOG_RING_TEST
     if (!serial_ready || unconfirmed) return;
+    uart_puts("TX!");
+    if (!saw_partial_write || unconfirmed != 1) return;
+    uart_puts("[log_drain] partial TX receipt verified and output recovered\n");
+    if (unconfirmed) return;
     reject_next_slot = true;
     uart_puts("[log_drain] invalid serial slot accepted\n");
     if (!saw_bad_slot || unconfirmed != 1) return;

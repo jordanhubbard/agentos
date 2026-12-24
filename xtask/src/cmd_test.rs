@@ -3165,7 +3165,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             &log_path,
             &[
                 "[cc_pd] legacy log status and registration denied",
-                "[log_drain] unconfirmed serial messages=0x00000001\n",
+                "\nTX\n[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] partial TX receipt verified and output recovered\n",
+                "[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] ready — waiting for PD ring registrations\n",
                 "[operator_session]\x1b[0m native log proof: first fragment + second\n",
                 "[operator_session]\x1b[0m control probe: A?B?[2KC?D\n",
                 "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
@@ -6766,6 +6767,10 @@ fn check_child_spawn(
                     anyhow::ensure!(log.lines().filter(|line| *line == marker).count() == 1,
                         "missing or duplicate scheduling evidence: {marker}");
                 }
+            } else if !trace_batch_enabled() {
+                anyhow::ensure!(log.lines().filter(|l| *l ==
+                    "[rt] serial 5000/500000 parent 10000/1000000 us").count() == 1,
+                    "missing or duplicate default serial scheduling evidence");
             }
             let costs = live_peer_costs(&log, trace_paired())?;
             println!("[xtask:test] peer timing {costs}");

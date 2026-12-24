@@ -23,6 +23,7 @@ See [supervisor crash and capacity reconciliation](supervisor.md) for the Linux 
 See the [PC99 display trial](results.md#pc99-display-trial) and its
 [implementation hashes](dec20/hp-source.sha256). Earlier receipts identify their own source variants.
 See [collector fault and trace costs](trace-batch.md#collector-fault-and-console-contention) for the fault test and 30-boot series.
+See [serial stall reproduction](dec24/trace-uart/README.md#checks) for the bounded PL011 test and partial write receipt.
 Run `cargo test --locked --offline -p xtask trace_series` for [paired timing and duplicate boot checks](dec24/trace-burst/README.md#verifier-changes).
 See [release wait capture and replay](dec24/trace-wait/README.md#reproduce-the-queue-observations) for the private QEMU plugin, pinned inputs and three-boot replay command.
 See [warm handoff with a running disk writer](writer.md) for additional storage and failure scenarios.

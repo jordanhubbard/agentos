@@ -1,0 +1,5 @@
+  40278c: 94000b1a     	bl	0x4053f4 <plain_control>
+  4027b4: 94000b10     	bl	0x4053f4 <plain_control>
+  4027cc: 94000b0a     	bl	0x4053f4 <plain_control>
+  4027e4: 94000b04     	bl	0x4053f4 <plain_control>
+00000000004053f4 <plain_control>:

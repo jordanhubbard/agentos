@@ -94,6 +94,8 @@ struct serial_reply_close {
     uint32_t ok;
 };
 
+/* PL011 reports bytes accepted by the FIFO, excluding the port banner.
+ * Even on SEL4_ERR_BUSY, written may be nonzero. Never retry that prefix. */
 struct serial_reply_write {
     uint32_t ok;
     uint32_t written;
@@ -115,6 +117,7 @@ struct serial_reply_status {
 #define SERIAL_ERR_OVERRUN  (1u << 0)
 #define SERIAL_ERR_FRAMING  (1u << 1)
 #define SERIAL_ERR_PARITY   (1u << 2)
+#define SERIAL_ERR_TX_STALLED (1u << 3) /* Sticky until close. */
 
 struct serial_reply_configure {
     uint32_t ok;
@@ -129,4 +132,5 @@ enum serial_error {
     SERIAL_ERR_BAD_SLOT     = 3,
     SERIAL_ERR_BAD_BAUD     = 4,
     SERIAL_ERR_NOT_OPEN     = 5,
+    SERIAL_ERR_UNAVAILABLE  = 6,  /* SEL4_ERR_BUSY, preserve accepted prefix */
 };

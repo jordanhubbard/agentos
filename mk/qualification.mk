@@ -469,3 +469,9 @@ qualification-trace-wait-replay:
 qualification-trace-wait-batch-replay:
 	@test -n "$$SCHED_WORK"
 	cargo test --locked --offline -p xtask --test trace_wait -- --ignored --exact batch::capture
+
+.PHONY: qualification-trace-controls-report
+qualification-trace-controls-report:
+	@test -n "$$TRACE_CONTROLS"
+	cargo test --locked --offline -p xtask --lib trace_controls::capture -- --ignored
+	@test -s "$$TRACE_CONTROLS/controls.json"

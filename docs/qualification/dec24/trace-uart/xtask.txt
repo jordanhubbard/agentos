@@ -1,0 +1,28 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 417 filtered out; finished in 0.02s
+test cmd_test::qualification::trace_series::tests::reject_missing_and_failed_samples ... ok
+test cmd_test::qualification::trace_series::tests::changed_wrapper_cannot_reuse_guest_samples ... ok
+test cmd_test::qualification::trace_series::tests::verdict_cannot_supply_missing_collector_evidence ... ok
+test cmd_test::qualification::trace_series::trace_controls::capture ... ignored, requires fresh private control captures
+test cmd_test::qualification::trace_series::tests::shared_signal_requires_order_complete_timing_and_end_to_end_deadline ... ok
+test cmd_test::qualification::trace_series::tests::requester_burst_measurements_match_guest_ticks ... ok
+test cmd_test::qualification::trace_series::tests::paired_cursor_timeout_precedes_timing_and_matches_schedule ... ok
+test cmd_test::qualification::trace_series::trace_controls::archived_controls ... ok
+test result: ok. 416 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 3.42s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

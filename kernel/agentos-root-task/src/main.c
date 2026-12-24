@@ -384,6 +384,13 @@ static seL4_Word g_cap_base;  /* set to bi->empty.start in root_task_main */
  */
 #define PD_DEFAULT_SC_BUDGET_US   10000u
 #define PD_DEFAULT_SC_PERIOD_US   1000000u
+/* Bound the replenishment interval for synchronous PL011 calls while
+ * keeping the service's 1% share. Explicit lab profiles override this. */
+#define PL011_SC_BUDGET_US 5000u
+#define PL011_SC_PERIOD_US 500000u
+_Static_assert(2u * PL011_SC_BUDGET_US == PD_DEFAULT_SC_BUDGET_US &&
+               2u * PL011_SC_PERIOD_US == PD_DEFAULT_SC_PERIOD_US,
+               "PL011 scheduling share changed");
 /* Frame transfers repeatedly wake/preempt a service. A one-second period
  * and minimum refill storage turn those short exchanges into long sleeps.
  * Keep a finite 10% CPU ceiling with a short replenishment period. */
@@ -3310,6 +3317,8 @@ void root_task_main(const seL4_BootInfo *bi)
     seL4_CPtr g_child_spawn_install_recv = seL4_CapNull;
 #ifdef AGENTOS_CHILD_SHORT
     unsigned short_serial_count = 0u, short_parent_count = 0u;
+#elif !defined(AGENTOS_TRACE_BATCH)
+    unsigned normal_serial_count = 0u, normal_parent_count = 0u;
 #endif
 #endif
 
@@ -4062,6 +4071,12 @@ void root_task_main(const seL4_BootInfo *bi)
 
             seL4_Word sc_budget = PD_DEFAULT_SC_BUDGET_US;
             seL4_Word sc_period = PD_DEFAULT_SC_PERIOD_US;
+#if defined(__aarch64__) && !defined(AGENTOS_RECEIVER_GROUPS)
+            if (pd->self_svc_id == SVC_ID_SERIAL) {
+                sc_budget = PL011_SC_BUDGET_US;
+                sc_period = PL011_SC_PERIOD_US;
+            }
+#endif
 #ifdef AGENTOS_CHILD_SHORT
             /* Pressure image only. Keep both shares, SC sizes and refill slots. */
             _Static_assert(2u * AOS_CHILD_SHORT_BUDGET_US == PD_DEFAULT_SC_BUDGET_US &&
@@ -4138,6 +4153,11 @@ void root_task_main(const seL4_BootInfo *bi)
                 if (pd->self_svc_id == SVC_ID_SERIAL) ++short_serial_count;
                 if (name_eq(pd->name, "child_spawn_parent")) ++short_parent_count;
             }
+#elif defined(AGENTOS_CHILD_SPAWN_TEST) && !defined(AGENTOS_TRACE_BATCH)
+            if (!frequent_refills && pd->self_svc_id == SVC_ID_SERIAL &&
+                sc_budget == 5000u && sc_period == 500000u) ++normal_serial_count;
+            if (!frequent_refills && name_eq(pd->name, "child_spawn_parent") &&
+                sc_budget == 10000u && sc_period == 1000000u) ++normal_parent_count;
 #endif
 
             /*
@@ -6404,6 +6424,9 @@ void root_task_main(const seL4_BootInfo *bi)
             serial_log_puts(&probe_log, "[rt] short serial SC configured\n");
         if (short_parent_count == 1u)
             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
+#elif !defined(AGENTOS_TRACE_BATCH)
+        if (normal_serial_count == 1u && normal_parent_count == 1u)
+            serial_log_puts(&probe_log, "[rt] serial 5000/500000 parent 10000/1000000 us\n");
 #endif
         serial_log_puts(&probe_log, install_status == 0u ?
             AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_EP_INSTALLED :

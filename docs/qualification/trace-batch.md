@@ -282,3 +282,10 @@ requester waits after the final reply in 106 of 300 traced batches.
 consumption without yielding and detected a withheld wake in six boots.
 All missed the batch latency limit. The series reader now verifies
 stall and recovery directly from the producer-tagged serial lines.
+
+[Bounded PL011 polling](dec24/trace-uart/README.md) protects the
+collector against a stuck full flag when register reads complete.
+The paired boot still missed combined latency. [Two identical untraced
+workloads](dec24/trace-controls/README.md) showed sensitivity of
+combined p99 to run-to-run timing variation. Diagnostic logs are excluded
+from normal qualification.

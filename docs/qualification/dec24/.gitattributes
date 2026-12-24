@@ -46,3 +46,10 @@ trace-dual/*/*.log -text -whitespace
 trace-dual/*/*.txt -text -whitespace
 trace-cursor/*.patch -text -whitespace
 trace-cursor/*/*.log -text -whitespace
+trace-uart/*.txt -text -whitespace
+trace-uart/*.log -text -whitespace
+trace-controls/*.patch -text -whitespace
+trace-controls/*.log -text -whitespace
+trace-uart/pressure/*.log -text -whitespace
+trace-uart/*.patch -text -whitespace
+trace-uart/period/*.log -text -whitespace
