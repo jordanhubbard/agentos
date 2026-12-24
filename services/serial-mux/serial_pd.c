@@ -163,7 +163,6 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 #define UART_CR     0x030u
 #define UART_IMSC   0x038u
 #define UART_MIS    0x040u
-#define UART_ICR    0x044u
 
 #define UART_FR_TXFF  (1u << 5)
 #define UART_FR_RXFE  (1u << 4)
@@ -182,7 +181,9 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 
 /* ── Per-slot RX ring buffer ─────────────────────────────────────────────── */
 
-#define RX_BUF_SIZE  512u
+#define RX_BUF_SIZE  (SERIAL_RX_CAPACITY + 1u)
+#define PL011_RX_BUDGET 64u
+_Static_assert(SERIAL_RX_CAPACITY <= SERIAL_SHMEM_SLOT_STRIDE, "RX prefix fits slot");
 
 typedef struct {
     uint8_t  data[RX_BUF_SIZE];
@@ -399,14 +400,13 @@ static bool pl011_put_banner(uint32_t port_id, uint32_t *remaining)
 
 /* ── RX ring helpers ─────────────────────────────────────────────────────── */
 
-static void rx_push(rx_ring_t *r, uint8_t c)
+static bool rx_push(rx_ring_t *r, uint8_t c)
 {
     uint32_t next = (r->head + 1) % RX_BUF_SIZE;
-    if (next != r->tail) {
-        r->data[r->head] = c;
-        r->head = next;
-    }
-    /* Drop byte on full ring — caller must read promptly */
+    if (next == r->tail) return false;
+    r->data[r->head] = c;
+    r->head = next;
+    return true;
 }
 
 static uint32_t rx_drain(rx_ring_t *r, uint8_t *dst, uint32_t max)
@@ -425,7 +425,7 @@ static void deliver_rx(uint8_t c, uint32_t err)
 {
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
         if (!clients[i].open || !clients[i].receive || clients[i].port_id != 0) continue;
-        rx_push(&clients[i].rx, c);
+        if (!rx_push(&clients[i].rx, c)) clients[i].err_flags |= SERIAL_ERR_RX_DROPPED;
         clients[i].rx_count++;
         clients[i].err_flags |= err;
     }
@@ -435,7 +435,11 @@ static void poll_hw_rx(void)
 {
     if (!hw_ready) return;
 
-    while (!(pl011_rd(UART_FR) & UART_FR_RXFE)) {
+    /* Only RX is enabled. FIFO reads deassert its level when drained.
+     * Clearing ICR here could mask queued data or a concurrent arrival
+     * before the IRQ handler is rearmed. Bound both READ and IRQ work. */
+    for (uint32_t i = 0; i < PL011_RX_BUDGET; ++i) {
+        if (pl011_rd(UART_FR) & UART_FR_RXFE) break;
         uint32_t dr  = pl011_rd(UART_DR);
         uint8_t  c   = (uint8_t)(dr & 0xFF);
         uint32_t err = 0;
@@ -446,8 +450,6 @@ static void poll_hw_rx(void)
 
         deliver_rx(c, err);
     }
-
-    pl011_wr(UART_ICR, 0x7FFu);  /* clear all interrupt flags */
 }
 
 /* ── IPC handlers ────────────────────────────────────────────────────────── */

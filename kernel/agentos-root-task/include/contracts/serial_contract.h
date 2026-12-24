@@ -126,7 +126,7 @@ struct serial_reply_read {
 struct serial_reply_status {
     uint32_t ok;
     uint32_t baud;
-    uint32_t rx_count;          /* bytes received since open */
+    uint32_t rx_count;          /* arrivals including software drops, modulo 2^32 */
     uint32_t tx_count;          /* bytes transmitted since open */
     uint32_t error_flags;       /* SERIAL_ERR_* bitmask */
 };
@@ -135,6 +135,8 @@ struct serial_reply_status {
 #define SERIAL_ERR_FRAMING  (1u << 1)
 #define SERIAL_ERR_PARITY   (1u << 2)
 #define SERIAL_ERR_TX_STALLED (1u << 3) /* Sticky until close. */
+#define SERIAL_ERR_RX_DROPPED (1u << 4) /* Slot full, oldest bytes retained until read. Sticky until close. */
+#define SERIAL_RX_CAPACITY 511u
 
 struct serial_reply_configure {
     uint32_t ok;

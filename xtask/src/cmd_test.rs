@@ -6909,13 +6909,14 @@ fn check_child_spawn(
                     == 1,
                 "missing or duplicate serial transfer isolation evidence"
             );
-            for phase in ["first", "second"] {
-                let marker = format!("[child-spawn-parent] lab {phase} IRQ payload OK");
-                anyhow::ensure!(
-                    log.lines().filter(|line| *line == marker).count() == 1,
-                    "missing or duplicate {marker}"
-                );
-            }
+            let phases = log.lines().filter_map(|line| {
+                line.strip_prefix("[child-spawn-parent] lab ")?
+                    .strip_suffix(" IRQ payload OK")
+            });
+            anyhow::ensure!(
+                phases.eq(["first", "second", "overflow", "recovery"]),
+                "missing, duplicate or unordered IRQ payload receipts"
+            );
         }
         let costs = live_peer_costs(&log, trace_paired())?;
         println!("[xtask:test] peer timing {costs}");
@@ -7100,6 +7101,19 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
                     stream.write_all(b"ijklmnop")?;
                     eprintln!("lab RX input sent 2");
                     phase = 2;
+                } else if phase == 2
+                    && line.starts_with(b"[child-spawn-parent] lab second IRQ payload OK")
+                {
+                    let burst: [u8; 640] = std::array::from_fn(|i| (i * 37 + 13) as u8);
+                    stream.write_all(&burst)?;
+                    eprintln!("lab RX overflow input sent");
+                    phase = 3;
+                } else if phase == 3
+                    && line.starts_with(b"[child-spawn-parent] lab overflow IRQ payload OK")
+                {
+                    stream.write_all(b"qrstuvwx")?;
+                    eprintln!("lab RX recovery input sent");
+                    phase = 4;
                 }
                 line.clear();
             }

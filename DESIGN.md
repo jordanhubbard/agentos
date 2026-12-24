@@ -254,6 +254,7 @@ The PL011 service now binds each open slot to the full caller badge and
 checks [the full IPC header](docs/qualification/dec24/serial-header/README.md) before dispatch. Arm diagnostic clients share
 the output stream. Each has its own [staging page](docs/qualification/dec24/serial-pages/README.md).
 Only designated test images grant input or configuration to specific callers.
+The driver [limits each receive pass](docs/qualification/dec24/serial-overflow/README.md) and reports software drops independently for each subscribed slot.
 The child test checks peer
 responses while its own object pool is exhausted.
 The [serial timing probe](docs/qualification/dec24/serial/README.md)

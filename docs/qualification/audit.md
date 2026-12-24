@@ -113,6 +113,10 @@ the 15 default names. Optional test and x86 owners are identified separately.
   changed an owned slot. Medium severity, high confidence. The PL011
   decoder now checks the wire header before dispatch. Other endpoint
   codecs require individual review before applying this label convention.
+  High severity and confidence for receive starvation under sustained
+  input. An unbounded loop could block diagnostic RPCs. The [bounded RX
+  probe](dec24/serial-overflow/README.md) covers visible software loss
+  and recovery. A stuck MMIO operation or IRQ storm can still delay calls.
   A caller reusing its own badge and index still has no generation check.
   Shared staging let a writer corrupt another caller's output without
   invoking IPC. Opening a slot exposed physical input and permitted baud

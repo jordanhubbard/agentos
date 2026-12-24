@@ -3,6 +3,7 @@
 The [fixed pressure test](dec24/trace-fanout/README.md) requires one group of 60 chunks, a refused 61st and revoked boundary slots in the paired image. Every qualifying series needs authority.json from the same serial streams. Historical timings alone cannot qualify the current harness.
 The [later Arm serial changes](dec24/serial-authority/README.md) separate diagnostic pages and restrict input. The rebuilt driver passed all 30 functional runs and met all cost limits on 10.
 The [full-width decoder](dec24/serial-header/README.md#standard-paired-cost) then passed 30 functional checks with 9 complete cost passes. The longer requester reservation failed all three pilots.
+The [paired serial write trial](dec24/serial-overflow/README.md#paired-collector-experiment) met the batch and combined limits on three boots, but missed direct p99 twice.
 
 See the [child scheduling experiment](dec24/trace-join/README.md) for nine diagnostic boots and the limits of changing notification order.
 

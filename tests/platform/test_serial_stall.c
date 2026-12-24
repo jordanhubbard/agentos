@@ -127,6 +127,45 @@ static void check_operation_grants(void)
     puts("PASS: PL011 input and baud authority, RX counters, errors and reuse");
 }
 
+static void check_bounded_rx(void)
+{
+    serial_pd_test_init();
+    test_policy.clients = test_policy.receive = 3;
+    uart_mmio_vaddr = (uintptr_t)regs;
+    serial_shmem_vaddr = (uintptr_t)page;
+    hw_ready = true;
+    req = (sel4_msg_t){0};
+    assert(dispatch(MSG_SERIAL_OPEN, 4, 0) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 0);
+    regs[UART_FR/4] = 0; /* RX never empty */
+    regs[UART_DR/4] = 'x';
+    poll_hw_rx();
+    assert(clients[0].rx_count == 64);
+    regs[UART_DR/4] = 'y';
+    assert(dispatch(MSG_SERIAL_READ, 8, 128) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 128);
+    for (unsigned i = 0; i < 128; ++i) assert(page[1][i] == (i < 64 ? 'x' : 'y'));
+    regs[UART_FR/4] = UART_FR_RXFE;
+    for (unsigned i = 0; i < SERIAL_RX_CAPACITY; ++i) deliver_rx((uint8_t)i, 0);
+    assert(clients[0].err_flags == 0);
+    assert(serial_pd_dispatch_one(SERIAL_TRANSFER_BADGE(1),
+        &(sel4_msg_t){.opcode = MSG_SERIAL_OPEN, .length = 4}, &rep) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 1);
+    deliver_rx('z', SERIAL_ERR_FRAMING);
+    assert(clients[1].err_flags == SERIAL_ERR_FRAMING && clients[1].rx_count == 1);
+    assert(dispatch(MSG_SERIAL_STATUS, 4, 0) == SEL4_ERR_OK);
+    assert(data_rd32(rep.data, 8) == 128 + SERIAL_RX_CAPACITY + 1);
+    assert(data_rd32(rep.data, 16) == (SERIAL_ERR_RX_DROPPED | SERIAL_ERR_FRAMING));
+    assert(dispatch(MSG_SERIAL_READ, 8, UINT32_MAX) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, SERIAL_RX_CAPACITY);
+    for (unsigned i = 0; i < SERIAL_RX_CAPACITY; ++i) assert(page[1][i] == (uint8_t)i);
+    assert(dispatch(MSG_SERIAL_CLOSE, 4, 0) == SEL4_ERR_OK);
+    assert(dispatch(MSG_SERIAL_OPEN, 4, 0) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 0);
+    assert(!clients[0].rx_count && !clients[0].err_flags);
+    puts("PASS: bounded RX poll, per-slot overflow, retained prefix and reset");
+}
+
 int main(void)
 {
     const uint64_t ops[] = {MSG_SERIAL_OPEN, MSG_SERIAL_CLOSE, MSG_SERIAL_STATUS,
@@ -202,5 +241,6 @@ int main(void)
     receipt(SERIAL_ERR_UNAVAILABLE, 0);
     check_transfer_pages();
     check_operation_grants();
+    check_bounded_rx();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }

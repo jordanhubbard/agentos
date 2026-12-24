@@ -5097,3 +5097,27 @@ same refill capacity and 4% share. Require the exact post-binding report
 for one parent, one driver and one collector. The other two retain
 2 ms per 50 ms. Keep every protocol, deadline and cost check. The ordinary
 verifier must reject the variant. Reject promotion on any timing miss.
+
+### Bounded PL011 receive and visible loss (#507)
+
+Keep both eight-byte IRQ checks and the private-page marker. On Arm virt
+send 640 patterned bytes without a client read. Require STATUS first to
+report all arrivals and a distinct software loss bit. Read exactly the
+first 511 bytes in order, then require the next eight bytes with sticky
+loss and no hardware error. Reject missing, duplicate or unordered
+receipts. Retain a negative control using the old service. On the host
+hold RXFE clear and require at most 64 DR reads per call, continuation,
+per-slot isolation and flag reset on reopen. Preserve the foreground
+pressure, deadline, authorization and system gates. This bounds work per
+poll assuming MMIO completes, without promising IRQ scheduling fairness.
+
+### Same-ring serial write coalescing (#492)
+
+On a private build pair at most two complete adjacent tagged records
+from one drain snapshot when both fit one existing UART write. Preserve
+all bytes, tag each line, leave producer and wake policy unchanged, flush
+before publishing tail, never replay uncertain bytes and count
+unconfirmed messages individually. Test full and ambiguous replies
+on the real host dispatcher. Require three sequential Arm pressure
+boots, all existing checks, no timing misses before consideration for
+promotion. Label the lab transport and keep it out of ordinary replay.

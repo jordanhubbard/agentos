@@ -100,3 +100,5 @@ intent-cancel/**/*.log -text -whitespace
 intent-cancel/**/*.in -text -whitespace
 intent-cancel/**/*.console -text -whitespace
 serial-header/**/*.patch -text -whitespace
+serial-overflow/**/*.log -text -whitespace
+serial-overflow/**/*.patch -text -whitespace

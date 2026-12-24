@@ -459,12 +459,16 @@ static void peer_probe(uint64_t generation)
     batch_probe(generation, &req, 0, 2);
 #endif
 #ifdef AGENTOS_SERIAL_RX_TEST
-    if (generation == 40 || generation == 90) {
-        unsigned count = generation == 40 ? 8 : 16;
+    if (generation == 40 || generation == 90 || generation == 95 || generation == 99) {
+        const unsigned count = generation == 40 ? 8 : generation == 90 ? 16 :
+                               generation == 95 ? 656 : 664;
+        const unsigned wanted = generation == 95 ? SERIAL_RX_CAPACITY : 8;
+        const unsigned flags = generation >= 95 ? SERIAL_ERR_RX_DROPPED : 0;
         serial_log_wr32(req.data, 0, log_channel.slot);
         sel4_call(log_channel.ep, &req, &rep);
         if (rep.opcode != SEL4_ERR_OK || rep.length != sizeof(struct serial_reply_status) ||
-            serial_log_rd32(rep.data, 8) != count || serial_log_rd32(rep.data, 16))
+            serial_log_rd32(rep.data, 0) != SERIAL_OK ||
+            serial_log_rd32(rep.data, 8) != count || serial_log_rd32(rep.data, 16) != flags)
         {
             begin_numeric_row("IRQ observed count flags ");
             decimal(serial_log_rd32(rep.data, 8));
@@ -475,19 +479,24 @@ static void peer_probe(uint64_t generation)
         }
         req.opcode = MSG_SERIAL_READ;
         req.length = 8;
-        serial_log_wr32(req.data, 4, 8);
+        serial_log_wr32(req.data, 4, SERIAL_SHMEM_SLOT_STRIDE);
         sel4_call(log_channel.ep, &req, &rep);
         if (rep.opcode != SEL4_ERR_OK || rep.length != 8 ||
-            serial_log_rd32(rep.data, 0) || serial_log_rd32(rep.data, 4) != 8)
+            serial_log_rd32(rep.data, 0) || serial_log_rd32(rep.data, 4) != wanted)
             fail("[child-spawn-parent] FAIL IRQ receipt\n");
         volatile uint8_t *page = (volatile uint8_t *)AGENTOS_SERIAL_SHMEM_VA +
                                   SERIAL_SHMEM_SLOT_OFFSET(log_channel.slot);
-        for (unsigned k = 0; k < 8; ++k)
-            if (page[k] != 'a' + count - 8 + k)
+        for (unsigned k = 0; k < wanted; ++k) {
+            uint8_t expected = generation == 95 ? (uint8_t)(k * 37u + 13u) :
+                               (uint8_t)((generation == 40 ? 'a' : generation == 90 ? 'i' : 'q') + k);
+            if (page[k] != expected)
                 fail("[child-spawn-parent] FAIL IRQ payload\n");
-        serial_log_puts(&log_channel, count == 8 ?
+        }
+        serial_log_puts(&log_channel, generation == 40 ?
             "[child-spawn-parent] lab first IRQ payload OK\n" :
-            "[child-spawn-parent] lab second IRQ payload OK\n");
+            generation == 90 ? "[child-spawn-parent] lab second IRQ payload OK\n" :
+            generation == 95 ? "[child-spawn-parent] lab overflow IRQ payload OK\n" :
+                               "[child-spawn-parent] lab recovery IRQ payload OK\n");
     }
 #endif
     if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
