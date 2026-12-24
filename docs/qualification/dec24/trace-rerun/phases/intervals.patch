@@ -1,0 +1,36 @@
+diff --git a/kernel/agentos-root-task/include/contracts/child_spawn_contract.h b/kernel/agentos-root-task/include/contracts/child_spawn_contract.h
+index eab9f43..d2fd227 100644
+--- a/kernel/agentos-root-task/include/contracts/child_spawn_contract.h
++++ b/kernel/agentos-root-task/include/contracts/child_spawn_contract.h
+@@ -409,2 +409,3 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
+ #define AOS_CHILD_PAIR_PREFIX "peer-ticks "
++#define AOS_CHILD_IPC_PREFIX "direct-ipc-ticks "
+ #define AOS_CHILD_BATCH_PREFIX "batch-ticks "
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index de2576e..3d04be1 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -177,2 +177,3 @@ static uint64_t pending_since;
+ static uint32_t drain_ticks[AOS_CHILD_GENERATIONS], pair_signals;
++static uint32_t direct_ipc[AOS_CHILD_GENERATIONS][2];
+ #ifdef AGENTOS_TRACE_ADJACENT
+@@ -431,2 +432,5 @@ static void peer_probe(uint64_t generation)
+         samples[generation - 1][trace] = (uint32_t)elapsed;
++#ifdef AGENTOS_TRACE_PAIRED
++        direct_ipc[generation - 1][trace] = (uint32_t)(returned - start);
++#endif
+ #ifdef AGENTOS_TRACE_ADJACENT
+@@ -971,2 +975,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+ #ifdef AGENTOS_TRACE_PAIRED
++        serial_log_puts(&log_channel, AOS_CHILD_IPC_PREFIX);
++        decimal(i + 1u);
++        serial_log_putc(&log_channel, 32);
++        decimal(direct_ipc[i][0]);
++        serial_log_putc(&log_channel, 32);
++        decimal(direct_ipc[i][1]);
++        serial_log_putc(&log_channel, 10);
+         serial_log_puts(&log_channel, AOS_CHILD_DRAIN_PREFIX);
+@@ -991,2 +1002,3 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+ #ifdef AGENTOS_TRACE_PAIRED
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab direct IPC intervals\n");
+     if (pair_signals != AOS_CHILD_GENERATIONS)

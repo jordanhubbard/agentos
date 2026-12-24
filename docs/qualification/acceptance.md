@@ -4854,3 +4854,37 @@ failed TLS, truncated copy and corrupt copy checks. Require distinct
 destination storage, unchanged retired digest, SSH identity and package
 persistence. Reject unexpected capacities. Preserve the original ARM
 epoch test. No physical or independent-host claim.
+
+### Paired campaign failures (#492)
+
+Preserve nonzero returns in the 30-boot replay. Report a drain timeout
+only if serial and launcher agree on that failure. Reject duplicate
+or conflicting markers and never admit the failed boot to cost totals.
+Retain the original log hash and last visible peer for diagnosis.
+
+### Packed outcome experiment (#492)
+
+In an isolated paired image keep the active full-frame service, authority,
+clock, period, signal count, deadlines and original UART lines. Encode
+the actual 64 per-call decisions in 16 hex digits, together with the
+compact direct event. Exercise malformed input, wrong writer, every bit
+position and both extreme patterns through the host serial dispatcher.
+Measure three QEMU boots and retain misses. Exclude experimental receipts
+from normal qualification.
+
+After the three pilots, run 30 additional fresh packed boots with the
+same controls. Keep original pass limits. Require the exact packed
+marker, scheduling evidence and distinct numeric sequences, and retain
+all failed processes. This separately reported trial cannot certify the
+ordinary image.
+
+### All direct call phases (#492)
+
+In a separate diagnostic image retain every full-frame IPC interval,
+from the same two timestamps already used in each direct sample.
+Require 100 ordered rows per boot, both rank cross-checks, schedule
+receipts, every IPC interval bounded by its measured total, and lab
+exclusion. Alternate three ordinary and three packed boots. Compute
+an optimistic floor for the traced elapsed distribution using the IPC
+intervals alone with the observed schedule held fixed. Keep all actual
+measurements and limits authoritative.

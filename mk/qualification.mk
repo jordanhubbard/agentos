@@ -495,3 +495,7 @@ test-efi-fence: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo test --locked -p xtask --lib cmd_test::qualification::efi_fence::retained_efi_capability -- --ignored --exact >"$(BUILD_TMP_DIR)/efi-fence-test.log" || { cat "$(BUILD_TMP_DIR)/efi-fence-test.log"; exit 1; }
 	@cat "$(BUILD_TMP_DIR)/efi-fence-test.log"
 	@grep -q "test result: ok. 1 passed; 0 failed" "$(BUILD_TMP_DIR)/efi-fence-test.log"
+
+.PHONY: qualification-trace-packed-replay
+qualification-trace-packed-replay:
+	AOS_TRACE_PAIRED=packed-replay cargo xtask qualify trace-series

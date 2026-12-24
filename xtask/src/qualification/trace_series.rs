@@ -54,6 +54,7 @@ enum Profile {
     Batch,
     Paired,
     Adjacent,
+    PackedReplay,
 }
 
 fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
@@ -62,13 +63,20 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
         !serial.lines().any(|line| line.starts_with("control-")),
         "identical-workload diagnostic excluded from qualification"
     );
-    ensure!(
-        !serial
-            .lines()
-            .any(|line| line.starts_with("[child-spawn-parent] lab ")
-                || line.starts_with("[rt] lab ")),
-        "experimental transport excluded from qualification"
-    );
+    let lab = serial.lines().filter(|line| {
+        line.starts_with("[child-spawn-parent] lab ") || line.starts_with("[rt] lab ")
+    });
+    if profile == Profile::PackedReplay {
+        ensure!(
+            lab.eq(["[child-spawn-parent] lab packed outcomes v1"]),
+            "missing or conflicting packed outcome receipt"
+        );
+    } else {
+        ensure!(
+            lab.count() == 0,
+            "experimental transport excluded from qualification"
+        );
+    }
     segment_costs(serial, profile)
 }
 
@@ -99,16 +107,47 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
+// Failure diagnostics are untrusted. Only report the specific deadline
+// when the captured producer line and the launcher's verdict agree.
+fn drain_timeout(log: &str) -> Option<u32> {
+    const FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
+    let (header, output) = log.split_once("=== Serial output ===\n")?;
+    let (serial, report) = output.split_once("\n=====================\n")?;
+    if (!header.is_empty() && !header.ends_with('\n'))
+        || output.contains("=== Serial output ===")
+        || report.contains("=====================")
+        || report.lines().any(|l| l.starts_with("PASS [board="))
+        || !report
+            .lines()
+            .filter(|l| l.starts_with("FAIL [board="))
+            .eq([format!("FAIL [board=qemu_virt_aarch64]: {FAILURE}").as_str()])
+        || !serial
+            .lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] FAIL"))
+            .eq([FAILURE])
+    {
+        return None;
+    }
+    // The latest collector output can lag the generation that timed out.
+    let mut last = 0;
+    for line in serial.lines().take_while(|l| *l != FAILURE) {
+        if let Some(event) = line.strip_prefix("\x1b[36m[child_spawn_parent]\x1b[0m peer ") {
+            last += 1;
+            if last > 100 || event != format!("{last:03} status ok") {
+                return None;
+            }
+        }
+    }
+    Some(last)
+}
+
 fn read_boot(
     dir: &Path,
     n: usize,
     seen: &mut BTreeSet<TimingKey>,
     profile: Profile,
 ) -> Result<Value> {
-    ensure!(
-        fs::read_to_string(dir.join(format!("{n}.rc")))?.trim() == "0",
-        "test process failed"
-    );
+    let status = fs::read_to_string(dir.join(format!("{n}.rc")))?;
     let path = dir.join(format!("{n}.log"));
     let mut log = String::new();
     use std::io::Read;
@@ -116,13 +155,21 @@ fn read_boot(
         .take(8 * 1024 * 1024 + 1)
         .read_to_string(&mut log)?;
     ensure!(log.len() <= 8 * 1024 * 1024, "oversize test log");
+    let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
+    if status.trim() != "0" {
+        if let Some(last) = drain_timeout(&log) {
+            bail!(
+                "paired trace drain deadline, peer lines before failure={last}, log_sha256={hash}"
+            );
+        }
+        bail!("test process failed, log_sha256={hash}");
+    }
     let (mut row, key) = measurements(&log, profile)?;
     // Preserve measurements from historical logs but never qualify a
     // series without the post-bind record inside every serial stream.
     row["schedule_verified"] = super::super::trace_schedule(verified_serial(&log)?)
         .is_ok()
         .into();
-    let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
     ensure!(seen.insert(key), "duplicate guest timing series");
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -135,6 +182,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         None => Profile::Batch,
         Some(v) if v == "1" => Profile::Paired,
         Some(v) if v == "adjacent" => Profile::Adjacent,
+        Some(v) if v == "packed-replay" => Profile::PackedReplay,
         _ => bail!("unknown trace series profile"),
     };
     let paired = profile != Profile::Batch;
@@ -142,9 +190,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         Profile::Paired => "test-trace-paired",
         Profile::Batch => "test-trace-batch",
         Profile::Adjacent => "test-trace-adjacent",
+        Profile::PackedReplay => "packed-outcomes-lab",
     };
     // Explicit replay is for offline measurement only. Do not label it a fresh run.
     let replay = std::env::var_os("AOS_TRACE_REPLAY").map(PathBuf::from);
+    ensure!(
+        profile != Profile::PackedReplay || replay.is_some(),
+        "packed outcome analysis requires archived boots"
+    );
     let dir = replay.as_deref().unwrap_or(&run.dir);
     let mut seen = BTreeSet::new();
     let mut samples = Vec::new();
@@ -179,6 +232,9 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let mut summary = json!({"replay":replay.is_some(),"functional":functional,"boots":BOOTS,
         "schedule_verified":scheduled,
         "target":target,"batch_pass":pass("batch"),"samples":samples});
+    if profile == Profile::PackedReplay {
+        summary["experimental"] = true.into();
+    }
     let primary = if paired { "publication" } else { "direct" };
     summary[format!("{primary}_pass")] = pass(primary).into();
     if paired {
@@ -428,6 +484,60 @@ mod tests {
         }
     }
     #[test]
+    fn packed_receipt_is_exclusive_to_the_lab() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/trace-rerun/packed");
+        let mut seen = BTreeSet::new();
+        for i in 1..=3 {
+            let log = fs::read_to_string(dir.join(format!("{i}.log")))?;
+            assert!(measurements(&log, Profile::Paired).is_err());
+            let marker = "[child-spawn-parent] lab packed outcomes v1";
+            for other in ["", "[rt] lab serial IRQ budget bound"] {
+                assert!(measurements(&log.replace(marker, other), Profile::PackedReplay).is_err());
+            }
+            assert!(measurements(
+                &log.replace(marker, &format!("{marker}\n{marker}")),
+                Profile::PackedReplay
+            )
+            .is_err());
+            let row = read_boot(&dir, i, &mut seen, Profile::PackedReplay)?;
+            assert_eq!(row["schedule_verified"], true);
+            assert_eq!(row["publication"]["within_cost_target"], i > 1);
+            assert_eq!(row["combined"]["within_cost_target"], true);
+            assert_eq!(row["batch"]["within_cost_target"], true);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn drain_deadline_requires_matching_evidence() -> Result<()> {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-rerun");
+        let mut seen = BTreeSet::new();
+        for (n, peer) in [(8, 49), (11, 15)] {
+            let raw = fs::read_to_string(path.join(format!("{n}.log")))?;
+            let hash = format!("{:x}", Sha256::digest(raw.as_bytes()));
+            let err = read_boot(&path, n, &mut seen, Profile::Paired).unwrap_err();
+            assert_eq!(err.to_string(),format!("paired trace drain deadline, peer lines before failure={peer}, log_sha256={hash}"));
+            assert!(seen.is_empty());
+            assert_eq!(
+                drain_timeout(&raw.replacen("FAIL paired", "FAIL other", 1)),
+                None
+            );
+            assert_eq!(
+                drain_timeout(&raw.replace("FAIL [board=", "PASS [board=")),
+                None
+            );
+            assert_eq!(
+                drain_timeout(&raw.replace("peer 001 status", "peer 002 status")),
+                None
+            );
+            assert_eq!(drain_timeout(&format!("{raw}{raw}")), None);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn reject_missing_and_failed_samples() {
         let d = private_dir().tempdir().unwrap();
         let path = d.path();
@@ -450,3 +560,7 @@ mod trace_controls;
 #[cfg(test)]
 #[path = "trace_register.rs"]
 mod trace_register;
+
+#[cfg(test)]
+#[path = "trace_ipc_floor.rs"]
+mod trace_ipc_floor;

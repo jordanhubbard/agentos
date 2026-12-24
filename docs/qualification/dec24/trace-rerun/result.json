@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 1011730,
+  "error": "incomplete functional series, see timings.json",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "trace-series"
+}

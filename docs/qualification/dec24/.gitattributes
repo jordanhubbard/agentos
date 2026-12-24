@@ -70,3 +70,8 @@ trace-register/*/*.log -text -whitespace
 trace-donate/*.patch -text -whitespace
 trace-donate/*.log -text -whitespace
 trace-donate/*/*.log -text -whitespace
+trace-rerun/*.log -text -whitespace
+trace-rerun/packed/*.patch -text -whitespace
+trace-rerun/packed/*.log -text -whitespace
+trace-rerun/phases/*.patch -text -whitespace
+trace-rerun/phases/*.log -text -whitespace
