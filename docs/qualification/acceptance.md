@@ -4097,3 +4097,12 @@ ordered calls and trace semantics. Require three independent functional
 boots without a plugin or markers and the existing deadline. Keep the
 original cost gates on individual, batch and combined paths. Any miss
 prevents promotion. Three passes only justify a full 30-boot trial.
+
+## Requester period pilot (#492)
+
+In a disposable paired image change only the requester scheduling
+window from 2 ms per 50 ms to 1 ms per 25 ms. Preserve 4% CPU share,
+full refill capacity, all service budgets, ordered calls, log drain and
+the original one second bound. Require three uninstrumented boots and
+the existing individual, batch and combined cost limits on every boot
+before considering a 30-boot qualification. Retain all failures.
