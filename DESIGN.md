@@ -6,6 +6,7 @@
 
 **Status:** Authoritative architecture and implementation design
 
+The [management VM takeover test](docs/qualification/dec24/remote-fence/README.md) uses separate coordinator and worker VMs with a three-voter quorum. One trusted Linux host still controls the virtual disk lock and network listener. Only the disposable fence-lab image permits reverse SSH forwarding.
 The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.
 The [direct v7 recovery lab](docs/qualification/volume.md#controller-loss-after-direct-v7-pre-copy) seals the final guest state in supervisor scratch and gates a fresh execution on retirement of the old provider and absence of prior activation intent.
 The [split placement test](docs/qualification/volume.md#split-placement-for-direct-v7-pre-copy) adds a second controller loss. A surviving Linux observer checks the staged fences and private seal before promotion and refuses a further execution after recovery admission.

@@ -3931,3 +3931,18 @@ disk-only EFI boot of the new kernel. Retain the original selection
 for a separate rollback boot. Require the same machine, filesystem,
 host key and durable state, fresh boot IDs, network and S5. Changing
 GRUB configuration alone cannot establish a GRUB version upgrade.
+
+## Remote management fencing (#495)
+
+Use disposable Linux management VMs and a three-voter private etcd
+cluster. Require pinned SSH and per-role mTLS transactions. Verify a
+real, continuously syncing disk writer and TCP progress on a second
+NIC while the management NIC is down and the first coordinator is dead.
+Reject a replacement without both storage and listener custody, replayed
+commands, stale controller credentials and a forged fence. Kill the first
+node. Before recording the fence require an independently locked disk
+and reserved service endpoint in a paused replacement. Require the second
+coordinator to commit before its new writer starts. Inspect every complete
+record for order and a single owner change after shutdown. Preserve failed
+attempts and distinguish virtual resource custody on one trusted host from
+remote physical power fencing.

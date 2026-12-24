@@ -367,3 +367,8 @@ management-run:
 .PHONY: qualification-nixos-disk qualification-nixos-root qualification-nixos-efi qualification-nixos-efi-session qualification-nixos-session qualification-rocky-disk qualification-rocky-root qualification-rocky-efi qualification-rocky-efi-session qualification-rocky-session
 qualification-nixos-disk qualification-nixos-root qualification-nixos-efi qualification-nixos-efi-session qualification-nixos-session qualification-rocky-disk qualification-rocky-root qualification-rocky-efi qualification-rocky-efi-session qualification-rocky-session:
 	cargo xtask qualify $(patsubst qualification-%,%,$@)
+
+.PHONY: qualification-remote-fence
+qualification-remote-fence:
+	@test -n "$$MGMT_DEPS" || { echo "set MGMT_DEPS to the pinned management dependencies"; exit 1; }
+	cargo xtask qualify cluster-remote-fence

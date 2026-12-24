@@ -146,6 +146,7 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
         writeln!(log, "{}", json!({"request":request,"reply":v}))?;
         ensure!(
             output.status.code() == Some(if result == 4 { 0 } else { 3 })
+                && v["seq"] == request.split_whitespace().next().unwrap().parse::<u64>()?
                 && v["result"] == result
                 && v["active"] == active
                 && v["epoch"] == epoch
@@ -155,9 +156,14 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
         let progress = v["counters"][0].as_u64().unwrap();
         if request == "4 status" {
             previous = progress;
+            // Observe a fixed amount of work time independent of SSH handshake latency.
+            sleep(Duration::from_millis(500));
         }
         if request == "5 status" {
-            ensure!(progress > previous && progress >= 4096, "worker stalled");
+            ensure!(
+                progress > previous && progress >= 4096,
+                "worker progress {previous} to {progress}, required increase and at least 4096"
+            );
         }
         if request == "6 stop 1 1" {
             stopped = v["counters"].clone();

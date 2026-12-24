@@ -104,7 +104,10 @@ int main(void)
     pid_t logger = fork();
     if (logger < 0) err(1, "fork logger");
     if (!logger) { collect(); _exit(1); }
-    pid_t server = spawn((char *[]){"/bin/dropbear", "-F", "-E", "-s", "-j", "-k",
+    pid_t server = spawn((char *[]){"/bin/dropbear", "-F", "-E", "-s", "-j",
+#ifndef AOS_FENCE_LAB
+        "-k", // Only the fence lab uses loopback reverse forwarding.
+#endif
         "-I", "300", "-p", "10.0.2.15:22", "-r", "/etc/hostkey", NULL});
     for (;;) {
         pid_t pid = wait(NULL);

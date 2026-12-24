@@ -1,0 +1,25 @@
+Connection timed out during banner exchange
+Connection to 127.0.0.1 port 40245 timed out
+Hub -1 (admin):
+  Protocol[State]    FD  Source Address  Port   Dest. Address  Port RecvQ SendQ
+  TCP[HOST_FORWARD]  13       127.0.0.1 43235       10.0.2.15    22     0     0
+Hub -1 (data):
+  Protocol[State]    FD  Source Address  Port   Dest. Address  Port RecvQ SendQ
+  TCP[HOST_FORWARD]  14       127.0.0.1 41357       10.0.3.15  8181     0     0
+["volume","disk.raw",false]
+value("owner") = "18f4248e639f350f-1"
+value("start/1") = "18f4248e639f350f-1"
+value("storage") = "18f4248e639f350f-1-beta"
+value("network") = "18f4248e639f350f-1-beta-41357"
+
+put owner 18f4248e639f350f-2
+
+get owner
+
+SUCCESS
+
+OK
+FAILURE
+
+owner
+18f4248e639f350f-2

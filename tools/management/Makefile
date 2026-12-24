@@ -8,7 +8,7 @@ LIB := /usr/lib/x86_64-linux-gnu
 image:
 	umask 077
 	test -n "$$MGMT_OUT" && test -n "$$MGMT_DEPS"
-	case "$$MGMT_STAGE" in installer|arm-installer|runtime|arm-runtime) ;; *) exit 1 ;; esac
+	case "$$MGMT_STAGE" in installer|arm-installer|runtime|arm-runtime|fence-lab) ;; *) exit 1 ;; esac
 	mapfile -t keys < "$$MGMT_PUB"
 	test "$${#keys[@]}" = 1
 	grep -Eq '^ssh-ed25519 [A-Za-z0-9+/]{68}( .*)?$$' "$$MGMT_PUB"
@@ -20,7 +20,14 @@ image:
 	mkdir -p "$$tree"/{bin,proc,sys,dev,run,tmp,etc,lib64,lib/x86_64-linux-gnu,root/.ssh}
 	printf "%s\n" "$${keys[0]}" >"$$tree/root/.ssh/authorized_keys"
 	install -m 600 "$$dep/boot/vmlinuz-$(KVERSION)" "$$out/linux"
-	$(CC) -static -Os -Wall -Wextra -Werror init.c -o "$$tree/init"
+	flags=()
+	if [[ "$$MGMT_STAGE" = fence-lab ]]; then
+	  flags+=(-DAOS_FENCE_LAB)
+	  $(CC) -static -Os -Wall -Wextra -Werror owner.c -o "$$tree/bin/aos-owner"
+	  install "$$(command -v etcdctl)" "$$tree/bin/"
+	  for file in member.crt client.crt client.key; do install -m 600 "$$MGMT_CREDS/$$file" "$$tree/etc/"; done
+	fi
+	$(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" init.c -o "$$tree/init"
 	if [[ "$$MGMT_STAGE" = arm-runtime ]]; then
 	  $(CC) -static -Os -Wall -Wextra -Werror -I../../kernel/agentos-root-task/include/contracts node.c -o "$$tree/bin/aos-node"
 	fi

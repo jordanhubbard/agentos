@@ -15,6 +15,8 @@ pub(super) mod notifications;
 pub(super) mod persist;
 #[cfg(target_os = "linux")]
 pub(super) mod reconcile;
+#[cfg(target_os = "linux")]
+pub(super) mod remote;
 pub(super) mod roles;
 #[cfg(target_os = "linux")]
 mod rpc;

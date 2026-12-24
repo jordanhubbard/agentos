@@ -117,6 +117,8 @@ enum Suite {
     #[cfg(target_os = "linux")]
     ClusterAgents,
     #[cfg(target_os = "linux")]
+    ClusterRemoteFence,
+    #[cfg(target_os = "linux")]
     ClusterGateways,
     #[cfg(target_os = "linux")]
     ClusterGuest,
@@ -492,6 +494,8 @@ fn suite_name(suite: Suite) -> &'static str {
         #[cfg(target_os = "linux")]
         Suite::ClusterAgents => "cluster-agents",
         #[cfg(target_os = "linux")]
+        Suite::ClusterRemoteFence => "cluster-remote-fence",
+        #[cfg(target_os = "linux")]
         Suite::ClusterGateways => "cluster-gateways",
         #[cfg(target_os = "linux")]
         Suite::ClusterGuest => "cluster-guest",
@@ -749,6 +753,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::ClusterService => quorum::membership::cold::service_test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterAgents => quorum::membership::cold::node::test(&run),
+            #[cfg(target_os = "linux")]
+            Suite::ClusterRemoteFence => quorum::remote::test(&run),
             #[cfg(target_os = "linux")]
             Suite::ClusterGateways => quorum::membership::gateway::test(&run),
             #[cfg(target_os = "linux")]
