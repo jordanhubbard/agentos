@@ -1,0 +1,84 @@
+  401390: aa1503f7     	mov	x23, x21
+  401394: aa1f03fb     	mov	x27, xzr
+  401398: 90000041     	adrp	x1, 0x409000 <__child_spawn_payload_size+0x408ec8>
+  40139c: 91098021     	add	x1, x1, #0x260
+  4013a0: 910c03e0     	add	x0, sp, #0x300
+  4013a4: 52800d02     	mov	w2, #0x68               // =104
+  4013a8: 910c03fc     	add	x28, sp, #0x300
+  4013ac: 9400184a     	bl	0x4074d4 <memcpy>
+  4013b0: 90000041     	adrp	x1, 0x409000 <__child_spawn_payload_size+0x408ec8>
+  4013b4: 910b2021     	add	x1, x1, #0x2c8
+  4013b8: 910a63e0     	add	x0, sp, #0x298
+  4013bc: 52800d02     	mov	w2, #0x68               // =104
+  4013c0: 910a63f5     	add	x21, sp, #0x298
+  4013c4: 94001844     	bl	0x4074d4 <memcpy>
+  4013c8: 3dc08f40     	ldr	q0, [x26, #0x230]
+  4013cc: 528006c8     	mov	w8, #0x36               // =54
+--
+  40152c: d503205f     	wfe
+  401530: 17ffffff     	b	0x40152c <run_generation+0x998>
+  401534: d503201f     	nop
+  401538: 1003e2c1     	adr	x1, 0x409190 <__child_spawn_payload_size+0x409058>
+  40153c: 910c03e0     	add	x0, sp, #0x300
+  401540: 52800d02     	mov	w2, #0x68               // =104
+  401544: 910c03fb     	add	x27, sp, #0x300
+  401548: 940017e3     	bl	0x4074d4 <memcpy>
+  40154c: 90000041     	adrp	x1, 0x409000 <__child_spawn_payload_size+0x408ec8>
+  401550: 9107e021     	add	x1, x1, #0x1f8
+  401554: 910a63e0     	add	x0, sp, #0x298
+  401558: 52800d02     	mov	w2, #0x68               // =104
+  40155c: 910a63fc     	add	x28, sp, #0x298
+  401560: 940017dd     	bl	0x4074d4 <memcpy>
+  401564: 3dc08f40     	ldr	q0, [x26, #0x230]
+  401568: 528006e8     	mov	w8, #0x37               // =55
+--
+  401db4: 540005c8     	b.hi	0x401e6c <run_generation+0x12d8>
+  401db8: 7100495f     	cmp	w10, #0x12
+  401dbc: 54000589     	b.ls	0x401e6c <run_generation+0x12d8>
+  401dc0: 394dd3ec     	ldrb	w12, [sp, #0x374]
+  401dc4: 8b0902eb     	add	x11, x23, x9
+  401dc8: 394dd7ed     	ldrb	w13, [sp, #0x375]
+  401dcc: 394ddbee     	ldrb	w14, [sp, #0x376]
+  401dd0: 11004d29     	add	w9, w9, #0x13
+  401dd4: 3900516c     	strb	w12, [x11, #0x14]
+  401dd8: 394ddfec     	ldrb	w12, [sp, #0x377]
+--
+  401eec: 8b080355     	add	x21, x26, x8
+  401ef0: 8b080300     	add	x0, x24, x8
+  401ef4: f94012a9     	ldr	x9, [x21, #0x20]
+  401ef8: eb09039f     	cmp	x28, x9
+  401efc: 540000c9     	b.ls	0x401f14 <run_generation+0x1380>
+  401f00: aa1503e1     	mov	x1, x21
+  401f04: 52800502     	mov	w2, #0x28               // =40
+  401f08: 94001573     	bl	0x4074d4 <memcpy>
+  401f0c: aa1503e0     	mov	x0, x21
+  401f10: 14000004     	b	0x401f20 <run_generation+0x138c>
+  401f14: f9401008     	ldr	x8, [x0, #0x20]
+  401f18: eb08039f     	cmp	x28, x8
+  401f1c: 54000089     	b.ls	0x401f2c <run_generation+0x1398>
+  401f20: d10163a1     	sub	x1, x29, #0x58
+  401f24: 52800502     	mov	w2, #0x28               // =40
+  401f28: 9400156b     	bl	0x4074d4 <memcpy>
+  401f2c: 2a1f03e8     	mov	w8, wzr
+  401f30: b8347b3c     	str	w28, [x25, x20, lsl #2]
+  401f34: 5280003c     	mov	w28, #0x1               // =1
+  401f38: 3707ed3b     	tbnz	w27, #0x0, 0x401cdc <run_generation+0x1148>
+  401f3c: 90000041     	adrp	x1, 0x409000 <__child_spawn_payload_size+0x408ec8>
+  401f40: 910cc021     	add	x1, x1, #0x330
+  401f44: d10163a0     	sub	x0, x29, #0x58
+  401f48: 52800982     	mov	w2, #0x4c               // =76
+  401f4c: d10163ba     	sub	x26, x29, #0x58
+  401f50: 94001561     	bl	0x4074d4 <memcpy>
+  401f54: 2940abe9     	ldp	w9, w10, [sp, #0x4]
+  401f58: 5100067b     	sub	w27, w19, #0x1
+--
+  4020dc: 713e951f     	cmp	w8, #0xfa5
+  4020e0: 54001488     	b.hi	0x402370 <run_generation+0x17dc>
+  4020e4: 7101293f     	cmp	w9, #0x4a
+  4020e8: 54001449     	b.ls	0x402370 <run_generation+0x17dc>
+  4020ec: 385e43ab     	ldurb	w11, [x29, #-0x1c]
+  4020f0: 8b0802ea     	add	x10, x23, x8
+  4020f4: 9101034c     	add	x12, x26, #0x40
+  4020f8: 11012d08     	add	w8, w8, #0x4b
+  4020fc: 3901114b     	strb	w11, [x10, #0x44]
+  402100: 713fc11f     	cmp	w8, #0xff0

@@ -5164,3 +5164,21 @@ parity, retaining 1500 measurements per cell and all 30 boots. Require the
 combined interval to be the sum in the same generation. Report medians,
 nearest-rank p99 and the number of waits at least 25 ms. Pin the output in
 a regression test. Keep all per-boot limits and misses in force.
+
+### Paired trace instruction clock diagnostic (#492)
+
+In a private Arm QEMU tree compare three boots each at 8, 16 and
+32 virtual ns per instruction. Require an identical image per variant,
+all original pressure, authority, drain, ordering and functional checks,
+and the existing wall-clock qualification path to refuse diagnostic logs.
+Retain every miss. Compare publication ticks against the original copy
+and exercise any candidate under ordinary timing before adoption.
+Instruction counting changes the timing model. It cannot satisfy the
+30-boot gate or establish physical latency.
+
+After the three ordinary short-copy pilots met every limit, require
+a fresh 30-boot paired campaign without the diagnostic launcher. Pin
+the image to the ordinary pilots. No retries or pooled substitutions.
+Replay the logs and require all boot, schedule, authority, fixed pressure,
+cost and deadline checks before any adoption. Keep the default writer
+if the series misses.

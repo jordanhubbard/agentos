@@ -1,0 +1,86 @@
+  401390: aa1503f7     	mov	x23, x21
+  401394: aa1f03fb     	mov	x27, xzr
+  401398: f0000021     	adrp	x1, 0x408000 <__child_spawn_payload_size+0x407ec8>
+  40139c: 913ec021     	add	x1, x1, #0xfb0
+  4013a0: 910c43e0     	add	x0, sp, #0x310
+  4013a4: 52800d02     	mov	w2, #0x68               // =104
+  4013a8: 910c43fc     	add	x28, sp, #0x310
+  4013ac: 9400179c     	bl	0x40721c <memcpy>
+  4013b0: 90000041     	adrp	x1, 0x409000 <__child_spawn_payload_size+0x408ec8>
+  4013b4: 91006021     	add	x1, x1, #0x18
+  4013b8: 910aa3e0     	add	x0, sp, #0x2a8
+  4013bc: 52800d02     	mov	w2, #0x68               // =104
+  4013c0: 910aa3f5     	add	x21, sp, #0x2a8
+  4013c4: 94001796     	bl	0x40721c <memcpy>
+  4013c8: 3dc3e340     	ldr	q0, [x26, #0xf80]
+  4013cc: 528006c8     	mov	w8, #0x36               // =54
+--
+  40152c: d503205f     	wfe
+  401530: 17ffffff     	b	0x40152c <run_generation+0x998>
+  401534: d503201f     	nop
+  401538: 1003cd41     	adr	x1, 0x408ee0 <__child_spawn_payload_size+0x408da8>
+  40153c: 910c43e0     	add	x0, sp, #0x310
+  401540: 52800d02     	mov	w2, #0x68               // =104
+  401544: 910c43fb     	add	x27, sp, #0x310
+  401548: 94001735     	bl	0x40721c <memcpy>
+  40154c: f0000021     	adrp	x1, 0x408000 <__child_spawn_payload_size+0x407ec8>
+  401550: 913d2021     	add	x1, x1, #0xf48
+  401554: 910aa3e0     	add	x0, sp, #0x2a8
+  401558: 52800d02     	mov	w2, #0x68               // =104
+  40155c: 910aa3fc     	add	x28, sp, #0x2a8
+  401560: 9400172f     	bl	0x40721c <memcpy>
+  401564: 3dc3e340     	ldr	q0, [x26, #0xf80]
+  401568: 528006e8     	mov	w8, #0x37               // =55
+--
+  401db0: 54000188     	b.hi	0x401de0 <run_generation+0x124c>
+  401db4: 71004b9f     	cmp	w28, #0x12
+  401db8: 54000149     	b.ls	0x401de0 <run_generation+0x124c>
+  401dbc: 8b1802e8     	add	x8, x23, x24
+  401dc0: 910de3e1     	add	x1, sp, #0x378
+  401dc4: 52800262     	mov	w2, #0x13               // =19
+  401dc8: 91002100     	add	x0, x8, #0x8
+  401dcc: 94001514     	bl	0x40721c <memcpy>
+  401dd0: 11004f08     	add	w8, w24, #0x13
+  401dd4: 713fc11f     	cmp	w8, #0xff0
+  401dd8: 1a8803f8     	csel	w24, wzr, w8, eq
+--
+  401e98: eb09033f     	cmp	x25, x9
+  401e9c: 90000049     	adrp	x9, 0x409000 <__child_spawn_payload_size+0x408ec8>
+  401ea0: 91114129     	add	x9, x9, #0x450
+  401ea4: 8b080120     	add	x0, x9, x8
+  401ea8: 540000c9     	b.ls	0x401ec0 <run_generation+0x132c>
+  401eac: aa1503e1     	mov	x1, x21
+  401eb0: 52800502     	mov	w2, #0x28               // =40
+  401eb4: 940014da     	bl	0x40721c <memcpy>
+  401eb8: aa1503e0     	mov	x0, x21
+  401ebc: 14000004     	b	0x401ecc <run_generation+0x1338>
+  401ec0: f9401008     	ldr	x8, [x0, #0x20]
+  401ec4: eb08033f     	cmp	x25, x8
+  401ec8: 54000089     	b.ls	0x401ed8 <run_generation+0x1344>
+  401ecc: d10163a1     	sub	x1, x29, #0x58
+  401ed0: 52800502     	mov	w2, #0x28               // =40
+  401ed4: 940014d2     	bl	0x40721c <memcpy>
+  401ed8: f9400fe9     	ldr	x9, [sp, #0x18]
+  401edc: 2a1f03e8     	mov	w8, wzr
+  401ee0: 52800035     	mov	w21, #0x1               // =1
+  401ee4: b8347939     	str	w25, [x9, x20, lsl #2]
+  401ee8: 3707ef7b     	tbnz	w27, #0x0, 0x401cd4 <run_generation+0x1140>
+  401eec: 90000041     	adrp	x1, 0x409000 <__child_spawn_payload_size+0x408ec8>
+  401ef0: 91020021     	add	x1, x1, #0x80
+  401ef4: d10163a0     	sub	x0, x29, #0x58
+  401ef8: 52800982     	mov	w2, #0x4c               // =76
+  401efc: 940014c8     	bl	0x40721c <memcpy>
+  401f00: 2941abe9     	ldp	w9, w10, [sp, #0xc]
+  401f04: 5100066b     	sub	w11, w19, #0x1
+--
+  402094: 54000188     	b.hi	0x4020c4 <run_generation+0x1530>
+  402098: 71012b9f     	cmp	w28, #0x4a
+  40209c: 54000149     	b.ls	0x4020c4 <run_generation+0x1530>
+  4020a0: 8b1a02e8     	add	x8, x23, x26
+  4020a4: d10163a1     	sub	x1, x29, #0x58
+  4020a8: 52800962     	mov	w2, #0x4b               // =75
+  4020ac: 91002100     	add	x0, x8, #0x8
+  4020b0: 9400145b     	bl	0x40721c <memcpy>
+  4020b4: 11012f48     	add	w8, w26, #0x4b
+  4020b8: 713fc11f     	cmp	w8, #0xff0
+  4020bc: 1a8803fa     	csel	w26, wzr, w8, eq

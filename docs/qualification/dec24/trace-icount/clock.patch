@@ -1,0 +1,15 @@
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4337,6 +4337,12 @@
+                 ));
+             if use_kvm {
+                 c.arg("-enable-kvm");
++            } else if let Ok(shift) = std::env::var("AOS_TRACE_ICOUNT") {
++                anyhow::ensure!(trace_paired() && !fast && matches!(shift.as_str(), "3" | "4" | "5"),
++                    "instruction timing is restricted to the paired lab");
++                eprintln!("[xtask:test] diagnostic icount shift={shift}");
++                c.args(["-accel", "tcg,thread=single", "-icount"])
++                    .arg(format!("shift={shift},sleep=off"));
+             } else if fast {
+                 c.args(["-accel", "tcg,thread=multi"]);
+             }

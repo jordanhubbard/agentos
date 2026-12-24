@@ -1,0 +1,14 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/pages503/policy/measure/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.40s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+AOS_TRACE_PAIRED=1 cargo xtask qualify trace-series
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask qualify trace-series`
+Qualification evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/pages503/policy/measure/_build/evidence/trace-series-ZbpGP0
+{"elapsed_ms":1302310,"error":"incomplete functional series, see timings.json","evidence":null,"passed":false,"schema":1,"suite":"trace-series"}
+Error: incomplete functional series, see timings.json
+make: *** [mk/qualification.mk:93: qualification-trace-paired] Error 1

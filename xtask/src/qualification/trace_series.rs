@@ -6,6 +6,14 @@ use std::collections::BTreeSet;
 const BOOTS: usize = 30;
 
 fn verified_serial(log: &str) -> Result<&str> {
+    ensure!(
+        !log.contains("[xtask:test] diagnostic icount"),
+        "instruction-clock diagnostics cannot qualify wall-time costs"
+    );
+    framed_serial(log)
+}
+
+fn framed_serial(log: &str) -> Result<&str> {
     let header = "=== Serial output ===\n";
     let footer = "\n=====================\n";
     let (prefix, output) = log.split_once(header).context("missing serial output")?;
@@ -406,6 +414,12 @@ mod tests {
     fn instrumented_driver_is_excluded_even_with_valid_rows() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
         measurements(raw, Profile::Paired)?;
+        for marked in [
+            format!("[xtask:test] diagnostic icount shift=4\n{raw}"),
+            format!("{raw}\n[xtask:test] diagnostic icount shift=3\n"),
+        ] {
+            assert!(measurements(&marked, Profile::Paired).is_err());
+        }
         for marker in [
             "[serial_pd] lab split report writes",
             "[serial_pd] lab 304 complete report writes",
@@ -843,3 +857,7 @@ mod trace_join;
 #[cfg(test)]
 #[path = "trace_fanout.rs"]
 mod trace_fanout;
+
+#[cfg(test)]
+#[path = "trace_icount.rs"]
+mod trace_icount;

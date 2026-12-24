@@ -6417,3 +6417,12 @@ in 87,222,927 ms on 6ec8036387. Median stop to running was 1668 ms.
 All mixed boots produced a udev timeout warning before passing.
 The [older runs](dec23/soak/README.md) remain interrupted. No later
 changes or physical deployments are covered by this result.
+
+### December 24 · Serial instruction clock and short-copy campaign (#492)
+
+[Recorded pilots and fresh campaign](dec24/trace-icount/README.md)
+showed 3/3 ordinary pilot successes followed by 27/30 functional
+passes and 7 complete cost passes. Boot 14, 16 and 21 missed the
+one-second deadline. Replay agreed with the original failure
+reports. Keep the default producer and exclude instrumented clocks
+from ordinary qualification.
