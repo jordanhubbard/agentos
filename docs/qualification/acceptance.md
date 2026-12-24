@@ -3707,3 +3707,15 @@ Restart all three voters. A fresh operator must fail the actual release
 transaction. A fresh grant must not start another pair. Require unchanged
 owner and running identities, no seal or retirement, and complete process
 and scratch cleanup. A missing proof requires independent fencing.
+
+### Independent witness before installed launcher loss (#477)
+
+While both installed boards run, pin the operator's single launcher
+and its PC99 and ARM virt processes before allowing the fault. Check
+the live topology and current quorum identities around acquisition.
+Reject publication while any descriptor lacks exit and reap evidence.
+Kill the original operator after its waits but before publication.
+Require the independently held descriptors and matching owner and
+pair to publish a single-use proof. Restart all voters, consume with
+a fresh replacement and replace both board instances. Retain all prior
+cuts including the no-witness refusal. Never signal a PID from a log.

@@ -2,11 +2,29 @@
 //! It never connects to the store or decides that a workload may restart.
 use super::*;
 use clap::ValueEnum;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::MetadataExt;
 use std::process::ExitStatus;
 mod exercise;
 pub(super) use exercise::test;
+
+// Retain kernel process identities across the injected death, not just
+// numerical PIDs that might be reused before the final checks.
+pub(super) fn pin(pid: i32) -> Result<OwnedFd> {
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) as i32 };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+pub(super) fn children(pid: i32) -> Result<Vec<i32>> {
+    let path = format!("/proc/{pid}/task/{pid}/children");
+    fs::read_to_string(path)?
+        .split_whitespace()
+        .map(|s| Ok(s.parse()?))
+        .collect()
+}
 
 pub(super) fn protected(suite: Suite) -> bool {
     let name = suite_name(suite);

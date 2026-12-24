@@ -232,3 +232,41 @@ Keep the pair unavailable until independent fencing establishes
 exclusion. The test ends by disposing of the isolated lab. It demonstrates
 refusal under one trusted Linux host, without a physical fence,
 automatic recovery or any surviving right to write guest storage.
+
+## Independent live observer
+
+[Issue 477](https://github.com/jordanhubbard/agentos/issues/477)
+adds a separate cut before the no-witness control. Run the same
+`TMPDIR=/var/tmp timeout -k 20 720 make qualification-installed-cold`
+with the installed inputs above. Linux must support
+[process descriptors and hangup after reaping](https://man7.org/linux/man-pages/man2/pidfd_open.2.html).
+
+The trusted Linux harness separately observes the operator's single
+launcher and its two QEMU children. It checks process ancestry, executable
+names and both quorum identities around opening three process descriptors.
+The launcher's active marker and observer acknowledgement only order
+the fault. The observer reads no PID or exit status from logs. It holds
+the descriptors until the reaping operator dies before publication.
+All three must report POLLIN and POLLHUP. A live process, missing
+reap or unexpected poll event prevents publication. The existing
+transaction still compares the owner and both member tokens.
+The normal replacement must consume the proof once after voter restart.
+
+[Installed run](observer.json) cluster-cold-iEQaNP on 34e5194044
+with [these inputs](observer.sha256) took 272.698 seconds. The
+[selected events](observer.jsonl) group local timestamps by source.
+Launcher 64279, PC99 78138 and ARM virt 90269 changed from poll
+flags [0,0,0] to [17,17,17]. Operator 64260 died before publication.
+Replacement 105357 consumed the proof, stale reuse failed and both
+new incarnations booted. The full suite recorded nine launches of
+each architecture, including the unchanged last-witness refusal.
+Cleanup removed scratch and left zero children.
+
+The same files passed make test-host policy-check, locked xtask tests
+(384 main tests passed, one ignored), and
+[make qualification-cleanup](observer-cleanup.json) with four faults.
+The unrelated sentinel survived. The trusted launcher must keep the
+exact pair quiescent while observed and spawn no replacements.
+The host kernel, controller, observer, executable paths and voters
+remain trusted. This cannot attest to physical power loss, exclude
+remote storage access or recover after all local witnesses die.

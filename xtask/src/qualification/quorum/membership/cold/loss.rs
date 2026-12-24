@@ -1,6 +1,7 @@
-//! Only the operator that reaped both exact children may publish proof.
+//! Publication requires direct waits or independent pre-pinned process handles.
 //! A replacement consumes the root-only quorum record, never a PID log.
 use super::*;
+mod observer;
 use std::os::unix::process::ExitStatusExt;
 
 pub(super) struct Fence {
@@ -31,6 +32,16 @@ pub(super) fn interrupt(
     if std::env::var_os("AOS_TEST_HOLD_OPERATOR").is_some() {
         sleep(Duration::from_secs(180));
         bail!("missed live operator kill");
+    }
+    if std::env::var_os("AOS_TEST_PIN_BEFORE_LOSS").is_some() {
+        let deadline = Instant::now() + Duration::from_secs(150);
+        while !run.dir.join("pinned").try_exists()? {
+            ensure!(
+                child.0.try_wait()?.is_none() && Instant::now() < deadline,
+                "missed observer"
+            );
+            sleep(Duration::from_millis(50));
+        }
     }
     witness(run, store, req, child, false)
 }
@@ -238,6 +249,7 @@ pub fn operator(resume: bool) -> Result<()> {
 #[derive(Clone, Copy, PartialEq)]
 enum Cut {
     Live,
+    Observed,
     Unsealed,
     Published,
     Resume,
@@ -256,8 +268,11 @@ fn spawn(run: &Run, req: &Request, tmp: &Path, cut: Cut) -> Result<Process> {
         .arg("qualification-fence-operator");
     if cut == Cut::Live {
         cmd.env("AOS_TEST_HOLD_OPERATOR", "1");
-    } else if cut == Cut::Unsealed {
+    } else if matches!(cut, Cut::Unsealed | Cut::Observed) {
         cmd.env("AOS_TEST_HOLD_UNSEALED", "1");
+        if cut == Cut::Observed {
+            cmd.env("AOS_TEST_PIN_BEFORE_LOSS", "1");
+        }
     }
     if resume {
         cmd.arg("--resume");
@@ -275,6 +290,7 @@ pub(super) fn recover(run: &Run, store: &mut Cluster, req: &mut Request) -> Resu
     crate::cmd_test::qualification::cleanup::subreaper()?;
     for (label, cut) in [
         ("live-operator", Cut::Live),
+        ("observed", Cut::Observed),
         ("last-witness", Cut::Unsealed),
     ] {
         let nested = Run {
@@ -307,7 +323,12 @@ fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, cut: Cut) -> Resu
         proof.publish(run, store)?;
     } else {
         let deadline = Instant::now() + Duration::from_secs(210);
-        let marker = if cut == Cut::Unsealed {
+        let pinned = if cut == Cut::Observed {
+            Some(observer::observe(run, store, req, &mut publisher)?)
+        } else {
+            None
+        };
+        let marker = if matches!(cut, Cut::Unsealed | Cut::Observed) {
             "publisher/unsealed"
         } else {
             "publisher/published"
@@ -324,6 +345,10 @@ fn scenario(run: &Run, store: &mut Cluster, req: &mut Request, cut: Cut) -> Resu
             publisher.0.wait()?.signal() == Some(libc::SIGKILL),
             "missed publisher kill"
         );
+        if let Some(handles) = pinned {
+            ensure!(get(store, &key)?.is_empty(), "premature proof");
+            handles.publish(run, store)?;
+        }
     }
     tmp.close()?;
     if cut == Cut::Unsealed {
