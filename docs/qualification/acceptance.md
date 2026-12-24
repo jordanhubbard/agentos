@@ -4429,3 +4429,13 @@ extent boundaries, sync each write, check the entire remote disk and
 require the same held-write, ownership, integrity and timing evidence.
 Never pool grouped and sector samples. Keep the independent fault
 campaign tied to its exact worker binary.
+
+### Requester scheduling window (#492)
+
+On the same paired control revision as the collector pilot, change
+only the requester to 1 ms every 25 ms. Keep full refill capacity,
+all authority, the existing control and original serial and log
+reservations. Verify the paired root flags, run three uninstrumented
+QEMU boots and check ordered outcomes, loss, stalled-collector
+progress, one-second limits and all cost thresholds. No aggregate
+claim without a separate 30-boot campaign.
