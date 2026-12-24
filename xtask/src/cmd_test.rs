@@ -6707,6 +6707,51 @@ const GIFT_WITHDRAWN: &str =
 const GIFT_WRITE_FAULT: &str = "[rt] child-spawn: revoked gift write fault verified";
 const WITHHELD_READ_FAULT: &str = "[rt] child-spawn: expected withheld-page fault verified";
 
+const FIXED_PRESSURE: &str =
+    "[child-spawn-parent] OK: 100 groups of 60 chunks, no 61st chunk, boundary slots revoked";
+
+const CHILD_AUTHORITY: &[&str] = &[
+    "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
+    "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
+    "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
+    "[child-spawn-parent] OK: child used endowment, response and paddr verified",
+    "[rt] child-spawn: root installed child fault handler",
+    "pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 \
+     cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0",
+    "[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities",
+];
+
+fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        log.lines()
+            .filter(|line| line.starts_with("[child-spawn-parent] OK: 100 groups "))
+            .eq(fixed.then_some(FIXED_PRESSURE)),
+        "missing, duplicate or unexpected fixed pressure evidence"
+    );
+    Ok(())
+}
+
+fn check_child_authority(log: &str, late_write: bool) -> anyhow::Result<()> {
+    check_child_handoff(log, late_write)?;
+    for &marker in CHILD_AUTHORITY {
+        anyhow::ensure!(
+            log.lines().filter(|line| *line == marker).count() == 1,
+            "missing or duplicate child authority evidence for {marker}"
+        );
+    }
+    anyhow::ensure!(
+        !log.lines()
+            .any(|line| line.starts_with("[child-spawn-parent] FAIL"))
+            && log
+                .lines()
+                .filter(|line| line.starts_with("pd=child_spawn_child "))
+                .count()
+                == 1,
+        "conflicting child authority evidence"
+    );
+    Ok(())
+}
+
 fn check_child_handoff(log: &str, late_write: bool) -> anyhow::Result<()> {
     for (marker, expected) in [
         (GIFT_WITHDRAWN, true),
@@ -6785,63 +6830,79 @@ fn check_child_spawn(
     } else {
         "[child-spawn-parent] default scheduler profile"
     };
+    let mut required = vec![
+        "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
+        profile,
+        "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
+        "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered",
+        GIFT_WITHDRAWN,
+        if late_write {
+            GIFT_WRITE_FAULT
+        } else {
+            WITHHELD_READ_FAULT
+        },
+    ];
+    required.extend_from_slice(CHILD_AUTHORITY);
+    let fixed_pressure = std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("2");
+    if fixed_pressure {
+        required.push(FIXED_PRESSURE);
+    }
     wait_for_all_markers_unless(
-            log_path,
-            Some("[child-spawn-parent] FAIL"),
-            &[
-                "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
-                profile,
-                "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
-                "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered",
-                "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
-                "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
-                "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
-                "[child-spawn-parent] OK: child used endowment, response and paddr verified",
-                "[rt] child-spawn: root installed child fault handler",
-                GIFT_WITHDRAWN,
-                if late_write { GIFT_WRITE_FAULT } else { WITHHELD_READ_FAULT },
-                "pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 \
-                 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0",
-                "[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities",
-            ],
-            timeout,
-            qemu,
-        )
-        .and_then(|markers| {
-            let log = std::fs::read_to_string(log_path)?;
+        log_path,
+        Some("[child-spawn-parent] FAIL"),
+        &required,
+        timeout,
+        qemu,
+    )
+    .and_then(|markers| {
+        let log = std::fs::read_to_string(log_path)?;
+        anyhow::ensure!(
+            log.lines()
+                .any(|line| line == "[cc_pd] STATUS after FEAT_OK write=0x000000000000000b"),
+            "missing complete CC startup status line"
+        );
+        check_child_authority(&log, late_write)?;
+        check_fixed_pressure(&log, fixed_pressure)?;
+        if short {
+            for marker in [
+                "[rt] short parent SC configured",
+                "[rt] short serial SC configured",
+            ] {
+                anyhow::ensure!(
+                    log.lines().filter(|line| *line == marker).count() == 1,
+                    "missing or duplicate scheduling evidence: {marker}"
+                );
+            }
+        } else if !trace_batch_enabled() {
             anyhow::ensure!(
-                log.lines().any(|line| line == "[cc_pd] STATUS after FEAT_OK write=0x000000000000000b"),
-                "missing complete CC startup status line"
+                log.lines()
+                    .filter(|l| *l == "[rt] serial 5000/500000 parent 10000/1000000 us")
+                    .count()
+                    == 1,
+                "missing or duplicate default serial scheduling evidence"
             );
-            check_child_handoff(&log, late_write)?;
-            if short {
-                for marker in ["[rt] short parent SC configured", "[rt] short serial SC configured"] {
-                    anyhow::ensure!(log.lines().filter(|line| *line == marker).count() == 1,
-                        "missing or duplicate scheduling evidence: {marker}");
-                }
-            } else if !trace_batch_enabled() {
-                anyhow::ensure!(log.lines().filter(|l| *l ==
-                    "[rt] serial 5000/500000 parent 10000/1000000 us").count() == 1,
-                    "missing or duplicate default serial scheduling evidence");
+        }
+        if serial_rx_test() {
+            for phase in ["first", "second"] {
+                let marker = format!("[child-spawn-parent] lab {phase} IRQ payload OK");
+                anyhow::ensure!(
+                    log.lines().filter(|line| *line == marker).count() == 1,
+                    "missing or duplicate {marker}"
+                );
             }
-            if serial_rx_test() {
-                for phase in ["first", "second"] {
-                    let marker = format!("[child-spawn-parent] lab {phase} IRQ payload OK");
-                    anyhow::ensure!(log.lines().filter(|line| *line == marker).count() == 1, "missing or duplicate {marker}");
-                }
+        }
+        let costs = live_peer_costs(&log, trace_paired())?;
+        println!("[xtask:test] peer timing {costs}");
+        if trace_batch_enabled() {
+            trace_schedule(&log)?;
+            check_pressure_order(&log)?;
+            println!("[xtask:test] batch timing {}", batch_costs(&log)?);
+            if let Some(paired) = profile_costs(&log, trace_paired(), trace_adjacent())? {
+                println!("[xtask:test] paired timing {paired}");
             }
-            let costs = live_peer_costs(&log, trace_paired())?;
-            println!("[xtask:test] peer timing {costs}");
-            if trace_batch_enabled() {
-                trace_schedule(&log)?;
-                check_pressure_order(&log)?;
-                println!("[xtask:test] batch timing {}", batch_costs(&log)?);
-                if let Some(paired) = profile_costs(&log, trace_paired(), trace_adjacent())? {
-                    println!("[xtask:test] paired timing {paired}");
-                }
-            }
-            Ok((markers, costs))
-        })
+        }
+        Ok((markers, costs))
+    })
 }
 
 fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {

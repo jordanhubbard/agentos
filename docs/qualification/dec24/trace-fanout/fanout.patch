@@ -1,0 +1,72 @@
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -489,6 +489,10 @@
+     if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
+ }
+ 
++#define LAB_FANOUT 1
++_Static_assert(AOS_CHILD_PRESSURE_BASE + AOS_CHILD_CHUNKS + LAB_FANOUT <= (1u << AOS_CHILD_SPAWN_PARENT_CNODE_BITS), "fanout slots");
++static struct lab_allocation {unsigned chunks, attempts; uint64_t elapsed;} allocation[AOS_CHILD_GENERATIONS];
++
+ static void run_generation(uint64_t generation)
+ {
+     aos_endow_ledger_init(&g_ledger);
+@@ -829,14 +833,24 @@
+      * aos_child_spawn only after every endowment succeeded). Wait for it
+      * to use the Signal-only derivative it was given. */
+     if (generation) {
+-        for (unsigned i = 0; i <= AOS_CHILD_CHUNKS; ++i) {
++        unsigned allocated = 0, width = LAB_FANOUT, attempts = 0;
++        uint64_t begin = ticks();
++        for (;;) {
++            ++attempts;
+             seL4_Error err = seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT,
+                 seL4_UntypedObject, AOS_CHILD_CHUNK_BITS, AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+-                0u, 0u, AOS_CHILD_PRESSURE_BASE + i, 1u);
+-            if (i && err == seL4_NotEnoughMemory) break;
+-            if (err != seL4_NoError || i == AOS_CHILD_CHUNKS)
++                0u, 0u, AOS_CHILD_PRESSURE_BASE + allocated, width);
++            if (err == seL4_NotEnoughMemory) {
++                if (width == 1u) break;
++                width /= 2u;
++                continue;
++            }
++            if (err != seL4_NoError || allocated + width >= AOS_CHILD_CHUNKS)
+                 fail("[child-spawn-parent] FAIL pool pressure\n");
++            allocated += width;
+         }
++        if (!allocated) fail("[child-spawn-parent] FAIL empty pool\n");
++        allocation[generation-1] = (struct lab_allocation){allocated, attempts, ticks() - begin};
+         peer_probe(generation);
+     } else {
+         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
+@@ -908,6 +922,8 @@
+         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, ntfn, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, AOS_CHILD_PRESSURE_BASE,
+                        AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
++        require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, AOS_CHILD_PRESSURE_BASE + allocation[generation-1].chunks - 1u,
++                       AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+         return;
+     }
+     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_HANDOFF);
+@@ -971,6 +987,20 @@
+     }
+ #endif
+     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
++    begin_numeric_row("[child-spawn-parent] lab fanout ");
++    decimal(LAB_FANOUT);
++    serial_log_putc(&log_channel, '\n');
++    for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; ++i) {
++        begin_numeric_row("retype-ticks ");
++        decimal(i+1u);
++        serial_log_putc(&log_channel, ' ');
++        decimal(allocation[i].chunks);
++        serial_log_putc(&log_channel, ' ');
++        decimal(allocation[i].attempts);
++        serial_log_putc(&log_channel, ' ');
++        decimal(allocation[i].elapsed);
++        serial_log_putc(&log_channel, '\n');
++    }
+     report_peer("peer-phases ", 0, &slowest[0]);
+     report_peer("peer-phases ", 1, &slowest[1]);
+ #ifdef AGENTOS_TRACE_PAIRED

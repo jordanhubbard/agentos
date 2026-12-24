@@ -440,6 +440,10 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 #define AOS_CHILD_PRESSURE_BASE 160u
 #define AOS_CHILD_CHUNK_BITS 14u
 #define AOS_CHILD_CHUNKS (1u << (AOS_CHILD_SPAWN_POOL_BITS - AOS_CHILD_CHUNK_BITS))
+#define AOS_CHILD_PAIRED_CHUNKS 60u
+_Static_assert(AOS_CHILD_PAIRED_CHUNKS > 0 && AOS_CHILD_PAIRED_CHUNKS < AOS_CHILD_CHUNKS,
+               "paired group must leave room for a final refusal");
+#define AOS_CHILD_PRESSURE_DONE "[child-spawn-parent] OK: 100 groups of 60 chunks, no 61st chunk, boundary slots revoked\n"
 _Static_assert(AOS_CHILD_PRESSURE_BASE > AOS_CHILD_SPAWN_PARENT_SCRATCH_PT_BASE + 4u &&
                AOS_CHILD_PRESSURE_BASE + AOS_CHILD_CHUNKS < (1u << AOS_CHILD_SPAWN_PARENT_CNODE_BITS),
                "pressure slots must fit outside staging slots");

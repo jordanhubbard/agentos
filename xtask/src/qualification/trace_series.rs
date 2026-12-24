@@ -45,6 +45,7 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
         !serial.lines().any(|line| {
             line.starts_with("control-")
                 || line.starts_with("join-ticks ")
+                || line.starts_with("retype-ticks ")
                 || line.starts_with("direct-ipc-ticks ")
         }),
         "additional diagnostic workload excluded from qualification"
@@ -155,9 +156,15 @@ fn read_boot(
     let (mut row, key) = measurements(&log, profile)?;
     // Preserve measurements from historical logs but never qualify a
     // series without the post-bind record inside every serial stream.
-    row["schedule_verified"] = super::super::trace_schedule(verified_serial(&log)?)
+    let serial = verified_serial(&log)?;
+    row["pressure_verified"] =
+        super::super::check_fixed_pressure(serial, profile == Profile::Paired)
+            .is_ok()
+            .into();
+    row["authority_verified"] = super::super::check_child_authority(serial, false)
         .is_ok()
         .into();
+    row["schedule_verified"] = super::super::trace_schedule(serial).is_ok().into();
     ensure!(seen.insert(key), "duplicate guest timing series");
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -189,6 +196,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let dir = replay.as_deref().unwrap_or(&run.dir);
     let mut seen = BTreeSet::new();
     let mut samples = Vec::new();
+    let mut authority = Vec::new();
     for n in 1..=BOOTS {
         if replay.is_none() {
             let status = run.step(
@@ -201,11 +209,28 @@ pub(super) fn test(run: &Run) -> Result<Value> {
                 if status.is_ok() { "0\n" } else { "1\n" },
             )?;
         }
-        let row = read_boot(dir, n, &mut seen, profile)
+        let mut row = read_boot(dir, n, &mut seen, profile)
             .unwrap_or_else(|e| json!({"boot":n,"functional":false,"error":format!("{e:#}")}));
+        // Keep archived timing reports byte-compatible. Bind the separate
+        // authority verdict to the same bounded read and log digest.
+        let verified = row
+            .as_object_mut()
+            .context("non-object boot result")?
+            .remove("authority_verified")
+            == Some(Value::Bool(true));
+        let pressure = row
+            .as_object_mut()
+            .context("non-object boot result")?
+            .remove("pressure_verified")
+            == Some(Value::Bool(true));
+        authority.push(json!({"boot":n, "log_sha256":row["log_sha256"], "verified":verified, "pressure":pressure}));
         run.event(row.clone())?;
         samples.push(row);
     }
+    fs::write(
+        run.dir.join("authority.json"),
+        serde_json::to_vec_pretty(&authority)?,
+    )?;
     let pass = |key: &str| {
         samples
             .iter()
@@ -254,11 +279,57 @@ pub(super) fn test(run: &Run) -> Result<Value> {
             && (profile != Profile::Adjacent || windows == BOOTS),
         "M3 cost exceeded, see timings.json"
     );
+    ensure!(
+        authority
+            .iter()
+            .all(|row| row["verified"] == true && row["pressure"] == true),
+        "unverified child authority or pressure, see authority.json"
+    );
     Ok(summary)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn current_authority_must_be_in_the_serial_stream() -> Result<()> {
+        use super::super::super::{
+            CHILD_AUTHORITY, GIFT_WITHDRAWN, GIFT_WRITE_FAULT, WITHHELD_READ_FAULT,
+        };
+        let raw = include_str!("../../../docs/qualification/dec24/child-handoff/final/paired.log");
+        let d = private_dir().tempdir()?;
+        fs::write(d.path().join("1.rc"), "0\n")?;
+        let check = |text: &str| -> Result<bool> {
+            fs::write(d.path().join("1.log"), text)?;
+            let row = read_boot(d.path(), 1, &mut BTreeSet::new(), Profile::Paired)?;
+            Ok(row["authority_verified"] == true)
+        };
+        assert!(check(raw)?);
+        for marker in CHILD_AUTHORITY
+            .iter()
+            .copied()
+            .chain([GIFT_WITHDRAWN, WITHHELD_READ_FAULT])
+        {
+            let missing = raw.replacen(marker, "", 1);
+            assert!(!check(&format!("{marker}\n{missing}"))?);
+            assert!(!check(&raw.replacen(
+                marker,
+                &format!("{marker}\n{marker}"),
+                1
+            ))?);
+        }
+        for extra in [
+            GIFT_WRITE_FAULT,
+            "pd=child_spawn_child index=2 endpoint=1",
+            "[child-spawn-parent] FAIL pool teardown",
+        ] {
+            assert!(!check(&raw.replacen(
+                GIFT_WITHDRAWN,
+                &format!("{GIFT_WITHDRAWN}\n{extra}"),
+                1
+            ))?);
+        }
+        Ok(())
+    }
     use super::*;
     #[test]
     fn instrumented_driver_is_excluded_even_with_valid_rows() -> Result<()> {
@@ -374,7 +445,10 @@ mod tests {
                 assert_eq!(saved["error"], format!("{:#}", result.unwrap_err()));
                 continue;
             }
-            let row = result?;
+            let mut row = result?;
+            for key in ["authority_verified", "pressure_verified"] {
+                assert_eq!(row.as_object_mut().unwrap().remove(key), Some(json!(false)));
+            }
             let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
             assert_eq!(&normalized, saved, "boot {n}");
             assert_eq!(row["schedule_verified"], true);
@@ -694,3 +768,7 @@ mod trace_ipc_floor;
 #[cfg(test)]
 #[path = "trace_join.rs"]
 mod trace_join;
+
+#[cfg(test)]
+#[path = "trace_fanout.rs"]
+mod trace_fanout;

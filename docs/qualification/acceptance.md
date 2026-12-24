@@ -4976,3 +4976,35 @@ identify a data write at the exact address and child fault badge. Run
 the ordinary boot on both sides of that image. Preserve all 100
 reclamation cycles and the paired protocol. Test that invalid image
 selection fails closed. Run the OS gate and host regressions.
+
+### Retype fan-out under trace pressure (#492)
+
+Compare 1, 8 and 32 chunks per retype in three rotated triples.
+Use the same 16 KiB objects, source, slots, authority, clocks and
+reservations. Require the same positive chunk count in all generations,
+a final single-object refusal, no stale first or last capability,
+and unchanged paired checks. Report calls and allocation elapsed ticks
+outside the original cost intervals. A reduction in allocation calls
+alone cannot qualify tracing. Reject lab images for release and keep the
+existing 30-boot and per-boot cost requirements.
+
+### Trace series and current child authority evidence (#492)
+
+A standalone timing transcript cannot establish the current handoff.
+Require every qualifying serial stream to contain the ordinary kernel
+fault, withdrawal, endowment, pressure, refusal and teardown receipts.
+Reject missing, duplicated, conflicting and out-of-stream evidence.
+Keep previous timing JSON reproducible but prevent historical receipts
+from establishing the current authority gate. Replay the 30 framed
+boots and the current paired boot, and preserve all misses.
+
+### Fixed paired pressure footprint (#492)
+
+The rotated diagnostic observed exactly 60 successful 16 KiB objects
+per generation. For CHILD_SPAWN_TEST=4 require one 60-object retype,
+then a one-object refusal in the next slot. Check both endpoints of
+the populated range after revoke. Inject off-by-one counts and require
+failure before the first timed call. Leave other pressure modes and
+all measured intervals unchanged. Require a new paired receipt after
+100 generations. Run a fresh 30-boot series and replay. Keep setup
+efficiency separate from the original three trace cost gates.

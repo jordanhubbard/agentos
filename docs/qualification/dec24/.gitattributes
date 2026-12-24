@@ -86,3 +86,5 @@ trace-join/**/*.log -text -whitespace
 trace-join/**/*.patch -text -whitespace
 child-handoff/**/*.log -text -whitespace
 child-handoff/**/*.patch -text -whitespace
+trace-fanout/**/*.log -text -whitespace
+trace-fanout/**/*.patch -text -whitespace

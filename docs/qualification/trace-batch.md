@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+The [fixed pressure test](dec24/trace-fanout/README.md) requires one group of 60 chunks, a refused 61st and revoked boundary slots in the paired image. Every qualifying series needs authority.json from the same serial streams. Historical timings alone cannot qualify the current harness.
+
 See the [child scheduling experiment](dec24/trace-join/README.md) for nine diagnostic boots and the limits of changing notification order.
 
 Use the [lab setup](runbook.md) on AArch64 QEMU virt. Run sequentially

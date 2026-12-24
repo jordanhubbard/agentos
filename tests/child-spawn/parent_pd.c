@@ -829,6 +829,20 @@ static void run_generation(uint64_t generation)
      * aos_child_spawn only after every endowment succeeded). Wait for it
      * to use the Signal-only derivative it was given. */
     if (generation) {
+#ifdef AGENTOS_TRACE_FIXED_PRESSURE
+        /* Pin the measured footprint. A change in either direction must
+         * fail before timing the serial service. The failed call uses an
+         * empty slot so a slot collision cannot satisfy this check. */
+        if (seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT, seL4_UntypedObject,
+                AOS_CHILD_CHUNK_BITS, AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+                0u, 0u, AOS_CHILD_PRESSURE_BASE, AOS_CHILD_PAIRED_CHUNKS) != seL4_NoError)
+            fail("[child-spawn-parent] FAIL pressure group\n");
+        if (seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT, seL4_UntypedObject,
+                AOS_CHILD_CHUNK_BITS, AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+                0u, 0u, AOS_CHILD_PRESSURE_BASE + AOS_CHILD_PAIRED_CHUNKS,
+                1u) != seL4_NotEnoughMemory)
+            fail("[child-spawn-parent] FAIL pressure remainder\n");
+#else
         for (unsigned i = 0; i <= AOS_CHILD_CHUNKS; ++i) {
             seL4_Error err = seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT,
                 seL4_UntypedObject, AOS_CHILD_CHUNK_BITS, AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
@@ -837,6 +851,7 @@ static void run_generation(uint64_t generation)
             if (err != seL4_NoError || i == AOS_CHILD_CHUNKS)
                 fail("[child-spawn-parent] FAIL pool pressure\n");
         }
+#endif
         peer_probe(generation);
     } else {
         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
@@ -908,6 +923,11 @@ static void run_generation(uint64_t generation)
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, ntfn, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, AOS_CHILD_PRESSURE_BASE,
                        AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+#ifdef AGENTOS_TRACE_FIXED_PRESSURE
+        require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+                       AOS_CHILD_PRESSURE_BASE + AOS_CHILD_PAIRED_CHUNKS - 1u,
+                       AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+#endif
         return;
     }
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_HANDOFF);
@@ -1017,6 +1037,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     if (pair_signals != AOS_CHILD_GENERATIONS)
         fail("[child-spawn-parent] FAIL paired signal count\n");
     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);
+#ifdef AGENTOS_TRACE_FIXED_PRESSURE
+    serial_log_puts(&log_channel, AOS_CHILD_PRESSURE_DONE);
+#endif
 #ifdef AGENTOS_TRACE_ADJACENT
     serial_log_puts(&log_channel, AOS_CHILD_WINDOW_DONE);
 #endif
