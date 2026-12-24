@@ -247,6 +247,7 @@ The [writer experiment](docs/qualification/writer.md) resumes a periodic guest d
 The deployed VMM cannot export an individual guest to another host.
 The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds blocked flag reads, reports partial FIFO acceptance and preserves configuration on a busy timeout. Serial enqueue does not guarantee delivery.
 The default Arm serial reservation is 5 ms per 500 ms, preserving a 1% share. The original one-second requester period can still produce near-second waits. Explicit receiver and pressure profiles keep their own reservations.
+The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
 The PL011 service now binds each open slot to the full caller badge and
 validates IPC frame sizes before dispatch. Trusted diagnostic clients still
 share a writable page and the UART stream. The child test checks peer

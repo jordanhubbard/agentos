@@ -65,7 +65,8 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
     ensure!(
         !serial
             .lines()
-            .any(|line| line.starts_with("[child-spawn-parent] lab ")),
+            .any(|line| line.starts_with("[child-spawn-parent] lab ")
+                || line.starts_with("[rt] lab ")),
         "experimental transport excluded from qualification"
     );
     segment_costs(serial, profile)

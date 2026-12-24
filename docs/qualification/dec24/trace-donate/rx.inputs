@@ -1,0 +1,4 @@
+ed4a7f9627cdea37df0499f72c0a75b7a76bab6e2e4f944653ed3c9c8bf37efa  kernel/agentos-root-task/src/main.c
+bc3f7e7cea25b05cc0fc8676a290899149d36dae34cf132d37457e9c4cdee3f9  services/serial-mux/serial_pd.c
+169c2cf6fe6a8f2985ada911ca923199d62bbf1755cd396094048e1efd691cae  tests/child-spawn/parent_pd.c
+a2d6fcdbb88ccb2e6f6da06bb560bf2def5a8ea9a911d3806828fe5160e524ba  xtask/src/cmd_test.rs

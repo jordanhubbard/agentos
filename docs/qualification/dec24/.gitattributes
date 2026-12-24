@@ -67,3 +67,6 @@ trace-adjacent/*/*.log -text -whitespace
 trace-register/*.patch -text -whitespace
 trace-register/*.log -text -whitespace
 trace-register/*/*.log -text -whitespace
+trace-donate/*.patch -text -whitespace
+trace-donate/*.log -text -whitespace
+trace-donate/*/*.log -text -whitespace

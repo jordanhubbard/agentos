@@ -1909,6 +1909,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         if args.assert_child_spawn {
             make_args.push(String::from(if args.peer_pressure {
                 "CHILD_SPAWN_TEST=3"
+            } else if serial_rx_test() {
+                "CHILD_SPAWN_TEST=6"
             } else if trace_adjacent() {
                 "CHILD_SPAWN_TEST=5"
             } else if trace_paired() {
@@ -4250,13 +4252,15 @@ pub(crate) fn spawn_qemu_with_guest(
             // evolving "max" feature set can leave this seL4 image in idle
             // before the root task starts. Fast mode changes TCG threading.
             let cpu = if use_kvm { "host" } else { "cortex-a57" };
-            let serial = if interactive_serial {
+            let mut c = std::process::Command::new("qemu-system-aarch64");
+            let serial = if serial_rx_test() && !interactive_serial {
+                serial_rx_socket(&mut c, log_path)?
+            } else if interactive_serial {
                 // Multiplex the monitor so the advertised Ctrl-A X exit works.
                 String::from("mon:stdio")
             } else {
                 format!("file:{}", log_path.display())
             };
-            let mut c = std::process::Command::new("qemu-system-aarch64");
             if display {
                 c.arg("-device").arg("ramfb,id=display0");
                 c.arg("-qmp").arg(format!(
@@ -6774,6 +6778,12 @@ fn check_child_spawn(
                     "[rt] serial 5000/500000 parent 10000/1000000 us").count() == 1,
                     "missing or duplicate default serial scheduling evidence");
             }
+            if serial_rx_test() {
+                for phase in ["first", "second"] {
+                    let marker = format!("[child-spawn-parent] lab {phase} IRQ payload OK");
+                    anyhow::ensure!(log.lines().filter(|line| *line == marker).count() == 1, "missing or duplicate {marker}");
+                }
+            }
             let costs = live_peer_costs(&log, trace_paired())?;
             println!("[xtask:test] peer timing {costs}");
             if trace_batch_enabled() {
@@ -6894,15 +6904,96 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn serial_rx_test() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("4")
+}
+
+// Inject only after the client has opened its slot. Each receipt is
+// mandatory, so a disconnected or silent pump cannot produce a pass.
+fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::Result<String> {
+    let private = tempfile::Builder::new()
+        .prefix("rx-")
+        .tempdir_in("/var/tmp")?;
+    let socket = private.path().join("uart");
+    let listener = std::os::unix::net::UnixListener::bind(&socket)?;
+    c.arg("-chardev").arg(format!(
+        "socket,id=uart,path={},server=off",
+        socket.display()
+    ));
+    let mut capture = std::fs::OpenOptions::new().append(true).open(log_path)?;
+    let pump = move || -> std::io::Result<()> {
+        listener.set_nonblocking(true)?;
+        let start = std::time::Instant::now();
+        let (mut stream, _) = loop {
+            match listener.accept() {
+                Ok(pair) => break pair,
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::WouldBlock
+                        && start.elapsed() < Duration::from_secs(30) =>
+                {
+                    std::thread::sleep(Duration::from_millis(20))
+                }
+                Err(err) => return Err(err),
+            }
+        };
+        stream.set_nonblocking(false)?;
+        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+        drop(private);
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(120)))?;
+        let mut buf = [0u8; 4096];
+        let mut line = Vec::new();
+        let mut phase = 0;
+        loop {
+            let n = stream.read(&mut buf)?;
+            if n == 0 {
+                return Ok(());
+            }
+            capture.write_all(&buf[..n])?;
+            for &c in &buf[..n] {
+                if c != b'\n' {
+                    if line.len() < 256 {
+                        line.push(c);
+                    }
+                    continue;
+                }
+                if phase == 0 && line.starts_with(b"\x1b[36m[child_spawn_parent]\x1b[0m batch 010 ")
+                {
+                    stream.write_all(b"abcdefgh")?;
+                    eprintln!("lab RX input sent 1");
+                    phase = 1;
+                } else if phase == 1
+                    && line.starts_with(b"\x1b[36m[child_spawn_parent]\x1b[0m batch 050 ")
+                {
+                    stream.write_all(b"ijklmnop")?;
+                    eprintln!("lab RX input sent 2");
+                    phase = 2;
+                }
+                line.clear();
+            }
+        }
+    };
+    std::thread::Builder::new()
+        .name("pl011".into())
+        .spawn(move || {
+            if let Err(err) = pump() {
+                eprintln!("serial RX pump failed {err}");
+            }
+        })?;
+    Ok("chardev:uart".into())
+}
+
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3")
+        Ok("1" | "2" | "3" | "4")
     )
 }
 
 fn trace_paired() -> bool {
-    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"))
+    matches!(
+        std::env::var("AOS_TRACE_BATCH").as_deref(),
+        Ok("2" | "3" | "4")
+    )
 }
 
 fn trace_adjacent() -> bool {

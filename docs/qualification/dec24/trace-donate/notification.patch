@@ -1,0 +1,40 @@
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index abb97e6..a99de1c 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -3319,6 +3319,7 @@ void root_task_main(const seL4_BootInfo *bi)
+     unsigned short_serial_count = 0u, short_parent_count = 0u;
+ #elif defined(AGENTOS_TRACE_BATCH)
+     unsigned bound_parent = 0, bound_serial = 0, bound_collector = 0;
++    unsigned irq_budget = 0;
+ #else
+     unsigned normal_serial_count = 0u, normal_parent_count = 0u;
+ #endif
+@@ -4288,6 +4289,18 @@ void root_task_main(const seL4_BootInfo *bi)
+                 dbg_puts("[rt] notification bind failed; refusing PD start\n");
+                 continue;
+             }
++#ifdef AGENTOS_TRACE_BATCH
++            /* Lab only. Start on the existing context and return it
++             * to the bound IRQ notification at blocking receive. */
++            if (pd->self_svc_id == SVC_ID_SERIAL) {
++                if (pd->irq_count != 1 ||
++                    seL4_SchedContext_Bind(PD_SLOT_SC(i), pd_ntfn_cap) != seL4_NoError) {
++                    dbg_puts("[rt] serial IRQ budget bind failed\n");
++                    return;
++                }
++                ++irq_budget;
++            }
++#endif
+         }
+ 
+ #ifdef AGENTOS_GUEST_INPUT
+@@ -6436,6 +6449,8 @@ void root_task_main(const seL4_BootInfo *bi)
+         if (short_parent_count == 1u)
+             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
+ #elif defined(AGENTOS_TRACE_BATCH)
++        if (irq_budget != 1) return;
++        serial_log_puts(&probe_log, "[rt] lab serial IRQ budget bound\n");
+         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+             serial_log_puts(&probe_log, "[rt] trace SC bound parent serial collector 2000/50000 us extra refills\n");
+ #else

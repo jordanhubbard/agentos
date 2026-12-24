@@ -1,0 +1,134 @@
+diff --git a/services/serial-mux/serial_pd.c b/services/serial-mux/serial_pd.c
+index 25b4144..e67a632 100644
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -398,12 +398,14 @@ static uint32_t rx_drain(rx_ring_t *r, uint8_t *dst, uint32_t max)
+ 
+ /* ── Hardware RX poll ────────────────────────────────────────────────────── */
+ 
++static unsigned rx_octets, irq_octets, rx_acks;
+ static void poll_hw_rx(void)
+ {
+     if (!hw_ready) return;
+ 
+     while (!(pl011_rd(UART_FR) & UART_FR_RXFE)) {
+         uint32_t dr  = pl011_rd(UART_DR);
++        ++rx_octets;
+         uint8_t  c   = (uint8_t)(dr & 0xFF);
+         uint32_t err = 0;
+ 
+@@ -584,6 +586,7 @@ static uint32_t handle_read(sel4_badge_t badge, const sel4_msg_t *req,
+ 
+     poll_hw_rx();
+ 
++    if (irq_octets != rx_octets || rx_acks < rx_octets / 8u) return SEL4_ERR_BAD_ARG;
+     if (max > RX_BUF_SIZE) max = RX_BUF_SIZE;
+     if (max > SERIAL_SHMEM_SLOT_STRIDE) max = SERIAL_SHMEM_SLOT_STRIDE;
+ 
+@@ -843,7 +846,10 @@ static void serial_pd_run(void)
+         if ((badge & SERIAL_UART_IRQ_BADGE) != 0u &&
+             seL4_MessageInfo_get_length(info) == 0u) {
+             poll_hw_rx();
+-            seL4_IRQHandler_Ack(SERIAL_UART_IRQ_CAP);
++            if (seL4_IRQHandler_Ack(SERIAL_UART_IRQ_CAP) != seL4_NoError) return;
++            if (rx_octets > irq_octets) ++rx_acks;
++            { uint32_t cap = PL011_WAIT_LIMIT; pl011_puts("[serial_pd] RX IRQ ack\n", &cap); }
++            irq_octets = rx_octets;
+             reply_pending = false;
+             continue;
+         }
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index 2fddb85..8142355 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -485,6 +485,35 @@ static void peer_probe(uint64_t generation)
+ #if defined(AGENTOS_TRACE_BATCH) && !defined(AGENTOS_TRACE_ADJACENT)
+     batch_probe(generation, &req, 0, 2);
+ #endif
++    if (generation == 40 || generation == 90) {
++        unsigned count = generation == 40 ? 8 : 16;
++        status_call(&req, &rep);
++        if (rep.opcode != SEL4_ERR_OK || rep.length != 20 ||
++            serial_log_rd32(rep.data, 8) != count || serial_log_rd32(rep.data, 16))
++        {
++            serial_log_puts(&log_channel, "IRQ observed count flags ");
++            decimal(serial_log_rd32(rep.data, 8));
++            serial_log_putc(&log_channel, 32);
++            decimal(serial_log_rd32(rep.data, 16));
++            serial_log_putc(&log_channel, 10);
++            fail("[child-spawn-parent] FAIL IRQ status\n");
++        }
++        req.opcode = MSG_SERIAL_READ;
++        req.length = 8;
++        serial_log_wr32(req.data, 4, 8);
++        sel4_call(log_channel.ep, &req, &rep);
++        if (rep.opcode != SEL4_ERR_OK || rep.length != 8 ||
++            serial_log_rd32(rep.data, 0) || serial_log_rd32(rep.data, 4) != 8)
++            fail("[child-spawn-parent] FAIL IRQ receipt\n");
++        volatile uint8_t *page = (volatile uint8_t *)AGENTOS_SERIAL_SHMEM_VA +
++                                  SERIAL_SHMEM_SLOT_OFFSET(log_channel.slot);
++        for (unsigned k = 0; k < 8; ++k)
++            if (page[k] != 'a' + count - 8 + k)
++                fail("[child-spawn-parent] FAIL IRQ payload\n");
++        serial_log_puts(&log_channel, count == 8 ?
++            "[child-spawn-parent] first IRQ payload OK\n" :
++            "[child-spawn-parent] second IRQ payload OK\n");
++    }
+     if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
+ }
+ 
+diff --git a/xtask/src/cmd_test.rs b/xtask/src/cmd_test.rs
+index e58c57d..3496d4a 100644
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4250,13 +4250,44 @@ pub(crate) fn spawn_qemu_with_guest(
+             // evolving "max" feature set can leave this seL4 image in idle
+             // before the root task starts. Fast mode changes TCG threading.
+             let cpu = if use_kvm { "host" } else { "cortex-a57" };
+-            let serial = if interactive_serial {
+-                // Multiplex the monitor so the advertised Ctrl-A X exit works.
+-                String::from("mon:stdio")
+-            } else {
+-                format!("file:{}", log_path.display())
+-            };
++            // Disposable QEMU fixture. Capture bytes and supply two RX bursts.
++            let private = tempfile::Builder::new().prefix("rx-").tempdir_in("/var/tmp")?;
++            let socket = private.path().join("uart");
++            let listener = std::os::unix::net::UnixListener::bind(&socket)?;
+             let mut c = std::process::Command::new("qemu-system-aarch64");
++            c.arg("-chardev").arg(format!("socket,id=uart,path={},server=off",socket.display()));
++            let serial = "chardev:uart";
++            let mut capture = std::fs::OpenOptions::new().append(true).open(log_path)?;
++            std::thread::spawn(move || -> std::io::Result<()> {
++                use std::io::{Read, Write};
++                let (mut stream, _) = listener.accept()?;
++                drop(private);
++                stream.set_read_timeout(Some(std::time::Duration::from_secs(120)))?;
++                let mut buf = [0u8; 4096];
++                let mut line = Vec::new();
++                let mut phase = 0;
++                loop {
++                    let n = stream.read(&mut buf)?;
++                    if n == 0 { return Ok(()); }
++                    capture.write_all(&buf[..n])?;
++                    for &c in &buf[..n] {
++                        if c != b'\n' {
++                            if line.len() < 256 { line.push(c); }
++                            continue;
++                        }
++                        if phase == 0 && line.starts_with(b"\x1b[36m[child_spawn_parent]\x1b[0m batch 010 ") {
++                            stream.write_all(b"abcdefgh")?;
++                            eprintln!("lab RX input sent 1");
++                            phase = 1;
++                        } else if phase == 1 && line.starts_with(b"\x1b[36m[child_spawn_parent]\x1b[0m batch 050 ") {
++                            stream.write_all(b"ijklmnop")?;
++                            eprintln!("lab RX input sent 2");
++                            phase = 2;
++                        }
++                        line.clear();
++                    }
++                }
++            });
+             if display {
+                 c.arg("-device").arg("ramfb,id=display0");
+                 c.arg("-qmp").arg(format!(

@@ -358,6 +358,8 @@ matching host feature bits and line size. The existing CPUID baseline
 remains the default. CPU exposure and cache operations do not provide
 side-channel isolation or a migration contract.
 
+The Arm PL011 driver recognizes IRQ 33 by its sole reserved notification badge 1. Serial endpoint callers have zero low badge bits. Preserve this separation when adding grants. [Input evidence](qualification/dec24/trace-donate/README.md) covers QEMU. All open diagnostic clients on port zero can receive that input.
+
 In the AArch64 [collector fault test](qualification/trace-batch.md#collector-fault-and-console-contention),
 root gives the existing log_drain TCB its own fault badge. CC can saturate
 only its existing producer slot. It uses the independent serial service

@@ -833,8 +833,9 @@ static void serial_pd_run(void)
 #endif
         }
 
-        if ((badge & SERIAL_UART_IRQ_BADGE) != 0u &&
-            seL4_MessageInfo_get_length(info) == 0u) {
+        /* A bound signal can leave the previous IPC length in info.
+         * This notification has exactly one source and a reserved badge. */
+        if (badge == SERIAL_UART_IRQ_BADGE) {
             poll_hw_rx();
             seL4_IRQHandler_Ack(SERIAL_UART_IRQ_CAP);
             reply_pending = false;

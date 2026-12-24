@@ -132,3 +132,74 @@ fn distinguish_fastpath_entry_from_completion() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn donation_requires_separate_accounting() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-donate");
+    let mut keys = BTreeSet::new();
+    for (mode, compact) in [("full", false), ("compact", true)] {
+        for n in 0..=3 {
+            let path = if n == 0 {
+                format!("{mode}.log")
+            } else {
+                format!("{mode}/{n}.log")
+            };
+            let log = fs::read_to_string(root.join(path))?;
+            let serial = verified_serial(&log)?;
+            super::super::super::trace_schedule(serial)?;
+            assert_eq!(
+                serial.matches("[rt] lab serial IRQ budget bound").count(),
+                1
+            );
+            assert_eq!(serial.contains("lab status register v1 verified"), compact);
+            assert_eq!(serial.contains("lab fastpath observer"), n == 0);
+            assert_eq!(
+                measurements(&log, Profile::Paired).unwrap_err().to_string(),
+                "experimental transport excluded from qualification"
+            );
+            let (costs, key) = segment_costs(serial, Profile::Paired)?;
+            assert!(keys.insert(key));
+            if n != 0 {
+                assert_eq!(costs["publication"]["within_cost_target"], compact && n < 3);
+                for field in ["batch", "combined"] {
+                    assert_eq!(costs[field]["within_cost_target"], true);
+                }
+            }
+        }
+
+        // Interrupts and other callers can share a window. Count only
+        // windows containing exactly one request and one reply here.
+        let csv = fs::read_to_string(root.join(format!("{mode}.csv")))?;
+        let mut events = csv.lines();
+        let mut singles = 0;
+        for n in 1..=200 {
+            assert_eq!(events.next(), Some(format!("{n},begin,0").as_str()));
+            let mut paths = Vec::new();
+            loop {
+                let row = events.next().context("missing end")?;
+                if row == format!("{n},end,0") {
+                    break;
+                }
+                paths.push(row.strip_prefix(&format!("{n},")).context("wrong window")?);
+            }
+            if paths.len() == 4 {
+                let expected = if compact {
+                    ["call,0", "call-fast,0", "reply,0", "reply-fast,0"]
+                } else {
+                    [
+                        "call,0",
+                        "call-slow,ffc0010a44",
+                        "reply,0",
+                        "reply-slow,ffc0010d84",
+                    ]
+                };
+                assert_eq!(paths, expected);
+                singles += 1;
+            }
+        }
+        assert!(events.next().is_none());
+        assert_eq!(singles, if compact { 194 } else { 190 });
+    }
+    Ok(())
+}

@@ -1894,6 +1894,10 @@ test-peer-pressure:
 test-trace-adjacent:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=3
 
+.PHONY: test-serial-rx
+test-serial-rx:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=4
+
 .PHONY: test-trace-paired
 test-trace-paired:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=2

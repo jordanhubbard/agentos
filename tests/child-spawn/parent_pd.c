@@ -439,6 +439,38 @@ static void peer_probe(uint64_t generation)
 #if defined(AGENTOS_TRACE_BATCH) && !defined(AGENTOS_TRACE_ADJACENT)
     batch_probe(generation, &req, 0, 2);
 #endif
+#ifdef AGENTOS_SERIAL_RX_TEST
+    if (generation == 40 || generation == 90) {
+        unsigned count = generation == 40 ? 8 : 16;
+        serial_log_wr32(req.data, 0, log_channel.slot);
+        sel4_call(log_channel.ep, &req, &rep);
+        if (rep.opcode != SEL4_ERR_OK || rep.length != sizeof(struct serial_reply_status) ||
+            serial_log_rd32(rep.data, 8) != count || serial_log_rd32(rep.data, 16))
+        {
+            serial_log_puts(&log_channel, "IRQ observed count flags ");
+            decimal(serial_log_rd32(rep.data, 8));
+            serial_log_putc(&log_channel, 32);
+            decimal(serial_log_rd32(rep.data, 16));
+            serial_log_putc(&log_channel, 10);
+            fail("[child-spawn-parent] FAIL IRQ status\n");
+        }
+        req.opcode = MSG_SERIAL_READ;
+        req.length = 8;
+        serial_log_wr32(req.data, 4, 8);
+        sel4_call(log_channel.ep, &req, &rep);
+        if (rep.opcode != SEL4_ERR_OK || rep.length != 8 ||
+            serial_log_rd32(rep.data, 0) || serial_log_rd32(rep.data, 4) != 8)
+            fail("[child-spawn-parent] FAIL IRQ receipt\n");
+        volatile uint8_t *page = (volatile uint8_t *)AGENTOS_SERIAL_SHMEM_VA +
+                                  SERIAL_SHMEM_SLOT_OFFSET(log_channel.slot);
+        for (unsigned k = 0; k < 8; ++k)
+            if (page[k] != 'a' + count - 8 + k)
+                fail("[child-spawn-parent] FAIL IRQ payload\n");
+        serial_log_puts(&log_channel, count == 8 ?
+            "[child-spawn-parent] lab first IRQ payload OK\n" :
+            "[child-spawn-parent] lab second IRQ payload OK\n");
+    }
+#endif
     if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
 }
 

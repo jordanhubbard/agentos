@@ -1,0 +1,45 @@
+gic_enable_irq irq 33 enabled
+pl011_receive recv 8 chars
+pl011_fifo_rx_put RX FIFO push char [0x61] 1/16 depth used
+gic_set_irq irq 33 level 1 cpumask 0xff target 0x1
+pl011_fifo_rx_put RX FIFO push char [0x62] 2/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x63] 3/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x64] 4/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x65] 5/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x66] 6/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x67] 7/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x68] 8/16 depth used
+gic_acknowledge_irq cpu 0 acknowledged irq 33
+gic_disable_irq irq 33 disabled
+pl011_read_fifo RX FIFO read, used 7/16
+pl011_read_fifo RX FIFO read, used 6/16
+pl011_read_fifo RX FIFO read, used 5/16
+pl011_read_fifo RX FIFO read, used 4/16
+pl011_read_fifo RX FIFO read, used 3/16
+pl011_read_fifo RX FIFO read, used 2/16
+pl011_read_fifo RX FIFO read, used 1/16
+pl011_read_fifo RX FIFO read, used 0/16
+gic_set_irq irq 33 level 0 cpumask 0xff target 0x1
+gic_enable_irq irq 33 enabled
+pl011_receive recv 8 chars
+pl011_fifo_rx_put RX FIFO push char [0x69] 1/16 depth used
+gic_set_irq irq 33 level 1 cpumask 0xff target 0x1
+pl011_fifo_rx_put RX FIFO push char [0x6a] 2/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x6b] 3/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x6c] 4/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x6d] 5/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x6e] 6/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x6f] 7/16 depth used
+pl011_fifo_rx_put RX FIFO push char [0x70] 8/16 depth used
+gic_acknowledge_irq cpu 0 acknowledged irq 33
+gic_disable_irq irq 33 disabled
+pl011_read_fifo RX FIFO read, used 7/16
+pl011_read_fifo RX FIFO read, used 6/16
+pl011_read_fifo RX FIFO read, used 5/16
+pl011_read_fifo RX FIFO read, used 4/16
+pl011_read_fifo RX FIFO read, used 3/16
+pl011_read_fifo RX FIFO read, used 2/16
+pl011_read_fifo RX FIFO read, used 1/16
+pl011_read_fifo RX FIFO read, used 0/16
+gic_set_irq irq 33 level 0 cpumask 0xff target 0x1
+gic_enable_irq irq 33 enabled

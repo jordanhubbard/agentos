@@ -4819,3 +4819,24 @@ for both Call and ReplyRecv, without reading memory or registers.
 Require 200 complete windows per profile, identify extra invocations
 separately and report both normal and one-word paired results. Keep
 instrumented results out of the performance comparison.
+
+### Passive serial IPC with a notification budget (#492)
+
+Disposable Arm paired images only. Bind the driver's existing scheduling
+context to its existing bound IRQ notification before resume. Preserve
+the three configured 4% reservations, priority, capabilities, slots,
+close checks and wire semantics. Require a root receipt only after
+successful binding. Distinguish the cost now charged to callers from
+the unchanged reservation sizes. Test both legacy and one-word status
+calls. Check three real boots per wire for unchanged one-second limits,
+ordered decisions, pressure, denial, stale authority, stall and loss.
+Use independent plugin boots for evidence of Call and ReplyRecv paths,
+with 200 direct windows per image. Require actual PL011 input, IRQ
+delivery and subsequent progress before any driver claim. Preserve
+the active baseline and reject lab captures in normal campaigns.
+
+For the normal Arm driver, run identical paired full-frame boots before
+and after the IRQ dispatch fix. Send two independent eight-byte bursts
+into QEMU's PL011, require exact cumulative counts and clean flags before
+any read polling, check the shared-slot bytes, then finish all 100
+generations. Exclude stimulated runs from timing qualification.

@@ -299,3 +299,4 @@ from normal qualification.
 [Contiguous status and decision batches](dec24/trace-adjacent/README.md) add a separate 65-call elapsed measurement for both modes. Use `make test-trace-adjacent` for one pressure boot. The `make qualification-trace-adjacent` campaign requires all previous costs plus both full-window limits.
 
 [Register-only status trials](dec24/trace-register/README.md) preserved status fields and denial handling. Short messages still entered the slow path with the active serial service.
+[Caller-funded service trials](dec24/trace-donate/README.md) reached the fast path with compact status requests. One of three compact runs missed both direct limits. Use `make test-serial-rx QEMU_TEST_TIMEOUT=300` for the separate UART regression.

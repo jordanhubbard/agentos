@@ -1,0 +1,5 @@
+pl011_receive
+pl011_fifo_rx_put
+pl011_irq_state
+pl011_read_fifo
+gic_set_irq
