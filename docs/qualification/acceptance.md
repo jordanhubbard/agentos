@@ -3972,3 +3972,12 @@ The first Rocky trial exited on a PIT channel 2 command in GRUB 2.12.
 Before repeating, test byte-only mode 0 programming, gate pause and
 resume, terminal count, zero reload, isolation, malformed I/O and reset
 using the guest PM clock. Require actual disk boot through GRUB.
+
+## NixOS kernel generation (#494)
+
+Use the same pinned expressions to prepare two verified offline NixOS
+closures. Require each system, kernel and initrd pin, pinned SSH identity,
+a guest-side refusal of a missing generation, selection, upgrade and
+rollback across S5, distinct boot IDs and durable package and file checks.
+Verify the active system path and running kernel in each guest and in
+early console output. Keep the EFI loader fixed.

@@ -37,6 +37,7 @@ mod installed_session;
 mod media;
 pub(super) mod media_disk;
 pub(super) mod media_load;
+pub(super) mod nix_kernel;
 #[cfg(target_os = "linux")]
 mod nixos_root;
 mod placement;
@@ -706,6 +707,15 @@ pub fn run(args: Args) -> Result<()> {
 fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
     let name = suite_name(suite);
     let result = (|| -> Result<Value> {
+        if nix_kernel::enabled() {
+            ensure!(
+                name == "nixos-efi-session"
+                    && !grub::enabled()
+                    && !rocky_kernel::enabled()
+                    && std::env::var_os("AOS_TEST_EFI_MOVE").is_none(),
+                "NixOS kernel needs an isolated EFI session"
+            );
+        }
         if grub::enabled() {
             ensure!(
                 matches!(name, "rocky-efi-session" | "nixos-efi-session")

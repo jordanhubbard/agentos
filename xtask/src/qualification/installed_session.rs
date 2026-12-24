@@ -51,13 +51,17 @@ pub(super) fn prove(
     let trial = rocky_kernel::enabled() && profile == "rocky-amd64-efi-session.toml";
     let loader = grub::enabled();
     let mut stages = vec![("session", profile), ("restart", restart.as_str())];
-    if trial || loader {
+    if trial || loader || nix_kernel::enabled() {
         stages.push(("rollback", restart.as_str()));
     }
     for (stage, profile) in stages {
         let mut command = Command::new(&exe);
         command.env_remove("AOS_ROCKY_STAGE");
         command.env_remove("AOS_GRUB_EXPECT");
+        command.env_remove("AOS_NIXOS_STAGE");
+        if nix_kernel::enabled() {
+            command.env("AOS_NIXOS_STAGE", stage);
+        }
         if loader {
             command.env(
                 "AOS_GRUB_EXPECT",
@@ -120,6 +124,9 @@ pub(super) fn prove(
         let pid = pid?;
         if profile.ends_with("-efi-session.toml") || profile.ends_with("-efi-restart.toml") {
             disk_efi::verify_boot(run, disk, stage)?;
+            if nix_kernel::enabled() {
+                nix_kernel::verify(run, stage, &log)?;
+            }
             if trial {
                 rocky_kernel::verify(run, stage, &log)?;
             }
@@ -146,7 +153,7 @@ pub(super) fn prove(
         }
     }
     compare(&ids[0], &ids[1])?;
-    if trial || loader {
+    if trial || loader || nix_kernel::enabled() {
         compare(&ids[0], &ids[2])?;
         compare(&ids[1], &ids[2])?;
     }

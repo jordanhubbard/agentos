@@ -50,7 +50,11 @@ fn prepare(
     let partition = entry(&mbr, capacity)?;
     let config = run.dir.join("grub.cfg");
     let loader = run.dir.join("BOOTX64.EFI");
-    let selection = if capacity == BYTES && rocky_kernel::enabled() {
+    let selection = if nix_kernel::enabled() {
+        ensure!(params.contains(nix_kernel::BASE), "wrong NixOS parameters");
+        let next = params.replace(nix_kernel::BASE, nix_kernel::NEXT);
+        format!("set root=(hd0,msdos1)\nif [ -s /boot/aos-new ]; then\nlinux /boot/kernel-next {next}\ninitrd /boot/initrd-next\nelse\nlinux /boot/kernel {params}\ninitrd /boot/initrd\nfi\nboot\n")
+    } else if capacity == BYTES && rocky_kernel::enabled() {
         ensure!(
             kernel == format!("vmlinuz-{VERSION}"),
             "invalid kernel trial profile"

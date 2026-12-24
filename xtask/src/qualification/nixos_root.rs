@@ -8,11 +8,10 @@ const SYSTEM: &str =
 const RELEASE: &str =
     "https://releases.nixos.org/nixos/26.05/nixos-26.05.16147.048a61b1bf7f/nixexprs.tar.xz";
 const CONFIG: &str = include_str!("guest-configuration.nix");
-const EFI_SYSTEM: &str =
-    "/nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f";
+const EFI_SYSTEM: &str = nix_kernel::BASE;
 const EFI_INITRD: &str = "b93e13da6ac0d227425bd42a3ace8b269fbda0693faf7c792f64b98e994a9374";
 
-fn sandbox(dir: &Path, online: bool) -> Command {
+pub(super) fn sandbox(dir: &Path, online: bool) -> Command {
     let mut cmd = Command::new("bwrap");
     cmd.args([
         "--clearenv",
@@ -296,6 +295,9 @@ fn install(
     File::create_new(guest.join("etc/NIXOS"))?;
     symlink(system, guest.join("nix/var/nix/profiles/system-1-link"))?;
     symlink("system-1-link", guest.join("nix/var/nix/profiles/system"))?;
+    if nix_kernel::enabled() {
+        nix_kernel::install(run, dir, &guest, &keys, &public)?;
+    }
     ensure!(
         guest
             .join(system.trim_start_matches('/'))
@@ -429,6 +431,9 @@ pub(super) fn test(run: &Run, session: bool, efi: bool) -> Result<Value> {
         CONFIG.to_owned()
     };
     build(run, scratch.path(), system, &config)?;
+    if nix_kernel::enabled() {
+        nix_kernel::build(run, scratch.path(), &config)?;
+    }
     let temp = private_dir().tempdir()?;
     let key = temp.path().join("client");
     let public = session

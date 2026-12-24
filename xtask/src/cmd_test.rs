@@ -5669,6 +5669,20 @@ fn x86_linux_login_reader_with_artifacts(
                                     | "rocky-x86-64-efi-session"
                                     | "rocky-x86-64-efi-restart"
                             ) {
+                                if let Ok(stage) = std::env::var("AOS_NIXOS_STAGE") {
+                                    anyhow::ensure!(
+                                        qualification::nix_kernel::enabled()
+                                            && matches!(
+                                                profile.id.as_str(),
+                                                "nixos-x86-64-efi-session"
+                                                    | "nixos-x86-64-efi-restart"
+                                            ),
+                                        "unexpected NixOS kernel trial"
+                                    );
+                                    qualification::nix_kernel::prove(
+                                        &stage, key, port, &known, deadline,
+                                    )?;
+                                }
                                 if std::env::var_os("AOS_GRUB_EXPECT").is_some() {
                                     qualification::grub::prove(
                                         key, port, &known, account, deadline,
