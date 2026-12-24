@@ -190,25 +190,29 @@ receiver_groups_seven-guest40 := 7
 receiver_groups_seven-io10 := 7
 receiver_groups_seven-ring := 7
 receiver_groups_seven-path := 7
-ifeq ($(AOS_RECEIVER_PERIOD),seven-path)
+receiver_groups_seven-net20 := 7
+ifeq ($(AOS_RECEIVER_PERIOD),seven-net20)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_NET20=1
+endif
+ifneq ($(filter seven-path seven-net20,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_PATH=1
 $(BUILD_DIR)/net_pd.o $(BUILD_DIR)/net_virt.o: CFLAGS += -DAGENTOS_RECEIVER_PATH=1
 endif
-ifneq ($(filter seven-ring seven-path,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-ring seven-path seven-net20,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_RING=1
 endif
 ifeq ($(AOS_RECEIVER_PERIOD),seven-io10)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_IO10=1
 endif
-ifneq ($(filter seven-guest40 seven-io10 seven-ring seven-path,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-guest40 seven-io10 seven-ring seven-path seven-net20,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GUEST40=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_GUEST40=1
 endif
-ifneq ($(filter seven-refill seven-refill-10ms seven-guest40 seven-io10 seven-ring seven-path,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-refill seven-refill-10ms seven-guest40 seven-io10 seven-ring seven-path seven-net20,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_REFILLS=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1
 endif
-ifneq ($(filter seven-vmm seven-refill seven-guest40 seven-io10 seven-ring seven-path,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-vmm seven-refill seven-guest40 seven-io10 seven-ring seven-path seven-net20,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_SHORT_VMM=1
 endif
 receiver_groups_seven-vcpu := 7

@@ -518,3 +518,24 @@ AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-path AOS_FP_TARGET_SCAN=repair make qua
 d=docs/qualification/dec24/live-repair
 make qualification-check-live-migration FP_RUNS="$d/rxpath-1 $d/rxpath-2 $d/rxpath-3"
 ```
+
+### Shortening the two network periods
+
+[Seven-net20](net20.sha256) on a7b9046ef7 changes only net_pd
+and net_virt reservations from 1000/100000 to 200/20000 µs.
+The receiver printed both changed bindings and five unchanged
+service bindings in the first two trials. The interval from
+driver delivery to queue publication reached 346397 and 346784 µs.
+[Trial 1](net20-1/result.json) took 5.304597 s to respond and
+[trial 2](net20-2/result.json) took 4.822340 s.
+
+[Trial 3](net20-3/result.json) failed before receiver creation.
+The Linux 5.18 Buildroot console reported error -26 on /init,
+/sbin/init and /bin/sh and panicked. No transfer or callback occurred.
+The harness timed out waiting for a shell and removed its scratch
+directory with zero child processes remaining. This incomplete
+series cannot qualify. Keep its two successful transfers separate
+from any follow-up with a different kernel command line.
+
+The [ring regression gate](ringgate.txt) passed 45 board checks on
+a9bb0ea0f1 with [this overlay](ringgate.sha256).

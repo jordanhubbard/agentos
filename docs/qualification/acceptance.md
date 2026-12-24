@@ -3678,3 +3678,11 @@ from raw evidence. Reject missing, duplicate, malformed or out-of-order
 samples. No data bytes, network addresses, guest counters or additional
 capability grants belong in these stamps. A diagnostic transfer cannot
 establish the series deadline.
+
+### Network-only replenishment experiment (#475)
+
+Repeat seven-path as seven-net20 with only net_pd and net_virt
+changed to 200 µs every 20 ms. Require both new serial bindings
+and all five original 1000/100000 µs service bindings. Keep the
+same driver, queue and VMM timestamp checks and all deadline,
+retry and damage criteria. Never combine these profiles in a series.

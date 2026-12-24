@@ -3686,6 +3686,11 @@ void root_task_main(const seL4_BootInfo *bi)
 
 #ifdef AGENTOS_RECEIVER_GROUPS
     const char *bindings[SYSTEM_MAX_PDS];
+#ifdef AGENTOS_RECEIVER_NET20
+    bool net_binding[SYSTEM_MAX_PDS];
+    enum { net_budget = 200, net_period = 20000 };
+    _Static_assert(net_budget * 100u == net_period, "network share changed");
+#endif
 #ifdef AGENTOS_RECEIVER_IO10
     enum { service_budget = 100, service_period = 10000 };
 #else
@@ -3720,6 +3725,9 @@ void root_task_main(const seL4_BootInfo *bi)
                 const char *prefix = "[rt] source 1000/100000 ";
 #elif defined(AGENTOS_RECEIVER_IO10)
                 const char *prefix = "[rt] receiver 100/10000 ";
+#elif defined(AGENTOS_RECEIVER_NET20)
+                const char *prefix = net_binding[j] ? "[rt] receiver 200/20000 " :
+                                                     "[rt] receiver 1000/100000 ";
 #else
                 const char *prefix = "[rt] receiver 1000/100000 ";
 #endif
@@ -3991,6 +3999,13 @@ void root_task_main(const seL4_BootInfo *bi)
             default: break;
             }
             const bool short_period = (group & AGENTOS_RECEIVER_GROUPS) != 0u;
+#ifdef AGENTOS_RECEIVER_NET20
+            const seL4_Word selected_budget = group == 1u ? net_budget : service_budget;
+            const seL4_Word selected_period = group == 1u ? net_period : service_period;
+#else
+            const seL4_Word selected_budget = service_budget;
+            const seL4_Word selected_period = service_period;
+#endif
 #endif
 #ifdef AGENTOS_RECEIVER_SHORT_VMM
             /* Shorten only the primary monitor's refill interval. Guest
@@ -4039,8 +4054,8 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
 #ifdef AGENTOS_RECEIVER_GROUPS
             if (short_period) {
-                sc_budget = service_budget;
-                sc_period = service_period;
+                sc_budget = selected_budget;
+                sc_period = selected_period;
             }
 #endif
 #ifdef AGENTOS_TRACE_BATCH
@@ -4159,7 +4174,10 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
             }
 #endif
-            if (short_period && sc_budget == service_budget && sc_period == service_period) {
+            if (short_period && sc_budget == selected_budget && sc_period == selected_period) {
+#ifdef AGENTOS_RECEIVER_NET20
+                net_binding[bound] = group == 1u;
+#endif
                 bindings[bound++] = pd->name;
             }
 #endif

@@ -163,7 +163,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                         | "seven-guest40"
                         | "seven-io10"
                         | "seven-ring"
-                        | "seven-path")
+                        | "seven-path"
+                        | "seven-net20")
                 )
                 && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1")
                 && std::env::var("AOS_FP_VERIFY").as_deref() == Ok("parallel")

@@ -8,7 +8,10 @@ pub(super) fn snapshot(mem: &File, offset: u64, hz: u64) -> Result<Value> {
     let mut data = [0u8; 4080];
     mem.read_exact_at(&mut data, offset + 16)?;
     let mut result = decode(&header, &data, hz)?;
-    if std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-path") {
+    if matches!(
+        std::env::var("AOS_RECEIVER_PERIOD").as_deref(),
+        Ok("seven-path" | "seven-net20")
+    ) {
         result["origin_ticks"] = json!(u64::from_le_bytes(data[..8].try_into()?));
     }
     Ok(result)

@@ -119,6 +119,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-io10"
             | "seven-ring"
             | "seven-path"
+            | "seven-net20"
             | "eight"
     );
     if combined || profile == "net" {
@@ -147,7 +148,7 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
     let fast = profile == "seven-refill-10ms";
     let io10 = profile == "seven-io10";
-    let ring = matches!(profile, "seven-ring" | "seven-path");
+    let ring = matches!(profile, "seven-ring" | "seven-path" | "seven-net20");
     ensure!(
         serial
             .lines()
@@ -188,16 +189,24 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         "unexpected receiver VMM or guest scheduling period"
     );
     let mut bound = Vec::new();
-    let expected = if io10 { "100/10000 " } else { "1000/100000 " };
     for line in serial
         .lines()
         .filter_map(|s| s.strip_prefix("[rt] receiver "))
     {
         if line.as_bytes().first().is_some_and(u8::is_ascii_digit) {
-            bound.push(
-                line.strip_prefix(expected)
-                    .context("wrong receiver service reservation")?,
+            let (share, name) = line.split_once(' ').context("missing receiver service")?;
+            let expected = if io10 {
+                "100/10000"
+            } else if profile == "seven-net20" && matches!(name, "net_pd" | "net_virt") {
+                "200/20000"
+            } else {
+                "1000/100000"
+            };
+            ensure!(
+                share == expected,
+                "wrong receiver service reservation for {name}"
             );
+            bound.push(name);
         }
     }
     bound.sort_unstable();
@@ -217,7 +226,10 @@ fn period_profile() -> Result<String> {
         .map_err(|_| anyhow::anyhow!("invalid receiver period"))?;
     receiver_services(&profile)?;
     ensure!(
-        !matches!(profile.as_str(), "seven-ring" | "seven-path") || guest_clock::live(),
+        !matches!(
+            profile.as_str(),
+            "seven-ring" | "seven-path" | "seven-net20"
+        ) || guest_clock::live(),
         "diagnostic logging requires live pages"
     );
     Ok(profile)
@@ -2408,11 +2420,11 @@ pub(super) fn import_stopped(
             receipt["released"] = json!(true);
         }
         let period = period_profile()?;
-        if matches!(period.as_str(), "seven-ring" | "seven-path") {
+        if matches!(period.as_str(), "seven-ring" | "seven-path" | "seven-net20") {
             use crate::cmd_test::qualification::receiver_series;
             let output = fs::read_to_string(run.dir.join("target.serial"))?;
             receiver_series::check_ring_output(&output)?;
-            if period == "seven-path" {
+            if matches!(period.as_str(), "seven-path" | "seven-net20") {
                 receipt["receiver_path"] =
                     receiver_series::receiver_path(&output, &receipt["receiver_rx"])?;
             }
@@ -3323,6 +3335,15 @@ mod tests {
         let pair = check_period(&split, "seven-guest40").unwrap();
         let ring = format!("{split}[import] receiver private log ring ready\n");
         assert!(check_period(&ring, "seven-ring").is_ok());
+        let net20 = ring.replace("1000/100000 net_", "200/20000 net_");
+        assert!(check_period(&net20, "seven-net20").is_ok());
+        assert!(check_period(&net20, "seven-path").is_err());
+        assert!(check_period(&ring, "seven-net20").is_err());
+        assert!(check_period(
+            &net20.replace("1000/100000 serial_pd", "200/20000 serial_pd"),
+            "seven-net20"
+        )
+        .is_err());
         assert!(check_period(&split, "seven-ring").is_err());
         assert!(check_period(&ring, "seven-guest40").is_err());
         let io = split.replace("1000/100000 ", "100/10000 ");
