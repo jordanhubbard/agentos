@@ -3034,6 +3034,8 @@ The [pressure profile check](qualification/dec24/trace-asym/README.md) counts bi
 
 The [contiguous pressure profile](qualification/dec24/trace-adjacent/README.md) runs both segments of one mode before switching modes. Elapsed windows remain private to the test requester until serial reporting. The test adds no authority and trusts the producer, collector, counter and serial path like the original paired profile.
 
+The [status transport trial](qualification/dec24/trace-register/README.md) retains the serial driver scheduling context and badge checks. Only lab images add a public request label. The private observer runs with QEMU process authority and records kernel code locations. Windows spanning additional calls cannot establish individual attribution.
+
 ### Guest I/O fencing experiment
 
 The [guest trial](qualification/dec24/guest-fence/README.md) trusts the

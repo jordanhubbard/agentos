@@ -62,6 +62,16 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
         !serial.lines().any(|line| line.starts_with("control-")),
         "identical-workload diagnostic excluded from qualification"
     );
+    ensure!(
+        !serial
+            .lines()
+            .any(|line| line.starts_with("[child-spawn-parent] lab ")),
+        "experimental transport excluded from qualification"
+    );
+    segment_costs(serial, profile)
+}
+
+fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
     let adjacent = profile == Profile::Adjacent;
     let direct = if adjacent {
         super::super::live_peer_costs(serial, true)?
@@ -435,3 +445,7 @@ mod tests {
 #[cfg(test)]
 #[path = "trace_controls.rs"]
 mod trace_controls;
+
+#[cfg(test)]
+#[path = "trace_register.rs"]
+mod trace_register;

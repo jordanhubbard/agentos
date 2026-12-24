@@ -1,0 +1,3 @@
+41f75197b76f7d6f45d65b946f5522e5b152452dc6330ad04b79313be040e88a  tests/child-spawn/parent_pd.c
+fb10c05593abf92acd0d8dd4e102c7a3fa5fd65a17fd1ea72f86060c5b2ff5aa  kernel/agentos-root-task/include/contracts/serial_contract.h
+f62ee5e8348ff3c1b9c61dcd590a7a8e2747e615c257b08343d21e2158d6c219  services/serial-mux/serial_pd.c

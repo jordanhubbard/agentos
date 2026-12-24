@@ -64,3 +64,6 @@ trace-asym/*.log -text -whitespace
 trace-asym/*/*.log -text -whitespace
 trace-asym/*/*.patch -text -whitespace
 trace-adjacent/*/*.log -text -whitespace
+trace-register/*.patch -text -whitespace
+trace-register/*.log -text -whitespace
+trace-register/*/*.log -text -whitespace

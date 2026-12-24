@@ -1,0 +1,39 @@
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index 2fddb85..df5892f 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1000,6 +1000,34 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+ #endif
+ #endif
+     }
++    /* Timing lines have already passed through this client's TX slot. */
++    sel4_msg_t query = {.opcode = MSG_SERIAL_STATUS, .length = 4}, before = {0}, after = {0};
++    serial_log_wr32(query.data, 0, log_channel.slot);
++    status_parity(&query);
++    status_call(&query, &before);
++    if (before.opcode != SEL4_ERR_OK || before.length != 20 ||
++        serial_log_rd32(before.data, 12) < 100)
++        fail("[child-spawn-parent] FAIL missing status TX count\n");
++    sel4_msg_t hidden = {.opcode = MSG_SERIAL_CLOSE, .length = 4};
++    serial_log_wr32(hidden.data, 0, log_channel.slot);
++    _sel4_msg_to_mrs(&hidden);
++    seL4_MessageInfo_t wrong = seL4_Call(log_channel.ep,
++        seL4_MessageInfo_new(SERIAL_STATUS_V1, 0, 0, _SEL4_MR_COUNT));
++    if (seL4_MessageInfo_get_label(wrong) != SEL4_ERR_BAD_ARG ||
++        seL4_MessageInfo_get_length(wrong) != SERIAL_STATUS_WORDS ||
++        seL4_GetMR(0) || seL4_GetMR(1) || seL4_GetMR(2))
++        fail("[child-spawn-parent] FAIL legacy payload under status label\n");
++    status_call(&query, &after);
++    if (after.opcode != SEL4_ERR_OK || after.length != 20)
++        fail("[child-spawn-parent] FAIL lost serial ownership\n");
++    for (unsigned i = 0; i < 20; i++)
++        if (before.data[i] != after.data[i])
++            fail("[child-spawn-parent] FAIL counter mutation\n");
++    serial_log_wr32(query.data, 0, 0);
++    status_call(&query, &after);
++    if (after.opcode != SEL4_ERR_BAD_ARG)
++        fail("[child-spawn-parent] FAIL status wire foreign access\n");
++    serial_log_puts(&log_channel, "[child-spawn-parent] TX parity, hidden close denial, zero error padding OK\n");
+     serial_log_puts(&log_channel, "[child-spawn-parent] lab status register v1 verified\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+ #ifdef AGENTOS_TRACE_BATCH

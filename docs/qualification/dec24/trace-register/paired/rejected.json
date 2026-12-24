@@ -1,0 +1,27 @@
+{
+  "batch_pass": 0,
+  "boots": 30,
+  "combined_pass": 0,
+  "functional": 0,
+  "publication_pass": 0,
+  "replay": true,
+  "samples": [
+    {
+      "boot": 1,
+      "error": "experimental transport excluded from qualification",
+      "functional": false
+    },
+    {
+      "boot": 2,
+      "error": "experimental transport excluded from qualification",
+      "functional": false
+    },
+    {
+      "boot": 3,
+      "error": "experimental transport excluded from qualification",
+      "functional": false
+    }
+  ],
+  "schedule_verified": 0,
+  "target": "test-trace-paired"
+}

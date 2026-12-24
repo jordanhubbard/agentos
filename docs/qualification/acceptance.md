@@ -4791,3 +4791,31 @@ Reject mixed profiles, missing and malformed rows, inconsistent
 durations and duplicate workloads. Run three pilot boots and compare
 actual time to consumption with three unchanged paired controls before
 any 30-boot qualification claim.
+
+### One-word serial status requests (#492)
+
+Use a disposable Arm pressure build with a separate label for a
+one-word status request and three-word response. Preserve every
+logical field, 4% scheduling receipts, authenticated endpoint badge,
+full-frame rejection rules, stall checks, loss, ordering, deadlines
+and cost limits. Compare all five fields with the ordinary service
+and test high slot bits, wrong lengths and foreign slots on the real
+endpoint. Require zero unused error fields and exercise stale registers.
+Compare three boots each of the interleaved and adjacent workloads
+to their archived full-frame controls. Report absolute guest ticks
+as well as overhead. Reject lab captures in normal campaigns. No
+new transport in deployed images or promotion on a partial pass.
+
+After the timing pilots, verify parity again with a nonzero TX counter.
+Send a valid legacy close payload under the reserved status label.
+Require a malformed-frame rejection and verify the slot remains open
+with all counters intact. Follow a successful query with foreign-slot
+denial and recheck zero padding. This extra boot is a protocol test.
+
+For separate diagnostic boots, use the pinned single-vCPU kernel
+and QEMU plugin header. Bracket each direct IPC with Arm HINTs.
+Record successful fast returns or the predecessor of the slow path
+for both Call and ReplyRecv, without reading memory or registers.
+Require 200 complete windows per profile, identify extra invocations
+separately and report both normal and one-word paired results. Keep
+instrumented results out of the performance comparison.

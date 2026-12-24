@@ -297,3 +297,5 @@ from normal qualification.
 [Serial-only scheduling trials and binding checks](dec24/trace-asym/README.md) retain the original 4% profile. Fresh runs require a post-bind receipt, and historical replay preserves timings with an explicit scheduling verdict.
 
 [Contiguous status and decision batches](dec24/trace-adjacent/README.md) add a separate 65-call elapsed measurement for both modes. Use `make test-trace-adjacent` for one pressure boot. The `make qualification-trace-adjacent` campaign requires all previous costs plus both full-window limits.
+
+[Register-only status trials](dec24/trace-register/README.md) preserved status fields and denial handling. Short messages still entered the slow path with the active serial service.

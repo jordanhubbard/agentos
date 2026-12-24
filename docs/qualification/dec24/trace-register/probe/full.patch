@@ -1,0 +1,35 @@
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index 6577786..96377ed 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -377,8 +377,10 @@ static void peer_probe(uint64_t generation)
+     event[7] += generation % 10;
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned trace = (generation + j) & 1u;
++        __asm__ volatile("hint #98" ::: "memory");
+         uint64_t start = ticks();
+         sel4_call(log_channel.ep, &req, &rep);
++        __asm__ volatile("hint #99" ::: "memory");
+         uint64_t returned = ticks(), published = returned;
+         if (rep.opcode != SEL4_ERR_OK ||
+             rep.length != sizeof(struct serial_reply_status) ||
+@@ -954,6 +956,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+ #endif
+ #endif
+     }
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab fastpath observer\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+ #ifdef AGENTOS_TRACE_BATCH
+ #ifdef AGENTOS_TRACE_PAIRED
+diff --git a/xtask/src/cmd_test.rs b/xtask/src/cmd_test.rs
+index e58c57d..a5bb6bf 100644
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4257,6 +4257,7 @@ pub(crate) fn spawn_qemu_with_guest(
+                 format!("file:{}", log_path.display())
+             };
+             let mut c = std::process::Command::new("qemu-system-aarch64");
++            c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE").expect("probe path"));
+             if display {
+                 c.arg("-device").arg("ramfb,id=display0");
+                 c.arg("-qmp").arg(format!(
