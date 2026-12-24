@@ -1,0 +1,191 @@
+diff --git b/contracts/net-service/interface.h a/contracts/net-service/interface.h
+index 3d9a3fb1b6..1c82d3265a 100644
+--- b/contracts/net-service/interface.h
++++ a/contracts/net-service/interface.h
+@@ -245,9 +245,6 @@ typedef struct __attribute__((packed)) {
+ typedef struct __attribute__((packed)) {
+     uint32_t status;
+     uint32_t len;
+-    /* A nonempty reply borrows len bytes until the next RAW_RECV or
+-     * RAW_CLOSE on this handle. The sole consumer must copy before then.
+-     * Incoming frames and RAW_SEND cannot reuse this range. */
+     uint32_t shmem_offset;
+ } net_svc_raw_recv_reply_t;
+ 
+diff --git b/kernel/agentos-root-task/include/contracts/net_contract.h a/kernel/agentos-root-task/include/contracts/net_contract.h
+index 612ac8abcf..038a0bba04 100644
+--- b/kernel/agentos-root-task/include/contracts/net_contract.h
++++ a/kernel/agentos-root-task/include/contracts/net_contract.h
+@@ -107,8 +107,7 @@ struct net_reply_send {
+ struct net_reply_recv {
+     uint32_t ok;
+     uint32_t len;               /* 0 = no frame available */
+-    /* NIC frame is borrowed until the next receive or close on this handle. */
+-    uint32_t shmem_offset;
++    uint32_t shmem_offset;      /* offset into net_shmem where frame starts */
+ };
+ 
+ struct net_reply_dev_status {
+diff --git b/services/net-service/net_pd.c a/services/net-service/net_pd.c
+index bfe972dc50..cef231e4ea 100644
+--- b/services/net-service/net_pd.c
++++ a/services/net-service/net_pd.c
+@@ -596,8 +596,7 @@ static net_pd_client_t *net_host_addressed_client(const uint8_t *frame,
+ static bool net_host_ring_has_room(const net_pd_client_t *c, uint32_t needed)
+ {
+     volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
+-    /* An empty queue can still have a borrowed reply below rx_head. */
+-    uint32_t head = ring->rx_head;
++    uint32_t head = ring->rx_head == ring->rx_tail ? 0u : ring->rx_head;
+     return head <= NETPD_SLOT_DATA_SIZE &&
+            needed <= NETPD_SLOT_DATA_SIZE - head;
+ }
+@@ -610,11 +609,13 @@ static void net_host_enqueue_frame(net_pd_client_t *c,
+     uint32_t data_off = NETPD_SLOT_OFFSET(c->shmem_slot) +
+                         NETPD_SLOT_HDR_SIZE;
+     uint32_t needed = 2u + len;
++    if (ring->rx_head == ring->rx_tail) {
++        ring->rx_head = 0u;
++        ring->rx_tail = 0u;
++    }
+     uint32_t entry = ring->rx_head;
+-    /* The preceding variable-length frame may end at an odd address. */
+-    volatile uint8_t *prefix = (volatile uint8_t *)(net_pd_shmem_vaddr + data_off + entry);
+-    prefix[0] = (uint8_t)len;
+-    prefix[1] = (uint8_t)(len >> 8);
++    *(volatile uint16_t *)(net_pd_shmem_vaddr + data_off + entry) =
++        (uint16_t)len;
+     volatile uint8_t *dst =
+         (volatile uint8_t *)(net_pd_shmem_vaddr + data_off + entry + 2u);
+     for (uint32_t j = 0u; j < len; j++) {
+@@ -1205,17 +1206,10 @@ static uint32_t handle_net_recv_nic(net_pd_client_t *c,
+                                      uint32_t max_len,
+                                      sel4_msg_t *rep)
+ {
+-    volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
+-    /* The next call from the single consumer releases the last reply.
+-     * Only here may an empty FIFO rewind, before polling for more RX.
+-     * Until then IRQ delivery appends or charges a per-client drop. */
+-    if (ring->rx_head == ring->rx_tail) {
+-        ring->rx_head = 0u;
+-        ring->rx_tail = 0u;
+-    }
+     if (hw_present) {
+         (void)net_host_poll_rx();
+     }
++    volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
+     uint32_t data_off = NETPD_SLOT_OFFSET(c->shmem_slot) + NETPD_SLOT_HDR_SIZE;
+ 
+     if (ring->rx_head == ring->rx_tail) {
+@@ -1226,14 +1220,17 @@ static uint32_t handle_net_recv_nic(net_pd_client_t *c,
+         return SEL4_ERR_OK;
+     }
+ 
+-    const volatile uint8_t *prefix =
+-        (const volatile uint8_t *)(net_pd_shmem_vaddr + data_off + ring->rx_tail);
+-    uint32_t stored_len = (uint32_t)prefix[0] | ((uint32_t)prefix[1] << 8);
++    uint32_t stored_len = *(volatile uint16_t *)(net_pd_shmem_vaddr + data_off
++                           + ring->rx_tail);
+     uint32_t frame_len = stored_len;
+     if (frame_len > max_len) frame_len = max_len;
+ 
+     uint32_t frame_off = data_off + ring->rx_tail + 2u;
+     ring->rx_tail += 2u + stored_len;
++    if (ring->rx_tail == ring->rx_head) {
++        ring->rx_head = 0u;
++        ring->rx_tail = 0u;
++    }
+     c->rx_pkts++;
+     c->rx_bytes += frame_len;
+ 
+diff --git b/tests/platform/test_net_host_fanout.c a/tests/platform/test_net_host_fanout.c
+index 25269c91a1..5bf979e547 100644
+--- b/tests/platform/test_net_host_fanout.c
++++ a/tests/platform/test_net_host_fanout.c
+@@ -27,69 +27,6 @@ static uint32_t open_client(uint32_t iface_id)
+     return data_rd32(rep.data, 4);
+ }
+ 
+-static int receive_frame(uint32_t handle, uint32_t len, uint32_t *off)
+-{
+-    sel4_msg_t req = {0}, rep = {0};
+-    req.opcode = MSG_NET_RECV;
+-    req.length = 8u;
+-    data_wr32(req.data, 0, handle);
+-    data_wr32(req.data, 4, NET_MAX_FRAME_BYTES);
+-    if (net_pd_dispatch_one(0u, &req, &rep) != SEL4_ERR_OK ||
+-        rep.length != 12u || data_rd32(rep.data, 4) != len)
+-        return 0;
+-    *off = data_rd32(rep.data, 8);
+-    return *off <= NETPD_SHMEM_TOTAL - len;
+-}
+-
+-/* An RX IRQ may run between the reply and net_virt's first load. */
+-static int borrowed_frame(void)
+-{
+-    net_pd_test_init();
+-    uint32_t h = open_client(0u), a, b;
+-    if (h >= NET_MAX_CLIENTS) return 0;
+-    uint8_t one[65] = {0}, two[66] = {0};
+-    memcpy(one, clients[h].mac, 6);
+-    memcpy(two, clients[h].mac, 6);
+-    one[60] = 1;
+-    two[60] = 2;
+-    if (!net_host_deliver(one, sizeof(one)) ||
+-        !receive_frame(h, sizeof(one), &a) ||
+-        !net_host_deliver(two, sizeof(two)) ||
+-        memcmp(net_shmem + a, one, sizeof(one)) ||
+-        !receive_frame(h, sizeof(two), &b) ||
+-        memcmp(net_shmem + b, two, sizeof(two)) ||
+-        !receive_frame(h, 0, &b))
+-        return 0;
+-    volatile netpd_ring_t *ring = slot_ring(clients[h].shmem_slot);
+-    return !ring->rx_head && !ring->rx_tail && !ring->rx_drops;
+-}
+-
+-static int borrowed_under_pressure(void)
+-{
+-    net_pd_test_init();
+-    uint32_t h = open_client(0u), off = 0;
+-    if (h >= NET_MAX_CLIENTS) return 0;
+-    uint8_t packet[NET_MAX_FRAME_BYTES] = {0};
+-    memcpy(packet, clients[h].mac, 6);
+-    volatile netpd_ring_t *ring = slot_ring(clients[h].shmem_slot);
+-    const unsigned capacity = NETPD_SLOT_DATA_SIZE / (sizeof(packet) + 2u);
+-    for (unsigned i = 0; i < capacity; ++i) {
+-        packet[60] = (uint8_t)i;
+-        if (!net_host_deliver(packet, sizeof(packet)) ||
+-            !receive_frame(h, sizeof(packet), &off) ||
+-            memcmp(net_shmem + off, packet, sizeof(packet)))
+-            return 0;
+-    }
+-    packet[60] = 0xff;
+-    if (!net_host_deliver(packet, sizeof(packet)) ||
+-        ring->rx_drops != 1 || clients[h].rx_errors != 1 ||
+-        net_shmem[off + 60] != capacity - 1 || !receive_frame(h, 0, &off))
+-        return 0;
+-    return net_host_deliver(packet, sizeof(packet)) &&
+-           receive_frame(h, sizeof(packet), &off) &&
+-           !memcmp(net_shmem + off, packet, sizeof(packet));
+-}
+-
+ int main(void)
+ {
+     int failed = 0;
+@@ -97,8 +34,6 @@ int main(void)
+ 
+     memset(net_shmem, 0, sizeof(net_shmem));
+     net_pd_shmem_vaddr = (uintptr_t)net_shmem;
+-    failed += check(borrowed_frame(), "RAW reply survives RX before the consumer copies it");
+-    failed += check(borrowed_under_pressure(), "full RX preserves borrowed bytes and recycles after release");
+     net_pd_test_init();
+ 
+     uint32_t blocked = open_client(0u);
+@@ -308,6 +243,6 @@ int main(void)
+     failed += check(net_host_irq_rx() == 1 && net_host_rx_used == 2 &&
+                     registers[VIRTIO_MMIO_INTERRUPT_ACK/4] == 1,
+                     "IRQ servicing acknowledges the observed cause and drains RX");
+-    printf("1..17\n");
++    printf("1..15\n");
+     return failed == 0 ? 0 : 1;
+ }

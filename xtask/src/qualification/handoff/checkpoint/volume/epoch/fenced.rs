@@ -7,6 +7,7 @@ pub(in super::super::super::super) struct Source {
     probe: Process,
     signal: UnixStream,
     key: String,
+    live_hold: bool,
     mode: String,
 }
 pub(in super::super::super) struct Frozen {
@@ -74,12 +75,19 @@ impl Source {
             false,
         )?;
         wait_for(&mut probe, &dir.join("retained-ready"))?;
-        run.event(json!({"phase":"source-storage","mode":mode}))?;
+        let live_hold = std::env::var_os("AOS_LIVE_HOLD").is_some();
+        let mut event = json!({"phase":"source-storage","mode":mode});
+        if live_hold {
+            ensure!(mode == "transfer", "live hold requires transfer storage");
+            event["live_hold"] = json!(true);
+        }
+        run.event(event)?;
         Ok(Some(Self {
             provider,
             probe,
             signal,
             key,
+            live_hold,
             mode,
         }))
     }
@@ -87,7 +95,7 @@ impl Source {
         &self.provider.uri
     }
     pub(in super::super::super) fn hold(&mut self, run: &Run, dir: &Path) -> Result<bool> {
-        if !matches!(self.mode.as_str(), "busy" | "busy-loss" | "busy-cancel") {
+        if !self.live_hold && !matches!(self.mode.as_str(), "busy" | "busy-loss" | "busy-cancel") {
             return Ok(false);
         }
         write_new(&dir.join("arm-hold"), b"")?;
@@ -123,7 +131,7 @@ impl Source {
         pid: u32,
     ) -> Result<Frozen> {
         let log = fs::read_to_string(run.dir.join("provider-fp.log"))?;
-        if matches!(self.mode.as_str(), "busy" | "busy-cancel") {
+        if self.live_hold || matches!(self.mode.as_str(), "busy" | "busy-cancel") {
             let marker = format!("held-sync peer={pid} offset=");
             ensure!(
                 log.lines().filter(|l| l.starts_with(&marker)).count() == 1,

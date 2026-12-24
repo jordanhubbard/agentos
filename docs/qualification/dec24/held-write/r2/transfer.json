@@ -1,0 +1,267 @@
+{
+  "application_us": 5027808,
+  "atomic_readback": true,
+  "busy_retry": {
+    "attempts": 2,
+    "busy": 1,
+    "io": false,
+    "retry_window_us": 68335,
+    "scheduled_wait_ms": 23
+  },
+  "challenge_ms": 75880,
+  "clock_finish": {
+    "backwards": 0,
+    "first_ns": 72697523440,
+    "last_ns": 102331078992,
+    "max_gap_ns": 1439513136,
+    "samples": 35143
+  },
+  "clock_sampled": true,
+  "clock_start": {
+    "backwards": 0,
+    "first_ns": 72697523440,
+    "last_ns": 72801088752,
+    "max_gap_ns": 75932400,
+    "samples": 256
+  },
+  "context_mode": true,
+  "context_retry": {
+    "attempts": 3,
+    "busy_count": 1,
+    "changed_waits": 2,
+    "context_count": 1,
+    "drain": true,
+    "paced": false,
+    "polls": {
+      "completed": 1,
+      "elapsed_us": 456018,
+      "reads": 223,
+      "waits": 1
+    },
+    "rejected_max_us": 68337,
+    "rejected_min_us": 16099,
+    "same_sequence_context_ms": 183,
+    "shortened": 1,
+    "split": false,
+    "wait_ms": 23
+  },
+  "cut": "bc9e277e3ab4002b5c96e68c9079fe0560b1ee28c26d7a2b8f823669f88d6f72",
+  "disk_gap_max_ns": 4689289526,
+  "dispatch_ms": 3611,
+  "fence_read": true,
+  "fence_times": {
+    "overlap_min_us": 197518,
+    "ram_us": 270666,
+    "stage_us": 197619,
+    "total_us": 270766
+  },
+  "final_stop": {
+    "max_us": 2729920,
+    "min_us": 2612000,
+    "through_dispatch_max_us": 2730932
+  },
+  "fp_nice": 10,
+  "frozen_pages": 4319,
+  "frozen_sweep_us": 348500,
+  "guest_job": {
+    "fin_to_syn_us": 174877,
+    "uptime_s": [
+      83.29,
+      83.37,
+      83.85
+    ]
+  },
+  "instance": "18f43330ed7622a8",
+  "job_profile": "background-plain",
+  "live": {
+    "including_setup_us": 66873236,
+    "initramfs_async": false,
+    "network": {
+      "intervals_us": {
+        "data_span": 966338,
+        "download_tail": {
+          "ack_to_fin": 125,
+          "fin_to_syn": 174877,
+          "last_to_ack": 84781
+        },
+        "first_data_to_ack": 723818,
+        "last_data_to_syn": 259783,
+        "reply_to_fin": 135488,
+        "request_to_reply": 162487,
+        "submit_to_data": 6252,
+        "syn_to_request": 110854
+      },
+      "request_to_callback_us": 71688,
+      "submit_to_callback_us": 1414915
+    },
+    "receiver_accel": "tcg",
+    "setup_us": 41837070,
+    "timer": {
+      "clock": {
+        "delay_loops": 65536,
+        "finish": {
+          "backwards": 0,
+          "first_ns": 72697523440,
+          "last_ns": 102331078992,
+          "max_gap_ns": 1439513136,
+          "samples": 35143
+        },
+        "start": {
+          "backwards": 0,
+          "first_ns": 72697523440,
+          "last_ns": 72801088752,
+          "max_gap_ns": 75932400,
+          "samples": 256
+        }
+      },
+      "final": 643,
+      "initial": 90,
+      "pages": {
+        "advancing": 4096,
+        "fp_nice": 10,
+        "min_generation_delta": 47,
+        "refresh": 4233
+      },
+      "pid": 200,
+      "resumed": 587,
+      "sleep_us": 250
+    },
+    "transfer_us": 25036166,
+    "under_limit": true,
+    "vmm_queues": {
+      "first_rx_us": 455563,
+      "first_tx_us": 475525,
+      "samples": 75
+    }
+  },
+  "live_hold": true,
+  "ownership_replayed": true,
+  "parallel_seed": null,
+  "planned_scan": {
+    "overlap_min_us": 274269,
+    "qmp_us": 480703,
+    "scan_us": 274522,
+    "total_us": 480955
+  },
+  "pressure": true,
+  "ram_rebuilt": null,
+  "receiver_cpu": {
+    "allowed_at_start": "0-31",
+    "data_ack": {
+      "cpu_ns": 323459179,
+      "early_us": 194,
+      "from_us": 3619145,
+      "late_us": 2679,
+      "runqueue_ns": 2936985,
+      "timeslices": 1199,
+      "to_us": 4342963
+    },
+    "data_span": {
+      "cpu_ns": 444672152,
+      "early_us": 194,
+      "from_us": 3619145,
+      "late_us": 3995,
+      "runqueue_ns": 4821477,
+      "timeslices": 1854,
+      "to_us": 4585483
+    },
+    "download_tail": {
+      "ack_fin": {
+        "cpu_ns": 4762947,
+        "early_us": 4666,
+        "from_us": 4670264,
+        "late_us": 283,
+        "runqueue_ns": 0,
+        "timeslices": 154,
+        "to_us": 4670389
+      },
+      "fin_syn": {
+        "cpu_ns": 81787399,
+        "early_us": 4791,
+        "from_us": 4670389,
+        "late_us": 3481,
+        "runqueue_ns": 96148,
+        "timeslices": 424,
+        "to_us": 4845266
+      },
+      "last_ack": {
+        "cpu_ns": 42454449,
+        "early_us": 1087,
+        "from_us": 4585483,
+        "late_us": 408,
+        "runqueue_ns": 7174,
+        "timeslices": 615,
+        "to_us": 4670264
+      }
+    },
+    "last_syn": {
+      "cpu_ns": 119478901,
+      "early_us": 1087,
+      "from_us": 4585483,
+      "late_us": 3481,
+      "runqueue_ns": 103322,
+      "timeslices": 885,
+      "to_us": 4845266
+    },
+    "max_sample_gap_us": 5699,
+    "observer_cpu_ns": 9201591,
+    "pid": 2230703,
+    "samples": 283,
+    "submit_callback": {
+      "cpu_ns": 648854189,
+      "early_us": 4123,
+      "from_us": 3612893,
+      "late_us": 1230,
+      "runqueue_ns": 4994815,
+      "timeslices": 3014,
+      "to_us": 5027808
+    },
+    "syn_callback": {
+      "cpu_ns": 85391786,
+      "early_us": 1598,
+      "from_us": 4845266,
+      "late_us": 1230,
+      "runqueue_ns": 70016,
+      "timeslices": 290,
+      "to_us": 5027808
+    },
+    "tid": 2230709
+  },
+  "receiver_path": {
+    "activation_to_driver_us": 51166,
+    "driver_ticks": 607755911,
+    "driver_to_queue_us": 401975,
+    "enqueue_ticks": 632879378,
+    "queue_to_vmm_us": 2422
+  },
+  "receiver_period": "seven-net20",
+  "receiver_scan": {
+    "expected": "d6450dac2130fe38ef73e2d603bed441b199b036ddfa4d9b6fa81a72717444ae",
+    "frames": 256,
+    "mode": "planned-parallel",
+    "phase": "receiver-scan",
+    "qmp_us": 480703,
+    "scan_us": 274522,
+    "sha256": "d6450dac2130fe38ef73e2d603bed441b199b036ddfa4d9b6fa81a72717444ae",
+    "total_us": 480955
+  },
+  "seal_required": false,
+  "shell_ms": 31576,
+  "source_hash_buffers": 2,
+  "source_period": "live-100",
+  "stock_stream": false,
+  "stop_read": true,
+  "stop_times": {
+    "overlap_min_us": 177925,
+    "ram_us": 262137,
+    "stop_us": 178035,
+    "total_us": 262246
+  },
+  "transactions": {
+    "count": 12,
+    "launch_to_reap_us": 244159,
+    "wait": "pidfd"
+  },
+  "under_limit": false,
+  "witness_used": null
+}

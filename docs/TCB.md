@@ -980,7 +980,11 @@ write-only cap to the bound notification of `net_virt` in slot 22
 with badge 0x20000000. The driver has no initial mux endpoint, no VMM
 endpoint and no read right to the notification. The mux drains queued
 frames on a wake. Signals can coalesce, so packet ownership stays in
-the queues. A compromised driver can generate excess wakeups or drop
+the queues. The single mux must finish copying the borrowed RAW_RECV
+range before its next receive or close on that handle. The range
+lifetime relies on both trusted PDs obeying this protocol. Neither
+the shared frame nor the access rights change during this interval.
+A compromised driver can generate excess wakeups or drop
 frames. No VMM holds a `net_pd` endpoint. When
 `net_pd` reports no host NIC, `net_virt` wires the clients into the
 sDDF-shaped hub/loopback pump instead. Contract:

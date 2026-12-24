@@ -1,0 +1,9 @@
+/^held-sync /d exit 1
+Caused by:
+    missing durable held write
+/^held-sync /p exit 1
+Caused by:
+    invalid durable held write
+s/^held-sync peer=[0-9]*/held-sync peer=42/ exit 1
+Caused by:
+    wrong held write identity or size

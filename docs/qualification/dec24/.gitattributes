@@ -15,3 +15,7 @@ source-period/*/guest/*.serial -text -whitespace
 source-period/*/guest/events.jsonl -text -whitespace
 trace-drain/*.patch -text -whitespace
 trace-drain/*-[123].txt -text -whitespace
+held-write/*.patch -text -whitespace
+held-write/*/guest/*.serial -text -whitespace
+held-write/*/guest/*.console -text -whitespace
+held-write/*/guest/events.jsonl -text -whitespace

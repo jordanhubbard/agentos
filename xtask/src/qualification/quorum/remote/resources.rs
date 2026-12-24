@@ -132,6 +132,61 @@ fn lane(role: &str, i: usize) -> Result<(bool, usize)> {
     Ok((n >= 2, 1 + if n >= 2 { 2 * (n - 2) + i } else { 2 * i + n }))
 }
 
+// Read only actual QEMU listeners. Established sessions can also appear
+// in the table while the SSH provisioning connection is winding down.
+fn publication_port(table: &str, admin: u16, publisher: bool) -> Result<Option<u16>> {
+    let mut management = false;
+    let mut service = None;
+    for line in table.lines().filter(|line| line.contains("HOST_FORWARD")) {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        ensure!(
+            fields.len() == 8 && fields[0] == "TCP[HOST_FORWARD]" && fields[2] == "127.0.0.1",
+            "unexpected host forward"
+        );
+        let port = fields[3].parse::<u16>()?;
+        ensure!(port != 0, "unbound host forward");
+        match (fields[4], fields[5]) {
+            ("10.0.2.15", "22") if !management && port == admin => management = true,
+            ("10.0.3.15", "8181") if publisher && service.is_none() && port != admin => {
+                service = Some(port);
+            }
+            _ => bail!("unexpected or duplicate listener"),
+        }
+    }
+    ensure!(
+        management && service.is_some() == publisher,
+        "missing listener"
+    );
+    Ok(service)
+}
+
+#[test]
+fn publication_requires_bound_loopback_pair() -> Result<()> {
+    let ssh = " TCP[HOST_FORWARD] 10 127.0.0.1 40000 10.0.2.15 22 0 0\r\n";
+    let net = " TCP[HOST_FORWARD] 12 127.0.0.1 39015 10.0.3.15 8181 0 0\r\n";
+    let both = format!("{ssh}{net}");
+    assert_eq!(publication_port(&both, 40000, true)?, Some(39015));
+    assert_eq!(publication_port(ssh, 40000, false)?, None);
+    assert!(publication_port(&both, 40000, false).is_err());
+    for invalid in [
+        ssh.to_owned(),
+        net.to_owned(),
+        format!("{both}{net}"),
+        format!("{ssh}{both}"),
+        both.replace("39015", "0"),
+        both.replace("39015", "40000"),
+        both.replace("39015", "65536"),
+        both.replace("127.0.0.1", "0.0.0.0"),
+        both.replace("8181", "8182"),
+        both.replace("10.0.3.15", "10.0.2.15"),
+        both.replace("TCP[", "UDP["),
+        both.replace("8181 0 0", "8181"),
+    ] {
+        assert!(publication_port(&invalid, 40000, true).is_err());
+    }
+    Ok(())
+}
+
 impl Links {
     pub(super) fn attach(&self, cmd: &mut Command, role: &str) -> Result<()> {
         ensure!(
@@ -177,12 +232,16 @@ impl Links {
                 &format!("virtio-blk-pci,drive=volume,serial={}", self.id),
             ]);
         } else if role == "network" {
-            cmd.args(["-netdev",&format!("user,id=data,net=10.0.3.0/24,restrict=on,hostfwd=tcp:127.0.0.1:{}-10.0.3.15:8181",self.service),
-            "-device","virtio-net-pci,netdev=data,id=work,mac=52:54:00:00:01:02"]);
+            cmd.args([
+                "-netdev",
+                "user,id=data,net=10.0.3.0/24,restrict=on,hostfwd=tcp:127.0.0.1:0-10.0.3.15:8181",
+                "-device",
+                "virtio-net-pci,netdev=data,id=work,mac=52:54:00:00:01:02",
+            ]);
         }
         Ok(())
     }
-    fn boot(&self, run: &Run, store: &Cluster, role: &str) -> Result<Machine> {
+    fn boot(&mut self, run: &Run, store: &Cluster, role: &str) -> Result<Machine> {
         let mut m = Machine::boot(run, store, role, None, Some(self))?;
         m.resume(run)?;
         // The data services retain the only provisioned copies of their
@@ -217,10 +276,11 @@ impl Links {
             json!({"command-line":"info usernet"}),
         )?;
         let lines = net.as_str().context("listeners")?;
-        ensure!(
-            forwarded(lines, self.service) == (role == "network"),
-            "unexpected publisher"
-        );
+        if let Some(port) = publication_port(lines, m.admin, role == "network")? {
+            ensure!(self.service == 0, "publisher already bound");
+            self.service = port;
+            run.event(json!({"phase":"publisher-bound","port":port,"admin":m.admin}))?;
+        }
         for i in 0..2 {
             let (server, subnet) = lane(role, i)?;
             let last = if server { 1 } else { 2 };
@@ -338,18 +398,12 @@ fn observe_without_supervisor(
     Ok(last)
 }
 
-pub(super) fn test(
-    run: &Run,
-    mut store: Cluster,
-    disk: &Path,
-    service: u16,
-    order: [&str; 2],
-) -> Result<Value> {
+pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2]) -> Result<Value> {
     let id = store.instance.clone();
-    let links = Links {
+    let mut links = Links {
         dir: store.private.path().to_owned(),
         disk: disk.to_owned(),
-        service,
+        service: 0,
         id: id.clone(),
     };
     run.step(
@@ -366,6 +420,7 @@ pub(super) fn test(
     roles::deny(run, &store, "storage", &["put", "grant/network/1", "wrong"])?;
     let mut storage = links.boot(run, &store, "storage")?;
     let mut network = links.boot(run, &store, "network")?;
+    let service = links.service;
     held(run, disk, service, "independent-resources")?;
     for node in [&storage, &network] {
         run.step(

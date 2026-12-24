@@ -107,7 +107,8 @@ struct net_reply_send {
 struct net_reply_recv {
     uint32_t ok;
     uint32_t len;               /* 0 = no frame available */
-    uint32_t shmem_offset;      /* offset into net_shmem where frame starts */
+    /* NIC frame is borrowed until the next receive or close on this handle. */
+    uint32_t shmem_offset;
 };
 
 struct net_reply_dev_status {

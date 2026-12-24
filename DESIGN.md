@@ -394,6 +394,12 @@ checks constrain attachment identities independently of page isolation.
 
 Root grants the NIC driver a send-only notification for host RX.
 Driver and client wake bits may arrive together at the network mux.
+After a nonempty RAW_RECV reply, the mux owns a read-only view of the
+frame until it calls RAW_RECV again on that handle or closes it. The
+driver keeps the returned bytes intact across interrupts. When the
+FIFO runs out of space it counts a per-client drop. An empty FIFO can
+rewind at the next receive. The [ownership test](tests/platform/test_net_host_fanout.c)
+delivers a second packet before the consumer loads the first one.
 The driver acknowledges MMIO status before draining the used ring.
 On ARM the virtio network device keeps a single level asserted for
 queue and carrier causes while its virtual IRQ occupies a list register.

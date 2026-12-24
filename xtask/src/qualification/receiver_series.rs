@@ -154,12 +154,13 @@ fn deadline_is_strict_and_uses_guest_callback() {
     assert!(timings(&e).is_err());
 }
 
-// Track direct busy trials only. Older ordinary v7 records do not
+// Track direct busy trials and deliberate live holds. Ordinary v7 records do not
 // contain the injected hold. A complete busy transfer must resume
 // each refused cut before it may revoke storage.
 #[derive(Default)]
 struct BusyTrace {
     contextual: bool,
+    live_hold: bool,
     verified: Option<u64>,
     injected: bool,
     accepted: bool,
@@ -176,11 +177,62 @@ struct BusyTrace {
     holds_us: u64,
 }
 
+fn verify_held_sync(log: &str, pid: u64) -> Result<()> {
+    let mut prior = "";
+    let mut found = false;
+    for line in log.lines() {
+        if let Some(fields) = line.strip_prefix("held-sync ") {
+            let offset = fields
+                .strip_prefix(&format!("peer={pid} offset="))
+                .and_then(|s| s.strip_suffix(" count=4096"))
+                .and_then(|s| s.parse::<u64>().ok())
+                .context("wrong held write identity or size")?;
+            ensure!(
+                !found
+                    && pid > 0
+                    && (8388608..8421376).contains(&offset)
+                    && offset % 4096 == 0
+                    && prior.strip_prefix("synced ") == Some(fields),
+                "invalid durable held write"
+            );
+            found = true;
+        }
+        prior = line;
+    }
+    ensure!(found, "missing durable held write");
+    Ok(())
+}
+
+#[test]
+fn live_hold_requires_one_matching_sync() -> Result<()> {
+    let log =
+        "synced peer=19 offset=8388608 count=4096\nheld-sync peer=19 offset=8388608 count=4096\n";
+    verify_held_sync(log, 19)?;
+    assert!(verify_held_sync(log, 18).is_err());
+    for bad in [
+        log.repeat(2),
+        log.replace("8388608", "8421376"),
+        log.replace("4096", "512"),
+        log.replacen("8388608", "8392704", 1),
+        log.lines().next().unwrap().to_owned(),
+    ] {
+        assert!(verify_held_sync(&bad, 19).is_err());
+    }
+    Ok(())
+}
+
 impl BusyTrace {
     fn observe(&mut self, phase: &str, v: &Value) -> Result<()> {
         let next = self.attempts + 1;
         match phase {
-            "source-storage" if v["mode"] == "busy" => {
+            "source-storage" if v["mode"] == "busy" || v.get("live_hold").is_some() => {
+                if v.get("live_hold").is_some() {
+                    ensure!(
+                        self.contextual && v["mode"] == "transfer" && v["live_hold"] == true,
+                        "invalid live hold"
+                    );
+                    self.live_hold = true;
+                }
                 ensure!(
                     !self.injected && !self.revoked,
                     "duplicate or late busy profile"
@@ -223,6 +275,12 @@ impl BusyTrace {
                 self.resumed = true;
             }
             "fp-retry" if self.held => {
+                if self.live_hold && next == 1 {
+                    ensure!(
+                        self.refused && v["busy"] == true && v["drain"]["seen"] == 2,
+                        "held first cut did not drain"
+                    );
+                }
                 let legacy = v.get("busy_only").is_none() && v.get("busy").is_none();
                 let io = if legacy {
                     false
@@ -1760,6 +1818,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     if clock {
         row["ownership_replayed"] = json!(ownership.finish(e)?);
     }
+    if busy.live_hold {
+        ensure!(
+            live && matches!(source.as_deref(), Some("live-100" | "live-250")),
+            "invalid held source profile"
+        );
+        let pid = busy.verified.context("missing held source")?;
+        let log = fs::read_to_string(dir.join("provider-fp.log"))?;
+        verify_held_sync(&log, pid)?;
+        row["live_hold"] = json!(true);
+    }
     busy.finish(&mut row, e)?;
     if context_mode {
         row["context_retry"] = retry.finish(e)?;
@@ -1928,7 +1996,8 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             );
             ensure!(first["pressure"] == row["pressure"], "mixed IPC pressure");
             ensure!(
-                first["busy_retry"]["io"] == row["busy_retry"]["io"],
+                first["live_hold"] == row["live_hold"]
+                    && first["busy_retry"]["io"] == row["busy_retry"]["io"],
                 "mixed retry policy"
             );
         }

@@ -1,0 +1,102 @@
+--- a/services/net-service/net_pd.c
++++ b/services/net-service/net_pd.c
+@@ -672,6 +672,19 @@
+     return true;
+ }
+ 
++#ifdef AGENTOS_RECEIVER_PATH
++static uint64_t rx_stamp;
++static void flush_rx_stamp(void)
++{
++    if (!rx_stamp) return;
++    char stamp[] = "rx-clock=0000000000000000\n";
++    aos_receiver_hex(stamp + sizeof("rx-clock=") - 1, rx_stamp);
++    rx_stamp = 0;
++    log_drain_write(17, 17, stamp);
++    log_drain_write(17, 17, "[net_pd] HOST_RX: QEMU bus.16 frame received\n");
++}
++#endif
++
+ static uint32_t net_host_poll_rx(void)
+ {
+     volatile net_host_desc_t *desc =
+@@ -710,12 +723,11 @@
+             if (!net_host_rx_marked) {
+                 net_host_rx_marked = 1u;
+ #ifdef AGENTOS_RECEIVER_PATH
+-                char stamp[] = "rx-clock=0000000000000000\n";
+-                aos_receiver_hex(stamp + sizeof("rx-clock=") - 1, first);
+-                log_drain_write(17, 17, stamp);
+-#endif
++                rx_stamp = first;
++#else
+                 log_drain_write(17, 17,
+                     "[net_pd] HOST_RX: QEMU bus.16 frame received\n");
++#endif
+             }
+         } else {
+             iface_rx_errors++;
+@@ -1820,6 +1832,9 @@
+     if (received > 0u || net_host_client_rx_pending()) {
+         net_pd_notify_net_virt_rx();
+     }
++#ifdef AGENTOS_RECEIVER_PATH
++    flush_rx_stamp();
++#endif
+ }
+ 
+ static seL4_MessageInfo_t net_pd_handle_request(seL4_Word badge)
+@@ -1827,6 +1842,10 @@
+     sel4_msg_t req = {0}, rep = {0};
+     _sel4_mrs_to_msg(&req);
+     (void)net_pd_dispatch_one((sel4_badge_t)badge, &req, &rep);
++#ifdef AGENTOS_RECEIVER_PATH
++    /* A synchronous RAW poll can win the race with the IRQ. */
++    flush_rx_stamp();
++#endif
+ #ifdef AGENTOS_RX_WAKE_TEST
+     /* The caller is waiting for this reply. An endpoint NBSend here
+      * would be lost. Exercise the real grant before any client traffic. */
+--- a/platform/net-virt/net_virt.c
++++ b/platform/net-virt/net_virt.c
+@@ -77,6 +77,9 @@
+     uint32_t              handle;      /* net_pd RAW handle */
+     uint32_t              slot_off;    /* net_pd slot offset in the frame */
+     seL4_CPtr             vmm_ep;      /* owning VMM listen EP (RX_READY) */
++#ifdef AGENTOS_RECEIVER_PATH
++    uint64_t              rx_stamp;
++#endif
+     uint32_t              rx_total;
+     uint32_t              tx_total;
+     uint8_t               mac[6];
+@@ -316,11 +319,10 @@
+         if (!c->rx_marked) {
+             c->rx_marked = 1u;
+ #ifdef AGENTOS_RECEIVER_PATH
+-            char stamp[] = "0000000000000000";
+-            aos_receiver_hex(stamp, first);
+-            nv_log("rx-clock=%s", stamp);
+-#endif
++            c->rx_stamp = first;
++#else
+             nv_log("RX delivered from net_pd");
++#endif
+         }
+     }
+     return received;
+@@ -411,6 +413,15 @@
+         for (uint32_t i = 0u; i < AOS_NET_QUEUE_CLIENTS; i++) {
+             if (deliver[i] != 0u) {
+                 nv_notify_vmm(&g_clients[i]);
++#ifdef AGENTOS_RECEIVER_PATH
++                if (g_clients[i].rx_stamp) {
++                    char stamp[] = "0000000000000000";
++                    aos_receiver_hex(stamp, g_clients[i].rx_stamp);
++                    g_clients[i].rx_stamp = 0;
++                    nv_log("rx-clock=%s", stamp);
++                    nv_log("RX delivered from net_pd");
++                }
++#endif
+             }
+         }
+ 

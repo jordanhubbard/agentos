@@ -1,0 +1,1 @@
+PASS [board=qemu_virt_aarch64]: found marker "emulated virtio-net: guest probed + DRIVER_OK + pumped + guest IPA/MAC; profile VirtIO ["net"] scope=emulated satisfied"

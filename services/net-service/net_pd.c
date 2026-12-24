@@ -596,7 +596,8 @@ static net_pd_client_t *net_host_addressed_client(const uint8_t *frame,
 static bool net_host_ring_has_room(const net_pd_client_t *c, uint32_t needed)
 {
     volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
-    uint32_t head = ring->rx_head == ring->rx_tail ? 0u : ring->rx_head;
+    /* An empty queue can still have a borrowed reply below rx_head. */
+    uint32_t head = ring->rx_head;
     return head <= NETPD_SLOT_DATA_SIZE &&
            needed <= NETPD_SLOT_DATA_SIZE - head;
 }
@@ -609,13 +610,11 @@ static void net_host_enqueue_frame(net_pd_client_t *c,
     uint32_t data_off = NETPD_SLOT_OFFSET(c->shmem_slot) +
                         NETPD_SLOT_HDR_SIZE;
     uint32_t needed = 2u + len;
-    if (ring->rx_head == ring->rx_tail) {
-        ring->rx_head = 0u;
-        ring->rx_tail = 0u;
-    }
     uint32_t entry = ring->rx_head;
-    *(volatile uint16_t *)(net_pd_shmem_vaddr + data_off + entry) =
-        (uint16_t)len;
+    /* The preceding variable-length frame may end at an odd address. */
+    volatile uint8_t *prefix = (volatile uint8_t *)(net_pd_shmem_vaddr + data_off + entry);
+    prefix[0] = (uint8_t)len;
+    prefix[1] = (uint8_t)(len >> 8);
     volatile uint8_t *dst =
         (volatile uint8_t *)(net_pd_shmem_vaddr + data_off + entry + 2u);
     for (uint32_t j = 0u; j < len; j++) {
@@ -1206,10 +1205,17 @@ static uint32_t handle_net_recv_nic(net_pd_client_t *c,
                                      uint32_t max_len,
                                      sel4_msg_t *rep)
 {
+    volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
+    /* The next call from the single consumer releases the last reply.
+     * Only here may an empty FIFO rewind, before polling for more RX.
+     * Until then IRQ delivery appends or charges a per-client drop. */
+    if (ring->rx_head == ring->rx_tail) {
+        ring->rx_head = 0u;
+        ring->rx_tail = 0u;
+    }
     if (hw_present) {
         (void)net_host_poll_rx();
     }
-    volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
     uint32_t data_off = NETPD_SLOT_OFFSET(c->shmem_slot) + NETPD_SLOT_HDR_SIZE;
 
     if (ring->rx_head == ring->rx_tail) {
@@ -1220,17 +1226,14 @@ static uint32_t handle_net_recv_nic(net_pd_client_t *c,
         return SEL4_ERR_OK;
     }
 
-    uint32_t stored_len = *(volatile uint16_t *)(net_pd_shmem_vaddr + data_off
-                           + ring->rx_tail);
+    const volatile uint8_t *prefix =
+        (const volatile uint8_t *)(net_pd_shmem_vaddr + data_off + ring->rx_tail);
+    uint32_t stored_len = (uint32_t)prefix[0] | ((uint32_t)prefix[1] << 8);
     uint32_t frame_len = stored_len;
     if (frame_len > max_len) frame_len = max_len;
 
     uint32_t frame_off = data_off + ring->rx_tail + 2u;
     ring->rx_tail += 2u + stored_len;
-    if (ring->rx_tail == ring->rx_head) {
-        ring->rx_head = 0u;
-        ring->rx_tail = 0u;
-    }
     c->rx_pkts++;
     c->rx_bytes += frame_len;
 

@@ -4340,3 +4340,73 @@ separate uninstrumented boots. Keep the original controls, all 100
 generations, ordered decisions, failure recovery and deadlines.
 Each publication, batch and combined timing must meet both cost limits
 on every boot to justify a 30-boot campaign. Record all misses.
+
+### Pending writes during independently fenced live transfer (#497)
+
+Run three consecutive real ARM transfers per source period with the
+existing reserved drain profile and both withdrawal orders. Arm the
+test storage provider for one actual 4 KiB journal write immediately
+before requesting export. Include the wait in the application gap.
+Require first-cut block refusal while held, release, source resume,
+a completed drain observation and exactly one durable held write by
+the revoked source PID before withdrawal. Replay must reject omitted,
+duplicated or misattributed completion evidence and mixed trials.
+Keep the existing retry, stop, transfer, integrity and connection
+checks. Report induced contention separately from ordinary runs.
+
+### Target frame spacing diagnostic (#497)
+
+After a repeated TCP range, test one receiver network service period
+(20 ms) between target ingress deliveries in a disposable checkout.
+Wait before requesting publication authority. Keep the full original
+frame, authorization per frame, guest, source, unpaced outbound path,
+TCP options, deadlines and exact byte gates. Require real pending-write
+tests and record observed spacing without payloads. Reject a trial on
+any missing frame, stale acceptance, retry miss or timing miss. This
+experiment caps frame rate and cannot qualify unpaced networking.
+
+### RAW receive buffer lifetime (#497)
+
+A successful nonempty RAW_RECV lends the frame to the single serial
+consumer until its next RAW_RECV on that handle or close. Interleave
+another real driver delivery after the first reply and before the copy.
+Check both distinct payloads in order, odd frame lengths, bounded
+overflow, return to empty, recycling and teardown. Reproduce the old
+failure first. Keep TX separate and do not add shared frames or grants.
+Require host regressions, OS gate and unpaced fenced transfers.
+
+### Held write with bounded storage extents (#497)
+
+Use the same fixed driver, 100 ms block service period, ordinary
+network and a held journal request on each cut. Test the previous
+grouping patch in isolation. Require all extent bounds tests, both
+seal orders, all three transfers within both five-second bounds and
+the transfer limit, actual drains and retry coverage, full disk
+readback, no stale authority and all ordinary integrity checks.
+Do not mix grouped and single-sector results.
+
+### Receiver log ordering experiment (#497)
+
+After the FIFO correction, hold the source period at 100 ms and test
+publishing the first RX diagnostic after notifying the next component.
+Preserve the original counter sample sites, two clock records, payloads,
+all scheduler shares and the default sector protocol. Keep the original
+unpaced network. Require the same repeated live workload and failure
+criteria. Do not pool this diagnostic with any other variant.
+
+### Optimized management executable (#497)
+
+Compare an isolated build with optimization enabled for the host
+xtask package only, with ordinary checked arithmetic, existing tests
+and original guest images and sector exchanges. Require exact active
+configuration and the standard three consecutive held-write 100 ms
+transfers under all existing limits. Record any failed builds.
+
+### Publication port allocation (#497)
+
+In the split-resource lab have QEMU bind an ephemeral loopback port
+before recording it in the ownership protocol. Verify exactly one
+nonzero IPv4 TCP forward to 10.0.3.15 port 8181 on the publisher and
+none on the other service or workers. Reject duplicate, missing,
+wildcard and malformed forwards. Retain the later disk and port
+exclusion probes, active stale denials and interruption checks.

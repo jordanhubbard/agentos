@@ -1,0 +1,15 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 1"
+  },
+  "elapsed_ms": 111292,
+  "error": "missing precommit driver wake",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-fp-move"
+}

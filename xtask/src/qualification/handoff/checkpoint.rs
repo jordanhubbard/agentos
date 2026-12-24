@@ -461,6 +461,12 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => SourceBlock::Busy,
         _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or live-100/live-250 on a reserved drain transfer"),
     };
+    if let Some(flag) = std::env::var_os("AOS_LIVE_HOLD") {
+        ensure!(
+            flag == "1" && matches!(source_block, SourceBlock::Live100 | SourceBlock::Live250),
+            "AOS_LIVE_HOLD=1 requires a live source block period"
+        );
+    }
     Ok(CopyPlan {
         cold_loss,
         limit_fault,

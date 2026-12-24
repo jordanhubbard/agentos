@@ -122,13 +122,53 @@ fn validate(rows: &[Value], guest: &[Value], point: &str) -> Result<String> {
 
 #[test]
 fn independent_owner_start_and_grants() -> Result<()> {
+    check_interruptions("live-fence/interrupt497", false)?;
+    check_interruptions("held-write/h250", true)?;
+    check_interruptions("held-write/h100", true)
+}
+
+fn check_first_drain(guest: &[Value]) -> Result<()> {
+    let revoked = unique(guest, json!({"phase":"storage-revoked"}))?;
+    let pid = revoked["source_pid"].as_u64().context("source PID")?;
+    let mut ordered = guest.iter();
+    for fields in [
+        json!({"phase":"source-storage","mode":"transfer","live_hold":true}),
+        json!({"phase":"source-write-held"}),
+        json!({"phase":"export-refusal","reason":"block-busy","attempt":1}),
+        json!({"phase":"source-write-released"}),
+        json!({"phase":"busy-source-resumed","attempt":1}),
+        json!({"phase":"fp-retry","busy":true,"attempt":1}),
+        json!({"phase":"held-write-verified","pid":pid}),
+        json!({"phase":"storage-revoked"}),
+    ] {
+        let row = unique(guest, fields)?;
+        ensure!(
+            ordered.any(|event| std::ptr::eq(row, event)),
+            "out of order"
+        );
+        if row["phase"] == "fp-retry" {
+            ensure!(row["drain"]["seen"] == 2, "write did not drain");
+        }
+    }
+    Ok(())
+}
+
+fn check_interruptions(prefix: &str, held: bool) -> Result<()> {
     let mut ids = BTreeSet::new();
     for point in ["before", "during", "after"] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../docs/qualification/dec24/live-fence")
-            .join(format!("interrupt497{point}"));
+            .join("../docs/qualification/dec24")
+            .join(format!("{prefix}{point}"));
         let rows = events(&dir)?;
         let guest = events(&dir.join("guest"))?;
+        if held {
+            check_first_drain(&guest)?;
+            for phase in ["source-write-held", "fp-retry", "held-write-verified"] {
+                let mut bad = guest.clone();
+                bad.retain(|event| event["phase"] != phase);
+                assert!(check_first_drain(&bad).is_err());
+            }
+        }
         for (path, pass) in [
             (dir.join("result.json"), true),
             (dir.join("guest/result.json"), false),

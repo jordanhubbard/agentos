@@ -623,10 +623,10 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
                 0
             },
     )?;
-    let service = port()?;
     if split {
-        return resources::test(run, store, &disk, service, order);
+        return resources::test(run, store, &disk, order);
     }
+    let service = port()?;
     let mut arbiter = Machine::prepare(run, &store, "arbiter", None)?;
     arbiter.resume(run)?;
     decide(run, &arbiter, "absent", &id, 1, service, false)?;
