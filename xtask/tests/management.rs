@@ -78,6 +78,9 @@ impl Client {
             let _input = child.stdin.take();
             return Ok(child.wait_with_output()?);
         }
+        self.noninteractive(key, script, &[])
+    }
+    fn noninteractive(&self, key: &Path, script: &str, options: &[&str]) -> Result<Output> {
         let child = Command::new("timeout")
             .args([
                 "8",
@@ -102,6 +105,8 @@ impl Client {
                 "-i",
             ])
             .arg(key)
+            .env("LC_ALL", "C")
+            .args(options)
             .arg("-p")
             .arg(self.port.to_string())
             .arg("root@127.0.0.1")
@@ -300,6 +305,22 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             && identity.lines().any(|s| s.trim() == stage)
             && identity.contains("ok"),
         "wrong management role {identity}"
+    );
+    let reverse = client.noninteractive(
+        &client.key,
+        "true",
+        &[
+            "-o",
+            "ExitOnForwardFailure=yes",
+            "-R",
+            "127.0.0.1:0:127.0.0.1:1",
+        ],
+    )?;
+    ensure!(
+        reverse.status.code() == Some(255)
+            && String::from_utf8_lossy(&reverse.stderr)
+                .contains("remote port forwarding failed for listen port 0"),
+        "unexpected reverse forward result: {reverse:?}"
     );
     let devices = client.command("cat /proc/partitions /proc/net/route; ls /dev/vport*")?;
     ensure!(
@@ -532,7 +553,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     fs::write(
         out.join(format!("{stage}.json")),
         serde_json::to_vec_pretty(
-            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"wrong_key_denied":true,"wrong_host_denied":true,"revoked":true,"elapsed_ms":start.elapsed().as_millis()}),
+            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"elapsed_ms":start.elapsed().as_millis()}),
         )?,
     )?;
     Ok(())

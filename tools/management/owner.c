@@ -25,7 +25,7 @@ static void record(char *buf, unsigned seq, char epoch, const char *id)
 
 // Consume a single start in this VM, before opening its volume. The
 // loopback tunnel carries the mTLS connection only during admission.
-static int admit(const char *id, char epoch, unsigned service)
+static int transact(const char *id, char epoch, unsigned service, int arbiter)
 {
     int in[2], out[2], status;
     if (pipe(in) || pipe(out)) err(1, "transaction pipes");
@@ -36,7 +36,7 @@ static int admit(const char *id, char epoch, unsigned service)
         close(in[0]); close(in[1]); close(out[0]); close(out[1]);
         setenv("ETCDCTL_API", "3", 1);
         execl("/bin/etcdctl", "etcdctl", "--command-timeout=6s",
-              "--endpoints=https://127.0.0.1:2379", "--insecure-transport=false",
+              "--endpoints=https://127.0.0.1:2379,https://127.0.0.2:2380,https://127.0.0.3:2381", "--insecure-transport=false",
               "--cacert=/etc/member.crt", "--cert=/etc/client.crt",
               "--key=/etc/client.key", "txn", (char *)NULL);
         _exit(1);
@@ -45,12 +45,26 @@ static int admit(const char *id, char epoch, unsigned service)
     FILE *input = fdopen(in[1], "w");
     FILE *output = fdopen(out[0], "r");
     if (!input || !output) err(1, "transaction");
-    fprintf(input, "value(\"owner\") = \"%s-%c\"\nversion(\"start/%c\") = \"0\"\n", id, epoch, epoch);
+    if (arbiter) {
+        // Only the arbiter credential can publish ownership. A controller
+        // may propose its own epoch but cannot supply the transaction.
+        fprintf(input, "value(\"intent/%c\") = \"%s-%c-%u\"\n", epoch, id, epoch, service);
+        if (epoch == '1')
+            fputs("version(\"owner\") = \"0\"\n", input);
+        else
+            fprintf(input, "value(\"owner\") = \"%s-1\"\nvalue(\"start/1\") = \"%s-1\"\n", id, id);
+    } else {
+        fprintf(input, "value(\"owner\") = \"%s-%c\"\n", id, epoch);
+    }
+    fprintf(input, "version(\"start/%c\") = \"0\"\n", epoch);
     if (epoch == '2') {
         fprintf(input, "value(\"storage\") = \"%s-1-beta\"\n", id);
         fprintf(input, "value(\"network\") = \"%s-1-beta-%u\"\n", id, service);
     }
-    fprintf(input, "\nput start/%c %s-%c\n\nget owner\n\n", epoch, id, epoch);
+    if (arbiter)
+        fprintf(input, "\nput owner %s-%c\n\nget owner\n\n", id, epoch);
+    else
+        fprintf(input, "\nput start/%c %s-%c\n\nget owner\n\n", epoch, id, epoch);
     if (fclose(input)) err(1, "send");
     char answer[128];
     size_t n = fread(answer, 1, sizeof answer - 1, output);
@@ -58,14 +72,14 @@ static int admit(const char *id, char epoch, unsigned service)
         waitpid(pid, &status, 0) != pid || status != 0) errx(1, "unconfirmed permit");
     answer[n] = 0;
     if (n == strlen("SUCCESS\n\nOK\n") && !memcmp(answer, "SUCCESS\n\nOK\n", n)) return 1;
-    if (strncmp(answer, "FAILURE\n\nowner\n", strlen("FAILURE\n\nowner\n"))) errx(1, "bad response");
-    puts("start refused");
+    if (strcmp(answer, "FAILURE\n\n") &&
+        strncmp(answer, "FAILURE\n\nowner\n", strlen("FAILURE\n\nowner\n"))) errx(1, "bad response");
     return 0;
 }
 
 int main(int argc, char **argv)
 {
-    if (argc != 4 || strlen(argv[1]) != 16 ||
+    if ((argc != 4 && argc != 5) || strlen(argv[1]) != 16 ||
         strspn(argv[1], "0123456789abcdef") != 16 ||
         !argv[3][0] || strlen(argv[3]) > 5 || strspn(argv[3], "0123456789") != strlen(argv[3]) ||
         (strcmp(argv[2], "1") && strcmp(argv[2], "2"))) return 1;
@@ -73,7 +87,30 @@ int main(int argc, char **argv)
     if (service < 1024 || service > 65535) return 1;
     const char *id = argv[1];
     char epoch = argv[2][0], buf[SECTOR], expected[SECTOR];
-    if (!admit(id, epoch, service)) return 0;
+    if (argc == 5) {
+        int wait = !strcmp(argv[4], "await");
+        if (!wait && strcmp(argv[4], "decide")) return 1;
+        for (unsigned i = 0; i < 80; ++i) {
+            if (transact(id, epoch, service, 1)) {
+                puts("ownership committed");
+                return 0;
+            }
+            if (!wait) {
+                puts("ownership refused");
+                return 0;
+            }
+            if (!i) {
+                puts("ownership pending");
+                fflush(stdout);
+            }
+            usleep(250000);
+        }
+        errx(1, "ownership deadline");
+    }
+    if (!transact(id, epoch, service, 0)) {
+        puts("start refused");
+        return 0;
+    }
     char serial[32];
     FILE *s = fopen("/sys/block/vda/serial", "r");
     if (!s || fscanf(s, "%31s", serial) != 1 || strcmp(serial, id)) errx(1, "wrong volume");

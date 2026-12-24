@@ -4010,3 +4010,26 @@ extra refills for the pressure participants. Keep object size, priorities,
 budgets, periods and the paired protocol fixed. Require all protocol and
 cost checks in all three boots to advance a candidate to 30 boots. Keep
 the original campaigns and record every miss.
+
+## Remote ownership arbiter (#495)
+
+In the disposable fence lab remove direct owner writes from both controllers.
+Use a fifth management VM with a distinct mTLS identity and fixed compare
+conditions. Require refusal of a missing or mismatched intent, absent
+resource proofs and a single proof in both orders. Crash and revoke the
+successor with a pending intent. Observe the live arbiter reject incomplete
+custody and then commit on the second proof without a new command. Recheck
+stale and duplicate starts, storage and network exclusion, synced sectors
+and full history. Keep the physical host, quorum admin and witness runner
+inside the trust boundary.
+
+For the voter-loss variant, remove the elected etcd leader after both
+controllers have been revoked. Require a higher term, a surviving elected
+member and linearizable readback of the old owner before the second proof.
+Use all three tunnel endpoints in the management VMs. No automatic retry
+is permitted after an ambiguous write.
+
+For the four non-lab management roles require the enrolled key to obtain
+the administrative shell and then fail a reverse TCP forwarding request
+with the explicit OpenSSH forwarding error. A timeout or authentication
+failure cannot count as rejection.

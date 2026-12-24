@@ -1,5 +1,7 @@
 # Writer takeover across disposable management VMs
 
+Historical four-VM trial. The [current five-VM test](../arbiter/README.md) separates proposals from ownership and injects voter loss.
+
 [Acceptance](../../acceptance.md#remote-management-fencing-495) ·
 [Issue 495](https://github.com/jordanhubbard/agentos/issues/495) ·
 [Runner](../../../../xtask/src/qualification/quorum/remote.rs) ·

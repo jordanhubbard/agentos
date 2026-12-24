@@ -107,6 +107,8 @@ int main(void)
     pid_t server = spawn((char *[]){"/bin/dropbear", "-F", "-E", "-s", "-j",
 #ifndef AOS_FENCE_LAB
         "-k", // Only the fence lab uses loopback reverse forwarding.
+#else
+        "-a", // Honor explicit per-voter loopback binds in the private lab.
 #endif
         "-I", "300", "-p", "10.0.2.15:22", "-r", "/etc/hostkey", NULL});
     for (;;) {

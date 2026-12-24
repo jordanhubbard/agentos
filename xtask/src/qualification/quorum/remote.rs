@@ -6,8 +6,9 @@ use std::io::{Read, Seek};
 use std::net::TcpStream;
 use std::os::unix::process::ExitStatusExt;
 
-const USERS: [&str; 7] = [
+const USERS: [&str; 8] = [
     "root",
+    "arbiter",
     "controller",
     "successor",
     "storage",
@@ -26,9 +27,14 @@ fn permissions(store: &Cluster) -> Result<()> {
                 "beta" => "start/2",
                 "storage" => "storage",
                 "network" => "network",
-                _ => "owner",
+                "controller" => "intent/1",
+                "successor" => "intent/2",
+                "arbiter" => "owner",
+                _ => bail!("unknown fence role"),
             };
-            for key in ["owner", "storage", "network", "start/1", "start/2"] {
+            for key in [
+                "owner", "storage", "network", "start/1", "start/2", "intent/1", "intent/2",
+            ] {
                 admin(&[
                     "role",
                     "grant-permission",
@@ -48,7 +54,7 @@ struct Machine {
     process: Process,
     monitor: Monitor,
     admin: u16,
-    voter: u16,
+    voters: [u16; 3],
     key: PathBuf,
     known: PathBuf,
     role: String,
@@ -169,16 +175,20 @@ impl Machine {
                 && monitor.call("query-status", json!({}))?["status"] == "prelaunch",
             "unexpected launch"
         );
-        let voter = store.endpoints[0]
-            .strip_prefix("https://127.0.0.1:")
-            .context("unexpected API")?
-            .parse()?;
-        run.event(json!({"phase":"paused","role":role,"pid":process.0.id(),"admin":admin,"voter":voter,"initrd":sha256_file(&image.join("initrd"))?}))?;
+        let mut voters = [0; 3];
+        ensure!(store.endpoints.len() == voters.len(), "wrong quorum size");
+        for (i, (port, url)) in voters.iter_mut().zip(&store.endpoints).enumerate() {
+            *port = url
+                .strip_prefix(&format!("https://{}:", transport::address(i)))
+                .context("unexpected API")?
+                .parse()?;
+        }
+        run.event(json!({"phase":"paused","role":role,"pid":process.0.id(),"admin":admin,"voters":voters,"initrd":sha256_file(&image.join("initrd"))?}))?;
         Ok(Self {
             process,
             monitor,
             admin,
-            voter,
+            voters,
             key,
             known,
             role: role.to_owned(),
@@ -215,12 +225,14 @@ impl Machine {
     }
     fn tunnel(&self) -> Command {
         let mut ssh = self.ssh();
-        ssh.args([
-            "-o",
-            "ExitOnForwardFailure=yes",
-            "-R",
-            &format!("127.0.0.1:2379:127.0.0.1:{}", self.voter),
-        ]);
+        ssh.args(["-o", "ExitOnForwardFailure=yes"]);
+        for (i, port) in self.voters.iter().enumerate() {
+            ssh.arg("-R").arg(format!(
+                "{0}:{1}:{0}:{port}",
+                transport::address(i),
+                2379 + i
+            ));
+        }
         ssh
     }
     fn txn(&self, run: &Run, name: &str, guard: &str, op: &str, expected: bool) -> Result<()> {
@@ -230,7 +242,7 @@ impl Machine {
         file.write_all(input.as_bytes())?;
         file.rewind()?;
         let mut ssh = self.tunnel();
-        ssh.arg("ETCDCTL_API=3 etcdctl --command-timeout=6s --insecure-transport=false --endpoints=https://127.0.0.1:2379 --cacert=/etc/member.crt --cert=/etc/client.crt --key=/etc/client.key txn");
+        ssh.arg("ETCDCTL_API=3 etcdctl --command-timeout=6s --insecure-transport=false --endpoints=https://127.0.0.1:2379,https://127.0.0.2:2380,https://127.0.0.3:2381 --cacert=/etc/member.crt --cert=/etc/client.crt --key=/etc/client.key txn");
         let mut child = run.launch_input(&mut ssh, name, file.into(), true)?;
         child.finish(15).with_context(|| format!("remote {name}"))?;
         let log = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
@@ -305,8 +317,33 @@ fn held(run: &Run, disk: &Path, service: u16, phase: &str) -> Result<()> {
     run.event(json!({"phase":phase,"disk_locked":true,"port_reserved":service}))
 }
 
-fn fence_guard(id: &str, service: u16) -> String {
-    format!("value(\"storage\") = \"{id}-1-beta\"\nvalue(\"network\") = \"{id}-1-beta-{service}\"")
+fn decide(
+    run: &Run,
+    arbiter: &Machine,
+    name: &str,
+    id: &str,
+    epoch: u8,
+    service: u16,
+    expected: bool,
+) -> Result<()> {
+    let mut child = run.launch_query(
+        arbiter
+            .tunnel()
+            .arg(format!("/bin/aos-owner {id} {epoch} {service} decide")),
+        name,
+    )?;
+    child.finish(15)?;
+    let reply = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
+    ensure!(
+        reply
+            == if expected {
+                "ownership committed\n"
+            } else {
+                "ownership refused\n"
+            },
+        "unexpected {name} reply {reply}"
+    );
+    run.event(json!({"transaction":name,"role":"arbiter","applied":expected}))
 }
 
 fn launch(run: &Run, node: &Machine, id: &str, epoch: u8, service: u16) -> Result<()> {
@@ -379,6 +416,105 @@ fn history(bytes: &[u8], id: &str, first: u32, last: u32) -> Result<(usize, usiz
     Ok((counts[0], counts[1]))
 }
 
+fn exact_listeners(table: &str) -> bool {
+    let mut found = Vec::new();
+    for line in table.lines() {
+        let mut row = line.split_whitespace();
+        let Some(local) = row.nth(1) else { continue };
+        if row.nth(1) != Some("0A") {
+            continue;
+        }
+        if let Some((_, "094B" | "094C" | "094D")) = local.split_once(':') {
+            found.push(local);
+        }
+    }
+    found.sort_unstable();
+    found == ["0100007F:094B", "0200007F:094C", "0300007F:094D"]
+}
+
+// A multi-endpoint request may succeed via just one working tunnel.
+// Require a linearizable read through each pinned API address separately.
+fn verify_voters(
+    run: &Run,
+    arbiter: &Machine,
+    id: &str,
+    epoch: u8,
+    retired: Option<usize>,
+) -> Result<()> {
+    let label = format!("listeners-{epoch}");
+    let mut inspect = run.launch_query(arbiter.tunnel().arg("cat /proc/net/tcp*"), &label)?;
+    inspect.finish(15)?;
+    let table = fs::read_to_string(run.dir.join(format!("{label}.log")))?;
+    ensure!(exact_listeners(&table), "unexpected tunnel listeners");
+    run.event(json!({"phase":"loopback-only","epoch":epoch}))?;
+    for index in 0..3 {
+        if Some(index) == retired {
+            continue;
+        }
+        let name = format!("read-{epoch}-{index}");
+        let mut ssh = arbiter.tunnel();
+        ssh.arg(format!("ETCDCTL_API=3 etcdctl --command-timeout=6s --insecure-transport=false --endpoints=https://{}:{} --cacert=/etc/member.crt --cert=/etc/client.crt --key=/etc/client.key get owner --consistency=l --print-value-only",
+            transport::address(index), 2379+index));
+        let mut query = run.launch_query(&mut ssh, &name)?;
+        query
+            .finish(15)
+            .with_context(|| format!("read through voter {index}"))?;
+        let owner = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
+        ensure!(
+            owner == format!("{id}-{epoch}\n"),
+            "unexpected voter {index} owner"
+        );
+        run.event(json!({"phase":"readback","voter":index,"epoch":epoch,"role":"arbiter"}))?;
+    }
+    Ok(())
+}
+
+fn lose_leader(run: &Run, store: &mut Cluster) -> Result<usize> {
+    let before: Value = serde_json::from_str(&output(store.ctl("root").args([
+        "endpoint",
+        "status",
+        "--cluster",
+        "-w",
+        "json",
+    ]))?)?;
+    let (index, retired, term) = leader_index(&before, &store.endpoints)?;
+    let victim = &mut store.members[index].0;
+    victim.kill()?;
+    ensure!(
+        victim.wait()?.signal() == Some(libc::SIGKILL),
+        "voter termination"
+    );
+    store.index = (index + 1) % 3;
+    let expected = format!("{}-1", store.instance);
+    ensure!(
+        output(
+            store
+                .ctl("root")
+                .args(["get", "owner", "--consistency=l", "--print-value-only"])
+        )? == expected,
+        "owner changed before proof"
+    );
+    let after: Value = serde_json::from_str(&output(
+        store.ctl("root").args(["endpoint", "status", "-w", "json"]),
+    )?)?;
+    let current = &after[0]["Status"];
+    let leader = current["leader"].as_u64().context("leader")?;
+    let next = current["raftTerm"].as_u64().context("term")?;
+    ensure!(
+        next > term
+            && leader != retired
+            && leader != 0
+            && before
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["Status"]["header"]["member_id"] == leader),
+        "unproven failover"
+    );
+    run.event(json!({"phase":"election","index":index,"removed":retired,"leader":leader,"before":term,"after":next,"owner":expected}))?;
+    Ok(index)
+}
+
 pub(in super::super) fn test(run: &Run) -> Result<Value> {
     let id = format!(
         "{:016x}",
@@ -395,6 +531,14 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
         _ => bail!("invalid witness order"),
     };
     for (role, key) in [
+        ("controller", "owner"),
+        ("successor", "owner"),
+        ("controller", "intent/2"),
+        ("successor", "intent/1"),
+        ("arbiter", "intent/1"),
+        ("arbiter", "intent/2"),
+        ("arbiter", "storage"),
+        ("arbiter", "network"),
         ("successor", "storage"),
         ("successor", "network"),
         ("storage", "network"),
@@ -407,17 +551,23 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     let disk = store.private.path().join("disk.raw");
     File::create_new(&disk)?.set_len(8192 * 512)?;
     let service = port()?;
+    let mut arbiter = Machine::prepare(run, &store, "arbiter", None)?;
+    arbiter.resume(run)?;
+    decide(run, &arbiter, "absent", &id, 1, service, false)?;
     let mut controller = Machine::prepare(run, &store, "controller", None)?;
     controller.resume(run)?;
     let mut old = Machine::prepare(run, &store, "alpha", Some((&disk, service)))?;
     old.resume(run)?;
     controller.txn(
         run,
-        "place",
-        "version(\"owner\") = \"0\"",
-        &format!("put owner {id}-1"),
+        "propose",
+        "version(\"intent/1\") = \"0\"",
+        &format!("put intent/1 {id}-1-{service}"),
         true,
     )?;
+    decide(run, &arbiter, "wrong-port", &id, 1, service ^ 1, false)?;
+    decide(run, &arbiter, "place", &id, 1, service, true)?;
+    verify_voters(run, &arbiter, &id, 1, None)?;
     launch(run, &old, &id, 1, service)?;
     let before = progress(run, service, &id, 1, 0)?;
     old.monitor
@@ -439,19 +589,18 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
             .ctl("root")
             .args(["user", "revoke-role", "controller", "controller"]),
     )?;
-    roles::deny(run, &store, "controller", &["put", "owner", "replay"])?;
+    roles::deny(run, &store, "controller", &["put", "intent/1", "replay"])?;
     let mut successor = Machine::prepare(run, &store, "successor", None)?;
     successor.resume(run)?;
-    let guard = format!(
-        "value(\"owner\") = \"{id}-1\"\nvalue(\"start/1\") = \"{id}-1\"\n{}",
-        fence_guard(&id, service)
-    );
-    let op = format!("put owner {id}-2");
-    successor.txn(run, "premature", &guard, &op, false)?;
+    let guard = format!("value(\"owner\") = \"{id}-1\"\nversion(\"intent/2\") = \"0\"");
+    let op = format!("put intent/2 {id}-2-{service}");
+    successor.txn(run, "request", &guard, &op, true)?;
+    successor.txn(run, "duplicate-request", &guard, &op, false)?;
+    decide(run, &arbiter, "premature", &id, 2, service, false)?;
     held(run, &disk, service, "live-custody")?;
     let first = progress(run, service, &id, 1, before)?;
     old.crash(run)?;
-    successor.txn(run, "unconfirmed", &guard, &op, false)?;
+    decide(run, &arbiter, "unconfirmed", &id, 2, service, false)?;
     // Transfer both real resources to a new stopped VM before publishing
     // the witness. An old PID, missing heartbeat or free port is insufficient.
     let mut new = Machine::prepare(run, &store, "beta", Some((&disk, service)))?;
@@ -460,6 +609,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
         new.monitor.call("query-status", json!({}))?["status"] == "prelaunch",
         "early activation"
     );
+    let mut pending = None;
     for (index, key) in order.into_iter().enumerate() {
         let proof = if key == "storage" {
             let blocks = new.monitor.call("query-block", json!({}))?;
@@ -498,20 +648,52 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
             )?;
         }
         if index == 0 {
-            successor.txn(run, "partial", &guard, &op, false)?;
+            decide(run, &arbiter, "partial", &id, 2, service, false)?;
+            successor.crash(run)?;
+            output(
+                store
+                    .ctl("root")
+                    .args(["user", "revoke-role", "successor", "successor"]),
+            )?;
+            roles::deny(run, &store, "successor", &["put", "intent/2", "replay"])?;
+            let retired = lose_leader(run, &mut store)?;
+            let mut worker = run.launch_query(
+                arbiter
+                    .tunnel()
+                    .arg(format!("/bin/aos-owner {id} 2 {service} await")),
+                "transfer",
+            )?;
+            let start = Instant::now();
+            while fs::read_to_string(run.dir.join("transfer.log"))? != "ownership pending\n" {
+                ensure!(
+                    worker.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(12),
+                    "arbiter failed to wait"
+                );
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            run.event(json!({"phase":"pending","controllers":0,"role":"arbiter"}))?;
+            pending = Some((worker, retired));
         }
     }
     ensure!(
         new.monitor.call("query-status", json!({}))?["status"] == "prelaunch",
         "activation before transfer"
     );
-    successor.txn(run, "transfer", &guard, &op, true)?;
-    successor.txn(run, "replay", &guard, &op, false)?;
+    let (mut worker, retired) = pending.context("no arbiter")?;
+    worker.finish(30)?;
+    ensure!(
+        fs::read_to_string(run.dir.join("transfer.log"))?
+            == "ownership pending\nownership committed\n",
+        "unconfirmed arbiter decision"
+    );
+    run.event(json!({"transaction":"transfer","role":"arbiter","applied":true}))?;
+    decide(run, &arbiter, "replay", &id, 2, service, false)?;
+    verify_voters(run, &arbiter, &id, 2, Some(retired))?;
     new.resume(run)?;
     launch(run, &new, &id, 2, service)?;
     let last = progress(run, service, &id, 2, first + 2)?;
     new.monitor.quit(&mut new.process)?;
-    successor.monitor.quit(&mut successor.process)?;
+    arbiter.monitor.quit(&mut arbiter.process)?;
     let (one, two) = history(&fs::read(&disk)?, &id, first, last)?;
     run.event(
         json!({"phase":"verified","source":one,"destination":two,"volume":sha256_file(&disk)?}),
@@ -527,6 +709,16 @@ mod tests {
 
     #[test]
     fn exact_forward() {
+        let sockets =
+            "0: 0300007F:094D unused 0A\n1: 0100007F:094B unused 0A\n2: 0200007F:094C unused 0A\n";
+        assert!(exact_listeners(sockets));
+        assert!(!exact_listeners(&sockets.replace("0200007F", "0100007F")));
+        assert!(!exact_listeners(&format!(
+            "{sockets}3: 00000000:094B unused 0A"
+        )));
+        assert!(!exact_listeners(&format!(
+            "{sockets}3: 00000000000000000000000000000000:094B unused 0A"
+        )));
         let line = " TCP[HOST_FORWARD] 14 127.0.0.1 34171 10.0.3.15 8181 0 0\r\n";
         assert!(forwarded(line, 34171));
         assert!(!forwarded(line, 4171));
