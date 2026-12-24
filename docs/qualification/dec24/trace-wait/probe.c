@@ -74,6 +74,12 @@ static struct sample samples[32768];
 static struct sample samples[512];
 #endif
 static unsigned used, request;
+#ifdef AOS_THREAD_OBSERVER
+#include "../trace-preempt/thread.h"
+#define WINDOWS 400
+#else
+#define WINDOWS 200
+#endif
 static const char *const names[] = {"enqueue", "wake",     "switch", "idle",
                                     "start",   "returned", "finish"};
 
@@ -115,11 +121,14 @@ static void record(unsigned cpu, void *arg) {
     return;
   }
   if (id == START) {
-    if (active || pending || !tcb[0] || !tcb[1] || !tcb[2] || request == 200)
+    if (active || pending || !tcb[0] || !tcb[1] || !tcb[2] || request == WINDOWS)
       REJECT();
     active = 1;
     ++request;
     used = 0;
+#ifdef AOS_THREAD_OBSERVER
+    before = snapshot();
+#endif
   }
   if (!active) {
     if (id >= RETURNED)
@@ -130,6 +139,11 @@ static void record(unsigned cpu, void *arg) {
     if (active != 1)
       REJECT();
     active = 2;
+#ifdef AOS_THREAD_PAUSE
+    // Positive control only. Suspend the vCPU after the first plain reply.
+    if (request == 2 && nanosleep(&(struct timespec){0, 25000000}, NULL))
+      REJECT();
+#endif
   }
   if (used == sizeof samples / sizeof samples[0])
     REJECT();
@@ -146,6 +160,9 @@ static void record(unsigned cpu, void *arg) {
     if (active != 2)
       REJECT();
     active = 0;
+#ifdef AOS_THREAD_OBSERVER
+    host_times();
+#endif
     for (unsigned i = 0; i < used; ++i) {
       const struct sample *s = &samples[i];
       if (fprintf(out, "%u,%s,%u,%llu\n", request, names[s->event], s->role,

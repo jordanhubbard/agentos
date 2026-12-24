@@ -7,6 +7,8 @@ use std::{fs, path::Path};
 mod batch;
 #[path = "trace_wait/signal.rs"]
 mod signal;
+#[path = "trace_wait/thread.rs"]
+mod thread;
 
 #[derive(Default)]
 struct Window {
@@ -18,6 +20,10 @@ struct Window {
 }
 
 fn windows(csv: &str) -> Result<Vec<Window>> {
+    windows_count(csv, 200)
+}
+
+fn windows_count(csv: &str, count: usize) -> Result<Vec<Window>> {
     let mut observations = Vec::new();
     let mut current = None;
     let mut queued = [None; 4];
@@ -27,7 +33,7 @@ fn windows(csv: &str) -> Result<Vec<Window>> {
         let event = fields.next().context("event")?;
         let role: usize = fields.next().context("role")?.parse()?;
         let ns: u64 = fields.next().context("time")?.parse()?;
-        ensure!(fields.next().is_none() && id == observations.len() + 1 && id <= 200);
+        ensure!(fields.next().is_none() && id == observations.len() + 1 && id <= count);
         ensure!(role <= 4 && (role != 0) == matches!(event, "enqueue" | "wake" | "switch"));
         if event == "start" {
             ensure!(current.is_none() && ns == 0);
@@ -65,7 +71,7 @@ fn windows(csv: &str) -> Result<Vec<Window>> {
             _ => bail!("unknown event"),
         }
     }
-    ensure!(current.is_none() && observations.len() == 200);
+    ensure!(current.is_none() && observations.len() == count);
     Ok(observations)
 }
 

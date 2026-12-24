@@ -301,3 +301,9 @@ from normal qualification.
 [Register-only status trials](dec24/trace-register/README.md) preserved status fields and denial handling. Short messages still entered the slow path with the active serial service.
 [Caller-funded service trials](dec24/trace-donate/README.md) reached the fast path with compact status requests. One of three compact runs missed both direct limits. Use `make test-serial-rx QEMU_TEST_TIMEOUT=300` for the separate UART regression.
 [The repeated paired campaign](dec24/trace-rerun/README.md) retained two drain deadline failures. The host reader now checks the producer failure against the launcher verdict and reports the log digest. A separate laboratory replay measures packed decisions.
+
+[Linux vCPU clocks and seL4 queue events](dec24/trace-preempt/README.md)
+showed 19 long direct requests across three diagnostic boots. All 19
+included a requester wait of at least 25 ms. Maximum runnable delay
+across all direct and batch windows remained below 7 ms. These captures
+do not change the ordinary campaign verdict.

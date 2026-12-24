@@ -4888,3 +4888,15 @@ exclusion. Alternate three ordinary and three packed boots. Compute
 an optimistic floor for the traced elapsed distribution using the IPC
 intervals alone with the observed schedule held fixed. Keep all actual
 measurements and limits authoritative.
+
+### Host CPU and guest replenishment (#492)
+
+For three separate paired diagnostic boots, require 400 alternating
+direct and batch intervals each, with one return or end-of-calls
+boundary, guest clock checks, exact role binding and verified scheduling.
+Collect host vCPU thread CPU time, run queue delay, context switches,
+seL4 enqueue, wake, dispatch and idle events. Separate matched queue
+residence from host off-CPU time and report overlaps without adding them.
+Reject inconsistent or incomplete rows. Use a controlled host suspension
+as a positive control for detecting off-CPU time. No instrumented run
+counts toward the release cost gate.

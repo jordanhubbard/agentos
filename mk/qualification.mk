@@ -499,3 +499,11 @@ test-efi-fence: qualification-storage-tools
 .PHONY: qualification-trace-packed-replay
 qualification-trace-packed-replay:
 	AOS_TRACE_PAIRED=packed-replay cargo xtask qualify trace-series
+
+.PHONY: qualification-trace-thread-probe
+qualification-trace-thread-probe: TRACE_PROBE_FLAGS := -D_GNU_SOURCE -DAOS_BATCH_OBSERVER=1 -DAOS_THREAD_OBSERVER=1
+qualification-trace-thread-probe: qualification-trace-wait-probe
+
+.PHONY: qualification-trace-pause-probe
+qualification-trace-pause-probe: TRACE_PROBE_FLAGS := -D_GNU_SOURCE -DAOS_BATCH_OBSERVER=1 -DAOS_THREAD_OBSERVER=1 -DAOS_THREAD_PAUSE=1
+qualification-trace-pause-probe: qualification-trace-wait-probe
