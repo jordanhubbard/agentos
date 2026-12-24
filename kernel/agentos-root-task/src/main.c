@@ -3694,7 +3694,9 @@ void root_task_main(const seL4_BootInfo *bi)
     enum { net_budget = 200, net_period = 20000 };
     _Static_assert(net_budget * 100u == net_period, "network share changed");
 #endif
-#ifdef AGENTOS_RECEIVER_IO10
+#if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
+    enum { service_budget = 2500, service_period = 250000 };
+#elif defined(AGENTOS_RECEIVER_IO10)
     enum { service_budget = 100, service_period = 10000 };
 #else
     enum { service_budget = 1000, service_period = 100000 };
@@ -3724,7 +3726,9 @@ void root_task_main(const seL4_BootInfo *bi)
             serial_log_t *log = root_diagnostic_log();
             if (!log) return;
             for (unsigned j = 0; j < bound; j++) {
-#ifdef AGENTOS_SOURCE_BLOCK_TEST
+#if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
+                const char *prefix = "[rt] source 2500/250000 ";
+#elif defined(AGENTOS_SOURCE_BLOCK_TEST)
                 const char *prefix = "[rt] source 1000/100000 ";
 #elif defined(AGENTOS_RECEIVER_IO10)
                 const char *prefix = "[rt] receiver 100/10000 ";

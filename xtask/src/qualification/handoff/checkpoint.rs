@@ -119,6 +119,60 @@ enum ColdLoss {
     Damage,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum SourceBlock {
+    Default,
+    Busy,
+    Live100,
+    Live250,
+}
+
+impl SourceBlock {
+    pub(super) fn build(self) -> &'static str {
+        match self {
+            Self::Default => "GUEST_SOURCE_BLOCK_TEST=0",
+            Self::Busy | Self::Live100 => "GUEST_SOURCE_BLOCK_TEST=1",
+            Self::Live250 => "GUEST_SOURCE_BLOCK_TEST=250",
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Busy => "block",
+            Self::Live100 => "live-100",
+            Self::Live250 => "live-250",
+        }
+    }
+}
+
+pub(in super::super) fn source_services<'a>(
+    serial: &'a str,
+    profile: &str,
+) -> Result<Vec<&'a str>> {
+    let share = match profile {
+        "default" => None,
+        "block" | "live-100" => Some("1000/100000"),
+        "live-250" => Some("2500/250000"),
+        _ => bail!("unknown source period"),
+    };
+    let mut bound = Vec::new();
+    for line in serial
+        .lines()
+        .filter_map(|s| s.strip_prefix("[rt] source "))
+    {
+        let (actual, name) = line.split_once(' ').context("malformed source binding")?;
+        ensure!(Some(actual) == share, "wrong source block reservation");
+        bound.push(name);
+    }
+    bound.sort_unstable();
+    let group = if share.is_some() { "block" } else { "default" };
+    ensure!(
+        bound == import::receiver_services(group)?,
+        "unexpected source bindings {bound:?}"
+    );
+    Ok(bound)
+}
+
 pub(super) struct CopyPlan {
     cold_loss: Option<ColdLoss>,
     limit_fault: bool,
@@ -130,7 +184,7 @@ pub(super) struct CopyPlan {
     allow_rebuild: bool,
     allow_witness: bool,
     seed_stage: Option<import::SeedStage>,
-    pub source_block: bool,
+    pub source_block: SourceBlock,
     cut: fp::CutPlan,
     online_v7: bool,
     pub(super) retain_online: bool,
@@ -388,14 +442,24 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         );
     }
     let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
-        None => false,
+        None => SourceBlock::Default,
+        Some(x) if (x == "live-100" || x == "live-250") && guest_clock::live()
+            && online_v7 && !custody && storage.as_deref() == Some("transfer")
+            && std::env::var_os("AOS_REMOTE_LANES").is_some()
+            && std::env::var("AOS_RESERVED_EVENTS").as_deref() == Ok("1")
+            && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
+            && std::env::var("AOS_FP_BACKOFF").as_deref() == Ok("drain")
+            && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20")
+            && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => {
+                if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
+        },
         Some(x) if x == "block" && online_v7 && !custody
             && matches!(storage.as_deref(), Some("busy" | "busy-cancel"))
             && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
             && std::env::var_os("AOS_FP_BACKOFF").is_none()
             && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven")
-            && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => true,
-        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on direct file busy pre-copy with seven, IPC and default backoff"),
+            && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => SourceBlock::Busy,
+        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or live-100/live-250 on a reserved drain transfer"),
     };
     Ok(CopyPlan {
         cold_loss,
@@ -548,16 +612,8 @@ pub(super) fn test(
     let prepared = if coordinated || matches!(suite, Suite::CheckpointExecute) {
         if online_v7 {
             let serial = fs::read_to_string(run.dir.join("source.serial"))?;
-            let mut bound: Vec<_> = serial
-                .lines()
-                .filter_map(|s| s.strip_prefix("[rt] source 1000/100000 "))
-                .collect();
-            bound.sort_unstable();
-            let period = if source_block { "block" } else { "default" };
-            ensure!(
-                bound == import::receiver_services(period)?,
-                "unexpected source bindings {bound:?}"
-            );
+            let period = source_block.label();
+            let bound = source_services(&serial, period)?;
             run.event(json!({"source_period":period,"source_services":bound}))?;
         }
         ensure!(
@@ -3125,4 +3181,28 @@ pub(in super::super) fn verify_replacement(
         "unexpected recovered sector"
     );
     Ok(digest)
+}
+
+#[test]
+fn live_source_period_requires_exact_bindings() -> Result<()> {
+    for (mode, share) in [("live-250", "2500/250000"), ("live-100", "1000/100000")] {
+        let log = ["block_pd", "virtio_blk", "blk_virt"]
+            .map(|name| format!("[rt] source {share} {name}\r\n"))
+            .join("");
+        assert_eq!(
+            source_services(&log, mode)?,
+            ["blk_virt", "block_pd", "virtio_blk"]
+        );
+        for bad in [
+            log.replace("blk_virt", "net_pd"),
+            log.replace("block_pd", "virtio_blk"),
+            log.replacen(share, "2500/100000", 1),
+            log.repeat(2),
+            String::new(),
+        ] {
+            assert!(source_services(&bad, mode).is_err());
+        }
+        assert!(source_services(&log, "default").is_err());
+    }
+    Ok(())
 }

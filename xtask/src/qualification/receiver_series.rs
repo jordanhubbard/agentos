@@ -1290,6 +1290,14 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             let expected = match period {
                 "default" => json!([]),
                 "block" => json!(["blk_virt", "block_pd", "virtio_blk"]),
+                "live-100" | "live-250" => {
+                    ensure!(
+                        live && e["context_drain"] == true && fence::reserved(dir)?,
+                        "wrong live source profile"
+                    );
+                    let serial = fs::read_to_string(dir.join("source.serial"))?;
+                    json!(handoff::source_services(&serial, period)?)
+                }
                 _ => bail!("unknown source period"),
             };
             ensure!(
@@ -1783,6 +1791,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         row["live"] = live_report(dir, &entries, e, &row)?;
     }
     row["pressure"] = json!(pressure);
+    let source_log = dir.join("source.serial");
+    if live && source_log.try_exists()? && matches!(source.as_deref(), None | Some("default")) {
+        handoff::source_services(&fs::read_to_string(source_log)?, "default")?;
+    }
+    if matches!(source.as_deref(), Some("live-100" | "live-250")) {
+        ensure!(
+            row["receiver_period"] == "seven-net20",
+            "incompatible target period"
+        );
+    }
     if source.as_deref() == Some("block") {
         ensure!(
             pressure && row["busy_retry"]["io"] == false,

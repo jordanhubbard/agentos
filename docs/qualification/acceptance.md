@@ -4317,3 +4317,16 @@ checker must run from the same Linux executable image even when its
 old name is unlinked. Keep the process deadline and compare aggregate
 output against a separate invocation on the same receipts. Test
 self-exec after unlinking only a disposable copy.
+
+## Live source block periods with reserved evidence (#497)
+
+Compare 2500/250000 µs and 1000/100000 µs on the three source block
+services against the earlier 10000/1000000 µs default, all at 1%.
+Keep the seven-net20 receiver, standard sector exchanges and sockets,
+reserved event log, twelve retries, validated drain hint, existing
+clock and five-second gates. Require all three actual source bindings
+in the source boot log and replay, reject mixed periods and keep
+the older busy-only profile separate. Require three consecutive guarded
+transfers, both seal orders and complete retry coverage. Retain every
+miss. Do not accept a campaign merely because shortening a period
+eliminated all busy observations.

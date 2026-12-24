@@ -9,3 +9,7 @@ live-sockets/*.patch -text -whitespace
 live-sockets/*/guest/*.console -text -whitespace
 live-sockets/*/guest/*.serial -text -whitespace
 live-sockets/*/guest/events.jsonl -text -whitespace
+source-period/*.patch -text -whitespace
+source-period/*/guest/*.console -text -whitespace
+source-period/*/guest/*.serial -text -whitespace
+source-period/*/guest/events.jsonl -text -whitespace
