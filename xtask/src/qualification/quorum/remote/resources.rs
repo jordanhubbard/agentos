@@ -1,0 +1,508 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Dedicated storage and publication VMs. No worker has a block device,
+//! public host forward, peer key, or QMP access.
+use super::*;
+use std::process::Stdio;
+
+const ROLES: [&str; 4] = ["alpha", "beta", "storage", "network"];
+fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32) -> Result<u32> {
+    use std::os::{fd::OwnedFd, unix::net::UnixStream};
+    let (trigger, release) = UnixStream::pair()?;
+    let owner = format!("/bin/aos-owner {} 2 {}", links.id, links.service);
+    let grant = "/bin/aos-custody wait-grant";
+    let commands = [
+        (
+            format!("{owner} armed"),
+            "armed\n",
+            "ownership committed\n",
+            Stdio::from(OwnedFd::from(release)),
+        ),
+        (
+            format!("{owner} wait-start"),
+            "start pending\n",
+            "start permitted\n",
+            Stdio::null(),
+        ),
+        (
+            grant.to_owned(),
+            "grant pending\n",
+            "applied\n",
+            Stdio::null(),
+        ),
+        (
+            grant.to_owned(),
+            "grant pending\n",
+            "applied\n",
+            Stdio::null(),
+        ),
+    ];
+    let mut jobs = Vec::new();
+    for (node, (command, initial, response, input)) in nodes.into_iter().zip(commands) {
+        let label = format!("barrier-{}", node.role);
+        let mut job = run.launch_input(node.tunnel().arg(command), &label, input, true)?;
+        let log = run.dir.join(format!("{label}.log"));
+        let started = Instant::now();
+        while fs::read_to_string(&log)? != initial {
+            ensure!(
+                started.elapsed() < Duration::from_secs(6) && job.0.try_wait()?.is_none(),
+                "{label} unavailable"
+            );
+            sleep(Duration::from_millis(30));
+        }
+        run.event(json!({"phase":"prepared","role":node.role,"response":initial.trim()}))?;
+        jobs.push((job, label, log, format!("{initial}{response}")));
+    }
+    let last = observe_without_supervisor(
+        run,
+        links,
+        frozen,
+        Some(Stdio::from(OwnedFd::from(trigger))),
+    )?;
+    for (mut job, label, log, expected) in jobs {
+        job.finish(15)?;
+        ensure!(
+            fs::read_to_string(log)? == expected,
+            "invalid {label} result"
+        );
+        run.event(json!({"phase":"confirmed","action":label,"response":expected.trim()}))?;
+    }
+    Ok(last)
+}
+
+pub(super) fn provision(base: &Path, home: &Path, role: &str) -> Result<()> {
+    ensure!(ROLES.contains(&role), "unexpected endpoint");
+    for ext in ["key", "crt"] {
+        fs::copy(
+            base.join(format!("{role}.data.{ext}")),
+            home.join(format!("data.{ext}")),
+        )?;
+        fs::copy(
+            base.join(format!("other.data.{ext}")),
+            home.join(format!("other.{ext}")),
+        )?;
+    }
+    for peer in ROLES {
+        if matches!(role, "alpha" | "beta") != matches!(peer, "alpha" | "beta") {
+            let cert = format!("{peer}.data.crt");
+            fs::copy(base.join(&cert), home.join(&cert))?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) struct Links {
+    dir: PathBuf,
+    disk: PathBuf,
+    id: String,
+    service: u16,
+}
+
+// Four private Ethernet pairs. No TAP, bridge, outbound path or host port.
+fn lane(role: &str, i: usize) -> Result<(bool, usize)> {
+    let n = ROLES
+        .iter()
+        .position(|&v| v == role)
+        .context("unknown role")?;
+    ensure!(i < 2, "invalid lane");
+    Ok((n >= 2, 1 + if n >= 2 { 2 * (n - 2) + i } else { 2 * i + n }))
+}
+
+impl Links {
+    pub(super) fn attach(&self, cmd: &mut Command, role: &str) -> Result<()> {
+        ensure!(
+            !self.dir.to_string_lossy().contains(','),
+            "unsafe scratch path"
+        );
+        for i in 0..2 {
+            let (server, subnet) = lane(role, i)?;
+            let path = self.dir.join(format!("link-{subnet}"));
+            let mode = if server { "on" } else { "off" };
+            let last = if server { 1 } else { 2 };
+            cmd.args([
+                "-netdev",
+                &format!(
+                    "stream,id=lane{i},server={mode},addr.type=unix,addr.path={}",
+                    path.display()
+                ),
+                "-device",
+                &format!("virtio-net-pci,netdev=lane{i},mac=52:54:00:73:{subnet:02x}:{last:02x}"),
+            ]);
+        }
+        if role == "storage" {
+            cmd.args([
+                "-drive",
+                &format!(
+                    "if=none,id=volume,file={},format=raw,file.locking=on,cache=directsync",
+                    self.disk.display()
+                ),
+                "-device",
+                &format!("virtio-blk-pci,drive=volume,serial={}", self.id),
+            ]);
+        } else if role == "network" {
+            cmd.args(["-netdev",&format!("user,id=data,net=10.0.3.0/24,restrict=on,hostfwd=tcp:127.0.0.1:{}-10.0.3.15:8181",self.service),
+            "-device","virtio-net-pci,netdev=data,id=work,mac=52:54:00:00:01:02"]);
+        }
+        Ok(())
+    }
+    fn boot(&self, run: &Run, store: &Cluster, role: &str) -> Result<Machine> {
+        let mut m = Machine::boot(run, store, role, None, Some(self))?;
+        m.resume(run)?;
+        // The data services retain the only provisioned copies of their
+        // role keys. Host root and lab SSH administrators remain trusted.
+        let home = self.dir.join(role);
+        fs::remove_dir_all(home.join("image"))?;
+        for path in [
+            home.join("data.key"),
+            home.join("client.key"),
+            self.dir.join(format!("{role}.key")),
+            self.dir.join(format!("{role}.data.key")),
+        ] {
+            fs::remove_file(&path)?;
+            ensure!(!path.try_exists()?, "provisioned key retained");
+        }
+        run.event(json!({"phase":"staging-removed","role":role}))?;
+        let blocks = m.monitor.call("query-block", json!({}))?;
+        let drives = blocks.as_array().context("block list")?;
+        if role == "storage" {
+            ensure!(
+                drives.len() == 1
+                    && drives[0]["device"] == "volume"
+                    && drives[0]["inserted"]["file"] == self.disk.to_string_lossy().as_ref()
+                    && drives[0]["inserted"]["ro"] == false,
+                "wrong disk"
+            );
+        } else {
+            ensure!(drives.is_empty(), "unexpected disk");
+        }
+        let net = m.monitor.call(
+            "human-monitor-command",
+            json!({"command-line":"info usernet"}),
+        )?;
+        let lines = net.as_str().context("listeners")?;
+        ensure!(
+            forwarded(lines, self.service) == (role == "network"),
+            "unexpected publisher"
+        );
+        for i in 0..2 {
+            let (server, subnet) = lane(role, i)?;
+            let last = if server { 1 } else { 2 };
+            run.step(
+                &format!("{role}-link-{i}"),
+                m.ssh().arg(format!(
+                    "ifconfig eth{} 10.73.{subnet}.{last} netmask 255.255.255.0 up",
+                    i + 1
+                )),
+                15,
+            )?;
+        }
+        if role == "network" {
+            run.step(
+                "public",
+                m.ssh()
+                    .arg("ifconfig eth3 10.0.3.15 netmask 255.255.255.0 up"),
+                15,
+            )?;
+        }
+        run.event(
+            json!({"phase":"devices","role":role,"disks":drives.len(),"publisher":role=="network"}),
+        )?;
+        Ok(m)
+    }
+}
+
+fn rpc(run: &Run, node: &Machine, label: &str, args: &str, expected: &str) -> Result<()> {
+    let name = format!("{}-{label}", node.role);
+    let mut process =
+        run.launch_query(node.tunnel().arg(format!("/bin/aos-custody {args}")), &name)?;
+    process.finish(18).with_context(|| name.clone())?;
+    let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
+    ensure!(
+        response == format!("{expected}\n"),
+        "unexpected {name} reply {response}"
+    );
+    run.event(json!({"role":node.role,"action":label,"response":expected}))
+}
+
+fn status(run: &Run, node: &Machine, label: &str) -> Result<[u32; 5]> {
+    let name = format!("{}-{label}", node.role);
+    let mut process = run.launch_query(node.ssh().arg("/bin/aos-custody 3"), &name)?;
+    process.finish(12)?;
+    let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
+    let [active, next, old, new, bad]: [u32; 5] = response
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<Result<Vec<_>, _>>()?
+        .try_into()
+        .ok()
+        .context("invalid resource status")?;
+    run.event(json!({"role":node.role,"phase":label,"active":active,"next":next,"old_refused":old,"new_refused":new,"tls_rejected":bad}))?;
+    Ok([active, next, old, new, bad])
+}
+
+// The observer can release one preconfigured decision only after Linux reports the supervisor stopped.
+fn observe_without_supervisor(
+    run: &Run,
+    links: &Links,
+    after: u32,
+    trigger: Option<Stdio>,
+) -> Result<u32> {
+    let mut program = Command::new(links.dir.join("observer"));
+    program
+        .env_clear()
+        .arg(std::process::id().to_string())
+        .arg(&links.id)
+        .arg(links.service.to_string());
+    let phase = if trigger.is_some() {
+        program.arg("barrier");
+        "promotion"
+    } else {
+        "independent-read"
+    };
+    let mut child = run.launch_input(
+        &mut program,
+        phase,
+        trigger.unwrap_or_else(Stdio::null),
+        true,
+    )?;
+    let log = run.dir.join(format!("{phase}.log"));
+    let started = Instant::now();
+    while fs::read_to_string(&log)? != "ready\n" {
+        ensure!(
+            started.elapsed() < Duration::from_secs(3) && child.0.try_wait()?.is_none(),
+            "observer unavailable"
+        );
+        sleep(Duration::from_millis(10));
+    }
+    // Only the disposable worker stops itself. The helper has
+    // armed a SIGCONT watchdog against the original parent pidfd.
+    ensure!(unsafe { libc::raise(libc::SIGSTOP) } == 0, "worker stop");
+    child.finish(15)?;
+    let text = fs::read_to_string(log)?;
+    let mut words = text.split_whitespace();
+    ensure!(
+        words.next() == Some("ready") && words.next() == Some("stopped"),
+        "observer state"
+    );
+    let first: u32 = words.next().context("first receipt")?.parse()?;
+    let last: u32 = words.next().context("last receipt")?.parse()?;
+    ensure!(
+        first >= after
+            && first < 8192
+            && last >= first + 6
+            && last < 8192
+            && words.next().is_none(),
+        "missing independent progress"
+    );
+    run.event(json!({"phase":"supervisor-stopped","window":phase,"first":first,"last":last}))?;
+    Ok(last)
+}
+
+pub(super) fn test(
+    run: &Run,
+    mut store: Cluster,
+    disk: &Path,
+    service: u16,
+    order: [&str; 2],
+) -> Result<Value> {
+    let id = store.instance.clone();
+    let links = Links {
+        dir: store.private.path().to_owned(),
+        disk: disk.to_owned(),
+        service,
+        id: id.clone(),
+    };
+    run.step(
+        "build-observer",
+        Command::new("make")
+            .args(["-C", "tools/management", "custody-observer"])
+            .env("MGMT_OUT", &links.dir),
+        30,
+    )?;
+    for role in ROLES.into_iter().chain(["other"]) {
+        credentials(run, &links.dir, &format!("{role}.data"))?;
+    }
+    roles::deny(run, &store, "network", &["put", "grant/storage/1", "wrong"])?;
+    roles::deny(run, &store, "storage", &["put", "grant/network/1", "wrong"])?;
+    let mut storage = links.boot(run, &store, "storage")?;
+    let mut network = links.boot(run, &store, "network")?;
+    held(run, disk, service, "independent-resources")?;
+    for node in [&storage, &network] {
+        run.step(
+            &format!("{}-serve", node.role),
+            node.ssh()
+                .arg(format!("/bin/aos-custody {} {id} {service}", node.role)),
+            15,
+        )?;
+    }
+    let mut old = links.boot(run, &store, "alpha")?;
+    let mut new = links.boot(run, &store, "beta")?;
+    rpc(
+        run,
+        &new,
+        "foreign",
+        &format!("wrong {id} 2"),
+        "wrong certificate refused",
+    )?;
+    rpc(
+        run,
+        &new,
+        "early",
+        &format!("denied {id} 2"),
+        "inactive refused",
+    )?;
+    for node in [&storage, &network] {
+        let [active, next, _, denied, bad] = status(run, node, "initial")?;
+        ensure!(
+            active == 0 && next == 0 && denied == 1 && bad >= 1,
+            "inactive server accepted traffic"
+        );
+    }
+    let mut arbiter = Machine::prepare(run, &store, "arbiter", None)?;
+    arbiter.resume(run)?;
+    let mut controller = Machine::prepare(run, &store, "controller", None)?;
+    controller.resume(run)?;
+    controller.txn(
+        run,
+        "propose",
+        "version(\"intent/1\") = \"0\"",
+        &format!("put intent/1 {id}-1-{service}"),
+        true,
+    )?;
+    decide(run, &arbiter, "place", &id, 1, service, true)?;
+    verify_voters(run, &arbiter, &id, 1, None)?;
+    rpc(run, &storage, "no-start", "1", "refused")?;
+    launch(run, &old, &id, 1, service, true)?;
+    for node in [&network, &storage] {
+        rpc(run, node, "activate", "1", "applied")?;
+        rpc(run, node, "duplicate", "1", "refused")?;
+    }
+    let before = progress(run, service, &id, 1, 0)?;
+    old.monitor
+        .call("set_link", json!({"name":"management","up":false}))?;
+    let check = probe(old.ssh().env("LC_ALL", "C").arg("true"))?;
+    let reason = String::from_utf8(check.stderr)?;
+    ensure!(
+        check.status.code() == Some(255)
+            && ["timed out", "Connection closed", "Connection reset"]
+                .iter()
+                .any(|s| reason.contains(s)),
+        "partition not confirmed"
+    );
+    run.event(json!({"phase":"management-partition","role":"alpha"}))?;
+    controller.crash(run)?;
+    output(
+        store
+            .ctl("root")
+            .args(["user", "revoke-role", "controller", "controller"]),
+    )?;
+    let mut successor = Machine::prepare(run, &store, "successor", None)?;
+    successor.resume(run)?;
+    successor.txn(
+        run,
+        "request",
+        &format!("value(\"owner\") = \"{id}-1\"\nversion(\"intent/2\") = \"0\""),
+        &format!("put intent/2 {id}-2-{service}"),
+        true,
+    )?;
+    decide(run, &arbiter, "premature", &id, 2, service, false)?;
+    let first = progress(run, service, &id, 1, before)?;
+    let mut retired = None;
+    for (i, key) in order.iter().enumerate() {
+        let node = if *key == "storage" {
+            &storage
+        } else {
+            &network
+        };
+        rpc(run, node, "withdraw", "0", "applied")?;
+        rpc(run, node, "repeat-withdraw", "0", "refused")?;
+        rpc(run, node, "rollback", "1", "refused")?;
+        if i == 0 {
+            decide(run, &arbiter, "partial", &id, 2, service, false)?;
+            successor.crash(run)?;
+            output(
+                store
+                    .ctl("root")
+                    .args(["user", "revoke-role", "successor", "successor"]),
+            )?;
+            retired = Some(lose_leader(run, &mut store)?);
+        }
+    }
+    // Neither server may accept the old epoch even while the owner key
+    // still points to it. The source receives no shutdown or pause command.
+    let mut frozen = 0;
+    for node in [&storage, &network] {
+        rpc(run, node, "no-grant", "2", "refused")?;
+        let [active, next, ..] = status(run, node, "sealed")?;
+        ensure!(active == 0 && next > first, "resource not sealed");
+        if node.role == "storage" {
+            frozen = next;
+        }
+    }
+    rpc(
+        run,
+        &new,
+        "before-decision",
+        &format!("denied {id} 2"),
+        "inactive refused",
+    )?;
+    let promoted = promote(run, &links, [&arbiter, &new, &storage, &network], frozen)?;
+    decide(run, &arbiter, "replay", &id, 2, service, false)?;
+    verify_voters(run, &arbiter, &id, 2, retired)?;
+    launch(run, &new, &id, 2, service, true)?;
+    for node in [&network, &storage] {
+        rpc(run, node, "duplicate-next", "2", "refused")?;
+    }
+    let last = progress(run, service, &id, 2, promoted)?;
+    arbiter.crash(run)?;
+    for (index, voter) in store.members.iter_mut().enumerate() {
+        if Some(index) != retired {
+            voter.0.kill()?;
+            ensure!(
+                voter.0.wait()?.signal() == Some(libc::SIGKILL),
+                "voter survived"
+            );
+            run.event(json!({"phase":"voter-reaped","index":index}))?;
+        }
+    }
+    let a = status(run, &storage, "overlap")?;
+    let b = status(run, &network, "overlap")?;
+    let later = observe_without_supervisor(run, &links, last, None)?;
+    for (node, prior) in [(&storage, a), (&network, b)] {
+        let [epoch, next, denied, early, ..] = status(run, node, "continued")?;
+        ensure!(
+            epoch == 2 && next > prior[1] && denied > prior[2] && early == 2,
+            "missing accepted or refused traffic"
+        );
+    }
+    ensure!(
+        old.monitor.call("query-status", json!({}))?["running"] == true,
+        "source stopped"
+    );
+    held(run, disk, service, "both-running")?;
+    for node in [&mut old, &mut new, &mut network, &mut storage] {
+        node.monitor.quit(&mut node.process)?;
+    }
+    let (one, two) = history(&fs::read(disk)?, &id, first, later)?;
+    ensure!(one == frozen as usize, "write after seal");
+    run.event(
+        json!({"phase":"verified","source":one,"destination":two,"volume":sha256_file(disk)?}),
+    )?;
+    Ok(
+        json!({"first_witness":order[0],"instance":id,"source":one,"destination":two,"sealed":frozen,"scope":"single host, live source, separate storage and publication VMs"}),
+    )
+}
+
+#[test]
+fn isolated_links() {
+    let mut used = std::collections::BTreeSet::new();
+    for (n, node) in ["alpha", "beta"].iter().enumerate() {
+        for (i, service) in ["storage", "network"].iter().enumerate() {
+            let (false, id) = lane(node, i).unwrap() else {
+                panic!()
+            };
+            assert_eq!(lane(service, n).unwrap(), (true, id));
+            assert!(used.insert(id));
+        }
+    }
+    assert!(lane("controller", 0).is_err());
+}

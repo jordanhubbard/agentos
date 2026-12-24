@@ -24,6 +24,11 @@ image:
 	if [[ "$$MGMT_STAGE" = fence-lab ]]; then
 	  flags+=(-DAOS_FENCE_LAB)
 	  $(CC) -static -Os -Wall -Wextra -Werror owner.c -o "$$tree/bin/aos-owner"
+	  if [[ -f "$$MGMT_CREDS/data.key" ]]; then
+	    $(CC) -Os -Wall -Wextra -Werror custody.c -o "$$tree/bin/aos-custody" -lssl -lcrypto
+	    install $(LIB)/{libssl.so.3,libcrypto.so.3,libzstd.so.1} "$$tree/lib/x86_64-linux-gnu/"
+	    install -m 600 "$$MGMT_CREDS"/{data.key,data.crt,*.data.crt,other.key,other.crt} "$$tree/etc/"
+	  fi
 	  install "$$(command -v etcdctl)" "$$tree/bin/"
 	  for file in member.crt client.crt client.key; do install -m 600 "$$MGMT_CREDS/$$file" "$$tree/etc/"; done
 	fi
@@ -48,3 +53,8 @@ image:
 	printf '%s\n' /bin/sh >etc/shells
 	printf '%s\n' "$$MGMT_STAGE" >etc/stage
 	find . -print0 | cpio --null -o --format=newc --owner=0:0 >"$$out/initrd"
+
+.PHONY: custody-observer
+custody-observer:
+	test -n "$$MGMT_OUT"
+	$(CC) -Wall -Wextra -Werror -O2 observe.c -o "$$MGMT_OUT/observer"

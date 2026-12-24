@@ -2954,3 +2954,26 @@ can stall qualification until the external timeout. Secondary disk
 contents remain private to the test environment. The PCI S5 report
 reuses the existing VMM endpoint and grants no power-management port
 authority over the host. See [PCI](qualification/pci.md).
+
+### Live-source resource fencing lab
+
+The [split resource lab](qualification/dec24/resource-fence/README.md)
+uses independent Linux management VMs. It changes no seL4 device or IPC
+authority. The storage VM alone owns the writable disk and determines
+the next sector. The publication VM alone owns the external listener.
+Both trust the per-link OpenSSL peer configuration, ordered local
+control loop, grant and withdrawal code, Linux drivers and guest root.
+The writer reports the sequence after storage sync. An authorized
+malicious writer could misrepresent progress to the publisher. The
+offline disk check is independent. Old requests receive no new epoch
+data. Service denial or a compromised custodian can defeat progress.
+
+The host controls QEMU, admin SSH, image provisioning, voter processes
+and initial key generation. Removal of staging files does not establish
+secure erasure. A malicious host could copy keys or restore old state.
+The separate loopback observer has no provisioned role credentials but
+runs under the same host user. Only the test supervisor stops itself.
+During promotion the observer can release one preconfigured arbiter
+command through a private socket. It cannot select an owner or epoch.
+Its observer holds a pidfd to resume that process. Never direct these
+experiments at real machines or reuse lab storage for recovery.

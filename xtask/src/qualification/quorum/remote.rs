@@ -5,6 +5,7 @@ use super::*;
 use std::io::{Read, Seek};
 use std::net::TcpStream;
 use std::os::unix::process::ExitStatusExt;
+mod resources;
 
 const USERS: [&str; 8] = [
     "root",
@@ -16,7 +17,7 @@ const USERS: [&str; 8] = [
     "alpha",
     "beta",
 ];
-fn permissions(store: &Cluster) -> Result<()> {
+fn permissions(store: &Cluster, split: bool) -> Result<()> {
     let admin = |args: &[&str]| output(store.ctl("root").args(args));
     for user in USERS {
         admin(&["user", "add", user, "--no-password"])?;
@@ -32,6 +33,17 @@ fn permissions(store: &Cluster) -> Result<()> {
                 "arbiter" => "owner",
                 _ => bail!("unknown fence role"),
             };
+            if split && matches!(user, "storage" | "network") {
+                for epoch in 1..=2 {
+                    admin(&[
+                        "role",
+                        "grant-permission",
+                        user,
+                        "readwrite",
+                        &format!("grant/{user}/{epoch}"),
+                    ])?;
+                }
+            }
             for key in [
                 "owner", "storage", "network", "start/1", "start/2", "intent/1", "intent/2",
             ] {
@@ -80,9 +92,21 @@ impl Machine {
         role: &str,
         resource: Option<(&Path, u16)>,
     ) -> Result<Self> {
+        Self::boot(run, store, role, resource, None)
+    }
+    fn boot(
+        run: &Run,
+        store: &Cluster,
+        role: &str,
+        resource: Option<(&Path, u16)>,
+        links: Option<&resources::Links>,
+    ) -> Result<Self> {
         let creds = store.private.path();
         let home = creds.join(role);
         fs::create_dir(&home)?;
+        if links.is_some() {
+            resources::provision(creds, &home, role)?;
+        }
         for ext in ["key", "crt"] {
             fs::copy(
                 creds.join(format!("{role}.{ext}")),
@@ -167,6 +191,9 @@ impl Machine {
                 "-device",&format!("virtio-blk-pci,drive=volume,serial={}",store.instance),
                 "-netdev",&format!("user,id=data,net=10.0.3.0/24,restrict=on,hostfwd=tcp:127.0.0.1:{service}-10.0.3.15:8181"),
                 "-device","virtio-net-pci,netdev=data,id=work,mac=52:54:00:00:01:02"]);
+        }
+        if let Some(links) = links {
+            links.attach(&mut cmd, role)?;
         }
         let mut process = run.launch(&mut cmd, &format!("{role}-vm"))?;
         let mut monitor = Monitor::open(&qmp, &mut process)?;
@@ -346,18 +373,28 @@ fn decide(
     run.event(json!({"transaction":name,"role":"arbiter","applied":expected}))
 }
 
-fn launch(run: &Run, node: &Machine, id: &str, epoch: u8, service: u16) -> Result<()> {
-    run.step(
-        &format!("data-link-{epoch}"),
-        node.ssh()
-            .arg("ifconfig eth1 10.0.3.15 netmask 255.255.255.0 up"),
-        15,
-    )?;
+fn launch(
+    run: &Run,
+    node: &Machine,
+    id: &str,
+    epoch: u8,
+    service: u16,
+    remote: bool,
+) -> Result<()> {
+    if !remote {
+        run.step(
+            &format!("data-link-{epoch}"),
+            node.ssh()
+                .arg("ifconfig eth1 10.0.3.15 netmask 255.255.255.0 up"),
+            15,
+        )?;
+    }
+    let suffix = if remote { " remote" } else { "" };
     let attempt = |label: &str, token: &str, port: u16, allowed: bool| -> Result<()> {
         let name = format!("{label}-{epoch}");
         let mut child = run.launch_query(
             node.tunnel()
-                .arg(format!("/bin/aos-owner {token} {epoch} {port}")),
+                .arg(format!("/bin/aos-owner {token} {epoch} {port}{suffix}")),
             &name,
         )?;
         child.finish(20).with_context(|| format!("start {name}"))?;
@@ -377,7 +414,10 @@ fn launch(run: &Run, node: &Machine, id: &str, epoch: u8, service: u16) -> Resul
     if epoch == 2 {
         attempt("wrong-port", id, service ^ 1, false)?;
     }
-    attempt("permit", id, service, true)?;
+    // The remote replacement already claimed its single start during the stopped window.
+    if !remote || epoch != 2 {
+        attempt("permit", id, service, true)?;
+    }
     attempt("duplicate", id, service, false)
 }
 
@@ -523,7 +563,12 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
             .as_nanos() as u64
     );
     let mut store = Cluster::bootstrap(run, &id, false, &USERS)?;
-    permissions(&store)?;
+    let split = match std::env::var_os("AOS_RESOURCE_FENCE") {
+        None => false,
+        Some(value) if value == "1" => true,
+        _ => bail!("unexpected resource fence mode"),
+    };
+    permissions(&store, split)?;
     let first_key = std::env::var("AOS_FENCE_FIRST").unwrap_or_else(|_| "storage".to_owned());
     let order = match first_key.as_str() {
         "storage" => ["storage", "network"],
@@ -551,6 +596,9 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     let disk = store.private.path().join("disk.raw");
     File::create_new(&disk)?.set_len(8192 * 512)?;
     let service = port()?;
+    if split {
+        return resources::test(run, store, &disk, service, order);
+    }
     let mut arbiter = Machine::prepare(run, &store, "arbiter", None)?;
     arbiter.resume(run)?;
     decide(run, &arbiter, "absent", &id, 1, service, false)?;
@@ -568,7 +616,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     decide(run, &arbiter, "wrong-port", &id, 1, service ^ 1, false)?;
     decide(run, &arbiter, "place", &id, 1, service, true)?;
     verify_voters(run, &arbiter, &id, 1, None)?;
-    launch(run, &old, &id, 1, service)?;
+    launch(run, &old, &id, 1, service, false)?;
     let before = progress(run, service, &id, 1, 0)?;
     old.monitor
         .call("set_link", json!({"name":"management","up":false}))?;
@@ -690,7 +738,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     decide(run, &arbiter, "replay", &id, 2, service, false)?;
     verify_voters(run, &arbiter, &id, 2, Some(retired))?;
     new.resume(run)?;
-    launch(run, &new, &id, 2, service)?;
+    launch(run, &new, &id, 2, service, false)?;
     let last = progress(run, service, &id, 2, first + 2)?;
     new.monitor.quit(&mut new.process)?;
     arbiter.monitor.quit(&mut arbiter.process)?;

@@ -23,28 +23,14 @@ static void record(char *buf, unsigned seq, char epoch, const char *id)
     snprintf(buf, SECTOR, "aos %s %c %u\n", id, epoch, seq);
 }
 
+#include "fence_txn.h"
+
 // Consume a single start in this VM, before opening its volume. The
 // loopback tunnel carries the mTLS connection only during admission.
 static int transact(const char *id, char epoch, unsigned service, int arbiter)
 {
-    int in[2], out[2], status;
-    if (pipe(in) || pipe(out)) err(1, "transaction pipes");
-    pid_t pid = fork();
-    if (pid < 0) err(1, "fork");
-    if (!pid) {
-        if (dup2(in[0], 0) < 0 || dup2(out[1], 1) < 0) _exit(1);
-        close(in[0]); close(in[1]); close(out[0]); close(out[1]);
-        setenv("ETCDCTL_API", "3", 1);
-        execl("/bin/etcdctl", "etcdctl", "--command-timeout=6s",
-              "--endpoints=https://127.0.0.1:2379,https://127.0.0.2:2380,https://127.0.0.3:2381", "--insecure-transport=false",
-              "--cacert=/etc/member.crt", "--cert=/etc/client.crt",
-              "--key=/etc/client.key", "txn", (char *)NULL);
-        _exit(1);
-    }
-    close(in[0]); close(out[1]);
-    FILE *input = fdopen(in[1], "w");
-    FILE *output = fdopen(out[0], "r");
-    if (!input || !output) err(1, "transaction");
+    struct fence_txn tx;
+    FILE *input = begin_txn(&tx);
     if (arbiter) {
         // Only the arbiter credential can publish ownership. A controller
         // may propose its own epoch but cannot supply the transaction.
@@ -65,16 +51,7 @@ static int transact(const char *id, char epoch, unsigned service, int arbiter)
         fprintf(input, "\nput owner %s-%c\n\nget owner\n\n", id, epoch);
     else
         fprintf(input, "\nput start/%c %s-%c\n\nget owner\n\n", epoch, id, epoch);
-    if (fclose(input)) err(1, "send");
-    char answer[128];
-    size_t n = fread(answer, 1, sizeof answer - 1, output);
-    if (!feof(output) || ferror(output) || fclose(output) ||
-        waitpid(pid, &status, 0) != pid || status != 0) errx(1, "unconfirmed permit");
-    answer[n] = 0;
-    if (n == strlen("SUCCESS\n\nOK\n") && !memcmp(answer, "SUCCESS\n\nOK\n", n)) return 1;
-    if (strcmp(answer, "FAILURE\n\n") &&
-        strncmp(answer, "FAILURE\n\nowner\n", strlen("FAILURE\n\nowner\n"))) errx(1, "bad response");
-    return 0;
+    return finish_txn(&tx, input);
 }
 
 int main(int argc, char **argv)
@@ -87,9 +64,16 @@ int main(int argc, char **argv)
     if (service < 1024 || service > 65535) return 1;
     const char *id = argv[1];
     char epoch = argv[2][0], buf[SECTOR], expected[SECTOR];
-    if (argc == 5) {
+    int pending = argc == 5 && !strcmp(argv[4], "wait-start") && epoch == '2';
+    int remote = pending || (argc == 5 && !strcmp(argv[4], "remote"));
+    if (argc == 5 && !remote) {
         int wait = !strcmp(argv[4], "await");
-        if (!wait && strcmp(argv[4], "decide")) return 1;
+        if (!strcmp(argv[4], "armed") && epoch == '2') {
+            puts("armed");
+            fflush(stdout);
+            char barrier;
+            if (read(0, &barrier, 1) != 1 || barrier != '!') return 1;
+        } else if (!wait && strcmp(argv[4], "decide")) return 1;
         for (unsigned i = 0; i < 80; ++i) {
             if (transact(id, epoch, service, 1)) {
                 puts("ownership committed");
@@ -107,9 +91,21 @@ int main(int argc, char **argv)
         }
         errx(1, "ownership deadline");
     }
-    if (!transact(id, epoch, service, 0)) {
-        puts("start refused");
-        return 0;
+    for (unsigned i = 0; !transact(id, epoch, service, 0); ++i) {
+        if (!pending) {
+            puts("start refused");
+            return 0;
+        }
+        if (!i) {
+            puts("start pending");
+            fflush(stdout);
+        }
+        if (i >= 79) errx(1, "start deadline");
+        usleep(250000);
+    }
+    if (remote) {
+        execl("/bin/aos-custody", "aos-custody", "writer", argv[1], argv[2], (char *)NULL);
+        err(1, "remote writer unavailable");
     }
     char serial[32];
     FILE *s = fopen("/sys/block/vda/serial", "r");

@@ -4033,3 +4033,33 @@ For the four non-lab management roles require the enrolled key to obtain
 the administrative shell and then fail a reverse TCP forwarding request
 with the explicit OpenSSH forwarding error. A timeout or authentication
 failure cannot count as rejection.
+
+## Live-source resource fencing (#495)
+
+Keep the five-VM crash test. In a separate QEMU scenario start a storage
+VM with the only disk and a network VM with the only public service port.
+Connect both workers over private per-resource links with mutually
+authenticated peers. Exercise both orders of irreversible withdrawal
+during a management partition with the original worker still issuing
+data requests. Require an explicit refusal of the new worker before
+activation and repeated old-worker refusals at both servers after
+promotion. Never infer isolation from timeouts. Reject replayed grants,
+cross-role proof writes, duplicate starts, stale epochs and takeover with
+either proof absent. Check full synced sector history and the clean suffix.
+Keep controller loss, elected voter loss and the diagnostic SSH regressions.
+Record the remaining common host and provisioning trust boundary.
+
+After the two pilot orders, unlink the resource and worker provisioning
+keys and initrds from private scratch once booted. After activation remove
+the arbiter and remaining voters. Suspend only the disposable scenario
+process and require an independent observer to read advancing epoch-two
+sequence numbers on the public socket while Linux reports it stopped.
+Verify both resource servers still reject the old worker. A pause does
+not establish recovery from supervisor death or physical host loss.
+
+For promotion under suspension, pre-arm the arbiter, receiver and two
+custodians only after both proofs. Require the receiver and servers to
+report an explicit failed comparison first. Permit one fixed arbiter
+request over a private stream only after the observer sees the stopped
+worker. Require six increments from the replacement before resuming.
+Then repeat the independent read with the arbiter and all voters gone.

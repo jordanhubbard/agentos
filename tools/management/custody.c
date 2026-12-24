@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Private disposable fence lab. One server, one resource, no restart or snapshots.
+#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <openssl/ssl.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/ioctl.h>
+#include <sys/un.h>
+#include "fence_txn.h"
+
+enum { COUNT = 8192, SECTOR = 512, QUERY = 1, UPDATE = 2 };
+static const char *id;
+static const char *roles[] = {"alpha", "beta", "storage", "network"};
+static unsigned role, port, active, next, refused[2], invalid;
+static int disk = -1;
+static char record[SECTOR];
+static const struct sockaddr_un control = {.sun_family = AF_UNIX, .sun_path = "/run/custody"};
+
+struct channel {
+    SSL_CTX *ctx;
+    X509 *pin;
+};
+static struct channel channels[2];
+
+// The run provisions a distinct, self-signed data identity per participant.
+// No TLS trust roots or private keys from the quorum are shared with data RPC.
+static void setup(unsigned lane, int wrong)
+{
+    unsigned peer = role < 2 ? lane + 2 : lane;
+    char path[64];
+    snprintf(path, sizeof path, "/etc/%s.data.crt", roles[peer]);
+    FILE *cert = fopen(path, "r");
+    SSL_CTX *ctx = SSL_CTX_new(TLS_method());
+    if (!cert || !ctx || !(channels[lane].pin = PEM_read_X509(cert, NULL, NULL, NULL)) ||
+        !SSL_CTX_set_min_proto_version(ctx, TLS1_3_VERSION) ||
+        SSL_CTX_load_verify_locations(ctx, path, NULL) != 1 ||
+        SSL_CTX_use_certificate_file(ctx, wrong ? "/etc/other.crt" : "/etc/data.crt",
+                                     SSL_FILETYPE_PEM) != 1 ||
+        SSL_CTX_use_PrivateKey_file(ctx, wrong ? "/etc/other.key" : "/etc/data.key",
+                                    SSL_FILETYPE_PEM) != 1 ||
+        !SSL_CTX_check_private_key(ctx))
+        errx(1, "data credentials");
+    fclose(cert);
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, NULL);
+    SSL_CTX_set_num_tickets(ctx, 0);
+    channels[lane].ctx = ctx;
+}
+
+static SSL *session(int fd, unsigned lane)
+{
+    struct timeval limit = {.tv_sec = 2};
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit) ||
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit))
+        err(1, "timeout");
+    SSL *s = SSL_new(channels[lane].ctx);
+    if (!s || SSL_set_fd(s, fd) != 1)
+        errx(1, "TLS socket");
+    if ((role < 2 ? SSL_connect(s) : SSL_accept(s)) == 1 && SSL_get_verify_result(s) == X509_V_OK &&
+        SSL_get0_peer_certificate(s) && !X509_cmp(SSL_get0_peer_certificate(s), channels[lane].pin))
+        return s;
+    SSL_free(s);
+    return NULL;
+}
+
+static int endpoint(unsigned subnet, int server)
+{
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(8181)};
+    char ip[32];
+    if (subnet)
+        snprintf(ip, sizeof ip, "10.73.%u.1", subnet);
+    else
+        strcpy(ip, "10.0.3.15");
+    if (fd < 0 || !inet_aton(ip, &addr.sin_addr))
+        err(1, "endpoint");
+    if (server) {
+        if (bind(fd, (void *)&addr, sizeof addr) || listen(fd, 8))
+            err(1, "bind %s", ip);
+    } else if (connect(fd, (void *)&addr, sizeof addr))
+        err(1, "connect %s", ip);
+    return fd;
+}
+
+// One fixed request per authenticated connection. The lane determines
+// epoch. No request can select another disk, peer, offset range or listener.
+static void serve(int listener, unsigned lane)
+{
+    int fd = accept4(listener, NULL, NULL, SOCK_CLOEXEC);
+    if (fd < 0)
+        err(1, "accept");
+    SSL *s = session(fd, lane);
+    uint32_t request[2], reply = UINT32_MAX;
+    if (!s)
+        ++invalid;
+    else if (SSL_read(s, request, sizeof request) == sizeof request) {
+        uint32_t op = ntohl(request[0]), seq = ntohl(request[1]);
+        if (active != lane + 1) {
+            if (op == UPDATE)
+                ++refused[lane];
+        } else if (op == QUERY) {
+            reply = next;
+        } else if (op == UPDATE && seq < COUNT && (disk >= 0 ? seq == next : seq >= next)) {
+            memset(record, 0, sizeof record);
+            snprintf(record, sizeof record, "aos %s %u %u\n", id, active, seq);
+            if (disk >= 0 &&
+                (pwrite(disk, record, SECTOR, seq * SECTOR) != SECTOR || fdatasync(disk)))
+                err(1, "sync");
+            reply = next = seq + 1;
+        }
+        reply = htonl(reply);
+        (void)SSL_write(s, &reply, sizeof reply);
+    }
+    SSL_free(s);
+    close(fd);
+}
+
+static uint32_t call(unsigned lane, unsigned op, uint32_t seq, int wrong)
+{
+    int fd = endpoint(1 + 2 * lane + role, 0);
+    SSL *s = session(fd, lane);
+    uint32_t request[] = {htonl(op), htonl(seq)}, reply = 0;
+    int ok = s && SSL_write(s, request, sizeof request) == sizeof request &&
+             SSL_read(s, &reply, sizeof reply) == sizeof reply;
+    SSL_free(s);
+    close(fd);
+    if (ok == wrong)
+        errx(1, "unexpected TLS outcome");
+    return ntohl(reply);
+}
+
+static void writer(void)
+{
+    puts("start permitted");
+    fflush(stdout);
+    if (daemon(0, 0))
+        err(1, "writer");
+    uint32_t seq = UINT32_MAX;
+    for (int i = 0; i < 100 && seq == UINT32_MAX; ++i) {
+        usleep(200000);
+        seq = call(0, QUERY, 0, 0);
+    }
+    if (seq >= COUNT || (role == 0) != (seq == 0))
+        errx(1, "wrong continuation");
+    while (seq < COUNT) {
+        uint32_t synced = call(0, UPDATE, seq, 0);
+        // Keep submitting to both servers after a fence. Never advertise
+        // an unsynced sector. The duplicate is deliberately stale.
+        if (synced == UINT32_MAX) {
+            if (seq)
+                (void)call(1, UPDATE, seq - 1, 0);
+        } else {
+            if (synced != seq + 1)
+                errx(1, "wrong receipt");
+            uint32_t published = call(1, UPDATE, seq, 0);
+            if (published != synced && published != UINT32_MAX)
+                errx(1, "wrong publication");
+            seq = synced;
+        }
+        usleep(200000);
+    }
+}
+
+// The event loop serializes control with all I/O. A seal clears the route
+// or flushes the disk before publishing evidence. A failed compare or lost
+// response cannot reopen the previous epoch.
+static int transition(unsigned step)
+{
+    int seal = step == 0;
+    unsigned epoch = seal ? 1 : step;
+    const char *key = roles[role];
+    if (seal) {
+        if (active != 1)
+            return 0;
+        active = 0;
+        memset(record, 0, sizeof record);
+        if (disk >= 0 && fdatasync(disk))
+            err(1, "seal");
+    } else if (step > 2 || active != 0)
+        return 0;
+    struct fence_txn tx;
+    FILE *f = begin_txn(&tx);
+    fprintf(f, "value(\"owner\") = \"%s-%u\"\nvalue(\"start/%u\") = \"%s-%u\"\n", id, epoch, epoch,
+            id, epoch);
+    if (seal) {
+        fprintf(f, "value(\"intent/2\") = \"%s-2-%u\"\nversion(\"%s\") = \"0\"\n", id, port, key);
+        fprintf(f, "\nput %s %s-1-beta", key, id);
+        if (role == 3)
+            fprintf(f, "-%u", port);
+    } else {
+        if (step == 1)
+            fprintf(f, "version(\"%s\") = \"0\"\n", key);
+        else
+            fprintf(f,
+                    "value(\"storage\") = \"%s-1-beta\"\nvalue(\"network\") = \"%s-1-beta-%u\"\n",
+                    id, id, port);
+        fprintf(f, "version(\"grant/%s/%u\") = \"0\"\n\nput grant/%s/%u %s", key, epoch, key, epoch,
+                id);
+    }
+    fputs("\n\nget owner\n\n", f);
+    if (!finish_txn(&tx, f))
+        return 0;
+    active = step;
+    return 1;
+}
+
+static int local(void)
+{
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    if (fd < 0)
+        err(1, "control");
+    return fd;
+}
+
+static void server(void)
+{
+    if (role == 2) {
+        char serial[32];
+        FILE *file = fopen("/sys/block/vda/serial", "r");
+        if (!file || fscanf(file, "%31s", serial) != 1 || strcmp(serial, id))
+            errx(1, "disk serial");
+        fclose(file);
+        disk = open("/dev/vda", O_RDWR | O_CLOEXEC | O_DSYNC | O_EXCL);
+        uint64_t size;
+        if (disk < 0 || ioctl(disk, BLKGETSIZE64, &size) || size != COUNT * SECTOR)
+            err(1, "disk");
+        static char contents[COUNT * SECTOR];
+        if (pread(disk, contents, sizeof contents, 0) != sizeof contents)
+            err(1, "scan");
+        for (size_t i = 0; i < sizeof contents; ++i)
+            if (contents[i])
+                errx(1, "nonempty disk");
+    }
+    unsigned first = 1 + 2 * (role - 2);
+    struct pollfd p[] = {{local(), POLLIN, 0},
+                         {endpoint(first, 1), POLLIN, 0},
+                         {endpoint(first + 1, 1), POLLIN, 0},
+                         {role == 3 ? endpoint(0, 1) : -1, POLLIN, 0}};
+    if (bind(p[0].fd, (void *)&control, sizeof control) || listen(p[0].fd, 4))
+        err(1, "control");
+    if (daemon(0, 0))
+        err(1, "daemon");
+    for (;;) {
+        if (poll(p, 4, -1) < 0)
+            err(1, "poll");
+        if (p[0].revents & POLLIN) {
+            int fd = accept4(p[0].fd, NULL, NULL, SOCK_CLOEXEC);
+            unsigned step;
+            if (fd < 0 || read(fd, &step, sizeof step) != sizeof step)
+                err(1, "command");
+            if (step == 3)
+                dprintf(fd, "%u %u %u %u %u\n", active, next, refused[0], refused[1], invalid);
+            else
+                dprintf(fd, "%s\n", transition(step) ? "applied" : "refused");
+            close(fd);
+        }
+        for (int i = 1; i <= 2; ++i)
+            if (p[i].revents & POLLIN)
+                serve(p[i].fd, i - 1);
+        if (p[3].revents & POLLIN) {
+            int fd = accept4(p[3].fd, NULL, NULL, SOCK_NONBLOCK);
+            if (fd < 0)
+                err(1, "public accept");
+            if (active && record[0])
+                (void)send(fd, record, strlen(record), MSG_NOSIGNAL);
+            close(fd);
+        }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    signal(SIGPIPE, SIG_IGN);
+    int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
+    if (wait || (argc == 2 && strlen(argv[1]) == 1 && strchr("0123", argv[1][0]))) {
+        unsigned step = wait ? 2u : (unsigned)(argv[1][0] - '0');
+        for (unsigned i = 0; i < 80; ++i) {
+            int fd = local();
+            char buf[128];
+            if (connect(fd, (void *)&control, sizeof control) ||
+                write(fd, &step, sizeof step) != sizeof step)
+                err(1, "command");
+            ssize_t n = read(fd, buf, sizeof buf);
+            close(fd);
+            if (wait && n == 8 && !memcmp(buf, "refused\n", 8)) {
+                if (!i) {
+                    puts("grant pending");
+                    fflush(stdout);
+                }
+                usleep(250000);
+                continue;
+            }
+            if (n <= 0 || write(1, buf, n) != n)
+                err(1, "response");
+            return 0;
+        }
+        errx(1, "grant deadline");
+    }
+    if (argc != 4 || strlen(argv[2]) != 16 || strspn(argv[2], "0123456789abcdef") != 16)
+        return 1;
+    id = argv[2];
+    int wrong = !strcmp(argv[1], "wrong");
+    if (!strcmp(argv[1], "storage") || !strcmp(argv[1], "network")) {
+        role = !strcmp(argv[1], "storage") ? 2 : 3;
+        port = strtoul(argv[3], NULL, 10);
+        if (port < 1024 || port > 65535)
+            return 1;
+    } else {
+        if (strcmp(argv[3], "1") && strcmp(argv[3], "2"))
+            return 1;
+        role = argv[3][0] - '1';
+    }
+    setup(0, wrong);
+    setup(1, wrong);
+    if (role >= 2)
+        server();
+    else if (!strcmp(argv[1], "writer"))
+        writer();
+    else if (wrong || !strcmp(argv[1], "denied")) {
+        for (unsigned i = 0; i < 2; ++i)
+            if (call(i, UPDATE, 0, wrong) != UINT32_MAX && !wrong)
+                return 1;
+        puts(wrong ? "wrong certificate refused" : "inactive refused");
+    } else
+        return 1;
+    return 0;
+}
