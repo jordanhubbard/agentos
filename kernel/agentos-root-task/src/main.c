@@ -2391,7 +2391,7 @@ static seL4_Error setup_vmm_guest_vcpu(const pd_desc_t *pd,
               schedcontrol_for_node(bi, sched_node_for_pd(pd)),
               (seL4_SchedContext)guest_sc_slot,
               AOS_GUEST_CLIENT_BUDGET_US(pd_is_secondary_guest_vmm(pd) ? 1u : 0u),
-              VMM_SC_PERIOD_US,
+              AOS_GUEST_CLIENT_PERIOD_US(pd_is_secondary_guest_vmm(pd) ? 1u : 0u),
               AOS_GUEST_EXTRA_REFILLS,
               0u,
               0u);
@@ -3691,8 +3691,13 @@ void root_task_main(const seL4_BootInfo *bi)
     const char *bindings[SYSTEM_MAX_PDS];
 #ifdef AGENTOS_RECEIVER_NET20
     bool net_binding[SYSTEM_MAX_PDS];
+#ifdef AGENTOS_RECEIVER_GUEST10
+    enum { net_budget = 600, net_period = 20000 };
+    _Static_assert(net_budget * 100u == 3u * net_period, "network share changed");
+#else
     enum { net_budget = 200, net_period = 20000 };
     _Static_assert(net_budget * 100u == net_period, "network share changed");
+#endif
 #endif
 #if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
     enum { service_budget = 2500, service_period = 250000 };
@@ -3733,7 +3738,11 @@ void root_task_main(const seL4_BootInfo *bi)
 #elif defined(AGENTOS_RECEIVER_IO10)
                 const char *prefix = "[rt] receiver 100/10000 ";
 #elif defined(AGENTOS_RECEIVER_NET20)
+#ifdef AGENTOS_RECEIVER_GUEST10
+                const char *prefix = net_binding[j] ? "[rt] receiver 600/20000 " :
+#else
                 const char *prefix = net_binding[j] ? "[rt] receiver 200/20000 " :
+#endif
                                                      "[rt] receiver 1000/100000 ";
 #else
                 const char *prefix = "[rt] receiver 1000/100000 ";
@@ -4190,7 +4199,13 @@ void root_task_main(const seL4_BootInfo *bi)
                 serial_log_t *log = root_diagnostic_log();
                 if (!log || sc_budget != AOS_PRIMARY_MONITOR_BUDGET_US || sc_period != 10000u || !frequent_refills) return;
 #ifdef AGENTOS_RECEIVER_GUEST40
-                _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US * 10u + AOS_GUEST_CLIENT_BUDGET_US(0) == 50000u &&
+                _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US == 1000u &&
+#ifdef AGENTOS_RECEIVER_GUEST10
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 2u + net_budget * 2u == 8400u &&
+#else
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 5u == AOS_GUEST_CLIENT_PERIOD_US(0) * 2u &&
+#endif
+                               AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u &&
                                AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u, "pair CPU contract changed");
                 serial_log_puts(log, "[rt] receiver primary VMM only 1000/10000\n");
 #else
@@ -5677,7 +5692,13 @@ void root_task_main(const seL4_BootInfo *bi)
                 _Static_assert(VMM_SC_BUDGET_US == 25000u && VMM_SC_PERIOD_US == 100000u,
                                "invalid long refill profile");
 #ifdef AGENTOS_RECEIVER_GUEST40
+#ifdef AGENTOS_RECEIVER_GUEST10
+                _Static_assert(AOS_GUEST_CLIENT_PERIOD_US(0) == 10000u, "invalid primary period");
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 3600/10000\n");
+#else
+                _Static_assert(AOS_GUEST_CLIENT_PERIOD_US(0) == 100000u, "invalid primary period");
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 40000/100000\n");
+#endif
 #else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");
 #endif

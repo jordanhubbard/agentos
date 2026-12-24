@@ -715,6 +715,16 @@ The sum of the nominal shares does not guarantee admission safety
 or bound interference from other scheduling contexts. This profile
 requires explicit selection and has no physical qualification.
 
+The [seven-net20-guest36 profile](qualification/dec24/guest-period/README.md)
+reserves 3.6 ms per 10 ms for primary guest execution. Each of net_pd
+and net_virt gets 0.6 ms per 20 ms. Their combined share with the
+primary guest stays at 42%. The primary monitor remains at 1 ms per
+10 ms and the secondary guest retains 25 ms per 100 ms. The root task
+and vm_manager select budget and period by client. Capabilities are
+unchanged. Admit this contract explicitly before launch. A receiver
+with this profile cannot promise a previously contracted 40% guest
+share. Shorter periods may increase refill overhead.
+
 The optional seven-io10 receiver keeps the seven-guest40 split and
 changes the MCS periods for net_pd, net_virt, serial_pd, serial_virt,
 virtio_blk, blk_virt and block_pd. Each receives 100 µs per 10 ms.

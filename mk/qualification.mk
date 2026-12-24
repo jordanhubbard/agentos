@@ -209,6 +209,15 @@ qualification-check-live-migration:
 qualification-check-live-fence:
 	@set -f; cargo xtask check-live-fence -- $$FENCE_PAIRS
 
+# Offline replay only. Live runs require the isolated management lab.
+.PHONY: qualification-check-live-net36
+qualification-check-live-net36:
+	cargo test -p xtask --test live_fence
+	@set -eu; pairs=; for n in 1 2 3; do \
+	  d=docs/qualification/dec24/guest-period/b$$n; \
+	  pairs="$$pairs $$d $$d/guest"; \
+	done; FENCE_PAIRS="$$pairs" $(MAKE) qualification-check-live-fence
+
 .PHONY: qualification-check-soak
 qualification-check-soak:
 	@test -n "$$SOAK_RUN" && test -n "$$SOAK_REVISION" || { echo "set SOAK_RUN and SOAK_REVISION"; exit 1; }

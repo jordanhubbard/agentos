@@ -1365,6 +1365,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             source = Some(period.to_owned());
         }
         if let Some(period) = v.get("receiver_period") {
+            let net20 = matches!(period.as_str(), Some("seven-net20" | "seven-net20-guest36"));
             // Require both guest and monitor markers for the split reservation.
             // Check other profiles too when the original serial log is available.
             let serial = dir.join("target.serial");
@@ -1373,7 +1374,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     || period == "seven-io10"
                     || period == "seven-ring"
                     || period == "seven-path"
-                    || period == "seven-net20"
+                    || net20
                     || serial.try_exists()?)
             {
                 let output = fs::read_to_string(serial).context("missing receiver serial")?;
@@ -1385,10 +1386,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     actual == *v,
                     "receiver serial disagrees with scheduling receipt"
                 );
-                if period == "seven-ring" || period == "seven-path" || period == "seven-net20" {
+                if period == "seven-ring" || period == "seven-path" || net20 {
                     check_ring_output(&output)?;
                 }
-                if period == "seven-path" || period == "seven-net20" {
+                if period == "seven-path" || net20 {
                     let path = receiver_path(&output, &e["receiver_rx"])?;
                     ensure!(e["receiver_path"] == path, "receiver path changed");
                     row["receiver_path"] = path;
@@ -1407,7 +1408,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                         || period == "seven-io10"
                         || period == "seven-ring"
                         || period == "seven-path"
-                        || period == "seven-net20"
+                        || net20
                         || fast)
                         && v["short_vcpu"] == fast
                         && v["short_monitor_only"] == !fast
@@ -1865,7 +1866,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     }
     if matches!(source.as_deref(), Some("live-100" | "live-250")) {
         ensure!(
-            row["receiver_period"] == "seven-net20",
+            matches!(
+                row["receiver_period"].as_str(),
+                Some("seven-net20" | "seven-net20-guest36")
+            ),
             "incompatible target period"
         );
     }

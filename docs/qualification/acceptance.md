@@ -4430,6 +4430,30 @@ require the same held-write, ownership, integrity and timing evidence.
 Never pool grouped and sector samples. Keep the independent fault
 campaign tied to its exact worker binary.
 
+### Primary receiver cadence (#497)
+
+In a distinct opt-in ARM receiver profile, compare a 4 ms reservation
+every 10 ms with 40 ms every 100 ms for guest zero. Keep 56 extra
+refills, the primary monitor at 1 ms every 10 ms, secondary reservation
+and all seven service budgets unchanged. Check both allocation and
+reconfiguration, reject mismatched serial markers and mixed series.
+Use the grouped, challenged held-write lab with the existing three
+withdrawals, individual application, stop and total limits, integrity,
+authority and retry gates. Repeat arbiter loss at all three boundaries.
+No default or physical scheduling claim follows from these measurements.
+
+### Network reservation diagnostic (#497)
+
+Use a disposable receiver variant with an explicitly different guest
+contract. Assign the primary guest 36% instead of 40% and the two
+network services 3% each instead of 1% each. Keep the sum at 42%,
+the monitor at 10% and the other five services at 1% each. Preserve
+secondary reservations, the 10 ms primary period, the 20 ms network
+period, authority and all workload and timing limits. Require exact
+per-client host checks, compiler and serial evidence, three ordered
+transfers and the same failure cases. Reject mixed reservations.
+Never reduce an admitted guest's budget to enable this experiment.
+
 ### Requester scheduling window (#492)
 
 On the same paired control revision as the collector pilot, change

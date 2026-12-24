@@ -122,6 +122,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-ring"
             | "seven-path"
             | "seven-net20"
+            | "seven-net20-guest36"
             | "eight"
     );
     if combined || profile == "net" {
@@ -150,7 +151,10 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
     let fast = profile == "seven-refill-10ms";
     let io10 = profile == "seven-io10";
-    let ring = matches!(profile, "seven-ring" | "seven-path" | "seven-net20");
+    let ring = matches!(
+        profile,
+        "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+    );
     ensure!(
         serial
             .lines()
@@ -167,7 +171,9 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .filter_map(|s| s.strip_prefix("[rt] receiver guest extra refills "));
     ensure!(
         capacity.next()
-            == refill.then_some(if guest40 {
+            == refill.then_some(if profile == "seven-net20-guest36" {
+                "56 3600/10000"
+            } else if guest40 {
                 "56 40000/100000"
             } else if fast {
                 "56 2500/10000"
@@ -199,8 +205,14 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             let (share, name) = line.split_once(' ').context("missing receiver service")?;
             let expected = if io10 {
                 "100/10000"
-            } else if profile == "seven-net20" && matches!(name, "net_pd" | "net_virt") {
-                "200/20000"
+            } else if matches!(profile, "seven-net20" | "seven-net20-guest36")
+                && matches!(name, "net_pd" | "net_virt")
+            {
+                if profile == "seven-net20-guest36" {
+                    "600/20000"
+                } else {
+                    "200/20000"
+                }
             } else {
                 "1000/100000"
             };
@@ -230,7 +242,7 @@ fn period_profile() -> Result<String> {
     ensure!(
         !matches!(
             profile.as_str(),
-            "seven-ring" | "seven-path" | "seven-net20"
+            "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
         ) || guest_clock::live(),
         "diagnostic logging requires live pages"
     );
@@ -2534,11 +2546,17 @@ pub(super) fn import_stopped(
             receipt["released"] = json!(true);
         }
         let period = period_profile()?;
-        if matches!(period.as_str(), "seven-ring" | "seven-path" | "seven-net20") {
+        if matches!(
+            period.as_str(),
+            "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+        ) {
             use crate::cmd_test::qualification::receiver_series;
             let output = fs::read_to_string(run.dir.join("target.serial"))?;
             receiver_series::check_ring_output(&output)?;
-            if matches!(period.as_str(), "seven-path" | "seven-net20") {
+            if matches!(
+                period.as_str(),
+                "seven-path" | "seven-net20" | "seven-net20-guest36"
+            ) {
                 receipt["receiver_path"] =
                     receiver_series::receiver_path(&output, &receipt["receiver_rx"])?;
             }
@@ -3453,6 +3471,17 @@ mod tests {
         assert!(check_period(&ring, "seven-ring").is_ok());
         let net20 = ring.replace("1000/100000 net_", "200/20000 net_");
         assert!(check_period(&net20, "seven-net20").is_ok());
+        let guest10 = net20
+            .replace("200/20000 net_", "600/20000 net_")
+            .replace("56 40000/100000", "56 3600/10000");
+        assert!(check_period(&guest10, "seven-net20-guest36").is_ok());
+        assert!(check_period(&net20, "seven-net20-guest36").is_err());
+        assert!(check_period(&guest10, "seven-net20").is_err());
+        assert!(check_period(
+            &guest10.replace("56 3600/", "56 3601/"),
+            "seven-net20-guest36"
+        )
+        .is_err());
         assert!(check_period(&net20, "seven-path").is_err());
         assert!(check_period(&ring, "seven-net20").is_err());
         assert!(check_period(

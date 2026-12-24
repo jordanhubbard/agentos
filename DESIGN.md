@@ -405,6 +405,11 @@ On ARM the virtio network device keeps a single level asserted for
 queue and carrier causes while its virtual IRQ occupies a list register.
 The [receiver experiment](docs/qualification/standby.md#receiver-network-irq-timing)
 checks this path in a reconstituted single-vCPU guest.
+The [receiver scheduling experiment](docs/qualification/dec24/guest-period/README.md)
+reserves 36% for primary guest execution in 10 ms periods and 3%
+for each network service in 20 ms periods. Initial allocation and subsequent configuration
+use the same per-client contract. Ordinary images retain their
+existing scheduling parameters.
 
 ## 4. VNET v2 routing and durable intent
 

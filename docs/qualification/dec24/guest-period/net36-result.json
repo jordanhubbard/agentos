@@ -1,0 +1,25 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 683925,
+  "error": null,
+  "evidence": {
+    "pairs": [
+      "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.RZnW26/_build/evidence/cluster-remote-fence-IVN2S2",
+      "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.RZnW26/_build/evidence/checkpoint-fp-move-67urDu",
+      "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.RZnW26/_build/evidence/cluster-remote-fence-MmALFV",
+      "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.RZnW26/_build/evidence/checkpoint-fp-move-HMTonT",
+      "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.RZnW26/_build/evidence/cluster-remote-fence-BTp1K1",
+      "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.RZnW26/_build/evidence/checkpoint-fp-move-aMZbee"
+    ],
+    "replay": "replay.log"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-live-series"
+}

@@ -1,0 +1,9 @@
+[rt] receiver 1000/100000 serial_pd
+[rt] receiver 1000/100000 virtio_blk
+[rt] receiver 1000/100000 block_pd
+[rt] receiver 1000/100000 blk_virt
+[rt] receiver 600/20000 net_pd
+[rt] receiver 600/20000 net_virt
+[rt] receiver 1000/100000 serial_virt
+[rt] receiver primary VMM only 1000/10000
+[rt] receiver guest extra refills 56 3600/10000

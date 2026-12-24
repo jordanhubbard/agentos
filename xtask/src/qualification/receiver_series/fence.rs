@@ -199,7 +199,10 @@ fn validate(
             && row["context_mode"] == true
             && row["pressure"] == true
             && row["ownership_replayed"] == true
-            && row["receiver_period"] == "seven-net20"
+            && matches!(
+                row["receiver_period"].as_str(),
+                Some("seven-net20" | "seven-net20-guest36")
+            )
             && row["receiver_cpu"].is_object(),
         "wrong live profile"
     );

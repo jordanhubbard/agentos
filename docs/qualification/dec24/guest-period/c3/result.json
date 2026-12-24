@@ -1,0 +1,24 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 230739,
+  "error": null,
+  "evidence": {
+    "destination": 127,
+    "first_witness": "storage",
+    "guest_io": false,
+    "instance": "18f436cc0736ae9c",
+    "live_io": true,
+    "scope": "single host, live source, separate storage and publication VMs",
+    "sealed": 461,
+    "source": 461
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}

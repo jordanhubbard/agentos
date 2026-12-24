@@ -23,5 +23,9 @@ stream/*.patch -text -whitespace
 stream/*/guest/*.serial -text -whitespace
 stream/*/guest/*.console -text -whitespace
 stream/*/guest/events.jsonl -text -whitespace
+guest-period/*.patch -text -whitespace
+guest-period/*/guest/*.serial -text -whitespace
+guest-period/*/guest/*.console -text -whitespace
+guest-period/*/guest/events.jsonl -text -whitespace
 trace-requester/*.patch -text -whitespace
 trace-requester/*.txt -text -whitespace

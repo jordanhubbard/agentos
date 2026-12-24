@@ -1,0 +1,7 @@
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+test cmd_test::qualification::handoff::checkpoint::import::tests::receiver_requires_exact_service_set ... ok
+test result: ok. 410 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.40s

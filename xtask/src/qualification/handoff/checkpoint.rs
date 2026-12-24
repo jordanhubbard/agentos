@@ -237,7 +237,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                         | "seven-io10"
                         | "seven-ring"
                         | "seven-path"
-                        | "seven-net20")
+                        | "seven-net20"
+                        | "seven-net20-guest36")
                 )
                 && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1")
                 && std::env::var("AOS_FP_VERIFY").as_deref() == Ok("parallel")
@@ -449,7 +450,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var("AOS_RESERVED_EVENTS").as_deref() == Ok("1")
             && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
             && std::env::var("AOS_FP_BACKOFF").as_deref() == Ok("drain")
-            && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20")
+            && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36"))
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => {
                 if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
         },

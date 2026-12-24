@@ -146,7 +146,90 @@ fn independent_owner_start_and_grants() -> Result<()> {
     check_interruptions("held-write/h250", true, None)?;
     check_interruptions("held-write/h100", true, None)?;
     check_interruptions("stream/loss-", true, Some("w1"))?;
-    check_interruptions("stream/group-loss-", true, Some("x1"))
+    check_interruptions("stream/group-loss-", true, Some("x1"))?;
+    check_interruptions("guest-period/loss-", true, Some("c1"))?;
+    check_interruptions("guest-period/net-loss-", true, Some("b1"))
+}
+
+// A correct worker manifest does not identify either scheduling binary.
+// Check the two compile commands and the root task's actual serial report.
+fn check_guest_period(dir: &Path, redistributed: bool) -> Result<()> {
+    let (profile, guest, network) = if redistributed {
+        ("seven-net20-guest36", "56 3600/10000", "600/20000")
+    } else {
+        ("seven-net20-guest10", "56 4000/10000", "200/20000")
+    };
+    let flags = fs::read_to_string(dir.join("compiler.txt"))?;
+    for object in ["/rt_main.o", "/vm_manager.o"] {
+        let mut commands = flags.lines().filter(|line| line.ends_with(object));
+        let command = commands.next().context("missing scheduler compile")?;
+        ensure!(commands.next().is_none(), "ambiguous scheduler compile");
+        for feature in ["GUEST10", "GUEST40", "REFILLS"] {
+            let flag = format!("-DAGENTOS_RECEIVER_{feature}=1");
+            ensure!(
+                command.split_whitespace().any(|word| word == flag),
+                "missing {flag}"
+            );
+        }
+    }
+    let serial = fs::read_to_string(dir.join("scheduling.txt"))?;
+    for (kind, value) in [
+        ("guest extra refills", guest),
+        ("primary VMM only", "1000/10000"),
+    ] {
+        let prefix = format!("[rt] receiver {kind} ");
+        let mut matches = serial.lines().filter_map(|s| s.strip_prefix(&prefix));
+        ensure!(
+            matches.next() == Some(value) && matches.next().is_none(),
+            "wrong {kind}"
+        );
+    }
+    for name in ["net_pd", "net_virt"] {
+        let mut lines = serial.lines().filter(|s| s.ends_with(&format!(" {name}")));
+        ensure!(
+            lines.next() == Some(format!("[rt] receiver {network} {name}").as_str())
+                && lines.next().is_none(),
+            "wrong {name} reservation"
+        );
+    }
+    let records = events(dir)?;
+    unique(
+        &records,
+        json!({"receiver_period":profile,"guest_extra_refills":56}),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn paired_receiver_reservations() -> Result<()> {
+    let base =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/guest-period");
+    let mut instances = BTreeSet::new();
+    for (prefix, redistributed) in [("c", false), ("b", true)] {
+        for trial in 1..=3 {
+            let dir = base.join(format!("{prefix}{trial}"));
+            let guest = dir.join("guest");
+            check_guest_period(&guest, redistributed)?;
+            assert!(check_guest_period(&guest, !redistributed).is_err());
+            let serial = fs::read_to_string(guest.join("target.serial"))?;
+            let markers = serial
+                .lines()
+                .filter(|line| line.starts_with("[rt] receiver "))
+                .collect::<Vec<_>>()
+                .join("\n");
+            ensure!(markers == fs::read_to_string(guest.join("scheduling.txt"))?.trim_end());
+            let row: Value = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
+            let profile = if redistributed {
+                "seven-net20-guest36"
+            } else {
+                "seven-net20-guest10"
+            };
+            ensure!(row["receiver_period"] == profile);
+            ensure!(instances.insert(row["instance"].as_str().context("instance")?.to_owned()));
+            check_first_drain(&events(&guest)?)?;
+        }
+    }
+    Ok(())
 }
 
 fn check_first_drain(guest: &[Value]) -> Result<()> {
@@ -186,6 +269,11 @@ fn check_interruptions(prefix: &str, held: bool, reference: Option<&str>) -> Res
         let guest = events(&dir.join("guest"))?;
         if let Some(reference) = reference {
             let paired = dir.parent().context("missing series")?.join(reference);
+            if matches!(reference, "c1" | "b1") {
+                let redistributed = reference == "b1";
+                check_guest_period(&dir.join("guest"), redistributed)?;
+                assert!(check_guest_period(&dir.join("guest"), !redistributed).is_err());
+            }
             ensure!(
                 fs::read(dir.join("inputs.sha256"))? == fs::read(paired.join("inputs.sha256"))?,
                 "different worker inputs for {prefix}{point}"
