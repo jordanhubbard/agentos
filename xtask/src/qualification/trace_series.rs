@@ -290,6 +290,77 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    // Diagnostic only. Aggregation can hide failures of individual boots.
+    #[test]
+    fn quota_pressure_by_position() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/serial-quota/series");
+        let saved: Value = serde_json::from_slice(&fs::read(archive.join("offline.json"))?)?;
+        let temp = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        let mut passed = 0;
+        // Phase, position (first, second), mode (plain, traced).
+        let mut cells: [[[Vec<u32>; 2]; 2]; 3] = Default::default();
+        for n in 1..=BOOTS {
+            let rc = format!("{n}.rc");
+            fs::copy(archive.join(&rc), temp.path().join(rc))?;
+            let mut raw = String::new();
+            GzDecoder::new(File::open(archive.join(format!("{n}.log.gz")))?)
+                .take(8 * 1024 * 1024 + 1)
+                .read_to_string(&mut raw)?;
+            fs::write(temp.path().join(format!("{n}.log")), &raw)?;
+            let mut row = read_boot(temp.path(), n, &mut seen, Profile::Paired)?;
+            for field in ["pressure_verified", "authority_verified"] {
+                assert_eq!(
+                    row.as_object_mut().unwrap().remove(field),
+                    Some(json!(true))
+                );
+            }
+            assert_eq!(row["schedule_verified"], true);
+            let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
+            assert_eq!(normalized, saved["samples"][n - 1], "boot {n}");
+            passed += usize::from(
+                ["publication", "batch", "combined"]
+                    .iter()
+                    .all(|k| row[k]["within_cost_target"] == true),
+            );
+            let (_, [(plain, traced), (batch, charged)]) = measurements(&raw, Profile::Paired)?;
+            for (mode, (direct, grouped)) in
+                [(plain, batch), (traced, charged)].into_iter().enumerate()
+            {
+                for (i, (a, b)) in direct.into_iter().zip(grouped).enumerate() {
+                    // Odd generations trace first in both segments.
+                    let pos = (i + 1 + mode) % 2;
+                    for (phase, ticks) in [a, b, a + b].into_iter().enumerate() {
+                        cells[phase][pos][mode].push(ticks);
+                    }
+                }
+            }
+        }
+        assert_eq!((seen.len(), passed), (30, 9));
+        let stats = cells.map(|phase| {
+            phase.map(|pos| {
+                pos.map(|mut v| {
+                    assert_eq!(v.len(), 1500);
+                    v.sort_unstable();
+                    // Twice the median, nearest-rank p99 and count at or above 25 ms.
+                    [
+                        v[749] + v[750],
+                        v[1484],
+                        v.iter().filter(|&&t| t >= 1_562_500).count() as u32,
+                    ]
+                })
+            })
+        });
+        let expected: Value = serde_json::from_str(include_str!(
+            "../../../docs/qualification/dec24/serial-reply/position.json"
+        ))?;
+        assert_eq!(json!(stats), expected);
+        Ok(())
+    }
+
     #[test]
     fn current_authority_must_be_in_the_serial_stream() -> Result<()> {
         use super::super::super::{

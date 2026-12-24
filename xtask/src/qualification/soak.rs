@@ -102,6 +102,24 @@ fn transfer(parent: &Path, log: &str, source: &Value, move_ms: u64) -> Result<Va
         "handoff source or history changed"
     );
     let e = |i: usize| &events[i]["event"];
+    let image = e(3)["image"].as_str().context("missing handoff image")?;
+    ensure!(
+        image.len() == 64
+            && image.bytes().all(|b| b.is_ascii_hexdigit())
+            && proof["scope"]
+                == "one local emulated board, volatile Buildroot, no persistent volumes"
+            && e(6)["login"]
+                == r##"CC console API saw buildroot handle 0 prompt "# " and guest completed console probe "agentos-net-roundtrip""##,
+        "invalid handoff configuration or login"
+    );
+    let stop = number(e(11), "stop_to_running_ms")?;
+    let payload = number(e(12), "request_to_payload_ms")?;
+    ensure!(
+        stop <= payload
+            && payload <= number(&result, "elapsed_ms")?
+            && e(9)["migration"]["ram"]["transferred"] == e(11)["bytes"],
+        "inconsistent handoff timing or byte count"
+    );
     ensure!(
         e(3)["instance"] == id
             && e(1)["launch"] == "build"
@@ -144,26 +162,29 @@ fn transfer(parent: &Path, log: &str, source: &Value, move_ms: u64) -> Result<Va
         "writer sequence"
     );
     let hash = format!("{:x}", Sha256::digest(id.repeat(1024).as_bytes()));
+    ordered(
+        &text(&dir, "payload.console")?,
+        &[&format!("{hash}  /tmp/data"), "transfer-done"],
+    )?;
     ensure!(
-        text(&dir, "request.http")?.starts_with(&format!("GET /{id} HTTP/1.1\r\n"))
-            && text(&dir, "payload.console")?.contains(&hash)
+        text(&dir, "request.http")? == format!("GET /{id} HTTP/1.1\r\nHost: 10.0.2.100\r\nUser-Agent: Wget\r\nConnection: close\r\n\r\n")
             && e(14)["sha256"] == hash
             && e(14)["http_bytes"] == 16384,
         "payload mismatch"
     );
     Ok(
-        json!({"id":id,"bytes":e(11)["bytes"],"writes":count,"stop_to_running_ms":number(e(11),"stop_to_running_ms")?,
-        "request_to_payload_ms":number(e(12),"request_to_payload_ms")?}),
+        json!({"id":id,"image_sha256":image,"bytes":e(11)["bytes"],"writes":count,
+        "stop_to_running_ms":stop,"request_to_payload_ms":payload}),
     )
 }
 
 fn step(rows: &[Value], name: &str, command: &str) -> Result<u64> {
+    let ms = number(&rows[1]["event"], "elapsed_ms")?;
     ensure!(
         rows[0]["event"] == json!({"launch":name,"command":command})
-            && rows[1]["event"]["passed"] == name,
+            && rows[1]["event"] == json!({"passed":name,"elapsed_ms":ms}),
         "expected {name}"
     );
-    let ms = number(&rows[1]["event"], "elapsed_ms")?;
     let delta = (number(&rows[1], "us")? - number(&rows[0], "us")?) / 1000;
     ensure!(
         ms > 0 && ms <= 1_800_000 && delta.abs_diff(ms) <= 1000,
@@ -192,13 +213,14 @@ fn complete(result: &Value, cycles: usize, start_last: u64, end: u64) -> Result<
 #[derive(Default)]
 struct Boots {
     stems: HashSet<String>,
+    sessions: HashSet<String>,
     profile: Option<Value>,
 }
 
 fn ordered(log: &str, markers: &[&str]) -> Result<()> {
     let mut next = markers.iter();
     for line in log.lines().filter(|line| markers.contains(line)) {
-        let expected = next.next().context("extra mixed assertion")?;
+        let expected = next.next().context("extra assertion")?;
         ensure!(line == *expected, "expected {expected}, saw {line}");
     }
     if let Some(missing) = next.next() {
@@ -208,6 +230,51 @@ fn ordered(log: &str, markers: &[&str]) -> Result<()> {
 }
 
 impl Boots {
+    fn session(&mut self, dir: &Path, head: &str, port: u16) -> Result<Value> {
+        let label = single(
+            head,
+            "[xtask:test] ubuntu-live-aarch64 functional SSH evidence: ",
+        )?;
+        let id = Path::new(label)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .context("SSH session id")?;
+        ensure!(
+            id.strip_prefix("guest-session-")
+                .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+                && self.sessions.insert(id.to_owned()),
+            "invalid or repeated SSH session"
+        );
+        let session = dir.parent().context("missing evidence directory")?.join(id);
+        ensure!(
+            session.symlink_metadata()?.is_dir(),
+            "redirected SSH session"
+        );
+        ensure!(
+            text(&session, "profile.txt")?
+                == format!("profile=ubuntu-live-aarch64\nport={port}\naccount=ubuntu\n")
+                && text(&session, "result.txt")? == "PASS\n",
+            "SSH profile or result mismatch"
+        );
+        let transcript = text(&session, "terminal.log")?;
+        let prefix = format!("agentos-{id}-");
+        ensure!(
+            transcript
+                .lines()
+                .filter_map(|l| l.strip_prefix(&prefix))
+                .eq([
+                    "ready",
+                    "terminal",
+                    "identity",
+                    "files-processes",
+                    "network",
+                    "packages"
+                ]),
+            "SSH terminal sequence mismatch"
+        );
+        Ok(json!({"id":id,"terminal_sha256":format!("{:x}",Sha256::digest(transcript.as_bytes()))}))
+    }
+
     fn check(
         &mut self,
         dir: &Path,
@@ -220,6 +287,12 @@ impl Boots {
             .split_once("\n=== Serial output ===\n")
             .context("missing serial capture")?;
         let pid = single(head, "[xtask:test] QEMU pid=")?.parse::<u32>()?;
+        ensure!(
+            !log.lines().any(|l| l.starts_with("FAIL [board=")
+                || (l.starts_with("[xtask:test] ") && l.contains("FAIL"))),
+            "mixed failure recorded"
+        );
+        let session = self.session(dir, head, port)?;
         ensure!(pid > 1, "invalid QEMU pid");
         let record = single(head, "[xtask:test] Authenticated boot timing: ")?;
         let (time, path) = record
@@ -301,9 +374,9 @@ impl Boots {
         );
         let serial = text(&tmp, &format!("{stem}.log"))?;
         ensure!(
-            body.strip_prefix(&serial)
-                .is_some_and(|tail| tail.starts_with("=====================\n"))
-                && !serial.contains("[native-rust] FAIL"),
+            body.strip_prefix(&serial).is_some_and(
+                |tail| tail.starts_with(&format!("=====================\n\n{MIXED}\n"))
+            ) && !serial.contains("[native-rust] FAIL"),
             "inconsistent native serial capture"
         );
         // Root and the native workload print independently.
@@ -324,8 +397,10 @@ impl Boots {
                 "[native-rust] PASS: IPC version, all 120 MRs, invalid requests, recovery",
             ],
         )?;
-        Ok(json!({"boot_id":stem,"qemu_pid":pid,"authenticated_ms":ms,
-            "serial_sha256":format!("{:x}",Sha256::digest(serial.as_bytes()))}))
+        Ok(
+            json!({"boot_id":stem,"session":session,"qemu_pid":pid,"authenticated_ms":ms,
+            "serial_sha256":format!("{:x}",Sha256::digest(serial.as_bytes()))}),
+        )
     }
 }
 
@@ -342,6 +417,7 @@ fn replay(dir: &Path, revision: &str) -> Result<Value> {
     let mut ids = HashSet::new();
     let mut logs = HashSet::new();
     let mut boots = Boots::default();
+    let mut image = None;
     let mut last = 0;
     let mut end = 0;
     for (i, chunk) in steps.chunks_exact(4).enumerate() {
@@ -380,6 +456,10 @@ fn replay(dir: &Path, revision: &str) -> Result<Value> {
         )
         .with_context(context)?;
         ensure!(ids.insert(sample["id"].clone()), "repeated workload at {i}");
+        ensure!(
+            image.get_or_insert(sample["image_sha256"].clone()) == &sample["image_sha256"],
+            "handoff image changed at {i}"
+        );
         sample["boot"] = boot;
         sample["mixed_ms"] = json!(mixed_ms);
         sample["move_ms"] = json!(move_ms);
@@ -448,6 +528,48 @@ mod tests {
     }
 
     #[test]
+    fn bind_terminal_to_unique_local_session() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path().join("soak-test");
+        let session = tmp.path().join("guest-session-123abc");
+        fs::create_dir(&session)?;
+        let label =
+            "[xtask:test] ubuntu-live-aarch64 functional SSH evidence: /old/guest-session-123abc";
+        fs::write(
+            session.join("profile.txt"),
+            "profile=ubuntu-live-aarch64\nport=2000\naccount=ubuntu\n",
+        )?;
+        fs::write(session.join("result.txt"), "PASS\n")?;
+        let terminal = session.join("terminal.log");
+        let transcript = [
+            "ready",
+            "terminal",
+            "identity",
+            "files-processes",
+            "network",
+            "packages",
+        ]
+        .map(|s| format!("agentos-guest-session-123abc-{s}\r\n"))
+        .concat();
+        fs::write(&terminal, &transcript)?;
+        let mut boots = Boots::default();
+        assert_eq!(
+            boots.session(&dir, label, 2000)?["id"],
+            "guest-session-123abc"
+        );
+        assert!(boots.session(&dir, label, 2000).is_err());
+        assert!(Boots::default().session(&dir, label, 2222).is_err());
+        for altered in [
+            transcript.replace("network", "identity"),
+            transcript.replace("123abc", "abcdef"),
+        ] {
+            fs::write(&terminal, altered)?;
+            assert!(Boots::default().session(&dir, label, 2000).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn ordered_step_and_matching_clock_required() -> Result<()> {
         let mut rows = [
             json!({"event":{"launch":"mixed-3","command":"run"},"us":1}),
@@ -456,6 +578,9 @@ mod tests {
         assert_eq!(step(&rows, "mixed-3", "run")?, 6500);
         assert!(step(&rows, "mixed-2", "run").is_err());
         assert!(step(&rows, "mixed-3", "other").is_err());
+        rows[1]["event"]["failed"] = json!(true);
+        assert!(step(&rows, "mixed-3", "run").is_err());
+        rows[1]["event"].as_object_mut().unwrap().remove("failed");
         rows[1]["us"] = json!(10000000);
         assert!(step(&rows, "mixed-3", "run").is_err());
         Ok(())

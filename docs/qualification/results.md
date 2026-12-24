@@ -6399,3 +6399,12 @@ writing in both geometries. QEMU also observed full USB writes on
 OVMF and AAVMF and verified the output hashes. The separate private
 virtio fixture retained fault coverage. USB persistence remains
 unproven. The new diagnostic tools are for the private emulator lab.
+
+### December 24 · Arm serial replies and execution order (#492)
+
+The [reply encoder pilot](dec24/serial-reply/README.md) passed integration,
+serial isolation and three functional paired boots. All three exceeded
+5% direct median rate loss. Keep the original driver. Replaying its
+earlier quota campaign by request position gave 5.41% and 4.04% direct
+loss on pooled first and second calls. Only 9/30 boots passed all
+original limits. The order analysis cannot substitute for qualification.

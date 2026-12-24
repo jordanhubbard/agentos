@@ -5133,3 +5133,34 @@ any control client opens. Require room for both root channels and one
 collector regardless of opening order. Prove repeated denial cannot
 consume a reservation, stale closes fail, and real close returns
 capacity. Preserve all eight offsets, input policy and existing gate.
+
+### December 24 · #460 retained evidence
+
+For the pinned 24 h gate require one complete history, terminal success,
+clean matching source, no skipped or double-counted pairs, successful
+cleanup and no surviving service workloads. Preserve each private SSH
+session alongside its boot. Check the actual ordered nonce responses,
+profile and port, a stable handoff image, transfer byte and time agreement,
+and the completed HTTP payload. Mutating individual witnesses in copies
+must invalidate replay. Replaying a prefix never qualifies elapsed time.
+Keep the interrupted history and other revisions separate.
+
+### PL011 full-width reply encoding (#492)
+
+In a private build change only the Arm serial reply encoder.
+Keep the eight registers and every header, status, length, denial,
+badge, IRQ, ring and timing rule. Compare all register words to the
+existing byte codec including stale tails for lengths 0, 4, 8 and 20.
+Require host integration, actual serial isolation and three consecutive
+paired boots on one image, with all function, timing and authority
+checks, before promotion to a new 30-boot qualification. Preserve misses.
+
+### Serial cost by invocation order (#492)
+
+Replay every board log in the quota campaign. Verify its stored receipt,
+pressure, schedule and authority before counting it. Stratify individual,
+batch and combined elapsed ticks by execution position using generation
+parity, retaining 1500 measurements per cell and all 30 boots. Require the
+combined interval to be the sum in the same generation. Report medians,
+nearest-rank p99 and the number of waits at least 25 ms. Pin the output in
+a regression test. Keep all per-boot limits and misses in force.
