@@ -1,0 +1,5 @@
+[rt] boot manifest OK: signature verified
+agentOS boot complete
+guest_vmm|INFO: emulated virtio-blk: guest DRIVER_OK virq 52 capacity 16384 blocks
+guest_vmm|INFO: emulated virtio-net: guest DRIVER_OK virq 50 MAC 52:54:00:12:34:56
+guest teardown: private queue pages revoked

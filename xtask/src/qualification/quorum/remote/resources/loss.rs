@@ -5,6 +5,49 @@ use super::*;
 use crate::cmd_test::qualification::{cleanup, Suite};
 use std::os::unix::net::UnixListener;
 
+// The test operator owns both board consoles. Neither worker receives
+// the other board's monitor, console or storage credential.
+fn ready_path() -> PathBuf {
+    std::env::temp_dir().join("source-ready.sock")
+}
+
+pub(super) fn request_source(links: &Links) -> Result<()> {
+    let mut sock = std::os::unix::net::UnixStream::connect(ready_path())?;
+    sock.set_read_timeout(Some(Duration::from_secs(230)))?;
+    serde_json::to_writer(&mut sock, &(&links.dir, &links.id, links.service))?;
+    sock.shutdown(std::net::Shutdown::Write)?;
+    let mut reply = [0];
+    sock.read_exact(&mut reply)?;
+    ensure!(reply == [1], "source not ready");
+    Ok(())
+}
+
+fn source(run: &Run, listener: &UnixListener) -> Result<Option<(Links, guest::Board)>> {
+    let (mut sock, _) = match listener.accept() {
+        Ok(pair) => pair,
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    sock.set_read_timeout(Some(Duration::from_secs(3)))?;
+    let (dir, id, service): (PathBuf, String, u16) = serde_json::from_reader((&sock).take(1024))?;
+    ensure!(
+        dir.canonicalize()?.parent() == Some(std::env::temp_dir().canonicalize()?.as_path())
+            && id.len() == 16
+            && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid guest source"
+    );
+    let links = Links {
+        disk: dir.join("disk.raw"),
+        dir,
+        id,
+        service,
+    };
+    let board = guest::Board::boot(run, &links, 1)?;
+    run.event(json!({"phase":"source-ready","pid":board.pid()}))?;
+    sock.write_all(&[1])?;
+    Ok(Some((links, board)))
+}
+
 pub(super) fn socket() -> PathBuf {
     std::env::temp_dir().join("release.sock")
 }
@@ -62,11 +105,11 @@ fn adopted() -> Result<Vec<i32>> {
     cleanup::children(std::process::id() as i32)
 }
 
-fn verify_children(cut: &Cut) -> Result<Vec<i32>> {
+fn verify_children(cut: &Cut, board: Option<i32>) -> Result<Vec<i32>> {
+    let mut expected = cut.children.clone();
+    expected.extend(board);
     ensure!(
-        cut.children.len() == 11
-            && cut.clients.len() == 4
-            && same(adopted()?, cut.children.clone()),
+        cut.children.len() == 11 && cut.clients.len() == 4 && same(adopted()?, expected),
         "unexpected descendants"
     );
     let mut services = Vec::new();
@@ -139,12 +182,25 @@ pub(in super::super) fn exercise(run: &Run) -> Result<Value> {
     cleanup::subreaper()?;
     let listener = UnixListener::bind(socket())?;
     listener.set_nonblocking(true)?;
+    let ready = if guest_mode() {
+        let s = UnixListener::bind(ready_path())?;
+        s.set_nonblocking(true)?;
+        Some(s)
+    } else {
+        None
+    };
+    let mut source_board = None;
     let mut cmd = cleanup::child(run, Suite::ClusterRemoteFence, "qualification-inner")?;
     cmd.env("AOS_FENCE_CHILD", "1");
     crate::cmd_test::bind_to_launcher(&mut cmd);
     let mut worker = Process(cmd.spawn()?);
     let start = Instant::now();
     let status = loop {
+        if let Some(s) = &ready {
+            if source_board.is_none() {
+                source_board = source(run, s)?;
+            }
+        }
         if let Some(s) = worker.0.try_wait()? {
             break s;
         }
@@ -165,7 +221,11 @@ pub(in super::super) fn exercise(run: &Run) -> Result<Value> {
                 == Some(std::env::temp_dir().canonicalize()?.as_path()),
         "foreign cut"
     );
-    let services = verify_children(&cut)?;
+    ensure!(
+        source_board.is_some() == guest_mode(),
+        "missing source board"
+    );
+    let services = verify_children(&cut, source_board.as_ref().map(|(_, b)| b.pid()))?;
     let disk = cut.home.join("disk.raw");
     held(run, &disk, cut.service, "after-death")?;
     run.event(json!({"phase":"launcher-reaped","launcher":cut.launcher,"signal":status.signal(),"services":services,"clients":cut.clients}))?;
@@ -174,6 +234,14 @@ pub(in super::super) fn exercise(run: &Run) -> Result<Value> {
     drop(trigger);
     replies(run, &cut)?;
     let a = sample(run, &cut, "after-transfer")?;
+    if let Some((links, mut board)) = source_board {
+        ensure!(
+            links.id == cut.instance && links.dir == cut.home && links.service == cut.service,
+            "source mismatch"
+        );
+        run.event(json!({"phase":"source-after-loss","pid":board.pid()}))?;
+        guest::exercise(run, &links, &mut board, cut.admin)?;
+    }
     let first = progress(run, cut.service, &cut.instance, 2, cut.frozen)?;
     let last = progress(run, cut.service, &cut.instance, 2, first + 5)?;
     let b = sample(run, &cut, "continued")?;
@@ -197,11 +265,18 @@ pub(in super::super) fn exercise(run: &Run) -> Result<Value> {
         same(services, reaped.clone()) && adopted()?.is_empty(),
         "cleanup mismatch"
     );
-    let (one, two) = history(&fs::read(&disk)?, &cut.instance, cut.first, last)?;
+    let data = fs::read(&disk)?;
+    let journal = if guest_mode() {
+        guest::verify(run, &data, &cut.instance)?;
+        &data[..8192 * 512]
+    } else {
+        &data
+    };
+    let (one, two) = history(journal, &cut.instance, cut.first, last)?;
     ensure!(one == cut.frozen as usize, "write after seal");
     run.event(json!({"phase":"verified","source":one,"destination":two,"volume":sha256_file(&disk)?,"reaped":reaped}))?;
     Ok(
-        json!({"instance":cut.instance,"first_witness":std::env::var("AOS_FENCE_FIRST").unwrap_or_else(|_|"storage".into()),"sealed":cut.frozen,"source":one,"destination":two,"first":first,"last":last,"scope":"launcher SIGKILL before takeover on one Linux host"}),
+        json!({"instance":cut.instance,"first_witness":std::env::var("AOS_FENCE_FIRST").unwrap_or_else(|_|"storage".into()),"sealed":cut.frozen,"source":one,"destination":two,"first":first,"last":last,"guest_io":guest_mode(),"scope":"launcher SIGKILL before takeover on one Linux host"}),
     )
 }
 

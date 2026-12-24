@@ -1,0 +1,23 @@
+test "$(cat /sys/block/vda/size)" = 131072 && ifconfig eth0 10.0.2.15 up && pr
+intf 'devices-%s end\n' ready || echo failed end;
+devices-ready end
+# v=$(dd if=/dev/vda bs=512 skip=16392 count=1 2>/dev/null | head -n 1); printf
+'disk-%s end\n' "$v"
+disk-aos-18f42b9526963443-1 end
+# wget -q -O /tmp/body http://10.0.2.100/proof && printf 'fetch-%s end\n' "$(cat
+ /tmp/body)" || echo failed end;
+fetch-aos-18f42b9526963443-2 end
+# dd if=/tmp/body of=/dev/vda bs=512 seek=16400 2>/dev/null && sync && echo 3 >/
+proc/sys/vm/drop_caches && printf 'sync-%s end\n' done || echo failed end;
+[   22.514737] sh (136): drop_caches: 3
+sync-done end
+# v=$(dd if=/dev/vda bs=512 skip=16400 count=1 2>/dev/null | head -n 1); printf
+'disk-%s end\n' "$v"
+disk-aos-18f42b9526963443-2 end
+# echo 3 >/proc/sys/vm/drop_caches && printf 'drop-%s end\n' ok
+[   30.208450] sh (136): drop_caches: 3
+drop-ok end
+# v=$(dd if=/dev/vda bs=512 skip=16400 count=1 2>/dev/null | head -n 1); printf
+'disk-%s end\n' "$v"
+disk-aos-18f42b9526963443-2 end
+#

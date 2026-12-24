@@ -22,7 +22,7 @@ fn model(io: bool) -> &'static str {
 }
 const PERMIT: &str = "nodes/armvirt/gateway/permit";
 
-pub(super) fn profile() -> Result<HostProfilePlan> {
+pub(in super::super::super) fn profile() -> Result<HostProfilePlan> {
     let p = cmd_guest_profile::host_profile_plan(
         Path::new("guest-profiles"),
         Path::new("buildroot.toml"),
@@ -43,7 +43,12 @@ pub(super) fn authorized<'a>(permit: &'a str, token: &str, io: bool) -> Option<&
         .filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-fn expect(cc: &mut CcClient, plan: &HostProfilePlan, h: u32, marker: &str) -> Result<String> {
+pub(in super::super::super) fn expect(
+    cc: &mut CcClient,
+    plan: &HostProfilePlan,
+    h: u32,
+    marker: &str,
+) -> Result<String> {
     let deadline = Instant::now() + Duration::from_secs(90);
     let mut text = String::new();
     loop {

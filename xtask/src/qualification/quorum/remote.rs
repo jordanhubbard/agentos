@@ -555,16 +555,22 @@ fn lose_leader(run: &Run, store: &mut Cluster) -> Result<usize> {
     Ok(index)
 }
 
-fn loss_child() -> bool {
+fn guest_mode() -> bool {
+    std::env::var("AOS_RESOURCE_FENCE").as_deref() == Ok("guest")
+}
+fn inject_loss() -> bool {
     std::env::var("AOS_RESOURCE_FENCE").as_deref() == Ok("loss")
-        && std::env::var("AOS_FENCE_CHILD").as_deref() == Ok("1")
+        || (guest_mode() && std::env::var("AOS_GUEST_LAUNCHER_LOSS").as_deref() == Ok("1"))
+}
+fn loss_child() -> bool {
+    inject_loss() && std::env::var("AOS_FENCE_CHILD").as_deref() == Ok("1")
 }
 fn service(run: &Run, cmd: &mut Command, name: &str) -> Result<Process> {
     run.spawn_logged(cmd, name, std::process::Stdio::null(), false, !loss_child())
 }
 
 pub(in super::super) fn test(run: &Run) -> Result<Value> {
-    if std::env::var("AOS_RESOURCE_FENCE").as_deref() == Ok("loss") && !loss_child() {
+    if inject_loss() && !loss_child() {
         return resources::loss::exercise(run);
     }
     let id = format!(
@@ -577,7 +583,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     let split = match std::env::var_os("AOS_RESOURCE_FENCE") {
         None => false,
         Some(value) if value == "1" => true,
-        Some(_) if loss_child() => true,
+        Some(_) if loss_child() || guest_mode() => true,
         _ => bail!("unexpected resource fence mode"),
     };
     permissions(&store, split)?;
@@ -606,7 +612,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     }
     roles::deny(run, &store, "alpha", &["put", "owner", "forged"])?;
     let disk = store.private.path().join("disk.raw");
-    File::create_new(&disk)?.set_len(8192 * 512)?;
+    File::create_new(&disk)?.set_len(8192 * 512 + if guest_mode() { 64 << 20 } else { 0 })?;
     let service = port()?;
     if split {
         return resources::test(run, store, &disk, service, order);

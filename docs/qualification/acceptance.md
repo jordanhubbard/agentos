@@ -4106,3 +4106,25 @@ full refill capacity, all service budgets, ordered calls, log drain and
 the original one second bound. Require three uninstrumented boots and
 the existing individual, batch and combined cost limits on every boot
 before considering a 30-boot qualification. Retain all failures.
+
+## Buildroot guest resource fencing (#495)
+
+Exercise the pinned managed seL4 AArch64 board and its Buildroot guest
+through both storage and publication withdrawal orders. Provide no local
+guest disk fallback. Alpha must retrieve an instance-specific response
+over virtio-net and sync it to the remote virtio disk. Keep that guest
+running while its worker loses management and both services withdraw
+access. Beta must boot separately, read Alpha's bytes and commit its own
+response. Require explicit stale network and block refusals at the two
+servers, new guest progress and offline verification of the whole volume
+and writer journal. Reject a changed image before boot. This is a cold
+guest start with shared storage and separate network connections.
+
+## Guest access after launcher death (#495)
+
+Start Alpha in a separate harness-owned board before partitioning its
+worker. Require the same live Alpha board and authenticated console
+after reaping the direct service launcher. Check the complete adopted
+process set before release and prove Beta can retrieve and update the
+remote data while Alpha receives separate read, write and network
+denials. Validate both withdrawal orders and both offline regions.

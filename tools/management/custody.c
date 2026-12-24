@@ -86,6 +86,8 @@ static int endpoint(unsigned subnet, int server)
 
 // One fixed request per authenticated connection. The lane determines
 // epoch. No request can select another disk, peer, offset range or listener.
+static uint32_t call(unsigned, unsigned, uint32_t, int);
+#include "guest_io.h"
 static void serve(int listener, unsigned lane)
 {
     int fd = accept4(listener, NULL, NULL, SOCK_CLOEXEC);
@@ -95,8 +97,14 @@ static void serve(int listener, unsigned lane)
     uint32_t request[2], reply = UINT32_MAX;
     if (!s)
         ++invalid;
-    else if (SSL_read(s, request, sizeof request) == sizeof request) {
+    else if (tls_data(s, request, sizeof request, 0)) {
         uint32_t op = ntohl(request[0]), seq = ntohl(request[1]);
+        if (op >= BLOCK_READ) {
+            guest_request(s, lane, op, seq);
+            SSL_free(s);
+            close(fd);
+            return;
+        }
         if (active != lane + 1) {
             if (op == UPDATE)
                 ++refused[lane];
@@ -137,6 +145,10 @@ static void writer(void)
     fflush(stdout);
     if (daemon(0, 0))
         err(1, "writer");
+    if (guest_io) {
+        bridge(2, "guest-block");
+        bridge(3, "guest-http");
+    }
     uint32_t seq = UINT32_MAX;
     for (int i = 0; i < 100 && seq == UINT32_MAX; ++i) {
         usleep(200000);
@@ -224,7 +236,8 @@ static void server(void)
         fclose(file);
         disk = open("/dev/vda", O_RDWR | O_CLOEXEC | O_DSYNC | O_EXCL);
         uint64_t size;
-        if (disk < 0 || ioctl(disk, BLKGETSIZE64, &size) || size != COUNT * SECTOR)
+        if (disk < 0 || ioctl(disk, BLKGETSIZE64, &size) ||
+            size != (COUNT + (guest_io ? GUEST_SECTORS : 0)) * SECTOR)
             err(1, "disk");
         static char contents[COUNT * SECTOR];
         if (pread(disk, contents, sizeof contents, 0) != sizeof contents)
@@ -250,7 +263,10 @@ static void server(void)
             unsigned step;
             if (fd < 0 || read(fd, &step, sizeof step) != sizeof step)
                 err(1, "command");
-            if (step == 3)
+            if (step == 4 && guest_io)
+                dprintf(fd, "%u %u %u %u %u %u\n", accepted[0], accepted[1], blocked[0], blocked[1],
+                        blocked_writes[0], blocked_writes[1]);
+            else if (step == 3)
                 dprintf(fd, "%u %u %u %u %u\n", active, next, refused[0], refused[1], invalid);
             else
                 dprintf(fd, "%s\n", transition(step) ? "applied" : "refused");
@@ -273,8 +289,10 @@ static void server(void)
 int main(int argc, char **argv)
 {
     signal(SIGPIPE, SIG_IGN);
+    guest_io = access("/etc/guest-io", F_OK) == 0;
     int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
-    if (wait || (argc == 2 && strlen(argv[1]) == 1 && strchr("0123", argv[1][0]))) {
+    if (wait ||
+        (argc == 2 && strlen(argv[1]) == 1 && strchr(guest_io ? "01234" : "0123", argv[1][0]))) {
         unsigned step = wait ? 2u : (unsigned)(argv[1][0] - '0');
         for (unsigned i = 0; i < 80; ++i) {
             int fd = local();

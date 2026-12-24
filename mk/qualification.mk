@@ -413,3 +413,13 @@ qualification-trace-identity-probe:
 qualification-trace-identity-replay:
 	@test -n "$$SCHED_WORK"
 	cargo test --locked --offline -p xtask --test trace_scheduler -- --ignored --exact attribute_new_boots
+
+.PHONY: qualification-guest-fence
+qualification-guest-fence:
+	@test -n "$$MGMT_DEPS" && test -n "$$AOS_MANAGED_DIR"
+	AOS_RESOURCE_FENCE=guest cargo xtask qualify cluster-remote-fence
+
+.PHONY: qualification-guest-fence-loss
+qualification-guest-fence-loss:
+	@test -n "$$MGMT_DEPS" && test -n "$$AOS_MANAGED_DIR"
+	AOS_RESOURCE_FENCE=guest AOS_GUEST_LAUNCHER_LOSS=1 cargo xtask qualify cluster-remote-fence

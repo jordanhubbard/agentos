@@ -62,6 +62,20 @@ pub(super) fn launch(
     seed: Option<(PathBuf, String)>,
     disk: Option<(&Path, Option<&str>)>,
 ) -> Result<RunningBoard> {
+    launch_board(run, name, overgrant, control, io, seed, disk, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn launch_board(
+    run: &Run,
+    name: &str,
+    overgrant: Option<&str>,
+    control: bool,
+    io: bool,
+    seed: Option<(PathBuf, String)>,
+    disk: Option<(&Path, Option<&str>)>,
+    remote: Option<&Path>,
+) -> Result<RunningBoard> {
     let serial = run.dir.join(format!("{name}.serial"));
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
@@ -179,7 +193,29 @@ pub(super) fn launch(
         }
     } else if name == "native" || disk.is_some() {
         let mut net = String::from("user,id=net0,restrict=on");
-        if io {
+        if let Some(dir) = remote {
+            ensure!(
+                name == "native"
+                    && control
+                    && !io
+                    && disk.is_none()
+                    && seed.is_none()
+                    && !dir.as_os_str().as_encoded_bytes().contains(&b','),
+                "invalid remote profile"
+            );
+            cmd.args([
+                "-drive",
+                &format!(
+                    "if=none,id=hd0,format=raw,cache=none,file=nbd:unix:{}",
+                    dir.join("guest-block").display()
+                ),
+                "-device",
+                "virtio-blk-device,drive=hd0,write-cache=off,bus=virtio-mmio-bus.8",
+                "-chardev",
+                &format!("socket,id=peer,path={}", dir.join("guest-http").display()),
+            ]);
+            net.push_str(",guestfwd=tcp:10.0.2.100:80-chardev:peer");
+        } else if io {
             ensure!(control, "managed I/O requires CC");
             let disk = sockets.path().join("guest.raw");
             ensure!(

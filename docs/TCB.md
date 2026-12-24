@@ -3000,3 +3000,14 @@ and has the host process's authority. It must stay outside deployment
 images. Markers and sampled identities are experimental diagnostics.
 Never load this probe with untrusted or sensitive workloads. Disable
 core dumps for the process. Never export register contents or core files.
+
+### Guest I/O fencing experiment
+
+The [guest trial](qualification/dec24/guest-fence/README.md) trusts the
+Linux host, QEMU, its private NBD and HTTP streams and the worker
+bridges in tools/management/guest_io.h to bind each board to the right
+lane. The two resource VMs enforce ownership independently. Linux root
+or access to the Unix sockets could impersonate a board. Keep these
+streams private to the experiment. The observer retains console and
+administrative authority across service launcher loss. No new agentOS
+PD receives device authority.

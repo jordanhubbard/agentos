@@ -3,6 +3,7 @@
 //! public host forward, peer key, or QMP access.
 use super::*;
 use std::process::Stdio;
+mod guest;
 pub(super) mod loss;
 
 const ROLES: [&str; 4] = ["alpha", "beta", "storage", "network"];
@@ -150,6 +151,19 @@ impl Links {
                 "-device",
                 &format!("virtio-net-pci,netdev=lane{i},mac=52:54:00:73:{subnet:02x}:{last:02x}"),
             ]);
+        }
+        if guest_mode() && matches!(role, "alpha" | "beta") {
+            for (nr, label) in [(2, "guest-block"), (3, "guest-http")] {
+                cmd.args([
+                    "-chardev",
+                    &format!(
+                        "socket,id={label},path={},server=on,wait=off",
+                        self.dir.join(role).join(label).display()
+                    ),
+                    "-device",
+                    &format!("virtserialport,chardev={label},name={label},nr={nr}"),
+                ]);
+            }
         }
         if role == "storage" {
             cmd.args([
@@ -403,6 +417,14 @@ pub(super) fn test(
         rpc(run, node, "duplicate", "1", "refused")?;
     }
     let before = progress(run, service, &id, 1, 0)?;
+    let mut source = if guest_mode() && loss_child() {
+        loss::request_source(&links)?;
+        None
+    } else if guest_mode() {
+        Some(guest::Board::boot(run, &links, 1)?)
+    } else {
+        None
+    };
     old.monitor
         .call("set_link", json!({"name":"management","up":false}))?;
     let check = probe(old.ssh().env("LC_ALL", "C").arg("true"))?;
@@ -496,6 +518,9 @@ pub(super) fn test(
             run.event(json!({"phase":"voter-reaped","index":index}))?;
         }
     }
+    if let Some(alpha) = source.as_mut() {
+        guest::exercise(run, &links, alpha, [storage.admin, network.admin])?;
+    }
     let a = status(run, &storage, "overlap")?;
     let b = status(run, &network, "overlap")?;
     let later = observe_without_supervisor(run, &links, last, None)?;
@@ -514,13 +539,20 @@ pub(super) fn test(
     for node in [&mut old, &mut new, &mut network, &mut storage] {
         node.monitor.quit(&mut node.process)?;
     }
-    let (one, two) = history(&fs::read(disk)?, &id, first, later)?;
+    let data = fs::read(disk)?;
+    let journal = if guest_mode() {
+        guest::verify(run, &data, &id)?;
+        &data[..8192 * 512]
+    } else {
+        &data
+    };
+    let (one, two) = history(journal, &id, first, later)?;
     ensure!(one == frozen as usize, "write after seal");
     run.event(
         json!({"phase":"verified","source":one,"destination":two,"volume":sha256_file(disk)?}),
     )?;
     Ok(
-        json!({"first_witness":order[0],"instance":id,"source":one,"destination":two,"sealed":frozen,"scope":"single host, live source, separate storage and publication VMs"}),
+        json!({"first_witness":order[0],"instance":id,"source":one,"destination":two,"sealed":frozen,"guest_io":guest_mode(),"scope":"single host, live source, separate storage and publication VMs"}),
     )
 }
 
