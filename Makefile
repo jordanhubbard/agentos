@@ -923,7 +923,7 @@ gate-guest-io:
 # single line and add new proofs to it.
 gate: test-host test-virtio-backends-build gate-aarch64 gate-x86_64 gate-guest-io \
       test-cc-envelope test-authority test-inspect test-image-verify \
-      test-entropy-unavailable test-cap-lending test-child-spawn \
+      test-entropy-unavailable test-cap-lending test-child-spawn test-child-late-write \
       test-trust-anchor test-fault-handler test-riscv64 test-vnet-control test-vnet-two-guest
 
 # test-riscv64 — the riscv64 PD-set proof.
@@ -1909,6 +1909,10 @@ test-trace-batch:
 .PHONY: test-child-spawn
 test-child-spawn:
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+.PHONY: test-child-late-write
+test-child-late-write:
+	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --child-late-write --timeout-secs $(QEMU_TEST_TIMEOUT)
 
 # test-fault-handler — the fault_handler TCB PD is alive and its fault ring is
 # usable memory (services/fault-handler/fault_handler.c, platform/fault_ring.h,

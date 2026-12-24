@@ -846,6 +846,15 @@ static void run_generation(uint64_t generation)
     if (badge != AOS_CHILD_SPAWN_BADGE) {
         fail("[child-spawn-parent] FAIL probe1-badge\n");
     }
+    /* A signal is no memory ownership barrier against a hostile writer.
+     * Withdraw the mapping using the cap used to create it. This child
+     * has no VSpace cap and cannot establish an alias. */
+    if (seL4_ARM_Page_Unmap(AOS_CHILD_SPAWN_GIFT_COPY_SLOT) != seL4_NoError ||
+        seL4_CNode_Delete(result.cnode, AOS_CHILD_SPAWN_CHILD_FRAME_SLOT,
+                          AOS_CHILD_SPAWN_CHILD_CNODE_BITS) != seL4_NoError)
+        fail("[child-spawn-parent] FAIL response handoff\n");
+    require_absent(result.cnode, AOS_CHILD_SPAWN_CHILD_FRAME_SLOT,
+                   AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
 
     /* ── PROBE 1: verify what the child actually did. ───────────────────
      *
@@ -901,6 +910,7 @@ static void run_generation(uint64_t generation)
                        AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
         return;
     }
+    serial_log_puts(&log_channel, AOS_CHILD_SPAWN_HANDOFF);
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_MARKER_OK);
 
     /* ── PROBE 4: the endowment-delta ledger. ───────────────────────────

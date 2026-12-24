@@ -198,6 +198,9 @@
  * object and seL4 treats them identically -- it is purely so the parent
  * retains an independently mappable capability to read the response
  * through. */
+/* On receipt of the child badge, the parent unmaps this copy and
+ * deletes child slot 11 before reading through the original. The child
+ * holds no VSpace capability, aliases or alternate frame slots. */
 #define AOS_CHILD_SPAWN_GIFT_COPY_SLOT        54u
 
 /* Permanently EMPTY slot in the parent's own CNode. Probe 3's doomed
@@ -401,6 +404,12 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
 #define AOS_CHILD_SPAWN_PATTERN0   0xA6C417D300F0E1D2ULL
 #define AOS_CHILD_SPAWN_PATTERN1   0x5A3BE82CFF0F1E2DULL
 #define AOS_CHILD_SPAWN_RESP_OFF   2048u
+/* Separate negative test only. A store just past the five reply words
+ * must fault once the parent has removed the child mapping. */
+#define AOS_CHILD_SPAWN_LATE_VA (AOS_CHILD_SPAWN_GIFT_VA + AOS_CHILD_SPAWN_RESP_OFF + 40u)
+_Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift");
+#define AOS_CHILD_SPAWN_LATE_FAULT "[rt] child-spawn: revoked gift write fault verified\n"
+#define AOS_CHILD_SPAWN_HANDOFF "[child-spawn-parent] OK: gift mapping and child slot removed before validation\n"
 /* Gift word 2 is the generation, response word 4 its complement. Zero
  * selects the terminal, root-observed withheld-page fault probe. */
 #define AOS_CHILD_GENERATIONS 100u

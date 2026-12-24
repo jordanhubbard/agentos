@@ -4949,3 +4949,30 @@ all three products present, byte equality between both binaries and
 their embedded object sections, and repeated complete paired report
 receipts. Keep earlier failures. Exercise the uninstrumented build and
 the trust anchor and image verification gates on the corrected rules.
+
+### Child completion and requester scheduling (#492)
+
+After exhausting the pool, compare the original probe before waiting,
+the same probe after verifying the notification, and a probe after
+both notification and suspension. Keep generation zero, resource
+allocation, revocation, authority, status decisions, collector, clocks,
+deadlines and 2 ms / 50 ms scheduling unchanged. Measure from pool
+exhaustion through suspend, reply and authority checks in each order.
+Measure time in the wait and the complete serial probe separately.
+Archive every attempt across three rotated triples on one CPU set.
+Require 100 complete windows per successful run, byte-identical images
+per variant, exposure of non-probe costs, original functional checks,
+and all three cost tests before considering a revised policy. Keep
+instrumented variants outside release qualification.
+
+### Child response ownership (#500)
+
+Remove the only child mapping and child frame slot after checking the
+signal badge, before mapping the response in the parent. Check the
+slot is absent for each generation. Keep the normal read-fault oracle
+for the independent withheld page. In a separate image have the final
+child continue stores into the former gift mapping and require root to
+identify a data write at the exact address and child fault badge. Run
+the ordinary boot on both sides of that image. Preserve all 100
+reclamation cycles and the paired protocol. Test that invalid image
+selection fails closed. Run the OS gate and host regressions.

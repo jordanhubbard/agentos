@@ -1,0 +1,8 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/late/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.65s
+     Running `_build/cargo/debug/xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --child-late-write --no-build`
+error: the argument '--child-late-write' cannot be used with '--no-build'
+
+Usage: xtask qemu-test --board <BOARD> --guest-os <GUEST_OS> --assert-child-spawn --child-late-write
+
+For more information, try '--help'.

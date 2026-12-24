@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+See the [child scheduling experiment](dec24/trace-join/README.md) for nine diagnostic boots and the limits of changing notification order.
+
 Use the [lab setup](runbook.md) on AArch64 QEMU virt. Run sequentially
 in one checkout. The second command builds a separate test image.
 

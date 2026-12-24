@@ -1405,6 +1405,14 @@ fn anchor_env_for_probe(
 
 pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     anyhow::ensure!(
+        !args.child_late_write
+            || (args.assert_child_spawn
+                && !args.peer_pressure
+                && !args.no_build
+                && !trace_batch_enabled()),
+        "late write requires a fresh standalone child-spawn image"
+    );
+    anyhow::ensure!(
         !args.peer_pressure
             || (args.assert_child_spawn && !args.no_build && !trace_batch_enabled()),
         "peer pressure requires a fresh child-spawn test without trace batches"
@@ -1907,7 +1915,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             make_args.push(String::from("CAP_LEND_TEST=1"));
         }
         if args.assert_child_spawn {
-            make_args.push(String::from(if args.peer_pressure {
+            make_args.push(String::from(if args.child_late_write {
+                "CHILD_SPAWN_TEST=7"
+            } else if args.peer_pressure {
                 "CHILD_SPAWN_TEST=3"
             } else if serial_rx_test() {
                 "CHILD_SPAWN_TEST=6"
@@ -2609,6 +2619,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             &mut qemu,
             Duration::from_secs(args.timeout_secs),
             false,
+            args.child_late_write,
         )
         .map(|(markers, _)| markers)
     } else if args.authority_probe == Some(2) {
@@ -6691,11 +6702,44 @@ fn verify_trust_anchor_probe(
     }
 }
 
+const GIFT_WITHDRAWN: &str =
+    "[child-spawn-parent] OK: gift mapping and child slot removed before validation";
+const GIFT_WRITE_FAULT: &str = "[rt] child-spawn: revoked gift write fault verified";
+const WITHHELD_READ_FAULT: &str = "[rt] child-spawn: expected withheld-page fault verified";
+
+fn check_child_handoff(log: &str, late_write: bool) -> anyhow::Result<()> {
+    for (marker, expected) in [
+        (GIFT_WITHDRAWN, true),
+        (GIFT_WRITE_FAULT, late_write),
+        (WITHHELD_READ_FAULT, !late_write),
+    ] {
+        anyhow::ensure!(
+            log.lines().filter(|line| *line == marker).count() == usize::from(expected),
+            "missing, duplicate or conflicting child handoff evidence for {marker}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn child_handoff_requires_one_matching_fault() {
+    for (late, fault) in [(false, WITHHELD_READ_FAULT), (true, GIFT_WRITE_FAULT)] {
+        let valid = format!("{fault}\n{GIFT_WITHDRAWN}");
+        assert!(check_child_handoff(&valid, late).is_ok());
+        assert!(check_child_handoff(&valid, !late).is_err());
+        for bad in [fault, GIFT_WITHDRAWN, GIFT_WRITE_FAULT, WITHHELD_READ_FAULT] {
+            assert!(check_child_handoff(bad, late).is_err());
+            assert!(check_child_handoff(&format!("{valid}\n{bad}"), late).is_err());
+        }
+    }
+}
+
 fn check_child_spawn(
     log_path: &Path,
     qemu: &mut Child,
     timeout: Duration,
     short: bool,
+    late_write: bool,
 ) -> anyhow::Result<(String, serde_json::Value)> {
     // T6 run-time child domain creation
     // (tests/child-spawn/{parent,child}_pd.c). Four probes, in the
@@ -6709,8 +6753,8 @@ fn check_child_spawn(
     //     (seL4_ARM_Page_GetAddress) and reports a physical address
     //     the parent independently confirms, then signals through its
     //     endowed Signal-only Notification.
-    //   Probe 2 -- the child's next access, at a page the parent
-    //     deliberately withheld, faults. The marker is emitted by the
+    //   Probe 2 -- either a read of the withheld page or a store to
+    //     the withdrawn gift faults. The marker is emitted by the
     //     ROOT TASK's fault oracle (main.c's AGENTOS_CHILD_SPAWN_TEST
     //     ROOT_PROBE_* block) after matching the exact badge, address
     //     and direction, so neither a timeout nor an unrelated fault
@@ -6754,7 +6798,8 @@ fn check_child_spawn(
                 "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
                 "[child-spawn-parent] OK: child used endowment, response and paddr verified",
                 "[rt] child-spawn: root installed child fault handler",
-                "[rt] child-spawn: expected withheld-page fault verified",
+                GIFT_WITHDRAWN,
+                if late_write { GIFT_WRITE_FAULT } else { WITHHELD_READ_FAULT },
                 "pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 \
                  cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0",
                 "[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities",
@@ -6768,6 +6813,7 @@ fn check_child_spawn(
                 log.lines().any(|line| line == "[cc_pd] STATUS after FEAT_OK write=0x000000000000000b"),
                 "missing complete CC startup status line"
             );
+            check_child_handoff(&log, late_write)?;
             if short {
                 for marker in ["[rt] short parent SC configured", "[rt] short serial SC configured"] {
                     anyhow::ensure!(log.lines().filter(|line| *line == marker).count() == 1,
@@ -6851,7 +6897,7 @@ fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
                 .map(|(slot, log, mut child)| {
                     scope.spawn(move || {
                         let start = Instant::now();
-                        let result = check_child_spawn(&log, &mut child, timeout, true);
+                        let result = check_child_spawn(&log, &mut child, timeout, true, false);
                         let mut row = serde_json::json!({"wave":wave,"slot":slot,
                         "elapsed_ms":start.elapsed().as_millis(),"passed":result.is_ok()});
                         match result {

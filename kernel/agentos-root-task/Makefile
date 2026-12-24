@@ -1191,6 +1191,10 @@ ifdef CHILD_SPAWN_TEST
   endif
   CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SPAWN_TEST=1
   CFLAGS += -DAGENTOS_CHILD_SPAWN_TEST=1
+  ifeq ($(CHILD_SPAWN_TEST),7)
+    CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_LATE_WRITE=1
+    CFLAGS += -DAGENTOS_CHILD_LATE_WRITE=1
+  endif
   ifneq ($(filter 2 4 5 6,$(CHILD_SPAWN_TEST)),)
     CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_BATCH=1
     CFLAGS += -DAGENTOS_TRACE_BATCH=1
@@ -1643,7 +1647,7 @@ $(BUILD_DIR)/cap_lend_borrower.elf: $(BUILD_DIR)/cap_lend_borrower.o $(BUILD_DIR
 # objcopy-to-.o step mirrors the existing $(PD_BUNDLE_OBJ) /
 # $(PD_MANIFEST_OBJ) rules above exactly (same --input-target=binary,
 # same cd-into-BUILD_DIR-for-predictable-symbol-names trick).
-$(BUILD_DIR)/child_spawn_child.o: $(REPO_ROOT)/tests/child-spawn/child_pd.c
+$(BUILD_DIR)/child_spawn_child.o: $(REPO_ROOT)/tests/child-spawn/child_pd.c $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
 # The child gets its OWN pd_entry object, built WITHOUT AGENTOS_LOG_RINGS.
@@ -1709,7 +1713,7 @@ $(BUILD_DIR)/child_spawn_payload.o: $(BUILD_DIR)/child_spawn_payload.bin
 		--redefine-sym _binary_child_spawn_payload_bin_size=__child_spawn_payload_size \
 		child_spawn_payload.bin child_spawn_payload.o
 
-$(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c
+$(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
 $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/child_spawn_parent.o $(BUILD_DIR)/child_spawn.o $(BUILD_DIR)/endowment.o $(BUILD_DIR)/endow_ledger.pd.o $(BUILD_DIR)/authority.pd.o $(BUILD_DIR)/child_spawn_payload.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o

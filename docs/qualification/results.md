@@ -1,5 +1,7 @@
 # Local qualification ledger · 2026-12-19 Pacific
 See [active ARM writer revocation](volume.md#revoke-an-active-guest-storage-grant) for the quorum, NBD and guest failure matrix.
+See [child response ownership](dec24/child-handoff/README.md) for the Arm late writer and withdrawn capability tests.
+
 See [storage-side revocation](volume.md#exercise-storage-side-revocation) for the ARM guest and stale NBD writer gate.
 See [the single-command guardian recovery series](volume.md#run-the-guardian-recovery-series) for a disposable end-to-end ARM recovery test.
 See [witnessed controller loss](volume.md#recover-a-witnessed-controller-loss) for the single-use restart after the controller stops before dispatch.

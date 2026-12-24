@@ -42,8 +42,12 @@ enum Profile {
 fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
     let serial = verified_serial(log)?;
     ensure!(
-        !serial.lines().any(|line| line.starts_with("control-")),
-        "identical-workload diagnostic excluded from qualification"
+        !serial.lines().any(|line| {
+            line.starts_with("control-")
+                || line.starts_with("join-ticks ")
+                || line.starts_with("direct-ipc-ticks ")
+        }),
+        "additional diagnostic workload excluded from qualification"
     );
     let lab = serial.lines().filter(|line| {
         line.starts_with("[child-spawn-parent] lab ")
@@ -686,3 +690,7 @@ mod trace_register;
 #[cfg(test)]
 #[path = "trace_ipc_floor.rs"]
 mod trace_ipc_floor;
+
+#[cfg(test)]
+#[path = "trace_join.rs"]
+mod trace_join;

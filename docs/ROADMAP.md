@@ -53,6 +53,7 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 [functional-session receipt](evidence/2026-09-25-guest-sessions/README.md).
 
 ## Qualification status on the platform branch, December 24
+[Child scheduling tests](qualification/dec24/trace-join/README.md) left the serial cost target open. See the [response ownership tests](qualification/dec24/child-handoff/README.md) for the separate isolation check.
 
 The current v0.8 release, later emulator work and 1.0 acceptance
 have separate evidence. Completing the mixed ARM endurance run cannot

@@ -82,3 +82,7 @@ trace-frame/*.log -text -whitespace
 trace-snapshot/**/*.log -text -whitespace
 trace-snapshot/**/*.patch -text -whitespace
 parallel-bundle/**/*.log -text -whitespace
+trace-join/**/*.log -text -whitespace
+trace-join/**/*.patch -text -whitespace
+child-handoff/**/*.log -text -whitespace
+child-handoff/**/*.patch -text -whitespace

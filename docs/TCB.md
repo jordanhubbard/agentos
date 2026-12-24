@@ -3068,3 +3068,16 @@ running guests or a remote writer grant without a running guest.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.
+
+## Arm child-spawn test response boundary
+
+The test parent controls the child CNode, page mapping and TCB. The
+notification badge identifies completion. The response remains untrusted
+and mutable until the parent unmaps its child mapping and removes the
+child frame slot. Only the parent then maps and checks the five words.
+This relies on the single mapping and lack of child authority to create
+aliases. The ledger records the initial grants. It cannot prove current
+access. Root checks the fault badge, address and direction on the TCB
+presented by the parent. The parent is trusted to present the correct
+thread. No general sandbox, DMA or kernel proof follows from this
+[test](qualification/dec24/child-handoff/README.md).

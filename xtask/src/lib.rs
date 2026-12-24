@@ -111,6 +111,9 @@ pub struct TestArgs {
     /// --authority-probe reads over CC (test image only).
     #[arg(long, conflicts_with_all = ["assert_inspect", "inspect_write_probe", "assert_operator_session", "operator_isolation_probe", "assert_log_rings", "log_isolation_probe", "assert_native_rust", "assert_native_guest", "assert_framebuffer", "serial_isolation_probe", "network_isolation_probe", "block_isolation_probe", "virtualizer_authority_probe", "cc_envelope_probe", "authority_probe", "assert_cap_lending"])]
     pub assert_child_spawn: bool,
+    /// Require a final late store to fault on the withdrawn gift page.
+    #[arg(long, requires = "assert_child_spawn", conflicts_with_all = ["peer_pressure", "no_build", "keep_running"])]
+    pub child_late_write: bool,
     /// Run three eight-board waves with the 1% short-period serial profile.
     #[arg(long, requires = "assert_child_spawn", conflicts_with_all = ["no_build", "keep_running"])]
     pub peer_pressure: bool,

@@ -241,7 +241,8 @@ _Static_assert(AOS_LOG_NOTIFY_CAP < AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
 /* T6 Task 3 target proof, Probe 2: the child domain child_spawn_parent
  * created at run time reads AOS_CHILD_SPAWN_WITHHELD_VA -- a page its
  * parent deliberately never mapped and never endowed -- and must fault. A
- * plain read, so WRITE=0. The marker is emitted by the ROOT TASK -- not by
+ * plain read, so WRITE=0. The late writer instead stores to the withdrawn
+ * gift mapping and must fault with WRITE=1. The marker is emitted by the ROOT TASK -- not by
  * the child, which never returns control after this fault and has no
  * serial capability with which to say anything in any case, and not by the
  * parent, whose own report would be worth nothing.
@@ -288,9 +289,15 @@ _Static_assert(AOS_LOG_NOTIFY_CAP < AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
 #define ROOT_PROBE_NATIVE 6
 #define ROOT_PROBE_CLIENT 0u
 #define ROOT_PROBE_BADGE AOS_CHILD_SPAWN_PROBE_BADGE
+#ifdef AGENTOS_CHILD_LATE_WRITE
+#define ROOT_PROBE_ADDRESS AOS_CHILD_SPAWN_LATE_VA
+#define ROOT_PROBE_WRITE 1u
+#define ROOT_PROBE_MESSAGE AOS_CHILD_SPAWN_LATE_FAULT
+#else
 #define ROOT_PROBE_ADDRESS AOS_CHILD_SPAWN_WITHHELD_VA
 #define ROOT_PROBE_WRITE 0u
 #define ROOT_PROBE_MESSAGE AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_VERIFIED
+#endif
 #endif
 #if defined(ROOT_FAULT_PROBE) || defined(__aarch64__)
 #include "serial_log.h"
@@ -6393,7 +6400,7 @@ void root_task_main(const seL4_BootInfo *bi)
      * not remove the parent from the trust path for WHICH THREAD: root
      * cannot tell one of the parent's threads from another, so a PD in
      * this position could present a thread of its own and have it take a
-     * genuine read fault at AOS_CHILD_SPAWN_WITHHELD_VA. The marker
+     * genuine fault at the configured address in the required direction. The marker
      * therefore means "a thread this PD created really faulted, as
      * reported by the kernel, at exactly that address in exactly that
      * direction" -- not "the message was composed by the kernel" (which

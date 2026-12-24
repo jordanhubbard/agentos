@@ -1,0 +1,93 @@
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -489,6 +489,12 @@
+     if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
+ }
+ 
++/* Diagnostic only. Retain the exhausted pool across probe and join. */
++#define JOIN_ORDER 0
++static struct {
++    uint64_t span, wait, probe;
++} join_windows[AOS_CHILD_GENERATIONS];
++
+ static void run_generation(uint64_t generation)
+ {
+     aos_endow_ledger_init(&g_ledger);
+@@ -828,6 +834,7 @@
+     /* The child is now running (its TCB was resumed inside
+      * aos_child_spawn only after every endowment succeeded). Wait for it
+      * to use the Signal-only derivative it was given. */
++    uint64_t begin = 0, duration = 0;
+     if (generation) {
+         for (unsigned i = 0; i <= AOS_CHILD_CHUNKS; ++i) {
+             seL4_Error err = seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT,
+@@ -837,15 +844,33 @@
+             if (err != seL4_NoError || i == AOS_CHILD_CHUNKS)
+                 fail("[child-spawn-parent] FAIL pool pressure\n");
+         }
++        begin = ticks();
++#if JOIN_ORDER == 0
+         peer_probe(generation);
++        duration = ticks() - begin;
++#endif
+     } else {
+         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
+     }
+     seL4_Word badge = 0u;
++    uint64_t waiting = generation ? ticks() : 0;
+     seL4_Wait(ntfn, &badge);
+     if (badge != AOS_CHILD_SPAWN_BADGE) {
+         fail("[child-spawn-parent] FAIL probe1-badge\n");
+     }
++    if (generation) {
++        join_windows[generation-1].wait = ticks() - waiting;
++#if JOIN_ORDER == 2
++        if (seL4_TCB_Suspend(result.tcb) != seL4_NoError)
++            fail("[child-spawn-parent] FAIL suspend on completion\n");
++#endif
++#if JOIN_ORDER != 0
++        uint64_t probe = ticks();
++        peer_probe(generation);
++        duration = ticks() - probe;
++#endif
++        join_windows[generation-1].probe = duration;
++    }
+ 
+     /* ── PROBE 1: verify what the child actually did. ───────────────────
+      *
+@@ -889,8 +914,12 @@
+     if (generation) {
+         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
+         require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
+-        if (seL4_TCB_Suspend(result.tcb) != seL4_NoError ||
+-            seL4_ARM_Page_Unmap(gift_frame) != seL4_NoError ||
++#if JOIN_ORDER != 2
++        if (seL4_TCB_Suspend(result.tcb) != seL4_NoError)
++            fail("[child-spawn-parent] FAIL late suspend\n");
++#endif
++        join_windows[generation-1].span = ticks() - begin;
++        if (seL4_ARM_Page_Unmap(gift_frame) != seL4_NoError ||
+             seL4_CNode_Revoke(AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+                 AOS_CHILD_SPAWN_POOL_SLOT, AOS_CHILD_SPAWN_PARENT_CNODE_BITS) != seL4_NoError)
+             fail("[child-spawn-parent] FAIL pool teardown\n");
+@@ -961,6 +990,20 @@
+     }
+ #endif
+     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
++    begin_numeric_row("[child-spawn-parent] lab completion order ");
++    decimal(JOIN_ORDER);
++    serial_log_putc(&log_channel, '\n');
++    for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; i++) {
++        begin_numeric_row("join-ticks ");
++        decimal(i + 1u);
++        serial_log_putc(&log_channel, ' ');
++        decimal(join_windows[i].span);
++        serial_log_putc(&log_channel, ' ');
++        decimal(join_windows[i].wait);
++        serial_log_putc(&log_channel, ' ');
++        decimal(join_windows[i].probe);
++        serial_log_putc(&log_channel, '\n');
++    }
+     report_peer("peer-phases ", 0, &slowest[0]);
+     report_peer("peer-phases ", 1, &slowest[1]);
+ #ifdef AGENTOS_TRACE_PAIRED

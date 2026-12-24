@@ -136,6 +136,11 @@ void pd_main(seL4_CPtr ntfn_slot, seL4_CPtr frame_slot)
     /* Step 3: the one way this domain can reach the outside world. */
     seL4_Signal(ntfn_slot);
     if (generation != 0u) park();
+#ifdef AGENTOS_CHILD_LATE_WRITE
+    /* Test image only. Keep writing until the old mapping faults.
+     * Never overwrite the actual five response words. */
+    for (;;) *(volatile uint64_t *)AOS_CHILD_SPAWN_LATE_VA = 1u;
+#else
 
     /* Step 4 (Probe 2): the parent withheld this page. Reading it must
      * fault. volatile so the read is really issued; the value is never
@@ -147,4 +152,5 @@ void pd_main(seL4_CPtr ntfn_slot, seL4_CPtr frame_slot)
      * handler of its own to resume it. Parking rather than returning keeps
      * the "unreachable" honest if a future change ever makes it reachable. */
     park();
+#endif
 }
