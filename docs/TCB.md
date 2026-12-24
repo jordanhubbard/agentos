@@ -3028,6 +3028,8 @@ probe trusts the pinned kernel, marker instructions and host clock.
 
 The [direct signal observer](qualification/dec24/trace-signal/README.md) shares the release queue probe trust boundary. The alternate image allocates eight times the scheduling context storage for selected roles. Neither experiment adds a guest endpoint or grants scheduling control to the requester.
 
+The [short write trial](qualification/dec24/trace-short/README.md) adds a public label to the PL011 endpoint in a disposable image only. The driver accepts two words, checks count and slot width, then reuses the same authenticated badge and open-slot checks. The log collector must validate the three-word reply. No capability changes.
+
 ### Guest I/O fencing experiment
 
 The [guest trial](qualification/dec24/guest-fence/README.md) trusts the

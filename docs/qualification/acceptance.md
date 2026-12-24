@@ -4715,3 +4715,12 @@ to finish. Retain all other windows in the totals. Check that the
 five component durations exactly cover the post-marker interval.
 Dispatch gaps include scheduler and kernel time. They cannot be used
 as thread CPU consumption or substituted for guest timing.
+
+### Register-only collector writes (#492)
+
+Compare three paired boots on the current base to three with a separate
+short write label, keeping all status calls, scheduling and trace checks
+unchanged. Require malformed short frames to fail before UART access,
+foreign slots denied and partial receipt recovery via test-log-rings.
+Preserve ordinary frame rejection and the same rate, p99, loss and
+deadline criteria. Require all three pilots before the longer campaign.

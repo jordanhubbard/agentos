@@ -57,3 +57,5 @@ trace-signal/*.patch -text -whitespace
 trace-signal/*.log -text -whitespace
 trace-signal/refill/*.log -text -whitespace
 trace-signal/observed/*.log -text -whitespace
+trace-short/*.log -text -whitespace
+trace-short/*.patch -text -whitespace

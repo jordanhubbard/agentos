@@ -1,0 +1,4 @@
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/replay36.y1kcY9/services/log-drain/log_drain.c:432:34: error: use of undeclared identifier 'SERIAL_WRITE_V1_LABEL'
+  432 |             seL4_MessageInfo_new(SERIAL_WRITE_V1_LABEL, 0, 0, 2));
+      |                                  ^~~~~~~~~~~~~~~~~~~~~
+1 error generated.

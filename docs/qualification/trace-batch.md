@@ -291,3 +291,5 @@ combined p99 to run-to-run timing variation. Diagnostic logs are excluded
 from normal qualification.
 
 [Direct notification observations](dec24/trace-signal/README.md) correlate requester waits with collector dispatches. Extra scheduling context storage failed the direct cost criteria in three boots.
+
+[Two-register collector writes](dec24/trace-short/README.md) passed malformed-frame and foreign-slot checks. The third boot missed the direct and combined cost limits.
