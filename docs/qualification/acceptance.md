@@ -3991,3 +3991,22 @@ request. Retain failures, timer trace and host wait evidence. Constrain
 the change to the Linux AAVMF emulator process. Repeat the forced-pause
 negative control and three complete four-role SSH trials with no monitor
 traffic before successful readback. Exercise the standalone EFI path too.
+
+## Scheduler observations during trace pressure (#492)
+
+Before changing allocations, use a disposable single-vCPU instrumented
+paired image. Observe the pinned kernel's postpone, idle and interrupt
+paths in QEMU. Require the existing paired protocol verdict and all 400
+ordered intervals per boot for three consecutive boots. Match each
+interval to the guest counter and compare intervals below and above
+half of the 50 ms replenishment period. Preserve timeouts and distinguish
+system-wide events from attribution to a specific scheduling context.
+Diagnostic runs cannot replace either 30-boot acceptance series.
+
+## Paired scheduling refill pilots (#492)
+
+Run three separate uninstrumented boots at each of 2, 8 and maximum
+extra refills for the pressure participants. Keep object size, priorities,
+budgets, periods and the paired protocol fixed. Require all protocol and
+cost checks in all three boots to advance a candidate to 30 boots. Keep
+the original campaigns and record every miss.

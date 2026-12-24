@@ -1,0 +1,4 @@
+000000ffc0010940 T c_handle_interrupt
+000000ffc001ba84 T endTimeslice
+000000ffc00111cc T idle_thread
+000000ffc001a320 T tcbReleaseEnqueue

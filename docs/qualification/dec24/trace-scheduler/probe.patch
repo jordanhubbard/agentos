@@ -1,0 +1,48 @@
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index 23274e8220..e8d1fa74ff 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -271,6 +271,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+ #endif
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned traced = (generation + j) & 1u;
++        __asm__ volatile("hint #96" ::: "memory");
+         start = ticks();
+         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+             unsigned deny = (i + generation) % 16 == 0;
+@@ -305,6 +306,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+             }
+         }
+         uint64_t finished = ticks();
++        __asm__ volatile("hint #97" ::: "memory");
+         uint64_t elapsed = finished - start;
+ #ifdef AGENTOS_TRACE_PAIRED
+         if (traced) {
+@@ -366,6 +368,7 @@ static void peer_probe(uint64_t generation)
+     event[7] += generation % 10;
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned trace = (generation + j) & 1u;
++        __asm__ volatile("hint #98" ::: "memory");
+         uint64_t start = ticks();
+         sel4_call(log_channel.ep, &req, &rep);
+         uint64_t returned = ticks(), published = returned;
+@@ -389,6 +392,7 @@ static void peer_probe(uint64_t generation)
+ #endif
+         }
+         uint64_t end = ticks(), elapsed = end - start;
++        __asm__ volatile("hint #99" ::: "memory");
+ #ifdef AGENTOS_TRACE_PAIRED
+         published = end;
+ #endif
+diff --git a/xtask/src/cmd_test.rs b/xtask/src/cmd_test.rs
+index 1d711e1aa8..4e4580c0c5 100644
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4254,6 +4254,7 @@ pub(crate) fn spawn_qemu_with_guest(
+                 format!("file:{}", log_path.display())
+             };
+             let mut c = std::process::Command::new("qemu-system-aarch64");
++            c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE").expect("probe path"));
+             if display {
+                 c.arg("-device").arg("ramfb,id=display0");
+                 c.arg("-qmp").arg(format!(

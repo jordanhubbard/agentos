@@ -376,3 +376,17 @@ qualification-remote-fence:
 .PHONY: qualification-arm-efi-timers
 qualification-arm-efi-timers:
 	timeout -k 10 400 cargo test --offline -p xtask --test arm_efi_timers -- --ignored --nocapture
+
+.PHONY: qualification-trace-scheduler-probe
+qualification-trace-scheduler-probe:
+	@test -n "$$SCHED_WORK" && test -n "$$SEL4_SDK"
+	(cd "$$SCHED_WORK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/header.sha256")
+	(cd "$$SEL4_SDK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/kernel.sha256")
+	pkg-config --exists glib-2.0
+	$(CC) -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" $$(pkg-config --cflags glib-2.0) \
+		docs/qualification/dec24/trace-scheduler/probe.c -o "$$SCHED_WORK/probe.so"
+
+.PHONY: qualification-trace-scheduler-replay
+qualification-trace-scheduler-replay:
+	@test -n "$$SCHED_WORK"
+	cargo test --locked --offline -p xtask --test trace_scheduler -- --include-ignored
