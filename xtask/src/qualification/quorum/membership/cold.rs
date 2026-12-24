@@ -2,6 +2,9 @@
 //! A lease limits acquisition. Losing a lease can never free an owner.
 use super::*;
 mod loss;
+mod service;
+pub use service::monitor;
+pub(in super::super::super) use service::test as service_test;
 use std::io::{Read, Seek};
 const GRANT: &str = "enrollment/boot";
 const OWNER: &str = "nodes/cold-owner";
@@ -176,7 +179,10 @@ pub fn serve() -> Result<()> {
         b.probe(&run, &store)?;
         boards.push(b);
     }
-    if std::env::var_os("AOS_TEST_ACTIVE_LOSS").is_some() {
+    let persistent = std::env::var_os("AOS_INSTALLED_SERVICE").is_some();
+    if persistent {
+        service::serve(&run, &mut store, id, &mut boards)?;
+    } else if std::env::var_os("AOS_TEST_ACTIVE_LOSS").is_some() {
         for b in &mut boards {
             b.probe(&run, &store)?;
         }
@@ -195,7 +201,11 @@ pub fn serve() -> Result<()> {
         Some("released"),
         true,
         &format!(r#"value("{OWNER}") = "{id}""#),
-        &format!("del {OWNER}"),
+        &if persistent {
+            format!("del {OWNER}\ndel {}", service::STATUS)
+        } else {
+            format!("del {OWNER}")
+        },
     )?;
     run.event(json!({"released":id}))
 }
@@ -210,15 +220,20 @@ fn attempt(
 ) -> Result<()> {
     launch_attempt(run, store, req, role, label, expected, false).map(|_| ())
 }
-fn launch_attempt(
+enum Mode {
+    Once,
+    Loss,
+    Service,
+}
+
+fn start_launcher(
     run: &Run,
     store: &Cluster,
     req: &Request,
     role: &str,
     label: &str,
-    expected: &str,
-    active_loss: bool,
-) -> Result<Option<loss::Fence>> {
+    mode: Mode,
+) -> Result<(Process, tempfile::TempDir, Request)> {
     let mut req = req.clone();
     req.evidence = run.dir.join(label);
     fs::create_dir(&req.evidence)?;
@@ -246,10 +261,36 @@ fn launch_attempt(
         .env("AOS_PC99_IPC", "survive")
         .env("AOS_PC99_DISPLAY", "1080p")
         .arg("qualification-cold-boot");
-    if active_loss {
-        cmd.env("AOS_TEST_ACTIVE_LOSS", "1");
+    match mode {
+        Mode::Once => (),
+        Mode::Loss => {
+            cmd.env("AOS_TEST_ACTIVE_LOSS", "1");
+        }
+        Mode::Service => {
+            cmd.env("AOS_INSTALLED_SERVICE", "1");
+        }
     }
-    let mut child = run.launch_input(&mut cmd, label, f.into(), true)?;
+    let child = run.launch_input(&mut cmd, label, f.into(), true)?;
+    Ok((child, tmp, req))
+}
+
+fn launch_attempt(
+    run: &Run,
+    store: &Cluster,
+    req: &Request,
+    role: &str,
+    label: &str,
+    expected: &str,
+    active_loss: bool,
+) -> Result<Option<loss::Fence>> {
+    let (mut child, _tmp, req) = start_launcher(
+        run,
+        store,
+        req,
+        role,
+        label,
+        if active_loss { Mode::Loss } else { Mode::Once },
+    )?;
     let pid = child.0.id();
     if active_loss {
         return loss::interrupt(run, store, &req, &mut child).map(Some);

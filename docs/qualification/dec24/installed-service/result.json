@@ -1,0 +1,32 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 49541,
+  "error": null,
+  "evidence": {
+    "drained": true,
+    "installed": true,
+    "launcher": 2009130,
+    "monitor_rotated": true,
+    "owner": "9758d31c4ef4a6b73b353f18cdb78fc2",
+    "pair": [
+      "5be7786d9b4680beb5bb44bdadf784e37b00c8dea3f3e8b75e7561cf98fbd79d-1-225b1f29f45096c0532d61725bcbed65",
+      "d5ea3b440d52bad25b8ff00a8beedecb70adce953f6f39fb2a4d2e4b6456857b-1-32eeba99a66bfe07c6ae6b90ae7c255d"
+    ],
+    "physical": false,
+    "probes": [
+      1,
+      2
+    ],
+    "refused": 5,
+    "voters_restarted": 3
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-service"
+}

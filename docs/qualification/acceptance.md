@@ -3719,3 +3719,21 @@ Require the independently held descriptors and matching owner and
 pair to publish a single-use proof. Restart all voters, consume with
 a fresh replacement and replace both board instances. Retain all prior
 cuts including the no-witness refusal. Never signal a PID from a log.
+
+### Installed monitoring service (#478)
+
+Start both installed emulators once under the confined launcher. A
+separate mTLS principal may request health checks and read receipts.
+Deny it writes to the owner, shutdown, grant, and receipt. Deny board
+principals access to the request. Kill a client after publication,
+retrieve the durable result independently, and restart all voters
+without replacing either board. Bind fresh QMP checks and receipts
+to the existing owner, ordered challenge, and both running identities.
+Reject malformed, stale and repeated requests without changing the
+receipt. Refuse duplicate launch. Only an authorized drain may reach
+normal retirement and release. Bound execution and verify cleanup.
+
+Before accepting a second probe rotate the monitor identity across
+the voter restart. Check old read and write denial, receipt recovery
+by the replacement, and rejection of whitespace around an otherwise
+valid request without any extra QMP probe.
