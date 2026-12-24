@@ -267,3 +267,13 @@ limits and profile. Overlap ordered hashing with reads using two
 1 MiB buffers and wait for storage and quorum subprocess exit using
 the existing bounded transaction wait. Require the same three full
 disk digests, verified ownership transitions and cleanup.
+
+The [host changes](pipeline.sha256) on 57a266361f passed
+`cargo test --locked --offline -p xtask` (378 unit passes, one ignored,
+seven live replay passes), `make test-host policy-check` and the
+[storage epoch scenario](pipeline-storage.json) in 58.862 s.
+The first storage invocation lacked AOS_VOLUME_PIN and exited before
+transfer. The rerun used the [generation-two procedure](../../volume.md)
+with the existing fixture verified against saved hashes before and
+after the run. This checks storage restart independently of the live
+callback deadline.

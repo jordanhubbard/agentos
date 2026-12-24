@@ -20,7 +20,7 @@ pub(super) mod roles;
 mod rpc;
 pub(super) mod supervisor;
 mod transport;
-mod txn_wait;
+pub(super) mod txn_wait;
 mod voter_ports;
 pub use decision::controller;
 pub(super) use decision::Trial;
@@ -325,7 +325,7 @@ impl Cluster {
                 ]),
                 &name,
             )?;
-            if read.finish(9).is_ok() {
+            if txn_wait::finish(&mut read, 9).is_ok() {
                 let observed = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
                 ensure!(
                     observed == format!("{}-{phase}\n", self.instance),
@@ -473,7 +473,7 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
                 Stdio::null(),
                 true,
             )?;
-            grant.finish(9)?;
+            txn_wait::finish(&mut grant, 9)?;
             let lease: Value =
                 serde_json::from_slice(&fs::read(run.dir.join(format!("{label}.log")))?)?;
             let key = lease["ID"].as_u64().context("missing lease ID")?;

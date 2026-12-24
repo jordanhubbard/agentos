@@ -1,8 +1,8 @@
-//! Wait only for our own fresh etcdctl child. Readiness never authorizes
+//! Wait only for our own fresh quorum or storage child. Readiness never authorizes
 //! a transition. Reap the child, then let the caller check the reply.
 use super::*;
 
-pub(super) fn finish(child: &mut Process, secs: u64) -> Result<&'static str> {
+pub(in super::super) fn finish(child: &mut Process, secs: u64) -> Result<&'static str> {
     #[cfg(target_os = "linux")]
     if let Some(fd) = open(child) {
         wait(child, fd, Duration::from_secs(secs))?;

@@ -77,7 +77,13 @@ impl Target {
         hash: &str,
     ) -> Result<()> {
         let name = format!("destination-{point}");
-        run.step(&name, &mut self.probe(id, "readback"), 12)?;
+        let started = Instant::now();
+        let mut child = run.launch(&mut self.probe(id, "readback"), &name)?;
+        let wait = crate::cmd_test::qualification::quorum::txn_wait::finish(&mut child, 12)
+            .with_context(|| format!("see {name}.log"))?;
+        run.event(
+            json!({"passed":name,"elapsed_ms":started.elapsed().as_millis(),"readback_wait":wait}),
+        )?;
         ensure!(
             fs::read_to_string(run.dir.join(format!("{name}.log")))?.trim()
                 == format!("nbd-sha256={hash}"),

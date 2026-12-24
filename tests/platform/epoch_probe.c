@@ -4,6 +4,8 @@
 #include <fcntl.h>
 #include <libnbd.h>
 #include <openssl/evp.h>
+#include <pthread.h>
+#include <semaphore.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,19 +51,59 @@ static void buffered(struct nbd_handle *arg) {
   CHECK(nbd_pwrite(arg, poison, sizeof poison, JOURNAL + 1024, 0) == -1 &&
         nbd_get_errno() == EPERM);
 }
-static void disk_digest(struct nbd_handle *next) {
-  EVP_MD_CTX *ctx = EVP_MD_CTX_new();
-  CHECK(ctx && EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) == 1);
-  unsigned char *chunk = malloc(1u << 20), digest[EVP_MAX_MD_SIZE];
-  unsigned int len = 0;
-  CHECK(chunk);
-  for (unsigned i = 0; i < 64; i++) {
-    CHECK(nbd_pread(next, chunk, 1u << 20, i << 20, 0) == 0);
-    CHECK(EVP_DigestUpdate(ctx, chunk, 1u << 20) == 1);
+// The reader alone owns the NBD connection. A single consumer hashes all
+// 64 MiB in order. A slot cannot be recycled until its digest update ends.
+// Any error exits this disposable probe without publishing a partial hash.
+enum { CHUNK = 1u << 20, CHUNKS = 64, SLOTS = 2 };
+struct digest_slot {
+  sem_t vacant, ready;
+  unsigned char data[CHUNK];
+};
+struct digest_pipe {
+  EVP_MD_CTX *ctx;
+  struct digest_slot slots[SLOTS];
+};
+static void take(sem_t *gate) {
+  while (sem_wait(gate) < 0)
+    CHECK(errno == EINTR);
+}
+static void *hash_chunks(void *arg) {
+  struct digest_pipe *pipe = arg;
+  for (unsigned i = 0; i < CHUNKS; ++i) {
+    struct digest_slot *s = &pipe->slots[i % SLOTS];
+    take(&s->ready);
+    CHECK(EVP_DigestUpdate(pipe->ctx, s->data, CHUNK) == 1);
+    CHECK(sem_post(&s->vacant) == 0);
   }
-  free(chunk);
-  CHECK(EVP_DigestFinal_ex(ctx, digest, &len) == 1 && len == 32);
-  EVP_MD_CTX_free(ctx);
+  return NULL;
+}
+static void disk_digest(struct nbd_handle *next) {
+  struct digest_pipe *pipe = calloc(1, sizeof *pipe);
+  CHECK(pipe);
+  pipe->ctx = EVP_MD_CTX_new();
+  CHECK(pipe->ctx && EVP_DigestInit_ex(pipe->ctx, EVP_sha256(), NULL) == 1);
+  for (unsigned i = 0; i < SLOTS; ++i) {
+    CHECK(sem_init(&pipe->slots[i].vacant, 0, 1) == 0);
+    CHECK(sem_init(&pipe->slots[i].ready, 0, 0) == 0);
+  }
+  pthread_t worker;
+  CHECK(pthread_create(&worker, NULL, hash_chunks, pipe) == 0);
+  for (unsigned i = 0; i < CHUNKS; ++i) {
+    struct digest_slot *s = &pipe->slots[i % SLOTS];
+    take(&s->vacant);
+    CHECK(nbd_pread(next, s->data, CHUNK, i * CHUNK, 0) == 0);
+    CHECK(sem_post(&s->ready) == 0);
+  }
+  CHECK(pthread_join(worker, NULL) == 0);
+  for (unsigned i = 0; i < SLOTS; ++i) {
+    CHECK(sem_destroy(&pipe->slots[i].vacant) == 0);
+    CHECK(sem_destroy(&pipe->slots[i].ready) == 0);
+  }
+  unsigned char digest[EVP_MAX_MD_SIZE];
+  unsigned int len = 0;
+  CHECK(EVP_DigestFinal_ex(pipe->ctx, digest, &len) == 1 && len == 32);
+  EVP_MD_CTX_free(pipe->ctx);
+  free(pipe);
   printf("nbd-sha256=");
   for (unsigned i = 0; i < len; i++)
     printf("%02x", digest[i]);
