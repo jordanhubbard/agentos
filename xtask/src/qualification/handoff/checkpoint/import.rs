@@ -69,6 +69,7 @@ pub(super) struct Live<'a> {
     pub held_since: Option<Instant>,
     pub controller: Option<quorum::Trial>,
     pub recovery: Option<RecoveryBoot>,
+    pub(super) cold_loss: Option<ColdLoss>,
     pub last_write: Option<writes::Window>,
     pub writer: Option<u32>,
     pub image: String,
@@ -1867,6 +1868,56 @@ pub(super) fn import_stopped(
                     run.event(json!({"phase":"destination-damaged"}))?;
                 }
             }
+            #[cfg(target_os = "linux")]
+            if let Some(fault) = live.cold_loss {
+                ensure!(
+                    !recovered
+                        && live.controller.is_none()
+                        && live.writer.is_some()
+                        && dst.status()? == "paused",
+                    "invalid cold loss boundary"
+                );
+                warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+                let boot = live.recovery.as_ref().context("missing recovery boot")?;
+                let target = dst.destination.take().context("missing storage provider")?;
+                let pid = dst.vm.0.id();
+                let provider = target.provider_pid();
+                dst.crash()?;
+                target.stop(run)?;
+                store.require_fenced(run)?;
+                let source = dir.join("source.raw");
+                ensure!(
+                    sha256_file(&source)? == hash && sha256_file(&disk)? == hash,
+                    "disk changed before cold recovery"
+                );
+                let count = writes::verify_source(dir, id)?;
+                run.event(json!({"phase":"pre-grant-loss","cut":digest,"reaped":pid,
+                    "provider_stopped":provider,"running_writers":0,"source_records":count,
+                    "disk_sha256":hash}))?;
+                if matches!(fault, ColdLoss::Damage) {
+                    warm::damage(&File::options().read(true).write(true).open(&disk)?, &disk)?;
+                    run.event(json!({"phase":"pre-grant-disk-damaged"}))?;
+                }
+                receipt["recovery"] = recover(
+                    run,
+                    store,
+                    live.profile,
+                    id,
+                    RecoveryDisks {
+                        admission: Admission::Frozen(&digest),
+                        current: &disk,
+                        stale: &source,
+                        digest: hash,
+                        old: hash,
+                    },
+                    fault_at,
+                    Some((boot, count)),
+                )?;
+                receipt["scope"] = json!("cold boot after committed receiver loss before grant");
+                receipt["volatile_state_preserved_after_loss"] = json!(false);
+                receipt["released"] = json!(true);
+                return Ok(receipt);
+            }
             if live.disk_after_commit {
                 warm::damage(
                     volume.as_ref().context("no attached standby volume")?,
@@ -2036,6 +2087,13 @@ pub(super) fn import_stopped(
                     sha256_file(&disk)? == hash && sha256_file(&dir.join("source.raw"))? == hash,
                     "disk changed after receiver loss"
                 );
+                if guest_clock::live() && live.loss {
+                    // The old disk digest still matches, but a dispatch
+                    // intent makes a frozen takeover inadmissible.
+                    store.undispatched(run, &digest, hash, false)?;
+                    store.require_fenced(run)?;
+                    run.event(json!({"phase":"post-intent-cold-refused","cut":digest}))?;
+                }
                 receipt["scope"] = if matches!(live.controller, Some(quorum::Trial::ClaimTimeout)) {
                     json!("claim timed out, receiver fenced without activation")
                 } else if live.controller.is_some() {
@@ -3095,6 +3153,7 @@ pub(in super::super::super) fn restore_sealed(
         held_since,
         controller: None,
         recovery: None,
+        cold_loss: None,
         last_write: None,
         writer: Some(writer),
         image,

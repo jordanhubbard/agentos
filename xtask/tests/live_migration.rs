@@ -522,3 +522,90 @@ fn live_repair_requires_consistent_measured_boot_arguments() {
     fs::write(&log, raw.replace("source-bootargs", "missing-bootargs")).unwrap();
     reject(tmp.path(), "missing source-bootargs");
 }
+
+#[test]
+fn committed_loss_distinguishes_pregrant_recovery_from_dispatch() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/live-cold");
+    for name in ["restart", "intent", "damage"] {
+        let dir = root.join(name);
+        let read = |file: &str| fs::read_to_string(dir.join(file)).unwrap();
+        let result: Value = serde_json::from_str(&read("result.json")).unwrap();
+        let events: Vec<Value> = read("events.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap()["event"].clone())
+            .collect();
+        let phase = |p: &str| events.iter().position(|e| e["phase"] == p).unwrap();
+        let has = |p: &str| events.iter().any(|e| e["phase"] == p);
+        assert!(phase("live-start") < phase("source-reaped"));
+        assert!(phase("source-reaped") < phase("commit"));
+        assert!(!has("dispatched") && !has("application-receipt"));
+        assert_eq!(result["cleanup"]["children_remaining"], 0);
+        assert_eq!(result["cleanup"]["scratch_removed"], true);
+        assert_eq!(result["passed"], name != "damage");
+        let evidence = &result["evidence"];
+        assert!(evidence.get("live_migration").is_none());
+        let attempts: Vec<_> = events.iter().filter(|e| e["to"] == "recovered-3").collect();
+        if name == "intent" {
+            assert!(phase("commit") < phase("destination-writer"));
+            assert!(phase("destination-writer") < phase("dispatch-intent"));
+            assert!(phase("dispatch-intent") < phase("post-intent-cold-refused"));
+            assert_eq!(attempts.len(), 1);
+            assert_eq!(attempts[0]["result"], "FAILURE");
+            assert_eq!(evidence["committed_owner"], "target-2");
+            assert!(!has("recovery-stage"));
+            continue;
+        }
+        assert!(!has("destination-writer") && !has("dispatch-intent"));
+        assert!(phase("commit") < phase("pre-grant-loss"));
+        let loss = &events[phase("pre-grant-loss")];
+        assert_eq!(loss["running_writers"], 0);
+        assert_eq!(loss["cut"], events[phase("commit")]["cut"]);
+        if name == "damage" {
+            assert!(phase("pre-grant-loss") < phase("pre-grant-disk-damaged"));
+            assert!(attempts.is_empty() && !has("recovery-stage"));
+            assert_eq!(result["error"], "corrupt recovery stage or changed origin");
+            continue;
+        }
+        assert!(phase("pre-grant-loss") < phase("recovery-stage"));
+        assert!(phase("recovery-stage") < phase("cold-readback"));
+        assert!(phase("cold-readback") < phase("cold-released"));
+        assert_eq!(
+            attempts
+                .iter()
+                .map(|a| a["result"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["FAILURE", "SUCCESS", "FAILURE"]
+        );
+        let tx = |a: &Value| read(&format!("{}.in", a["transaction"].as_str().unwrap()));
+        let guard = tx(attempts[1]);
+        assert_eq!(guard, tx(attempts[2]));
+        let id = evidence["instance"].as_str().unwrap();
+        let cut = loss["cut"].as_str().unwrap();
+        for line in [
+            format!("value(\"fence/{id}/source-1\") = \"nbd-v1-{cut}\""),
+            format!("value(\"fence/{id}/storage-1\") = \"{cut}\""),
+            format!("version(\"activation/{id}/target-2\") = \"0\""),
+            format!("version(\"fence/{id}/destination-2\") = \"0\""),
+        ] {
+            assert!(guard.lines().any(|v| v == line));
+        }
+        let recovery = &evidence["recovery"];
+        assert_eq!(evidence["live_fault"], "cold");
+        assert_eq!(evidence["volatile_state_preserved_after_loss"], false);
+        assert_eq!(recovery["epoch"], 3);
+        assert_eq!(recovery["cut_disk"], loss["disk_sha256"]);
+        assert_eq!(recovery["durable_disk"], loss["disk_sha256"]);
+        assert_ne!(recovery["recovered_disk"], loss["disk_sha256"]);
+        assert!(recovery["loss_to_service_ms"].as_u64().unwrap() < 120_000);
+        let proof = &events[phase("cold-readback")];
+        assert_eq!(
+            proof["last_index"].as_u64().unwrap() + 1,
+            loss["source_records"].as_u64().unwrap()
+        );
+        assert!(read("cold-readback.console").contains(proof["payload_sha256"].as_str().unwrap()));
+        assert!(read("recovered.console")
+            .lines()
+            .any(|l| l == format!("durable-{id}")));
+        assert_eq!(evidence["released"], true);
+    }
+}

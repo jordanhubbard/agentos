@@ -113,7 +113,14 @@ fn frozen_copy_never_publishes_half_a_cut() -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum ColdLoss {
+    Recover,
+    Damage,
+}
+
 pub(super) struct CopyPlan {
+    cold_loss: Option<ColdLoss>,
     limit_fault: bool,
     loss_fault: bool,
     pub reserved_receiver: bool,
@@ -138,10 +145,20 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     let online_v7 = precopy_mode.is_some();
     let keep = std::env::var_os("AOS_KEEP_CHECKPOINT");
     let fault = std::env::var_os("AOS_LIVE_FAULT");
+    let cold_loss = match fault.as_deref().and_then(|v| v.to_str()) {
+        Some("cold") => Some(ColdLoss::Recover),
+        Some("cold-damage") => Some(ColdLoss::Damage),
+        _ => None,
+    };
     if let Some(v) = &fault {
         ensure!(
             guest_clock::live()
-                && (v == "limit" || v == "loss")
+                && (v == "limit"
+                    || v == "loss"
+                    || (cold_loss.is_some()
+                        && cfg!(target_os = "linux")
+                        && matches!(suite, Suite::CheckpointFpMove)
+                        && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20")))
                 && std::env::var("AOS_FP_TARGET_SCAN").as_deref() == Ok("planned-parallel"),
             "invalid live fault"
         );
@@ -379,6 +396,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         _ => bail!("AOS_FP_SOURCE_PERIOD requires block on direct file busy pre-copy with seven, IPC and default backoff"),
     };
     Ok(CopyPlan {
+        cold_loss,
         limit_fault,
         loss_fault,
         reserved_receiver: std::env::var("AOS_FP_TARGET_SCAN").is_ok_and(|v| backing::reserved(&v)),
@@ -478,6 +496,7 @@ pub(super) fn test(
             _ => bail!("AOS_FP_RELOAD=1 requires checkpoint-fp-exhaust"),
         };
     let CopyPlan {
+        cold_loss,
         limit_fault,
         loss_fault,
         reserved_receiver,
@@ -546,12 +565,13 @@ pub(super) fn test(
             run.event(json!({"recovery_boot":boot.hashes}))?;
             serde_json::to_writer(File::create_new(run.dir.join("boot.json"))?, &boot.hashes)?;
         }
-        let recovery = matches!(
-            suite,
-            Suite::CheckpointWarmWritesRecovery
-                | Suite::CheckpointDiskRecovery
-                | Suite::CheckpointDiskUncertain
-        )
+        let recovery = (cold_loss.is_some()
+            || matches!(
+                suite,
+                Suite::CheckpointWarmWritesRecovery
+                    | Suite::CheckpointDiskRecovery
+                    | Suite::CheckpointDiskUncertain
+            ))
         .then(|| RecoveryBoot::save(&run.root, dir))
         .transpose()?;
         if let Some(boot) = &recovery {
@@ -1543,6 +1563,7 @@ pub(super) fn test(
             image,
             cluster: cluster.as_mut(),
             admission: None,
+            cold_loss,
             loss: loss_fault
                 || matches!(
                     suite,
@@ -1647,7 +1668,16 @@ pub(super) fn test(
         };
         let mut result = import_stopped(run, dir, id, export, &hash, live)?;
         if guest_clock::live() {
-            if loss_fault {
+            if cold_loss.is_some() {
+                ensure!(
+                    matches!(cold_loss, Some(ColdLoss::Recover))
+                        && result["recovery"]["epoch"] == 3
+                        && result["released"] == true
+                        && result["activated"] != true,
+                    "missing pre-grant recovery"
+                );
+                result["live_fault"] = json!("cold");
+            } else if loss_fault {
                 ensure!(
                     result["committed_owner"] == "target-2" && result["activated"] != true,
                     "missing receiver loss"
@@ -2203,7 +2233,7 @@ fn recover(
         start: run.start,
     };
     let (_gateway, mut _peer) = network(&reboot, fresh.path())?;
-    let mut cold = Node::start(&reboot, fresh.path(), Boot::Source, Some(&disk))?;
+    let mut cold = Node::start(&reboot, fresh.path(), Boot::ColdRecovery, Some(&disk))?;
     ensure!(cold.capacity()? == 2048, "unexpected recovery capacity");
     let mut cc = cold.connect()?;
     wait_for_guest_console_login_on_cc(

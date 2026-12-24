@@ -2440,3 +2440,6 @@ make test-host policy-check qualification-desktop-write
 make test-x86-config-host test-x86-acpi-host test-x86-acpi-loader-host
 make gate
 ```
+
+For the three-wave serial stress test, see [short-period pressure](dec24/peer-pressure/README.md).
+For committed receiver loss before storage grant, see the [cold recovery procedure](dec24/live-cold/README.md).

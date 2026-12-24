@@ -3865,3 +3865,14 @@ Reject profile mismatch and any missing, stalled or failing replica. Compare
 to the original default, run the batch test, host checks and gate. This
 measures progress of the tested participants, without a global fairness
 or trace cost guarantee.
+
+## Cold recovery before write grant (#491)
+
+Run the planned live pages workload on seven-net20. After commit and
+before granting storage or recording dispatch, require a paused receiver,
+private idle NIC, source exit and unchanged disks. Crash and reap the
+receiver and stop its provider. Prove stale takeover fails, reject media
+damage before recovery, require every source record on the cold disk,
+then admit exactly one epoch 3 guest. Check fresh networking, a new
+durable write and release with no writer in under 120 seconds from loss.
+Keep the post-intent case fenced. Neither loss is a migration success.

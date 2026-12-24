@@ -547,14 +547,24 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             "invalid frozen admission"
         );
         let id = &self.instance;
-        let compare = format!(
+        let prefix = if self.storage_required { "nbd-v1-" } else { "" };
+        let mut compare = format!(
             "value(\"owner\") = \"{id}-target-2\"\n\
-            value(\"fence/{id}/source-1\") = \"{cut}\"\n\
+            value(\"fence/{id}/source-1\") = \"{prefix}{cut}\"\n\
             value(\"audit/{id}/target-2\") = \"staged-1\"\n\
             version(\"activation/{id}/target-2\") = \"0\"\n\
             version(\"fence/{id}/target-2\") = \"0\"\n\
             version(\"audit/{id}/recovered-3\") = \"0\""
         );
+        if self.storage_required {
+            // The transfer fence binds both records to one cut. Refuse
+            // even a granted-but-undispatched destination in this path.
+            compare.push_str(&format!(
+                "\nvalue(\"fence/{id}/storage-1\") = \"{cut}\"\n\
+                 version(\"fence/{id}/destination-2\") = \"0\"\n\
+                 version(\"fence/{id}/retired-2\") = \"0\""
+            ));
+        }
         let op = format!(
             "put owner {id}-recovered-3\n\
             put fence/{id}/target-2 {disk}\n\

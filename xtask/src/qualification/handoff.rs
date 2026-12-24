@@ -97,6 +97,8 @@ fn private_network(
 #[derive(Clone, Copy, PartialEq)]
 enum Boot {
     Source,
+    // Fresh network and RAM, private recovery disk, no migration export.
+    ColdRecovery,
     BoardStream,
     StoppedImport,
     Standby,
@@ -125,7 +127,13 @@ impl Node {
         disk: Option<&Path>,
         export: Option<&str>,
     ) -> Result<Self> {
-        let name = if boot == Boot::Source {
+        if boot == Boot::ColdRecovery {
+            ensure!(
+                disk.is_some() && export.is_none(),
+                "invalid cold recovery disk"
+            );
+        }
+        let name = if matches!(boot, Boot::Source | Boot::ColdRecovery) {
             "source"
         } else {
             "target"
@@ -142,7 +150,7 @@ impl Node {
                 guest_clock::live() && mode == "single",
                 "AOS_LIVE_RECEIVER_TCG requires single and the live pages workload"
             );
-            if boot != Boot::Source {
+            if !matches!(boot, Boot::Source | Boot::ColdRecovery) {
                 ensure!(boot == Boot::Standby, "expected a prebooted live receiver");
                 accelerator = "tcg,thread=single";
             }
