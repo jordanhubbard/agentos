@@ -32,8 +32,12 @@ pub(super) fn verify_hold(
     let held = get(store, &format!("rotation-claims/{name}"))?;
     let rev = revision(store, &format!("rotation/{name}"))?;
     let records = events(dir)?;
-    let last = records.last().context("missing cut")?;
-    let cut = if name == ARM {
+    let mut cuts = records.iter().filter(|e| e.get("issuer_cut").is_some());
+    let last = cuts.next().context("missing cut")?;
+    ensure!(cuts.next().is_none(), "duplicate cut");
+    let cut = if name == ARM && inflight::enabled() {
+        "grant-ready"
+    } else if name == ARM {
         "before-grant"
     } else {
         "after-grant"
@@ -53,8 +57,8 @@ pub(super) fn verify_hold(
     Ok(held)
 }
 
-// Called only after SIGKILL wait status at an explicit cut with no
-// outstanding grant. A fresh nonce makes delayed cleanup harmless.
+// Requires a reaped issuer and no outstanding grant. In the RPC loss
+// test the caller must also reconcile all voters before release.
 fn release(run: &Run, store: &mut Cluster, name: &str, held: &str, expected: bool) -> Result<()> {
     let lock = format!("rotation-claims/{name}");
     let rev = held.split_once('-').context("claim")?.0.parse::<u64>()?;

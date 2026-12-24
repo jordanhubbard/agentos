@@ -1,0 +1,2 @@
+{"event":{"claim_refused":1656326,"claim_winner":1656246,"decision":{"grant_already_present":false,"reconciled":"armvirt","revision":21},"grant_attempts":1,"node":"armvirt","stale_release_denied":true},"us":49797018}
+{"event":{"claim_refused":1728522,"claim_winner":1728524,"decision":{"grant_already_present":true,"reconciled":"pc99","revision":41},"grant_attempts":0,"node":"pc99","stale_release_denied":true},"us":85171397}

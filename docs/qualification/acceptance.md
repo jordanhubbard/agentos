@@ -3786,3 +3786,15 @@ at the claim transaction, reject stale cleanup against the winner and
 require a single completion coupled to claim removal. Preserve both
 rotation cuts, probe and denial checks, consumed replay and cleanup.
 No takeover on elapsed time or ambiguous role RPC.
+
+### Grant RPC lost in flight (#483)
+
+Use a separate installed-agents fault mode. At the ARM cut prove a
+real UserGrantRole was pending inside the private leader with both
+followers paused. Kill the issuer, require exact client exit and no
+reply, and confirm the operation remained outstanding. Resume both
+followers even on error. Retain the claim until the RPC has ended,
+all three voters have restarted and the role has been read back.
+Require one winning reconciler, no regrant if present, rejection of
+stale cleanup, old identity denial and fresh post-restart probes.
+Preserve the ordinary pre-grant and post-grant suite.

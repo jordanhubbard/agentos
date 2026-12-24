@@ -2,6 +2,7 @@
 //! originate in one transaction. An acknowledgement is never a grant.
 use super::*;
 mod contention;
+mod inflight;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,9 +16,11 @@ struct Input {
 }
 
 fn has_role(store: &Cluster, user: &str, role: &str) -> Result<bool> {
-    let row: Value = serde_json::from_str(&output(
-        store.ctl("root").args(["user", "get", user, "-w", "json"]),
-    )?)?;
+    read_role(&mut store.ctl("root"), user, role)
+}
+
+fn read_role(cmd: &mut Command, user: &str, role: &str) -> Result<bool> {
+    let row: Value = serde_json::from_str(&output(cmd.args(["user", "get", user, "-w", "json"]))?)?;
     ensure!(row["header"].is_object(), "missing identity response");
     match row.get("roles") {
         None => Ok(false),
@@ -165,10 +168,14 @@ pub fn serve() -> Result<()> {
         true,
         (&guards, &format!("get {key}")),
     )?;
-    if input.publish.is_some() && name == ARM {
+    if input.publish.is_some() && name == ARM && !inflight::enabled() {
         return cut(&run, "before-grant", &claim);
     }
     let already = has_role(&store, &successor, name)?;
+    if input.publish.is_some() && name == ARM && inflight::enabled() {
+        ensure!(!already, "unexpected existing grant");
+        return inflight::issue(&run, &store, &claim);
+    }
     if !already {
         run.event(json!({"grant_attempt":name,"claim":claim}))?;
         output(
@@ -221,7 +228,11 @@ fn spawn(
         &mut input,
         &Input {
             name: name.clone(),
-            endpoint: store.endpoints[0].clone(),
+            endpoint: if publish.is_some() && name == ARM && inflight::enabled() {
+                store.endpoints[inflight::leader(run, store, "before-grant")?].clone()
+            } else {
+                store.endpoints[0].clone()
+            },
             media: init.media.clone(),
             evidence: evidence.clone(),
             publish,
@@ -233,6 +244,9 @@ fn spawn(
         .env("PATH", std::env::var_os("PATH").context("PATH")?)
         .env("TMPDIR", tmp)
         .arg("qualification-rotation-issuer");
+    if publish.is_some() && name == ARM && inflight::enabled() {
+        cmd.env("AOS_TEST_GRANT_LOSS", "1");
+    }
     if matches!(phase, "race-a" | "race-b") {
         cmd.env("AOS_TEST_ISSUER_RACE", "1");
     }
@@ -310,19 +324,27 @@ pub(super) fn exercise(run: &Run, store: &mut Cluster, init: &Init) -> Result<()
         sleep(Duration::from_millis(25));
     }
     let held = contention::verify_hold(run, store, init, &dir, "paused")?;
-    original.0.kill()?;
-    ensure!(
-        original.0.wait()?.signal() == Some(libc::SIGKILL),
-        "missed issuer death"
-    );
+    let interrupted = name == ARM && inflight::enabled();
+    if interrupted {
+        inflight::interrupt(run, store, &dir, &mut original)?;
+    } else {
+        original.0.kill()?;
+        ensure!(
+            original.0.wait()?.signal() == Some(libc::SIGKILL),
+            "missed issuer death"
+        );
+    }
     tmp.close()?;
-    let granted = name == PC;
+    let granted = has_role(store, &successor, name)?;
     ensure!(
-        has_role(store, &successor, name)? == granted && !has_role(store, name, name)?,
+        (interrupted || granted == (name == PC)) && !has_role(store, name, name)?,
         "unexpected role at cut"
     );
     run.event(json!({"issuer_killed":original.0.id(),"node":name,"granted":granted}))?;
     enrollment::restart_as(run, store, &format!("issuer-{name}"), "controller")?;
+    if interrupted {
+        inflight::readback(run, store, granted)?;
+    }
     ensure!(
         contention::verify_hold(run, store, init, &dir, "restarted")? == held,
         "claim changed across restart"

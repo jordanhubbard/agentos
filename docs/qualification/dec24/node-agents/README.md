@@ -239,4 +239,56 @@ and drain passed in 105.473 s. No children or scratch remained.
 The same inputs passed the locked xtask tests (385 main tests passed,
 one ignored) and make test-host policy-check. This covers cooperating
 issuers under one administrator. An independent root writer can bypass
-the protocol. In-flight grant loss and remote fencing remain unqualified.
+the protocol. That run covered quiescent cuts only.
+
+## Grant interrupted in flight
+
+[Issue 483](https://github.com/jordanhubbard/agentos/issues/483) covers
+the same local Linux lab with two QEMU boards and three disposable etcd
+voters. Use the inputs above, base 45dfb2cefe and the
+[qualification source hashes](inflight.sha256).
+
+```sh
+sha256sum -c docs/qualification/dec24/node-agents/inflight.sha256
+cargo test --locked --offline -p xtask
+make test-host policy-check
+TMPDIR=/var/tmp timeout -k 20 720 make qualification-installed-agents
+TMPDIR=/var/tmp AOS_TEST_GRANT_LOSS=1 timeout -k 20 720 make qualification-installed-agents
+```
+
+The fault mode stops both followers and submits one real ARM grant to
+the leader. Its authenticated metrics must show one more started call
+and no additional handled call. The harness then stops the leader too,
+waits for a group stop with waitid, kills the issuer and verifies SIGKILL
+on both issuer and adopted etcdctl child with empty client stdout.
+The leader stays stopped through reap. All pauses target child processes
+of this run and have cleanup guards.
+
+The [first trial](inflight-first.jsonl) showed why a sample after client
+death alone cannot identify the interruption. The handled count had
+already caught up. The [next trial](inflight-status.jsonl) recorded
+gRPC Unknown, yet the role survived voter restart. The later tests
+also hold the leader. There is a sampling interval between the pending
+counter observation and the stop. Neither the counters nor silence on
+stdout establishes the transaction outcome.
+
+The harness resumes the leader, samples again, resumes the followers,
+waits for the handled counter and checks actual role state. It keeps
+the original claim through restart of all voters and checks each endpoint
+for the old and new role assignments. Only then can the competing
+issuers reconcile. This tests one supervised failure with cooperating
+writers. It does not fence remote hosts or provide exactly-once RPCs.
+
+|Final run|Duration|ARM winner grants|PC99 winner grants|
+|---|---:|---:|---:|
+|[Injected QOAuAl](inflight.json) · [selected events](inflight.jsonl)|119.903 s|0|0|
+|[Ordinary EU4WyP](inflight-control.json) · [decisions](inflight-control.jsonl)|114.506 s|1|0|
+
+In QOAuAl the leader showed 4 started and 4 handled, then 5 and 4
+before its stop, then 5 and 5 on resumption with one new Unknown.
+All three endpoints reported the replacement role and old role removal.
+Both runs rejected stale releases, drained and left no children or
+scratch. The main xtask test binary passed 386 with one ignored.
+The host and policy checks passed. Earlier snapshots with distinct
+source hashes (first, status and [process pause](inflight-pause.jsonl))
+are diagnostic evidence only. Only the final pair used group stop checks.

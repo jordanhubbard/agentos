@@ -1,0 +1,8 @@
+{"event":{"client":1439268,"leader_held_through_reap":[1346149],"pending":[5,4]},"us":49066004}
+{"event":{"after_client_loss":[5,5],"baseline":[4,4],"client_reaped":1439268,"followers":[1346171,1346184],"grant_rpc":"UserGrantRole","issuer":1437773,"leader":0,"pending":[5,4],"reply_bytes":0},"us":49084462}
+{"event":{"grant_rpc_finished":[5,5],"grpc_code":"Unknown","status_after":{"Aborted":0,"AlreadyExists":0,"Canceled":0,"DataLoss":0,"DeadlineExceeded":0,"FailedPrecondition":0,"Internal":0,"InvalidArgument":0,"NotFound":0,"OK":4,"OutOfRange":0,"PermissionDenied":0,"ResourceExhausted":0,"Unauthenticated":0,"Unavailable":0,"Unimplemented":0,"Unknown":1},"status_before":{"Aborted":0,"AlreadyExists":0,"Canceled":0,"DataLoss":0,"DeadlineExceeded":0,"FailedPrecondition":0,"Internal":0,"InvalidArgument":0,"NotFound":0,"OK":4,"OutOfRange":0,"PermissionDenied":0,"ResourceExhausted":0,"Unauthenticated":0,"Unavailable":0,"Unimplemented":0,"Unknown":0}},"us":49100135}
+{"event":{"grant_readback":0,"granted":true,"revoked":"armvirt"},"us":49890566}
+{"event":{"grant_readback":1,"granted":true,"revoked":"armvirt"},"us":49968075}
+{"event":{"grant_readback":2,"granted":true,"revoked":"armvirt"},"us":50050485}
+{"event":{"claim_refused":1443248,"claim_winner":1443246,"decision":{"grant_already_present":true,"reconciled":"armvirt","revision":21},"grant_attempts":0,"node":"armvirt","stale_release_denied":true},"us":51023606}
+{"event":{"claim_refused":1508970,"claim_winner":1508960,"decision":{"grant_already_present":true,"reconciled":"pc99","revision":41},"grant_attempts":0,"node":"pc99","stale_release_denied":true},"us":83462619}
