@@ -1,0 +1,9 @@
+value("owner") = "18f44b0a5ce1c37c-target-2"
+value("fence/18f44b0a5ce1c37c/destination-2") = "3977486-13957cb23ffe7f2c78d79baa42b5710e505d72c717b9ca3215aa94f6d99ccc78"
+version("fence/18f44b0a5ce1c37c/retired-2") = "0"
+version("activation/18f44b0a5ce1c37c/target-2") = "0"
+
+put activation/18f44b0a5ce1c37c/target-2 3977486-13957cb23ffe7f2c78d79baa42b5710e505d72c717b9ca3215aa94f6d99ccc78
+
+get owner
+

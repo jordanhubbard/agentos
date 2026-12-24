@@ -69,6 +69,11 @@ ownership before cold boot. The guest reports its synchronized prefix.
 Independent host checks validate disk contents for this deterministic
 workload. They cannot authenticate arbitrary guest reports, exclude a
 malicious host writer or attest to physical media durability.
+The [cancelled dispatch test](qualification/dec24/intent-cancel/README.md)
+also requires the original sole QMP controller to hold the receiver
+paused through process exit. It trusts that controller to attest that it
+never sent resume. A durable PID, grant or intent cannot replace this
+observation. Never authorize cold takeover by a replacement on this basis.
 The [controller replacement trials](qualification/controller.md) delegate
 the promotion and activation claim to separate xtask processes with
 the lab controller's etcd client credentials. These processes share the
@@ -109,6 +114,7 @@ runner gets both operations in their respective test images.
 Output has no authenticated origin. Clients can consume all free slots or
 interfere with timing. Do not grant this interface to arbitrary agents.
 See [operation tests](qualification/dec24/serial-authority/README.md).
+See [full-width request validation](qualification/dec24/serial-header/README.md) for the PL011 label and register checks.
 The x86 driver and the separate virtio serial queues have distinct contracts.
 The [v0.8.0 release](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0)
 at `619652b34fa9458338fd69514773a86a167ce992` qualifies VNET routing and CRUD

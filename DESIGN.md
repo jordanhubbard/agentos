@@ -99,6 +99,7 @@ The [pre-grant loss trial](docs/qualification/dec24/live-cold/README.md) cold bo
 The [grant-loss trials](docs/qualification/dec24/grant/README.md) revoke the
 local disk key after killing the paused receiver. The recorded grant alone
 blocks frozen restart, even before dispatch intent.
+A surviving local supervisor can instead [retire a paused grant](docs/qualification/dec24/grant-recovery/README.md). If intent is already recorded, [cancellation](docs/qualification/dec24/intent-cancel/README.md) also requires uninterrupted control before the first resume, child exit and storage revocation. A replacement cannot infer nonexecution from the log.
 The [reserved variant](docs/qualification/receiver.md#reserved-receiver-after-import) pays for a third board during source execution. It transfers the frozen guest to that paused board only after retiring the first destination and rechecking the fence.
 The [parallel option](docs/qualification/receiver.md#parallel-spare-transfer) overlaps spare RAM and disk staging and then runs both final RAM readers together. The controller joins the workers before advancing either barrier.
 The [storage loss experiment](docs/qualification/receiver.md#storage-service-loss) keeps the imported guest paused while its NBD backend fails. It checks the failed read, retires the board, rechecks ownership and uses a separately admitted spare. The controller can copy rescue RAM during the frozen source sweep.
@@ -250,7 +251,7 @@ The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds 
 The default Arm serial reservation is 5 ms per 500 ms, preserving a 1% share. The original one-second requester period can still produce near-second waits. Explicit receiver and pressure profiles keep their own reservations.
 The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
 The PL011 service now binds each open slot to the full caller badge and
-validates IPC frame sizes before dispatch. Arm diagnostic clients share
+checks [the full IPC header](docs/qualification/dec24/serial-header/README.md) before dispatch. Arm diagnostic clients share
 the output stream. Each has its own [staging page](docs/qualification/dec24/serial-pages/README.md).
 Only designated test images grant input or configuration to specific callers.
 The child test checks peer

@@ -119,6 +119,8 @@ enum ColdLoss {
     Damage,
     Retire,
     RetireDamage,
+    Cancel,
+    CancelDamage,
 }
 
 #[derive(Clone, Copy)]
@@ -207,6 +209,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         Some("cold-damage") => Some(ColdLoss::Damage),
         Some("grant-cold") => Some(ColdLoss::Retire),
         Some("grant-damage") => Some(ColdLoss::RetireDamage),
+        Some("intent-cold") => Some(ColdLoss::Cancel),
+        Some("intent-damage") => Some(ColdLoss::CancelDamage),
         _ => None,
     };
     let grant_loss = fault.as_deref() == Some(std::ffi::OsStr::new("grant-loss"))
@@ -225,7 +229,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         );
     }
     let limit_fault = fault.as_deref() == Some(std::ffi::OsStr::new("limit"));
-    let loss_fault = fault.as_deref() == Some(std::ffi::OsStr::new("loss"));
+    let loss_fault = fault.as_deref() == Some(std::ffi::OsStr::new("loss"))
+        || matches!(cold_loss, Some(ColdLoss::Cancel | ColdLoss::CancelDamage));
     if std::env::var_os("AOS_LIVE_MIGRATION").is_some() {
         ensure!(
             guest_clock::live()
@@ -1743,13 +1748,21 @@ pub(super) fn test(
         if guest_clock::live() {
             if cold_loss.is_some() {
                 ensure!(
-                    matches!(cold_loss, Some(ColdLoss::Recover | ColdLoss::Retire))
-                        && result["recovery"]["epoch"] == 3
+                    matches!(
+                        cold_loss,
+                        Some(ColdLoss::Recover | ColdLoss::Retire | ColdLoss::Cancel)
+                    ) && result["recovery"]["epoch"] == 3
                         && result["released"] == true
                         && result["activated"] != true,
                     "missing committed recovery"
                 );
-                if grant_loss {
+                if matches!(cold_loss, Some(ColdLoss::Cancel)) {
+                    ensure!(
+                        result["grant_revoked"] == true && result["dispatch_cancelled"] == true,
+                        "missing cancelled dispatch"
+                    );
+                    result["live_fault"] = json!("intent-cold");
+                } else if grant_loss {
                     ensure!(result["grant_revoked"] == true, "missing retired grant");
                     result["live_fault"] = json!("grant-cold");
                 } else {
@@ -2205,7 +2218,7 @@ enum Admission<'a> {
     Active(Option<Restart<'a>>),
     Frozen(&'a str),
     #[cfg(target_os = "linux")]
-    Retired(&'a str, u32),
+    Retired(&'a str, quorum::PausedGrant),
 }
 
 struct RecoveryDisks<'a> {
@@ -2304,12 +2317,12 @@ fn recover(
     let frozen = frozen || matches!(admission, Admission::Retired(..));
     match admission {
         #[cfg(target_os = "linux")]
-        Admission::Retired(cut, pid) => {
+        Admission::Retired(cut, grant) => {
             ensure!(
                 old == digest && writer.is_some(),
                 "invalid retired recovery"
             );
-            store.admit_retired_grant(run, cut, digest, pid)?;
+            store.admit_retired_grant(run, cut, digest, grant)?;
         }
         Admission::Frozen(cut) => {
             ensure!(old == digest && writer.is_some(), "invalid frozen recovery");

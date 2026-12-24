@@ -5074,6 +5074,21 @@ sizes are checked first. Keep fixed 8-register frames, existing replies,
 unchanged pressure, clocks and cost gates. Repeat 30 boots and replay
 without changing the untraced baseline or omitting any timing misses.
 
+### Local controller cancels an unconsumed dispatch (#506)
+
+Only admit seven-net20 under the same live controller between durable
+target-2 intent and the first possible resume. Keep the existing loss
+refusal and require its grant-only guard to fail. Require QMP paused,
+idle network, child reaped, NBD key rotated and revoked, zero synced
+writes, provider stopped, source fenced, same original disks and a
+rechecked private copy. Bind single intent and grant to the exact PID
+and cut. Reject mismatched activation, mismatched grant and replay.
+Record cancellation, retirement, target fence, owner and audit atomically
+without deleting intent. Require a fresh epoch-3 guest serving the exact
+journal. Damage must stop before recovery admission. Preserve ordinary
+planned migration, pre-intent recovery and ambiguous-intent refusal.
+Controller replacement, dispatched guests and independent hosts are excluded.
+
 ### Longer requester reservation under fixed pressure (#492)
 
 Try three sequential boots in a disposable pressure image after #505.

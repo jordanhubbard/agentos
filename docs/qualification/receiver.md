@@ -1,5 +1,6 @@
 # Independent guest state import and durable cold recovery
 
+See [cancellation before first resume](dec24/intent-cancel/README.md) for the surviving-controller case.
 For committed ARM receiver loss after a storage grant, follow [the cold recovery procedure](dec24/grant-recovery/README.md). A trusted local supervisor needs both process exit and verified storage revocation before it can retire a grant. Dispatch intent blocks this path.
 
 December 20, 2026. Use the [lab dependencies](runbook.md),

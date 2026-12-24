@@ -4,6 +4,15 @@
 use super::*;
 use std::net::TcpListener;
 
+/// Only the supervisor holding the child from grant through wait(2) may
+/// report a cancelled dispatch. Never reconstruct this from persisted state.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy)]
+pub(super) enum PausedGrant {
+    BeforeIntent(u32),
+    ReapedBeforeResume(u32),
+}
+
 #[cfg(target_os = "linux")]
 mod capacity;
 pub(super) mod commit;
@@ -542,24 +551,41 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         run: &Run,
         cut: &str,
         disk: &str,
-        pid: u32,
+        grant: PausedGrant,
     ) -> Result<()> {
+        let (pid, cancel) = match grant {
+            PausedGrant::BeforeIntent(pid) => (pid, false),
+            PausedGrant::ReapedBeforeResume(pid) => (pid, true),
+        };
         ensure!(self.storage_required && pid != 0, "missing grant identity");
         self.minority_read(run, "retirement-minority", "target-2")?;
         let id = self.instance.clone();
-        let op = format!(
+        let mut op = format!(
             "put fence/{id}/retired-2 {cut}\n\
              put fence/{id}/target-2 {disk}\n\
              put owner {id}-recovered-3\n\
              put audit/{id}/recovered-3 target-2"
         );
-        let guard = self.frozen_guard(cut, disk, Some(pid))?;
+        let guard = |cut: &str, receiver: u32, intent: u32| {
+            self.recovery_guard(cut, disk, Some(receiver), cancel.then_some(intent))
+        };
+        let exact = guard(cut, pid, pid)?;
         let mut stale = cut.to_owned();
         stale.replace_range(0..1, if cut.starts_with('0') { "1" } else { "0" });
-        for compare in [
-            self.frozen_guard(cut, disk, Some(pid ^ 1))?,
-            self.frozen_guard(&stale, disk, Some(pid))?,
-        ] {
+        let mismatches = [guard(cut, pid ^ 1, pid)?, guard(&stale, pid, pid)?];
+        if cancel {
+            op.push_str(&format!("\nput fence/{id}/cancelled-2 {pid}-{cut}"));
+            // Same owner, grant and disks. Change only the activation identity.
+            self.transition(
+                run,
+                Some("target-2"),
+                Some("intent-mismatch"),
+                false,
+                &guard(cut, pid, pid ^ 1)?,
+                "get owner",
+            )?;
+        }
+        for compare in mismatches {
             self.transition(
                 run,
                 Some("target-2"),
@@ -575,7 +601,7 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
                 Some("target-2"),
                 Some("recovered-3"),
                 expected,
-                &guard,
+                &exact,
                 &op,
             )?;
         }
@@ -617,6 +643,16 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
     }
 
     fn frozen_guard(&self, cut: &str, disk: &str, granted: Option<u32>) -> Result<String> {
+        self.recovery_guard(cut, disk, granted, None)
+    }
+
+    fn recovery_guard(
+        &self,
+        cut: &str,
+        disk: &str,
+        granted: Option<u32>,
+        cancelled: Option<u32>,
+    ) -> Result<String> {
         ensure!(
             !self.spare
                 && [cut, disk]
@@ -626,11 +662,25 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         );
         let id = &self.instance;
         let prefix = if self.storage_required { "nbd-v1-" } else { "" };
+        let activation = if let Some(pid) = cancelled {
+            ensure!(
+                self.storage_required && granted.is_some(),
+                "missing cancelled grant"
+            );
+            format!(
+                "value(\"activation/{id}/target-2\") = \"{pid}-{cut}\"\n\
+                 version(\"activation/{id}/target-2\") = \"1\"\n\
+                 version(\"fence/{id}/destination-2\") = \"1\"\n\
+                 version(\"fence/{id}/cancelled-2\") = \"0\""
+            )
+        } else {
+            format!("version(\"activation/{id}/target-2\") = \"0\"")
+        };
         let mut compare = format!(
             "value(\"owner\") = \"{id}-target-2\"\n\
             value(\"fence/{id}/source-1\") = \"{prefix}{cut}\"\n\
             value(\"audit/{id}/target-2\") = \"staged-1\"\n\
-            version(\"activation/{id}/target-2\") = \"0\"\n\
+            {activation}\n\
             version(\"fence/{id}/target-2\") = \"0\"\n\
             version(\"audit/{id}/recovered-3\") = \"0\""
         );

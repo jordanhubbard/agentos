@@ -1,0 +1,24 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/intent506/fault/xtask)
+error[E0502]: cannot borrow `*self` as mutable because it is also borrowed as immutable
+   --> xtask/src/qualification/quorum.rs:576:13
+    |
+569 |           let guard = |cut: &str, receiver: u32, intent: u32| {
+    |                       --------------------------------------- immutable borrow occurs here
+570 |               self.recovery_guard(cut, disk, Some(receiver), cancel.then_some(intent))
+    |               ---- first borrow occurs due to use of `*self` in closure
+...
+576 | /             self.transition(
+577 | |                 run,
+578 | |                 Some("target-2"),
+579 | |                 Some("intent-mismatch"),
+...   |
+582 | |                 "get owner",
+583 | |             )?;
+    | |_____________^ mutable borrow occurs here
+...
+587 |           for compare in [guard(cut, pid ^ 1, pid)?, guard(&stale, pid, pid)?] {
+    |                           ----- immutable borrow later used here
+
+For more information about this error, try `rustc --explain E0502`.
+error: could not compile `xtask` (lib) due to 1 previous error
+Makefile:76: *** unknown guest profile alias GUEST_OS=ubuntu; use GUEST_PROFILE=<profile.toml>.  Stop.

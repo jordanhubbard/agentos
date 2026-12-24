@@ -732,8 +732,15 @@ fn revoked_paused_grant_requires_a_single_retirement_and_verified_cold_disk() {
         "grant-damage",
         "recheck-grant-cold",
         "recheck-grant-damage",
+        "resume-guard",
+        "reject-damage",
     ] {
-        let dir = root.join(case);
+        let cancel = matches!(case, "resume-guard" | "reject-damage");
+        let dir = if cancel {
+            root.with_file_name("intent-cancel").join(case)
+        } else {
+            root.join(case)
+        };
         let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap();
         let result: Value = serde_json::from_str(&read("result.json")).unwrap();
         let events: Vec<Value> = read("events.jsonl")
@@ -796,21 +803,21 @@ fn revoked_paused_grant_requires_a_single_retirement_and_verified_cold_disk() {
         let id = events[unique("to", "grant-only")]["instance"]
             .as_str()
             .unwrap();
+        let denied = format!("FAILURE\n\nowner\n{id}-target-2");
+        let check = 19 + usize::from(cancel);
+        let outcome = if cancel { "FAILURE" } else { "SUCCESS" };
         assert_eq!(
-            read("txn-19.log").trim(),
-            format!("SUCCESS\n\nowner\n{id}-target-2")
+            read(&format!("txn-{check}.log")).trim(),
+            format!("{outcome}\n\nowner\n{id}-target-2")
         );
-        assert_eq!(
-            read("txn-20.log").trim(),
-            format!("FAILURE\n\nowner\n{id}-target-2")
-        );
-        let present = tx(19);
+        assert_eq!(read(&format!("txn-{}.log", check + 1)).trim(), denied);
+        let present = tx(check);
         let guard = present.split_once("\n\n").unwrap().0;
         let key = format!("fence/{id}/destination-2");
         let grant = format!("value(\"{key}\") = \"{pid}-{cut}\"");
         assert!(guard.contains(&grant));
         assert_eq!(
-            tx(20).split_once("\n\n").unwrap().0,
+            tx(check + 1).split_once("\n\n").unwrap().0,
             guard.replace(&grant, &format!("version(\"{key}\") = \"0\""))
         );
         for key in [
@@ -822,7 +829,15 @@ fn revoked_paused_grant_requires_a_single_retirement_and_verified_cold_disk() {
             assert!(guard.contains(&format!("version(\"{}\") = \"0\"", key.replace("{id}", id))));
         }
         assert_eq!(result["cleanup"]["children_remaining"], 0);
-        if case.ends_with("grant-damage") {
+        if cancel {
+            let intent = phase("dispatch-intent");
+            assert!(order[2] < intent && intent < order[3]);
+            assert_eq!(events[intent]["pid"], pid);
+            assert_eq!(events[intent]["cut"], cut);
+            assert!(tx(18).contains(&format!("\nput activation/{id}/target-2 {pid}-{cut}\n")));
+            assert_eq!(read("txn-18.log").trim(), "SUCCESS\n\nOK");
+        }
+        if case.ends_with("-damage") {
             assert_eq!(result["passed"], false);
             assert!(result["error"]
                 .as_str()
@@ -836,37 +851,58 @@ fn revoked_paused_grant_requires_a_single_retirement_and_verified_cold_disk() {
         }
         let mut other = cut.to_owned();
         other.replace_range(..1, if cut.starts_with('0') { "1" } else { "0" });
-        assert_eq!(
-            tx(22),
-            present.replace(&format!("{pid}-{cut}"), &format!("{}-{cut}", pid ^ 1))
-        );
-        assert_eq!(tx(23), present.replace(cut, &other));
-        for n in [22, 23] {
+        let mut exact = present.clone();
+        let mut suffix = String::new();
+        let mut success = "SUCCESS\n\nOK\n\nOK\n\nOK\n\nOK".to_owned();
+        if cancel {
+            let activation = format!("activation/{id}/target-2");
+            let identity = format!("value(\"{activation}\") = \"{pid}-{cut}\"");
+            exact = present.replace(&format!("version(\"{activation}\") = \"0\""),
+                &format!("{identity}\nversion(\"{activation}\") = \"1\"\nversion(\"{key}\") = \"1\"\nversion(\"fence/{id}/cancelled-2\") = \"0\""));
             assert_eq!(
-                read(&format!("txn-{n}.log")).trim(),
-                format!("FAILURE\n\nowner\n{id}-target-2")
+                tx(23),
+                exact.replace(
+                    &identity,
+                    &identity.replace(&format!("{pid}-"), &format!("{}-", pid ^ 1))
+                )
             );
+            assert_eq!(read("txn-23.log").trim(), denied);
+            suffix = format!("\nput fence/{id}/cancelled-2 {pid}-{cut}");
+            success.push_str("\n\nOK");
         }
-        let takeover = tx(24);
-        assert_eq!(takeover, tx(25));
-        assert_eq!(takeover.trim(),format!("{guard}\n\nput fence/{id}/retired-2 {cut}\nput fence/{id}/target-2 {disk}\nput owner {id}-recovered-3\nput audit/{id}/recovered-3 target-2\n\nget owner"));
-        assert_eq!(read("txn-24.log").trim(), "SUCCESS\n\nOK\n\nOK\n\nOK\n\nOK");
+        let admit = if cancel { 26 } else { 24 };
         assert_eq!(
-            read("txn-25.log").trim(),
+            tx(admit - 2),
+            exact.replace(
+                &grant,
+                &grant.replace(&format!("{pid}-"), &format!("{}-", pid ^ 1))
+            )
+        );
+        assert_eq!(tx(admit - 1), exact.replace(cut, &other));
+        for n in [admit - 2, admit - 1] {
+            assert_eq!(read(&format!("txn-{n}.log")).trim(), denied);
+        }
+        let guard = exact.split_once("\n\n").unwrap().0;
+        let takeover = tx(admit);
+        assert_eq!(takeover, tx(admit + 1));
+        assert_eq!(takeover.trim(),format!("{guard}\n\nput fence/{id}/retired-2 {cut}\nput fence/{id}/target-2 {disk}\nput owner {id}-recovered-3\nput audit/{id}/recovered-3 target-2{suffix}\n\nget owner"));
+        assert_eq!(read(&format!("txn-{admit}.log")).trim(), success);
+        assert_eq!(
+            read(&format!("txn-{}.log", admit + 1)).trim(),
             format!("FAILURE\n\nowner\n{id}-recovered-3")
         );
         let indices = [
             order[5],
             phase("recovery-stage"),
-            unique("transaction", "txn-24"),
-            unique("transaction", "txn-25"),
+            unique("transaction", &format!("txn-{admit}")),
+            unique("transaction", &format!("txn-{}", admit + 1)),
             phase("cold-readback"),
-            unique("transaction", "txn-26"),
+            unique("transaction", &format!("txn-{}", admit + 2)),
             phase("cold-released"),
         ];
         assert!(indices.windows(2).all(|w| w[0] < w[1]));
-        assert!(tx(26).contains(&format!("del owner\nput audit/{id}/released recovered-3")));
-        assert!(read("txn-26.log").starts_with("SUCCESS\n"));
+        assert!(tx(admit + 2).contains(&format!("del owner\nput audit/{id}/released recovered-3")));
+        assert!(read(&format!("txn-{}.log", admit + 2)).starts_with("SUCCESS\n"));
         let mut sectors = vec![0; 512 * count as usize];
         for (i, sector) in sectors.chunks_exact_mut(512).enumerate() {
             let line = format!("{id}-{i}\n");
@@ -882,7 +918,12 @@ fn revoked_paused_grant_requires_a_single_retirement_and_verified_cold_disk() {
         assert!(proof.contains("3 packets transmitted, 3 packets received, 0% packet loss"));
         assert_eq!(result["passed"], true);
         let evidence = &result["evidence"];
-        assert_eq!(evidence["live_fault"], "grant-cold");
+        if cancel {
+            assert_eq!(evidence["live_fault"], "intent-cold");
+            assert_eq!(evidence["dispatch_cancelled"], true);
+        } else {
+            assert_eq!(evidence["live_fault"], "grant-cold");
+        }
         assert_eq!(evidence["volatile_state_preserved_after_loss"], false);
         assert_eq!(evidence["grant_revoked"], true);
         assert_eq!(evidence["activated"], false);

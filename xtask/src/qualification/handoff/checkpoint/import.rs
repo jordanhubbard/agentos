@@ -2115,15 +2115,28 @@ pub(super) fn import_stopped(
                             && sha256_file(&dir.join("source.raw"))? == hash,
                         "disk changed after grant loss"
                     );
-                    if let Some(fault @ (ColdLoss::Retire | ColdLoss::RetireDamage)) =
-                        live.cold_loss
+                    if let Some(
+                        fault @ (ColdLoss::Retire
+                        | ColdLoss::RetireDamage
+                        | ColdLoss::Cancel
+                        | ColdLoss::CancelDamage),
+                    ) = live.cold_loss
                     {
-                        ensure!(live.grant_loss, "dispatch intent forbids grant retirement");
+                        // Only this branch holds the original paused child continuously
+                        // from target_dispatch through reap. No resume has been sent.
+                        let cancel = matches!(fault, ColdLoss::Cancel | ColdLoss::CancelDamage);
+                        let grant = if cancel {
+                            ensure!(live.loss && !live.grant_loss, "missing dispatch intent");
+                            quorum::PausedGrant::ReapedBeforeResume(pid)
+                        } else {
+                            ensure!(live.grant_loss, "dispatch intent forbids grant retirement");
+                            quorum::PausedGrant::BeforeIntent(pid)
+                        };
                         let boot = live.recovery.as_ref().context("missing recovery boot")?;
                         let count = writes::verify_source(dir, id)?;
                         run.event(json!({"phase":"retirement-ready","pid":pid,"cut":digest,
                             "disk_sha256":hash,"source_records":count,"running_writers":0}))?;
-                        if matches!(fault, ColdLoss::RetireDamage) {
+                        if matches!(fault, ColdLoss::RetireDamage | ColdLoss::CancelDamage) {
                             warm::damage(
                                 &File::options().read(true).write(true).open(&disk)?,
                                 &disk,
@@ -2136,7 +2149,7 @@ pub(super) fn import_stopped(
                             live.profile,
                             id,
                             RecoveryDisks {
-                                admission: Admission::Retired(&digest, pid),
+                                admission: Admission::Retired(&digest, grant),
                                 current: &disk,
                                 stale: &dir.join("source.raw"),
                                 digest: hash,
@@ -2145,7 +2158,14 @@ pub(super) fn import_stopped(
                             fault_at,
                             Some((boot, count)),
                         )?;
-                        receipt["scope"] = json!("cold boot after retiring paused receiver grant");
+                        if cancel {
+                            receipt["scope"] =
+                                json!("cold boot after cancelling unconsumed dispatch");
+                            receipt["dispatch_cancelled"] = json!(true);
+                        } else {
+                            receipt["scope"] =
+                                json!("cold boot after retiring paused receiver grant");
+                        }
                         receipt["volatile_state_preserved_after_loss"] = json!(false);
                         receipt["grant_revoked"] = json!(true);
                         receipt["released"] = json!(true);

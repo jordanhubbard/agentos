@@ -1,5 +1,6 @@
 # Qualification runbook
 
+For Arm receiver loss between intent and first resume, use [the cancellation drill](dec24/intent-cancel/README.md). Keep storage fenced if control of the paused receiver was interrupted.
 See the [combined live migration and resource lab](dec24/live-fence/README.md) for the isolated QEMU topology, commands, interruption points and evidence restrictions.
 Use [paired resource and guest replay](dec24/live-sockets/README.md) to verify the two ownership barriers and enforce the live-series limits.
 See the [source block scheduling experiments](dec24/source-period/README.md) for the 100 ms and 250 ms profiles and their retry coverage limits.

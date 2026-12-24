@@ -1,0 +1,18 @@
+test ! -e /tmp/w && test ! -e /tmp/data && test ! -e /tmp/fetched && test "$(d
+d if=/dev/vda bs=512 skip=2048 count=1 2>/dev/null | head -1)" = 18f44b02f2dd840
+2 && test "$(dd if=/dev/vda bs=512 skip=4096 count=1 2>/dev/null | sha256sum | c
+ut -c1-64)" = 076a27c79e5ace2a3d47f9dd2e83e4ff6ea8872b3c2218f66c92b89b55f36560 &
+& echo 18f44b02f2dd8402 | dd of=/dev/vda bs=512 seek=6144 && sync && ping -c 3 -
+W 5 10.0.2.2 && printf 'durable-%s\n' 18f44b02f2dd8402
+0+1 records in
+0+1 records out
+PING 10.0.2.2 (10.0.2.2): 56 data bytes
+64 bytes from 10.0.2.2: seq=0 ttl=255 time=0.954 ms
+64 bytes from 10.0.2.2: seq=1 ttl=255 time=1.485 ms
+64 bytes from 10.0.2.2: seq=2 ttl=255 time=1.158 ms
+
+--- 10.0.2.2 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.954/1.199/1.485 ms
+durable-18f44b02f2dd8402
+# 
