@@ -492,13 +492,43 @@ __attribute__((used)) seL4_Word    microkit_ioports       = 0;
 __attribute__((used)) seL4_Word    microkit_signal_cap    = 0;
 __attribute__((used)) seL4_Word    microkit_signal_msg    = 0;
 
-/* guest_vmm holds only serial_pd's endpoint and transfer-page mapping. */
+/* Synchronous console diagnostics go through serial_pd. */
 static serial_log_t g_vmm_log = {
     .ep = PD_CNODE_SLOT_SERIAL_EP,
 };
 
+#ifdef AGENTOS_RECEIVER_RING
+#include <platform/log_ring.h>
+static bool receiver_ring_active;
+static bool receiver_ring_ready(void)
+{
+    const aos_log_config_t *config = (const void *)AOS_LOG_CONFIG_VA;
+    const aos_log_ring_t *ring = (const void *)AOS_LOG_CLIENT_VA;
+    return config->magic == AOS_LOG_CONFIG_MAGIC && config->version == AOS_LOG_VERSION &&
+           config->role == AOS_LOG_CLIENT && config->slot < config->count &&
+           config->count <= AOS_LOG_CLIENTS && config->clients[config->slot].enabled &&
+           ring->magic == AOS_LOG_MAGIC;
+}
+#endif
+
 void _putchar(char character)
 {
+#ifdef AGENTOS_RECEIVER_RING
+    /* Single producer in the VMM fault loop. A full ring counts lost
+     * writes. Never wait for a UART reply while holding a guest fault. */
+    if (receiver_ring_active) {
+        static char line[256];
+        static unsigned used;
+        line[used++] = character;
+        if (character == '\n' || used == sizeof(line) - 1u) {
+            line[used] = 0;
+            aos_log_ring_write((aos_log_ring_t *)AOS_LOG_CLIENT_VA, line);
+            used = 0;
+            seL4_Signal(AOS_LOG_NOTIFY_CAP);
+        }
+        return;
+    }
+#endif
     serial_log_putc(&g_vmm_log, character);
 }
 
@@ -1389,6 +1419,10 @@ static bool import_stopped(void)
 #ifdef AGENTOS_GUEST_FP_TEST
     /* Root and VMM must agree before the controller sees READY. */
     if (in->version != EXPORT_VERSION) return false;
+#endif
+#ifdef AGENTOS_RECEIVER_RING
+    if (!receiver_ring_ready()) return false;
+    printf("[import] receiver private log ring ready\n");
 #endif
     __atomic_store_n(&in->valid, IMPORT_READY, __ATOMIC_RELEASE);
     for (;;) {
@@ -2545,6 +2579,10 @@ void init(void)
     memset((void *)EXPORT_DIST_VA, 0, sizeof(rx_trace_t));
     ((rx_trace_t *)EXPORT_DIST_VA)->magic = RX_TRACE_MAGIC;
     record_net_exit(1);
+#ifdef AGENTOS_RECEIVER_RING
+    serial_log_flush(&g_vmm_log);
+    receiver_ring_active = true;
+#endif
     guest_serial_service();
     printf("[import] independent guest activation dispatched\n");
     __atomic_store_n(&result->valid, IMPORT_RUNNING, __ATOMIC_RELEASE);

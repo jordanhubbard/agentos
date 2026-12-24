@@ -117,6 +117,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-refill-10ms"
             | "seven-guest40"
             | "seven-io10"
+            | "seven-ring"
             | "eight"
     );
     if combined || profile == "net" {
@@ -145,7 +146,16 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .filter_map(|s| s.strip_prefix("[rt] receiver primary VMM and guest "));
     let fast = profile == "seven-refill-10ms";
     let io10 = profile == "seven-io10";
-    let guest40 = profile == "seven-guest40" || io10;
+    let ring = profile == "seven-ring";
+    ensure!(
+        serial
+            .lines()
+            .filter(|line| *line == "[import] receiver private log ring ready")
+            .count()
+            == usize::from(ring),
+        "receiver ring configuration mismatch"
+    );
+    let guest40 = profile == "seven-guest40" || io10 || ring;
     let refill = profile == "seven-refill" || fast || guest40;
     let monitor = profile == "seven-vmm" || profile == "seven-refill" || guest40;
     let mut capacity = serial
@@ -2392,6 +2402,11 @@ pub(super) fn import_stopped(
             }
             receipt["released"] = json!(true);
         }
+        if std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-ring") {
+            crate::cmd_test::qualification::receiver_series::check_ring_output(
+                &fs::read_to_string(run.dir.join("target.serial"))?,
+            )?;
+        }
         receipt["activated"] = json!(true);
         receipt["execution"] = json!({"pid":pid,"uptime":[live.uptime,t],"awake_ms":awake,"dispatch_ms":dispatch,"within_dispatch_target":dispatch<5000,"memory_sha256":pages_digest,"memory_bytes":pages.len(),
            "challenge_ms":challenge,"payload_sha256":digest,"written_sha256":written});
@@ -3296,6 +3311,10 @@ mod tests {
             .replace("only 2500/", "only 1000/")
             .replace("56 25000/", "56 40000/");
         let pair = check_period(&split, "seven-guest40").unwrap();
+        let ring = format!("{split}[import] receiver private log ring ready\n");
+        assert!(check_period(&ring, "seven-ring").is_ok());
+        assert!(check_period(&split, "seven-ring").is_err());
+        assert!(check_period(&ring, "seven-guest40").is_err());
         let io = split.replace("1000/100000 ", "100/10000 ");
         assert_eq!(
             check_period(&io, "seven-io10").unwrap()["extra_sc_bytes"],

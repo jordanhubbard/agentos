@@ -723,6 +723,16 @@ refills can increase scheduler overhead and reduce the amount of
 work completed per activation. The root task reports each binding
 after successful setup. This grants no additional device access.
 
+In the seven-ring QEMU receiver, VMM printf diagnostics switch to
+the primary monitor's existing private log ring after activation.
+The notification cap is send-only. No new shared frame or grant is
+created. The collector already has authority over diagnostic output.
+The ring may drop writes if the collector stalls. Treat observed loss
+or missing activation and network lines as a failed diagnostic trial.
+The guest console, state transitions and admission checks keep their
+original channels. Serial evidence assumes a trusted test image and
+collector, and cannot exclude loss of the last buffered line.
+
 For the ARM GICv2 virtual CPU interface, root now moves each guest's initial
 mapped frame capability to `vm_manager`. The manager is the sole runtime
 mapping owner for this interface; VMMs receive no device-frame capability.

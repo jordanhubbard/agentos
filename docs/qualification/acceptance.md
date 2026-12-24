@@ -3656,3 +3656,14 @@ relay latency and full callback on sequential transfers. Stop at
 three trials with a shortened retry or extend through the first
 such retry up to six. Preserve every trial. Check a corrupt rescue,
 repeated damage and unprotected corruption before qualifying.
+
+### VMM diagnostic delivery during activation (#475)
+
+Select seven-ring for the same ARM receiver CPU allocation as
+seven-guest40. Require the existing per-PD log page and send-only
+notification before READY. From activation, send printf diagnostics
+through this bounded channel. Keep lifecycle state, console traffic
+and application evidence on their existing paths. Check the serial
+sink for attributed activation and network messages and reject loss
+notices. Retain the seven-guest40 trial count, shortened retry rule,
+corruption controls and timing gates.

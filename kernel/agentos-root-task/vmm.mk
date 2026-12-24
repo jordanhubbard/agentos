@@ -68,6 +68,9 @@ ifneq ($(GUEST_IMPORT_TEST),1)
 $(error GUEST_EXECUTE_TEST requires the isolated importer)
 endif
 VMM_CFLAGS += -DAGENTOS_GUEST_EXECUTE_TEST=1
+ifeq ($(AOS_RECEIVER_PERIOD),seven-ring)
+VMM_CFLAGS += -DAGENTOS_RECEIVER_RING=1
+endif
 ifeq ($(AOS_RECEIVER_PERIOD),seven-refill)
 VMM_CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1
 endif

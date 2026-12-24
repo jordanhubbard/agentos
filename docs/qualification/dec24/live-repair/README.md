@@ -454,3 +454,27 @@ and 960 ms after activation. Callbacks took 7.373491, 7.719898 and
 7.906568 seconds. The last two stop bounds also exceeded 5 seconds.
 The serial logs confirm all seven shorter bindings. The timing failure
 rules this profile out for qualification. Keep the original default.
+
+### Private VMM diagnostic ring
+
+[Seven-ring](ring475.sha256) on 671880fdf2 uses the seven-guest40
+reservation. VMM printf output normally flushes to serial_pd by
+synchronous IPC on each newline. For this explicit profile only,
+switch printf after activation to the existing per-PD ring. The
+host checks the attributed activation and virtio-net records and
+rejects observed collector or producer loss. This checks delivery
+of specific records, not completeness of every line. The host suite
+passed 381 unit tests with one ignored and nine live replay tests.
+
+```sh
+AOS_RECEIVER_CPU=1 AOS_LIVE_PERIOD=seven-ring AOS_FP_TARGET_SCAN=repair make qualification-live-migration
+```
+
+[Three functional transfers](ring475-series.json) all missed the
+application deadline. The first RX index changed after 322815, 201532
+and 20166 µs. The third transfer used seven retries before the final
+stop, including one shortened wait. Its final stop bound was 4.472595 s
+and its callback took 7.680089 s measured from the first request.
+The other callbacks took 5.415414 and 5.138147 s. These results
+neither isolate a causal effect of the logging change nor qualify
+a receiver profile.

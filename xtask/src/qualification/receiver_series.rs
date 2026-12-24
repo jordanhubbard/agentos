@@ -706,6 +706,40 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
     )
 }
 
+pub(super) fn check_ring_output(output: &str) -> Result<()> {
+    let mut lines = output
+        .lines()
+        .filter_map(|line| line.strip_prefix("\x1b[36m[guest_vmm_primary]\x1b[0m "));
+    ensure!(
+        lines
+            .clone()
+            .filter(|s| *s == "[import] independent guest activation dispatched")
+            .count()
+            == 1
+            && lines.any(|s| s.starts_with("guest_vmm|INFO: emulated virtio-net: pumped "))
+            && !output.contains("producer reports incomplete writes=")
+            && !output.contains("[log_drain] unconfirmed serial messages="),
+        "missing receiver ring delivery or reported log loss"
+    );
+    Ok(())
+}
+
+#[test]
+fn ring_requires_attributed_activation_network_and_no_loss() {
+    let tag = "\x1b[36m[guest_vmm_primary]\x1b[0m ";
+    let ok = format!("{tag}[import] independent guest activation dispatched\n{tag}guest_vmm|INFO: emulated virtio-net: pumped 1 frame(s)\n");
+    assert!(check_ring_output(&ok).is_ok());
+    for wrong in [
+        ok.replace(tag, ""),
+        ok.repeat(2),
+        ok.replace("pumped", "other"),
+        format!("{ok}producer reports incomplete writes=1"),
+        format!("{ok}[log_drain] unconfirmed serial messages=1"),
+    ] {
+        assert!(check_ring_output(&wrong).is_err());
+    }
+}
+
 pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     let result: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
     let e = &result["evidence"];
@@ -1192,16 +1226,23 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             // Check other profiles too when the original serial log is available.
             let serial = dir.join("target.serial");
             if live
-                && (period == "seven-guest40" || period == "seven-io10" || serial.try_exists()?)
+                && (period == "seven-guest40"
+                    || period == "seven-io10"
+                    || period == "seven-ring"
+                    || serial.try_exists()?)
             {
+                let output = fs::read_to_string(serial).context("missing receiver serial")?;
                 let actual = handoff::check_period(
-                    &fs::read_to_string(serial).context("missing receiver serial")?,
+                    &output,
                     period.as_str().context("invalid receiver period")?,
                 )?;
                 ensure!(
                     actual == *v,
                     "receiver serial disagrees with scheduling receipt"
                 );
+                if period == "seven-ring" {
+                    check_ring_output(&output)?;
+                }
             }
             ensure!(
                 if live {
@@ -1209,6 +1250,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     (period == "seven-refill"
                         || period == "seven-guest40"
                         || period == "seven-io10"
+                        || period == "seven-ring"
                         || fast)
                         && v["short_vcpu"] == fast
                         && v["short_monitor_only"] == !fast
