@@ -670,7 +670,6 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
             format!(
                 "value(\"activation/{id}/target-2\") = \"{pid}-{cut}\"\n\
                  version(\"activation/{id}/target-2\") = \"1\"\n\
-                 version(\"fence/{id}/destination-2\") = \"1\"\n\
                  version(\"fence/{id}/cancelled-2\") = \"0\""
             )
         } else {
@@ -686,7 +685,10 @@ mod("audit/{id}/reloading-1") = "{epoch}""#
         );
         if self.storage_required {
             let grant = match granted {
-                Some(pid) => format!("value(\"fence/{id}/destination-2\") = \"{pid}-{cut}\""),
+                Some(pid) => format!(
+                    "value(\"fence/{id}/destination-2\") = \"{pid}-{cut}\"\n\
+                     version(\"fence/{id}/destination-2\") = \"1\""
+                ),
                 None => format!("version(\"fence/{id}/destination-2\") = \"0\""),
             };
             // The transfer fence binds both records to one cut. Refuse

@@ -1,0 +1,8 @@
+version("owner") = "0"
+version("audit/18f462258946096d/duplicate") = "0"
+
+put owner 18f462258946096d-duplicate
+put audit/18f462258946096d/duplicate none
+
+get owner
+

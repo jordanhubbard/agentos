@@ -1,5 +1,57 @@
 use super::*;
 
+#[cfg(target_os = "linux")]
+fn dispatch_guard(id: &str, owner: &str, epoch: u32, pid: u32, cut: &str) -> String {
+    format!(
+        r#"value("owner") = "{id}-{owner}"
+value("fence/{id}/source-1") = "nbd-v1-{cut}"
+value("fence/{id}/storage-1") = "{cut}"
+value("fence/{id}/destination-{epoch}") = "{pid}-{cut}"
+version("fence/{id}/destination-{epoch}") = "1"
+version("fence/{id}/retired-{epoch}") = "0"
+version("activation/{id}/{owner}") = "0""#
+    )
+}
+
+// Fault injection only. Probe both predicates without publishing intent.
+#[cfg(target_os = "linux")]
+fn rewrite_paused_grant(run: &Run, store: &mut quorum::Cluster, cut: &str, pid: u32) -> Result<()> {
+    let id = &store.instance;
+    let guard = dispatch_guard(id, "target-2", 2, pid, cut);
+    let grant = format!("fence/{id}/destination-2");
+    let old = format!(
+        r#"value("owner") = "{id}-target-2"
+value("{grant}") = "{pid}-{cut}"
+version("fence/{id}/retired-2") = "0"
+version("activation/{id}/target-2") = "0""#
+    );
+    store.transition(
+        run,
+        Some("target-2"),
+        Some("rewrite-grant"),
+        true,
+        &guard,
+        &format!("put {grant} {pid}-{cut}"),
+    )?;
+    store.transition(
+        run,
+        Some("target-2"),
+        Some("value-only-probe"),
+        true,
+        &old,
+        "get owner",
+    )?;
+    store.transition(
+        run,
+        Some("target-2"),
+        Some("dispatch-probe"),
+        false,
+        &guard,
+        "get owner",
+    )?;
+    run.event(json!({"phase":"rewritten-grant-refused","pid":pid,"cut":cut}))
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum SeedStage {
     Serial,
@@ -32,7 +84,7 @@ fn target_dispatch(
         ("target-2", 2)
     };
     let record = format!("activation/{id}/{owner}");
-    let guard=format!("value(\"owner\") = \"{id}-{owner}\"\nvalue(\"fence/{id}/destination-{epoch}\") = \"{pid}-{cut}\"\nversion(\"fence/{id}/retired-{epoch}\") = \"0\"\nversion(\"{record}\") = \"0\"");
+    let guard = dispatch_guard(id, owner, epoch, pid, cut);
     let op = format!("put {record} {pid}-{cut}");
     store.transition(run, Some(owner), Some("dispatch"), true, &guard, &op)?;
     if recovered || store.storage_trial() {
@@ -77,6 +129,7 @@ pub(super) struct Live<'a> {
     // The replacement lacks a host timestamp for the last pre-crash write.
     pub admission: Option<(u64, u64)>,
     pub grant_loss: bool,
+    pub grant_rewrite: bool,
     pub loss: bool,
     pub standby: Option<warm::Standby>,
     pub peer: UnixStream,
@@ -2085,6 +2138,17 @@ pub(super) fn import_stopped(
                 target.admit(run, id, &digest, hash, dst.vm.0.id(), store, recovered)?;
                 ensure!(dst.status()? == "paused", "receiver ran during grant");
                 store.storage_stop(run, dir, "granted")?;
+                if live.grant_rewrite {
+                    ensure!(
+                        live.grant_loss
+                            && !recovered
+                            && live.controller.is_none()
+                            && guest_clock::live(),
+                        "invalid rewrite injection"
+                    );
+                    rewrite_paused_grant(run, store, &digest, dst.vm.0.id())?;
+                    receipt["rewrite_refused"] = json!(true);
+                }
                 if !live.grant_loss {
                     target_dispatch(run, store, &digest, dst.vm.0.id(), recovered)?;
                     store.storage_stop(run, dir, "intent")?;
@@ -2107,7 +2171,13 @@ pub(super) fn import_stopped(
                     store.require_fenced(run)?;
                     // A grant is insufficient once dispatch intent is published.
                     // Probe the exact retirement guard without writing in either case.
-                    store.check_grant_only(run, &digest, hash, pid, live.grant_loss)?;
+                    store.check_grant_only(
+                        run,
+                        &digest,
+                        hash,
+                        pid,
+                        live.grant_loss && !live.grant_rewrite,
+                    )?;
                     store.undispatched(run, &digest, hash, false)?;
                     store.require_fenced(run)?;
                     ensure!(
@@ -3290,6 +3360,7 @@ pub(in super::super::super) fn restore_sealed(
         cluster: Some(store),
         admission: Some(admission),
         grant_loss: false,
+        grant_rewrite: false,
         loss: false,
         standby: Some(standby),
         peer,

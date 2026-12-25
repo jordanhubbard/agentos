@@ -1,0 +1,9 @@
+value("owner") = "18f462258946096d-admitted-1"
+version("cooldown/18f462258946096d") = "0"
+version("audit/18f462258946096d/reserved-1") = "0"
+
+put owner 18f462258946096d-reserved-1
+put audit/18f462258946096d/reserved-1 admitted-1
+
+get owner
+

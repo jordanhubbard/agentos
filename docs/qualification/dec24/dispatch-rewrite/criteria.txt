@@ -1,0 +1,6 @@
+#509 Require version-one local writer on dispatch and paused retirement.
+Recheck source and storage cut on dispatch. In a private real quorum after grant,
+prove original guard matches before and after an identical put, new guard refuses
+after it, paused child never resumes, provider revoked after reap, unchanged disks
+and grant-only retirement denied. Require grant-cold, intent-cold and ordinary
+live transfer regressions. Scope excludes independent physical hosts.

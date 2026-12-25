@@ -181,6 +181,7 @@ pub(super) struct CopyPlan {
     cold_loss: Option<ColdLoss>,
     limit_fault: bool,
     grant_loss: bool,
+    grant_rewrite: bool,
     loss_fault: bool,
     pub reserved_receiver: bool,
     pub stream: bool,
@@ -213,7 +214,9 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         Some("intent-damage") => Some(ColdLoss::CancelDamage),
         _ => None,
     };
+    let grant_rewrite = fault.as_deref() == Some(std::ffi::OsStr::new("grant-rewrite"));
     let grant_loss = fault.as_deref() == Some(std::ffi::OsStr::new("grant-loss"))
+        || grant_rewrite
         || matches!(cold_loss, Some(ColdLoss::Retire | ColdLoss::RetireDamage));
     if let Some(v) = &fault {
         ensure!(
@@ -482,6 +485,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         cold_loss,
         limit_fault,
         grant_loss,
+        grant_rewrite,
         loss_fault,
         reserved_receiver: std::env::var("AOS_FP_TARGET_SCAN").is_ok_and(|v| backing::reserved(&v)),
         stream,
@@ -583,6 +587,7 @@ pub(super) fn test(
         cold_loss,
         limit_fault,
         grant_loss,
+        grant_rewrite,
         loss_fault,
         reserved_receiver,
         stream,
@@ -1642,6 +1647,7 @@ pub(super) fn test(
             admission: None,
             cold_loss,
             grant_loss,
+            grant_rewrite,
             loss: loss_fault
                 || matches!(
                     suite,
@@ -1776,7 +1782,15 @@ pub(super) fn test(
                         && result["activated"] != true,
                     "missing granted receiver loss"
                 );
-                result["live_fault"] = json!("grant-loss");
+                if grant_rewrite {
+                    ensure!(
+                        result["rewrite_refused"] == true,
+                        "missing rewritten grant refusal"
+                    );
+                    result["live_fault"] = json!("grant-rewrite");
+                } else {
+                    result["live_fault"] = json!("grant-loss");
+                }
             } else if loss_fault {
                 ensure!(
                     result["committed_owner"] == "target-2" && result["activated"] != true,

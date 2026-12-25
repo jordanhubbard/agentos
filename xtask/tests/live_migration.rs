@@ -612,8 +612,12 @@ fn committed_loss_distinguishes_pregrant_recovery_from_dispatch() {
 
 #[test]
 fn granted_receiver_loss_fences_both_sides_of_dispatch_intent() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/grant");
-    for name in ["grant", "intent"] {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24");
+    for (name, fault) in [
+        ("grant/grant", "grant-loss"),
+        ("grant/intent", "loss"),
+        ("dispatch-rewrite/grant-rewrite", "grant-rewrite"),
+    ] {
         let read = |file: &str| fs::read_to_string(root.join(name).join(file)).unwrap();
         let result: Value = serde_json::from_str(&read("result.json")).unwrap();
         let events: Vec<Value> = read("events.jsonl")
@@ -638,20 +642,13 @@ fn granted_receiver_loss_fences_both_sides_of_dispatch_intent() {
         assert_eq!(receipt["activated"], false);
         assert_eq!(receipt["running_writers"], 0);
         assert_eq!(receipt["grant_revoked"], true);
-        assert_eq!(
-            receipt["live_fault"],
-            if name == "grant" {
-                "grant-loss"
-            } else {
-                "loss"
-            }
-        );
+        assert_eq!(receipt["live_fault"], fault);
         assert!(receipt.get("live_migration").is_none());
         let granted = phase("destination-writer");
         let lost = phase("granted-loss");
         let revoked = phase("destination-revoked");
         let refused = index("to", "recovered-3");
-        let end = phase(if name == "grant" {
+        let end = phase(if fault != "loss" {
             "granted-cold-refused"
         } else {
             "post-intent-cold-refused"
@@ -690,7 +687,7 @@ fn granted_receiver_loss_fences_both_sides_of_dispatch_intent() {
         assert_eq!(events[end]["disk"], revoke["disk"]);
         assert_eq!(events[end]["cut"], cut);
         assert_eq!(events[refused]["result"], "FAILURE");
-        if name == "intent" {
+        if fault == "loss" {
             assert!(granted < phase("dispatch-intent") && phase("dispatch-intent") < lost);
             continue;
         }
@@ -699,9 +696,52 @@ fn granted_receiver_loss_fences_both_sides_of_dispatch_intent() {
             .all(|e| e["phase"] != "dispatch-intent" && e["to"] != "dispatch"));
         let probe = index("to", "grant-only");
         assert!(revoked < probe && probe < refused);
-        assert_eq!(events[probe]["result"], "SUCCESS");
         let id = events[probe]["instance"].as_str().unwrap();
         let grant = format!("fence/{id}/destination-2");
+        if fault == "grant-rewrite" {
+            assert_eq!(receipt["rewrite_refused"], true);
+            let rewrite = index("to", "rewrite-grant");
+            let old = index("to", "value-only-probe");
+            let new = index("to", "dispatch-probe");
+            let denied = phase("rewritten-grant-refused");
+            assert!(
+                granted < rewrite && rewrite < old && old < new && new < denied && denied < lost
+            );
+            assert_eq!(events[denied]["pid"], pid);
+            assert_eq!(events[denied]["cut"], cut);
+            let txn = |i: usize, expected: &str| {
+                assert_eq!(events[i]["instance"], id);
+                assert_eq!(events[i]["result"], expected);
+                let label = events[i]["transaction"].as_str().unwrap();
+                assert_eq!(read(&format!("{label}.log")).lines().next(), Some(expected));
+                read(&format!("{label}.in"))
+            };
+            let write = txn(rewrite, "SUCCESS");
+            let legacy = txn(old, "SUCCESS");
+            let checked = txn(new, "FAILURE");
+            let retire = txn(probe, "FAILURE");
+            let version = format!("version(\"{grant}\") = \"1\"");
+            let value = format!("value(\"{grant}\") = \"{pid}-{cut}\"");
+            for input in [&checked, &retire] {
+                let guard = input.split_once("\n\n").unwrap().0;
+                for condition in [
+                    version.clone(),
+                    value.clone(),
+                    format!("value(\"fence/{id}/source-1\") = \"nbd-v1-{cut}\""),
+                    format!("value(\"fence/{id}/storage-1\") = \"{cut}\""),
+                    format!("version(\"activation/{id}/target-2\") = \"0\""),
+                ] {
+                    assert!(guard.lines().any(|line| line == condition));
+                }
+            }
+            assert!(legacy.contains(&value) && !legacy.contains(&version));
+            assert_eq!(
+                checked.replacen("get owner", &format!("put {grant} {pid}-{cut}"), 1),
+                write
+            );
+            continue;
+        }
+        assert_eq!(events[probe]["result"], "SUCCESS");
         for (file, outcome) in [("present.log", "SUCCESS"), ("takeover.log", "FAILURE")] {
             assert_eq!(
                 read(file).trim(),
