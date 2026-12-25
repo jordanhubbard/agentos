@@ -21,6 +21,7 @@ pub(in super::super) fn enabled(mode: &str) -> bool {
             | "dual-retired"
             | "dual-admitted"
             | "dual-writer"
+            | "dual-rewrite"
             | "dual-intent"
             | "dual-write"
             | "dual-grant-reply"
@@ -39,6 +40,7 @@ value("audit/{id}/target-2") = "staged-1"
 value("fence/{id}/source-1") = "nbd-v1-{cut}"
 value("fence/{id}/storage-1") = "{cut}"
 value("fence/{id}/destination-2") = "{pid}-{cut}"
+version("fence/{id}/destination-2") = "1"
 version("activation/{id}/target-2") = "0"
 version("fence/{id}/retired-3") = "0""#
         )
@@ -178,6 +180,10 @@ pub(super) fn trial(
     observers: race::Observers,
     direct: Option<&mut handoff::RecoverySpare>,
 ) -> Result<Option<Value>> {
+    // Use exactly the writer-only kill point. Mutate the decision only
+    // after both workers are reaped and storage custody has been proved.
+    let rewrite = mode == "dual-rewrite";
+    let mode = if rewrite { "dual-writer" } else { mode };
     let id = req.instance.clone();
     let cut = &job.cut;
     let scratch = private_dir().tempdir_in(tmp)?;
@@ -402,7 +408,7 @@ pub(super) fn trial(
     );
     let compare = |key: String, set: bool| {
         if set {
-            format!("value(\"{key}\") = \"{pid}-{cut}\"")
+            published_once(&key, &format!("{pid}-{cut}"))
         } else {
             format!("version(\"{key}\") = \"0\"")
         }
@@ -418,6 +424,44 @@ value("audit/{id}/recovered-3") = "target-2"
         compare(format!("fence/{id}/destination-3"), writer),
         compare(format!("activation/{id}/recovered-3"), active)
     );
+    if rewrite {
+        ensure!(writer && !active, "wrong rewrite boundary");
+        let key = format!("fence/{id}/destination-3");
+        store.transition(
+            run,
+            Some("recovered-3"),
+            Some("rewrite-writer"),
+            true,
+            &guard,
+            &format!("put {key} {pid}-{cut}"),
+        )?;
+        store.transition(
+            run,
+            Some("recovered-3"),
+            Some("retired-3"),
+            false,
+            &guard,
+            &format!("put fence/{id}/retired-3 {cut}"),
+        )?;
+        // Confirm that only the publication count changed, and that the
+        // failed retirement left both ownership and activation untouched.
+        let check = guard.replace(
+            &format!("version(\"{key}\") = \"1\""),
+            &format!("version(\"{key}\") = \"2\""),
+        );
+        ensure!(check != guard, "missing writer publication count");
+        store.transition(
+            run,
+            Some("recovered-3"),
+            Some("rewrite-readback"),
+            true,
+            &check,
+            "get owner",
+        )?;
+        return Ok(Some(json!({"instance":id,"mode":"dual-rewrite","cut":cut,
+            "writer":writer,"intent":active,"owner_retained":"recovered-3",
+            "retirement_refused":true})));
+    }
     for expected in [true, false] {
         store.transition(
             run,

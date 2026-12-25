@@ -169,7 +169,8 @@ value("fence/{id}/retired-2") = "{cut}""#,
                 fs::read(publication)? == i64::from(pid).to_ne_bytes(),
                 "missing writer publication"
             );
-            base.push_str(&format!("\nvalue(\"{writer}\") = \"{value}\""));
+            base.push('\n');
+            base.push_str(&published_once(&writer, &value));
             (activation, "recovery-activation")
         } else {
             ensure!(!publication.try_exists()?, "early writer publication");
@@ -188,7 +189,7 @@ value("fence/{id}/retired-2") = "{cut}""#,
             return Ok(Some(stream));
         }
         drop(stream);
-        let confirmed = format!("{base}\nvalue(\"{key}\") = \"{value}\"");
+        let confirmed = format!("{base}\n{}", published_once(&key, &value));
         self.resolve(run, store, child, step, wanted, &confirmed)?;
         Ok(None)
     }

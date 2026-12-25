@@ -1670,6 +1670,7 @@ make qualification-fp-recovery AOS_FP_RECOVER=dual-retired
 make qualification-fp-recovery AOS_FP_RECOVER=dual-admitted
 make qualification-fp-recovery AOS_FP_RECOVER=dual-grant-reply
 make qualification-fp-recovery AOS_FP_RECOVER=dual-writer
+make qualification-fp-recovery AOS_FP_RECOVER=dual-rewrite
 make qualification-fp-recovery AOS_FP_RECOVER=dual-activation-reply
 make qualification-fp-recovery AOS_FP_RECOVER=dual-intent
 make qualification-fp-recovery AOS_FP_RECOVER=dual-write
@@ -1689,6 +1690,7 @@ to each process. Match the instance and cut across all three.
 |Epoch 3 commit|No writer or activation. Retain owner and capacity|
 |Grant committed, reply withheld|Quorum writer present, no local publication or dispatch. Retain ownership|
 |Writer publication|Correct PID and no activation. Revoke and deny retry|
+|[Writer publication followed by identical put](dec24/delegated-grants/README.md)|Fence the export, refuse retirement of the rewritten grant and retain recovered-3 with no activation.|
 |Activation committed, reply withheld|No dispatch receipt or execution retry. Require an unchanged disk|
 |Activation intent|Preserve decision even without confirmed execution|
 |First observed provider sync|Require a longer contiguous journal and full disk reconstruction|

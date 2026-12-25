@@ -285,7 +285,7 @@ value("cooldown/{id}") = "target-2""#
         }
         let writer = format!("fence/{id}/destination-2");
         guard.push_str(&if step == Step::Writer {
-            format!("\nvalue(\"{writer}\") = \"{pid}-{cut}\"")
+            format!("\n{}", published_once(&writer, &format!("{pid}-{cut}")))
         } else {
             format!("\nversion(\"{writer}\") = \"0\"")
         });

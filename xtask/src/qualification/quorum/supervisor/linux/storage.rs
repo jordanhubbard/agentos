@@ -10,6 +10,12 @@ mod placement;
 mod race;
 pub(super) mod scope;
 
+// A second put of the same PID and cut is still a second decision.
+// The private quorum retains these keys throughout the experiment.
+fn published_once(key: &str, value: &str) -> String {
+    format!("value(\"{key}\") = \"{value}\"\nversion(\"{key}\") = \"1\"")
+}
+
 fn one<'a>(events: &'a [Value], phase: &str) -> Result<&'a Value> {
     let mut rows = events.iter().filter(|v| v["phase"] == phase);
     let first = rows.next().with_context(|| format!("missing {phase}"))?;
@@ -636,7 +642,10 @@ version("fence/{id}/destination-3") = "0""#
         );
     }
     let writer_guard = if writer_decided {
-        format!("value(\"fence/{id}/destination-2\") = \"{pid}-{cut}\"")
+        published_once(
+            &format!("fence/{id}/destination-2"),
+            &format!("{pid}-{cut}"),
+        )
     } else {
         format!("version(\"fence/{id}/destination-2\") = \"0\"")
     };
@@ -664,7 +673,13 @@ version("fence/{id}/retired-2") = "0"
             Some("target-2"),
             None,
             true,
-            &format!("{base}\nvalue(\"activation/{id}/target-2\") = \"{pid}-{cut}\""),
+            &format!(
+                "{base}\n{}",
+                published_once(
+                    &format!("activation/{id}/target-2"),
+                    &format!("{pid}-{cut}")
+                )
+            ),
             "get owner",
         )?;
         return Ok(
