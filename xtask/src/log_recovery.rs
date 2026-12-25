@@ -6,8 +6,11 @@ const CLEAN: &str = "clean record after loss";
 
 /// Apply after QEMU exits so a duplicate after the readiness marker also fails.
 pub(super) fn verify(serial: &str) -> anyhow::Result<()> {
+    const NOTICE: &str = "[log_drain] unconfirmed serial messages=0x00000001";
+    const RECOVERED: &str = "[log_drain] five malformed receipts rejected and output recovered";
     for (marker, expected) in [
-        ("[log_drain] unconfirmed serial messages=", 2),
+        ("[log_drain] unconfirmed serial messages=", 7),
+        (RECOVERED, 1),
         ("[log_drain] partial TX receipt", 1),
         ("[cc_pd] legacy log status and registration denied", 1),
     ] {
@@ -16,6 +19,19 @@ pub(super) fn verify(serial: &str) -> anyhow::Result<()> {
             "unexpected receipt count for {marker}"
         );
     }
+    let mut lines = serial
+        .lines()
+        .skip_while(|line| *line != "[log_drain] partial TX receipt verified and output recovered");
+    ensure!(lines.next().is_some(), "missing partial TX recovery");
+    for probe in ["ACK1", "ACK2", "ACK3", "ACK4", "ACK5"] {
+        ensure!(
+            serial.matches(probe).count() == 1
+                && lines.next() == Some(probe)
+                && lines.next() == Some(NOTICE),
+            "missing, replayed or unreported serial probe {probe}"
+        );
+    }
+    ensure!(lines.next() == Some(RECOVERED), "missing receipt recovery");
     ensure!(
         serial
             .lines()
@@ -110,8 +126,28 @@ mod tests {
 
     #[test]
     fn log_recovery() {
-        let serial = include_str!("../../docs/qualification/dec24/trace-uart/rings.txt");
+        use std::io::Read;
+        let archived = include_str!("../../docs/qualification/dec24/trace-uart/rings.txt");
+        assert!(verify(archived).is_err());
+        let mut captured = String::new();
+        let bytes = include_bytes!("../../docs/qualification/dec25/trace-write/fixed.serial.gz");
+        flate2::read::GzDecoder::new(&bytes[..])
+            .read_to_string(&mut captured)
+            .unwrap();
+        let serial = captured.as_str();
         verify(serial).unwrap();
+        for bad in [
+            serial.replace("ACK2", "ACK1"),
+            serial.replace("ACK3", "ACK3\nACK3"),
+            serial
+                .replace("ACK4", "TEMP")
+                .replace("ACK5", "ACK4")
+                .replace("TEMP", "ACK5"),
+            serial.replace("ACK5", ""),
+            serial.replace("five malformed", "four malformed"),
+        ] {
+            assert!(verify(&bad).is_err());
+        }
         let full = format!("{TAG}{}\n", "x".repeat(255));
         let clean = format!("{TAG}{CLEAN}\n");
         let notice = format!("{TAG}{LOSS}\n");

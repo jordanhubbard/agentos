@@ -1,0 +1,6 @@
+Measure Arm instructions from the end of byte staging to acceptance of
+a successful WRITE. Use HINT 110 and 111 and one SVC between. Compare
+the prior collector on 3cb606e5 with the checked implementation.
+Pin the text per run, discard interrupted halves, require at least
+200 complete samples in each. Count only collector work around IPC.
+Exclude all instrumented boots from timing qualification.

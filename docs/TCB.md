@@ -1795,6 +1795,14 @@ the role-specific startup/serial-transfer address `0x10005000`.
 Frame capabilities remain in root. The UART owner and drain do not log through
 this client path, avoiding recursion through the diagnostic transport.
 
+On the Arm ring path the drain checks the entire eight-word OPEN or WRITE
+reply before narrowing fields. A malformed WRITE counts as unconfirmed
+even when bytes already reached the UART. Replaying it could duplicate
+output. A failed OPEN leaves the original fallback in effect and may
+leave a driver slot allocated. The [receipt tests](qualification/dec25/trace-write/README.md)
+check framing and recovery. The UART owner is still trusted for truthful
+completion counts.
+
 A client appends bounded bytes and signals a send-only notification capability.
 Ordinary appends require no synchronous call. Pending wakeups survive boot ordering
 and a busy consumer, avoiding nameserver/drain call cycles. The drain scans

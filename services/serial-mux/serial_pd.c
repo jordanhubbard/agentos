@@ -296,6 +296,7 @@ static inline void     pl011_wr(uint32_t off, uint32_t v) { *uart_reg(off) = v; 
 #define PL011_WAIT_LIMIT 65536u
 #ifdef AGENTOS_LOG_RING_TEST
 static bool force_full;
+static uint8_t corrupt_receipt;
 #endif
 static inline uint32_t pl011_flags(void)
 {
@@ -577,6 +578,11 @@ static uint32_t handle_write(sel4_badge_t badge, const sel4_msg_t *req,
         }
 #ifdef AGENTOS_LOG_RING_TEST
         force_full = false;
+        /* Test image only. Damage the receipt after genuine UART output. */
+        if (ok && badge == SERIAL_POLICY.collector_badge && len == 4 &&
+            data[0] == 'A' && data[1] == 'C' && data[2] == 'K' &&
+            data[3] >= '1' && data[3] <= '5')
+            corrupt_receipt = data[3] - '0';
 #endif
     }
 
@@ -868,6 +874,16 @@ static void serial_pd_run(void)
             _sel4_msg_to_mrs(&rep);
             seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
                 (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
+#ifdef AGENTOS_LOG_RING_TEST
+            switch (corrupt_receipt) {
+            case 1: seL4_SetMR(1, seL4_GetMR(1) | (UINT64_C(1) << 32)); break;
+            case 2: seL4_SetMR(0, UINT64_C(1) << 32); break;
+            case 3: seL4_SetMR(7, 1); break;
+            case 4: reply_info = seL4_MessageInfo_new(SEL4_ERR_BAD_ARG, 0, 0, 8); break;
+            case 5: reply_info = seL4_MessageInfo_new(SEL4_ERR_OK, 0, 0, 3); break;
+            }
+            corrupt_receipt = 0;
+#endif
 #ifdef CONFIG_KERNEL_MCS
             info = seL4_ReplyRecv(g_srv.ep, reply_info, &badge,
                                   AGENTOS_IPC_REPLY_CAP);

@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[Arm serial output](qualification/dec25/trace-write/README.md) rejected five
+malformed receipts and resumed delivery. Two of three ordinary boots met
+all tracing costs. The direct staging experiment missed on all three.
+The 30-boot cost qualification remains open under #492.
+
 [Arm delivery timing](qualification/dec25/trace-cadence/README.md)
 records the longest completed drain intervals and rejects truncated
 records. No scheduling variant met every cost on three boots.

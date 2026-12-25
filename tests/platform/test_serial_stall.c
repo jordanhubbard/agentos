@@ -6,11 +6,44 @@
 #define AGENTOS_LOG_RING_TEST 1
 #include "../../services/serial-mux/serial_pd.c"
 #include "contracts/serial_status_frame.h"
+#include "contracts/serial_output_frame.h"
 
 static uint32_t regs[1024];
 static uint8_t page[2][SERIAL_TRANSFER_PAGE];
 static sel4_msg_t req, rep;
 static const sel4_badge_t owner = SERIAL_TRANSFER_BADGE(0);
+
+static void check_output_frames(void)
+{
+    const uint64_t frames[][8] = {
+        {SEL4_ERR_OK, 8, SERIAL_OK | (UINT64_C(7) << 32)},
+        {SEL4_ERR_BUSY, 8, SERIAL_ERR_UNAVAILABLE | (UINT64_C(2) << 32)},
+        {SEL4_ERR_BAD_ARG, 4, SERIAL_ERR_BAD_SLOT},
+    };
+    for (unsigned k = 0; k < sizeof(frames) / sizeof(frames[0]); ++k) {
+        uint64_t mr[8];
+        memcpy(mr, frames[k], sizeof(mr));
+        const uint64_t label = mr[0];
+        assert(serial_output_frame_valid(label, 8, 0, 0, mr));
+        for (unsigned bit = 0; bit < 64; ++bit) {
+            uint64_t mask = UINT64_C(1) << bit;
+            assert(!serial_output_frame_valid(label ^ mask, 8, 0, 0, mr));
+            assert(!serial_output_frame_valid(label, 8 ^ mask, 0, 0, mr));
+            assert(!serial_output_frame_valid(label, 8, mask, 0, mr));
+            assert(!serial_output_frame_valid(label, 8, 0, mask, mr));
+            for (unsigned word = 0; word < 8; ++word) {
+                mr[word] ^= mask;
+                /* The caller checks the slot or byte count separately. */
+                bool value = word == 2 && bit >= 32 && label != SEL4_ERR_BAD_ARG;
+                assert(serial_output_frame_valid(label, 8, 0, 0, mr) == value);
+                mr[word] ^= mask;
+            }
+        }
+        mr[0] |= UINT64_C(1) << 32;
+        assert(!serial_output_frame_valid(mr[0], 8, 0, 0, mr));
+    }
+    puts("PASS: PL011 collector receipt metadata, status and zero padding");
+}
 
 /* Flip every bit in both response shapes. Only success payload fields
  * may vary freely. Wrong values within them are the caller's concern. */
@@ -366,6 +399,7 @@ static void check_reservations(void)
 int main(void)
 {
     check_status_frames();
+    check_output_frames();
     const uint64_t ops[] = {MSG_SERIAL_OPEN, MSG_SERIAL_CLOSE, MSG_SERIAL_STATUS,
                             MSG_SERIAL_READ, MSG_SERIAL_WRITE, MSG_SERIAL_CONFIGURE};
     const uint64_t sizes[] = {sizeof(struct serial_req_open), sizeof(struct serial_req_close),

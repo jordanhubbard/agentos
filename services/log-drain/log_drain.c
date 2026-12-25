@@ -136,9 +136,7 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 #include <sel4/sel4.h>      /* seL4_DebugPutChar */
 #ifdef AGENTOS_LOG_RINGS
 #include <platform/log_ring.h>
-#ifdef AGENTOS_LOG_RING_TEST
-#include "contracts/serial_contract.h"
-#endif
+#include "contracts/serial_output_frame.h"
 #endif
 
 #endif /* AGENTOS_TEST_HOST */
@@ -373,11 +371,36 @@ static void dbg_puts(const char *s)
 /* ── Serial output ─────────────────────────────────────────────────────────── */
 
 /*
- * try_serial_init — attempt to open a serial_pd slot on first use.
- *
- * Calls MSG_SERIAL_OPEN on g_serial_ep via sel4_call().
- * Falls back to seL4_DebugPutChar if serial_pd is not reachable.
+ * Only OPEN and WRITE use this path. Callers also validate the returned
+ * slot or byte count against the request before treating it as success.
  */
+static bool serial_output_call(const sel4_msg_t *req, sel4_msg_t *rep)
+{
+#if defined(AGENTOS_LOG_RINGS) && !defined(AGENTOS_TEST_HOST)
+    _Static_assert(sizeof(seL4_Word) == 8 && _SEL4_MR_COUNT == 8 &&
+                   __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "Arm serial transport");
+    /* OPEN and WRITE take at most one data word. Send the full fixed
+     * request, including a cleared tail after every prior reply. */
+    seL4_Word op = req->opcode, len = req->length, data, spare = 0;
+    __builtin_memcpy(&data, req->data, sizeof(data));
+    for (unsigned i = 4; i < 8; ++i) seL4_SetMR(i, 0);
+    seL4_MessageInfo_t info = seL4_CallWithMRs(g_serial_ep,
+        seL4_MessageInfo_new(req->opcode, 0, 0, 8), &op, &len, &data, &spare);
+    const uint64_t mr[8] = {op, len, data, spare, seL4_GetMR(4),
+        seL4_GetMR(5), seL4_GetMR(6), seL4_GetMR(7)};
+    if (!serial_output_frame_valid(seL4_MessageInfo_get_label(info),
+            seL4_MessageInfo_get_length(info), seL4_MessageInfo_get_extraCaps(info),
+            seL4_MessageInfo_get_capsUnwrapped(info), mr)) return false;
+    rep->opcode = (uint32_t)op;
+    rep->length = (uint32_t)len;
+    __builtin_memcpy(rep->data, &data, sizeof(data));
+#else
+    sel4_call(g_serial_ep, req, rep);
+#endif
+    return true;
+}
+
+/* Open port zero on first use. A failed open leaves the fallback in place. */
 static void try_serial_init(void)
 {
     if (serial_ready || !g_serial_ep || !serial_shmem_vaddr) return;
@@ -387,7 +410,7 @@ static void try_serial_init(void)
     req.length = 4;
     data_wr32(req.data, 0, 0);   /* port_id 0; opcode is not part of data */
 
-    sel4_call(g_serial_ep, &req, &rep);
+    if (!serial_output_call(&req, &rep)) return;
 
     uint32_t ok   = data_rd32(rep.data, 0);
     uint32_t slot = data_rd32(rep.data, 4);
@@ -423,7 +446,7 @@ static bool uart_emit(const char *s)
             data_wr32(req.data, 0, SERIAL_MAX_CLIENTS);
         }
 #endif
-        sel4_call(g_serial_ep, &req, &rep);
+        if (!serial_output_call(&req, &rep)) return false;
 #ifdef AGENTOS_LOG_RING_TEST
         if (rep.opcode == SEL4_ERR_BUSY && rep.length == 8u &&
             data_rd32(rep.data, 0) == SERIAL_ERR_UNAVAILABLE &&
@@ -853,6 +876,14 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
     uart_puts("TX!");
     if (!saw_partial_write || unconfirmed != 1) return;
     uart_puts("[log_drain] partial TX receipt verified and output recovered\n");
+    if (unconfirmed) return;
+    for (char i = '1'; i <= '5'; ++i) {
+        char probe[] = "ACK0";
+        probe[3] = i;
+        uart_puts(probe);
+        if (unconfirmed != 1) return;
+    }
+    uart_puts("[log_drain] five malformed receipts rejected and output recovered\n");
     if (unconfirmed) return;
     reject_next_slot = true;
     uart_puts("[log_drain] invalid serial slot accepted\n");

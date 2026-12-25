@@ -1,0 +1,6 @@
+Compare the checked collector with a disposable direct staging variant.
+Discard the tagged stack-to-shared copy for a ready, healthy channel only.
+Use the same driver, full-frame validation and one WRITE per tagged line.
+Keep prior recovery, slot, loss and success semantics. Require both
+sanitized host driver-to-collector tests and three cost/functional passes
+with the original clock and scheduling before considering deployment.

@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Collector WRITE acknowledgements](dec25/trace-write/README.md) now require
+a valid transport before counting delivery. Direct staging failed the
+latency screen on all three boots. Keep ordinary staging.
+
 [Delivery timing](dec25/trace-cadence/README.md) separates traced work,
 intervening plain calls and transition time in delivery.json. Four of 15
 experimental Arm boots met all six costs. Keep ordinary scheduling.
