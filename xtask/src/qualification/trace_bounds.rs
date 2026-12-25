@@ -155,6 +155,15 @@ mod tests {
             launches.push(launch);
         }
         assert_eq!(misses, [3, 6, 8, 10, 21, 26]);
+        let paired: Value =
+            serde_json::from_slice(&fs::read(root.join("trace-long-pair/long-pairs.json"))?)?;
+        assert_eq!(paired.as_array().unwrap().len(), BOOTS);
+        for (row, launch) in paired.as_array().unwrap().iter().zip(&launches) {
+            assert_eq!(row["boot"], launch.boot);
+            assert_eq!(row["log_sha256"], json!(launch.log_sha256));
+            assert_eq!(row["pairs"], json!(launch.long_pairs));
+            assert_eq!(row["pairs"].is_null(), (27..=29).contains(&launch.boot));
+        }
         assert_eq!(
             serde_json::to_vec_pretty(&report(&launches))?,
             fs::read(root.join("trace-bounds/ipc.json"))?

@@ -120,6 +120,32 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
+// Compare the same generation before sorting destroys the pairing.
+// The fixed 25 ms boundary is descriptive, never a cost gate.
+fn long_pairs(key: &TimingKey) -> Result<Value> {
+    const TICKS: u32 = 62_500_000 / 40;
+    let mut report = json!({"threshold_ticks": TICKS});
+    for ((plain, traced), scope) in key.iter().zip(["direct", "batch"]) {
+        ensure!(
+            plain.len() == 100 && traced.len() == 100,
+            "incomplete timing pairs"
+        );
+        let mut groups = [[0u32; 4]; 2];
+        for (i, (&a, &b)) in plain.iter().zip(traced).enumerate() {
+            let bin = usize::from(a >= TICKS) + 2 * usize::from(b >= TICKS);
+            // Generation one starts with tracing enabled in both scopes.
+            groups[i % 2][bin] += 1;
+        }
+        for ([neither, plain_only, traced_only, both], first) in
+            groups.into_iter().zip(["traced_first", "plain_first"])
+        {
+            report[scope][first] = json!({"neither":neither, "plain_only":plain_only,
+                "traced_only":traced_only, "both":both});
+        }
+    }
+    Ok(report)
+}
+
 // Failure diagnostics are untrusted. Only report the specific deadline
 // when the captured producer line and the launcher's verdict agree.
 fn drain_timeout(log: &str) -> Option<(u32, String)> {
@@ -221,6 +247,8 @@ struct Launch {
     summaries_match: Option<bool>,
     #[serde(skip)]
     ipc: Option<bounds::Bounds>,
+    #[serde(skip)]
+    long_pairs: Option<Value>,
     boot: usize,
     priorities_verified: bool,
     log_sha256: Option<String>,
@@ -316,7 +344,11 @@ fn read_capture(
     } else {
         None
     };
+    let pairs = (profile == Profile::Paired)
+        .then(|| long_pairs(&key))
+        .transpose()?;
     ensure!(seen.insert(key), "duplicate guest timing series");
+    launch.long_pairs = pairs;
     launch.ipc = ipc;
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -398,6 +430,20 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         serde_json::to_vec_pretty(&summaries)?,
     )?;
     let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
+    if profile == Profile::Paired {
+        let rows: Vec<_> = launches
+            .iter()
+            .map(|l| {
+                json!({
+                    "boot":l.boot, "log_sha256":l.log_sha256, "pairs":l.long_pairs
+                })
+            })
+            .collect();
+        fs::write(
+            run.dir.join("long-pairs.json"),
+            serde_json::to_vec_pretty(&rows)?,
+        )?;
+    }
     if require_ranks {
         fs::write(
             run.dir.join("ipc.json"),

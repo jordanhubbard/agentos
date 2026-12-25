@@ -284,3 +284,65 @@ fn five_ms_reservations() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn long_pair_threshold_and_order() -> Result<()> {
+    let mut key: TimingKey = std::array::from_fn(|_| (vec![LONG - 1; 100], vec![LONG - 1; 100]));
+    key[0].0[0] = LONG;
+    key[0].1[1] = LONG;
+    key[1].0[98] = LONG;
+    key[1].1[98] = LONG + 1;
+    let report = long_pairs(&key)?;
+    assert_eq!(report["direct"]["traced_first"]["plain_only"], 1);
+    assert_eq!(report["direct"]["plain_first"]["traced_only"], 1);
+    assert_eq!(report["batch"]["traced_first"]["both"], 1);
+    assert_eq!(report["batch"]["plain_first"]["neither"], 50);
+    key[1].1.pop();
+    ensure!(long_pairs(&key).is_err());
+    Ok(())
+}
+
+#[test]
+fn longer_paired_reservations() -> Result<()> {
+    let dir = archive().join("../trace-long-pair");
+    let mut images = std::collections::BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    let mut timing = Vec::new();
+    let mut pairs = Vec::new();
+    for name in ["100-1", "200-1", "200-2", "100-2", "100-3", "200-3"] {
+        let ms: u32 = name.split_once('-').context("missing period")?.0.parse()?;
+        let raw = read_receipt(&dir, name, 0)?;
+        let image = trace_image::parse(&raw).context("launch")?;
+        if let Some(old) = images.insert(ms, image.clone()) {
+            assert_eq!(old, image);
+        }
+        let serial = verified_serial(&raw)?;
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, true)?;
+        ensure!(live_trace_schedule(serial).is_err());
+        for candidate in [100, 200] {
+            let bound = format!("[rt] trace SC bound collector 2000/50000 parent serial {}/{} us extra refills priorities 150/225/235", candidate * 40, candidate * 1000);
+            let marker = format!("[rt] lab endpoints period {candidate}ms");
+            assert_eq!(
+                check_period_binding(serial, &bound, &marker).is_ok(),
+                ms == candidate
+            );
+        }
+        let (mut row, key) = tests::replay_diagnostic(&raw, serial)?;
+        pairs.push(json!([name, long_pairs(&key)?]));
+        ensure!(seen.insert(key));
+        for field in ["publication", "batch", "combined"] {
+            row[field]["run"] = json!(name);
+            timing.push(row[field].take());
+        }
+    }
+    assert_ne!(images[&100], images[&200]);
+    for (file, rows) in [("data.jsonl", timing), ("pairs.jsonl", pairs)] {
+        let expected = fs::read_to_string(dir.join(file))?
+            .lines()
+            .map(serde_json::from_str::<Value>)
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(rows, expected);
+    }
+    Ok(())
+}
