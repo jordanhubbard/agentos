@@ -1,0 +1,19 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/statusreply492/proof/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
+     Running tests/management.rs (_build/cargo/debug/deps/management-8b0e92fabaf11d19)
+
+running 1 test
+old privileged shell verified, revoked key denied
+old replay refused before QEMU
+substituted revoked initrd after enrollment consumption
+Error: revoked key regained UID 0 via initrd substitution
+test management_reenrollment ... FAILED
+
+failures:
+
+failures:
+    management_reenrollment
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 9.01s
+
+error: test failed, to rerun pass `-p xtask --test management`

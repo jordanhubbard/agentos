@@ -1,0 +1,17 @@
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+dropbear-bin_2025.89-1_amd64.deb: OK
+libtomcrypt1_1.18.2+dfsg-7build2_amd64.deb: OK
+libtommath1_1.3.0-1build1_amd64.deb: OK
+linux-image-7.0.0-48-generic_7.0.0-48.48_amd64.deb: OK
+dep/usr/share/AAVMF/AAVMF_CODE.fd: OK
+dep/usr/share/AAVMF/AAVMF_VARS.fd: OK
+/usr/share/OVMF/OVMF_CODE_4M.fd: OK
+/usr/share/OVMF/OVMF_VARS_4M.fd: OK
+admission/port.raw: OK
+admission/port-boot.bin: OK
+4bb3ccc3b79688654cae4f96073cda44dab5b06ed37d5200b53d99d098494039  install.img.zst

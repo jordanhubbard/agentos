@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+The [management launcher](qualification/dec25/management-seal/README.md)
+uses sealed boot files. A revoked key recovered a root shell during a
+deliberate initrd substitution on the old version. The updated launcher
+kept the replacement enrollment in that KVM test (#514).
+
 The [cycle timing replay](qualification/dec25/trace-lifecycle/README.md)
 found two pressure cycles lasting at least one second despite meeting
 the traced drain deadline. The host now reports a per-generation lower

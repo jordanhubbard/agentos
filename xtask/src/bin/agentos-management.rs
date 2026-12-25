@@ -1,7 +1,60 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Diskless service processor on a private loopback port. No host filesystem.
 #[cfg(target_os = "linux")]
-fn consume(root: &std::path::Path) -> anyhow::Result<bool> {
+struct Boot {
+    kernel: std::fs::File,
+    initrd: std::fs::File,
+    arm: bool,
+}
+
+// QEMU opens its boot files after exec. Even a retained descriptor to
+// the original inode would allow an in-place rewrite after verification.
+#[cfg(target_os = "linux")]
+fn snapshot(input: std::fs::File) -> anyhow::Result<std::fs::File> {
+    use anyhow::{ensure, Context};
+    use std::{
+        fs::{File, Permissions},
+        io::{self, Read, Seek},
+        os::unix::{fs::PermissionsExt, io::FromRawFd},
+    };
+    const LIMIT: u64 = 128 << 20;
+    ensure!(
+        input.metadata()?.len() <= LIMIT,
+        "oversized management boot input"
+    );
+    // SAFETY: static C string. Duplicate above stdio for QEMU below.
+    let fd = unsafe {
+        libc::memfd_create(
+            c"agentos-management".as_ptr(),
+            libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING,
+        )
+    };
+    if fd < 0 {
+        return Err(io::Error::last_os_error()).context("management boot snapshot");
+    }
+    // SAFETY: memfd_create returned a fresh descriptor owned only here.
+    let mut file = unsafe { File::from_raw_fd(fd) };
+    file.set_permissions(Permissions::from_mode(0o600))?;
+    let copied = io::copy(&mut input.take(LIMIT + 1), &mut file)?;
+    ensure!(copied <= LIMIT, "oversized management boot input");
+    let seals = libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
+    // SAFETY: file keeps fd open and F_ADD_SEALS takes an integer mask.
+    if unsafe { libc::fcntl(fd, libc::F_ADD_SEALS, seals) } < 0 {
+        return Err(io::Error::last_os_error()).context("seal management boot snapshot");
+    }
+    file.rewind()?;
+    // SAFETY: duplicate the sealed file for inheritance by QEMU. F_DUPFD
+    // selects an unused non-CLOEXEC descriptor above stdin/out/err.
+    let inherited = unsafe { libc::fcntl(fd, libc::F_DUPFD, 3) };
+    if inherited < 0 {
+        return Err(io::Error::last_os_error()).context("pass management boot snapshot");
+    }
+    // SAFETY: exclusively own the new descriptor returned by F_DUPFD.
+    Ok(unsafe { File::from_raw_fd(inherited) })
+}
+
+#[cfg(target_os = "linux")]
+fn consume(root: &std::path::Path) -> anyhow::Result<Boot> {
     use anyhow::{ensure, Context};
     use sha2::{Digest, Sha256};
     use std::{
@@ -33,20 +86,24 @@ fn consume(root: &std::path::Path) -> anyhow::Result<bool> {
         .read_to_end(&mut record)?;
     let mut expected = String::new();
     let mut stage = String::new();
-    for name in [
-        "linux",
-        "initrd",
-        "host.pub",
-        "rootfs/etc/stage",
-        "rootfs/root/.ssh/authorized_keys",
+    let mut kernel = snapshot(private("linux")?)?;
+    let mut initrd = snapshot(private("initrd")?)?;
+    for (name, file) in [
+        ("linux", &mut kernel),
+        ("initrd", &mut initrd),
+        ("host.pub", &mut private("host.pub")?),
+        ("rootfs/etc/stage", &mut private("rootfs/etc/stage")?),
+        (
+            "rootfs/root/.ssh/authorized_keys",
+            &mut private("rootfs/root/.ssh/authorized_keys")?,
+        ),
     ] {
-        let mut file = private(name)?;
         let mut hash = Sha256::new();
         if name == "rootfs/etc/stage" {
             file.take(64).read_to_string(&mut stage)?;
             hash.update(stage.as_bytes());
         } else {
-            io::copy(&mut file, &mut hash)?;
+            io::copy(file, &mut hash)?;
         }
         expected.push_str(&format!("{:x}  {name}\n", hash.finalize()));
     }
@@ -65,7 +122,11 @@ fn consume(root: &std::path::Path) -> anyhow::Result<bool> {
     // absence before exec, even if QEMU subsequently fails to start.
     std::fs::remove_file(root.join("enrollment")).context("enrollment unavailable")?;
     File::open(root)?.sync_all()?;
-    Ok(stage == "arm-runtime\n")
+    Ok(Boot {
+        kernel,
+        initrd,
+        arm: stage == "arm-runtime\n",
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -73,7 +134,7 @@ fn main() -> anyhow::Result<()> {
     use anyhow::ensure;
     use std::{
         env,
-        os::unix::{fs::MetadataExt, process::CommandExt},
+        os::unix::{fs::MetadataExt, io::AsRawFd, process::CommandExt},
         process::Command,
     };
     let root = std::fs::canonicalize(
@@ -91,8 +152,8 @@ fn main() -> anyhow::Result<()> {
         "need private image directory, unused channel and unprivileged port"
     );
     let mut qemu = Command::new("qemu-system-x86_64");
-    let arm = consume(&root)?;
-    if arm {
+    let boot = consume(&root)?;
+    if boot.arm {
         qemu.args(["-chardev", "socket,id=ctrl,path=control,server=on,wait=off"]);
     }
 
@@ -112,9 +173,9 @@ fn main() -> anyhow::Result<()> {
         "-serial",
         "stdio",
         "-kernel",
-        "linux",
+        &format!("/proc/self/fd/{}", boot.kernel.as_raw_fd()),
         "-initrd",
-        "initrd",
+        &format!("/proc/self/fd/{}", boot.initrd.as_raw_fd()),
         "-append",
         "console=ttyS0 quiet net.ifnames=0 panic=1",
         "-netdev",
@@ -128,7 +189,7 @@ fn main() -> anyhow::Result<()> {
         "-device",
         "virtserialport,chardev=target,name=diagnostic,nr=1",
     ]);
-    if arm {
+    if boot.arm {
         qemu.args(["-device", "virtserialport,chardev=ctrl,name=control,nr=2"]);
     }
     let err = qemu.exec();
@@ -137,4 +198,29 @@ fn main() -> anyhow::Result<()> {
 #[cfg(not(target_os = "linux"))]
 fn main() {
     panic!("Linux KVM required")
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn sealed_snapshot_is_independent_and_inheritable() -> anyhow::Result<()> {
+    use std::{fs, io::Write, os::fd::AsRawFd};
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("linux");
+    fs::write(&path, b"kernel")?;
+    let mut frozen = snapshot(fs::File::open(&path)?)?;
+    let fd = frozen.as_raw_fd();
+    assert!(fd >= 3);
+    // SAFETY: both queries use a live descriptor with no pointer arguments.
+    assert_eq!(unsafe { libc::fcntl(fd, libc::F_GETFD) }, 0);
+    let locks = libc::F_SEAL_WRITE | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_SEAL;
+    let actual = unsafe { libc::fcntl(fd, libc::F_GET_SEALS) };
+    assert!(actual >= 0);
+    assert_eq!(actual & locks, locks);
+    fs::write(&path, b"edited")?;
+    fs::remove_file(path)?;
+    assert!(frozen.write_all(b"!").is_err());
+    assert!(frozen.set_len(0).is_err());
+    assert!(frozen.set_len(8).is_err());
+    assert_eq!(fs::read(format!("/proc/self/fd/{fd}"))?, b"kernel");
+    Ok(())
 }

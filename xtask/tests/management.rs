@@ -673,6 +673,31 @@ fn qualify(out: &Path) -> Result<()> {
     Ok(())
 }
 
+// Stop our own disposable launcher at each exec. At the second trap
+// QEMU has replaced the launcher but has not opened any boot files.
+fn substitute_at_exec(admin: &Vm, image: &Path, old: &Path) -> Result<()> {
+    let pid = admin.0.id() as libc::pid_t;
+    for action in [libc::PTRACE_CONT, libc::PTRACE_DETACH] {
+        let mut status = 0;
+        // SAFETY: wait on our own child, writing one status integer.
+        ensure!(unsafe { libc::waitpid(pid, &mut status, 0) } == pid);
+        ensure!(libc::WIFSTOPPED(status) && libc::WSTOPSIG(status) == libc::SIGTRAP);
+        if action == libc::PTRACE_DETACH {
+            ensure!(!image.join("enrollment").try_exists()?);
+            let exe = fs::read_link(format!("/proc/{pid}/exe"))?;
+            ensure!(exe.ends_with("qemu-system-x86_64"));
+            // Rewrite the inode, so retaining just an open FD is insufficient.
+            fs::copy(old.join("initrd"), image.join("initrd"))?;
+            println!("substituted revoked initrd after enrollment consumption");
+        }
+        // SAFETY: resume the stopped test child without delivering a signal.
+        if unsafe { libc::ptrace(action, pid, 0usize, 0usize) } < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires pinned management dependencies, KVM and isolated loopback"]
 fn management_reenrollment() -> Result<()> {
@@ -709,12 +734,27 @@ fn management_reenrollment() -> Result<()> {
             ),
         )?;
         let boot = |name: &str| {
-            vm(
-                Command::new(env!("CARGO_BIN_EXE_agentos-management"))
-                    .env("MGMT_OUT", &image)
-                    .env("MGMT_PORT", port.to_string()),
-                &image.join(name),
-            )
+            use std::os::unix::process::CommandExt;
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-management"));
+            cmd.env("MGMT_OUT", &image)
+                .env("MGMT_PORT", port.to_string());
+            let inject = instance == "new" && name == "admin";
+            if inject {
+                // SAFETY: only a syscall and errno retrieval between fork and exec.
+                unsafe {
+                    cmd.pre_exec(|| {
+                        if libc::ptrace(libc::PTRACE_TRACEME, 0, 0usize, 0usize) < 0 {
+                            return Err(std::io::Error::last_os_error());
+                        }
+                        Ok(())
+                    });
+                }
+            }
+            let admin = vm(&mut cmd, &image.join(name))?;
+            if inject {
+                substitute_at_exec(&admin, &image, &dir.join("old"))?;
+            }
+            Ok::<_, anyhow::Error>(admin)
         };
         let login = |mut admin: Vm| -> Result<Vm> {
             let start = Instant::now();
@@ -722,6 +762,19 @@ fn management_reenrollment() -> Result<()> {
                 if let Ok(text) = client.command("id -u") {
                     ensure!(text.trim() == "0");
                     return Ok(admin);
+                }
+                if instance == "new" {
+                    let revoked = Client {
+                        port,
+                        key: dir.join("old.key"),
+                        pin: dir.join("old/pin"),
+                    };
+                    if let Ok(text) = revoked.command("id -u") {
+                        ensure!(
+                            text.trim() != "0",
+                            "revoked key regained UID 0 via initrd substitution"
+                        );
+                    }
                 }
                 ensure!(
                     start.elapsed().as_secs() < 30 && admin.0.try_wait()?.is_none(),
@@ -815,6 +868,17 @@ fn enrollment_validation_and_failed_exec_race() -> Result<()> {
     };
     ensure!(refusal(launch().output()?)?.contains("enrollment unavailable"));
     manifest()?;
+    for name in ["linux", "initrd"] {
+        let path = root.join(name);
+        let bytes = fs::read(&path)?;
+        File::options()
+            .write(true)
+            .open(path)?
+            .set_len((128 << 20) + 1)?;
+        ensure!(refusal(launch().output()?)?.contains("oversized management boot input"));
+        ensure!(root.join("enrollment").exists());
+        write(name, &bytes)?;
+    }
     for name in inputs {
         let original = fs::read(root.join(name))?;
         write(name, b"arm-runtime\n")?;

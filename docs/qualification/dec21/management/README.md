@@ -78,6 +78,15 @@ and initrd contain the management host secret.
 
 ## Operate a single role
 
+The Linux launcher needs memfd sealing and /proc/self/fd. Reserve
+additional RAM for snapshots of the kernel and initrd, each limited
+to 128 MiB. It hashes the sealed copies and passes those same bytes
+to QEMU. Keep the working directory private and stable through launch.
+Do not directly boot an image from a failed or retired enrollment.
+After an uncertain launch check for surviving QEMU processes, stop
+the old session, rebuild in a fresh directory and pin the new host key.
+See [the substitution regression](../../dec25/management-seal/README.md).
+
 Use a trusted, dedicated public key and a new output directory for each
 session. In the same build environment, start the manager first.
 Choose a free unprivileged port. The following example is for runtime.

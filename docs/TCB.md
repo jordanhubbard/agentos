@@ -2910,6 +2910,11 @@ VM on loss of trust. These instruments provide no new formal assurance.
 
 The [management launcher](../xtask/src/bin/agentos-management.rs)
 consumes one local enrollment before starting the service VM.
+Linux seals private copies of the management kernel and initrd before
+hash verification. QEMU opens those copies through inherited descriptors.
+The [boot substitution test](qualification/dec25/management-seal/README.md)
+covers a local rewrite during exec. The copies contain credentials
+and stay accessible to the trusted emulator for its lifetime.
 The service host, image builder, output directory and filesystem
 are trusted through launch. File hashes check consistency with the
 build record. Anyone able to rewrite that record, restore a snapshot

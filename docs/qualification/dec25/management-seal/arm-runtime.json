@@ -1,0 +1,12 @@
+{
+  "elapsed_ms": 8616,
+  "identity": "^@ok\r\narm-runtime\r\nuid=0(root) gid=0(root) groups=0(root)\r\n3cf5052e-627c-422a-bd46-c9126d4f9da5\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "AOS node management UART ready",
+  "port": 39425,
+  "replay_denied": true,
+  "reverse_forward_denied": true,
+  "revoked": true,
+  "role": "arm-runtime",
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}
