@@ -1,0 +1,68 @@
+[
+  [
+    {
+      "total": 40435191,
+      "inside": 40180677,
+      "long_ticks": 38126319,
+      "long_calls": 11,
+      "denied_long": 0,
+      "peak": 8967176,
+      "generation": 14,
+      "slot": 19
+    },
+    {
+      "total": 24988626,
+      "inside": 24804872,
+      "long_ticks": 23706900,
+      "long_calls": 7,
+      "denied_long": 0,
+      "peak": 5920339,
+      "generation": 14,
+      "slot": 26
+    }
+  ],
+  [
+    {
+      "total": 585252827,
+      "inside": 536212131,
+      "long_ticks": 469549810,
+      "long_calls": 170,
+      "denied_long": 15,
+      "peak": 6125858,
+      "generation": 3,
+      "slot": 43
+    },
+    {
+      "total": 560974388,
+      "inside": 512739551,
+      "long_ticks": 444384939,
+      "long_calls": 163,
+      "denied_long": 10,
+      "peak": 5847809,
+      "generation": 43,
+      "slot": 55
+    }
+  ],
+  [
+    {
+      "total": 501911096,
+      "inside": 480433620,
+      "long_ticks": 437741320,
+      "long_calls": 146,
+      "denied_long": 13,
+      "peak": 6163843,
+      "generation": 55,
+      "slot": 28
+    },
+    {
+      "total": 506696663,
+      "inside": 458042489,
+      "long_ticks": 417193654,
+      "long_calls": 144,
+      "denied_long": 13,
+      "peak": 6228719,
+      "generation": 20,
+      "slot": 55
+    }
+  ]
+]

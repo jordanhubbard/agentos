@@ -63,6 +63,7 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
                 || line.starts_with("join-ticks ")
                 || line.starts_with("retype-ticks ")
                 || line.starts_with("direct-ipc-ticks ")
+                || line.starts_with("lab-calls ")
         }),
         "additional diagnostic workload excluded from qualification"
     );
@@ -415,6 +416,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 }
 
 #[cfg(test)]
+#[path = "trace_calls.rs"]
+mod calls;
+
+#[cfg(test)]
 mod tests {
     // Diagnostic only. Aggregation can hide failures of individual boots.
     #[test]
@@ -603,7 +608,7 @@ mod tests {
         Ok(())
     }
 
-    fn replay_diagnostic(raw: &str, serial: &str) -> Result<(Value, TimingKey)> {
+    pub(super) fn replay_diagnostic(raw: &str, serial: &str) -> Result<(Value, TimingKey)> {
         assert!(measurements(raw, Profile::Paired).is_err());
         let (row, key) = segment_costs(serial, Profile::Paired)?;
         let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;

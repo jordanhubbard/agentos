@@ -64,6 +64,7 @@ The [short-copy campaign](qualification/dec24/trace-icount/README.md) had three 
 With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordinary writer had three drain timeouts and 7/30 complete cost passes. Each timeout included an intervening plain batch.
 [Arm floating-point ownership](qualification/dec24/trace-gpr/README.md) tests removed both endpoints’ owner calls in a private image. Direct cost still exceeded limits in all three ordinary dual-flag pilots. No production policy change.
 [Refill capacity](qualification/dec24/trace-capacity/README.md) reached the standard limit on both endpoints. Larger contexts still showed long waits. Three of nine uninstrumented boots missed the deadline before signaling. None met all cost limits.
+[Per-call timings](qualification/dec24/trace-calls/README.md) put 82% of batch time in calls lasting at least 25 ms across two complete marked boots. Six separate sporadic scheduling pilots met the deadline but missed the cost gate.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 
