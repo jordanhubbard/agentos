@@ -1,0 +1,8 @@
+#492 fdf808a8. Combine larger requester windows and zero extra
+requester refills. Retain 4% at each endpoint, unmodified serial
+and collector, all approvals and denials, CPU priorities, original
+caller, pressure, stall, loss and recovery, 1 s cutoff and guest
+clock. Run 4/100 and 8/200 ms in AB BA AB order without probes.
+Require three identical-image functional pilots per profile and
+median loss <5%, p99 increase <10% per scope per boot before any
+30-boot promotion. Preserve misses and do not mix profiles.

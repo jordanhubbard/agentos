@@ -31,10 +31,10 @@ fn period_receipt(serial: &str, ms: u32, registers: bool) -> Result<()> {
     );
     let marker = format!("[rt] lab serial period {ms}ms");
     ensure!(markers.eq([marker.as_str()]));
-    check_period_binding(serial, &bound, &marker)
+    check_period_binding(serial, &bound, Some(&marker))
 }
 
-fn check_period_binding(serial: &str, bound: &str, marker: &str) -> Result<()> {
+fn check_period_binding(serial: &str, bound: &str, marker: Option<&str>) -> Result<()> {
     const DONE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
     const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
     ensure!(serial
@@ -46,7 +46,7 @@ fn check_period_binding(serial: &str, bound: &str, marker: &str) -> Result<()> {
             || l.starts_with("[rt] paired ")
             || l.starts_with("[rt] short serial SC")
             || l.starts_with("[rt] serial 5000/"))
-        .eq([DONE, bound, marker, INSTALLED]));
+        .eq([DONE, bound].into_iter().chain(marker).chain([INSTALLED])));
     Ok(())
 }
 
@@ -249,7 +249,7 @@ fn five_ms_reservations() -> Result<()> {
             );
             let marker = format!("[rt] lab {role} period 5ms");
             assert_eq!(
-                check_period_binding(serial, &bound, &marker).is_ok(),
+                check_period_binding(serial, &bound, Some(&marker)).is_ok(),
                 key == mode
             );
         }
@@ -304,7 +304,31 @@ fn long_pair_threshold_and_order() -> Result<()> {
 
 #[test]
 fn longer_paired_reservations() -> Result<()> {
-    let dir = archive().join("../trace-long-pair");
+    compare_long_reservations("trace-long-pair", false)
+}
+
+#[test]
+fn longer_requester_without_extra_refills() -> Result<()> {
+    compare_long_reservations("trace-refill-burst", true)?;
+    // Compare batch position under the earlier 2 ms requester with the same
+    // refill limit. Keep that independent image out of both pilot groups.
+    let dir = archive().join("../trace-budget");
+    let mut previous = Vec::new();
+    for name in ["single-1", "single-2", "single-3"] {
+        let raw = read_receipt(&dir, name, 0)?;
+        let (_, key) = measurements(&raw, Profile::Paired)?;
+        previous.push(json!([name, long_pairs(&key)?]));
+    }
+    let expected = fs::read_to_string(archive().join("../trace-refill-burst/previous.jsonl"))?
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(previous, expected);
+    Ok(())
+}
+
+fn compare_long_reservations(folder: &str, requester_only: bool) -> Result<()> {
+    let dir = archive().join("..").join(folder);
     let mut images = std::collections::BTreeMap::new();
     let mut seen = BTreeSet::new();
     let mut timing = Vec::new();
@@ -320,15 +344,24 @@ fn longer_paired_reservations() -> Result<()> {
         check_child_authority(serial, false)?;
         check_fixed_pressure(serial, true)?;
         ensure!(live_trace_schedule(serial).is_err());
-        for candidate in [100, 200] {
-            let bound = format!("[rt] trace SC bound collector 2000/50000 parent serial {}/{} us extra refills priorities 150/225/235", candidate * 40, candidate * 1000);
-            let marker = format!("[rt] lab endpoints period {candidate}ms");
-            assert_eq!(
-                check_period_binding(serial, &bound, &marker).is_ok(),
-                ms == candidate
-            );
-        }
-        let (mut row, key) = tests::replay_diagnostic(&raw, serial)?;
+        let (mut row, key) = if requester_only {
+            // Only this pair of private schedules omits the extra lab line.
+            let expected = format!("[rt] trace SC bound parent {}/{} serial collector 2000/50000 us extra refills 0/56/56 priorities 150/225/235", ms * 40, ms * 1000);
+            check_period_binding(serial, &expected, None)?;
+            let (row, key) = measurements(&raw, Profile::Paired)?;
+            ensure!(summaries_match(&raw, &row));
+            tests::reported_metrics(&raw, row, key)?
+        } else {
+            for candidate in [100, 200] {
+                let bound = format!("[rt] trace SC bound collector 2000/50000 parent serial {}/{} us extra refills priorities 150/225/235", candidate * 40, candidate * 1000);
+                let marker = format!("[rt] lab endpoints period {candidate}ms");
+                assert_eq!(
+                    check_period_binding(serial, &bound, Some(&marker)).is_ok(),
+                    ms == candidate
+                );
+            }
+            tests::replay_diagnostic(&raw, serial)?
+        };
         pairs.push(json!([name, long_pairs(&key)?]));
         ensure!(seen.insert(key));
         for field in ["publication", "batch", "combined"] {

@@ -1,0 +1,14 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/bound492/tree/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.17s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-080ff0421d9cae7c)
+
+running 7 tests
+test cmd_test::qualification::trace_series::calls::periods::long_pair_threshold_and_order ... ok
+test cmd_test::qualification::trace_series::calls::periods::reject_conflicting_periods ... ok
+test cmd_test::qualification::trace_series::calls::periods::longer_paired_reservations ... ok
+test cmd_test::qualification::trace_series::calls::periods::longer_requester_without_extra_refills ... ok
+test cmd_test::qualification::trace_series::calls::periods::limited_endpoint_refills ... ok
+test cmd_test::qualification::trace_series::calls::periods::five_ms_reservations ... ok
+test cmd_test::qualification::trace_series::calls::periods::unequal_periods ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 472 filtered out; finished in 0.09s
