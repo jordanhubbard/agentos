@@ -67,6 +67,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Per-call timings](qualification/dec24/trace-calls/README.md) put 82% of batch time in calls lasting at least 25 ms across two complete marked boots. Six separate sporadic scheduling pilots met the deadline but missed the cost gate.
 [Round-trip diagnostics](qualification/dec24/trace-roundtrip/README.md) measured 857 long calls across 38,400 requests. The middle service interval dominated 13. Fast kernel returns were observed with compact caller-funded IPC, but only one of three combined pilots met every cost limit.
 [Handler observations](qualification/dec24/trace-syscalls/README.md) found long release waits even without repeated Call entries. A 4 ms requester reservation missed the cost limits on all three pilot boots.
+[Release queue replay](qualification/dec24/trace-retry/README.md) matched a wait between every consecutive same-role handler entry. Two paired UART variants passed six functional boots and met all cost limits once.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

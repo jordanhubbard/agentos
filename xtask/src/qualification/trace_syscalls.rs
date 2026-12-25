@@ -5,6 +5,14 @@ use super::*;
 const LONG_NS: u64 = 25_000_000;
 
 #[derive(Default, serde::Serialize)]
+struct Retries {
+    pairs: usize,
+    with_wait: usize,
+    long_wait: usize,
+    peer_return: usize,
+}
+
+#[derive(Default, serde::Serialize)]
 struct Summary {
     windows: usize,
     long: usize,
@@ -15,6 +23,9 @@ struct Summary {
     repeated_reply: usize,
     dominant: [usize; 7],
     elapsed_ns: [u64; 7],
+    // Per requester Call and serial ReplyRecv, over all window lengths.
+    #[serde(skip)]
+    retries: [Retries; 2],
 }
 
 #[derive(Default)]
@@ -23,6 +34,7 @@ struct Window {
     replies: Vec<u64>,
     exits: Vec<(usize, u64)>,
     queued: [Option<u64>; 4],
+    waits: Vec<(usize, u64, u64)>,
     restoring: Option<usize>,
     longest: (u64, usize),
     previous: u64,
@@ -60,6 +72,29 @@ impl Window {
         };
         let to_service = exit(2, last, reply)?;
         let to_client = exit(1, final_reply, end)?;
+        if identified {
+            for (index, entries) in [&self.calls, &self.replies].iter().enumerate() {
+                for pair in entries.windows(2) {
+                    let role = index + 1;
+                    let stats = &mut stats.retries[index];
+                    stats.pairs += 1;
+                    let within = |t| pair[0] <= t && t <= pair[1];
+                    let wait = self
+                        .waits
+                        .iter()
+                        .filter(|&&(who, a, b)| who == role && within(a) && within(b))
+                        .map(|&(_, a, b)| b - a)
+                        .max();
+                    stats.with_wait += usize::from(wait.is_some());
+                    stats.long_wait += usize::from(wait.is_some_and(|ns| ns >= LONG_NS));
+                    stats.peer_return += usize::from(
+                        self.exits
+                            .iter()
+                            .any(|&(who, t)| who == 3 - role && within(t)),
+                    );
+                }
+            }
+        }
         if end < LONG_NS {
             return Ok(());
         }
@@ -138,6 +173,7 @@ fn summarize(csv: &str, identified: bool) -> Result<Summary> {
             "enqueue" if tagged => ensure!(w.queued[role].replace(time).is_none()),
             "wake" if tagged => {
                 if let Some(start) = w.queued[role].take() {
+                    w.waits.push((role, start, time));
                     if w.returned.is_none() && time - start > w.longest.0 {
                         w.longest = (time - start, role);
                     }
@@ -210,7 +246,14 @@ fn handler_boundaries() -> Result<()> {
             assert!(summarize(&csv, true).is_err());
         }
     }
-    let expected: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    let retries: std::collections::BTreeMap<_, _> = results
+        .iter()
+        .map(|(name, stats)| (name, &stats.retries))
+        .collect();
+    let expected: Value =
+        serde_json::from_slice(&fs::read(dir.join("../trace-retry/retries.json"))?)?;
+    assert_eq!(json!(retries), expected);
+    let expected: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
     assert_eq!(serde_json::json!(results), expected);
     Ok(())
 }
@@ -240,4 +283,36 @@ fn requester_burst() -> Result<()> {
         pilots.record(&name, &raw, serial)?;
     }
     pilots.verify(3, &dir.join("data.jsonl"))
+}
+
+#[test]
+fn paired_uart_variants() -> Result<()> {
+    let dir = archive().join("../trace-retry");
+    let mut previous = None;
+    for (mode, file) in [("joined", "data.jsonl"), ("short", "short.jsonl")] {
+        let mut pilots = Pilots::default();
+        let mut expected = vec!["[child-spawn-parent] lab same-ring paired UART writes"];
+        if mode == "joined" {
+            expected.insert(0, "[child-spawn-parent] lab status register v1 verified");
+            expected.push("[rt] lab serial IRQ budget bound");
+        }
+        for i in 1..=3 {
+            let name = format!("{mode}-{i}");
+            let raw = read_at(&dir, &name, 0)?;
+            let serial = verified_serial(&raw)?;
+            super::super::super::super::live_trace_schedule(serial)?;
+            ensure!(serial
+                .lines()
+                .filter(|line| line.starts_with("[rt] lab ")
+                    || line.starts_with("[child-spawn-parent] lab ")
+                    || line.starts_with("[serial_pd] lab "))
+                .eq(expected.iter().copied()));
+            assert!(measurements(&raw, Profile::Paired).is_err());
+            pilots.record(&name, &raw, serial)?;
+        }
+        ensure!(pilots.images[0].is_some() && pilots.images[0] != previous);
+        previous = pilots.images[0].clone();
+        pilots.verify(3, &dir.join(file))?;
+    }
+    Ok(())
 }
