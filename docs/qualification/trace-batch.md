@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Combined record validation](dec25/trace-loop/README.md) independently
+rejects a substituted approval at generation 32 in a captured Arm boot.
+Splitting the two decision loops failed at least one cost on each of
+three pilots. Keep the original loop and the full #492 gate.
+
 [Publication limits](dec25/trace-aligned/README.md) show all three
 batch p99 failures persisted through decision 64 in six diagnostic boots.
 Aligned local encoding missed batch costs on all three separate pilots.

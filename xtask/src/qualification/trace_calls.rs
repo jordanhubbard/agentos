@@ -994,3 +994,46 @@ fn publication_floor() -> Result<()> {
     assert_eq!(all, ["slice3"]);
     Ok(())
 }
+
+#[test]
+fn split_decision_loops() -> Result<()> {
+    use super::super::super::{batch_costs, paired_costs};
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-loop");
+    let mut seen = BTreeSet::new();
+    let mut images = Vec::new();
+    for id in ["1", "2", "3"] {
+        let raw = read_boot_log(&dir, id, 0)?;
+        let serial = framed_serial(&raw)?;
+        budget::verify_schedule(serial, false)?;
+        ensure!(serial
+            .lines()
+            .filter(|s| s.starts_with("[child-spawn-parent] lab "))
+            .eq(["[child-spawn-parent] lab split decision loops v1"]));
+        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        ensure!(seen.insert(key));
+        images.push(trace_image::parse(&raw));
+    }
+    ensure!(trace_image::homogeneous(&images, 3));
+
+    // The diagnostic image changes one real denial into an approval
+    // immediately before publication. The launcher rejects the batch.
+    // Check combined costs independently, even without the batch parser.
+    let raw = read_boot_log(&dir, "torn", 2)?;
+    ensure!(raw.contains("FAIL [board=qemu_virt_aarch64]: missing or unordered batch trace 32"));
+    ensure!(!raw.contains("[xtask:test] paired timing "));
+    let mut serial = String::new();
+    GzDecoder::new(fs::File::open(dir.join("torn.serial.gz"))?)
+        .take(1 << 20)
+        .read_to_string(&mut serial)?;
+    ensure!(!serial.is_empty() && serial.len() < 1 << 20 && raw.contains(serial.trim_end()));
+    budget::verify_schedule(&serial, false)?;
+    assert_eq!(
+        batch_costs(&serial).unwrap_err().to_string(),
+        "missing or unordered batch trace 32"
+    );
+    assert_eq!(
+        paired_costs(&serial, true).unwrap_err().to_string(),
+        "out of order paired records or incorrect payload at generation 32"
+    );
+    Ok(())
+}

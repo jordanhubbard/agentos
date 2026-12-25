@@ -7362,7 +7362,7 @@ fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
         !log.contains("peer-expired") && !log.contains("peer-cutoff"),
         "expired paired trace"
     );
-    check_outcomes(log, "peer", |i| format!("{i:03} status ok"))?;
+    check_outcomes(log, "peer", peer_record)?;
     let (plain, traced) = timing_rows(log, "peer-ticks ")?;
     let samples = [plain, traced];
     let mut costs = summarize_ticks(samples[0].clone(), samples[1].clone(), 1);
@@ -7501,22 +7501,42 @@ fn check_pressure_order(log: &str) -> anyhow::Result<()> {
 }
 
 fn batch_costs(log: &str) -> anyhow::Result<serde_json::Value> {
-    check_outcomes(log, "batch", |generation| {
-        let replies: String = (0..64)
-            .map(|i| if (i + generation) % 16 == 0 { 'D' } else { 'A' })
-            .collect();
-        format!("{generation:03} {replies}")
-    })?;
+    check_outcomes(log, "batch", batch_record)?;
     timing_series(log, "batch-ticks ", 64)
 }
 
+fn peer_record(generation: usize) -> String {
+    format!("[child_spawn_parent]\x1b[0m peer {generation:03} status ok")
+}
+
+fn batch_record(generation: usize) -> String {
+    let replies: String = (0..64)
+        .map(|i| if (i + generation) % 16 == 0 { 'D' } else { 'A' })
+        .collect();
+    format!("[child_spawn_parent]\x1b[0m batch {generation:03} {replies}")
+}
+
+// Recognize the record kind even if the reset or spacing is damaged.
+// Compare the full record so malformed duplicates cannot disappear.
+fn collector_records(log: &str) -> impl Iterator<Item = (&str, &str)> {
+    log.lines().filter_map(|line| {
+        let candidate = line.trim_start();
+        let suffix = candidate
+            .strip_prefix("\x1b[36m")
+            .unwrap_or(candidate)
+            .strip_prefix("[child_spawn_parent]")?;
+        let kind = suffix
+            .strip_prefix("\x1b[0m")
+            .unwrap_or(suffix)
+            .split_whitespace()
+            .next()?;
+        matches!(kind, "peer" | "batch")
+            .then_some((kind, line.strip_prefix("\x1b[36m").unwrap_or(line)))
+    })
+}
+
 fn check_outcomes(log: &str, kind: &str, expected: impl Fn(usize) -> String) -> anyhow::Result<()> {
-    let prefix = format!("[child_spawn_parent]\x1b[0m {kind} ");
-    let mut rows = log.lines().filter_map(|l| {
-        l.strip_prefix("\x1b[36m")
-            .unwrap_or(l)
-            .strip_prefix(&prefix)
-    });
+    let mut rows = collector_records(log).filter_map(|(k, row)| (k == kind).then_some(row));
     for i in 1..=100 {
         anyhow::ensure!(
             rows.next() == Some(expected(i).as_str()),
@@ -7617,22 +7637,15 @@ fn notification_costs(
     if !paired {
         return Ok(None);
     }
-    // The two individual parsers also validate each generation's exact payload.
-    let mut outcomes = log.lines().filter_map(|line| {
-        let text = line
-            .strip_prefix("\x1b[36m")
-            .unwrap_or(line)
-            .strip_prefix("[child_spawn_parent]\x1b[0m ")?;
-        text.starts_with("peer ")
-            .then_some("peer")
-            .or_else(|| text.starts_with("batch ").then_some("batch"))
-    });
+    let mut outcomes = collector_records(log).map(|(_, row)| row);
     let (mut base, mut trace) = timing_rows(log, "peer-ticks ")?;
     let (plain, charged) = timing_rows(log, "batch-ticks ")?;
     for (i, &delay) in delays.iter().enumerate() {
         anyhow::ensure!(
-            outcomes.next() == Some("peer") && outcomes.next() == Some("batch"),
-            "out of order paired records"
+            outcomes.next() == Some(peer_record(i + 1).as_str())
+                && outcomes.next() == Some(batch_record(i + 1).as_str()),
+            "out of order paired records or incorrect payload at generation {}",
+            i + 1
         );
         // Only the original interleaved profile includes a plain
         // transaction segment between publication and consumption.

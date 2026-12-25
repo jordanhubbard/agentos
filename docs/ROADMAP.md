@@ -54,6 +54,10 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[Paired trace validation](qualification/dec25/trace-loop/README.md) checks
+every decision again when computing combined costs. A damaged QEMU
+record failed at generation 32. Loop specialization did not qualify.
+
 [Aligned IPC encoding](qualification/dec25/trace-aligned/README.md)
 passed IRQ pressure but missed batch costs in three Arm pilots.
 The host regression now checks both legal payload alignments.

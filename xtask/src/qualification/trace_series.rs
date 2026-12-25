@@ -1317,7 +1317,10 @@ mod tests {
         let mut log = String::from("[child-spawn-parent] paired trace publication 100 signals\n");
         for i in 1..=100 {
             let delay = if i % 2 == 1 { 37 } else { 57 };
-            log.push_str(&format!("[child_spawn_parent]\x1b[0m peer {i:03} status ok\n[child_spawn_parent]\x1b[0m batch {i:03} AD\npeer-ticks {i} 5 6\nbatch-ticks {i} 25 26\npeer-drain {i} {delay}\n"));
+            let mut block = [b'A'; 16];
+            block[(16 - i % 16) % 16] = b'D';
+            let codes = std::str::from_utf8(&block).unwrap().repeat(4);
+            log.push_str(&format!("[child_spawn_parent]\x1b[0m peer {i:03} status ok\n[child_spawn_parent]\x1b[0m batch {i:03} {codes}\npeer-ticks {i} 5 6\nbatch-ticks {i} 25 26\npeer-drain {i} {delay}\n"));
         }
         let parse = |s: &str| super::super::super::paired_costs(s, true);
         let report = parse(&log).unwrap().unwrap();
@@ -1327,6 +1330,13 @@ mod tests {
         assert_eq!(report["within_cost_target"], false);
         assert!(super::super::super::paired_costs(&log, false).is_err());
         for bad in [
+            log.replace("batch 032 D", "batch 032 A"),
+            log.replace("batch 016 ", "batch 017 "),
+            log.replace("peer 098 status ok", "peer 098 status no"),
+            log.replace(&"AAAAAAAAAAAAAAAD".repeat(4), "AD"),
+            format!("{log}[child_spawn_parent]\x1b[0m  batch 100 AD\n"),
+            format!("{log}[child_spawn_parent] peer 100 status ok\n"),
+            format!("{log}[child_spawn_parent]\x1b[0m peer\t100 status ok\n"),
             log.replace("100 signals", "99 signals"),
             log.replace("peer 003", "batch 003"),
             log.replace("peer-drain 3 37\n", ""),
