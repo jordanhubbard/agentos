@@ -1,0 +1,55 @@
+a9248cc642afa357d2ef8dfdd73d4fec31afec513581685ce219141824eeaaa1  /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf
+aebc639d01685893a9d71b9ef3afa7ea67e0be6a8959781c4057bd4974d05d4d  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/capacity492/observer/qemu-plugin.h
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+Target: x86_64-unknown-linux-gnu
+Thread model: posix
+InstalledDir: /usr/local/bin
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+3e72225020bd2fd120cff60c33346c06235f991ad26fd3b64d497c6f00e05bb9  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/pages503/policy/measure/Cargo.lock
+3e72225020bd2fd120cff60c33346c06235f991ad26fd3b64d497c6f00e05bb9  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/Cargo.lock
+
+/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc0014bf0 <refill_unblock_check>:
+ffc0014bf0: f9400001   	ldr	x1, [x0]
+ffc0014bf4: b4000481   	cbz	x1, 0xffc0014c84 <refill_unblock_check+0x94>
+ffc0014bf8: f9402401   	ldr	x1, [x0, #0x48]
+ffc0014bfc: 91018005   	add	x5, x0, #0x60
+ffc0014c00: f0000082   	adrp	x2, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0014c04: 91040042   	add	x2, x2, #0x100
+ffc0014c08: d37cec23   	lsl	x3, x1, #4
+ffc0014c0c: f9420044   	ldr	x4, [x2, #0x400]
+ffc0014c10: 8b050067   	add	x7, x3, x5
+ffc0014c14: f86368a6   	ldr	x6, [x5, x3]
+ffc0014c18: eb0400df   	cmp	x6, x4
+ffc0014c1c: 54000348   	b.hi	0xffc0014c84 <refill_unblock_check+0x94>
+ffc0014c20: f9402808   	ldr	x8, [x0, #0x50]
+ffc0014c24: f82368a4   	str	x4, [x5, x3]
+ffc0014c28: d2800023   	mov	x3, #0x1                // =1
+ffc0014c2c: f9021443   	str	x3, [x2, #0x428]
+ffc0014c30: eb08003f   	cmp	x1, x8
+ffc0014c34: 54000280   	b.eq	0xffc0014c84 <refill_unblock_check+0x94>
+ffc0014c38: f9402009   	ldr	x9, [x0, #0x40]
+ffc0014c3c: f94004e2   	ldr	x2, [x7, #0x8]
+ffc0014c40: d1000529   	sub	x9, x9, #0x1
+ffc0014c44: d503201f   	nop
+
+/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc001a5d0 <schedContext_bindTCB>:
+ffc001a5d0: a9bf7bfd   	stp	x29, x30, [sp, #-0x10]!
+ffc001a5d4: aa0103ee   	mov	x14, x1
+ffc001a5d8: aa0003ed   	mov	x13, x0
+ffc001a5dc: 910003fd   	mov	x29, sp
+ffc001a5e0: f9402c01   	ldr	x1, [x0, #0x58]
+ffc001a5e4: f901d1c0   	str	x0, [x14, #0x3a0]
+ffc001a5e8: f9000c0e   	str	x14, [x0, #0x18]
+ffc001a5ec: b4000061   	cbz	x1, 0xffc001a5f8 <schedContext_bindTCB+0x28>
+ffc001a5f0: f9402001   	ldr	x1, [x0, #0x40]

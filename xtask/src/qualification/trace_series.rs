@@ -597,23 +597,109 @@ mod tests {
                         || l.starts_with("[rt] lab "))
                     .eq([marker])
             );
-            assert!(measurements(&raw, Profile::Paired).is_err());
-            let (row, key) = segment_costs(serial, Profile::Paired)?;
+            let (_, key) = replay_diagnostic(&raw, serial)?;
             assert!(seen.insert(key));
-            let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
-            for (metric, tag) in [
-                ("publication", "peer"),
-                ("batch", "batch"),
-                ("combined", "paired"),
-            ] {
-                let prefix = format!("[xtask:test] {tag} timing ");
-                let mut lines = raw.lines().filter_map(|l| l.strip_prefix(&prefix));
-                let expected: Value =
-                    serde_json::from_str(lines.next().context("missing metric")?)?;
-                assert!(lines.next().is_none());
-                assert_eq!(normalized[metric], expected, "boot {n} {metric}");
-            }
         }
+        Ok(())
+    }
+
+    fn replay_diagnostic(raw: &str, serial: &str) -> Result<(Value, TimingKey)> {
+        assert!(measurements(raw, Profile::Paired).is_err());
+        let (row, key) = segment_costs(serial, Profile::Paired)?;
+        let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
+        for (metric, tag) in [
+            ("publication", "peer"),
+            ("batch", "batch"),
+            ("combined", "paired"),
+        ] {
+            let prefix = format!("[xtask:test] {tag} timing ");
+            let mut lines = raw.lines().filter_map(|l| l.strip_prefix(&prefix));
+            let expected: Value = serde_json::from_str(lines.next().context("missing metric")?)?;
+            assert!(lines.next().is_none());
+            assert_eq!(normalized[metric], expected, "{metric}");
+        }
+        Ok((normalized, key))
+    }
+
+    #[test]
+    fn refill_pilots_match_serial_and_stay_out_of_gate() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/trace-capacity");
+        let timings = fs::read_to_string(dir.join("data.jsonl"))?;
+        let mut saved = timings.lines();
+        let mut seen = BTreeSet::new();
+        let mut images = BTreeSet::new();
+        for role in ["parent", "serial", "both"] {
+            let mut image = None;
+            for n in 1..=3 {
+                let name = format!("{role}-{n}");
+                let rc = fs::read_to_string(dir.join(format!("{name}.rc")))?;
+                let mut raw = String::new();
+                GzDecoder::new(fs::File::open(dir.join(format!("{name}.log.gz")))?)
+                    .take(8 * 1024 * 1024 + 1)
+                    .read_to_string(&mut raw)?;
+                ensure!(raw.len() <= 8 * 1024 * 1024);
+                let digest = fs::read_to_string(dir.join(format!("{name}.sha256")))?;
+                let hash = digest
+                    .strip_suffix("  _build/qemu_virt_aarch64/agentos.img\n")
+                    .context("image path")?;
+                let receipt = trace_image::parse(&raw).context("image receipt")?.marker();
+                assert_eq!(receipt.split_whitespace().last(), Some(hash));
+                assert_eq!(image.get_or_insert_with(|| receipt.clone()), &receipt);
+                let failure = match name.as_str() {
+                    "both-3" => Some((
+                        92,
+                        "peer-cutoff 92 15680365 95230 0 62645008",
+                        "peer-expired 92 2841304 44027090 15780473 62649529",
+                    )),
+                    "serial-3" => Some((
+                        94,
+                        "peer-cutoff 94 40266224 24250 0 0",
+                        "peer-expired 94 5214 27691384 40290852 67987681",
+                    )),
+                    "both-2" => Some((
+                        86,
+                        "peer-cutoff 86 37766500 105667 0 62773611",
+                        "peer-expired 86 7807 24892761 37881828 62782861",
+                    )),
+                    _ => None,
+                };
+                if let Some((generation, cutoff, expired)) = failure {
+                    assert_eq!(rc, "2\n");
+                    assert!(measurements(&raw, Profile::Paired).is_err());
+                    let (last, detail) = drain_timeout(&raw).context("cutoff")?;
+                    assert_eq!(last, generation);
+                    assert!(detail.contains("plain_batch="));
+                    assert!(raw
+                        .lines()
+                        .filter(|l| l.starts_with("peer-cutoff ") || l.starts_with("peer-expired "))
+                        .eq([cutoff, expired]));
+                    continue;
+                }
+                assert_eq!(rc, "0\n");
+                let serial = verified_serial(&raw)?;
+                super::super::super::live_trace_schedule(serial)?;
+                let marker = format!("[rt] lab {role} 248 extra refills");
+                assert!(serial
+                    .lines()
+                    .filter(|s| s.starts_with("[rt] lab ")
+                        || s.starts_with("[child-spawn-parent] lab ")
+                        || s.starts_with("[serial_pd] lab "))
+                    .eq([marker.as_str()]));
+                let (mut row, key) = replay_diagnostic(&raw, serial)?;
+                assert!(seen.insert(key));
+                for metric in ["publication", "batch", "combined"] {
+                    row[metric]["run"] = json!(name);
+                    let archived: Value =
+                        serde_json::from_str(saved.next().context("timing row")?)?;
+                    assert_eq!(row[metric], archived);
+                }
+            }
+            assert!(images.insert(image.context("missing image")?));
+        }
+        assert!(saved.next().is_none());
         Ok(())
     }
     #[test]

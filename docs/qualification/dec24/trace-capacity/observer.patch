@@ -1,0 +1,114 @@
+--- a/docs/qualification/dec24/trace-wait/probe.c
++++ b/docs/qualification/dec24/trace-wait/probe.c
+@@ -14,7 +14,8 @@
+ static FILE *out;
+ static unsigned active;
+-static struct qemu_plugin_register *reg[2];
++static struct qemu_plugin_register *reg[4];
+ static GByteArray *buf;
+ static uint64_t tcb[3];
++static uint64_t context[3];
+ static unsigned pending;
+ 
+@@ -31,7 +32,9 @@
+     if (!strcmp(r.name, "x1"))
+       reg[1] = r.handle;
++    if (!strcmp(r.name, "x8")) reg[2] = r.handle;
++    if (!strcmp(r.name, "x9")) reg[3] = r.handle;
+   }
+   g_array_free(list, TRUE);
+-  if (!reg[0] || !reg[1])
++  if (!reg[0] || !reg[1] || !reg[2] || !reg[3])
+     REJECT();
+   buf = g_byte_array_new();
+@@ -64,5 +67,6 @@
+   RETURNED,
+   FINISH,
+-  FPU,
++  SINGLE,
++  MULTI,
+   BIND,
+   ROLE0,
+@@ -72,5 +76,5 @@
+ };
+ struct sample {
+-  unsigned event, role;
++  unsigned event, role, slots, capacity;
+   uint64_t stamp;
+ };
+@@ -90,5 +94,5 @@
+ #endif
+ static const char *const names[] = {"enqueue", "wake",     "switch", "idle",
+-                                    "start",   "returned", "finish", "fpu"};
++                                    "start",   "returned", "finish", "single", "multiple"};
+ 
+ static uint64_t timestamp(void) {
+@@ -113,4 +117,7 @@
+         REJECT();
+     tcb[pending - 1] = value;
++    context[pending - 1] = argval(0);
++    for (unsigned i = 0; i < 3; ++i)
++      if (i != pending - 1 && context[i] == context[pending - 1]) REJECT();
+     return;
+   }
+@@ -157,9 +164,22 @@
+     REJECT();
+   uint64_t now = timestamp();
+-  unsigned role = 0;
+-  if (id <= SWITCH || id == FPU) {
+-    // switchLocalFpuOwner(NULL) releases the old owner. No TCB identity
+-    // leaves the plugin. Other kernel hooks still require a non-null TCB.
+-    uint64_t value = id == FPU ? register_value(0) : argval(0);
++  unsigned role = 0, slots = 0, capacity = 0;
++  if (id == SINGLE || id == MULTI) {
++    uint64_t sc = argval(0);
++    unsigned i = 0;
++    while (i < 3 && context[i] != sc) ++i;
++    if (i == 3) return;
++    uint64_t head = register_value(1), tail = register_value(2);
++    if (id == SINGLE && head != tail) return;
++    if (head >= 250 || tail >= 250) REJECT();
++    role = i + 1; slots = 1;
++    if (id == MULTI) {
++      uint64_t limit = argval(3);
++      if ((limit != 58 && limit != 250) || head == tail || head >= limit || tail >= limit) REJECT();
++      slots = 1 + (tail + limit - head) % limit;
++      capacity = limit;
++    }
++  } else if (id <= SWITCH) {
++    uint64_t value = argval(0);
+     if (value) {
+       role = 1;
+@@ -168,5 +188,5 @@
+     }
+   }
+-  samples[used++] = (struct sample){id, role, now};
++  samples[used++] = (struct sample){id, role, slots, capacity, now};
+   if (id == FINISH) {
+     if (active != 2)
+@@ -178,5 +198,5 @@
+     for (unsigned i = 0; i < used; ++i) {
+       const struct sample *s = &samples[i];
+-      if (fprintf(out, "%u,%s,%u,%llu\n", request, names[s->event], s->role,
++      if (fprintf(out, "%u,%s,%u,%u,%u,%llu\n", request, names[s->event], s->role, s->slots, s->capacity,
+                   (unsigned long long)(s->stamp - samples[0].stamp)) < 0)
+         REJECT();
+@@ -194,6 +214,9 @@
+     switch (qemu_plugin_insn_vaddr(insn)) {
+ #ifdef AOS_FPU_OBSERVER
+-    case 0xffc0014e10:
+-      id = FPU;
++    case 0xffc0014c3c:
++      id = MULTI;
++      break;
++    case 0xffc0014c30:
++      id = SINGLE;
+       break;
+ #endif
+@@ -225,5 +248,5 @@
+     }
+     qemu_plugin_register_vcpu_insn_exec_cb(insn, record,
+-                                           (id <= SWITCH || id == BIND || id == FPU)
++                                           (id <= SWITCH || id == BIND || id == SINGLE || id == MULTI)
+                                                ? QEMU_PLUGIN_CB_R_REGS
+                                                : QEMU_PLUGIN_CB_NO_REGS,

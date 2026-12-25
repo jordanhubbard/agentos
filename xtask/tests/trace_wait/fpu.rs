@@ -4,7 +4,7 @@ use super::*;
 use flate2::read::GzDecoder;
 use std::io::Read;
 
-fn read(path: &Path) -> Result<String> {
+pub(super) fn read(path: &Path) -> Result<String> {
     let mut text = String::new();
     GzDecoder::new(fs::File::open(path)?)
         .take(8 * 1024 * 1024 + 1)

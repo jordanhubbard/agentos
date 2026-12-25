@@ -5,6 +5,8 @@ use serde_json::{json, Value};
 use std::{fs, path::Path};
 #[path = "trace_wait/batch.rs"]
 mod batch;
+#[path = "trace_wait/capacity.rs"]
+mod capacity;
 #[path = "trace_wait/fpu.rs"]
 mod fpu;
 #[path = "trace_wait/signal.rs"]

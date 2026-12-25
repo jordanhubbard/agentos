@@ -104,3 +104,4 @@ serial-overflow/**/*.log -text -whitespace
 serial-overflow/**/*.patch -text -whitespace
 serial-quota/**/*.log -text -whitespace
 trace-gpr/**/*.patch -text -whitespace
+trace-capacity/**/*.patch -text -whitespace
