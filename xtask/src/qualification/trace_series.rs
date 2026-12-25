@@ -704,6 +704,10 @@ mod calls;
 mod early;
 
 #[cfg(test)]
+#[path = "trace_register_fields.rs"]
+mod register_fields;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn reject_narrowed_status_replies() -> Result<()> {

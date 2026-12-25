@@ -54,6 +54,10 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[Four Arm IPC variants](qualification/dec25/trace-register-fields/README.md)
+passed the serial protocol in twelve boots. Only two boots met every
+cost limit. No variant passed three times.
+
 The [early notification experiment](qualification/dec25/trace-early/README.md)
 observed early collection in three Arm boots. All three missed at least
 one latency limit. The ordinary publication policy remains unchanged.

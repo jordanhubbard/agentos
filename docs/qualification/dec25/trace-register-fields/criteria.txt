@@ -1,0 +1,6 @@
+ed76763c. Preserve both complete eight-word frames, response checks, same pressure,
+scheduling, clocks, deadlines and workloads. Test direct slot encoding with
+register return and validated status fields, then add fixed-size ring copy.
+Three pilots each on CPUs 20-23. Require direct, batch and combined rate loss
+below 5% and p99 increase below 10% on every boot before any consideration
+for promotion. Require real denial, stall, restart, drops and ordered samples.

@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Register-based status pilots](dec25/trace-register-fields/README.md)
+completed twelve Arm boots. Two met every cost. All six direct p99
+misses already exceeded the limit through IPC return. The production
+transport remains unchanged.
+
 [Early collector notifications](dec25/trace-early/README.md) allowed the collector
 to consume direct records before batch publication. All three integrated
 trials missed at least one cost limit. Use `make test-trace-early` for
