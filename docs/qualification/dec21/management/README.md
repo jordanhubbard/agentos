@@ -82,6 +82,11 @@ Use a trusted, dedicated public key and a new output directory for each
 session. In the same build environment, start the manager first.
 Choose a free unprivileged port. The following example is for runtime.
 Use a separate shell to operate the target and SSH client.
+Each new image authorizes **one launch attempt**. Use a fresh
+MGMT_OUT directory for every subsequent session, including after
+a failed QEMU start. Older images without the enrollment record
+must be rebuilt from approved inputs. See the
+[relaunch and recovery tests](../../dec25/management-replay/README.md).
 
 ```sh
 export MGMT_STAGE=runtime MGMT_OUT="$work/pc-admin" MGMT_PORT=22281
@@ -128,6 +133,9 @@ Removing /root/.ssh/authorized_keys blocks new sessions in that VM.
 Existing shells remain privileged and the original initrd retains the
 old public key. End the VM, quarantine any uncertain target, revoke
 external access and build a new image with fresh keys before reuse.
+The launcher consumes MGMT_OUT/enrollment before starting QEMU.
+Never restore that file or a backup of the image directory. The
+trusted host can bypass this check by booting an initrd directly.
 Keep the host's authentication log and the console records private.
 Logins are recorded, shell commands are not individually audited.
 Never distribute an enrolled initrd. The Linux kernel and BusyBox are

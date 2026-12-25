@@ -550,10 +550,27 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     }
     drop(target);
     drop(admin);
+    // Do not let a stale socket supply an unrelated denial.
+    for socket in ["channel", "control"] {
+        let path = image.join(socket);
+        if path.try_exists()? {
+            fs::remove_file(path)?;
+        }
+    }
+    let retry = Command::new("timeout")
+        .args(["-k", "2", "8", env!("CARGO_BIN_EXE_agentos-management")])
+        .env("MGMT_OUT", &image)
+        .env("MGMT_PORT", port.to_string())
+        .output()?;
+    ensure!(
+        retry.status.code() == Some(1)
+            && String::from_utf8_lossy(&retry.stderr).contains("enrollment unavailable"),
+        "unexpected {stage} replay result"
+    );
     fs::write(
         out.join(format!("{stage}.json")),
         serde_json::to_vec_pretty(
-            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"elapsed_ms":start.elapsed().as_millis()}),
+            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
         )?,
     )?;
     Ok(())
@@ -653,5 +670,183 @@ fn qualify(out: &Path) -> Result<()> {
             &json!({"passed":true,"pc99_sha256":pin,"pi5b_sha256":pi_pin,"scratch_removed":true}),
         )?,
     )?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires pinned management dependencies, KVM and isolated loopback"]
+fn management_reenrollment() -> Result<()> {
+    let scratch = tempfile::Builder::new()
+        .prefix("aos-reenroll-")
+        .tempdir_in("/var/tmp")?;
+    let dir = scratch.path();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    for instance in ["old", "new"] {
+        let image = dir.join(instance);
+        let key = dir.join(format!("{instance}.key"));
+        ok(Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+            .arg(&key)
+            .output()?)?;
+        ok(Command::new("make")
+            .current_dir(repo)
+            .arg("management-image")
+            .env("MGMT_STAGE", "runtime")
+            .env("MGMT_OUT", &image)
+            .env("MGMT_PUB", key.with_extension("key.pub"))
+            .output()?)?;
+        let client = Client {
+            key,
+            port,
+            pin: image.join("pin"),
+        };
+        fs::write(
+            &client.pin,
+            format!(
+                "[127.0.0.1]:{port} {}",
+                fs::read_to_string(image.join("host.pub"))?
+            ),
+        )?;
+        let boot = |name: &str| {
+            vm(
+                Command::new(env!("CARGO_BIN_EXE_agentos-management"))
+                    .env("MGMT_OUT", &image)
+                    .env("MGMT_PORT", port.to_string()),
+                &image.join(name),
+            )
+        };
+        let login = |mut admin: Vm| -> Result<Vm> {
+            let start = Instant::now();
+            loop {
+                if let Ok(text) = client.command("id -u") {
+                    ensure!(text.trim() == "0");
+                    return Ok(admin);
+                }
+                ensure!(
+                    start.elapsed().as_secs() < 30 && admin.0.try_wait()?.is_none(),
+                    "no shell"
+                );
+                sleep(Duration::from_millis(150));
+            }
+        };
+        let admin = login(boot("admin")?)?;
+        if instance == "new" {
+            client.deny(&dir.join("old.key"), "Permission denied")?;
+        }
+        client.command("rm /root/.ssh/authorized_keys")?;
+        client.deny(&client.key, "Permission denied")?;
+        drop(admin);
+        println!("{instance} privileged shell verified, revoked key denied");
+        if image.join("channel").exists() {
+            fs::remove_file(image.join("channel"))?;
+        }
+        let mut retry = boot("retry")?;
+        for _ in 0..20 {
+            if retry.0.try_wait()?.is_some() {
+                break;
+            }
+            sleep(Duration::from_millis(50));
+        }
+        if retry.0.try_wait()?.is_none() {
+            let _unexpected = login(retry)?;
+            anyhow::bail!("revoked key regained UID 0 after relaunch");
+        }
+        ensure!(
+            !retry.0.wait()?.success()
+                && fs::read_to_string(image.join("retry"))?.contains("enrollment unavailable")
+        );
+        println!("{instance} replay refused before QEMU");
+    }
+    Ok(())
+}
+
+#[test]
+fn enrollment_validation_and_failed_exec_race() -> Result<()> {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+    let inputs = [
+        "linux",
+        "initrd",
+        "host.pub",
+        "rootfs/etc/stage",
+        "rootfs/root/.ssh/authorized_keys",
+    ];
+    let write = |name: &str, bytes: &[u8]| -> Result<()> {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(&path, bytes)?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        Ok(())
+    };
+    for name in inputs {
+        write(
+            name,
+            if name.ends_with("stage") {
+                b"installer\n"
+            } else {
+                name.as_bytes()
+            },
+        )?;
+    }
+    let launch = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-management"));
+        // The directory has no executables. A winner must consume its
+        // authorization even when launching QEMU fails.
+        cmd.env("PATH", root)
+            .env("MGMT_OUT", root)
+            .env("MGMT_PORT", "22272")
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        cmd
+    };
+    let refusal = |out: Output| -> Result<String> {
+        ensure!(!out.status.success());
+        Ok(String::from_utf8(out.stderr)?)
+    };
+    let manifest = || -> Result<()> {
+        let text = ok(Command::new("sha256sum")
+            .current_dir(root)
+            .args(inputs)
+            .output()?)?;
+        write("enrollment", text.as_bytes())
+    };
+    ensure!(refusal(launch().output()?)?.contains("enrollment unavailable"));
+    manifest()?;
+    for name in inputs {
+        let original = fs::read(root.join(name))?;
+        write(name, b"arm-runtime\n")?;
+        ensure!(
+            refusal(launch().output()?)?.contains("enrollment mismatch"),
+            "accepted changed {name}"
+        );
+        write(name, &original)?;
+    }
+    write("rootfs/etc/stage", b"unknown\n")?;
+    manifest()?;
+    ensure!(refusal(launch().output()?)?.contains("invalid management stage"));
+    write("rootfs/etc/stage", b"installer\n")?;
+    manifest()?;
+    fs::rename(root.join("initrd"), root.join("other"))?;
+    symlink("other", root.join("initrd"))?;
+    ensure!(refusal(launch().output()?)?.contains("cannot open management input initrd"));
+    fs::remove_file(root.join("initrd"))?;
+    fs::rename(root.join("other"), root.join("initrd"))?;
+    let children = (0..8)
+        .map(|_| launch().spawn())
+        .collect::<std::io::Result<Vec<_>>>()?;
+    let mut winners = 0;
+    for child in children {
+        let error = refusal(child.wait_with_output()?)?;
+        if error.contains("cannot execute management QEMU") {
+            winners += 1;
+        } else {
+            ensure!(error.contains("enrollment unavailable"), "{error}");
+        }
+    }
+    ensure!(winners == 1 && !root.join("enrollment").exists());
+    ensure!(refusal(launch().output()?)?.contains("enrollment unavailable"));
     Ok(())
 }

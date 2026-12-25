@@ -55,6 +55,12 @@ image:
 	printf '%s\n' /bin/sh >etc/shells
 	printf '%s\n' "$$MGMT_STAGE" >etc/stage
 	find . -print0 | cpio --null -o --format=newc --owner=0:0 >"$$out/initrd"
+	# This one-use record stays outside the guest. Fence-lab has its own launcher.
+	if [[ "$$MGMT_STAGE" != fence-lab ]]; then
+	  cd "$$out"
+	  sha256sum linux initrd host.pub rootfs/etc/stage rootfs/root/.ssh/authorized_keys >enrollment.tmp
+	  mv enrollment.tmp enrollment
+	fi
 
 .PHONY: custody-observer
 custody-observer:

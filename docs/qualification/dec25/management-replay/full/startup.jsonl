@@ -1,0 +1,3 @@
+{"elapsed_ms":2344,"firmware":true,"loading":false,"qmp":false,"serial_bytes":150,"state":null,"timer_trace_bytes":9006,"writer":false}
+{"elapsed_ms":6948,"firmware":true,"loading":true,"qmp":false,"serial_bytes":415,"state":null,"timer_trace_bytes":35469,"writer":true}
+{"elapsed_ms":36958,"firmware":true,"loading":true,"qmp":false,"serial_bytes":433,"state":null,"timer_trace_bytes":209527,"writer":true}

@@ -2890,6 +2890,14 @@ firmware redirection is established. Root can change management logs and
 re-enable credentials. Keep an independent host record and terminate the
 VM on loss of trust. These instruments provide no new formal assurance.
 
+The [management launcher](../xtask/src/bin/agentos-management.rs)
+consumes one local enrollment before starting the service VM.
+The service host, image builder, output directory and filesystem
+are trusted through launch. File hashes check consistency with the
+build record. Anyone able to rewrite that record, restore a snapshot
+or run QEMU directly can bypass it. Existing shells retain root
+authority until terminated. See the [SSH replay tests](qualification/dec25/management-replay/README.md).
+
 ### Host-managed installed enrollment
 
 In the [membership harness](../xtask/src/qualification/quorum/membership/enrollment.rs)
