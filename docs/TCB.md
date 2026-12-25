@@ -3026,6 +3026,8 @@ access its socket, management ports or scratch. See the
 
 ### Test-only scheduler attribution
 
+The [two-endpoint diagnostic](qualification/dec24/trace-service-budget/README.md) also matches the serial TCB. In the extended mode it checks reply transfer identities and reads the caller clock registers at a fixed instruction in the lab image. It retains relative intervals and counts only. Recheck the guest and kernel disassembly before changing the image.
+
 The [syscall budget probe](qualification/dec24/trace-budget/README.md) runs inside a disposable single-vCPU Arm emulator. It matches the requester TCB and scheduling context locally, reads selected registers at pinned kernel instructions and exports refill amounts, consumed ticks and event counts. These scheduling data are privileged. Keep them outside tenant logs. No guest receives new capabilities.
 
 The [FPU observer](qualification/dec24/trace-gpr/README.md) classifies the local owner argument by role within marked windows. Its kernel and QEMU header hashes are pinned. The observer and experimental TCB flags remain confined to private QEMU builds.

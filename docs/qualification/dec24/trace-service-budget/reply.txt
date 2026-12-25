@@ -1,0 +1,116 @@
+000000ffc0010d40 <c_handle_fastpath_reply_recv>:
+ffc0010d40:    	stp	x29, x30, [sp, #-0x40]!
+ffc0010d44:    	mov	x29, sp
+ffc0010d48:    	stp	x21, x22, [sp, #0x20]
+ffc0010d4c:    	adrp	x21, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0010d50:    	add	x21, x21, #0x100
+ffc0010d54:    	stp	x19, x20, [sp, #0x10]
+ffc0010d58:    	mov	x20, x1
+ffc0010d5c:    	ldr	x6, [x21, #0x298]
+ffc0010d60:    	str	x23, [sp, #0x30]
+ffc0010d64:    	mrs	x1, TPIDR_EL0
+ffc0010d68:    	str	x1, [x6, #0x118]
+ffc0010d6c:    	mrs	x1, TPIDRRO_EL0
+ffc0010d70:    	ldr	x3, [x6, #0x368]
+ffc0010d74:    	str	x1, [x6, #0x120]
+ffc0010d78:    	and	x1, x20, #0x1ff
+ffc0010d7c:    	tst	x3, #0xf
+ffc0010d80:    	ccmp	x1, #0x4, #0x2, eq
+ffc0010d84:    	b.hi	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010d88:    	and	x3, x6, #0xfffffffffffff800
+ffc0010d8c:    	mov	x9, x6
+ffc0010d90:    	mov	x1, #0x0                // =0
+ffc0010d94:    	ldp	x4, x7, [x3]
+ffc0010d98:    	lsr	x5, x4, #59
+ffc0010d9c:    	mov	x3, x4
+ffc0010da0:    	mov	x12, x7
+ffc0010da4:    	cmp	x5, #0xa
+ffc0010da8:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010dac:    	ubfx	x10, x3, #53, #6
+ffc0010db0:    	ubfx	x11, x3, #47, #6
+ffc0010db4:    	lsl	x5, x0, x1
+ffc0010db8:    	cbz	x10, 0xffc0010dd0 <c_handle_fastpath_reply_recv+0x90>
+ffc0010dbc:    	mov	w8, #0x40               // =64
+ffc0010dc0:    	sub	w8, w8, w10
+ffc0010dc4:    	lsr	x8, x5, x8
+ffc0010dc8:    	cmp	x12, x8
+ffc0010dcc:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010dd0:    	mov	w8, #0x40               // =64
+ffc0010dd4:    	sub	w8, w8, w11
+ffc0010dd8:    	lsl	x5, x5, x10
+ffc0010ddc:    	ubfiz	x3, x3, #1, #47
+ffc0010de0:    	lsr	x5, x5, x8
+ffc0010de4:    	add	x11, x11, x10
+ffc0010de8:    	lsl	x5, x5, #5
+ffc0010dec:    	add	x1, x1, x11
+ffc0010df0:    	add	x8, x5, x3
+ffc0010df4:    	ldr	x3, [x5, x3]
+ffc0010df8:    	ldr	x12, [x8, #0x8]
+ffc0010dfc:    	cmp	x1, #0x3f
+ffc0010e00:    	b.ls	0xffc00110bc <c_handle_fastpath_reply_recv+0x37c>
+ffc0010e04:    	cmp	x1, #0x40
+ffc0010e08:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010e0c:    	lsr	x5, x3, #59
+ffc0010e10:    	cmp	x5, #0x4
+ffc0010e14:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010e18:    	mvn	x0, x3, lsr #56
+ffc0010e1c:    	and	x1, x0, #0x1
+ffc0010e20:    	tbnz	w0, #0x0, 0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010e24:    	ubfx	x8, x4, #53, #6
+ffc0010e28:    	ubfx	x10, x4, #47, #6
+ffc0010e2c:    	lsl	x0, x2, x1
+ffc0010e30:    	cbz	x8, 0xffc0010e48 <c_handle_fastpath_reply_recv+0x108>
+ffc0010e34:    	mov	w5, #0x40               // =64
+ffc0010e38:    	sub	w5, w5, w8
+ffc0010e3c:    	lsr	x5, x0, x5
+ffc0010e40:    	cmp	x7, x5
+ffc0010e44:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010e48:    	mov	w5, #0x40               // =64
+ffc0010e4c:    	sub	w5, w5, w10
+ffc0010e50:    	lsl	x0, x0, x8
+ffc0010e54:    	ubfiz	x4, x4, #1, #47
+ffc0010e58:    	lsr	x0, x0, x5
+ffc0010e5c:    	add	x10, x10, x8
+ffc0010e60:    	lsl	x5, x0, #5
+ffc0010e64:    	add	x0, x4, x0, lsl #5
+ffc0010e68:    	add	x1, x1, x10
+ffc0010e6c:    	ldr	x4, [x5, x4]
+ffc0010e70:    	ldr	x7, [x0, #0x8]
+ffc0010e74:    	cmp	x1, #0x3f
+ffc0010e78:    	b.ls	0xffc00110ac <c_handle_fastpath_reply_recv+0x36c>
+ffc0010e7c:    	cmp	x1, #0x40
+ffc0010e80:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010e84:    	lsr	x0, x4, #59
+ffc0010e88:    	cmp	x0, #0x8
+ffc0010e8c:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010e90:    	ldr	x0, [x6, #0x360]
+ffc0010e94:    	cbnz	x0, 0xffc00110cc <c_handle_fastpath_reply_recv+0x38c>
+ffc0010e98:    	and	x10, x3, #0xffffffffffff
+ffc0010e9c:    	ldr	x8, [x10]
+ffc0010ea0:    	and	x0, x8, #0x3
+ffc0010ea4:    	cmp	x0, #0x1
+ffc0010ea8:    	b.eq	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010eac:    	ldr	x19, [x7]
+ffc0010eb0:    	cbz	x19, 0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010eb4:    	ldr	x0, [x7, #0x10]
+ffc0010eb8:    	tbz	x0, #0x30, 0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010ebc:    	ldr	x11, [x6, #0x3a0]
+ffc0010ec0:    	and	x0, x0, #0xffffffffffff
+ffc0010ec4:    	cmp	x11, x0
+ffc0010ec8:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010ecc:    	ldr	x0, [x19, #0x368]
+ffc0010ed0:    	tst	x0, #0xf
+ffc0010ed4:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010ed8:    	and	x0, x19, #0xfffffffffffff800
+ffc0010edc:    	ldp	x1, x0, [x0, #0x20]
+ffc0010ee0:    	lsr	x2, x1, #59
+ffc0010ee4:    	and	x23, x0, #0xffffffffffff
+ffc0010ee8:    	cmp	x2, #0x9
+ffc0010eec:    	b.eq	0xffc0010ef8 <c_handle_fastpath_reply_recv+0x1b8>
+ffc0010ef0:    	mov	x0, #-0x2               // =-2
+ffc0010ef4:    	bl	0xffc001f590 <slowpath>
+ffc0010ef8:    	lsr	x1, x1, #58
+ffc0010efc:    	cmp	x1, #0x13
+ffc0010f00:    	b.ne	0xffc0010ef0 <c_handle_fastpath_reply_recv+0x1b0>
+ffc0010f04:    	lsr	x0, x0, #48
+ffc0010f08:    	bl	0xffc0011900 <findMapForASID>
