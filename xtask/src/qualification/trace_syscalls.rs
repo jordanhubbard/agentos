@@ -286,24 +286,36 @@ fn requester_burst() -> Result<()> {
 }
 
 #[test]
-fn paired_uart_variants() -> Result<()> {
+fn paired_serial_variants() -> Result<()> {
     let mut images = Vec::new();
     for (mode, folder, file) in [
         ("joined", "trace-retry", "data.jsonl"),
         ("short", "trace-retry", "short.jsonl"),
         ("slot", "trace-slot", "data.jsonl"),
+        ("service", "trace-reply", "data.jsonl"),
+        ("both", "trace-reply", "both.jsonl"),
+        ("owner", "trace-reply", "owner.jsonl"),
     ] {
         let dir = archive().join("..").join(folder);
         let mut pilots = Pilots::default();
-        let mut expected = vec![if mode == "slot" {
-            "[child-spawn-parent] lab direct UART slot pairs"
-        } else {
-            "[child-spawn-parent] lab same-ring paired UART writes"
-        }];
-        if mode == "joined" {
-            expected.insert(0, "[child-spawn-parent] lab status register v1 verified");
-            expected.push("[rt] lab serial IRQ budget bound");
-        }
+        const UART: &str = "[child-spawn-parent] lab same-ring paired UART writes";
+        const REPLY: &str = "[child-spawn-parent] lab full register reply";
+        let expected: &[&str] = match mode {
+            "joined" => &[
+                "[child-spawn-parent] lab status register v1 verified",
+                UART,
+                "[rt] lab serial IRQ budget bound",
+            ],
+            "short" => &[UART],
+            "slot" => &["[child-spawn-parent] lab direct UART slot pairs"],
+            "service" => &[REPLY],
+            "both" => &["[child-spawn-parent] lab full frame parity", REPLY],
+            "owner" => &[
+                "[child-spawn-parent] lab full frame parity",
+                "[child-spawn-parent] lab owner status reply",
+            ],
+            _ => unreachable!(),
+        };
         for i in 1..=3 {
             let name = format!("{mode}-{i}");
             let raw = read_at(&dir, &name, 0)?;
@@ -322,5 +334,49 @@ fn paired_uart_variants() -> Result<()> {
         images.push(pilots.images[0].clone());
         pilots.verify(3, &dir.join(file))?;
     }
+    Ok(())
+}
+
+// Each bin counts control, traced and simultaneous crossings of half a
+// 50 ms reservation period. Crossing it is not proof of descheduling.
+#[test]
+fn batch_half_period() -> Result<()> {
+    use std::fmt::Write;
+    let dir = archive().join("../trace-reply");
+    let mut report = String::new();
+    for variant in ["service", "both", "owner"] {
+        for boot in 1..=3 {
+            let name = format!("{variant}-{boot}");
+            let raw = read_at(&dir, &name, 0)?;
+            let serial = verified_serial(&raw)?;
+            let mut bins = [[0usize; 3]; 2];
+            let mut generation = 0usize;
+            for row in serial
+                .lines()
+                .filter_map(|s| s.strip_prefix("batch-ticks "))
+            {
+                let mut words = row.split_whitespace();
+                generation += 1;
+                ensure!(words.next().context("id")?.parse::<usize>()? == generation);
+                let control = words.next().context("control")?.parse::<u64>()? >= 1_562_500;
+                let traced = words.next().context("trace")?.parse::<u64>()? >= 1_562_500;
+                ensure!(words.next().is_none());
+                for (count, hit) in
+                    bins[generation % 2]
+                        .iter_mut()
+                        .zip([control, traced, control && traced])
+                {
+                    *count += usize::from(hit);
+                }
+            }
+            ensure!(generation == 100);
+            write!(report, "{name}")?;
+            for n in bins.into_iter().flatten() {
+                write!(report, " {n}")?;
+            }
+            writeln!(report)?;
+        }
+    }
+    assert_eq!(report, fs::read_to_string(dir.join("occupancy.txt"))?);
     Ok(())
 }

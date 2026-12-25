@@ -1,0 +1,46 @@
+diff --git a/xtask/src/qualification/trace_syscalls.rs b/xtask/src/qualification/trace_syscalls.rs
+index 7f79f4e6d2..9fcc0064f1 100644
+--- a/xtask/src/qualification/trace_syscalls.rs
++++ b/xtask/src/qualification/trace_syscalls.rs
+@@ -286,24 +286,31 @@ fn requester_burst() -> Result<()> {
+ }
+ 
+ #[test]
+-fn paired_uart_variants() -> Result<()> {
++fn paired_serial_variants() -> Result<()> {
+     let mut images = Vec::new();
+     for (mode, folder, file) in [
+         ("joined", "trace-retry", "data.jsonl"),
+         ("short", "trace-retry", "short.jsonl"),
+         ("slot", "trace-slot", "data.jsonl"),
++        ("service", "trace-reply", "data.jsonl"),
++        ("both", "trace-reply", "both.jsonl"),
+     ] {
+         let dir = archive().join("..").join(folder);
+         let mut pilots = Pilots::default();
+-        let mut expected = vec![if mode == "slot" {
+-            "[child-spawn-parent] lab direct UART slot pairs"
+-        } else {
+-            "[child-spawn-parent] lab same-ring paired UART writes"
+-        }];
+-        if mode == "joined" {
+-            expected.insert(0, "[child-spawn-parent] lab status register v1 verified");
+-            expected.push("[rt] lab serial IRQ budget bound");
+-        }
++        const UART: &str = "[child-spawn-parent] lab same-ring paired UART writes";
++        const REPLY: &str = "[child-spawn-parent] lab full register reply";
++        let expected: &[&str] = match mode {
++            "joined" => &[
++                "[child-spawn-parent] lab status register v1 verified",
++                UART,
++                "[rt] lab serial IRQ budget bound",
++            ],
++            "short" => &[UART],
++            "slot" => &["[child-spawn-parent] lab direct UART slot pairs"],
++            "service" => &[REPLY],
++            "both" => &["[child-spawn-parent] lab full frame parity", REPLY],
++            _ => unreachable!(),
++        };
+         for i in 1..=3 {
+             let name = format!("{mode}-{i}");
+             let raw = read_at(&dir, &name, 0)?;

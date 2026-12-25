@@ -1,0 +1,11 @@
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -887,7 +887,7 @@
+             for (unsigned i = 4; i < _SEL4_MR_COUNT; ++i) {
+                 seL4_Word word;
+                 __builtin_memcpy(&word, rep.data + (i-2)*8, 8);
+-                seL4_SetMR(i, word);
++                if (i != 7 || !(rep.opcode == SEL4_ERR_OK && rep.length == sizeof(struct serial_reply_status))) seL4_SetMR(i, word);
+             }
+             info = seL4_ReplyRecvWithMRs(g_srv.ep,
+                 seL4_MessageInfo_new(op, 0, 0, _SEL4_MR_COUNT),

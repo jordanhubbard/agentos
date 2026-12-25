@@ -1135,28 +1135,34 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     probe.opcode = MSG_SERIAL_CLOSE;
     probe.length = sizeof(struct serial_req_close);
     serial_log_wr32(probe.data, 0, slot);
-    unsigned rejected = 0;
-    for (unsigned i = 0; i < 3; ++i) {
+    /* Send nonzero residue through both the syscall registers and the IPC
+     * buffer. A rejection must overwrite the full reply in both places. */
+    static const unsigned words[] = {8, 8, 8, 0, 3, 7, 9};
+    _Static_assert(_SEL4_MR_COUNT == 8, "serial wire frame");
+    for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
         _sel4_msg_to_mrs(&probe);
+        for (unsigned j = 3; j <= _SEL4_MR_COUNT; ++j) seL4_SetMR(j, UINT64_MAX);
         if (i < 2) seL4_SetMR(i, seL4_GetMR(i) | (UINT64_C(1) << 32));
         seL4_MessageInfo_t reply = seL4_Call(log_channel.ep,
             seL4_MessageInfo_new(i == 2 ? MSG_SERIAL_STATUS : MSG_SERIAL_CLOSE,
-                                 0, 0, _SEL4_MR_COUNT));
+                                 0, 0, words[i]));
         if (seL4_MessageInfo_get_label(reply) != SEL4_ERR_BAD_ARG ||
             seL4_MessageInfo_get_length(reply) != _SEL4_MR_COUNT ||
-            seL4_MessageInfo_get_extraCaps(reply) || seL4_GetMR(0) != SEL4_ERR_BAD_ARG)
-            continue;
-        seL4_Word residue = 0;
-        for (unsigned j = 1; j < _SEL4_MR_COUNT; ++j) residue |= seL4_GetMR(j);
-        if (!residue) ++rejected;
+            seL4_MessageInfo_get_extraCaps(reply) || seL4_MessageInfo_get_capsUnwrapped(reply) ||
+            seL4_GetMR(0) != SEL4_ERR_BAD_ARG)
+            fail("[child-spawn-parent] FAIL noncanonical header reply\n");
+        for (unsigned j = 1; j < _SEL4_MR_COUNT; ++j)
+            if (seL4_GetMR(j)) fail("[child-spawn-parent] FAIL serial rejection residue\n");
     }
     probe.opcode = MSG_SERIAL_STATUS;
     probe.length = sizeof(struct serial_req_status);
+    for (unsigned i = probe.length; i < sizeof(probe.data); ++i) probe.data[i] = 0xa5;
     sel4_call(log_channel.ep, &probe, &answer);
     if (answer.opcode != SEL4_ERR_OK || answer.length != sizeof(struct serial_reply_status) ||
         serial_log_rd32(answer.data, 0) != SERIAL_OK)
         fail("[child-spawn-parent] FAIL malformed header closed slot\n");
-    if (rejected != 3) fail("[child-spawn-parent] FAIL noncanonical header reply\n");
+    for (unsigned i = answer.length; i < sizeof(answer.data); ++i)
+        if (answer.data[i]) fail("[child-spawn-parent] FAIL serial status residue\n");
     probe.opcode = MSG_SERIAL_CLOSE;
     probe.length = sizeof(struct serial_req_close);
     sel4_call(log_channel.ep, &probe, &answer);

@@ -109,3 +109,4 @@ trace-calls/**/*.patch -text -whitespace
 trace-roundtrip/**/*.patch -text -whitespace
 trace-syscalls/**/*.patch -text -whitespace
 trace-slot/**/*.patch -text -whitespace
+trace-reply/**/*.patch -text -whitespace

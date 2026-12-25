@@ -1,0 +1,51 @@
+--- /dev/null
++++ b/owner.c
+@@ -0,0 +1,48 @@
++// SPDX-License-Identifier: BSD-2-Clause
++#include <assert.h>
++#include <stdio.h>
++#include "services/serial-mux/serial_pd.c"
++
++int main(void)
++{
++    static const sel4_badge_t ids[] = {0, 2, UINT64_C(0x100000002), UINT64_MAX};
++    serial_pd_test_init();
++    unsigned cases = 0;
++    for (unsigned open = 0; open <= 1; ++open)
++    for (unsigned a = 0; a < 4; ++a)
++    for (unsigned b = 0; b < 4; ++b)
++    for (unsigned s = 0; s < SERIAL_MAX_CLIENTS + 2; ++s) {
++        uint32_t slot = s == SERIAL_MAX_CLIENTS + 1 ? UINT32_MAX : s;
++        if (slot < SERIAL_MAX_CLIENTS) {
++            clients[slot] = (serial_client_t) {
++                .open = open, .owner = ids[a], .baud = 115200,
++                .tx_count = 77, .rx_count = 0x98765432, .err_flags = 3
++            };
++        }
++        sel4_msg_t rep = {0};
++#ifdef DIRECT
++        rep.opcode = status_for_owner(ids[b], slot, &rep);
++#else
++        sel4_msg_t req = {.opcode = MSG_SERIAL_STATUS, .length = 4};
++        data_wr32(req.data, 0, slot);
++        serial_pd_dispatch_one(ids[b], &req, &rep);
++#endif
++        if (open && a == b && slot < SERIAL_MAX_CLIENTS) {
++            assert(rep.opcode == SEL4_ERR_OK && rep.length == 20);
++            assert(data_rd32(rep.data, 0) == SERIAL_OK);
++            assert(data_rd32(rep.data, 4) == 115200);
++            assert(data_rd32(rep.data, 8) == 0x98765432);
++            assert(data_rd32(rep.data, 12) == 77);
++            assert(data_rd32(rep.data, 16) == 3);
++        } else {
++            assert(rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4);
++            assert(data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT);
++        }
++        for (unsigned j = rep.length; j < sizeof(rep.data); ++j)
++            assert(!rep.data[j]);
++        assert(fwrite(&rep, sizeof(rep), 1, stdout) == 1);
++        ++cases;
++    }
++    fprintf(stderr, "%u replies checked\n", cases);
++    return fflush(stdout) != 0;
++}

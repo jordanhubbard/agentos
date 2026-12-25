@@ -1,0 +1,84 @@
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -273,6 +273,53 @@
+ }
+ 
+ #ifdef AGENTOS_TRACE_BATCH
++/* Paired Arm diagnostic only. The call still transfers all eight MRs.
++ * Keep the first four in syscall registers and clear the entire tail
++ * on every call, including immediately after a nonzero status reply. */
++static inline void status_frame(uint32_t slot, sel4_msg_t *reply)
++{
++    _Static_assert(_SEL4_MR_COUNT == 8 && sizeof(seL4_Word) == 8 &&
++                   sizeof(struct serial_req_status) == 4 &&
++                   __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "Arm status ABI");
++    seL4_Word op = MSG_SERIAL_STATUS, length = 4, first = slot, second = 0;
++    for (unsigned i = 4; i < 8; i++) seL4_SetMR(i, 0);
++    seL4_MessageInfo_t info = seL4_CallWithMRs(log_channel.ep,
++        seL4_MessageInfo_new(MSG_SERIAL_STATUS, 0, 0, 8),
++        &op, &length, &first, &second);
++    if (seL4_MessageInfo_get_length(info) != 8 ||
++        seL4_MessageInfo_get_label(info) != op ||
++        seL4_MessageInfo_get_extraCaps(info) ||
++        seL4_MessageInfo_get_capsUnwrapped(info) ||
++        length > sizeof(reply->data))
++        fail("[child-spawn-parent] FAIL status frame\n");
++    reply->opcode = op;
++    reply->length = length;
++    __builtin_memcpy(reply->data, &first, 8);
++    __builtin_memcpy(reply->data + 8, &second, 8);
++    for (unsigned i = 4; i < 8; i++) {
++        seL4_Word value = seL4_GetMR(i);
++        __builtin_memcpy(reply->data + 8 * (i - 2), &value, 8);
++    }
++}
++
++static void check_frames(void)
++{
++    for (unsigned j = 0; j < 2; j++) {
++        uint32_t slot = j ? 0u : log_channel.slot;
++        sel4_msg_t req = {.opcode = MSG_SERIAL_STATUS, .length = 4}, old, now;
++        serial_log_wr32(req.data, 0, slot);
++        sel4_call(log_channel.ep, &req, &old);
++        status_frame(slot, &now);
++        if (old.opcode != now.opcode || old.length != now.length ||
++            now.opcode != (j ? SEL4_ERR_BAD_ARG : SEL4_ERR_OK))
++            fail("[child-spawn-parent] FAIL status parity\n");
++        for (unsigned i = 0; i < sizeof(now.data); i++)
++            if (old.data[i] != now.data[i])
++                fail("[child-spawn-parent] FAIL status bytes\n");
++    }
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab full frame parity\n");
++}
++
+ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, unsigned count)
+ {
+     aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
+@@ -299,7 +346,7 @@
+             unsigned deny = (i + generation) % 16 == 0;
+             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
+             sel4_msg_t rep = {0};
+-            sel4_call(log_channel.ep, req, &rep);
++            status_frame(deny ? 0u : log_channel.slot, &rep);
+             if (deny) {
+                 if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
+                     serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
+@@ -442,7 +489,7 @@
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned trace = (generation + j) & 1u;
+         uint64_t start = ticks();
+-        sel4_call(log_channel.ep, &req, &rep);
++        status_frame(log_channel.slot, &rep);
+         uint64_t returned = ticks(), published = returned;
+         if (rep.opcode != SEL4_ERR_OK ||
+             rep.length != sizeof(struct serial_reply_status) ||
+@@ -1049,6 +1096,9 @@
+     }
+ #endif
+     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
++#ifdef AGENTOS_TRACE_BATCH
++    check_frames();
++#endif
+ #ifdef AGENTOS_SERIAL_RX_TEST
+     if (*(volatile uint64_t *)AGENTOS_SERIAL_SHMEM_VA != UINT64_C(0x9b5fd7a1e583c492))
+         fail("[child-spawn-parent] FAIL serial transfer page alias\n");
