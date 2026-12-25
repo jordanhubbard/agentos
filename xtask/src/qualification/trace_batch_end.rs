@@ -18,7 +18,7 @@ struct End {
     signal_release_vs_long_tail: [[u32; 2]; 2],
 }
 
-fn extract(csv: &str, batches: &(Vec<u32>, Vec<u32>)) -> Result<[End; 2]> {
+fn extract(csv: &str, batches: &(Vec<u32>, Vec<u32>)) -> Result<([End; 2], [Totals; 2])> {
     use std::fmt::Write;
     ensure!(csv.ends_with('\n'));
     let mut rows = csv.lines();
@@ -61,12 +61,12 @@ fn extract(csv: &str, batches: &(Vec<u32>, Vec<u32>)) -> Result<[End; 2]> {
     }
     ensure!(rows.next().is_none());
     let totals = reconcile(&original, batches)?;
-    for (e, t) in report.iter().zip(totals) {
+    for (e, t) in report.iter().zip(&totals) {
         ensure!(
             e.ticks.iter().sum::<u64>() == t.ticks[4] && u64::from(e.long_total) == t.long_spans[4]
         );
     }
-    Ok(report)
+    Ok((report, totals))
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn replay_end(dir: &Path) -> Result<()> {
                     .take(2 << 20)
                     .read_to_string(&mut csv)?;
                 ensure!(csv.len() < 2 << 20);
-                let report = extract(&csv, &key[1])?;
+                let (report, _) = extract(&csv, &key[1])?;
                 println!("END {id} {}", serde_json::to_string(&report)?);
                 let mut rows = csv.lines().map(str::to_string).collect::<Vec<_>>();
                 let mut first = fields::<23>(Some(&rows[64]))?;
@@ -153,3 +153,6 @@ fn replay_end(dir: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+#[path = "trace_donor.rs"]
+mod donor;
