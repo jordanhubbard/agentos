@@ -16,9 +16,35 @@ struct Stats {
     peak: u32,
     generation: usize,
     slot: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phases: Option<Phases>,
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+struct Phases {
+    // Request through receipt, receipt through reply preparation, through return.
+    all: [u64; 3],
+    long: [u64; 3],
+    // Long calls by largest interval. Resolve ties in execution order.
+    dominant: [u32; 3],
+    peak_parts: [u32; 3],
 }
 
 fn replay(serial: &str, first: usize, plain: &[u32], traced: &[u32]) -> Result<[Stats; 2]> {
+    decode::<1>(serial, first, plain, traced)
+}
+
+fn decode<const N: usize>(
+    serial: &str,
+    first: usize,
+    plain: &[u32],
+    traced: &[u32],
+) -> Result<[Stats; 2]> {
+    let stride = match N {
+        1 => 16,
+        3 => 8,
+        _ => anyhow::bail!("unknown timestamp layout"),
+    };
     ensure!(plain.len() == traced.len() && !plain.is_empty());
     let mut rows = serial.lines().filter(|s| s.starts_with("lab-calls "));
     let mut stats = [Stats::default(), Stats::default()];
@@ -27,16 +53,41 @@ fn replay(serial: &str, first: usize, plain: &[u32], traced: &[u32]) -> Result<[
         for (mode, budget) in [base, trace].into_iter().enumerate() {
             let s = &mut stats[mode];
             let start = s.inside;
-            for index in (0..64).step_by(16) {
+            for index in (0..64).step_by(stride) {
                 let prefix = format!("lab-calls {generation} {mode} {index} ");
                 let hex = rows
                     .next()
                     .and_then(|l| l.strip_prefix(&prefix))
                     .context("missing or out of order call group")?;
-                ensure!(hex.len() == 128 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
-                for i in 0..16 {
-                    let ticks = u32::from_str_radix(&hex[i * 8..i * 8 + 8], 16)?;
+                ensure!(hex.len() == stride * N * 8 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+                for i in 0..stride {
+                    let mut parts = [0u32; 3];
+                    let mut ticks = 0u32;
+                    for (j, part) in parts.iter_mut().take(N).enumerate() {
+                        let start = (i * N + j) * 8;
+                        *part = u32::from_str_radix(&hex[start..start + 8], 16)?;
+                        ticks = ticks.checked_add(*part).context("call time overflow")?;
+                    }
                     ensure!(ticks != 0);
+                    if N == 3 {
+                        let phases = s.phases.get_or_insert_with(Phases::default);
+                        let mut largest = 0;
+                        for (j, &t) in parts.iter().enumerate() {
+                            phases.all[j] += u64::from(t);
+                            if ticks >= LONG {
+                                phases.long[j] += u64::from(t);
+                                if t > parts[largest] {
+                                    largest = j;
+                                }
+                            }
+                        }
+                        if ticks >= LONG {
+                            phases.dominant[largest] += 1;
+                        }
+                        if ticks > s.peak {
+                            phases.peak_parts = parts;
+                        }
+                    }
                     let slot = index + i;
                     if ticks > s.peak {
                         s.peak = ticks;
@@ -67,7 +118,10 @@ fn archive() -> PathBuf {
 }
 
 fn read(name: &str, status: u32) -> Result<String> {
-    let dir = archive();
+    read_at(&archive(), name, status)
+}
+
+fn read_at(dir: &Path, name: &str, status: u32) -> Result<String> {
     ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
     let mut raw = String::new();
     GzDecoder::new(fs::File::open(dir.join(format!("{name}.log.gz")))?)
@@ -163,4 +217,196 @@ fn sporadic_service() -> Result<()> {
     }
     ensure!(saved.next().is_none());
     Ok(())
+}
+
+#[test]
+fn roundtrip_parts() -> Result<()> {
+    let dir = archive().join("../trace-roundtrip");
+    let mut results = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut images = Vec::new();
+    for boot in 1..=3 {
+        let name = format!("stamp-{boot}");
+        let raw = read_at(&dir, &name, 0)?;
+        images.push(trace_image::parse(&raw));
+        let serial = verified_serial(&raw)?;
+        super::super::super::live_trace_schedule(serial)?;
+        ensure!(serial
+            .lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] lab ")
+                || l.starts_with("[rt] lab ")
+                || l.starts_with("[serial_pd] lab "))
+            .eq(["[child-spawn-parent] lab roundtrip counters"]));
+        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        let (plain, traced) = &key[1];
+        let pair = decode::<3>(serial, 1, plain, traced)?;
+        if boot == 1 {
+            let mut bad = serial.to_owned();
+            let prefix = "lab-calls 1 0 0 ";
+            let pos = bad.find(prefix).context("first row")? + prefix.len();
+            bad.replace_range(pos..pos + 16, "ffffffff00000001");
+            assert!(decode::<3>(&bad, 1, plain, traced).is_err());
+            assert!(decode::<1>(serial, 1, plain, traced).is_err());
+        }
+        results.push(pair);
+        ensure!(seen.insert(key));
+    }
+    ensure!(trace_image::homogeneous(&images, 3));
+    let expected: Value = serde_json::from_slice(&fs::read(dir.join("results.json"))?)?;
+    assert_eq!(json!(results), expected);
+    Ok(())
+}
+
+#[test]
+fn accelerator_crossover() -> Result<()> {
+    let dir = archive().join("../trace-roundtrip");
+    let mut pilots = Pilots::default();
+    let topology = fs::read_to_string(dir.join("topology.txt"))?;
+    for name in [
+        "single-1", "multi-1", "multi-2", "single-2", "single-3", "multi-3",
+    ] {
+        let mode = name.split_once('-').context("mode")?.0;
+        let raw = read_at(&dir, name, 0)?;
+        let (prefix, _) = raw
+            .split_once("=== Serial output ===\n")
+            .context("boot header")?;
+        let marker = format!("[xtask:test] lab accelerator tcg,thread={mode}");
+        ensure!(prefix
+            .lines()
+            .filter(|l| l.starts_with("[xtask:test] lab "))
+            .eq([&marker]));
+        let pid = prefix
+            .lines()
+            .find_map(|l| l.strip_prefix("[xtask:test] QEMU pid="))
+            .context("launch pid")?;
+        let launch = format!("{name} {pid}\n-machine\nvirt,virtualization=on,highmem=off,secure=off\n-cpu\ncortex-a57\n--\n-smp\n1\n--\n-accel\ntcg,thread={mode}\nCpus_allowed_list:\t20-23\n");
+        ensure!(topology.matches(&launch).count() == 1);
+        let serial = framed_serial(&raw)?;
+        super::super::super::live_trace_schedule(serial)?;
+        ensure!(measurements(&raw.replace(&marker, ""), Profile::Paired).is_ok());
+        pilots.record(name, &raw, serial)?;
+    }
+    pilots.verify(6, &dir.join("crossover.jsonl"))
+}
+
+// Other IPC can run between the markers. Keep ambiguous windows separate.
+fn paths(csv: &str) -> Result<[usize; 5]> {
+    let mut counts = [0; 5];
+    for (i, line) in csv.lines().enumerate() {
+        let [ordinal, call_slow, call_fast, reply_slow, reply_fast]: [usize; 5] = line
+            .split(',')
+            .map(str::parse)
+            .collect::<Result<Vec<_>, _>>()?
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("expected five kernel path fields"))?;
+        ensure!(ordinal == i + 1 && ordinal <= 12_800);
+        ensure!((call_slow | call_fast) != 0 && (reply_slow | reply_fast) != 0);
+        let class = match (call_slow, call_fast, reply_slow, reply_fast) {
+            (1, 0, 1, 0) => 0,
+            (1, 0, 0, 1) => 1,
+            (0, 1, 1, 0) => 2,
+            (0, 1, 0, 1) => 3,
+            _ => 4,
+        };
+        counts[class] += 1;
+    }
+    ensure!(counts.iter().sum::<usize>() == 12800);
+    Ok(counts)
+}
+
+#[test]
+fn batch_kernel_paths() -> Result<()> {
+    let dir = archive().join("../trace-roundtrip");
+    let mut images = BTreeSet::new();
+    for (name, expected) in [
+        ("legacy", [12073, 0, 0, 0, 727]),
+        ("compact", [12222, 0, 0, 0, 578]),
+        ("passive", [0, 0, 0, 12731, 69]),
+    ] {
+        let raw = read_at(&dir, name, 0)?;
+        ensure!(images.insert(trace_image::parse(&raw).context("image")?.marker()));
+        let serial = verified_serial(&raw)?;
+        super::super::super::live_trace_schedule(serial)?;
+        let mut markers = vec![];
+        if name != "legacy" {
+            markers.push("[child-spawn-parent] lab status register v1 verified".to_owned());
+        }
+        markers.push(format!("[child-spawn-parent] lab {name} kernel paths"));
+        if name == "passive" {
+            markers.push("[rt] lab serial IRQ budget bound".to_owned());
+        }
+        ensure!(serial
+            .lines()
+            .filter(|l| l.starts_with("[rt] lab ")
+                || l.starts_with("[child-spawn-parent] lab ")
+                || l.starts_with("[serial_pd] lab "))
+            .eq(markers));
+        tests::replay_diagnostic(&raw, serial)?;
+        let mut csv = String::new();
+        GzDecoder::new(fs::File::open(dir.join(format!("{name}.csv.gz")))?)
+            .take(1024 * 1024 + 1)
+            .read_to_string(&mut csv)?;
+        ensure!(csv.len() <= 1024 * 1024);
+        assert_eq!(paths(&csv)?, expected);
+        assert!(paths(&csv.replacen("1,", "2,", 1)).is_err());
+        assert!(paths(&csv.replacen(csv.lines().next().unwrap(), "1,0,0,1,0", 1)).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn caller_funded_single_thread() -> Result<()> {
+    let dir = archive().join("../trace-roundtrip");
+    let mut pilots = Pilots::default();
+    for i in 1..=3 {
+        let name = format!("combined-{i}");
+        let raw = read_at(&dir, &name, 0)?;
+        ensure!(raw
+            .lines()
+            .filter(|l| l.starts_with("[xtask:test] lab "))
+            .eq(["[xtask:test] lab accelerator tcg,thread=single"]));
+        let serial = framed_serial(&raw)?;
+        super::super::super::live_trace_schedule(serial)?;
+        ensure!(serial
+            .lines()
+            .filter(|l| l.starts_with("[rt] lab ")
+                || l.starts_with("[child-spawn-parent] lab ")
+                || l.starts_with("[serial_pd] lab "))
+            .eq([
+                "[child-spawn-parent] lab status register v1 verified",
+                "[rt] lab serial IRQ budget bound",
+            ]));
+        pilots.record(&name, &raw, serial)?;
+    }
+    pilots.verify(3, &dir.join("combined.jsonl"))
+}
+
+#[derive(Default)]
+struct Pilots {
+    seen: BTreeSet<TimingKey>,
+    images: Vec<Option<trace_image::Identity>>,
+    rows: Vec<Value>,
+}
+
+impl Pilots {
+    fn record(&mut self, name: &str, raw: &str, serial: &str) -> Result<()> {
+        self.images.push(trace_image::parse(raw));
+        let (mut row, key) = tests::replay_diagnostic(raw, serial)?;
+        ensure!(self.seen.insert(key));
+        for metric in ["publication", "batch", "combined"] {
+            row[metric]["run"] = json!(name);
+            self.rows.push(row[metric].take());
+        }
+        Ok(())
+    }
+
+    fn verify(self, count: usize, file: &Path) -> Result<()> {
+        ensure!(trace_image::homogeneous(&self.images, count));
+        let reported = fs::read_to_string(file)?
+            .lines()
+            .map(serde_json::from_str::<Value>)
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(self.rows, reported);
+        Ok(())
+    }
 }

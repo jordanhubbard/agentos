@@ -1,0 +1,96 @@
+single-1 685708
+-machine
+virt,virtualization=on,highmem=off,secure=off
+-cpu
+cortex-a57
+--
+-smp
+1
+--
+-accel
+tcg,thread=single
+Cpus_allowed_list:	20-23
+COMMAND
+qemu-system-aar
+qemu-system-aar
+qemu-system-aar
+multi-1 764297
+-machine
+virt,virtualization=on,highmem=off,secure=off
+-cpu
+cortex-a57
+--
+-smp
+1
+--
+-accel
+tcg,thread=multi
+Cpus_allowed_list:	20-23
+COMMAND
+qemu-system-aar
+qemu-system-aar
+qemu-system-aar
+multi-2 840743
+-machine
+virt,virtualization=on,highmem=off,secure=off
+-cpu
+cortex-a57
+--
+-smp
+1
+--
+-accel
+tcg,thread=multi
+Cpus_allowed_list:	20-23
+COMMAND
+qemu-system-aar
+qemu-system-aar
+qemu-system-aar
+single-2 930814
+-machine
+virt,virtualization=on,highmem=off,secure=off
+-cpu
+cortex-a57
+--
+-smp
+1
+--
+-accel
+tcg,thread=single
+Cpus_allowed_list:	20-23
+COMMAND
+qemu-system-aar
+qemu-system-aar
+qemu-system-aar
+single-3 1011560
+-machine
+virt,virtualization=on,highmem=off,secure=off
+-cpu
+cortex-a57
+--
+-smp
+1
+--
+-accel
+tcg,thread=single
+Cpus_allowed_list:	20-23
+COMMAND
+qemu-system-aar
+qemu-system-aar
+qemu-system-aar
+multi-3 1094726
+-machine
+virt,virtualization=on,highmem=off,secure=off
+-cpu
+cortex-a57
+--
+-smp
+1
+--
+-accel
+tcg,thread=multi
+Cpus_allowed_list:	20-23
+COMMAND
+qemu-system-aar
+qemu-system-aar
+qemu-system-aar

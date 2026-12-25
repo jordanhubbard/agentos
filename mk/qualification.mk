@@ -459,6 +459,11 @@ qualification-trace-fpu-probe: qualification-trace-wait-probe
 qualification-trace-wait-batch-probe: TRACE_PROBE_FLAGS := -DAOS_BATCH_OBSERVER=1
 qualification-trace-wait-batch-probe: qualification-trace-wait-probe
 
+.PHONY: qualification-trace-path-probe
+qualification-trace-path-probe: TRACE_PROBE_SOURCE := docs/qualification/dec24/trace-roundtrip/path.c
+qualification-trace-path-probe: qualification-trace-wait-probe
+
+TRACE_PROBE_SOURCE := docs/qualification/dec24/trace-wait/probe.c
 .PHONY: qualification-trace-wait-probe
 qualification-trace-wait-probe:
 	@test -n "$$SCHED_WORK" && test -n "$$SEL4_SDK"
@@ -466,7 +471,7 @@ qualification-trace-wait-probe:
 	(cd "$$SEL4_SDK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/kernel.sha256")
 	pkg-config --exists glib-2.0
 	$(CC) -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" $$(pkg-config --cflags glib-2.0) \
-		$(TRACE_PROBE_FLAGS) docs/qualification/dec24/trace-wait/probe.c -o "$$SCHED_WORK/probe.so"
+		$(TRACE_PROBE_FLAGS) $(TRACE_PROBE_SOURCE) -o "$$SCHED_WORK/probe.so"
 
 .PHONY: qualification-trace-wait-replay
 qualification-trace-wait-replay:
