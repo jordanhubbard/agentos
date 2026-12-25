@@ -128,6 +128,10 @@ The boot snapshot does not purport to report live thread health.
 
 Use `make qualification-trace-series` for 30 new sequential boots.
 `timings.json` separates functional and cost outcomes for every boot.
+`summaries.json` binds each log digest to agreement between the ordered
+launcher summaries and the recomputed costs. Every entry must match.
+A null result means measurement extraction did not reach this check.
+See the [fault replays](dec24/trace-summaries/README.md).
 Replay a private capture with
 `make qualification-trace-series AOS_TRACE_REPLAY=/absolute/path`.
 Replay expects files 1.log through 30.log with matching .rc files

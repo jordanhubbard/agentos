@@ -218,11 +218,45 @@ use super::super::trace_image;
 #[derive(Default, serde::Serialize)]
 struct Launch {
     #[serde(skip)]
+    summaries_match: Option<bool>,
+    #[serde(skip)]
     ipc: Option<bounds::Bounds>,
     boot: usize,
     priorities_verified: bool,
     log_sha256: Option<String>,
     images: Option<trace_image::Identity>,
+}
+
+// Match the launcher's canonical output verbatim. Parsing the JSON back
+// would accept duplicate fields and can round floating-point measurements.
+fn summaries_match(log: &str, row: &Value) -> bool {
+    let Some((host, rest)) = log.split_once("=== Serial output ===\n") else {
+        return false;
+    };
+    let timing = |line: &&str| {
+        line.trim_start()
+            .strip_prefix("[xtask:test] ")
+            .is_some_and(|s| {
+                ["peer timing", "batch timing", "paired timing"]
+                    .iter()
+                    .any(|tag| s.starts_with(tag))
+            })
+    };
+    let mut records = host.lines().filter(timing);
+    let direct = if row.get("combined").is_some() {
+        "publication"
+    } else {
+        "direct"
+    };
+    for (tag, metric) in [("peer", direct), ("batch", "batch"), ("paired", "combined")] {
+        if let Some(value) = row.get(metric) {
+            let expected = format!("[xtask:test] {tag} timing {value}");
+            if records.next() != Some(expected.as_str()) {
+                return false;
+            }
+        }
+    }
+    records.next().is_none() && !rest.lines().any(|line| timing(&line))
 }
 
 #[cfg(test)]
@@ -262,6 +296,7 @@ fn read_capture(
         bail!("test process failed, log_sha256={hash}");
     }
     let (mut row, key) = measurements(&log, profile)?;
+    launch.summaries_match = Some(summaries_match(&log, &row));
     // Preserve measurements from historical logs but never qualify a
     // series without the post-bind record inside every serial stream.
     let serial = verified_serial(&log)?;
@@ -354,6 +389,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         run.dir.join("authority.json"),
         serde_json::to_vec_pretty(&authority)?,
     )?;
+    let summaries: Vec<_> = launches
+        .iter()
+        .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"matched":l.summaries_match}))
+        .collect();
+    fs::write(
+        run.dir.join("summaries.json"),
+        serde_json::to_vec_pretty(&summaries)?,
+    )?;
     let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
     if require_ranks {
         fs::write(
@@ -410,6 +453,12 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         "incomplete functional series, see timings.json"
     );
     ensure!(
+        launches
+            .iter()
+            .all(|launch| launch.summaries_match == Some(true)),
+        "missing or inconsistent launcher timing summaries, see summaries.json"
+    );
+    ensure!(
         scheduled == BOOTS,
         "unverified pressure scheduling profile, see timings.json"
     );
@@ -446,8 +495,43 @@ mod calls;
 
 #[cfg(test)]
 mod tests {
-    // Diagnostic only. Aggregation can hide failures of individual boots.
     #[test]
+    fn reject_crossed_or_guest_supplied_launcher_timings() -> Result<()> {
+        use std::io::Read;
+        let mut raw = String::new();
+        flate2::read::GzDecoder::new(
+            &include_bytes!("../../../docs/qualification/dec24/trace-cutoff/bound/series/1.log.gz")
+                [..],
+        )
+        .read_to_string(&mut raw)?;
+        let raw = raw.as_str();
+        let (row, _) = measurements(raw, Profile::Paired)?;
+        assert!(summaries_match(raw, &row));
+        let peer = format!("[xtask:test] peer timing {}\n", row["publication"]);
+        let batch = format!("[xtask:test] batch timing {}\n", row["batch"]);
+        let missing = raw.replace(&peer, "");
+        for altered in [
+            missing.clone(),
+            raw.replace(&peer, &peer.repeat(2)),
+            raw.replace(&peer, "[xtask:test] peer timing {\n"),
+            raw.replace(
+                &peer,
+                &format!("[xtask:test] peer timing {}\n", row["batch"]),
+            ),
+            missing.replace(&batch, &format!("{batch}{peer}")),
+            missing.replace(
+                "=== Serial output ===\n",
+                &format!("=== Serial output ===\n{peer}"),
+            ),
+            format!("{raw}\n{peer}"),
+        ] {
+            assert!(!summaries_match(&altered, &row));
+        }
+        Ok(())
+    }
+
+    #[test]
+    // Diagnostic only. Aggregation can hide failures of individual boots.
     fn quota_pressure_by_position() -> Result<()> {
         use flate2::read::GzDecoder;
         use std::io::Read;

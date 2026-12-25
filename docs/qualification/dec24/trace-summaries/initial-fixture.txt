@@ -1,0 +1,22 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/bound492/tree/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.03s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-080ff0421d9cae7c)
+
+running 1 test
+test cmd_test::qualification::trace_series::tests::reject_crossed_or_guest_supplied_launcher_timings ... FAILED
+
+failures:
+
+---- cmd_test::qualification::trace_series::tests::reject_crossed_or_guest_supplied_launcher_timings stdout ----
+
+thread 'cmd_test::qualification::trace_series::tests::reject_crossed_or_guest_supplied_launcher_timings' (200855) panicked at xtask/src/qualification/trace_series.rs:503:9:
+assertion failed: summaries_match(raw, &row)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cmd_test::qualification::trace_series::tests::reject_crossed_or_guest_supplied_launcher_timings
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 461 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p xtask --lib`

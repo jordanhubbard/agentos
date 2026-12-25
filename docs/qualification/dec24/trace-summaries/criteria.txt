@@ -1,0 +1,6 @@
+#492 release replay integrity
+Require exactly the launcher's ordered peer, batch and (when paired) paired timing
+records before serial framing. Compare with canonical recomputation from this boot.
+Reject missing, stale, duplicate, truncated, swapped or guest-supplied metrics.
+Preserve historical raw timings, failure diagnostics and cost limits. Replay the
+30 cutoff captures, then inject faults into copies. Run host and xtask regression.
