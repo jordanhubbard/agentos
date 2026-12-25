@@ -1,0 +1,7 @@
+In file included from /usr/include/stdio.h:970,
+                 from kernel/agentos-root-task/include/stdio.h:13,
+                 from kernel/agentos-root-task/include/assert.h:13,
+                 from tests/platform/test_log_serial.c:2:
+/usr/include/stdio.h:763:15: error: expected identifier or ‘(’ before ‘__extension__’
+  763 | extern size_t fwrite_unlocked (const void *__restrict __ptr, size_t __size,
+      |               ^~~~~~~~~~~~~~~

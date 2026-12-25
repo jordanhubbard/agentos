@@ -1,0 +1,30 @@
+--- a/bounds.c
++++ b/bounds.c
+@@ -11,7 +11,9 @@
+     switch (n) {
+ #define SPAN(size) case size: return aos_log_ring_append(ring, data, size)
+     SPAN(0); SPAN(1); SPAN(2); SPAN(3); SPAN(4); SPAN(7); SPAN(8);
+-    SPAN(15); SPAN(16); SPAN(19); SPAN(31); SPAN(32); SPAN(63);
++    SPAN(15); SPAN(16); SPAN(17); SPAN(18); SPAN(19); SPAN(20); SPAN(21);
++    SPAN(22); SPAN(23); SPAN(24); SPAN(25); SPAN(26); SPAN(27); SPAN(28);
++    SPAN(29); SPAN(30); SPAN(31); SPAN(32); SPAN(63);
+     SPAN(64); SPAN(75); SPAN(127); SPAN(128);
+ #undef SPAN
+     default: abort();
+@@ -21,7 +23,7 @@
+ int main(void)
+ {
+     unsigned checks = 0;
+-    unsigned lengths[] = {0,1,2,3,4,7,8,15,16,19,31,32,63,64,75,127,128};
++    unsigned lengths[] = {0,1,2,3,4,7,8,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,63,64,75,127,128};
+     for (unsigned k = 0; k < sizeof lengths / sizeof *lengths; ++k) {
+         unsigned n = lengths[k];
+         char *src = malloc(n ? n : 1);
+@@ -51,6 +53,6 @@
+         }
+         free(src);
+     }
+-    assert(checks == 346800);
++    assert(checks == 612000);
+     printf("PASS %u constant-length page comparisons\n", checks);
+ }

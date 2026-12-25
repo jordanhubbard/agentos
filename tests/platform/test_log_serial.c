@@ -1,6 +1,9 @@
 /* Real log encoder -> real serial dispatcher -> captured UART bytes. */
 #include <assert.h>
+#include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
+#include <platform/log_ring.h>
 #include "log_serial_driver.h"
 
 #define LOG_DRAIN_TEST_CALL log_serial_call
@@ -8,7 +11,8 @@
 
 static uint8_t shared[4096];
 static uint8_t rings[MAX_LOG_RINGS * RING_SIZE];
-static char output[4096];
+/* A drain can tag up to 254 short lines in a single snapshot. */
+static char output[3 * AOS_LOG_PAGE];
 static size_t output_len;
 static unsigned write_calls;
 static bool truncate_ack;
@@ -107,8 +111,89 @@ static void check_line_pairs(void)
     puts("PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds");
 }
 
+enum { RECORDS = 16384, PREFILL = 254 };
+static aos_log_ring_t stream;
+
+static unsigned record_text(unsigned id, char text[33])
+{
+    /* The first 253 lines and the 31-byte line fill all 4079 bytes. */
+    unsigned len = id < PREFILL - 1 ? 16 : id == PREFILL - 1 ? 31 : 16 + id % 17;
+    assert(snprintf(text, 33, "%0*u\n", (int)len - 1, id) == (int)len);
+    return len;
+}
+
+static void *publish_records(void *unused)
+{
+    (void)unused;
+    for (unsigned id = PREFILL; id < RECORDS; ++id) {
+        char text[33];
+        unsigned len = record_text(id, text);
+        unsigned head = __atomic_load_n(&stream.head, __ATOMIC_RELAXED);
+        for (;;) {
+            unsigned tail = __atomic_load_n(&stream.tail, __ATOMIC_ACQUIRE);
+            unsigned free_bytes = (tail > head ? tail : tail + AOS_LOG_DATA) - head - 1;
+            /* Periodically start on an empty ring. Between these points
+             * the drain may advance its cursor during any append. */
+            if (free_bytes >= len && (id % 64 || head == tail)) break;
+            sched_yield();
+        }
+        assert(aos_log_ring_append(&stream, text, len) == len);
+    }
+    return NULL;
+}
+
+static void check_concurrent_drain(void)
+{
+    static const char tag[] = "\033[36m[log_drain]\033[0m ";
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    assert(serial_ready && serial_slot == 1);
+    stream.magic = AOS_LOG_MAGIC;
+    log_drain_rings_vaddr = (uintptr_t)&stream;
+    for (unsigned id = 0; id < PREFILL; ++id) {
+        char text[33];
+        unsigned len = record_text(id, text);
+        assert(aos_log_ring_append(&stream, text, len) == len);
+    }
+    assert(stream.head == AOS_LOG_DATA - 1 && stream.tail == 0);
+    assert(!aos_log_ring_append(&stream, "drop\n", 5));
+    log_ring_state_t state = {.active = true, .pd_id = 13};
+    pthread_t writer;
+    assert(!pthread_create(&writer, NULL, publish_records, NULL));
+    unsigned next = 0, bytes = 0;
+    while (next < RECORDS) {
+        output_len = 0;
+        unsigned drained = drain_ring(0, &state);
+        if (!drained) {
+            sched_yield();
+            continue;
+        }
+        size_t offset = 0;
+        unsigned payload = 0;
+        while (offset < output_len) {
+            char text[33];
+            assert(next < RECORDS);
+            unsigned len = record_text(next++, text);
+            assert(output_len - offset >= sizeof(tag) - 1 + len);
+            assert(!memcmp(output + offset, tag, sizeof(tag) - 1));
+            offset += sizeof(tag) - 1;
+            assert(!memcmp(output + offset, text, len));
+            offset += len;
+            payload += len;
+        }
+        assert(payload == drained && !unconfirmed && state.line_pos == 0);
+        bytes += drained;
+    }
+    assert(!pthread_join(writer, NULL));
+    assert(stream.lost_writes == 1 && stream.tail == stream.head);
+    assert(stream.head == bytes % AOS_LOG_DATA && state.bytes_total == bytes);
+    puts("PASS: 16384 ordered records through concurrent drain after full-ring loss");
+}
+
 int main(void)
 {
+    check_concurrent_drain();
     check_line_pairs();
     setup();
     log_serial_driver_reserve(0); /* Exercise a nonzero slot and preserve another client's data. */

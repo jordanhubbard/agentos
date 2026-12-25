@@ -609,11 +609,26 @@ fn serial_pilots(profile: &str, marker: &str) -> Result<()> {
 
 #[test]
 fn two_span_trace_append() -> Result<()> {
-    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
     let dir = archive().join("../trace-wrap");
+    append_pilots(&dir, "wrap", "two span append", "data.jsonl")?;
+    append_benchmarks(&dir)
+}
+
+#[test]
+fn empty_short_trace_append() -> Result<()> {
+    let dir = archive().join("../trace-empty");
+    append_pilots(&dir, "empty", "empty short record", "data.jsonl")?;
+    append_pilots(&dir, "forced", "forced short record", "forced.jsonl")?;
+    append_benchmarks(&dir)
+}
+
+fn append_pilots(dir: &Path, prefix: &str, label: &str, timing: &str) -> Result<()> {
+    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
     let mut pilots = Pilots::default();
-    for run in ["wrap-1", "wrap-2", "wrap-3"] {
-        let raw = read_receipt(&dir, run, 0)?;
+    let marker = format!("[child-spawn-parent] lab {label}");
+    for i in 1..=3 {
+        let run = format!("{prefix}-{i}");
+        let raw = read_receipt(dir, &run, 0)?;
         let serial = verified_serial(&raw)?;
         check_child_authority(serial, false)?;
         check_fixed_pressure(serial, true)?;
@@ -621,10 +636,13 @@ fn two_span_trace_append() -> Result<()> {
         ensure!(serial
             .lines()
             .filter(|s| s.starts_with("[child-spawn-parent] lab "))
-            .eq(["[child-spawn-parent] lab two span append"]));
-        pilots.record(run, &raw, serial)?;
+            .eq([marker.as_str()]));
+        pilots.record(&run, &raw, serial)?;
     }
-    pilots.verify(3, &dir.join("data.jsonl"))?;
+    pilots.verify(3, &dir.join(timing))
+}
+
+fn append_benchmarks(dir: &Path) -> Result<()> {
     for compiler in ["clang", "gcc"] {
         for variant in ["candidate", "original"] {
             let raw = fs::read_to_string(dir.join(format!("{variant}-{compiler}.jsonl")))?;

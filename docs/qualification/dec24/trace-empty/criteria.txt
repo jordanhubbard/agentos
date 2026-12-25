@@ -1,0 +1,14 @@
+#492 8f34497c. Try two fixed copies on an empty ring for contiguous
+16 through 32 byte records. Preserve cursor validation, copy only
+inside the supplied record, one release, exact loss and partial
+behavior. Check every cursor and short length under Clang and GCC
+sanitizers against a page oracle. Compare the original and new host
+paths. Require three Arm paired boots with unchanged load, clocks,
+authority, denial, stall, loss and deadlines, <5% rate loss and <10%
+p99 increase in every mode before considering promotion. No adoption
+after any cost miss. The lab marker follows all timed work.
+
+The linked 19-byte path retained a memcpy call. Repeat the private
+Arm boots with Clang inline copies of both 16-byte spans. Require
+the same sanitizer oracle, threaded host test and guest thresholds.
+Verify the linked empty path. Keep the two groups separate.

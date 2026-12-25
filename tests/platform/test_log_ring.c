@@ -9,7 +9,8 @@ static void compare_boundaries(void)
     char text[AOS_LOG_DATA + 1];
     for (unsigned i = 0; i < AOS_LOG_DATA; ++i) text[i] = 'A' + i % 26;
     for (uint32_t offset = 0; offset < AOS_LOG_DATA; ++offset) {
-        const uint32_t lengths[] = {0, 1, 19, 75, AOS_LOG_DATA - offset, AOS_LOG_DATA};
+        const uint32_t lengths[] = {0, 1, 15, 16, 17, 18, 19, 20, 21, 22,
+            23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 75, AOS_LOG_DATA - offset, AOS_LOG_DATA};
         for (unsigned i = 0; i < sizeof(lengths) / sizeof(lengths[0]); ++i) {
             uint32_t len = lengths[i];
             text[len] = 0;

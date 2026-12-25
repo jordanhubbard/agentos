@@ -2524,10 +2524,10 @@ test-integration:
 	        status=1; \
 	    fi; \
 	done; \
-	if gcc -DAGENTOS_TEST_HOST -I kernel/agentos-root-task/include \
+	if gcc -DAGENTOS_TEST_HOST -iquote kernel/agentos-root-task/include -I platform/include -pthread -fno-strict-aliasing \
 	        tests/platform/test_log_serial.c tests/platform/log_serial_driver.c \
 	        -o $(BUILD_TMP_DIR)/test_log_serial 2>&1 \
-	    && $(BUILD_TMP_DIR)/test_log_serial; then \
+	    && timeout 30 $(BUILD_TMP_DIR)/test_log_serial; then \
 	    echo "PASS: tests/platform/test_log_serial.c"; \
 	else \
 	    echo "FAIL: tests/platform/test_log_serial.c"; \

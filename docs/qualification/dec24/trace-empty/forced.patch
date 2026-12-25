@@ -1,0 +1,30 @@
+--- a/platform/include/platform/log_ring.h
++++ b/platform/include/platform/log_ring.h
+@@ -42,6 +42,17 @@
+         __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
+         return 0;
+     }
++    /* An empty, valid ring always has room for these short records.
++     * The two stores may overlap each other, never the disjoint source.
++     * The consumer cannot read either span until head is published. */
++    if (head == tail && len >= 16u && len <= 32u && len <= AOS_LOG_DATA - head) {
++        uint8_t *dst = ring->data + head;
++        __builtin_memcpy_inline(dst, record, 16);
++        if (len > 16u) __builtin_memcpy_inline(dst + (len - 16u), record + (len - 16u), 16);
++        head += len;
++        __atomic_store_n(&ring->head, head == AOS_LOG_DATA ? 0u : head, __ATOMIC_RELEASE);
++        return len;
++    }
+     uint32_t space = (tail > head ? tail : tail + AOS_LOG_DATA) - head - 1u;
+     uint32_t n = len < space ? len : space;
+     if (n == len && len <= AOS_LOG_DATA - head) {
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1115,6 +1115,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab forced short record\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence
