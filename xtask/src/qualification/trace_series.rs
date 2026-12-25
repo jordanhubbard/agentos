@@ -128,6 +128,9 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
+#[path = "trace_savings.rs"]
+mod savings;
+
 // With 100 samples at most one traced observation may reach 110% of
 // control p99. Keep every crossing, including ties, in generation order.
 // This diagnostic never changes the timings or the qualification verdict.
@@ -326,6 +329,8 @@ struct Launch {
     long_pairs: Option<Value>,
     #[serde(skip)]
     crossings: Option<Value>,
+    #[serde(skip)]
+    savings: Option<Value>,
     boot: usize,
     priorities_verified: bool,
     log_sha256: Option<String>,
@@ -428,8 +433,12 @@ fn read_capture(
         .then(|| long_pairs(&key))
         .transpose()?;
     let crossings = pairs.as_ref().map(|_| tail_crossings(&key));
+    let savings = crossings
+        .as_ref()
+        .map(|limits| savings::report(&key, limits));
     ensure!(seen.insert(key), "duplicate guest timing series");
     launch.crossings = crossings;
+    launch.savings = savings;
     launch.long_pairs = pairs;
     launch.ipc = ipc;
     row["boot"] = n.into();
@@ -524,6 +533,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("long-pairs.json"),
             serde_json::to_vec_pretty(&rows)?,
+        )?;
+        let savings: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot, "log_sha256":l.log_sha256, "minimum_ticks":l.savings}))
+            .collect();
+        fs::write(
+            run.dir.join("savings.json"),
+            serde_json::to_vec_pretty(&savings)?,
         )?;
         let tails: Vec<_> = launches
             .iter()

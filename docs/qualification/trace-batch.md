@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+[Joint p99 bounds](dec25/trace-handoff/README.md) now accompany paired series as savings.json. Four previous boots require reductions in both segments with the controls fixed. Shortening requester and collector periods together missed cost targets in all three new pilots. Keep the default schedule.
+
 Paired and adjacent series now emit [ipc.json](dec24/trace-bounds/README.md) with conservative bounds on direct IPC p99 from the two validated phase records. Both records are required for qualification. The ordinary cost verdict still uses complete request durations.
 
 [Arm floating-point state](dec24/trace-gpr/README.md) compares serial and requester code generation with explicit TCB flags. Owner calls disappeared for both endpoints in the combined diagnostic. The separate cost pilots still missed direct limits. Keep normal build and scheduling policy unchanged.

@@ -16,9 +16,9 @@ fn inspect(log: &str) -> Result<(Value, TimingKey)> {
     ensure!(
         serial
             .lines()
-            .filter(
-                |l| l.starts_with("[child-spawn-parent] lab ") || l.starts_with("[serial_pd] lab ")
-            )
+            .filter(|l| l.starts_with("[child-spawn-parent] lab ")
+                || l.starts_with("[serial_pd] lab ")
+                || l.starts_with("[rt] lab "))
             .eq([MARKER]),
         "unexpected lab marker"
     );
@@ -85,6 +85,11 @@ fn archive() -> std::path::PathBuf {
 fn exclude_joint_diagnostics() -> Result<()> {
     let log = calls::read_boot_log(&archive().join("lab"), "1", 0)?;
     let (row, _) = inspect(&log)?;
+    ensure!(inspect(&log.replace(
+        MARKER,
+        &format!("{MARKER}\n[rt] lab parent collector period 25ms")
+    ))
+    .is_err());
     for text in [&log, &log.replace(MARKER, "")] {
         ensure!(measurements(text, Profile::Paired).is_err());
     }
@@ -177,6 +182,17 @@ fn ordinary_crossings() -> Result<()> {
         );
         let (actual, key) = measurements(&log, Profile::Paired)?;
         let scopes = tail_crossings(&key);
+        let ticks = savings::report(&key, &scopes);
+        let passes = |scope: &str| scopes[scope]["minimum_changes"] == 0;
+        let all = passes("publication") && passes("batch") && passes("combined");
+        ensure!(ticks["both"].is_u64() && (ticks["both"] == 0) == all);
+        for (mode, fixed) in [("direct_only", "batch"), ("batch_only", "publication")] {
+            if let Some(value) = ticks[mode].as_u64() {
+                ensure!(passes(fixed) && value >= ticks["both"].as_u64().unwrap());
+            } else {
+                ensure!(!all);
+            }
+        }
         ensure!(scopes == row["scopes"] && seen.insert(key));
         for (j, name) in ["publication", "batch", "combined"].iter().enumerate() {
             let changes = scopes[name]["minimum_changes"]

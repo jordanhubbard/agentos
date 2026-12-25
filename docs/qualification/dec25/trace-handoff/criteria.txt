@@ -1,0 +1,6 @@
+#492 772a1ab2. Combine requester and collector 1000/25000 us.
+Serial stays 2000/50000 us. Keep priorities, refills, authority,
+workload, 1s deadlines and comparator. Require all three boots to
+pass the protocol, schedule binding, median rate loss <5% and p99
+increase <10% in each of direct, batch and combined. Preserve misses.
+Only consider a 30-boot campaign if all three pass. No default change.
