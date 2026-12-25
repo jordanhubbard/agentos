@@ -1,0 +1,57 @@
+#511 local Arm Buildroot pair. First vary only event allocation on
+seven-net20-guest36. Preserve per-record durability, ordinary context
+backoff, planned parallel target scan, guest clock, pressure, ownership,
+source fence and receiver probes. Require three fresh same-profile
+transfers passing make qualification-check-live-migration with retry
+coverage, dispatch and application under 5000000 us. Reject mixed
+event modes. Preserve late receipts and failures. No physical claim.
+
+After reserved1 exceeded the callback bound, evaluate the live-100
+source block schedule and drain backoff with an intentionally held
+write for retry coverage. Require the same local profile, three
+distinct transfers, unchanged strict deadlines and replay. No remote
+lanes, no substitution of a remote fence receipt.
+
+held1 also missed. Pin all workers to one logical CPU on each of
+eight high-frequency physical cores instead of mixing two different
+core classes. Keep the held write, source and receiver budgets,
+deadline, retry and evidence requirements. Evaluate the next three
+consecutive transfers as a single series, including any miss.
+
+perf1 was late. Keep the entire affinity mask, kernel, workload and
+timing policy. Enable the existing destination QEMU thread observer
+for three new consecutive transfers. Require raw scheduling replay,
+one CPU mask, all callbacks and stops below five seconds and complete
+retry coverage. Report both series separately regardless of outcome.
+
+cpu3 failed with a 1.29 s FIN to SYN interval. Narrow the affinity
+of this single-vCPU pair to four physical cores including the two
+6 GHz maximum cores. Keep CPU sampling, live-100, guest36, held write,
+all deadlines and retry conditions unchanged. Reject the series on
+any miss. Record all three, no rolling window.
+
+four2 missed. Return to the original ordinary context backoff and
+default source scheduling with no synthetic write hold, as in
+reserved1. Use the eight-core mask and receiver CPU observer.
+Three consecutive trials must pass with natural shortened context
+retry coverage. No combining with the held-write series.
+
+If the first three ordinary transfers all meet timing but lack a
+shortened retry, append consecutive identical trials until first
+coverage or failure, capped at six total. Replay the entire series
+including the initial three. Never drop a miss.
+
+All six ordinary transfers completed without a shortened retry.
+Test AOS_LIVE_WRITE_BURST=1 on the eight-core held profile with
+live-100, drain and CPU sampling. Request a 0.5 s guest sleep after
+each of the first 32 synced records then retain the 1 s cadence.
+Keep the 64-record ceiling and full disk reconstruction. Require
+observed sub-second source intervals, no lost acknowledgements, a
+held write with completed drain, three fresh same-profile transfers
+and all existing live and timing gates.
+
+Discard the write burst after the failed completion in burst3.
+Use the original held-write profile and CPU sampling on all sixteen
+logical processors of the eight P cores. Require all three independent
+runs to satisfy the original live gate and completed drain. Preserve
+failures including missing markers.

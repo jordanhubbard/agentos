@@ -741,11 +741,23 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
         if matches!(suite, Suite::CheckpointFpMove)
             && std::env::var_os("AOS_RESERVED_EVENTS").is_some()
         {
+            let local_live = [
+                ("AOS_LIVE_MIGRATION", "pages"),
+                ("AOS_RECEIVER_PERIOD", "seven-net20-guest36"),
+                ("AOS_FP_TARGET_SCAN", "planned-parallel"),
+                ("AOS_FP_STORAGE", "transfer"),
+                ("AOS_RECEIVER_IPC", "1"),
+            ]
+            .iter()
+            .all(|(key, value)| std::env::var(key).as_deref() == Ok(*value))
+                && ["AOS_SUPERVISOR_PHASE", "AOS_FP_RECOVER", "AOS_LIVE_FAULT"]
+                    .iter()
+                    .all(|key| std::env::var_os(key).is_none());
             ensure!(
                 std::env::var("AOS_RESERVED_EVENTS").as_deref() == Ok("1")
-                    && std::env::var_os("AOS_REMOTE_LANES").is_some()
+                    && (std::env::var_os("AOS_REMOTE_LANES").is_some() || local_live)
                     && receipt == "scenario.json",
-                "reserved event file requires live resource worker"
+                "reserved event file requires live resource or local guest36 worker"
             );
             reserved_events::enable(&run)?;
         }

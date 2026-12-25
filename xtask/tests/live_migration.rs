@@ -22,6 +22,33 @@ fn replay(first: &Path) -> Output {
     cmd.output().unwrap()
 }
 #[test]
+fn local_live_series_rejects_mixed_or_truncated_journals() {
+    let first = proof().join("La");
+    let dir = tempfile::tempdir().unwrap();
+    for file in ["result.json", "clock-start.console", "clock-finish.console"] {
+        fs::copy(first.join(file), dir.path().join(file)).unwrap();
+    }
+    let mut raw = br#"{"event":{"bytes":262144,"phase":"reserved-events"},"us":0}
+"#
+    .to_vec();
+    raw.extend(fs::read(first.join("events.jsonl")).unwrap());
+    assert_eq!(raw.pop(), Some(b'\n'));
+    assert!(raw.len() < 262143);
+    for (size, reason) in [
+        (262143, "invalid event reservation"),
+        (262144, "mixed event file modes"),
+    ] {
+        raw.resize(size - 1, b' ');
+        raw.push(b'\n');
+        fs::write(dir.path().join("events.jsonl"), &raw).unwrap();
+        let out = replay(dir.path());
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && error.contains(reason), "{error}");
+        raw.pop();
+    }
+}
+
+#[test]
 fn live_limits_and_raw_records() {
     let first = proof().join("La");
     let o = replay(&first);
@@ -1020,4 +1047,104 @@ fn published_dispatch_intent_fails_retirement_even_after_storage_revocation() {
     assert_eq!(result["evidence"]["committed_owner"], "target-2");
     assert_eq!(result["evidence"]["running_writers"], 0);
     assert!(!events.iter().any(|e| e["phase"] == "recovery-stage"));
+}
+
+#[test]
+fn local_live_callback_campaign() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/callback511");
+    let mut seen = std::collections::BTreeSet::new();
+    for (id, missed) in [
+        ("perf", Some((0, 5_252_757))),
+        ("cpu", Some((2, 6_266_036))),
+        ("four", Some((1, 5_651_771))),
+        ("smt", None),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .env("AOS_REQUIRE_LIVE", "1")
+            .args(["check-fp-series", "--"])
+            .args((1..=3).map(|i| root.join(format!("{id}{i}"))))
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&out.stderr);
+        let report: Value =
+            serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{id}: {e} {error}"));
+        let saved = fs::read_to_string(root.join(format!("{id}.check"))).unwrap();
+        let original: Value =
+            serde_json::from_str(saved.lines().find(|s| s.starts_with('{')).unwrap()).unwrap();
+        assert_eq!(report, original);
+        assert_eq!(report["retry_coverage"], true);
+        let trials = report["trials"].as_array().unwrap();
+        assert_eq!(trials.len(), 3);
+        for row in trials {
+            assert!(seen.insert(row["instance"].as_str().unwrap().to_owned()));
+            assert_eq!(row["receiver_period"], "seven-net20-guest36");
+            assert_eq!(row["source_period"], "live-100");
+            for key in [
+                "live_hold",
+                "pressure",
+                "ownership_replayed",
+                "reserved_events",
+            ] {
+                assert_eq!(row[key], true, "{key}");
+            }
+            assert_eq!(row["live"]["receiver_accel"], "tcg");
+            assert_eq!(row["live"]["under_limit"], true);
+            assert_eq!(row["context_retry"]["polls"]["completed"], 1);
+            assert_eq!(row["receiver_cpu"].is_object(), id != "perf");
+            if id == "cpu" {
+                assert_eq!(
+                    row["receiver_cpu"]["allowed_at_start"],
+                    "0,2,4,6,8,10,12,14"
+                );
+            } else if id == "four" {
+                assert_eq!(row["receiver_cpu"]["allowed_at_start"], "4,6,8,10");
+            } else if id == "smt" {
+                assert_eq!(row["receiver_cpu"]["allowed_at_start"], "0-15");
+                assert_eq!(row["under_limit"], true);
+                assert!(row["dispatch_ms"].as_u64().unwrap() < 5000);
+            }
+        }
+        if let Some((miss, callback)) = missed {
+            assert_eq!(trials[miss]["application_us"], callback);
+            assert!(!out.status.success() && error.contains("application deadline missed"));
+        } else {
+            assert!(out.status.success(), "{error}");
+            assert_eq!(report["all_callbacks_under_limit"], true);
+        }
+    }
+}
+
+#[test]
+fn local_live_deadline_alone_does_not_qualify() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/callback511");
+    let mut replay = Command::new(env!("CARGO_BIN_EXE_xtask"));
+    replay
+        .env("AOS_REQUIRE_LIVE", "1")
+        .args(["check-fp-series", "--"]);
+    for i in 1..=6 {
+        replay.arg(root.join(format!("local{i}")));
+        if i < 3 {
+            continue;
+        }
+        let out = replay.output().unwrap();
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && error.contains("no shortened context retry"),
+            "{error}"
+        );
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["retry_coverage"], false);
+        assert_eq!(report["all_callbacks_under_limit"], true);
+        let rows = report["trials"].as_array().unwrap();
+        assert_eq!(rows.len(), i);
+        for row in rows {
+            assert_eq!(row["receiver_period"], "seven-net20-guest36");
+            assert_eq!(row["source_period"], "default");
+            assert_eq!(row["reserved_events"], true);
+            assert_eq!(row["live"]["under_limit"], true);
+            assert_eq!(row["context_retry"]["shortened"], 0);
+        }
+    }
 }

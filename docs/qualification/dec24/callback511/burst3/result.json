@@ -1,0 +1,15 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 1"
+  },
+  "elapsed_ms": 173772,
+  "error": "buildroot SSH provisioning command did not emit \"probe-stopped\"; tail:\nok=0; for n in 1 2 3; do p= comm= state= born=; if read p comm state x x x x x x x x x x x x x x x niceness x x born rest </proc/197/stat; then ok=1; break; fi; done; printf '\\nstat-%s %s %s\\n' \"$n\" \"$ok\" \"$born\"; if test \"$ok\" != 1; then rc=unreadable; elif test \"$p:$comm:$state:$fpid:$born\" != '197:(fp):R:197:6229'; then rc=identity; elif test \"$niceness\" != 10; then rc=nice; elif ! printf G | dd of=/tmp/ctrl bs=1 conv=notrunc; then rc=signal; else wait \"$tp \"; printf '\\ntimer-exit-%s\\n' \"$?\"; wait 197; rc=$?; fi; printf '\\n%s %s %s %s\\nexit-%s probe-%s\\n' \"$p\" \"$comm\" \"$state\" \"$fpid\" \"$rc\" stopped\r\n           (wget -q -O /tmp/data http://10.0.2.100/18f46648777e81a8 && read a x 0</proc/uptime &&  && read b x 0</proc/uptime && wget -q -O /tmp/response http://10.0.2.100:81/${sum%% *} && read c x 0</proc/uptime && echo ${a} ${b} ${c} 1>/tmp/http-times && touch /tmp/fetched)\r\n# ok=0; for n in 1 2 3; do p= comm= state= born=; if read p comm state x x x x x\r\r\n x x x x x x x x x x niceness x x born rest </proc/197/stat; then ok=1; break; f\r\r\ni; done; printf '\\nstat-%s %s %s\\n' \"$n\" \"$ok\" \"$born\"; if test \"$ok\" != 1; then\r\r\n rc=unreadable; elif test \"$p:$comm:$state:$fpid:$born\" != '197:(fp):R:197:6229'\r\r\n; then rc=identity; elif test \"$niceness\" != 10; then rc=nice; elif ! printf G |\r\r\n dd of=/tmp/ctrl bs=1 conv=notrunc; then rc=signal; else wait \"$tp\"; printf '\\nt\r\r\nimer-exit-%s\\n' \"$?\"; wait 197; rc=$?; fi; printf '\\n%s %s %s %s\\nex",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-fp-move"
+}

@@ -1,0 +1,115 @@
+--- a/xtask/src/qualification/handoff/checkpoint/writes.rs
++++ b/xtask/src/qualification/handoff/checkpoint/writes.rs
+@@ -117,13 +117,29 @@
+     cc: &mut CcClient,
+     profile: &HostProfilePlan,
+ ) -> Result<u32> {
+-    let text=node.challenge(cc,profile,
++    let burst = std::env::var_os("AOS_LIVE_WRITE_BURST");
++    if let Some(flag) = &burst {
++        ensure!(
++            flag == "1"
++                && guest_clock::live()
++                && std::env::var("AOS_LIVE_HOLD").as_deref() == Ok("1")
++                && std::env::var("AOS_FP_SOURCE_PERIOD").as_deref() == Ok("live-100")
++                && std::env::var_os("AOS_REMOTE_LANES").is_none(),
++            "write burst requires a local held live-100 transfer"
++        );
++    }
++    let command =
+         ": >/tmp/seq; (n=0; while test $n -lt 64 && ! test -e /tmp/stop; do \
+          echo $token-$n | dd of=/dev/vda bs=512 seek=$((16384+n)) 2>/dev/null && sync || exit 1; \
+-         read t z </proc/uptime; echo $n $t >>/tmp/seq; n=$((n+1)); sleep 1; done; touch /tmp/done) & \
++         read t z </proc/uptime; echo $n $t >>/tmp/seq; n=$((n+1)); @sleep@; done; touch /tmp/done) & \
+          w=$!; while test $(wc -l </tmp/seq) -lt 3; do sleep 1; done; \
+-         kill -0 $w && printf 'worker-%s-%s\\n' $w running",
+-        "-running")?;
++         kill -0 $w && printf 'worker-%s-%s\\n' $w running";
++    let delay = if burst.is_some() {
++        "if test $n -le 32; then sleep 0.5; else sleep 1; fi || exit 1"
++    } else {
++        "sleep 1"
++    };
++    let text = node.challenge(cc, profile, &command.replace("@sleep@", delay), "-running")?;
+     fs::write(run.dir.join("worker.console"), &text)?;
+     let pid: u32 = text
+         .lines()
+@@ -136,7 +152,11 @@
+         })
+         .context("missing writer pid")?;
+     ensure!(pid > 1, "invalid worker");
+-    run.event(json!({"writer_started":pid}))?;
++    let mut event = json!({"writer_started":pid});
++    if burst.is_some() {
++        event["write_burst"] = json!({"sleep_ms":500,"records":32});
++    }
++    run.event(event)?;
+     Ok(pid)
+ }
+ 
+--- a/xtask/src/qualification/receiver_series.rs
++++ b/xtask/src/qualification/receiver_series.rs
+@@ -1281,12 +1281,24 @@
+         ..Default::default()
+     };
+     let mut source = None;
++    let mut burst = false;
+     let mut ownership = ownership::Ownership::default();
+     let mut planned_denied = false;
+     let mut readback_us = None;
+     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
+         let entry: Value = serde_json::from_str(&line?)?;
+         let v = &entry["event"];
++        if let Some(schedule) = v.get("write_burst") {
++            ensure!(
++                !burst
++                    && live
++                    && v["writer_started"].is_u64()
++                    && v["writer_started"] == e["records"]["worker"]
++                    && *schedule == json!({"sleep_ms":500,"records":32}),
++                "invalid write burst"
++            );
++            burst = true;
++        }
+         if live {
+             entries.push(entry.clone());
+         } else {
+@@ -1829,6 +1841,28 @@
+         verify_held_sync(&log, pid)?;
+         row["live_hold"] = json!(true);
+     }
++    if burst {
++        let records = &e["records"];
++        let prefix = records["source"]
++            .as_u64()
++            .context("missing source prefix")?;
++        let times = records["uptime_s"]
++            .as_array()
++            .context("missing write times")?;
++        ensure!(
++            busy.live_hold
++                && source.as_deref() == Some("live-100")
++                && (3..=64).contains(&prefix)
++                && records["acknowledged"] == times.len()
++                && times.len() > prefix as usize
++                && times[..prefix.min(33) as usize].windows(2).any(|w| {
++                    matches!((w[0].as_f64(), w[1].as_f64()),
++                        (Some(a), Some(b)) if b > a && b - a < 0.99)
++                }),
++            "missing sub-second source writes"
++        );
++        row["write_burst"] = json!(true);
++    }
+     busy.finish(&mut row, e)?;
+     if context_mode {
+         row["context_retry"] = retry.finish(e)?;
+@@ -2001,7 +2035,8 @@
+             );
+             ensure!(first["pressure"] == row["pressure"], "mixed IPC pressure");
+             ensure!(
+-                first["live_hold"] == row["live_hold"]
++                first["write_burst"] == row["write_burst"]
++                    && first["live_hold"] == row["live_hold"]
+                     && first["busy_retry"]["io"] == row["busy_retry"]["io"],
+                 "mixed retry policy"
+             );

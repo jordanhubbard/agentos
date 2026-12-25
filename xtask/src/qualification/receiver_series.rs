@@ -1902,17 +1902,18 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
     for pair in runs.chunks_exact(stride) {
         let dir = &pair[stride - 1];
         let mut row = fp_trial(dir, false).with_context(|| dir.display().to_string())?;
+        let reserved = fence::reserved(dir)?;
+        ensure!(
+            rows.first()
+                .is_none_or(|r| r["reserved_events"] == reserved),
+            "mixed event file modes"
+        );
+        row["reserved_events"] = json!(reserved);
         if fenced {
             let (id, order) =
                 fence::check(&pair[0], dir, &row).with_context(|| pair[0].display().to_string())?;
             ensure!(resources.insert(id.clone()), "reused resource instance");
             orders.insert(order.clone());
-            let reserved = fence::reserved(dir)?;
-            ensure!(
-                rows.first()
-                    .is_none_or(|r| r["resources"]["reserved"] == reserved),
-                "mixed event file modes"
-            );
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
         }
         ensure!(

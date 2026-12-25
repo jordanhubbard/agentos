@@ -1,0 +1,6 @@
+printf '\nclo%s-' ck; dd if=/tmp/ctrl bs=1 skip=1024 count=80 2>/dev/null; pri
+ntf '\ntime-%s\n' sampled
+
+clock-0000000c62d942c00000000c6d8990400000000000000100000000000488c1e00000000000000000
+time-sampled
+# 

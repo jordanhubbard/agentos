@@ -1,0 +1,5 @@
+*.console binary
+*.serial binary
+events.jsonl binary
+*.log binary
+burst.patch whitespace=-blank-at-eol

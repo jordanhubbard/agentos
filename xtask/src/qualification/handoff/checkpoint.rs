@@ -459,7 +459,11 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
         None => SourceBlock::Default,
         Some(x) if (x == "live-100" || x == "live-250") && guest_clock::live()
             && online_v7 && !custody && storage.as_deref() == Some("transfer")
-            && std::env::var_os("AOS_REMOTE_LANES").is_some()
+            && (std::env::var_os("AOS_REMOTE_LANES").is_some()
+                || (x == "live-100"
+                    && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20-guest36")
+                    && std::env::var("AOS_FP_TARGET_SCAN").as_deref() == Ok("planned-parallel")
+                    && std::env::var_os("AOS_LIVE_FAULT").is_none()))
             && std::env::var("AOS_RESERVED_EVENTS").as_deref() == Ok("1")
             && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
             && std::env::var("AOS_FP_BACKOFF").as_deref() == Ok("drain")
