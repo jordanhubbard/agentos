@@ -483,9 +483,12 @@ qualification-trace-wait-probe:
 qualification-trace-batch-budget-probe: TRACE_PROBE_SOURCE := docs/qualification/dec25/trace-batch-budget/probe.c
 qualification-trace-batch-budget-probe: qualification-trace-wait-probe
 
-qualification-trace-batch-budget-replay:
+.PHONY: qualification-trace-batch-end-replay
+qualification-trace-batch-end-replay: BATCH_REPLAY := batch_end::new_batch_end
+qualification-trace-batch-budget-replay: BATCH_REPLAY := new_batch_transfers
+qualification-trace-batch-budget-replay qualification-trace-batch-end-replay:
 	@test -n "$$SCHED_WORK"
-	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::batch_budget::new_batch_transfers) || { printf "%s\n" "$$report"; exit 1; }; \
+	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::batch_budget::$(BATCH_REPLAY)) || { printf "%s\n" "$$report"; exit 1; }; \
 	printf "%s\n" "$$report"; \
 	printf "%s\n" "$$report" | grep -Fq "test result: ok. 1 passed; 0 failed"
 

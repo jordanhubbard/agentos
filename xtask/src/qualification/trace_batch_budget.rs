@@ -145,3 +145,6 @@ fn replay(dir: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+#[path = "trace_batch_end.rs"]
+mod batch_end;
