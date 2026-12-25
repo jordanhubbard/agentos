@@ -69,8 +69,47 @@ static uint32_t flush_ring(unsigned slot, unsigned id)
     return log_drain_dispatch_one(0, &req, &rep);
 }
 
+/* Both lines fit the local line buffer. Together they straddle every
+ * possible serial write boundary. Verify the bytes, not a call count. */
+static void check_line_pairs(void)
+{
+    static const char tag[] = "\033[36m[log_drain]\033[0m ";
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    assert(serial_ready && serial_slot == 1);
+    ld_ring_header_t *hdr = (ld_ring_header_t *)rings;
+    for (unsigned a = 0; a < 255; ++a) {
+        for (unsigned b = 0; b < 255; ++b) {
+            char line[256], expected[640];
+            size_t used = 0;
+            output_len = 0;
+            for (unsigned i = 0; i < 2; ++i) {
+                unsigned n = i ? b : a;
+                memset(line, i ? 'b' : 'a', n);
+                line[n] = '\n';
+                line[n + 1] = 0;
+                append_ring(0, line);
+                memcpy(expected + used, tag, sizeof(tag) - 1);
+                used += sizeof(tag) - 1;
+                memcpy(expected + used, line, n + 1);
+                used += n + 1;
+            }
+            assert(flush_ring(0, 13) == SEL4_ERR_OK);
+            assert(hdr->tail == hdr->head && !unconfirmed);
+            assert(output_len == used && !memcmp(output, expected, used));
+        }
+    }
+    for (size_t i = 0; i < sizeof(shared); ++i)
+        if (i < SERIAL_SHMEM_SLOT_STRIDE ||
+            i >= SERIAL_SHMEM_SLOT_STRIDE + SERIAL_MAX_WRITE_BYTES)
+            assert(shared[i] == 0xA5);
+    puts("PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds");
+}
+
 int main(void)
 {
+    check_line_pairs();
     setup();
     log_serial_driver_reserve(0); /* Exercise a nonzero slot and preserve another client's data. */
     uart_puts("release log\n");

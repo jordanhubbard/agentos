@@ -287,11 +287,19 @@ fn requester_burst() -> Result<()> {
 
 #[test]
 fn paired_uart_variants() -> Result<()> {
-    let dir = archive().join("../trace-retry");
-    let mut previous = None;
-    for (mode, file) in [("joined", "data.jsonl"), ("short", "short.jsonl")] {
+    let mut images = Vec::new();
+    for (mode, folder, file) in [
+        ("joined", "trace-retry", "data.jsonl"),
+        ("short", "trace-retry", "short.jsonl"),
+        ("slot", "trace-slot", "data.jsonl"),
+    ] {
+        let dir = archive().join("..").join(folder);
         let mut pilots = Pilots::default();
-        let mut expected = vec!["[child-spawn-parent] lab same-ring paired UART writes"];
+        let mut expected = vec![if mode == "slot" {
+            "[child-spawn-parent] lab direct UART slot pairs"
+        } else {
+            "[child-spawn-parent] lab same-ring paired UART writes"
+        }];
         if mode == "joined" {
             expected.insert(0, "[child-spawn-parent] lab status register v1 verified");
             expected.push("[rt] lab serial IRQ budget bound");
@@ -310,8 +318,8 @@ fn paired_uart_variants() -> Result<()> {
             assert!(measurements(&raw, Profile::Paired).is_err());
             pilots.record(&name, &raw, serial)?;
         }
-        ensure!(pilots.images[0].is_some() && pilots.images[0] != previous);
-        previous = pilots.images[0].clone();
+        ensure!(pilots.images[0].is_some() && !images.contains(&pilots.images[0]));
+        images.push(pilots.images[0].clone());
         pilots.verify(3, &dir.join(file))?;
     }
     Ok(())
