@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Checked status fields](dec25/trace-fields/README.md) reduced reply copying
+in a disposable requester. One of three pilots met every cost target.
+The paired series now writes cutoffs.json for deadline failures with
+validated phase data. Times are cumulative from the traced direct call.
+The ordinary requester and all timing limits are unchanged.
+
 [Status receipt validation](dec25/trace-status-reply/README.md) checks the
 raw PL011 reply in both timed arms. The series reader requires a current
 receipt for each boot in images.json. Replays of older images still yield

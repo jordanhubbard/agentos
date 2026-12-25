@@ -1,0 +1,32 @@
+[
+  {
+    "boot": 1,
+    "functional": true,
+    "error": null
+  },
+  {
+    "boot": 2,
+    "functional": false,
+    "error": "experimental transport excluded from qualification"
+  },
+  {
+    "boot": 3,
+    "functional": false,
+    "error": "experimental transport excluded from qualification"
+  },
+  {
+    "boot": 4,
+    "functional": true,
+    "error": null
+  },
+  {
+    "boot": 5,
+    "functional": true,
+    "error": null
+  },
+  {
+    "boot": 6,
+    "functional": false,
+    "error": "experimental transport excluded from qualification"
+  }
+]

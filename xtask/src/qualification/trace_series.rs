@@ -242,7 +242,27 @@ fn batch_timeout(log: &str) -> Option<(u32, bool, u64)> {
         .then_some((generation, traced, ticks))
 }
 
+#[cfg(test)]
 fn drain_timeout(log: &str) -> Option<(u32, String)> {
+    drain_failure(log).map(|(last, detail, _)| (last, detail))
+}
+
+// The first sampled boundary at or beyond the deadline localizes a
+// delay. It does not identify which thread ran during that interval.
+fn crossing(before: u64, wake: u64, resumed: u64) -> &'static str {
+    const HZ: u64 = 62_500_000;
+    if before >= HZ {
+        "before_batch"
+    } else if wake >= HZ {
+        "before_signal"
+    } else if resumed >= HZ {
+        "signal"
+    } else {
+        "after_signal"
+    }
+}
+
+fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
     const FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
     let serial = failure_serial(log, FAILURE)?;
     // The latest collector output can lag the generation that timed out.
@@ -258,7 +278,7 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
     // Historical failures did not include a breakdown. Never attribute
     // timings from a wrapper or a second, contradictory failure.
     if !log.contains("peer-expired") {
-        return (!log.contains("peer-cutoff")).then_some((last, String::new()));
+        return (!log.contains("peer-cutoff")).then_some((last, String::new(), None));
     }
     if log.matches("peer-expired").count() != 1 {
         return None;
@@ -287,6 +307,7 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
     let before = total.checked_sub(batch)?;
     let other = before.checked_sub(direct)?.checked_sub(control)?;
     let mut detail = String::new();
+    let mut breakdown = None;
     if log.contains("peer-cutoff") {
         if log.matches("peer-cutoff").count() != 1 {
             return None;
@@ -308,6 +329,12 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
         {
             return None;
         }
+        let wake = resumed - signal;
+        breakdown = Some(json!({
+            "generation":generation, "first_expired_boundary":crossing(before, wake, resumed),
+            "batch_start":before, "signal_start":wake, "signal_return":resumed,
+            "finished":total, "overrun":total-hz, "yields":yields
+        }));
         detail = format!(", before_signal={work}, signal={signal}, after_signal={wait}, yields={yields}, expired_poll={expired}");
     }
     let kind = if generation % 2 == 1 {
@@ -315,12 +342,14 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
     } else {
         "plain_batch"
     };
-    Some((last, format!(", generation={generation}, direct={direct}, {kind}={control}, transition={other}, before_batch={before}, batch_with_drain={batch}, total_ticks={total}{detail}")))
+    Some((last, format!(", generation={generation}, direct={direct}, {kind}={control}, transition={other}, before_batch={before}, batch_with_drain={batch}, total_ticks={total}{detail}"), breakdown))
 }
 
 use super::super::trace_image;
 #[derive(Default, serde::Serialize)]
 struct Launch {
+    #[serde(skip)]
+    cutoff: Option<Value>,
     #[serde(skip)]
     summaries_match: Option<bool>,
     #[serde(skip)]
@@ -402,7 +431,8 @@ fn read_capture(
         if let Some((generation, traced, ticks)) = batch_timeout(&log) {
             bail!("serial batch deadline, generation={generation}, traced={traced}, ticks={ticks}, log_sha256={hash}");
         }
-        if let Some((last, detail)) = drain_timeout(&log) {
+        if let Some((last, detail, cutoff)) = drain_failure(&log) {
+            launch.cutoff = cutoff;
             bail!(
                 "paired trace drain deadline, peer lines before failure={last}{detail}, log_sha256={hash}"
             );
@@ -524,6 +554,20 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     )?;
     let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
     if profile == Profile::Paired {
+        let cutoffs: Vec<_> = launches
+            .iter()
+            .filter_map(|l| {
+                l.cutoff.as_ref().map(|cutoff| {
+                    json!({
+                        "boot":l.boot, "log_sha256":l.log_sha256, "ticks":cutoff
+                    })
+                })
+            })
+            .collect();
+        fs::write(
+            run.dir.join("cutoffs.json"),
+            serde_json::to_vec_pretty(&json!({"hz":62500000, "failures_with_breakdown":cutoffs}))?,
+        )?;
         let rows: Vec<_> = launches
             .iter()
             .map(|l| {
@@ -1329,6 +1373,42 @@ mod tests {
     }
 
     #[test]
+    fn cutoff_includes_work_before_the_batch() -> Result<()> {
+        use std::io::Read;
+
+        let mut log = String::new();
+        flate2::read::GzDecoder::new(
+            &include_bytes!("../../../docs/qualification/dec25/trace-status-reply/series/2.log.gz")
+                [..],
+        )
+        .read_to_string(&mut log)?;
+        let (last, _, report) = drain_failure(&log).context("missing drain failure")?;
+        assert_eq!(last, 50);
+        assert_eq!(
+            report.context("missing cutoff")?,
+            json!({
+                "generation":50, "first_expired_boundary":"before_signal",
+                "batch_start":25086921, "signal_start":65920874, "signal_return":66040032,
+                "finished":66073808, "overrun":3573808, "yields":0
+            })
+        );
+        // The signal cannot consume more than the batch. Check before
+        // subtracting untrusted counters, even for a maximal u64.
+        for invalid in ["40986888", "18446744073709551615"] {
+            assert!(drain_failure(
+                &log.replace("119158 0 66047409", &format!("{invalid} 0 66047409"))
+            )
+            .is_none());
+        }
+        let hz = 62_500_000;
+        assert_eq!(crossing(hz, hz, hz), "before_batch");
+        assert_eq!(crossing(hz - 1, hz, hz), "before_signal");
+        assert_eq!(crossing(1, hz - 1, hz), "signal");
+        assert_eq!(crossing(1, 2, hz - 1), "after_signal");
+        Ok(())
+    }
+
+    #[test]
     fn withheld_wake_uses_original_pair_deadline() -> Result<()> {
         use flate2::read::GzDecoder;
         use std::io::Read;
@@ -1339,6 +1419,9 @@ mod tests {
             .take(8 * 1024 * 1024 + 1)
             .read_to_string(&mut log)?;
         let (_, detail) = drain_timeout(&log).context("missing withheld signal timeout")?;
+        let cutoff = drain_failure(&log).unwrap().2.unwrap();
+        assert_eq!(cutoff["first_expired_boundary"], "after_signal");
+        assert_eq!(cutoff["signal_start"], 6356186);
         // The batch itself has used only 0.902 s at failure.
         assert!(detail.contains("batch_with_drain=56346127, total_ticks=62574211"));
         assert!(detail.ends_with("before_signal=128102, signal=47, after_signal=56217978, yields=174, expired_poll=62569160"));
