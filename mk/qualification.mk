@@ -479,6 +479,16 @@ qualification-trace-wait-probe:
 	$(CC) -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" $$(pkg-config --cflags glib-2.0) \
 		$(TRACE_PROBE_FLAGS) $(TRACE_PROBE_SOURCE) -o "$$SCHED_WORK/probe.so"
 
+.PHONY: qualification-trace-batch-budget-probe qualification-trace-batch-budget-replay
+qualification-trace-batch-budget-probe: TRACE_PROBE_SOURCE := docs/qualification/dec25/trace-batch-budget/probe.c
+qualification-trace-batch-budget-probe: qualification-trace-wait-probe
+
+qualification-trace-batch-budget-replay:
+	@test -n "$$SCHED_WORK"
+	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::batch_budget::new_batch_transfers) || { printf "%s\n" "$$report"; exit 1; }; \
+	printf "%s\n" "$$report"; \
+	printf "%s\n" "$$report" | grep -Fq "test result: ok. 1 passed; 0 failed"
+
 .PHONY: qualification-trace-wait-replay
 qualification-trace-wait-replay:
 	@test -n "$$SCHED_WORK"

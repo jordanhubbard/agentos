@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Replay only. Counter reads change scheduling in these private builds.
+#[path = "trace_batch_budget.rs"]
+mod batch_budget;
 #[path = "trace_budget.rs"]
 mod budget;
 #[path = "trace_periods.rs"]

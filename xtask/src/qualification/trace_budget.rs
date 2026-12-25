@@ -112,7 +112,7 @@ fn requester_budget() -> Result<()> {
     }
     Ok(())
 }
-fn verify_schedule(serial: &str, reduced: bool) -> Result<()> {
+pub(super) fn verify_schedule(serial: &str, reduced: bool) -> Result<()> {
     check_child_authority(serial, false)?;
     check_fixed_pressure(serial, true)?;
     if !reduced {

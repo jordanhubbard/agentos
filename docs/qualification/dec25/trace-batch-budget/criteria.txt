@@ -1,0 +1,12 @@
+#492 033f108c. Attribute 200 batch windows per boot to requester
+budget retries, time to first service comparison, service retries and
+remaining time. Require 64 matching serial-to-requester transfers in
+each window and exact reconciliation with guest ticks. Keep misses.
+Run three diagnostic boots, stop on unexpected observer state, reject
+corrupt and incomplete records. Exclude instrumentation from cost gates.
+
+After observing 1,368 requester versus 66 service calls with retries
+in the first boot, repeat on three private images with the requester
+alone set to zero extra refills as in trace-budget/requester.patch.
+Check whether long retry intervals fall too, including service retries
+and gaps between calls. Keep all other conditions and diagnostic status.
