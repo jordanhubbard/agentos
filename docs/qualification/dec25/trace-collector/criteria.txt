@@ -1,0 +1,18 @@
+#492 ec6c3dd2 serial collector limit and full recovery regression
+Run the ordinary paired campaign with all 30 sequential fresh Arm
+boots on CPUs 20-23. No lab flags, changed priorities, additional
+budget or timing exclusions. Require complete protocol, verified
+schedule, original deadlines and all six strict cost bounds per boot.
+Compare the live verdict to offline replay. Preserve every miss.
+Examine cost outliers by pair order and generation across boots
+before attributing a change to the collector.
+
+Independent Arm lab only. Collect direct IPC, traced batch through
+append, signal and credited tail observation for all 100 generations
+using only existing counter reads. Recompute the strict cost checks
+with post-return direct work and post-append batch work removed from
+traced samples, leaving controls intact. Preserve original actual
+verdict and diagnostics separately. Require exact sums, rank matches,
+pressure and authority, rejection by the ordinary series reader even
+without a lab marker, six sequential attempts and no accepted replay
+of a duplicate observation set. Do not use these boots to qualify.

@@ -74,6 +74,7 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
                 || line.starts_with("join-ticks ")
                 || line.starts_with("retype-ticks ")
                 || line.starts_with("direct-ipc-ticks ")
+                || line.starts_with("trace-intervals")
                 || line.starts_with("lab-calls ")
         }),
         "additional diagnostic workload excluded from qualification"
@@ -123,6 +124,39 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // without changing any guest observations. Compare both full numeric
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
+
+// With 100 samples at most one traced observation may reach 110% of
+// control p99. Keep every crossing, including ties, in generation order.
+// This diagnostic never changes the timings or the qualification verdict.
+fn tail_crossings(key: &TimingKey) -> Value {
+    let [(plain, traced), (control, batch)] = key;
+    let mut report = json!({});
+    for name in ["publication", "batch", "combined"] {
+        let ticks = |a: u32, b: u32| match name {
+            "publication" => a,
+            "batch" => b,
+            _ => a + b,
+        };
+        let mut base: Vec<_> = plain
+            .iter()
+            .zip(control)
+            .map(|(&a, &b)| ticks(a, b))
+            .collect();
+        let p99 = *base.select_nth_unstable(98).1;
+        let max_ticks = (u64::from(p99) * 11 - 1) / 10;
+        let mut crossings = Vec::new();
+        for (i, (&a, &b)) in traced.iter().zip(batch).enumerate() {
+            let elapsed = u64::from(ticks(a, b));
+            if elapsed > max_ticks {
+                crossings.push(json!({"generation": i+1, "traced_first": i%2 == 0,
+                    "excess_ticks":elapsed-max_ticks}));
+            }
+        }
+        report[name] = json!({"max_ticks":max_ticks,
+            "minimum_changes":crossings.len().saturating_sub(1), "crossings":crossings});
+    }
+    report
+}
 
 // Compare the same generation before sorting destroys the pairing.
 // The fixed 25 ms boundary is descriptive, never a cost gate.
@@ -253,6 +287,8 @@ struct Launch {
     ipc: Option<bounds::Bounds>,
     #[serde(skip)]
     long_pairs: Option<Value>,
+    #[serde(skip)]
+    crossings: Option<Value>,
     boot: usize,
     priorities_verified: bool,
     log_sha256: Option<String>,
@@ -351,7 +387,9 @@ fn read_capture(
     let pairs = (profile == Profile::Paired)
         .then(|| long_pairs(&key))
         .transpose()?;
+    let crossings = pairs.as_ref().map(|_| tail_crossings(&key));
     ensure!(seen.insert(key), "duplicate guest timing series");
+    launch.crossings = crossings;
     launch.long_pairs = pairs;
     launch.ipc = ipc;
     row["boot"] = n.into();
@@ -446,6 +484,18 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("long-pairs.json"),
             serde_json::to_vec_pretty(&rows)?,
+        )?;
+        let tails: Vec<_> = launches
+            .iter()
+            .map(|l| {
+                json!({
+                    "boot":l.boot, "log_sha256":l.log_sha256, "scopes":l.crossings
+                })
+            })
+            .collect();
+        fs::write(
+            run.dir.join("tails.json"),
+            serde_json::to_vec_pretty(&tails)?,
         )?;
     }
     if require_ranks {
@@ -1327,3 +1377,7 @@ mod trace_icount;
 #[cfg(test)]
 #[path = "trace_placement.rs"]
 mod trace_placement;
+
+#[cfg(test)]
+#[path = "trace_joint.rs"]
+mod joint;

@@ -1,0 +1,66 @@
+--- a/kernel/agentos-root-task/include/contracts/child_spawn_contract.h
++++ b/kernel/agentos-root-task/include/contracts/child_spawn_contract.h
+@@ -418,6 +418,7 @@
+ #define AOS_CHILD_PAIR_PREFIX "peer-ticks "
+ #define AOS_CHILD_BATCH_PREFIX "batch-ticks "
+ #define AOS_CHILD_DRAIN_PREFIX "peer-drain "
++#define AOS_CHILD_COST_PREFIX "trace-intervals "
+ /* Failed paired drain only. Decimal generation then guest counter ticks
+  * for direct publication, intervening control, batch with drain, total.
+  * Total also includes the untimed transitions between these segments. */
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -175,6 +175,8 @@
+ static struct peer_timing second[2];
+ static uint64_t pending_since;
+ static uint32_t drain_ticks[AOS_CHILD_GENERATIONS], pair_signals;
++static uint32_t direct_ipc[AOS_CHILD_GENERATIONS][2];
++static uint32_t before_wake[AOS_CHILD_GENERATIONS], signal_ticks[AOS_CHILD_GENERATIONS];
+ #ifdef AGENTOS_TRACE_ADJACENT
+ static uint32_t windows[AOS_CHILD_GENERATIONS][2];
+ #endif
+@@ -383,6 +385,8 @@
+                 fail("[child-spawn-parent] FAIL paired trace drain deadline\n");
+             }
+             drain_ticks[generation - 1] = (uint32_t)delay;
++            before_wake[generation - 1] = (uint32_t)(wake - start);
++            signal_ticks[generation - 1] = (uint32_t)(resumed - wake);
+         }
+ #endif
+         if (!elapsed || elapsed >= AOS_CHILD_PEER_HZ) {
+@@ -493,6 +497,9 @@
+         }
+ #endif
+         samples[generation - 1][trace] = (uint32_t)elapsed;
++#ifdef AGENTOS_TRACE_PAIRED
++        direct_ipc[generation - 1][trace] = (uint32_t)(returned - start);
++#endif
+ #ifdef AGENTOS_TRACE_ADJACENT
+         /* Charge validation, accounting and batch setup to the same
+          * transaction. Restore the slot before the other direct call. */
+@@ -1077,6 +1084,17 @@
+         decimal(batch_samples[i][1]);
+         serial_log_putc(&log_channel, '\n');
+ #ifdef AGENTOS_TRACE_PAIRED
++        begin_numeric_row(AOS_CHILD_COST_PREFIX);
++        decimal(i + 1u);
++        serial_log_putc(&log_channel, 32);
++        decimal(direct_ipc[i][0]);
++        serial_log_putc(&log_channel, 32);
++        decimal(direct_ipc[i][1]);
++        serial_log_putc(&log_channel, 32);
++        decimal(before_wake[i]);
++        serial_log_putc(&log_channel, 32);
++        decimal(signal_ticks[i]);
++        serial_log_putc(&log_channel, 10);
+         begin_numeric_row(AOS_CHILD_DRAIN_PREFIX);
+         decimal(i + 1u);
+         serial_log_putc(&log_channel, ' ');
+@@ -1097,6 +1115,7 @@
+     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+ #ifdef AGENTOS_TRACE_BATCH
+ #ifdef AGENTOS_TRACE_PAIRED
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab joint intervals v1\n");
+     if (pair_signals != AOS_CHILD_GENERATIONS)
+         fail("[child-spawn-parent] FAIL paired signal count\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);

@@ -144,7 +144,7 @@ fn read_receipt(dir: &Path, name: &str, status: u32) -> Result<String> {
     Ok(raw)
 }
 
-fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<String> {
+pub(super) fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<String> {
     ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
     let mut raw = String::new();
     GzDecoder::new(fs::File::open(dir.join(format!("{name}.log.gz")))?)

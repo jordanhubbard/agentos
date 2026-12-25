@@ -27,7 +27,7 @@ The Rust test replays a previous UART capture and checks mutations.
 
 ## Reproduction
 
-Use the existing SDK 0.8.0 environment, Rust 1.98.0 and QEMU 10.2.1,
+Use the sdk-v080 environment (Microkit 2.3.1-agentos-e60776ac-cr2), Rust 1.98.0 and QEMU 10.2.1,
 qemu_virt_aarch64 without a guest OS. Run from the checkout root.
 
 ```sh
