@@ -1,0 +1,79 @@
+--- a/platform/include/platform/log_ring.h
++++ b/platform/include/platform/log_ring.h
+@@ -30,6 +30,27 @@
+ _Static_assert(sizeof(aos_log_ring_t) == AOS_LOG_PAGE, "one log ring per page");
+ _Static_assert(sizeof(aos_log_config_t) <= AOS_LOG_PAGE, "log config fits page");
+
++/* Single producer. Keep this local reservation private until commit.
++ * No intervening writer, reset or remapping is permitted. On failure
++ * use the regular append path to preserve partial writes and losses. */
++static inline char *aos_log_reserve(aos_log_ring_t *ring, uint32_t len, uint32_t *next)
++{
++    if (!ring || !len || ring->magic != AOS_LOG_MAGIC) return NULL;
++    uint32_t head = __atomic_load_n(&ring->head, __ATOMIC_RELAXED);
++    uint32_t tail = __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE);
++    if (head >= AOS_LOG_DATA || tail >= AOS_LOG_DATA ||
++        len > AOS_LOG_DATA - head ||
++        len >= (tail > head ? tail : tail + AOS_LOG_DATA) - head)
++        return NULL;
++    *next = head + len == AOS_LOG_DATA ? 0 : head + len;
++    return (char *)&ring->data[head];
++}
++
++static inline void aos_log_commit(aos_log_ring_t *ring, uint32_t next)
++{
++    __atomic_store_n(&ring->head, next, __ATOMIC_RELEASE);
++}
++
+ /* SPSC fast path for fixed-size records without embedded NULs. The caller
+  * supplies exactly len readable bytes, disjoint from the ring. Preserve
+  * the string writer's prefix retention, release order and loss counter. */
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -291,10 +291,21 @@
+ #endif
+     for (unsigned j = first; j < first + count; ++j) {
+         unsigned traced = (generation + j) & 1u;
++        char *record = line;
+ #ifdef AGENTOS_TRACE_PAIRED
+         uint64_t wake = 0, resumed = 0, expired = 0, yields = 0;
+ #endif
+         start = ticks();
++#ifdef AGENTOS_TRACE_PAIRED
++        uint32_t next = 0;
++        if (traced) {
++            char *dst = aos_log_reserve(ring, sizeof(line)-1u, &next);
++            if (dst) {
++                __builtin_memcpy(dst, line, 10);
++                record = dst;
++            }
++        }
++#endif
+         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+             unsigned deny = (i + generation) % 16 == 0;
+             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
+@@ -310,11 +321,14 @@
+                        serial_log_rd32(rep.data, 4) != 115200u) {
+                 fail("[child-spawn-parent] FAIL batch status\n");
+             }
+-            if (traced) line[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
++            if (traced) record[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
+         }
+         if (traced) {
+ #ifdef AGENTOS_TRACE_PAIRED
+-            if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
++            if (record != line) {
++                record[10 + AOS_CHILD_BATCH_SIZE] = '\n';
++                aos_log_commit(ring, next);
++            } else if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
+                 fail("[child-spawn-parent] FAIL batch write\n");
+             ++pair_signals;
+             wake = ticks();
+@@ -1097,6 +1111,7 @@
+     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+ #ifdef AGENTOS_TRACE_BATCH
+ #ifdef AGENTOS_TRACE_PAIRED
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab reserved batch v1\n");
+     if (pair_signals != AOS_CHILD_GENERATIONS)
+         fail("[child-spawn-parent] FAIL paired signal count\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);

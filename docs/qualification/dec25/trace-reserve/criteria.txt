@@ -1,0 +1,9 @@
+#492 ff8c8ee6. In a disposable tree reserve contiguous space inside
+the traced batch timer. Never advance head before all 64 results.
+Keep exact output bytes, one free byte, release ordering, ordered
+denials, prefix and loss behavior, original budgets and deadlines.
+Compare page contents against append across every offset and shortage,
+including a consumer advancing during construction. Reject corrupted
+cursors without touching payload. Run three normal-clock QEMU boots.
+No adoption unless every scope meets the original strict limits in
+every boot. Exclude all marked lab runs from normal qualification.

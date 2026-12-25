@@ -92,6 +92,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Collector campaign](qualification/dec25/trace-collector/README.md) passed 30/30 protocol checks and 8/30 complete cost checks. Eight of nine direct p99 misses persisted at the IPC lower bound. Both the live gate and offline replay failed on cost.
 [Separate host cores](qualification/dec25/trace-split/README.md) met every cost limit once in three attempts. One untraced batch exceeded one second. The launcher defaults remain unchanged.
 [Direct status encoding](qualification/dec25/trace-direct/README.md) cut observed allowed paths from 321 to 70 instructions and denials from 211 to 67. All three boots missed at least one cost limit. The generic dispatcher remains in use.
+[In-place batches](qualification/dec25/trace-reserve/README.md) passed three protocol runs. All missed cost limits. Two missed direct p99 before publication. Replay rejects three forms of damage at the modeled page split.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

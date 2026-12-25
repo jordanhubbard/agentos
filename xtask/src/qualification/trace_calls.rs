@@ -854,3 +854,49 @@ fn direct_status_frame() -> Result<()> {
     ensure!(trace_image::homogeneous(&images, 4));
     Ok(())
 }
+
+#[test]
+fn reserved_batch() -> Result<()> {
+    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-reserve");
+    let mut pilots = Pilots::default();
+    for n in 1..=3 {
+        let id = format!("paired-{n}");
+        let raw = read_boot_log(&dir, &id, 0)?;
+        let serial = framed_serial(&raw)?;
+        live_trace_schedule(serial)?;
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, true)?;
+        ensure!(serial
+            .lines()
+            .filter(|s| s.starts_with("[child-spawn-parent] lab "))
+            .eq(["[child-spawn-parent] lab reserved batch v1"]));
+        pilots.record(&id, &raw, serial)?;
+
+        // Model a torn record at the page boundary. The initial ready
+        // line is 25 bytes. Each pair then publishes 19 and 75 bytes.
+        let head = (25 + 86 * 94 + 19) % 4080;
+        let split = 4080 - head - "batch 087 ".len();
+        let (_, suffix) = serial.split_once(" batch 087 ").context("batch 87")?;
+        let codes = suffix.lines().next().context("decisions")?;
+        ensure!(codes.len() == 64 && split == 22);
+        for damaged in [
+            codes[..split].to_string(),
+            format!("{}{}", &codes[..split], &codes[split + 1..]),
+            format!("{}{}", &codes[..split], &codes[split - 1..]),
+        ] {
+            let torn = serial.replacen(
+                &format!(" batch 087 {codes}"),
+                &format!(" batch 087 {damaged}"),
+                1,
+            );
+            let err = segment_costs(&torn, Profile::Paired).unwrap_err();
+            ensure!(
+                err.to_string().contains("unordered batch trace 87"),
+                "{err}"
+            );
+        }
+    }
+    pilots.verify(3, &dir.join("data.jsonl"))
+}
