@@ -54,6 +54,10 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[IRQ pressure](qualification/dec25/trace-reuse/README.md) detected a frozen
+transmit counter and passed three unchanged-driver boots. Reusing the
+last reply failed direct throughput targets.
+
 [Full Arm serial timing](qualification/dec25/trace-intervals/README.md)
 identified six deadline failures before collector notification. Seven
 of 30 boots met all costs. Serial qualification remains open under #492.

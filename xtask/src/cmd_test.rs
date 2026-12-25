@@ -7181,7 +7181,7 @@ fn serial_rx_pressure() -> bool {
 
 fn check_rx_pressure(log: &str, required: bool) -> anyhow::Result<()> {
     const RECEIPT: &str =
-        "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections verified";
+        "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified";
     let reports = log
         .lines()
         .filter(|l| l.starts_with("[child-spawn-parent] lab RX pressure"));
@@ -7189,6 +7189,19 @@ fn check_rx_pressure(log: &str, required: bool) -> anyhow::Result<()> {
         reports.eq(required.then_some(RECEIPT)),
         "missing, duplicate or unexpected RX pressure receipt"
     );
+    let mut probes = log
+        .lines()
+        .filter(|l| l.starts_with("[child-spawn-parent] lab TX probe"));
+    if required {
+        for i in 1..=4 {
+            let expected = format!("[child-spawn-parent] lab TX probe {i}");
+            anyhow::ensure!(
+                probes.next() == Some(expected.as_str()),
+                "missing or unordered TX probe"
+            );
+        }
+    }
+    anyhow::ensure!(probes.next().is_none(), "unexpected TX probe");
     Ok(())
 }
 
@@ -11868,7 +11881,19 @@ mod tests {
             }
         }
         assert_eq!(sent, 40);
-        let receipt = "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections verified";
+        let receipt = concat!(
+            "[child-spawn-parent] lab TX probe 1\n[child-spawn-parent] lab TX probe 2\n",
+            "[child-spawn-parent] lab TX probe 3\n[child-spawn-parent] lab TX probe 4\n",
+            "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified"
+        );
+        assert!(super::check_rx_pressure(&receipt.replace("probe 3", "probe 2"), true).is_err());
+        assert!(super::check_rx_pressure(
+            &format!("{receipt}\n[child-spawn-parent] lab TX probe 5"),
+            true
+        )
+        .is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("4 TX checkpoints ", ""), true).is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("4 TX", "3 TX"), true).is_err());
         assert!(super::check_rx_pressure(&receipt.replace("1300 rejections ", ""), true).is_err());
         assert!(super::check_rx_pressure(&receipt.replace("1300", "1299"), true).is_err());
         assert!(super::check_rx_pressure(receipt, true).is_ok());

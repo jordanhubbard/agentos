@@ -375,7 +375,12 @@ fn malformed_status_during_irq_pressure() -> Result<()> {
         let serial = verified_serial(&raw)?;
         launcher::check_child_authority(serial, false)?;
         launcher::check_fixed_pressure(serial, false)?;
-        launcher::check_rx_pressure(serial, true)?;
+        // These images challenged malformed STATUS but never verified TX freshness.
+        ensure!(serial
+            .lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] lab RX pressure"))
+            .eq(["[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections verified"]));
+        ensure!(launcher::check_rx_pressure(serial, true).is_err());
         launcher::live_trace_schedule(serial)?;
         launcher::verify_status_receipt(serial)?;
         let binding = "[rt] lab serial IRQ budget bound";

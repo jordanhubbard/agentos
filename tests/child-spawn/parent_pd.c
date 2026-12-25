@@ -464,6 +464,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
 #endif
 #ifdef AGENTOS_SERIAL_RX_PRESSURE
 static unsigned rejected_frames;
+static unsigned tx_checkpoints;
 
 static void malformed_status(unsigned words, uint64_t label, uint64_t op, uint64_t bytes)
 {
@@ -621,6 +622,12 @@ static void peer_probe(uint64_t generation)
             serial_log_putc(&log_channel, 10);
             fail("[child-spawn-parent] FAIL IRQ status\n");
         }
+#ifdef AGENTOS_SERIAL_RX_PRESSURE
+        /* Each checkpoint is between bursts. READ changes occupancy but
+         * not cumulative RX. Only our own marker should advance TX. */
+        uint32_t tx_before = serial_log_rd32(rep.data, 12);
+        if (log_channel.used) fail("[child-spawn-parent] FAIL pending TX bytes\n");
+#endif
         req.opcode = MSG_SERIAL_READ;
         req.length = 8;
         serial_log_wr32(req.data, 4, SERIAL_SHMEM_SLOT_STRIDE);
@@ -640,6 +647,27 @@ static void peer_probe(uint64_t generation)
             if (page[k] != expected)
                 fail("[child-spawn-parent] FAIL IRQ payload\n");
         }
+#ifdef AGENTOS_SERIAL_RX_PRESSURE
+        /* The IRQ payload marker triggers the next input. Hold it until
+         * both STATUS snapshots have observed this independent write. */
+        char probe[] = "[child-spawn-parent] lab TX probe 1\n";
+        probe[sizeof(probe) - 3] += tx_checkpoints;
+        serial_log_puts(&log_channel, probe);
+        uint32_t expected_tx = tx_before + (uint32_t)(sizeof(probe) - 1u);
+        req = (sel4_msg_t){.opcode = MSG_SERIAL_STATUS, .length = sizeof(struct serial_req_status)};
+        serial_log_wr32(req.data, 0, log_channel.slot);
+        for (unsigned repeat = 0; repeat < 2; ++repeat) {
+            status_call(&req, &rep);
+            if (rep.opcode != SEL4_ERR_OK || rep.length != sizeof(struct serial_reply_status) ||
+                serial_log_rd32(rep.data, 0) != SERIAL_OK ||
+                serial_log_rd32(rep.data, 4) != 115200u ||
+                serial_log_rd32(rep.data, 8) != count ||
+                serial_log_rd32(rep.data, 12) != expected_tx ||
+                serial_log_rd32(rep.data, 16) != flags)
+                fail("[child-spawn-parent] FAIL stale serial checkpoint\n");
+        }
+        ++tx_checkpoints;
+#endif
         serial_log_puts(&log_channel, generation == 40 ?
             "[child-spawn-parent] lab first IRQ payload OK\n" :
             generation == 90 ? "[child-spawn-parent] lab second IRQ payload OK\n" :
@@ -1159,7 +1187,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #ifdef AGENTOS_SERIAL_RX_PRESSURE
     if (rejected_frames != 1300u)
         fail("[child-spawn-parent] FAIL malformed STATUS coverage\n");
-    serial_log_puts(&log_channel, "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections verified\n");
+    if (tx_checkpoints != 4u)
+        fail("[child-spawn-parent] FAIL TX checkpoint coverage\n");
+    serial_log_puts(&log_channel, "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified\n");
 #endif
 #endif
 #ifdef AGENTOS_TRACE_PAIRED

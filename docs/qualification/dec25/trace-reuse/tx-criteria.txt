@@ -1,0 +1,1 @@
+Freeze STATUS tx_count at zero but retain actual writes. Establish prior behavior. Require rejection at the first IRQ receipt and four exact TX byte deltas plus repeat snapshots with the honest service. Keep existing 41608 RX bytes and 1300 malformed checks. No new guest rights.

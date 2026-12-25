@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Serial STATUS freshness](dec25/trace-reuse/README.md) now requires four
+exact transmit deltas and eight status snapshots in the IRQ pressure
+image. Consecutive reply reuse missed all three direct rate checks.
+
 [Post-return limits](dec25/trace-active/README.md) show that only one
 additional complete boot could pass by reducing direct work after IPC
 with other intervals fixed. The active sporadic scheduling trials did
