@@ -420,3 +420,60 @@ impl Pilots {
         Ok(())
     }
 }
+
+#[test]
+fn full_frame_codec_profiles() -> Result<()> {
+    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
+    let dir = archive().join("../trace-codec");
+    let mut seen = BTreeSet::new();
+    let mut images = BTreeSet::new();
+    let mut metrics = Vec::new();
+    for (profile, label, boots) in [
+        ("words", Some("word codec"), 3),
+        ("original", None, 1),
+        ("outline", Some("outlined word codec"), 3),
+        ("halves", Some("split word codec"), 3),
+        ("alias", Some("alias word codec"), 3),
+    ] {
+        let mut image = None;
+        for boot in 1..=boots {
+            let name = format!("{profile}-{boot}");
+            let raw = read_receipt(&dir, &name, 0)?;
+            let identity = trace_image::parse(&raw).context("launch")?;
+            if let Some(first) = &image {
+                assert_eq!(first, &identity);
+            } else {
+                ensure!(images.insert(identity.marker()));
+                image = Some(identity);
+            }
+            let serial = verified_serial(&raw)?;
+            live_trace_schedule(serial)?;
+            check_fixed_pressure(serial, true)?;
+            check_child_authority(serial, false)?;
+            let markers = serial
+                .lines()
+                .filter_map(|line| line.strip_prefix("[child-spawn-parent] lab "));
+            ensure!(markers.eq(label));
+            let (mut row, key) = if label.is_some() {
+                ensure!(measurements(&raw, Profile::Paired).is_err());
+                segment_costs(serial, Profile::Paired)?
+            } else {
+                measurements(&raw, Profile::Paired)?
+            };
+            ensure!(summaries_match(&raw, &row));
+            ensure!(seen.insert(key));
+            for metric in ["publication", "batch", "combined"] {
+                row[metric]["run"] = json!(name);
+                metrics.push(row[metric].take());
+            }
+        }
+    }
+    // Normalize through the same JSON reader as the saved metrics.
+    let replay: Value = serde_json::from_slice(&serde_json::to_vec(&metrics)?)?;
+    let saved = fs::read_to_string(dir.join("data.jsonl"))?
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(replay, Value::Array(saved));
+    Ok(())
+}

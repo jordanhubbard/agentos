@@ -2503,6 +2503,7 @@ test-integration:
 	for test in \
 	    tests/test_snapshot_sched.c \
 	    tests/test_proc_server.c \
+	    tests/test_ipc_codec.c \
 	    tests/test_serial_pd.c \
 	    tests/test_framebuffer_pd.c \
 	    tests/test_framebuffer_unsupported_hardware.c \

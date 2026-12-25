@@ -1,0 +1,37 @@
+--- a/kernel/agentos-root-task/include/sel4_ipc.h
++++ b/kernel/agentos-root-task/include/sel4_ipc.h
+@@ -85,7 +85,11 @@
+         const uint8_t *src = msg->data + w * sizeof(seL4_Word);
+ #ifdef AOS_LAB_WORD_CODEC
+         _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "native IPC byte order");
+-        __builtin_memcpy(&word, src, sizeof(word));
++        _Static_assert(sizeof(seL4_Word) == 8, "two halves");
++        uint32_t lo, hi;
++        __builtin_memcpy(&lo, src, 4);
++        __builtin_memcpy(&hi, src + 4, 4);
++        word = lo | ((uint64_t)hi << 32);
+ #else
+         for (uint32_t b = 0; b < sizeof(seL4_Word); b++) {
+             word |= ((seL4_Word)src[b]) << (b * 8u);
+@@ -106,7 +110,9 @@
+         seL4_Word word = microkit_mr_get(_SEL4_MR_DATA_START + w);
+         uint8_t *dst = msg->data + w * sizeof(seL4_Word);
+ #ifdef AOS_LAB_WORD_CODEC
+-        __builtin_memcpy(dst, &word, sizeof(word));
++        uint32_t lo = (uint32_t)word, hi = (uint32_t)(word >> 32);
++        __builtin_memcpy(dst, &lo, 4);
++        __builtin_memcpy(dst + 4, &hi, 4);
+ #else
+         for (uint32_t b = 0; b < sizeof(seL4_Word); b++) {
+             dst[b] = (uint8_t)((word >> (b * 8u)) & 0xFFu);
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1116,7 +1116,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
+-    serial_log_puts(&log_channel, "[child-spawn-parent] lab outlined word codec\n");
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab split word codec\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence

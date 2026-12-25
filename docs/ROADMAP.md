@@ -74,6 +74,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Unequal serial periods](qualification/dec24/trace-periods/README.md) preserved the nominal 4% shares. Fifteen Arm boots passed protocol checks, three met every cost limit, and no profile qualified.
 [Launcher summary replay](qualification/dec24/trace-summaries/README.md) matched 57 complete boots across two archives and rejected a substituted report. Cost limits remain open.
 [Limited refill trials](qualification/dec24/trace-limited/README.md) passed all six paired boots but met every cost limit once. All three direct p99 misses were dominated by IPC.
+[Full-frame codec tests](qualification/dec24/trace-codec/README.md) cover 12,800 vectors and 12 experimental Arm pressure boots. Four met every cost. A 212-byte caller helper still saw a 45.89 ms IPC interval at p99.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 
