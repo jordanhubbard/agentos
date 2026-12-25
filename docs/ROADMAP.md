@@ -54,6 +54,10 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[Full Arm serial timing](qualification/dec25/trace-intervals/README.md)
+identified six deadline failures before collector notification. Seven
+of 30 boots met all costs. Serial qualification remains open under #492.
+
 [Arm serial output](qualification/dec25/trace-write/README.md) rejected five
 malformed receipts and resumed delivery. Two of three ordinary boots met
 all tracing costs. The direct staging experiment missed on all three.

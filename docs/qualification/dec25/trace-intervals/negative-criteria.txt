@@ -1,0 +1,1 @@
+Reject a QEMU boot with no direct IPC series and a second with swapped columns. Same cost and outcome workload. Reject malformed receipt without accepting totals.

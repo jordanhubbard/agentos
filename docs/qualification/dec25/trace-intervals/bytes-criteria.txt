@@ -1,0 +1,1 @@
+Keep strict alignment and production seL4 transport. Measure fixed contiguous records up to 96 bytes using explicit byte stores. Require six costs and all protocol checks, no changed authorization, confirm actual emitted stores. Run three performance core boots.

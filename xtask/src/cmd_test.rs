@@ -7004,6 +7004,10 @@ fn check_child_spawn(
             );
         }
         let costs = live_peer_costs(&log, trace_paired())?;
+        anyhow::ensure!(
+            !trace_paired() || costs.get("direct_components").is_some(),
+            "missing paired IPC intervals"
+        );
         println!("[xtask:test] peer timing {costs}");
         if trace_batch_enabled() {
             live_trace_schedule(&log)?;
@@ -7346,7 +7350,63 @@ fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
     if paired {
         costs["p99_phases"] = peer_phases(log, "peer-p99-phases ", &samples, true, 1)?;
     }
+    if log.lines().any(|s| s.trim_start().starts_with("peer-ipc")) {
+        anyhow::ensure!(paired, "unexpected direct IPC intervals");
+        costs["direct_components"] = direct_components(log, &samples, &costs)?;
+    }
     Ok(costs)
+}
+
+// Preserve old transcripts without these rows. Once any appear, require
+// all of them and check both modes against the independently ranked rows.
+fn direct_components(
+    log: &str,
+    samples: &[Vec<u32>; 2],
+    costs: &serde_json::Value,
+) -> anyhow::Result<serde_json::Value> {
+    let rows = log.lines().filter(|s| {
+        let s = s.trim_start();
+        s.starts_with("peer-ipc") || s.starts_with("peer-ticks")
+    });
+    for (i, line) in rows.enumerate() {
+        let prefix = if i % 2 == 0 {
+            "peer-ticks "
+        } else {
+            "peer-ipc "
+        };
+        anyhow::ensure!(line.starts_with(prefix), "misplaced direct IPC row");
+    }
+    let (plain, traced) = timing_rows(log, "peer-ipc ")?;
+    let mut components = Vec::new();
+    let median = |v: &[u32]| (f64::from(v[49]) + f64::from(v[50])) / 2.0;
+    for (mode, mut ipc) in [plain, traced].into_iter().enumerate() {
+        for rank in ["peak_phases", "p99_phases"] {
+            let phase = &costs[rank][mode];
+            let index = phase["generation"]
+                .as_u64()
+                .filter(|i| (1..=100).contains(i))
+                .ok_or_else(|| anyhow::anyhow!("invalid ranked generation"))?
+                as usize
+                - 1;
+            anyhow::ensure!(phase["ipc"] == ipc[index], "ranked IPC mismatch");
+        }
+        let mut post = samples[mode]
+            .iter()
+            .zip(&ipc)
+            .map(|(&total, &part)| {
+                total
+                    .checked_sub(part)
+                    .ok_or_else(|| anyhow::anyhow!("IPC exceeds request"))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        ipc.sort_unstable();
+        post.sort_unstable();
+        components.push(serde_json::json!({
+            "traced":mode, "ipc_p99":ipc[98], "ipc_median":median(&ipc),
+            "post_p99":post[98], "post_median":median(&post)
+        }));
+    }
+    Ok(components.into())
 }
 
 fn peer_phases(
@@ -11938,6 +11998,37 @@ mod tests {
         assert_eq!(costs["traced_p99"], 11);
         assert_eq!(costs["p99_phases"][1]["generation"], 1);
         assert_eq!(costs["p99_phases"][0]["generation"], 2);
+        let full = report
+            .lines()
+            .map(|line| {
+                if let Some(row) = line.strip_prefix("peer-ticks ") {
+                    let i = row.split_whitespace().next().unwrap();
+                    let plain = if i == "1" { 9 } else { 8 };
+                    let trace = if i == "5" { 13 } else { 9 };
+                    format!("{line}\npeer-ipc {i} {plain} {trace}\n")
+                } else {
+                    format!("{line}\n")
+                }
+            })
+            .collect::<String>();
+        let parsed = super::live_peer_costs(&full, true).unwrap();
+        let parts = &parsed["direct_components"];
+        assert_eq!(parts[0]["ipc_p99"], 8);
+        assert_eq!(parts[1]["ipc_p99"], 9);
+        assert_eq!(parts[1]["post_p99"], 2);
+        assert_eq!(parts[0]["post_median"], 2.0);
+        assert_eq!(parsed["within_cost_target"], costs["within_cost_target"]);
+        for bad in [
+            full.replace("peer-ipc 100 8 9\n", ""),
+            full.replace("peer-ipc 2 8 9", "peer-ipc 2 7 9"),
+            full.replace("peer-ipc 5 8 13", "peer-ipc 5 8 12"),
+            full.replace("peer-ipc 6 8 9", "peer-ipc 6 11 9"),
+            full.replace("peer-ipc 6 8 9", "peer-ipc 7 8 9"),
+            full.replace("peer-ipc 6 8 9", "peer-ipc 6 8 9\npeer-ipc 6 8 9"),
+            format!("{full}peer-ipc\n"),
+        ] {
+            assert!(super::peer_costs(&bad).is_err());
+        }
         assert!(super::peer_costs(&legacy).is_ok());
         assert!(super::live_peer_costs(&report, false).is_err());
         for bad in [

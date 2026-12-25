@@ -1,0 +1,1 @@
+Run 30 independent ordinary paired boots on CPUs 20-23. Require complete IPC phases including both modes, identity and status receipts, unchanged timing limits. Preserve every failure and verify replay.

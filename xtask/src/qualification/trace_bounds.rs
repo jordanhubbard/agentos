@@ -41,7 +41,18 @@ pub(super) fn estimate(cost: &Value, traced: &[u32]) -> Result<Option<Bounds>> {
         *total = ipc;
         lower = lower.min(ipc);
     }
-    let high = *upper.select_nth_unstable(98).1;
+    let mut high = *upper.select_nth_unstable(98).1;
+    if let Some(components) = cost.get("direct_components") {
+        let exact = components[1]["ipc_p99"]
+            .as_u64()
+            .context("missing traced IPC p99")?;
+        ensure!(
+            (lower..=high).contains(&exact),
+            "IPC p99 outside phase bounds"
+        );
+        lower = exact;
+        high = exact;
+    }
     let base = cost["baseline_p99"]
         .as_u64()
         .context("missing control p99")?;
@@ -109,6 +120,13 @@ mod tests {
         let uncertain = estimate(&costs, &traced)?.unwrap();
         assert_eq!(uncertain.ipc_only_vs_plain_total, "indeterminate");
         assert_eq!(uncertain.upper_ticks, 110);
+        costs["direct_components"] = json!([null, {"ipc_p99":109}]);
+        let exact = estimate(&costs, &traced)?.unwrap();
+        assert_eq!((exact.lower_ticks, exact.upper_ticks), (109, 109));
+        assert_eq!(exact.ipc_only_vs_plain_total, "below_limit");
+        costs["direct_components"][1]["ipc_p99"] = json!(111);
+        assert!(estimate(&costs, &traced).is_err());
+        costs.as_object_mut().unwrap().remove("direct_components");
         costs["p99_phases"][1]["generation"] = json!(17);
         assert!(estimate(&costs, &traced).is_err());
         costs["p99_phases"][1]["generation"] = json!(1);

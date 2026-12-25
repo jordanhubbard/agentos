@@ -1,0 +1,89 @@
+{
+  "failures_with_breakdown": [
+    {
+      "boot": 10,
+      "log_sha256": "de9acc6223bb86d8e31c5f311574c15878a6408a91f698a25e923c1a17002019",
+      "ticks": {
+        "batch_start": 56345823,
+        "finished": 78251879,
+        "first_expired_boundary": "before_signal",
+        "generation": 96,
+        "overrun": 15751879,
+        "signal_return": 78251792,
+        "signal_start": 78164876,
+        "yields": 0
+      }
+    },
+    {
+      "boot": 13,
+      "log_sha256": "0e58fe76d0dd801ea0db329fec3b17a331d9a6abb7ca67486b67fa3fb9e91961",
+      "ticks": {
+        "batch_start": 39286387,
+        "finished": 71724259,
+        "first_expired_boundary": "before_signal",
+        "generation": 14,
+        "overrun": 9224259,
+        "signal_return": 71723914,
+        "signal_start": 71597320,
+        "yields": 0
+      }
+    },
+    {
+      "boot": 16,
+      "log_sha256": "827a7ea08deb2434fa0ecf17d2f71dff1e504b948afebaef42f3755d87eda0c9",
+      "ticks": {
+        "batch_start": 50743624,
+        "finished": 66486699,
+        "first_expired_boundary": "before_signal",
+        "generation": 38,
+        "overrun": 3986699,
+        "signal_return": 66486619,
+        "signal_start": 66454742,
+        "yields": 0
+      }
+    },
+    {
+      "boot": 18,
+      "log_sha256": "b2bccf4d4f9b425d07fbf15058943b7e351d562d9193457368f71365c7d8d580",
+      "ticks": {
+        "batch_start": 34636994,
+        "finished": 84257510,
+        "first_expired_boundary": "before_signal",
+        "generation": 90,
+        "overrun": 21757510,
+        "signal_return": 84257389,
+        "signal_start": 84224797,
+        "yields": 0
+      }
+    },
+    {
+      "boot": 19,
+      "log_sha256": "576371eb70ccfc5c61399b2af71046fc740fee9f8bebfb0f4b37f462000510ce",
+      "ticks": {
+        "batch_start": 43701905,
+        "finished": 75033849,
+        "first_expired_boundary": "before_signal",
+        "generation": 32,
+        "overrun": 12533849,
+        "signal_return": 75033226,
+        "signal_start": 71798328,
+        "yields": 0
+      }
+    },
+    {
+      "boot": 29,
+      "log_sha256": "0f890a2deaf0e8309a437f8df115363a19c3ddf2cad099dac02b16bef57bca7c",
+      "ticks": {
+        "batch_start": 49891675,
+        "finished": 72017989,
+        "first_expired_boundary": "before_signal",
+        "generation": 72,
+        "overrun": 9517989,
+        "signal_return": 72017643,
+        "signal_start": 71955888,
+        "yields": 0
+      }
+    }
+  ],
+  "hz": 62500000
+}

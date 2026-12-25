@@ -429,6 +429,8 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 #define AOS_CHILD_WINDOW_PREFIX "window-ticks "
 #define AOS_CHILD_WINDOW_DONE "[child-spawn-parent] contiguous 65-call windows\n"
 #define AOS_CHILD_P99_PREFIX "peer-p99-phases "
+/* Generation, plain and traced ticks through checked STATUS return. */
+#define AOS_CHILD_IPC_PREFIX "peer-ipc "
 #ifdef AGENTOS_TRACE_EARLY
 #define AOS_CHILD_PAIRED_DONE "[child-spawn-parent] paired trace publication 100 final signals\n"
 #else

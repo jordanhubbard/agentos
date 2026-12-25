@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Every direct IPC interval](dec25/trace-intervals/README.md) is now recorded
+in paired boots. All six direct p99 misses exceeded the limit before
+publication. Six separate deadline failures occurred before the final
+signal. Seven of 30 boots met every cost. Keep #492 open.
+
 [Collector WRITE acknowledgements](dec25/trace-write/README.md) now require
 a valid transport before counting delivery. Direct staging failed the
 latency screen on all three boots. Keep ordinary staging.

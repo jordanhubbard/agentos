@@ -193,6 +193,24 @@ static uint32_t batch_samples[AOS_CHILD_GENERATIONS][2];
 #ifdef AGENTOS_TRACE_PAIRED
 _Static_assert(AOS_CHILD_GENERATIONS == 100, "p99 is the second largest of 100");
 static struct peer_timing second[2];
+static uint32_t ipc_ticks[AOS_CHILD_GENERATIONS][2];
+
+/* Rank after the last generation. Preserve first occurrence for ties. */
+static void rank_direct_calls(void)
+{
+    for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; ++i) {
+        for (unsigned mode = 0; mode < 2; ++mode) {
+            uint32_t total = samples[i][mode], ipc = ipc_ticks[i][mode];
+            struct peer_timing t = { i + 1u, ipc, total - ipc, 0, total };
+            if (total > slowest[mode].total) {
+                second[mode] = slowest[mode];
+                slowest[mode] = t;
+            } else if (total > second[mode].total) {
+                second[mode] = t;
+            }
+        }
+    }
+}
 static uint64_t pending_since;
 #ifdef AGENTOS_TRACE_EARLY
 struct early_trace { uint32_t at, age, resumed, consumed; };
@@ -545,16 +563,13 @@ static void peer_probe(uint64_t generation)
             serial_log_putc(&log_channel, '\n');
             fail("[child-spawn-parent] FAIL peer deadline\n");
         }
-        if (elapsed > slowest[trace].total) {
 #ifdef AGENTOS_TRACE_PAIRED
-            second[trace] = slowest[trace];
-#endif
+        if (returned <= start || returned > end)
+            fail("[child-spawn-parent] FAIL direct IPC clock\n");
+        ipc_ticks[generation - 1][trace] = (uint32_t)(returned - start);
+#else
+        if (elapsed > slowest[trace].total)
             slowest[trace] = observation;
-        }
-#ifdef AGENTOS_TRACE_PAIRED
-        else if (elapsed > second[trace].total) {
-            second[trace] = observation;
-        }
 #endif
         samples[generation - 1][trace] = (uint32_t)elapsed;
 #ifdef AGENTOS_TRACE_ADJACENT
@@ -1147,6 +1162,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     serial_log_puts(&log_channel, "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections verified\n");
 #endif
 #endif
+#ifdef AGENTOS_TRACE_PAIRED
+    rank_direct_calls();
+#endif
     report_peer("peer-phases ", 0, &slowest[0]);
     report_peer("peer-phases ", 1, &slowest[1]);
 #ifdef AGENTOS_TRACE_PAIRED
@@ -1161,6 +1179,15 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         serial_log_putc(&log_channel, ' ');
         decimal(samples[i][1]);
         serial_log_putc(&log_channel, '\n');
+#ifdef AGENTOS_TRACE_PAIRED
+        begin_numeric_row(AOS_CHILD_IPC_PREFIX);
+        decimal(i + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(ipc_ticks[i][0]);
+        serial_log_putc(&log_channel, ' ');
+        decimal(ipc_ticks[i][1]);
+        serial_log_putc(&log_channel, '\n');
+#endif
 #ifdef AGENTOS_TRACE_BATCH
         begin_numeric_row(AOS_CHILD_BATCH_PREFIX);
         decimal(i + 1u);
