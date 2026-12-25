@@ -5,11 +5,42 @@
 #define AGENTOS_TEST_HOST 1
 #define AGENTOS_LOG_RING_TEST 1
 #include "../../services/serial-mux/serial_pd.c"
+#include "contracts/serial_status_frame.h"
 
 static uint32_t regs[1024];
 static uint8_t page[2][SERIAL_TRANSFER_PAGE];
 static sel4_msg_t req, rep;
 static const sel4_badge_t owner = SERIAL_TRANSFER_BADGE(0);
+
+/* Flip every bit in both response shapes. Only success payload fields
+ * may vary freely. Wrong values within them are the caller's concern. */
+static void check_status_frames(void)
+{
+    for (unsigned denied = 0; denied < 2; denied++) {
+        uint64_t label = denied ? SEL4_ERR_BAD_ARG : SEL4_ERR_OK;
+        uint64_t mr[8] = { label, denied ? 4 : sizeof(struct serial_reply_status),
+            denied ? SERIAL_ERR_BAD_SLOT : SERIAL_OK };
+        assert(serial_status_frame_valid(label, 8, 0, 0, mr));
+        for (unsigned bit = 0; bit < 64; bit++) {
+            uint64_t mask = UINT64_C(1) << bit;
+            assert(!serial_status_frame_valid(label ^ mask, 8, 0, 0, mr));
+            assert(!serial_status_frame_valid(label, 8 ^ mask, 0, 0, mr));
+            assert(!serial_status_frame_valid(label, 8, mask, 0, mr));
+            assert(!serial_status_frame_valid(label, 8, 0, mask, mr));
+            for (unsigned i = 0; i < 8; i++) {
+                mr[i] ^= mask;
+                bool data = !denied && ((i == 2 && bit >= 32) ||
+                                        i == 3 || (i == 4 && bit < 32));
+                assert(serial_status_frame_valid(label, 8, 0, 0, mr) == data);
+                mr[i] ^= mask;
+            }
+        }
+        mr[0] |= UINT64_C(1) << 32;
+        assert(!serial_status_frame_valid(mr[0], 8, 0, 0, mr));
+    }
+    puts("PASS: PL011 status receipt header and payload mutations");
+}
+
 
 static uint32_t dispatch(uint32_t op, uint32_t length, uint32_t value)
 {
@@ -320,6 +351,7 @@ static void check_reservations(void)
 
 int main(void)
 {
+    check_status_frames();
     const uint64_t ops[] = {MSG_SERIAL_OPEN, MSG_SERIAL_CLOSE, MSG_SERIAL_STATUS,
                             MSG_SERIAL_READ, MSG_SERIAL_WRITE, MSG_SERIAL_CONFIGURE};
     const uint64_t sizes[] = {sizeof(struct serial_req_open), sizeof(struct serial_req_close),

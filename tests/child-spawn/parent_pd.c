@@ -68,6 +68,7 @@
 #include "contracts/child_spawn_contract.h"
 #include "sel4_ipc.h"
 #include "serial_log.h"
+#include "contracts/serial_status_frame.h"
 
 static serial_log_t log_channel = {.ep = PD_CNODE_SLOT_SERIAL_EP};
 
@@ -157,6 +158,25 @@ static void require_absent(seL4_CPtr cnode, seL4_CPtr slot, unsigned bits)
             cnode, slot, bits, seL4_AllRights) != seL4_FailedLookup) {
         fail("[child-spawn-parent] FAIL unexpected capability\n");
     }
+}
+
+/* Keep both sides of the timing comparison on the same full-frame path.
+ * A short reply can leave stale request words in the IPC buffer. */
+static inline void status_call(const sel4_msg_t *req, sel4_msg_t *rep)
+{
+    _Static_assert(_SEL4_MR_COUNT == 8 && sizeof(seL4_Word) == 8, "PL011 frame");
+    _sel4_msg_to_mrs(req);
+    seL4_MessageInfo_t info = seL4_Call(log_channel.ep,
+        seL4_MessageInfo_new(MSG_SERIAL_STATUS, 0, 0, _SEL4_MR_COUNT));
+    uint64_t mr[8];
+    for (unsigned i = 0; i < 8; ++i) mr[i] = seL4_GetMR(i);
+    if (!serial_status_frame_valid(seL4_MessageInfo_get_label(info),
+            seL4_MessageInfo_get_length(info), seL4_MessageInfo_get_extraCaps(info),
+            seL4_MessageInfo_get_capsUnwrapped(info), mr))
+        fail("[child-spawn-parent] FAIL noncanonical serial status reply\n");
+    rep->opcode = (uint32_t)mr[0];
+    rep->length = (uint32_t)mr[1];
+    __builtin_memcpy(rep->data, mr + 2, sizeof(rep->data));
 }
 
 /* Query the existing UART service while this parent's private untyped
@@ -251,7 +271,7 @@ static void stalled_drain(sel4_msg_t *req)
             fail("[child-spawn-parent] FAIL overwrote retained trace\n");
     sel4_msg_t reply = {0};
     start = ticks();
-    sel4_call(log_channel.ep, req, &reply);
+    status_call(req, &reply);
     if (ticks() - start >= AOS_CHILD_PEER_HZ || reply.opcode != SEL4_ERR_OK ||
         reply.length != sizeof(struct serial_reply_status) ||
         serial_log_rd32(reply.data, 0) != SERIAL_OK ||
@@ -299,7 +319,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
             unsigned deny = (i + generation) % 16 == 0;
             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
             sel4_msg_t rep = {0};
-            sel4_call(log_channel.ep, req, &rep);
+            status_call(req, &rep);
             if (deny) {
                 if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
                     serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
@@ -413,7 +433,7 @@ static void peer_probe(uint64_t generation)
         /* Slot zero is in the collector page, not this client page. */
         *(volatile uint64_t *)AGENTOS_SERIAL_SHMEM_VA = UINT64_C(0x9b5fd7a1e583c492);
 #endif
-        sel4_call(log_channel.ep, &req, &rep);
+        status_call(&req, &rep);
         if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
             serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
             fail("[child-spawn-parent] FAIL foreign serial status\n");
@@ -442,7 +462,7 @@ static void peer_probe(uint64_t generation)
     for (unsigned j = 0; j < 2; ++j) {
         unsigned trace = (generation + j) & 1u;
         uint64_t start = ticks();
-        sel4_call(log_channel.ep, &req, &rep);
+        status_call(&req, &rep);
         uint64_t returned = ticks(), published = returned;
         if (rep.opcode != SEL4_ERR_OK ||
             rep.length != sizeof(struct serial_reply_status) ||
@@ -519,7 +539,7 @@ static void peer_probe(uint64_t generation)
         const unsigned flags = generation >= 95 ? SERIAL_ERR_RX_DROPPED : 0;
 #endif
         serial_log_wr32(req.data, 0, log_channel.slot);
-        sel4_call(log_channel.ep, &req, &rep);
+        status_call(&req, &rep);
         if (rep.opcode != SEL4_ERR_OK || rep.length != sizeof(struct serial_reply_status) ||
             serial_log_rd32(rep.data, 0) != SERIAL_OK ||
             serial_log_rd32(rep.data, 8) != count || serial_log_rd32(rep.data, 16) != flags)
@@ -1110,6 +1130,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
 #endif
     }
+#ifdef AGENTOS_TRACE_BATCH
+    serial_log_puts(&log_channel, "[child-spawn-parent] PL011 status replies verified v1\n");
+#endif
     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
 #ifdef AGENTOS_TRACE_BATCH
 #ifdef AGENTOS_TRACE_PAIRED
@@ -1173,7 +1196,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     probe.opcode = MSG_SERIAL_STATUS;
     probe.length = sizeof(struct serial_req_status);
     for (unsigned i = probe.length; i < sizeof(probe.data); ++i) probe.data[i] = 0xa5;
-    sel4_call(log_channel.ep, &probe, &answer);
+    status_call(&probe, &answer);
     if (answer.opcode != SEL4_ERR_OK || answer.length != sizeof(struct serial_reply_status) ||
         serial_log_rd32(answer.data, 0) != SERIAL_OK)
         fail("[child-spawn-parent] FAIL malformed header closed slot\n");

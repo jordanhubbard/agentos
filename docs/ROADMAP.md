@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+The [full-width serial reply campaign](qualification/dec25/trace-status-reply/README.md)
+rejected six malformed response variants. Of 30 ordinary boots, 29
+completed and five met all six cost limits. One crossed the deadline
+before signaling the collector. Trace cost remains open in #492.
+
 The [migration storage regression](qualification/dec25/storage-identity/README.md)
 rejected all 12 local gate and disk substitutions (#512). The controller
 still needs exclusive control of the export directory. Trace cost (#492)

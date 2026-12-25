@@ -1,0 +1,6 @@
+Use the full eight-word PL011 ABI on both arms. Validate the actual returned
+label, word and cap counts, full-width status and length, payload result,
+and zero tail. Require rejection of a high length bit on Arm, and compare
+with the unmodified requester. Keep ordered decisions, loss, authority,
+stall and recovery, one second and strict 5/10 percent paired costs.
+Do not admit a fault-injected image or pilot as a 30-boot qualification.

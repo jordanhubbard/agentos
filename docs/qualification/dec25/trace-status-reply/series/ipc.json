@@ -1,0 +1,326 @@
+[
+  {
+    "boot": 1,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2415110,
+      "plain_total_p99": 1882743,
+      "traced_total_p99": 2415423,
+      "upper_ticks": 2415110
+    },
+    "log_sha256": "d763190e36fac6d6114f0095e1b533cc913e745fafd5fc15b92d8866705d94f7"
+  },
+  {
+    "boot": 2,
+    "direct": null,
+    "log_sha256": "e54ef46744de1828e8cd23aba52e177d68c645c9d92b798c89ca896a335029de"
+  },
+  {
+    "boot": 3,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 92923,
+      "plain_total_p99": 2872809,
+      "traced_total_p99": 3133878,
+      "upper_ticks": 2887807
+    },
+    "log_sha256": "b2cacb03a4d8fe6b0cc3d024f7a4107018a76d4ef97f8f48c87c07d91c4d5a14"
+  },
+  {
+    "boot": 4,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2397249,
+      "plain_total_p99": 192004,
+      "traced_total_p99": 2397546,
+      "upper_ticks": 2397249
+    },
+    "log_sha256": "c45559cd29b215e110d768379032709e5ac5b456ca098fe3579d2684980c6bb8"
+  },
+  {
+    "boot": 5,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 83262,
+      "plain_total_p99": 1524152,
+      "traced_total_p99": 83515,
+      "upper_ticks": 83262
+    },
+    "log_sha256": "b0e3f95078c8d5dbe2f0b3d6e58c8f3bdbea5571ccb9590b1ee8814ea27706be"
+  },
+  {
+    "boot": 6,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 26257,
+      "plain_total_p99": 116217,
+      "traced_total_p99": 36039,
+      "upper_ticks": 28275
+    },
+    "log_sha256": "5dff0f74e74937fb818926fe7b9774a8743d46d837db4d6dd4fe577602f8c7d8"
+  },
+  {
+    "boot": 7,
+    "direct": {
+      "ipc_only_vs_plain_total": "indeterminate",
+      "lower_ticks": 3314,
+      "plain_total_p99": 803272,
+      "traced_total_p99": 2889885,
+      "upper_ticks": 1616716
+    },
+    "log_sha256": "2f9f0cd2848a0e2ec1850bce953661e63e07d22d7d3f7cea3c69241d61db562d"
+  },
+  {
+    "boot": 8,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2931529,
+      "plain_total_p99": 812573,
+      "traced_total_p99": 2931846,
+      "upper_ticks": 2931529
+    },
+    "log_sha256": "ae03c64edd840e4d62e07687ba32e36b7c75ac7e493ec27ccbefe8c3a25aeedb"
+  },
+  {
+    "boot": 9,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 253724,
+      "plain_total_p99": 647338,
+      "traced_total_p99": 254053,
+      "upper_ticks": 253724
+    },
+    "log_sha256": "a2cdce769f26c4ad5444939e65cd85a045f3a11ddd0529f1421ba17f05a91ac1"
+  },
+  {
+    "boot": 10,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2740039,
+      "plain_total_p99": 107024,
+      "traced_total_p99": 2740501,
+      "upper_ticks": 2740039
+    },
+    "log_sha256": "db34d25cf57e23ce27f5c93100d48fbd0fdda9b86ac52239f6390cec8280ca28"
+  },
+  {
+    "boot": 11,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 2241890,
+      "plain_total_p99": 2062367,
+      "traced_total_p99": 2242246,
+      "upper_ticks": 2241890
+    },
+    "log_sha256": "b7a3cb176131b6d32cdce4a64ae440805cd550eb36b92cfbd5a366a92b6190d0"
+  },
+  {
+    "boot": 12,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 2910873,
+      "plain_total_p99": 2734871,
+      "traced_total_p99": 2911202,
+      "upper_ticks": 2910873
+    },
+    "log_sha256": "fa7858d553c3b705f27c48809bb72c603f8d09d6a5669b3583225ee41498fde5"
+  },
+  {
+    "boot": 13,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2493463,
+      "plain_total_p99": 1751112,
+      "traced_total_p99": 2493880,
+      "upper_ticks": 2493463
+    },
+    "log_sha256": "2ff660db2d17fb9f1d90dd5a375964e38fba0418c4283ade61fd7f993e535989"
+  },
+  {
+    "boot": 14,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2895033,
+      "plain_total_p99": 1339245,
+      "traced_total_p99": 2895330,
+      "upper_ticks": 2895033
+    },
+    "log_sha256": "029fa6eb6522471aa6066862df2dac6fb1daada89fdb1e2e53241e2cf88a1921"
+  },
+  {
+    "boot": 15,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 1532107,
+      "plain_total_p99": 1201104,
+      "traced_total_p99": 1532464,
+      "upper_ticks": 1532107
+    },
+    "log_sha256": "d365d89370e35679b82d22e6557aac20ddaee2f363fa81a1675bd1c1356248b5"
+  },
+  {
+    "boot": 16,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 2910531,
+      "plain_total_p99": 2758463,
+      "traced_total_p99": 2910870,
+      "upper_ticks": 2910531
+    },
+    "log_sha256": "fab424a3e571fec9dd924ec7bb1c2e822994877d4ab42f2d6229b0dfac032480"
+  },
+  {
+    "boot": 17,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 7253,
+      "plain_total_p99": 2298348,
+      "traced_total_p99": 2037451,
+      "upper_ticks": 151525
+    },
+    "log_sha256": "0a5459bda6356152f8d4faf339a645a74e2f54d69348656005bb474537e6b07b"
+  },
+  {
+    "boot": 18,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 2864697,
+      "plain_total_p99": 2851958,
+      "traced_total_p99": 2865051,
+      "upper_ticks": 2864697
+    },
+    "log_sha256": "fa18c6d596769a6b51e7bf1a00c972ecf12de453a02415089a8bf376a76b8601"
+  },
+  {
+    "boot": 19,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2758548,
+      "plain_total_p99": 187243,
+      "traced_total_p99": 2758887,
+      "upper_ticks": 2758548
+    },
+    "log_sha256": "e7ddc49dd6c505f0c59ed41f2420f9efb02640befd2c0e298de571b3e05cbf92"
+  },
+  {
+    "boot": 20,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 2819189,
+      "plain_total_p99": 2782224,
+      "traced_total_p99": 2819521,
+      "upper_ticks": 2819189
+    },
+    "log_sha256": "1660a65ac97fd4131d4d61b1bbf7834cd251e5316b2d85c6fd2ea248dab40179"
+  },
+  {
+    "boot": 21,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 174742,
+      "plain_total_p99": 841401,
+      "traced_total_p99": 175041,
+      "upper_ticks": 174742
+    },
+    "log_sha256": "7aa2e19a80056e8637db52f9a7f3f73915fd59dc3233117397d00311d890f537"
+  },
+  {
+    "boot": 22,
+    "direct": {
+      "ipc_only_vs_plain_total": "indeterminate",
+      "lower_ticks": 6124,
+      "plain_total_p99": 34038,
+      "traced_total_p99": 2822267,
+      "upper_ticks": 207975
+    },
+    "log_sha256": "d0ba933e63c2dc7ba0cf10a7cd0d06935c0d6234f4772defc45e8202972bbb03"
+  },
+  {
+    "boot": 23,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2892436,
+      "plain_total_p99": 76915,
+      "traced_total_p99": 2892736,
+      "upper_ticks": 2892436
+    },
+    "log_sha256": "6e5240ab2c1b50df3ae1701698c19fb58b4687b97a18e78c6bc4b726d7997e4c"
+  },
+  {
+    "boot": 24,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 953303,
+      "plain_total_p99": 2710139,
+      "traced_total_p99": 954566,
+      "upper_ticks": 953303
+    },
+    "log_sha256": "55eab54eecbaeebb6b6867aa7e3c4bb5b4afc62faa63af9176bf321bb9311d47"
+  },
+  {
+    "boot": 25,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2494660,
+      "plain_total_p99": 2076524,
+      "traced_total_p99": 2494949,
+      "upper_ticks": 2494660
+    },
+    "log_sha256": "a912a3d29326248aca3f2d37048a4cd366a169519f74c3a5066685fdfbfb36cf"
+  },
+  {
+    "boot": 26,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 1636922,
+      "plain_total_p99": 2840827,
+      "traced_total_p99": 1637296,
+      "upper_ticks": 1636922
+    },
+    "log_sha256": "530e3d752cc95577e411998886e1e034f6ffafc0287cb033b0fc8bb665afec80"
+  },
+  {
+    "boot": 27,
+    "direct": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2846619,
+      "plain_total_p99": 2227204,
+      "traced_total_p99": 2846975,
+      "upper_ticks": 2846619
+    },
+    "log_sha256": "11cf3ab27566ae54efc1a63379d8810101d5eab5b11cd9739e1af2a0b2262e3c"
+  },
+  {
+    "boot": 28,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 5193,
+      "plain_total_p99": 2750782,
+      "traced_total_p99": 56362,
+      "upper_ticks": 36355
+    },
+    "log_sha256": "eb875ed547761f33f9c0cda6263afb89f0affee80b533a5541f1090f683230e4"
+  },
+  {
+    "boot": 29,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 5132,
+      "plain_total_p99": 2838257,
+      "traced_total_p99": 2903196,
+      "upper_ticks": 2846358
+    },
+    "log_sha256": "e4a16e69c979ede781afd58faf4e87b291fc6e63176b0cdcb28d64bbd667dd91"
+  },
+  {
+    "boot": 30,
+    "direct": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 2822667,
+      "plain_total_p99": 2908005,
+      "traced_total_p99": 2837832,
+      "upper_ticks": 2822667
+    },
+    "log_sha256": "bec32fdd419485ac73c26c9a43edac8e7271a9cd05a22a2fd76d8f7494951cdc"
+  }
+]

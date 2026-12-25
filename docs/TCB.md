@@ -3126,3 +3126,11 @@ access. Root checks the fault badge, address and direction on the TCB
 presented by the parent. The parent is trusted to present the correct
 thread. No general sandbox, DMA or kernel proof follows from this
 [test](qualification/dec24/child-handoff/README.md).
+
+In the [PL011 pressure test](qualification/dec25/trace-status-reply/README.md)
+the requester checks STATUS reply metadata and raw words before narrowing
+them. Only the expected success and bad-slot shapes are admissible.
+The test still trusts the serial service to report true counter values,
+and trusts the measured image and launcher. A diagnostic line alone
+cannot authenticate an image or prove that every reply was checked.
+Other users of generic IPC still need protocol-specific reply checks.

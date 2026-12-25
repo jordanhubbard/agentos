@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Status receipt validation](dec25/trace-status-reply/README.md) checks the
+raw PL011 reply in both timed arms. The series reader requires a current
+receipt for each boot in images.json. Replays of older images still yield
+historical measurements. The latest 30-boot series failed with one
+deadline miss and only five complete cost passes.
+
 [Bounded turns](dec25/trace-fair/README.md) reduced the records sent before a
 pending peer from 18 to four in a synchronized Arm test. Run `make test-log-fairness`.
 This measures service order. The paired cost limits remain separate.

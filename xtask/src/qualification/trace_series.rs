@@ -333,6 +333,7 @@ struct Launch {
     savings: Option<Value>,
     boot: usize,
     priorities_verified: bool,
+    status_replies_verified: bool,
     log_sha256: Option<String>,
     images: Option<trace_image::Identity>,
 }
@@ -424,6 +425,7 @@ fn read_capture(
         .into();
     row["schedule_verified"] = super::super::trace_schedule(serial).is_ok().into();
     launch.priorities_verified = super::super::live_trace_schedule(serial).is_ok();
+    launch.status_replies_verified = super::super::verify_status_receipt(serial).is_ok();
     let ipc = if matches!(profile, Profile::Paired | Profile::Adjacent) {
         bounds::estimate(&row["publication"], &key[0].1)?
     } else {
@@ -627,6 +629,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         launches.iter().all(|launch| launch.priorities_verified),
         "unverified trace priorities, see images.json"
     );
+    ensure!(
+        launches.iter().all(|launch| launch.status_replies_verified),
+        "unverified serial status replies, see images.json"
+    );
     if require_ranks {
         bounds::require_complete(&launches)?;
     }
@@ -652,6 +658,36 @@ mod calls;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reject_narrowed_status_replies() -> Result<()> {
+        use super::super::super::{verify_status_receipt, STATUS_RECEIPT};
+        use std::io::Read;
+
+        let mut raw = String::new();
+        flate2::read::GzDecoder::new(
+            &include_bytes!("../../../docs/qualification/dec25/trace-status-reply/before.log.gz")[..],
+        )
+        .read_to_string(&mut raw)?;
+        // The old launcher passed all 100 pairs despite the driver's
+        // injected high length bit. Historical timings remain readable.
+        measurements(&raw, Profile::Paired)?;
+        let serial = verified_serial(&raw)?;
+        assert!(verify_status_receipt(serial).is_err());
+        let mark = "[child-spawn-parent] OK: 100 paired serial samples";
+        let marked = serial.replacen(mark, &format!("{STATUS_RECEIPT}\n{mark}"), 1);
+        verify_status_receipt(&marked)?;
+        for invalid in [
+            format!("{serial}\n{STATUS_RECEIPT}\n"),
+            format!("{marked}\n{STATUS_RECEIPT}\n"),
+            marked.replace(STATUS_RECEIPT, &format!("echo {STATUS_RECEIPT}")),
+            marked.replace("replies verified v1", "replies verified v2"),
+            marked.replace(mark, "missing"),
+        ] {
+            assert!(verify_status_receipt(&invalid).is_err());
+        }
+        Ok(())
+    }
+
     #[test]
     fn reject_crossed_or_guest_supplied_launcher_timings() -> Result<()> {
         use std::io::Read;

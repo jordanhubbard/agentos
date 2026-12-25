@@ -6993,6 +6993,7 @@ fn check_child_spawn(
         println!("[xtask:test] peer timing {costs}");
         if trace_batch_enabled() {
             live_trace_schedule(&log)?;
+            verify_status_receipt(&log)?;
             check_pressure_order(&log)?;
             println!("[xtask:test] batch timing {}", batch_costs(&log)?);
             if let Some(paired) = profile_costs(&log, trace_paired(), trace_adjacent())? {
@@ -7091,6 +7092,30 @@ fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
 }
 
 const TRACE_BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235";
+
+const STATUS_RECEIPT: &str = "[child-spawn-parent] PL011 status replies verified v1";
+
+fn verify_status_receipt(log: &str) -> anyhow::Result<()> {
+    const DONE: &str =
+        "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz";
+    let mut seen = false;
+    let mut done = false;
+    for line in log.lines() {
+        if line.contains("PL011 status replies") {
+            anyhow::ensure!(
+                !seen && !done && line == STATUS_RECEIPT,
+                "invalid status receipt"
+            );
+            seen = true;
+        }
+        if line == DONE {
+            anyhow::ensure!(seen && !done, "missing or misplaced status receipt");
+            done = true;
+        }
+    }
+    anyhow::ensure!(done, "missing serial completion");
+    Ok(())
+}
 
 fn live_trace_schedule(log: &str) -> anyhow::Result<()> {
     trace_schedule(log)?;

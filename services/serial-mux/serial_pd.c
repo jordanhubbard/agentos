@@ -50,20 +50,7 @@
 #include <string.h>
 
 typedef unsigned long      seL4_CPtr;
-typedef unsigned long long sel4_badge_t;
-
-typedef struct {
-    uint32_t opcode;
-    uint32_t length;
-    uint8_t  data[48];
-} sel4_msg_t;
-
-#define SEL4_ERR_OK          0u
-#define SEL4_ERR_INVALID_OP  1u
-#define SEL4_ERR_BAD_ARG     4u
-#define SEL4_ERR_NO_MEM      5u
-#define SEL4_ERR_BUSY        6u
-#define SEL4_ERR_FORBIDDEN    9u
+#include "sel4_msg_types.h"
 
 typedef uint32_t (*sel4_handler_fn)(sel4_badge_t badge,
                                      const sel4_msg_t *req,
