@@ -1,0 +1,28 @@
+--- a/platform/include/platform/log_ring.h
++++ b/platform/include/platform/log_ring.h
+@@ -49,10 +49,11 @@
+         head += len;
+         if (head == AOS_LOG_DATA) head = 0;
+     } else {
+-        for (uint32_t i = 0; i < n; i++) {
+-            ring->data[head++] = (uint8_t)record[i];
+-            if (head == AOS_LOG_DATA) head = 0;
+-        }
++        uint32_t to_end = AOS_LOG_DATA - head;
++        uint32_t first = n < to_end ? n : to_end;
++        if (first) __builtin_memcpy(ring->data + head, record, first);
++        if (n > first) __builtin_memcpy(ring->data, record + first, n - first);
++        head = first == to_end ? n - first : head + first;
+     }
+     __atomic_store_n(&ring->head, head, __ATOMIC_RELEASE);
+     if (n != len) __atomic_fetch_add(&ring->lost_writes, 1u, __ATOMIC_RELEASE);
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1115,6 +1115,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab two span append\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence

@@ -23,6 +23,12 @@ qualification-log-cost:
 	@$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Iplatform/include tests/platform/log_cost.c -o $(BUILD_TMP_DIR)/log-cost
 	@$(BUILD_TMP_DIR)/log-cost
 
+.PHONY: qualification-log-boundaries
+qualification-log-boundaries:
+	@mkdir -p $(BUILD_TMP_DIR)
+	@$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Iplatform/include tests/platform/log_boundaries.c -o $(BUILD_TMP_DIR)/log-boundaries
+	@$(BUILD_TMP_DIR)/log-boundaries
+
 .PHONY: qualification-cluster
 qualification-cluster:
 	cargo xtask qualify cluster

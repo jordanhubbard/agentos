@@ -604,3 +604,41 @@ fn serial_pilots(profile: &str, marker: &str) -> Result<()> {
     }
     pilots.verify(3, &dir.join("data.jsonl"))
 }
+
+#[test]
+fn two_span_trace_append() -> Result<()> {
+    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
+    let dir = archive().join("../trace-wrap");
+    let mut pilots = Pilots::default();
+    for run in ["wrap-1", "wrap-2", "wrap-3"] {
+        let raw = read_receipt(&dir, run, 0)?;
+        let serial = verified_serial(&raw)?;
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, true)?;
+        live_trace_schedule(serial)?;
+        ensure!(serial
+            .lines()
+            .filter(|s| s.starts_with("[child-spawn-parent] lab "))
+            .eq(["[child-spawn-parent] lab two span append"]));
+        pilots.record(run, &raw, serial)?;
+    }
+    pilots.verify(3, &dir.join("data.jsonl"))?;
+    for compiler in ["clang", "gcc"] {
+        for variant in ["candidate", "original"] {
+            let raw = fs::read_to_string(dir.join(format!("{variant}-{compiler}.jsonl")))?;
+            ensure!(raw.lines().count() == 32 * 8);
+            for (i, line) in raw.lines().enumerate() {
+                let row: Value = serde_json::from_str(line)?;
+                let round = i / 8;
+                let mode = (round + i % 8) % 8;
+                assert_eq!(row["round"], round);
+                assert_eq!(row["length"], if mode & 1 == 0 { 19 } else { 75 });
+                assert_eq!(row["wrap"], (mode >> 1) & 1);
+                assert_eq!(row["partial"], mode >> 2);
+                assert_eq!(row["operations"], 100000);
+                ensure!(row["elapsed_ns"].as_u64().is_some_and(|n| n > 0));
+            }
+        }
+    }
+    Ok(())
+}
