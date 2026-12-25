@@ -1,0 +1,8 @@
+2952ce12. Compare original, half and quarter periods for requester and
+collector with IRQ-funded serial and sporadic requester. Keep 4% each,
+serial 2ms/50ms, binding, priorities, maximum refills, full STATUS,
+same progress, pressure, 32 drops, restart, one notification, clock
+and 1s deadline. Require three functional and six-cost passes per variant
+before promotion testing. Strictly less than 5% median rate loss, 10% p99
+increase in direct, batch and combined. Also compare absolute p99 and
+elapsed drains. Reject experiments for ordinary cost qualification.

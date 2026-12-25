@@ -7459,6 +7459,32 @@ fn profile_costs(
     notification_costs(log, paired, adjacent, false)
 }
 
+// Use the same generation-indexed evidence for the live deadline check
+// and the offline breakdown. Don't silently drop a truncated extra record.
+fn drain_ticks(log: &str, paired: bool) -> anyhow::Result<Vec<u32>> {
+    let mut ticks = Vec::new();
+    for line in log
+        .lines()
+        .filter(|s| s.trim_start().starts_with("peer-drain"))
+    {
+        let (generation, elapsed) = line
+            .strip_prefix("peer-drain ")
+            .and_then(|s| s.split_once(' '))
+            .context("malformed drain interval")?;
+        let elapsed = elapsed.parse::<u32>()?;
+        anyhow::ensure!(
+            generation.parse::<usize>()? == ticks.len() + 1 && (1..62_500_000).contains(&elapsed),
+            "invalid paired drain interval"
+        );
+        ticks.push(elapsed);
+    }
+    anyhow::ensure!(
+        ticks.len() == if paired { 100 } else { 0 },
+        "wrong drain count"
+    );
+    Ok(ticks)
+}
+
 fn notification_costs(
     log: &str,
     paired: bool,
@@ -7496,10 +7522,7 @@ fn notification_costs(
     } else {
         PAIR_SIGNALS
     };
-    let rows: Vec<_> = log
-        .lines()
-        .filter_map(|l| l.strip_prefix("peer-drain "))
-        .collect();
+    let mut delays = drain_ticks(log, paired)?;
     anyhow::ensure!(
         log.lines()
             .filter(|l| l.starts_with("[child-spawn-parent] paired trace publication"))
@@ -7507,8 +7530,7 @@ fn notification_costs(
             && (early
                 || !log
                     .lines()
-                    .any(|l| l.starts_with("early-wake") || l == trace_wake::LAB))
-            && rows.len() == if paired { 100 } else { 0 },
+                    .any(|l| l.starts_with("early-wake") || l == trace_wake::LAB)),
         "wrong trace notification profile"
     );
     if !paired {
@@ -7526,14 +7548,11 @@ fn notification_costs(
     });
     let (mut base, mut trace) = timing_rows(log, "peer-ticks ")?;
     let (plain, charged) = timing_rows(log, "batch-ticks ")?;
-    let mut delays = Vec::new();
-    for (i, row) in rows.iter().enumerate() {
+    for (i, &delay) in delays.iter().enumerate() {
         anyhow::ensure!(
             outcomes.next() == Some("peer") && outcomes.next() == Some("batch"),
             "out of order paired records"
         );
-        let (generation, delay) = row.split_once(' ').context("missing drain interval")?;
-        let delay = delay.parse::<u32>()?;
         // Only the original interleaved profile includes a plain
         // transaction segment between publication and consumption.
         let intervening = match &windows {
@@ -7550,13 +7569,9 @@ fn notification_costs(
         base[i] += plain[i];
         trace[i] += charged[i];
         anyhow::ensure!(
-            generation.parse::<usize>()? == i + 1
-                && delay >= trace[i] + intervening
-                && delay < 62_500_000
-                && base[i] < 62_500_000,
+            delay >= trace[i] + intervening && base[i] < 62_500_000,
             "invalid paired drain interval"
         );
-        delays.push(delay);
     }
     anyhow::ensure!(outcomes.next().is_none(), "extra paired record");
     delays.sort_unstable();

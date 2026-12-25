@@ -1,0 +1,4 @@
+Half and quarter requester/collector pilots still had traced batch p99
+differences near 50 ms. Also shorten the serial scheduling context while
+preserving the 4% share. Use the same experimental bindings and gates.
+Test all three at 1 ms per 25 ms and 500 us per 12.5 ms, three boots each.

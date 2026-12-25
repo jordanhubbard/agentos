@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Delivery timing](dec25/trace-cadence/README.md) separates traced work,
+intervening plain calls and transition time in delivery.json. Four of 15
+experimental Arm boots met all six costs. Keep ordinary scheduling.
+
 [IRQ and requester scheduling](dec25/trace-irq-refills/README.md) preserved
 full-width STATUS checks. The receive pressure test now challenges 1,300
 malformed calls and verifies every word of each rejection. Keep the

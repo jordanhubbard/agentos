@@ -54,6 +54,10 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[Arm delivery timing](qualification/dec25/trace-cadence/README.md)
+records the longest completed drain intervals and rejects truncated
+records. No scheduling variant met every cost on three boots.
+
 [Malformed STATUS under IRQ load](qualification/dec25/trace-irq-refills/README.md)
 passed on two identical clean Arm images. Five disposable driver faults
 were detected. The scheduling experiments leave #492 open.

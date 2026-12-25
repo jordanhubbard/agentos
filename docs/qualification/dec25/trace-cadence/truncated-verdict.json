@@ -1,0 +1,8 @@
+{
+  "functional": 28,
+  "first": {
+    "functional": false,
+    "error": "malformed drain interval",
+    "log_sha256": null
+  }
+}

@@ -131,6 +131,9 @@ type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 #[path = "trace_savings.rs"]
 mod savings;
 
+#[path = "trace_delivery.rs"]
+mod delivery;
+
 // With 100 samples at most one traced observation may reach 110% of
 // control p99. Keep every crossing, including ties, in generation order.
 // This diagnostic never changes the timings or the qualification verdict.
@@ -349,6 +352,8 @@ use super::super::trace_image;
 #[derive(Default, serde::Serialize)]
 struct Launch {
     #[serde(skip)]
+    delivery: Option<Value>,
+    #[serde(skip)]
     cutoff: Option<Value>,
     #[serde(skip)]
     summaries_match: Option<bool>,
@@ -465,10 +470,16 @@ fn read_capture(
         .then(|| long_pairs(&key))
         .transpose()?;
     let crossings = pairs.as_ref().map(|_| tail_crossings(&key));
+    let delivery = if profile == Profile::Paired {
+        Some(delivery::breakdown(serial, &key)?)
+    } else {
+        None
+    };
     let savings = crossings
         .as_ref()
         .map(|limits| savings::report(&key, limits));
     ensure!(seen.insert(key), "duplicate guest timing series");
+    launch.delivery = delivery;
     launch.crossings = crossings;
     launch.savings = savings;
     launch.long_pairs = pairs;
@@ -554,6 +565,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     )?;
     let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
     if profile == Profile::Paired {
+        fs::write(
+            run.dir.join("delivery.json"),
+            serde_json::to_vec_pretty(&delivery::report(&launches))?,
+        )?;
         let cutoffs: Vec<_> = launches
             .iter()
             .filter_map(|l| {

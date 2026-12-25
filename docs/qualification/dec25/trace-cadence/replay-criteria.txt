@@ -1,0 +1,7 @@
+For every completed ordinary paired boot reconstruct all 100 intervals
+through observed consumption from the direct, interposed plain, traced
+batch and transition times. Show the worst two drains and every transition
+at least 25 ms. Odd generations interpose a plain direct call, even ones
+a plain batch. Reject duplicate, damaged and reordered drain rows, negative
+residuals and deadline equality. Do not report partial boots as zero waits.
+Preserve earlier series verdicts and check the prior 30-boot replay.
