@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Retention under stall](dec25/trace-halfword/README.md) checks every
+fragment between the 32-write loss report and recovery. The old host
+accepted a substituted byte in QEMU. Both live and replay readers now
+check the retained payload. Keep the original append implementation.
+
 [Deadline diagnosis](dec25/trace-skew/README.md) checks ordered peer and
 batch records even on failed boots. A substituted approval before a
 stall invalidates timing attribution. Neither staggered endpoint schedule

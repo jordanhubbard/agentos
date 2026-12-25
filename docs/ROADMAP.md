@@ -54,6 +54,10 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+The [full-ring regression](qualification/dec25/trace-halfword/README.md)
+catches a damaged retained byte despite matching loss and recovery
+messages. None of three aligned-copy trials passed every cost in #492.
+
 The [staggered period trials](qualification/dec25/trace-skew/README.md)
 completed all nine ordinary boots. None met all six cost limits. The host
 reader now checks partial collector output before diagnosing a timeout.

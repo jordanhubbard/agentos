@@ -33,6 +33,12 @@ fn verified_serial(log: &str) -> Result<&str> {
 }
 
 fn framed_serial(log: &str) -> Result<&str> {
+    let serial = serial_payload(log)?;
+    super::super::check_pressure_order(serial)?;
+    Ok(serial)
+}
+
+fn serial_payload(log: &str) -> Result<&str> {
     ensure!(
         !log.contains("peer-expired") && !log.contains("peer-cutoff"),
         "expired paired trace in passing log"
@@ -58,7 +64,6 @@ fn framed_serial(log: &str) -> Result<&str> {
             && verdicts.next().is_none(),
         "missing or conflicting boot verdict"
     );
-    super::super::check_pressure_order(serial)?;
     Ok(serial)
 }
 
@@ -1260,6 +1265,24 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn full_ring_corruption_survives_old_success_verdict() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec25/trace-halfword");
+        let original = calls::read_boot_log(&dir, "fault", 0)?;
+        let payload = serial_payload(&original)?;
+        let prefix = "[child_spawn_parent]\x1b[0m ";
+        let damaged = format!("{prefix}!{}", ".".repeat(254));
+        assert_eq!(payload.matches(&damaged).count(), 1);
+        let err = "expected collector full fragment at producer record 211";
+        assert_eq!(verified_serial(&original).unwrap_err().to_string(), err);
+        let detected = calls::read_boot_log(&dir, "detected", 2)?;
+        assert!(detected.contains(err) && detected.contains(&damaged));
+        let image = trace_image::parse(&original).context("missing fault image")?;
+        assert_eq!(trace_image::parse(&detected), Some(image));
+        Ok(())
+    }
+
+    #[test]
     fn verdict_cannot_supply_missing_collector_evidence() {
         let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
         let loss = "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020";
@@ -1267,7 +1290,19 @@ mod tests {
             "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered";
         let serial = verified_serial(raw).unwrap();
         assert!(serial.contains(loss) && serial.contains(recovery) && !serial.contains("PASS ["));
+        let full = format!("[child_spawn_parent]\x1b[0m {}", ".".repeat(255));
+        let last = format!("{}\n", &full[..full.len() - 2]);
+        assert_eq!(serial.matches(&full).count(), 15);
+        assert_eq!(serial.matches(&last).count(), 1);
         for bad in [
+            raw.replacen(&full, "", 1),
+            raw.replacen(&full, &full.replacen('.', "!", 1), 1),
+            raw.replacen(&full, &format!("{full}\n{full}"), 1),
+            raw.replacen(&last, "", 1),
+            raw.replacen(&last, &format!("{full}\n"), 1),
+            raw.replacen(loss, "swap", 1)
+                .replacen(&full, loss, 1)
+                .replacen("swap", &full, 1),
             raw.replacen("pressure collector ready", "", 1),
             raw.replacen(loss, "", 1),
             raw.replacen(recovery, "", 1),
@@ -1295,7 +1330,11 @@ mod tests {
         for variant in ["original", "dual"] {
             for n in 1..=3 {
                 let raw = fs::read_to_string(dir.join(variant).join(format!("{n}.log")))?;
-                let serial = verified_serial(&raw)?;
+                // Only this archived experiment added a cursor fault after
+                // recovery. Validate it separately and exclude it from the
+                // ordinary FIFO transcript only after checking its position.
+                assert!(verified_serial(&raw).is_err());
+                let serial = serial_payload(&raw)?;
                 let lines: Vec<_> = serial.lines().collect();
                 let index = |s: &str| {
                     lines
@@ -1318,7 +1357,8 @@ mod tests {
                     lines.iter().filter(|l| **l == schedule).count(),
                     usize::from(variant == "dual")
                 );
-                let (measured, key) = measurements(&raw, Profile::Paired)?;
+                let ordinary = raw.replacen(timeout, "", 1);
+                let (measured, key) = measurements(&ordinary, Profile::Paired)?;
                 assert!(seen.insert(key));
                 let decoded: Value = serde_json::from_slice(&serde_json::to_vec(&measured)?)?;
                 for (label, field) in [

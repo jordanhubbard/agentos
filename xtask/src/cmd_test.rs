@@ -7483,7 +7483,11 @@ fn peer_phases(
 // Each producer has one FIFO. Independent validation of each kind
 // alone allows the next decision to overtake the preceding batch.
 fn check_pressure_order(log: &str) -> anyhow::Result<()> {
-    let events = log.lines().filter_map(|line| {
+    // The stalled producer fills all 4079 usable bytes with dots and
+    // a final newline. log_drain emits 255-byte fragments until newline.
+    const FULL: &str = "full fragment";
+    const LAST: &str = "last fragment";
+    let mut events = log.lines().filter_map(|line| {
         let msg = line
             .strip_prefix("\x1b[36m")
             .unwrap_or(line)
@@ -7494,16 +7498,26 @@ fn check_pressure_order(log: &str) -> anyhow::Result<()> {
             "service progressed during stall and trace recovered" => Some("recovered"),
             _ if msg.starts_with("peer ") => Some("peer"),
             _ if msg.starts_with("batch ") => Some("batch"),
-            _ if msg.starts_with("producer reports incomplete writes") => Some("unexpected loss"),
-            _ => None,
+            _ if msg.len() == 255 && msg.bytes().all(|c| c == b'.') => Some(FULL),
+            _ if msg.len() == 253 && msg.bytes().all(|c| c == b'.') => Some(LAST),
+            _ => Some("unexpected producer output"),
         }
     });
     let expected = std::iter::once("ready")
         .chain(["peer", "batch"].into_iter().cycle().take(200))
-        .chain(["loss", "recovered"]);
+        .chain(["loss"])
+        .chain(std::iter::repeat_n(FULL, 15))
+        .chain([LAST, "recovered"]);
+    for (i, kind) in expected.enumerate() {
+        anyhow::ensure!(
+            events.next() == Some(kind),
+            "expected collector {kind} at producer record {}",
+            i + 1
+        );
+    }
     anyhow::ensure!(
-        events.eq(expected),
-        "missing or out-of-order collector evidence"
+        events.next().is_none(),
+        "extra producer output after recovery"
     );
     Ok(())
 }
