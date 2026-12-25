@@ -1,0 +1,16 @@
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4281,4 +4281,7 @@
+             }
+ #endif
++            if (name_eq(pd->name, "child_spawn_parent")) __asm__ volatile("hint #100" ::: "memory");
++            else if (pd->self_svc_id == SVC_ID_SERIAL) __asm__ volatile("hint #101" ::: "memory");
++            else if (pd->self_svc_id == SVC_ID_LOG_DRAIN) __asm__ volatile("hint #102" ::: "memory");
+             sc_err = seL4_TCB_SetSchedParams(
+                          tr.tcb_cap,
+@@ -4288,4 +4291,5 @@
+                          (seL4_CPtr)PD_SLOT_SC(i),
+                          pd_fault_ep);
++            if (pressure_service) __asm__ volatile("hint #103" ::: "memory");
+             if (sc_err != seL4_NoError) {
+                 dbg_puts("[rt] pd SetSchedParams fail err=");

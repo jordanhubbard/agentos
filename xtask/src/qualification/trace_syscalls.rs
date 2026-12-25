@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Single-CPU observer. Host wall intervals cannot certify guest costs.
+use super::*;
+
+const LONG_NS: u64 = 25_000_000;
+
+#[derive(Default, serde::Serialize)]
+struct Summary {
+    windows: usize,
+    long: usize,
+    ambiguous_long: usize,
+    // No matched long wait, requester, serial, collector.
+    wait_role: [usize; 4],
+    repeated_call: usize,
+    repeated_reply: usize,
+    dominant: [usize; 7],
+    elapsed_ns: [u64; 7],
+}
+
+#[derive(Default)]
+struct Window {
+    calls: Vec<u64>,
+    replies: Vec<u64>,
+    exits: Vec<(usize, u64)>,
+    queued: [Option<u64>; 4],
+    restoring: Option<usize>,
+    longest: (u64, usize),
+    previous: u64,
+    returned: Option<u64>,
+}
+
+impl Window {
+    fn finish(self, identified: bool, stats: &mut Summary) -> Result<()> {
+        let end = self.returned.context("no return")?;
+        let first = *self.calls.first().context("missing call")?;
+        let last = *self.calls.last().unwrap();
+        let reply = *self.replies.first().context("missing reply")?;
+        let final_reply = *self.replies.last().unwrap();
+        stats.windows += 1;
+        if end >= LONG_NS {
+            stats.long += 1;
+            let role = if self.longest.0 >= LONG_NS {
+                self.longest.1
+            } else {
+                0
+            };
+            stats.wait_role[role] += 1;
+        }
+        // Without role markers other IPC and kernel retries look alike.
+        if !identified && (self.calls.len() != 1 || self.replies.len() != 1) {
+            stats.ambiguous_long += usize::from(end >= LONG_NS);
+            return Ok(());
+        }
+        let exit = |target, low, high| {
+            self.exits
+                .iter()
+                .find(|&&(who, t)| (!identified || who == target) && low <= t && t <= high)
+                .map(|&(_, t)| t)
+                .context("missing return instruction")
+        };
+        let to_service = exit(2, last, reply)?;
+        let to_client = exit(1, final_reply, end)?;
+        if end < LONG_NS {
+            return Ok(());
+        }
+        stats.repeated_call += usize::from(self.calls.len() > 1);
+        stats.repeated_reply += usize::from(self.replies.len() > 1);
+        let points = [
+            0,
+            first,
+            last,
+            to_service,
+            reply,
+            final_reply,
+            to_client,
+            end,
+        ];
+        let mut max = (0, 0);
+        for (i, p) in points.windows(2).enumerate() {
+            let delta = p[1] - p[0];
+            if delta > max.0 {
+                max = (delta, i);
+            }
+            stats.elapsed_ns[i] += delta;
+        }
+        stats.dominant[max.1] += 1;
+        Ok(())
+    }
+}
+
+fn summarize(csv: &str, identified: bool) -> Result<Summary> {
+    let mut stats = Summary::default();
+    let mut current = None;
+    for line in csv.lines() {
+        let mut fields = line.split(',');
+        let id = fields.next().context("id")?.parse::<usize>()?;
+        let event = fields.next().context("event")?;
+        let role = fields.next().context("role")?.parse::<usize>()?;
+        let time = fields.next().context("time")?.parse::<u64>()?;
+        ensure!(fields.next().is_none() && id == stats.windows + 1 && id <= 12800 && role <= 4);
+        if event == "start" {
+            ensure!(time == 0 && role == 0 && current.is_none());
+            current = Some(Window::default());
+            continue;
+        }
+        let w = current.as_mut().context("outside window")?;
+        ensure!(time >= w.previous);
+        w.previous = time;
+        if event == "finish" {
+            ensure!(role == 0);
+            current.take().unwrap().finish(identified, &mut stats)?;
+            continue;
+        }
+        // Interrupts can occur between the return and finish markers.
+        let tagged = (1..=3).contains(&role);
+        match event {
+            "call" | "reply" if (role != 0) == identified => {
+                if w.returned.is_none() {
+                    if event == "call" && (!identified || role == 1) {
+                        w.calls.push(time);
+                    }
+                    if event == "reply" && (!identified || role == 2) {
+                        w.replies.push(time);
+                    }
+                }
+            }
+            "restore" | "fast" if identified && role != 0 => {
+                ensure!(w.restoring.replace(role).is_none())
+            }
+            "eret" if role == 0 => {
+                let target = if identified {
+                    w.restoring.take().context("unmatched eret")?
+                } else {
+                    0
+                };
+                w.exits.push((target, time));
+            }
+            "enqueue" if tagged => ensure!(w.queued[role].replace(time).is_none()),
+            "wake" if tagged => {
+                if let Some(start) = w.queued[role].take() {
+                    if w.returned.is_none() && time - start > w.longest.0 {
+                        w.longest = (time - start, role);
+                    }
+                } else {
+                    ensure!(role != 1);
+                }
+            }
+            "enqueue" | "wake" if role == 4 => (),
+            "switch" if role != 0 => ensure!(role == 4 || w.queued[role].is_none()),
+            "idle" if role == 0 => (),
+            "returned" if role == 0 => {
+                ensure!(w.queued[1].is_none() && w.returned.replace(time).is_none())
+            }
+            _ => anyhow::bail!("unexpected {event} in {id}"),
+        }
+    }
+    ensure!(stats.windows == 12800 && current.is_none());
+    Ok(stats)
+}
+
+#[test]
+fn handler_boundaries() -> Result<()> {
+    let dir = archive().join("../trace-syscalls");
+    let mut results = std::collections::BTreeMap::new();
+    for mode in ["legacy", "compact", "passive"] {
+        let mut images = Vec::new();
+        let separate = if mode == "compact" { "large-" } else { "role-" };
+        for prefix in ["", "same-", separate] {
+            let identified = !prefix.is_empty();
+            let name = format!("{prefix}{mode}");
+            let raw = read_at(&dir, &name, 0)?;
+            images.push(trace_image::parse(&raw));
+            let serial = verified_serial(&raw)?;
+            super::super::super::super::live_trace_schedule(serial)?;
+            let mut markers = Vec::new();
+            if mode != "legacy" {
+                markers.push("[child-spawn-parent] lab status register v1 verified".to_owned());
+            }
+            markers.push(format!("[child-spawn-parent] lab {mode} kernel intervals"));
+            if mode == "passive" {
+                markers.push("[rt] lab serial IRQ budget bound".to_owned());
+            }
+            ensure!(serial
+                .lines()
+                .filter(|l| l.starts_with("[rt] lab ")
+                    || l.starts_with("[child-spawn-parent] lab ")
+                    || l.starts_with("[serial_pd] lab "))
+                .eq(markers));
+            tests::replay_diagnostic(&raw, serial)?;
+            let mut csv = String::new();
+            GzDecoder::new(fs::File::open(dir.join(format!("{name}.csv.gz")))?)
+                .take(8 * 1024 * 1024 + 1)
+                .read_to_string(&mut csv)?;
+            ensure!(csv.len() <= 8 * 1024 * 1024);
+            let stats = summarize(&csv, identified).with_context(|| name.clone())?;
+            assert!(summarize(&csv, !identified).is_err());
+            assert!(summarize(&csv.replacen("1,eret,", "1,unknown,", 1), identified).is_err());
+            results.insert(name, stats);
+        }
+        ensure!(trace_image::homogeneous(&images[..2], 2));
+        ensure!(images[2].is_some() && images[0] != images[2]);
+        if mode == "compact" {
+            let failed = read_at(&dir, "role-compact", 2)?;
+            ensure!(failed.contains("QEMU exited with status exit status: 81"));
+            ensure!(trace_image::parse(&failed) == images[2]);
+            let mut csv = String::new();
+            GzDecoder::new(fs::File::open(dir.join("role-compact.csv.gz"))?)
+                .take(8 * 1024 * 1024)
+                .read_to_string(&mut csv)?;
+            assert!(summarize(&csv, true).is_err());
+        }
+    }
+    let expected: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    assert_eq!(serde_json::json!(results), expected);
+    Ok(())
+}
+
+#[test]
+fn requester_burst() -> Result<()> {
+    let dir = archive().join("../trace-syscalls");
+    let mut pilots = Pilots::default();
+    const READY: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+    const BOUND: &str = "[rt] trace SC bound parent 4000/100000 serial collector 2000/50000 us extra refills priorities 150/225/235";
+    const TRIAL: &str = "[rt] lab double requester burst";
+    const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
+    for i in 1..=3 {
+        let name = format!("burst-{i}");
+        let raw = read_at(&dir, &name, 0)?;
+        let serial = verified_serial(&raw)?;
+        assert!(super::super::super::super::live_trace_schedule(serial).is_err());
+        ensure!(serial
+            .lines()
+            .filter(|l| *l == READY
+                || *l == INSTALLED
+                || l.starts_with("[rt] trace SC")
+                || l.starts_with("[rt] lab ")
+                || l.starts_with("[child-spawn-parent] lab ")
+                || l.starts_with("[serial_pd] lab "))
+            .eq([READY, BOUND, TRIAL, INSTALLED]));
+        pilots.record(&name, &raw, serial)?;
+    }
+    pilots.verify(3, &dir.join("data.jsonl"))
+}

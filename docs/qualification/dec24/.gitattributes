@@ -107,3 +107,4 @@ trace-gpr/**/*.patch -text -whitespace
 trace-capacity/**/*.patch -text -whitespace
 trace-calls/**/*.patch -text -whitespace
 trace-roundtrip/**/*.patch -text -whitespace
+trace-syscalls/**/*.patch -text -whitespace

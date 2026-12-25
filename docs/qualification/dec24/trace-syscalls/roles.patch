@@ -1,0 +1,81 @@
+--- a/docs/qualification/dec24/trace-wait/probe.c
++++ b/docs/qualification/dec24/trace-wait/probe.c
+@@ -14,5 +14,5 @@
+ static FILE *out;
+ static unsigned active;
+-static struct qemu_plugin_register *reg[2];
++static struct qemu_plugin_register *reg[5];
+ static GByteArray *buf;
+ static uint64_t tcb[3];
+@@ -31,7 +31,10 @@
+     if (!strcmp(r.name, "x1"))
+       reg[1] = r.handle;
++    if (!strcmp(r.name, "x7")) reg[2] = r.handle;
++    if (!strcmp(r.name, "x6")) reg[3] = r.handle;
++    if (!strcmp(r.name, "x19")) reg[4] = r.handle;
+   }
+   g_array_free(list, TRUE);
+-  if (!reg[0] || !reg[1])
++  if (!reg[0] || !reg[1] || !reg[2] || !reg[3] || !reg[4])
+     REJECT();
+   buf = g_byte_array_new();
+@@ -65,4 +68,9 @@
+   FINISH,
+   FPU,
++  CALL_ENTRY,
++  REPLY_ENTRY,
++  ERET,
++  RESTORE,
++  FAST_RESTORE,
+   BIND,
+   ROLE0,
+@@ -87,8 +95,9 @@
+ #define WINDOWS 400
+ #else
+-#define WINDOWS 200
++#define WINDOWS 12800
+ #endif
+ static const char *const names[] = {"enqueue", "wake",     "switch", "idle",
+-                                    "start",   "returned", "finish", "fpu"};
++                                    "start",   "returned", "finish", "fpu",
++                                    "call", "reply", "eret", "restore", "fast"};
+ 
+ static uint64_t timestamp(void) {
+@@ -158,8 +167,8 @@
+   uint64_t now = timestamp();
+   unsigned role = 0;
+-  if (id <= SWITCH || id == FPU) {
++  if (id <= SWITCH || id == FPU || id == CALL_ENTRY || id == REPLY_ENTRY || id == RESTORE || id == FAST_RESTORE) {
+     // switchLocalFpuOwner(NULL) releases the old owner. No TCB identity
+     // leaves the plugin. Other kernel hooks still require a non-null TCB.
+-    uint64_t value = id == FPU ? register_value(0) : argval(0);
++    uint64_t value = id == FPU ? register_value(0) : argval(id == CALL_ENTRY ? 2 : id == REPLY_ENTRY ? 3 : id == FAST_RESTORE ? 4 : 0);
+     if (value) {
+       role = 1;
+@@ -182,5 +191,5 @@
+         REJECT();
+     }
+-    if (fflush(out))
++    if (request % 128 == 0 && fflush(out))
+       REJECT();
+   }
+@@ -193,4 +202,12 @@
+     uintptr_t id;
+     switch (qemu_plugin_insn_vaddr(insn)) {
++    case 0xffc0010a20: id = CALL_ENTRY; break;
++    case 0xffc0010d60: id = REPLY_ENTRY; break;
++    case 0xffc00114ec: id = RESTORE; break;
++    case 0xffc0010c54:
++    case 0xffc0011034: id = FAST_RESTORE; break;
++    case 0xffc0010cc8:
++    case 0xffc00110a8:
++    case 0xffc0011554: id = ERET; break;
+ #ifdef AOS_FPU_OBSERVER
+     case 0xffc0014e10:
+@@ -225,5 +242,5 @@
+     }
+     qemu_plugin_register_vcpu_insn_exec_cb(insn, record,
+-                                           (id <= SWITCH || id == BIND || id == FPU)
++                                           (id <= SWITCH || id == BIND || id == FPU || id == CALL_ENTRY || id == REPLY_ENTRY || id == RESTORE || id == FAST_RESTORE)
+                                                ? QEMU_PLUGIN_CB_R_REGS
+                                                : QEMU_PLUGIN_CB_NO_REGS,

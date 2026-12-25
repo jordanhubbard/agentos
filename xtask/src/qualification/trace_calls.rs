@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Replay only. Counter reads change scheduling in these private builds.
+#[path = "trace_syscalls.rs"]
+mod syscalls;
 use super::*;
 use flate2::read::GzDecoder;
 use std::io::Read;
