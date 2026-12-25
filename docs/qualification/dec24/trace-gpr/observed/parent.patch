@@ -1,0 +1,9 @@
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -1720,5 +1720,5 @@
+ $(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c $(GUEST_CONFIG_STAMP)
+ 	@mkdir -p $(BUILD_DIR)
+-	$(CC) -c $(CFLAGS) $< -o $@
++	$(CC) -c $(CFLAGS) -mgeneral-regs-only $< -o $@
+ $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/child_spawn_parent.o $(BUILD_DIR)/child_spawn.o $(BUILD_DIR)/endowment.o $(BUILD_DIR)/endow_ledger.pd.o $(BUILD_DIR)/authority.pd.o $(BUILD_DIR)/child_spawn_payload.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
+ 	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@

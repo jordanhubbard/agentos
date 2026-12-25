@@ -5293,3 +5293,64 @@ and one-second limit fixed for the comparison. Check RX on 155.
 For release builds align the two stale image entries with the static
 descriptor. Require the existing binding receipt to check priorities
 150/225/235 as well as budget, refill and successful installation.
+
+### Arm general-register serial transport (#492)
+
+Compare identical pressure launches with ordinary code generation,
+general registers for the serial driver alone, requester alone and
+both. Check disassembly of both objects, unchanged authority, full
+message semantics, grants, ordering, schedule, 100 generations,
+loss recovery and deadline. Three boots per variant. Retain all
+failures, compare direct, batch and combined costs and run the
+IRQ and negative protocol checks on the driver candidate. Check
+whether kernel floating-point ownership changes actually occur on
+the request path with a separate diagnostic before attributing timing.
+Do not promote a timing miss or qualify instrumented boots.
+
+### Serial runtime closure (#492)
+
+The first driver-only diagnostic still crossed the kernel FPU owner
+path on essentially every call. Inspect the final linked memory helpers.
+Build a private Arm-only serial runtime from the same source with
+general registers, leaving all other PDs unchanged. Repeat three
+ordinary pilots, RX, driver ELF inspection and ownership observation.
+Keep earlier failed attempts. Reject any claim of an FPU-free service
+unless the actual marked request path confirms it. Existing cost,
+scheduling, loss and authority limits apply.
+
+### Explicit serial FPU disable (#492)
+
+Compiler changes did not stop the observed kernel owner calls. In a
+private pressure build link the Arm serial PD with only general-register
+memory helpers, and have root set and read back the supported FPU disable
+flag before resume. Verify the linked code, successful PD startup,
+unchanged status, RX and denial paths and zero serial owner requests
+during the 400 measured windows. Compare three uninstrumented boots with
+every existing limit. No kernel modification or authority expansion.
+
+### Requester and serial FPU policy (#492)
+
+With zero observed serial owner calls, also build the isolated pressure
+requester with general-register code, including its private spawn,
+authority and memory dependencies. Read back both flags. Require zero
+observed owner calls for either participant, guest progress, unchanged
+child authority and full protocol. Repeat three ordinary pilots, IRQ
+checks and all existing limits. Do not change the child or guest flags.
+
+### Constant trace writes with disabled FPU (#492)
+
+The two integer-only endpoints reduced observed absolute medians but
+missed the direct cost in all three ordinary pilots. Cross over plain
+and inline fixed-length append in that exact configuration on CPUs
+28-31, alternating which executes first in three pairs. Preserve
+message bytes and wrap/loss semantics, recheck both final ELFs, require
+consistent image hashes per variant, pressure checks, scheduling and
+every unchanged deadline and cost. No pooling across variants.
+
+### CPU-matched unmodified control (#492)
+
+The original group used CPUs 28-31 while both FPU-disable policies
+used CPUs 12-15. Run three additional unmodified boots on 12-15 in
+the same private workspace with the same toolchain. Check complete
+image identity, baseline, traced medians, tail, functional failures
+and integration costs. No claim of causality from nonconcurrent groups.

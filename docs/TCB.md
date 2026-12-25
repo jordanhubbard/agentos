@@ -3026,6 +3026,8 @@ access its socket, management ports or scratch. See the
 
 ### Test-only scheduler attribution
 
+The [FPU observer](qualification/dec24/trace-gpr/README.md) classifies the local owner argument by role within marked windows. Its kernel and QEMU header hashes are pinned. The observer and experimental TCB flags remain confined to private QEMU builds.
+
 The [identity probe](qualification/dec24/trace-identity/README.md)
 reads two general-purpose registers at specific kernel instructions
 inside one private QEMU instance. The plugin can see all guest memory

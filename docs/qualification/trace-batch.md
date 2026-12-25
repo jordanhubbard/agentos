@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+[Arm floating-point state](dec24/trace-gpr/README.md) compares serial and requester code generation with explicit TCB flags. Owner calls disappeared for both endpoints in the combined diagnostic. The separate cost pilots still missed direct limits. Keep normal build and scheduling policy unchanged.
+
 [End-to-end cutoff](dec24/trace-cutoff/README.md) uses the direct request clock throughout the paired wait. New boots must report priorities 150/225/235 after binding. Older receipts permit analysis but cannot meet the new priority requirement.
 
 Standalone Arm pressure runs stage private copies of the loader and system image. Check [images.json](dec24/trace-images/README.md) alongside timing and authority reports. A missing, duplicated or inconsistent launch identity blocks qualification even if the timings pass.

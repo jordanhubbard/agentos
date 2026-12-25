@@ -451,6 +451,10 @@ qualification-live-fence: qualification-storage-tools
 qualification-live-fence-series:
 	@timeout -k 30 3300 cargo xtask qualify cluster-live-series
 
+.PHONY: qualification-trace-fpu-probe
+qualification-trace-fpu-probe: TRACE_PROBE_FLAGS := -DAOS_BATCH_OBSERVER=1 -DAOS_FPU_OBSERVER=1
+qualification-trace-fpu-probe: qualification-trace-wait-probe
+
 .PHONY: qualification-trace-wait-batch-probe
 qualification-trace-wait-batch-probe: TRACE_PROBE_FLAGS := -DAOS_BATCH_OBSERVER=1
 qualification-trace-wait-batch-probe: qualification-trace-wait-probe

@@ -5,6 +5,8 @@ use serde_json::{json, Value};
 use std::{fs, path::Path};
 #[path = "trace_wait/batch.rs"]
 mod batch;
+#[path = "trace_wait/fpu.rs"]
+mod fpu;
 #[path = "trace_wait/signal.rs"]
 mod signal;
 #[path = "trace_wait/thread.rs"]
@@ -17,6 +19,9 @@ struct Window {
     waits: Vec<(usize, u64, u64)>,
     dispatch: Vec<(usize, u64)>,
     idle: Vec<u64>,
+    // Owner requests through the return marker and during publication.
+    // Index zero means release, four aggregates unidentified threads.
+    fpu: [[u32; 5]; 2],
 }
 
 fn windows(csv: &str) -> Result<Vec<Window>> {
@@ -24,6 +29,10 @@ fn windows(csv: &str) -> Result<Vec<Window>> {
 }
 
 fn windows_count(csv: &str, count: usize) -> Result<Vec<Window>> {
+    parse_windows(csv, count, false)
+}
+
+fn parse_windows(csv: &str, count: usize, observe_fpu: bool) -> Result<Vec<Window>> {
     let mut observations = Vec::new();
     let mut current = None;
     let mut queued = [None; 4];
@@ -34,7 +43,12 @@ fn windows_count(csv: &str, count: usize) -> Result<Vec<Window>> {
         let role: usize = fields.next().context("role")?.parse()?;
         let ns: u64 = fields.next().context("time")?.parse()?;
         ensure!(fields.next().is_none() && id == observations.len() + 1 && id <= count);
-        ensure!(role <= 4 && (role != 0) == matches!(event, "enqueue" | "wake" | "switch"));
+        ensure!(role <= 4);
+        if event == "fpu" {
+            ensure!(observe_fpu, "FPU event outside diagnostic profile");
+        } else {
+            ensure!((role != 0) == matches!(event, "enqueue" | "wake" | "switch"));
+        }
         if event == "start" {
             ensure!(current.is_none() && ns == 0);
             current = Some(Window::default());
@@ -47,6 +61,7 @@ fn windows_count(csv: &str, count: usize) -> Result<Vec<Window>> {
         ensure!(ns >= w.end, "backwards host clock");
         w.end = ns;
         match event {
+            "fpu" => w.fpu[usize::from(w.returned.is_some())][role] += 1,
             "enqueue" if role < 4 => ensure!(queued[role].replace(ns).is_none(), "double enqueue"),
             "wake" if role < 4 => {
                 if let Some(start) = queued[role].take() {

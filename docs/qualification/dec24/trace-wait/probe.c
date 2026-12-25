@@ -37,12 +37,17 @@ static void init(qemu_plugin_id_t plugin, unsigned cpu) {
   buf = g_byte_array_new();
 }
 
-static uint64_t argval(unsigned i) {
+static uint64_t register_value(unsigned i) {
   uint64_t value;
   g_byte_array_set_size(buf, 0);
   if (qemu_plugin_read_register(reg[i], buf) != 8 || buf->len != 8)
     REJECT();
   memcpy(&value, buf->data, sizeof value);
+  return value;
+}
+
+static uint64_t argval(unsigned i) {
+  uint64_t value = register_value(i);
   if (!value)
     REJECT();
   return value;
@@ -58,6 +63,7 @@ enum event {
   START,
   RETURNED,
   FINISH,
+  FPU,
   BIND,
   ROLE0,
   ROLE1,
@@ -77,11 +83,13 @@ static unsigned used, request;
 #ifdef AOS_THREAD_OBSERVER
 #include "../trace-preempt/thread.h"
 #define WINDOWS 400
+#elif defined(AOS_FPU_OBSERVER)
+#define WINDOWS 400
 #else
 #define WINDOWS 200
 #endif
 static const char *const names[] = {"enqueue", "wake",     "switch", "idle",
-                                    "start",   "returned", "finish"};
+                                    "start",   "returned", "finish", "fpu"};
 
 static uint64_t timestamp(void) {
   struct timespec ts;
@@ -131,7 +139,7 @@ static void record(unsigned cpu, void *arg) {
 #endif
   }
   if (!active) {
-    if (id >= RETURNED)
+    if (id == RETURNED || id == FINISH)
       REJECT();
     return;
   }
@@ -149,11 +157,15 @@ static void record(unsigned cpu, void *arg) {
     REJECT();
   uint64_t now = timestamp();
   unsigned role = 0;
-  if (id <= SWITCH) {
-    uint64_t value = argval(0);
-    role = 1;
-    while (role <= 3 && tcb[role - 1] != value)
-      role++;
+  if (id <= SWITCH || id == FPU) {
+    // switchLocalFpuOwner(NULL) releases the old owner. No TCB identity
+    // leaves the plugin. Other kernel hooks still require a non-null TCB.
+    uint64_t value = id == FPU ? register_value(0) : argval(0);
+    if (value) {
+      role = 1;
+      while (role <= 3 && tcb[role - 1] != value)
+        role++;
+    }
   }
   samples[used++] = (struct sample){id, role, now};
   if (id == FINISH) {
@@ -180,6 +192,11 @@ static void translate(qemu_plugin_id_t plugin, struct qemu_plugin_tb *tb) {
     struct qemu_plugin_insn *insn = qemu_plugin_tb_get_insn(tb, i);
     uintptr_t id;
     switch (qemu_plugin_insn_vaddr(insn)) {
+#ifdef AOS_FPU_OBSERVER
+    case 0xffc0014e10:
+      id = FPU;
+      break;
+#endif
     case 0xffc001a5d0:
       id = BIND;
       break;
@@ -207,7 +224,7 @@ static void translate(qemu_plugin_id_t plugin, struct qemu_plugin_tb *tb) {
     }
     }
     qemu_plugin_register_vcpu_insn_exec_cb(insn, record,
-                                           (id <= SWITCH || id == BIND)
+                                           (id <= SWITCH || id == BIND || id == FPU)
                                                ? QEMU_PLUGIN_CB_R_REGS
                                                : QEMU_PLUGIN_CB_NO_REGS,
                                            (void *)id);

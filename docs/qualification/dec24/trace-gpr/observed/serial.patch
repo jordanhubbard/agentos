@@ -1,0 +1,9 @@
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -1399,5 +1399,5 @@
+ endif
+ 	@mkdir -p $(BUILD_DIR)
+-	$(CC) -c $(CFLAGS) $< -o $@
++	$(CC) -c $(CFLAGS) $(if $(filter aarch64,$(ARCH)),-mgeneral-regs-only) $< -o $@
+ 
+ $(BUILD_DIR)/net_server.o: $(SERVICES_DIR)/net-server/net_server.c
