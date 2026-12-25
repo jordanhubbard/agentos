@@ -3134,3 +3134,12 @@ The test still trusts the serial service to report true counter values,
 and trusts the measured image and launcher. A diagnostic line alone
 cannot authenticate an image or prove that every reply was checked.
 Other users of generic IPC still need protocol-specific reply checks.
+
+In [Arm receive pressure](qualification/dec25/trace-irq-refills/README.md),
+the test requester also challenges the driver with malformed STATUS
+envelopes. It requires BAD_ARG, eight raw words, zero cap metadata and
+zero length and payload. This covers the returned words only. It does
+not inspect service memory or establish confidentiality of valid status
+counters. The optional lab binding uses the existing UART notification.
+It changes the scheduling context available to the driver and requires
+separate temporal isolation evidence before deployment.

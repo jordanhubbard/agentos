@@ -1,0 +1,4 @@
+After short and slot each met all limits in two boots, combine both on
+the same sporadic requester and IRQ binding, repeat three times on
+CPUs 20-23. Preserve all original gates and check absolute direct p99
+in both arms. Do not infer better service time from a ratio alone.

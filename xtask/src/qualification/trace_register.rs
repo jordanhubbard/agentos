@@ -299,7 +299,13 @@ fn rx_pressure_and_irq_contexts() -> Result<()> {
         let donor = fixed || name == "rx";
         check_child_authority(serial, false)?;
         check_fixed_pressure(serial, fixed)?;
-        check_rx_pressure(serial, pressure)?;
+        // These archived boots predate the malformed STATUS challenge.
+        let old = "[child-spawn-parent] lab RX pressure 41608 bytes verified";
+        ensure!(serial
+            .lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] lab RX pressure"))
+            .eq(pressure.then_some(old)));
+        ensure!(check_rx_pressure(serial, true).is_err());
         ensure!(measurements(&raw, Profile::Paired).is_err());
         let (row, key) = segment_costs(serial, Profile::Paired)?;
         ensure!(summaries_match(&raw, &row) && seen.insert(key));
@@ -351,5 +357,54 @@ fn rx_pressure_and_irq_contexts() -> Result<()> {
     pressure_images.push(trace_image::parse(&short));
     ensure!(trace_image::homogeneous(&pressure_images, 4));
     ensure!(trace_image::homogeneous(&donor_images, 3));
+    Ok(())
+}
+
+#[test]
+fn malformed_status_during_irq_pressure() -> Result<()> {
+    use super::super::super as launcher;
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-irq-refills");
+    let bad = calls::read_boot_log(&dir, "dirty", 2)?;
+    let error = "[child-spawn-parent] FAIL malformed STATUS reply residue";
+    let failed = failure_serial(&bad, error).context("missing dirty response failure")?;
+    ensure!(launcher::check_rx_pressure(failed, true).is_err());
+    let mut images = BTreeSet::new();
+    for name in ["rx", "rxirq"] {
+        let raw = calls::read_boot_log(&dir, name, 0)?;
+        let serial = verified_serial(&raw)?;
+        launcher::check_child_authority(serial, false)?;
+        launcher::check_fixed_pressure(serial, false)?;
+        launcher::check_rx_pressure(serial, true)?;
+        launcher::live_trace_schedule(serial)?;
+        launcher::verify_status_receipt(serial)?;
+        let binding = "[rt] lab serial IRQ budget bound";
+        ensure!(serial
+            .lines()
+            .filter(|l| l.starts_with("[rt] lab "))
+            .eq((name == "rxirq").then_some(binding)));
+        ensure!(serial
+            .lines()
+            .filter_map(|l| l
+                .strip_prefix("[child-spawn-parent] lab ")?
+                .strip_suffix(" IRQ payload OK"))
+            .eq(["first", "second", "overflow", "recovery"]));
+        ensure!(
+            serial
+                .matches("[child-spawn-parent] lab private serial page intact")
+                .count()
+                == 1
+        );
+        ensure!(
+            raw.lines()
+                .filter(|l| *l == "lab RX pressure sent 40 bursts of 1024 bytes")
+                .count()
+                == 1
+        );
+        ensure!(measurements(&raw, Profile::Paired).is_err());
+        let (row, _) = segment_costs(serial, Profile::Paired)?;
+        ensure!(summaries_match(&raw, &row));
+        ensure!(images.insert(trace_image::parse(&raw).context("missing image")?.marker()));
+    }
     Ok(())
 }

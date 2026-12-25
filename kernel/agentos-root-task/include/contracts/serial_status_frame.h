@@ -5,6 +5,18 @@
 #include "../sel4_msg_types.h"
 #include "serial_contract.h"
 
+/* A malformed envelope fails before slot lookup. Even an error carries
+ * eight words, none of which may retain data from an earlier caller. */
+static inline bool serial_status_rejected(uint64_t label, uint64_t words,
+        uint64_t caps, uint64_t unwrapped, const uint64_t mr[8])
+{
+    if (label != SEL4_ERR_BAD_ARG || words != 8 || caps || unwrapped ||
+        mr[0] != label) return false;
+    for (unsigned i = 1; i < 8; ++i)
+        if (mr[i]) return false;
+    return true;
+}
+
 /* Arm PL011 STATUS replies have a fixed eight-word transport even for
  * BAD_SLOT. Inspect raw words before generic IPC narrowing or clamping.
  * Counters, baud and flags are data, checked separately by the consumer. */

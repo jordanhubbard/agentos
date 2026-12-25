@@ -16,6 +16,20 @@ static const sel4_badge_t owner = SERIAL_TRANSFER_BADGE(0);
  * may vary freely. Wrong values within them are the caller's concern. */
 static void check_status_frames(void)
 {
+    uint64_t rejected[8] = { SEL4_ERR_BAD_ARG };
+    assert(serial_status_rejected(SEL4_ERR_BAD_ARG, 8, 0, 0, rejected));
+    for (unsigned bit = 0; bit < 64; ++bit) {
+        uint64_t mask = UINT64_C(1) << bit;
+        assert(!serial_status_rejected(SEL4_ERR_BAD_ARG ^ mask, 8, 0, 0, rejected));
+        assert(!serial_status_rejected(SEL4_ERR_BAD_ARG, 8 ^ mask, 0, 0, rejected));
+        assert(!serial_status_rejected(SEL4_ERR_BAD_ARG, 8, mask, 0, rejected));
+        assert(!serial_status_rejected(SEL4_ERR_BAD_ARG, 8, 0, mask, rejected));
+        for (unsigned i = 0; i < 8; ++i) {
+            rejected[i] ^= mask;
+            assert(!serial_status_rejected(SEL4_ERR_BAD_ARG, 8, 0, 0, rejected));
+            rejected[i] ^= mask;
+        }
+    }
     for (unsigned denied = 0; denied < 2; denied++) {
         uint64_t label = denied ? SEL4_ERR_BAD_ARG : SEL4_ERR_OK;
         uint64_t mr[8] = { label, denied ? 4 : sizeof(struct serial_reply_status),

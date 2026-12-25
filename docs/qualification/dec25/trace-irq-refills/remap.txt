@@ -1,0 +1,4 @@
+The successful RX boots from two different scratch paths have different
+image and loader hashes. Repeat both from fresh board directories with
+AGENTOS_REMAP_PATHS=1. Require both gates and identical loader, image
+and selected ELF hashes before claiming cross-directory identity.

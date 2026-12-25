@@ -444,6 +444,27 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
 }
 
 #endif
+#ifdef AGENTOS_SERIAL_RX_PRESSURE
+static unsigned rejected_frames;
+
+static void malformed_status(unsigned words, uint64_t label, uint64_t op, uint64_t bytes)
+{
+    seL4_SetMR(0, op);
+    seL4_SetMR(1, bytes);
+    seL4_SetMR(2, log_channel.slot);
+    for (unsigned i = 3; i < 9; ++i) seL4_SetMR(i, UINT64_MAX);
+    seL4_MessageInfo_t info = seL4_Call(log_channel.ep,
+        seL4_MessageInfo_new(label, 0, 0, words));
+    uint64_t mr[8];
+    for (unsigned i = 0; i < 8; ++i) mr[i] = seL4_GetMR(i);
+    if (!serial_status_rejected(seL4_MessageInfo_get_label(info),
+            seL4_MessageInfo_get_length(info), seL4_MessageInfo_get_extraCaps(info),
+            seL4_MessageInfo_get_capsUnwrapped(info), mr))
+        fail("[child-spawn-parent] FAIL malformed STATUS reply residue\n");
+    ++rejected_frames;
+}
+#endif
+
 static void peer_probe(uint64_t generation)
 {
     sel4_msg_t req = {.opcode = MSG_SERIAL_STATUS, .length = sizeof(struct serial_req_status)};
@@ -547,6 +568,17 @@ static void peer_probe(uint64_t generation)
     batch_probe(generation, &req, 0, 2);
 #endif
 #ifdef AGENTOS_SERIAL_RX_TEST
+#ifdef AGENTOS_SERIAL_RX_PRESSURE
+    /* Outside both timed arms. Keep the slot valid so authorization cannot
+     * mask a decoder that narrows a high bit or accepts a wrong width. */
+    const uint64_t op = MSG_SERIAL_STATUS, high = UINT64_C(1) << 32;
+    for (unsigned words = 0; words <= 9; ++words)
+        if (words != 8) malformed_status(words, op, op, 4);
+    malformed_status(8, op, op | high, 4);
+    malformed_status(8, op, op, 4 | high);
+    malformed_status(8, MSG_SERIAL_READ, op, 4);
+    malformed_status(8, op, op, 0);
+#endif
     if (generation == 40 || generation == 90 || generation == 95 || generation == 99) {
 #ifdef AGENTOS_SERIAL_RX_PRESSURE
         /* No READ before each checkpoint. Require IRQ delivery independently
@@ -1110,7 +1142,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         fail("[child-spawn-parent] FAIL serial transfer page alias\n");
     serial_log_puts(&log_channel, "[child-spawn-parent] lab private serial page intact\n");
 #ifdef AGENTOS_SERIAL_RX_PRESSURE
-    serial_log_puts(&log_channel, "[child-spawn-parent] lab RX pressure 41608 bytes verified\n");
+    if (rejected_frames != 1300u)
+        fail("[child-spawn-parent] FAIL malformed STATUS coverage\n");
+    serial_log_puts(&log_channel, "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections verified\n");
 #endif
 #endif
     report_peer("peer-phases ", 0, &slowest[0]);

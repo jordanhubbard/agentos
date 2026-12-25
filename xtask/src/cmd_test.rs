@@ -7176,7 +7176,8 @@ fn serial_rx_pressure() -> bool {
 }
 
 fn check_rx_pressure(log: &str, required: bool) -> anyhow::Result<()> {
-    const RECEIPT: &str = "[child-spawn-parent] lab RX pressure 41608 bytes verified";
+    const RECEIPT: &str =
+        "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections verified";
     let reports = log
         .lines()
         .filter(|l| l.starts_with("[child-spawn-parent] lab RX pressure"));
@@ -11792,7 +11793,9 @@ mod tests {
             }
         }
         assert_eq!(sent, 40);
-        let receipt = "[child-spawn-parent] lab RX pressure 41608 bytes verified";
+        let receipt = "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections verified";
+        assert!(super::check_rx_pressure(&receipt.replace("1300 rejections ", ""), true).is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("1300", "1299"), true).is_err());
         assert!(super::check_rx_pressure(receipt, true).is_ok());
         assert!(super::check_rx_pressure(receipt, false).is_err());
         assert!(super::check_rx_pressure("", true).is_err());

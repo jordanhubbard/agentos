@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[IRQ and requester scheduling](dec25/trace-irq-refills/README.md) preserved
+full-width STATUS checks. The receive pressure test now challenges 1,300
+malformed calls and verifies every word of each rejection. Keep the
+additional traffic separate from ordinary timing qualification.
+
 [Register-based status pilots](dec25/trace-register-fields/README.md)
 completed twelve Arm boots. Two met every cost. All six direct p99
 misses already exceeded the limit through IPC return. The production
