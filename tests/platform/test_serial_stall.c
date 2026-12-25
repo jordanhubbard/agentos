@@ -203,6 +203,40 @@ static void check_slot_denials(sel4_badge_t former, uint32_t slot)
     }
 }
 
+static void check_tx_lengths(void)
+{
+    serial_pd_test_init();
+    test_policy.clients = 1;
+    uart_mmio_vaddr = (uintptr_t)regs;
+    serial_shmem_vaddr = (uintptr_t)page;
+    hw_ready = true;
+    req = (sel4_msg_t){0};
+    expect_open(owner, 0, SERIAL_OK, 0);
+    for (unsigned i = 0; i < SERIAL_MAX_WRITE_BYTES; ++i)
+        page[1][i] = (uint8_t)(i ^ 0xa5u);
+    uint32_t total = 0;
+    for (uint32_t i = 0; i <= SERIAL_MAX_WRITE_BYTES + 2; ++i) {
+        uint32_t requested = i == SERIAL_MAX_WRITE_BYTES + 2 ? UINT32_MAX : i;
+        uint32_t accepted = requested > SERIAL_MAX_WRITE_BYTES ? SERIAL_MAX_WRITE_BYTES : requested;
+        regs[UART_FR/4] = UART_FR_RXFE | (1u << 7); /* TXFE */
+        regs[UART_DR/4] = 0xdead;
+        assert(dispatch(MSG_SERIAL_WRITE, 8, requested) == SEL4_ERR_OK);
+        receipt(SERIAL_OK, accepted);
+        total += accepted;
+        uint32_t last = accepted ? page[1][accepted-1] : 0xdead;
+        assert(regs[UART_DR/4] == last);
+        /* An empty FIFO observation from the prior RPC cannot grant space. */
+        regs[UART_FR/4] = UART_FR_RXFE | UART_FR_TXFF;
+        assert(dispatch(MSG_SERIAL_WRITE, 8, 1) == SEL4_ERR_BUSY);
+        receipt(SERIAL_ERR_UNAVAILABLE, 0);
+        assert(regs[UART_DR/4] == last);
+        assert(dispatch(MSG_SERIAL_STATUS, 4, 0) == SEL4_ERR_OK);
+        assert(data_rd32(rep.data, 12) == total);
+        assert(data_rd32(rep.data, 16) == SERIAL_ERR_TX_STALLED);
+    }
+    puts("PASS: PL011 payload bounds and full FIFO after every accepted length");
+}
+
 static void check_reservations(void)
 {
     const sel4_badge_t log = SERIAL_TRANSFER_BADGE(63);
@@ -313,5 +347,6 @@ int main(void)
     check_operation_grants();
     check_bounded_rx();
     check_reservations();
+    check_tx_lengths();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }

@@ -132,18 +132,23 @@ fn read_at(dir: &Path, name: &str, status: u32) -> Result<String> {
 }
 
 fn read_receipt(dir: &Path, name: &str, status: u32) -> Result<String> {
-    ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
-    let mut raw = String::new();
-    GzDecoder::new(fs::File::open(dir.join(format!("{name}.log.gz")))?)
-        .take(8 * 1024 * 1024 + 1)
-        .read_to_string(&mut raw)?;
-    ensure!(raw.len() <= 8 * 1024 * 1024);
+    let raw = read_boot_log(dir, name, status)?;
     let image = trace_image::parse(&raw).context("launch receipt")?.marker();
     let hash = image.split_whitespace().last().context("image")?;
     ensure!(
         fs::read_to_string(dir.join(format!("{name}.sha256")))?
             == format!("{hash}  _build/qemu_virt_aarch64/agentos.img\n")
     );
+    Ok(raw)
+}
+
+fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<String> {
+    ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
+    let mut raw = String::new();
+    GzDecoder::new(fs::File::open(dir.join(format!("{name}.log.gz")))?)
+        .take(8 * 1024 * 1024 + 1)
+        .read_to_string(&mut raw)?;
+    ensure!(raw.len() <= 8 * 1024 * 1024);
     Ok(raw)
 }
 
@@ -526,11 +531,54 @@ fn paired_tcg_execution_modes() -> Result<()> {
 
 #[test]
 fn static_serial_dispatch_pilots() -> Result<()> {
+    serial_pilots("switch", "static serial dispatch")
+}
+
+#[test]
+fn txfe_serial_pilots() -> Result<()> {
+    serial_pilots("txfe", "TXFE window 16")?;
+    let dir = archive().join("../trace-txfe");
+    for (name, count) in [("isolation", 3), ("rings", 1), ("fault", 1)] {
+        let raw = read_boot_log(&dir, name, 0)?;
+        let boots = raw.split("=== Serial output ===\n").skip(1);
+        ensure!(boots.clone().count() == count);
+        for boot in boots {
+            let (serial, verdict) = boot
+                .split_once("\n=====================\n")
+                .context("serial footer")?;
+            ensure!(verdict.matches("PASS [board=qemu_virt_aarch64]").count() == 1);
+            if name == "fault" {
+                ensure!(
+                    serial.contains("[rt] log isolation: collector config write fault verified")
+                );
+                ensure!(
+                    serial
+                        .matches("[cc_pd] collector fault: retained full ring after 32 drops")
+                        .count()
+                        >= 2
+                );
+            } else {
+                ensure!(serial.contains("\nTX\n[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] partial TX receipt verified and output recovered\n"));
+                ensure!(serial.contains("[cc_pd] legacy log status and registration denied"));
+                ensure!(
+                    serial.contains("[rt] log isolation: expected client data fault verified")
+                        == (name == "isolation")
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn serial_pilots(profile: &str, marker: &str) -> Result<()> {
     use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
-    let dir = archive().join("../trace-switch");
+    let dir = archive().join(format!("../trace-{profile}"));
     let mut pilots = Pilots::default();
-    for name in ["switch-1", "switch-2", "switch-3", "rx"] {
-        let raw = read_receipt(&dir, name, 0)?;
+    for name in (1..=3)
+        .map(|n| format!("{profile}-{n}"))
+        .chain(["rx".to_owned()])
+    {
+        let raw = read_receipt(&dir, &name, 0)?;
         let serial = framed_serial(&raw)?;
         check_child_authority(serial, false)?;
         ensure!(measurements(&raw, Profile::Paired).is_err());
@@ -544,14 +592,14 @@ fn static_serial_dispatch_pilots() -> Result<()> {
                 "overflow IRQ payload OK",
                 "recovery IRQ payload OK",
                 "private serial page intact",
-                "static serial dispatch"
+                marker
             ]));
             ensure!(serial.contains("OK: malformed headers denied, slot intact"));
         } else {
-            ensure!(markers.eq(["static serial dispatch"]));
+            ensure!(markers.eq([marker]));
             check_fixed_pressure(serial, true)?;
             live_trace_schedule(serial)?;
-            pilots.record(name, &raw, serial)?;
+            pilots.record(&name, &raw, serial)?;
         }
     }
     pilots.verify(3, &dir.join("data.jsonl"))

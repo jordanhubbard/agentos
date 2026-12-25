@@ -1,0 +1,108 @@
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -165,6 +165,7 @@
+ #define UART_MIS    0x040u
+ 
+ #define UART_FR_TXFF  (1u << 5)
++#define UART_FR_TXFE  (1u << 7)
+ #define UART_FR_RXFE  (1u << 4)
+ #define UART_FR_BUSY  (1u << 3)
+ 
+@@ -373,6 +374,29 @@
+     return true;
+ }
+ 
++/* QEMU virt lab only. No credits survive a write RPC. */
++static bool pl011_payload(char c, uint32_t *remaining, unsigned *credit)
++{
++#if defined(AGENTOS_TEST_HOST) && defined(SERIAL_PD_TEST_PUTC)
++    (void)credit;
++    return pl011_putc(c, remaining);
++#else
++#ifdef AGENTOS_LOG_RING_TEST
++    if (force_full) *credit = 0;
++#endif
++    if (!*credit) {
++        uint32_t flags;
++        while ((flags = pl011_flags()) & UART_FR_TXFF) {
++            if (--*remaining == 0) return false;
++        }
++        *credit = flags & UART_FR_TXFE ? 16u : 1u;
++    }
++    pl011_wr(UART_DR, (uint32_t)(uint8_t)c);
++    --*credit;
++    return true;
++#endif
++}
++
+ static bool pl011_puts(const char *s, uint32_t *remaining)
+ {
+     for (; *s; s++) if (!pl011_putc(*s, remaining)) return false;
+@@ -574,13 +598,14 @@
+     if (ok) {
+         const uint8_t *data = page +
+                               SERIAL_SHMEM_SLOT_OFFSET(slot);
++        unsigned credit = 0;
+         while (written < len) {
+ #ifdef AGENTOS_LOG_RING_TEST
+             /* Only the isolated log test image recognizes this payload. */
+             force_full = written == 2 && len == 3 &&
+                 data[0] == 'T' && data[1] == 'X' && data[2] == '!';
+ #endif
+-            if (!pl011_putc((char)data[written], &remaining)) {
++            if (!pl011_payload((char)data[written], &remaining, &credit)) {
+                 ok = false;
+                 break;
+             }
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1115,6 +1115,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab TXFE window 16\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence
+--- a/tests/platform/test_serial_stall.c
++++ b/tests/platform/test_serial_stall.c
+@@ -26,6 +26,31 @@
+     for (unsigned i = 8; i < sizeof(rep.data); i++) assert(!rep.data[i]);
+ }
+ 
++static void check_payload_window(void)
++{
++    uart_mmio_vaddr = (uintptr_t)regs;
++    for (unsigned len = 1; len <= SERIAL_MAX_WRITE_BYTES; ++len) {
++        uint32_t left = 3;
++        unsigned credit = 0;
++        for (unsigned i = 0; i < len; ++i) {
++            regs[UART_FR/4] = i % 16 ? 0 : UART_FR_TXFE;
++            assert(pl011_payload((char)i, &left, &credit));
++            assert(credit == 15 - i%16 && left == 3);
++            assert(regs[UART_DR/4] == (uint8_t)i);
++        }
++        /* A fresh RPC must poll even if the last ended mid-window. */
++        credit = 0;
++        regs[UART_FR/4] = UART_FR_TXFE | UART_FR_TXFF;
++        assert(!pl011_payload('X', &left, &credit));
++        assert(!left && !credit && regs[UART_DR/4] == (uint8_t)(len-1));
++        left = 3;
++        regs[UART_FR/4] = 0;
++        assert(pl011_payload('Y', &left, &credit) && !credit);
++        assert(regs[UART_DR/4] == 'Y' && left == 3);
++    }
++    puts("PASS: TXFE windows, nonempty fallback and bounded full poll");
++}
++
+ static void check_transfer_pages(void)
+ {
+     static uint8_t pages[3][SERIAL_TRANSFER_PAGE];
+@@ -309,6 +334,7 @@
+     regs[UART_FR/4] |= UART_FR_TXFF;
+     assert(dispatch(MSG_SERIAL_WRITE, 8, 2) == SEL4_ERR_BUSY);
+     receipt(SERIAL_ERR_UNAVAILABLE, 0);
++    check_payload_window();
+     check_transfer_pages();
+     check_operation_grants();
+     check_bounded_rx();
