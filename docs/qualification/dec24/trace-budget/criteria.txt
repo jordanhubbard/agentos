@@ -1,0 +1,16 @@
+#492 413517e3. Check whether a long direct interval already lacks
+budget when handleSyscall first compares the active refill with
+consumed ticks. Bind the requester in the pinned SDK. Inspect only
+scheduler and identity registers in a disposable single-vCPU TCG lab.
+Retain no pointers. Require 200 direct windows, one accepted invocation
+each, checked retry accounting, unchanged workload, authority, loss,
+deadlines and recovery on three boots. Correlate initial charge branch
+and requester release queue with guest elapsed >=25 ms. Keep probe
+runs separate from cost qualification and preserve failures.
+
+Follow-up after first three recordings. Limit only requester extra
+refills to zero under unchanged 2/50 ms and keep serial and collector
+at 56. Repeat three instrumented boots. Then remove all plugin and
+hint changes for three pilots requiring all three scopes below 5%
+median rate loss and 10% p99 increase on each, plus full protocol,
+authority and deadline checks. No replacement of original gate.

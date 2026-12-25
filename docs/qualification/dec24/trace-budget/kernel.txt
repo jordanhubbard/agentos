@@ -1,0 +1,244 @@
+000000ffc0010a00 <c_handle_fastpath_call>:
+ffc0010a00:    	stp	x29, x30, [sp, #-0x40]!
+ffc0010a04:    	mov	x29, sp
+ffc0010a08:    	stp	x21, x22, [sp, #0x20]
+ffc0010a0c:    	adrp	x22, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0010a10:    	add	x22, x22, #0x100
+ffc0010a14:    	stp	x19, x20, [sp, #0x10]
+ffc0010a18:    	mov	x20, x1
+ffc0010a1c:    	ldr	x7, [x22, #0x298]
+ffc0010a20:    	stp	x23, x24, [sp, #0x30]
+ffc0010a24:    	mrs	x1, TPIDR_EL0
+ffc0010a28:    	str	x1, [x7, #0x118]
+ffc0010a2c:    	mrs	x1, TPIDRRO_EL0
+ffc0010a30:    	ldr	x2, [x7, #0x368]
+ffc0010a34:    	str	x1, [x7, #0x120]
+ffc0010a38:    	and	x1, x20, #0x1ff
+ffc0010a3c:    	tst	x2, #0xf
+ffc0010a40:    	ccmp	x1, #0x4, #0x2, eq
+ffc0010a44:    	b.hi	0xffc0010afc <c_handle_fastpath_call+0xfc>
+ffc0010a48:    	and	x2, x7, #0xfffffffffffff800
+ffc0010a4c:    	mov	x1, #0x0                // =0
+ffc0010a50:    	ldp	x6, x24, [x2]
+ffc0010a54:    	lsr	x2, x6, #59
+ffc0010a58:    	cmp	x2, #0xa
+ffc0010a5c:    	b.ne	0xffc0010afc <c_handle_fastpath_call+0xfc>
+ffc0010a60:    	ubfx	x4, x6, #53, #6
+ffc0010a64:    	ubfx	x5, x6, #47, #6
+ffc0010a68:    	lsl	x2, x0, x1
+ffc0010a6c:    	cbz	x4, 0xffc0010a84 <c_handle_fastpath_call+0x84>
+ffc0010a70:    	mov	w3, #0x40               // =64
+ffc0010a74:    	sub	w3, w3, w4
+ffc0010a78:    	lsr	x3, x2, x3
+ffc0010a7c:    	cmp	x24, x3
+ffc0010a80:    	b.ne	0xffc0010afc <c_handle_fastpath_call+0xfc>
+ffc0010a84:    	mov	w3, #0x40               // =64
+ffc0010a88:    	sub	w3, w3, w5
+ffc0010a8c:    	lsl	x2, x2, x4
+ffc0010a90:    	ubfiz	x6, x6, #1, #47
+ffc0010a94:    	lsr	x2, x2, x3
+ffc0010a98:    	add	x5, x5, x4
+ffc0010a9c:    	lsl	x2, x2, #5
+ffc0010aa0:    	add	x1, x1, x5
+ffc0010aa4:    	add	x3, x2, x6
+ffc0010aa8:    	ldr	x6, [x2, x6]
+ffc0010aac:    	ldr	x24, [x3, #0x8]
+ffc0010ab0:    	cmp	x1, #0x3f
+ffc0010ab4:    	b.ls	0xffc0010ce8 <c_handle_fastpath_call+0x2e8>
+ffc0010ab8:    	cmp	x1, #0x40
+ffc0010abc:    	b.ne	0xffc0010afc <c_handle_fastpath_call+0xfc>
+ffc0010ac0:    	lsr	x2, x6, #59
+ffc0010ac4:    	cmp	x2, #0x4
+ffc0010ac8:    	b.ne	0xffc0010afc <c_handle_fastpath_call+0xfc>
+ffc0010acc:    	tbz	x6, #0x37, 0xffc0010afc <c_handle_fastpath_call+0xfc>
+ffc0010ad0:    	and	x8, x6, #0xffffffffffff
+ffc0010ad4:    	ldp	x0, x19, [x8]
+ffc0010ad8:    	and	x0, x0, #0x3
+ffc0010adc:    	cmp	x0, #0x2
+ffc0010ae0:    	b.ne	0xffc0010afc <c_handle_fastpath_call+0xfc>
+ffc0010ae4:    	and	x0, x19, #0xfffffffffffff800
+ffc0010ae8:    	ldp	x1, x0, [x0, #0x20]
+ffc0010aec:    	lsr	x2, x1, #59
+ffc0010af0:    	and	x23, x0, #0xffffffffffff
+ffc0010af4:    	cmp	x2, #0x9
+ffc0010af8:    	b.eq	0xffc0010b04 <c_handle_fastpath_call+0x104>
+ffc0010afc:    	mov	x0, #-0x1               // =-1
+000000ffc001f590 <slowpath>:
+ffc001f590:    	stp	x29, x30, [sp, #-0x10]!
+ffc001f594:    	mov	x29, sp
+ffc001f598:    	cmn	x0, #0xc
+ffc001f59c:    	b.ls	0xffc001f5a8 <slowpath+0x18>
+ffc001f5a0:    	bl	0xffc001f280 <handleSyscall>
+ffc001f5a4:    	bl	0xffc00114e4 <restore_user_context>
+ffc001f5a8:    	bl	0xffc001c160 <handleUnknownSyscall>
+ffc001f5ac:    	bl	0xffc00114e4 <restore_user_context>
+
+000000ffc001f280 <handleSyscall>:
+ffc001f280:    	stp	x29, x30, [sp, #-0x20]!
+ffc001f284:    	mov	x29, sp
+ffc001f288:    	stp	x19, x20, [sp, #0x10]
+ffc001f28c:    	adrp	x19, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc001f290:    	add	x19, x19, #0x100
+ffc001f294:    	ldr	x1, [x19, #0x400]
+ffc001f298:    	mrs	x4, CNTPCT_EL0
+ffc001f29c:    	ldr	x5, [x19, #0x418]
+ffc001f2a0:    	sub	x2, x4, x1
+ffc001f2a4:    	ldr	x6, [x19, #0x448]
+ffc001f2a8:    	add	x8, x2, #0x4e2
+ffc001f2ac:    	ldr	x3, [x5, #0x48]
+ffc001f2b0:    	add	x1, x1, x6
+ffc001f2b4:    	ldr	x7, [x19, #0x420]
+ffc001f2b8:    	sub	x1, x1, x4
+ffc001f2bc:    	add	x3, x5, x3, lsl #4
+ffc001f2c0:    	cmp	x8, x6
+ffc001f2c4:    	csel	x1, x1, xzr, lo
+ffc001f2c8:    	add	x2, x2, x7
+ffc001f2cc:    	str	x4, [x19, #0x400]
+ffc001f2d0:    	ldr	x3, [x3, #0x68]
+ffc001f2d4:    	str	x2, [x19, #0x420]
+ffc001f2d8:    	str	x1, [x19, #0x448]
+ffc001f2dc:    	cmp	x2, x3
+ffc001f2e0:    	b.hi	0xffc001f308 <handleSyscall+0x88>
+ffc001f2e4:    	sub	x4, x3, x2
+ffc001f2e8:    	cmp	x4, #0x4e1
+ffc001f2ec:    	b.ls	0xffc001f308 <handleSyscall+0x88>
+ffc001f2f0:    	cbz	x1, 0xffc001f314 <handleSyscall+0x94>
+ffc001f2f4:    	adds	x1, x0, #0xb
+ffc001f2f8:    	b.lo	0xffc001f304 <handleSyscall+0x84>
+ffc001f2fc:    	cmp	w1, #0xa
+ffc001f300:    	b.ls	0xffc001f344 <handleSyscall+0xc4>
+ffc001f304:    	bl	0xffc0011560 <halt>
+ffc001f308:    	mov	x0, x2
+ffc001f30c:    	mov	x1, #0x1                // =1
+ffc001f310:    	bl	0xffc001bb40 <chargeBudget>
+ffc001f314:    	ldr	x0, [x19, #0x298]
+ffc001f318:    	ldr	x1, [x0, #0x340]
+ffc001f31c:    	and	x2, x1, #0xf
+ffc001f320:    	sub	x2, x2, #0x1
+ffc001f324:    	cmp	x2, #0x1
+ffc001f328:    	b.ls	0xffc001f35c <handleSyscall+0xdc>
+ffc001f32c:    	bl	0xffc0018c20 <schedule>
+ffc001f330:    	bl	0xffc0017c54 <activateThread>
+ffc001f334:    	ldp	x19, x20, [sp, #0x10]
+ffc001f338:    	mov	x0, #0x0                // =0
+ffc001f33c:    	ldp	x29, x30, [sp], #0x20
+ffc001f340:    	ret
+ffc001f344:    	adrp	x0, 0xffc001f000 <decodeInvocation+0x1cc>
+ffc001f348:    	add	x0, x0, #0x93c
+ffc001f34c:    	ldrb	w0, [x0, w1, uxtw]
+ffc001f350:    	adr	x1, 0xffc001f35c <handleSyscall+0xdc>
+ffc001f354:    	add	x0, x1, w0, sxtb #2
+ffc001f358:    	br	x0
+ffc001f35c:    	and	x1, x1, #0xfffffffffffffff0
+ffc001f360:    	adrp	x2, 0xffc0026000 <ksReadyQueuesL1Bitmap>
+ffc001f364:    	orr	x1, x1, #0x2
+ffc001f368:    	str	x1, [x0, #0x340]
+ffc001f36c:    	ldr	x1, [x2, #0xb90]
+ffc001f370:    	cbnz	x1, 0xffc001f32c <handleSyscall+0xac>
+ffc001f374:    	bl	0xffc0011464 <scheduleTCB.part.0>
+ffc001f378:    	b	0xffc001f32c <handleSyscall+0xac>
+ffc001f37c:    	ldr	x4, [x19, #0x298]
+000000ffc001a5d0 <schedContext_bindTCB>:
+ffc001a5d0:    	stp	x29, x30, [sp, #-0x10]!
+ffc001a5d4:    	mov	x14, x1
+ffc001a5d8:    	mov	x13, x0
+ffc001a5dc:    	mov	x29, sp
+ffc001a5e0:    	ldr	x1, [x0, #0x58]
+ffc001a5e4:    	str	x0, [x14, #0x3a0]
+ffc001a5e8:    	str	x14, [x0, #0x18]
+ffc001a5ec:    	cbz	x1, 0xffc001a5f8 <schedContext_bindTCB+0x28>
+ffc001a5f0:    	ldr	x1, [x0, #0x40]
+ffc001a5f4:    	cbnz	x1, 0xffc001a61c <schedContext_bindTCB+0x4c>
+ffc001a5f8:    	mov	x0, x13
+ffc001a5fc:    	bl	0xffc001a444 <schedContext_resume>
+ffc001a600:    	ldr	x0, [x14, #0x340]
+ffc001a604:    	and	x0, x0, #0xf
+ffc001a608:    	sub	x0, x0, #0x1
+ffc001a60c:    	cmp	x0, #0x1
+ffc001a610:    	b.ls	0xffc001a650 <schedContext_bindTCB+0x80>
+ffc001a614:    	ldp	x29, x30, [sp], #0x10
+ffc001a618:    	ret
+ffc001a61c:    	adrp	x1, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc001a620:    	ldr	x1, [x1, #0x518]
+ffc001a624:    	cmp	x1, x0
+ffc001a628:    	b.eq	0xffc001a5f8 <schedContext_bindTCB+0x28>
+ffc001a62c:    	bl	0xffc0014bf0 <refill_unblock_check>
+ffc001a630:    	mov	x0, x13
+ffc001a634:    	bl	0xffc001a444 <schedContext_resume>
+ffc001a638:    	ldr	x0, [x14, #0x340]
+ffc001a63c:    	and	x0, x0, #0xf
+ffc001a640:    	sub	x0, x0, #0x1
+ffc001a644:    	cmp	x0, #0x1
+ffc001a648:    	b.hi	0xffc001a614 <schedContext_bindTCB+0x44>
+ffc001a64c:    	nop
+ffc001a650:    	ldr	x0, [x13, #0x40]
+ffc001a654:    	cbz	x0, 0xffc001a614 <schedContext_bindTCB+0x44>
+ffc001a658:    	ldr	x0, [x14, #0x348]
+ffc001a65c:    	tbnz	w0, #0x0, 0xffc001a614 <schedContext_bindTCB+0x44>
+ffc001a660:    	mov	x0, x14
+ffc001a664:    	bl	0xffc0017d30 <tcbSchedEnqueue>
+ffc001a668:    	ldp	x29, x30, [sp], #0x10
+ffc001a66c:    	b	0xffc0017dc4 <rescheduleRequired>
+
+000000ffc001a320 <tcbReleaseEnqueue>:
+ffc001a320:    	ldr	x5, [x0, #0x3a0]
+ffc001a324:    	adrp	x3, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc001a328:    	add	x3, x3, #0x100
+ffc001a32c:    	add	x1, x3, #0x400
+ffc001a330:    	ldr	x4, [x5, #0x48]
+ffc001a334:    	ldp	x2, x6, [x1, #0x30]
+ffc001a338:    	add	x4, x5, x4, lsl #4
+ffc001a33c:    	ldr	x5, [x4, #0x60]
+ffc001a340:    	cbz	x2, 0xffc001a3bc <tcbReleaseEnqueue+0x9c>
+ffc001a344:    	ldr	x7, [x2, #0x3a0]
+ffc001a348:    	ldr	x4, [x7, #0x48]
+ffc001a34c:    	add	x4, x7, x4, lsl #4
+ffc001a350:    	ldr	x4, [x4, #0x60]
+ffc001a354:    	cmp	x5, x4
+ffc001a358:    	b.lo	0xffc001a390 <tcbReleaseEnqueue+0x70>
+ffc001a35c:    	ldr	x4, [x6, #0x3a0]
+ffc001a360:    	ldr	x3, [x4, #0x48]
+ffc001a364:    	add	x3, x4, x3, lsl #4
+ffc001a368:    	ldr	x3, [x3, #0x60]
+ffc001a36c:    	cmp	x5, x3
+ffc001a370:    	b.lo	0xffc001a3d4 <tcbReleaseEnqueue+0xb4>
+ffc001a374:    	str	x6, [x0, #0x3c0]
+ffc001a378:    	stp	x2, x0, [x1, #0x30]
+ffc001a37c:    	str	x0, [x6, #0x3b8]
+ffc001a380:    	ldr	x1, [x0, #0x348]
+ffc001a384:    	orr	x1, x1, #0x1
+ffc001a388:    	str	x1, [x0, #0x348]
+ffc001a38c:    	ret
+ffc001a390:    	ldr	x4, [x0, #0x348]
+ffc001a394:    	str	x2, [x0, #0x3b8]
+ffc001a398:    	str	x0, [x2, #0x3c0]
+ffc001a39c:    	stp	x0, x6, [x1, #0x30]
+ffc001a3a0:    	orr	x1, x4, #0x1
+ffc001a3a4:    	str	x1, [x0, #0x348]
+ffc001a3a8:    	cmp	x0, x2
+ffc001a3ac:    	b.eq	0xffc001a38c <tcbReleaseEnqueue+0x6c>
+ffc001a3b0:    	mov	x0, #0x1                // =1
+ffc001a3b4:    	str	x0, [x3, #0x428]
+ffc001a3b8:    	ret
+ffc001a3bc:    	add	x2, x0, #0x340
+ffc001a3c0:    	stp	x0, x0, [x1, #0x30]
+ffc001a3c4:    	ldr	x0, [x0, #0x348]
+ffc001a3c8:    	orr	x0, x0, #0x1
+ffc001a3cc:    	str	x0, [x2, #0x8]
+ffc001a3d0:    	b	0xffc001a3b0 <tcbReleaseEnqueue+0x90>
+ffc001a3d4:    	ldr	x2, [x2, #0x3b8]
+ffc001a3d8:    	cbz	x2, 0xffc001a40c <tcbReleaseEnqueue+0xec>
+ffc001a3dc:    	ldr	x3, [x2, #0x3a0]
+ffc001a3e0:    	ldr	x1, [x3, #0x48]
+ffc001a3e4:    	add	x1, x3, x1, lsl #4
+ffc001a3e8:    	ldr	x1, [x1, #0x60]
+ffc001a3ec:    	cmp	x5, x1
+ffc001a3f0:    	b.hs	0xffc001a3d4 <tcbReleaseEnqueue+0xb4>
+ffc001a3f4:    	ldr	x1, [x2, #0x3c0]
+ffc001a3f8:    	str	x2, [x0, #0x3b8]
+ffc001a3fc:    	str	x1, [x0, #0x3c0]
+ffc001a400:    	str	x0, [x2, #0x3c0]
+ffc001a404:    	str	x0, [x1, #0x3b8]
+ffc001a408:    	b	0xffc001a380 <tcbReleaseEnqueue+0x60>
+ffc001a40c:    	ldr	x0, [x2, #0x3c0]
+ffc001a410:    	brk	#0x3e8
