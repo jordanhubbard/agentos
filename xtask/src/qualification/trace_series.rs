@@ -3,6 +3,9 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+#[path = "trace_bounds.rs"]
+mod bounds;
+
 const BOOTS: usize = 30;
 
 fn verified_serial(log: &str) -> Result<&str> {
@@ -214,6 +217,8 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
 use super::super::trace_image;
 #[derive(Default, serde::Serialize)]
 struct Launch {
+    #[serde(skip)]
+    ipc: Option<bounds::Bounds>,
     boot: usize,
     priorities_verified: bool,
     log_sha256: Option<String>,
@@ -271,7 +276,13 @@ fn read_capture(
         .into();
     row["schedule_verified"] = super::super::trace_schedule(serial).is_ok().into();
     launch.priorities_verified = super::super::live_trace_schedule(serial).is_ok();
+    let ipc = if matches!(profile, Profile::Paired | Profile::Adjacent) {
+        bounds::estimate(&row["publication"], &key[0].1)?
+    } else {
+        None
+    };
     ensure!(seen.insert(key), "duplicate guest timing series");
+    launch.ipc = ipc;
     row["boot"] = n.into();
     row["functional"] = true.into();
     row["log_sha256"] = hash.into();
@@ -343,6 +354,13 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         run.dir.join("authority.json"),
         serde_json::to_vec_pretty(&authority)?,
     )?;
+    let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
+    if require_ranks {
+        fs::write(
+            run.dir.join("ipc.json"),
+            serde_json::to_vec_pretty(&bounds::report(&launches))?,
+        )?;
+    }
     let pass = |key: &str| {
         samples
             .iter()
@@ -403,6 +421,9 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         launches.iter().all(|launch| launch.priorities_verified),
         "unverified trace priorities, see images.json"
     );
+    if require_ranks {
+        bounds::require_complete(&launches)?;
+    }
     ensure!(
         pass(primary) == BOOTS
             && pass("batch") == BOOTS

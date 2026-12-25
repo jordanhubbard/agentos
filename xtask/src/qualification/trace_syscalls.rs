@@ -287,6 +287,7 @@ fn requester_burst() -> Result<()> {
 
 #[test]
 fn paired_serial_variants() -> Result<()> {
+    let mut bounds_by_boot = std::collections::BTreeMap::new();
     let mut images = Vec::new();
     for (mode, folder, file) in [
         ("joined", "trace-retry", "data.jsonl"),
@@ -295,6 +296,7 @@ fn paired_serial_variants() -> Result<()> {
         ("service", "trace-reply", "data.jsonl"),
         ("both", "trace-reply", "both.jsonl"),
         ("owner", "trace-reply", "owner.jsonl"),
+        ("inline", "trace-bounds", "data.jsonl"),
     ] {
         let dir = archive().join("..").join(folder);
         let mut pilots = Pilots::default();
@@ -310,6 +312,10 @@ fn paired_serial_variants() -> Result<()> {
             "slot" => &["[child-spawn-parent] lab direct UART slot pairs"],
             "service" => &[REPLY],
             "both" => &["[child-spawn-parent] lab full frame parity", REPLY],
+            "inline" => &[
+                "[child-spawn-parent] lab full frame parity",
+                "[child-spawn-parent] lab inline register reply",
+            ],
             "owner" => &[
                 "[child-spawn-parent] lab full frame parity",
                 "[child-spawn-parent] lab owner status reply",
@@ -328,12 +334,18 @@ fn paired_serial_variants() -> Result<()> {
                     || line.starts_with("[serial_pd] lab "))
                 .eq(expected.iter().copied()));
             assert!(measurements(&raw, Profile::Paired).is_err());
-            pilots.record(&name, &raw, serial)?;
+            let ipc = pilots
+                .record(&name, &raw, serial)?
+                .context("missing rank")?;
+            bounds_by_boot.insert(name, ipc);
         }
         ensure!(pilots.images[0].is_some() && !images.contains(&pilots.images[0]));
         images.push(pilots.images[0].clone());
         pilots.verify(3, &dir.join(file))?;
     }
+    let expected: Value =
+        serde_json::from_slice(&fs::read(archive().join("../trace-bounds/pilots.json"))?)?;
+    assert_eq!(json!(bounds_by_boot), expected);
     Ok(())
 }
 

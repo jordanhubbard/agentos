@@ -391,15 +391,16 @@ struct Pilots {
 }
 
 impl Pilots {
-    fn record(&mut self, name: &str, raw: &str, serial: &str) -> Result<()> {
+    fn record(&mut self, name: &str, raw: &str, serial: &str) -> Result<Option<bounds::Bounds>> {
         self.images.push(trace_image::parse(raw));
         let (mut row, key) = tests::replay_diagnostic(raw, serial)?;
+        let ipc = bounds::estimate(&row["publication"], &key[0].1)?;
         ensure!(self.seen.insert(key));
         for metric in ["publication", "batch", "combined"] {
             row[metric]["run"] = json!(name);
             self.rows.push(row[metric].take());
         }
-        Ok(())
+        Ok(ipc)
     }
 
     fn verify(self, count: usize, file: &Path) -> Result<()> {

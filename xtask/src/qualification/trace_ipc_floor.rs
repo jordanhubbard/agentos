@@ -39,10 +39,14 @@ fn inspect(log: &str, packed: bool) -> Result<(Value, TimingKey)> {
     let mut overhead: Vec<_> = total.iter().zip(&trace).map(|(t, i)| t - i).collect();
     overhead.sort_unstable();
     let floor = summarize_ticks(plain.clone(), trace, 1);
+    // Cross-check the sparse series report against all 100 measured calls.
+    let range = bounds::estimate(real, total)?.context("missing p99 rank")?;
+    let actual = floor["traced_p99"].as_u64().context("missing IPC p99")?;
+    ensure!(range.contains(actual), "IPC p99 outside inferred range");
     ensure!(floor["traced_p99"].as_u64() <= real["traced_p99"].as_u64());
     ensure!(floor["traced_median"].as_f64() <= real["traced_median"].as_f64());
     Ok((
-        json!({"observed":real,"ipc_only":floor,
+        json!({"observed":real,"ipc_only":floor,"sparse_range":range,
         "validation_and_publication_median":(overhead[49]+overhead[50]) as f64/2.,
         "validation_and_publication_p99":overhead[98]}),
         key,

@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+Paired and adjacent series now emit [ipc.json](dec24/trace-bounds/README.md) with conservative bounds on direct IPC p99 from the two validated phase records. Both records are required for qualification. The ordinary cost verdict still uses complete request durations.
+
 [Arm floating-point state](dec24/trace-gpr/README.md) compares serial and requester code generation with explicit TCB flags. Owner calls disappeared for both endpoints in the combined diagnostic. The separate cost pilots still missed direct limits. Keep normal build and scheduling policy unchanged.
 
 [End-to-end cutoff](dec24/trace-cutoff/README.md) uses the direct request clock throughout the paired wait. New boots must report priorities 150/225/235 after binding. Older receipts permit analysis but cannot meet the new priority requirement.
