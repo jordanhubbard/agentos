@@ -4,6 +4,8 @@ mod log_recovery;
 pub mod qualification;
 #[path = "trace_image.rs"]
 mod trace_image;
+#[path = "trace_slices.rs"]
+mod trace_slices;
 #[path = "trace_wake.rs"]
 mod trace_wake;
 use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
@@ -1936,6 +1938,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=5"
             } else if trace_early() {
                 "CHILD_SPAWN_TEST=9"
+            } else if trace_slices::enabled() {
+                "CHILD_SPAWN_TEST=10"
             } else if trace_paired() {
                 "CHILD_SPAWN_TEST=4"
             } else if trace_batch_enabled() {
@@ -6918,8 +6922,9 @@ fn check_child_spawn(
     ];
     required.extend_from_slice(CHILD_AUTHORITY);
     let early = trace_early();
-    let fixed_pressure =
-        early || matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
+    let fixed_pressure = early
+        || trace_slices::enabled()
+        || matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
     if fixed_pressure {
         required.push(FIXED_PRESSURE);
     }
@@ -7004,6 +7009,9 @@ fn check_child_spawn(
             );
         }
         let costs = live_peer_costs(&log, trace_paired())?;
+        if let Some(report) = trace_slices::check(&log, trace_slices::enabled())? {
+            println!("[xtask:test] diagnostic batch slices {report}");
+        }
         anyhow::ensure!(
             !trace_paired() || costs.get("direct_components").is_some(),
             "missing paired IPC intervals"
@@ -7319,14 +7327,14 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4" | "5" | "6")
+        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4" | "5" | "6")
+        Ok("2" | "3" | "4" | "5" | "6" | "7")
     )
 }
 

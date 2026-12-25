@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[Batch timing](qualification/dec25/trace-reservations/README.md)
+measures four groups of sixteen decisions in a separate diagnostic
+image. Four of twelve uninstrumented schedule trials met all costs.
+No replacement schedule qualified for #492.
+
 [IRQ pressure](qualification/dec25/trace-reuse/README.md) detected a frozen
 transmit counter and passed three unchanged-driver boots. Reusing the
 last reply failed direct throughput targets.

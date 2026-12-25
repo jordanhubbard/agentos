@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Groups of sixteen decisions](dec25/trace-reservations/README.md)
+accounted for 479 of 499 traced intervals of at least 25 ms in six
+diagnostic boots. Use make test-trace-slices. Extending all three
+scheduling periods together did not qualify a new profile.
+
 [Serial STATUS freshness](dec25/trace-reuse/README.md) now requires four
 exact transmit deltas and eight status snapshots in the IRQ pressure
 image. Consecutive reply reuse missed all three direct rate checks.

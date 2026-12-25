@@ -9,6 +9,7 @@ mod bounds;
 const BOOTS: usize = 30;
 
 fn verified_serial(log: &str) -> Result<&str> {
+    super::super::trace_slices::check(log, false)?;
     ensure!(
         !log.contains("[xtask:test] timer slack"),
         "host timer diagnostics cannot qualify trace costs"

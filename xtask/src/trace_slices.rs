@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Separate diagnostic image. Preserve generation pairing and charge every read.
+use anyhow::{ensure, Context, Result};
+use serde_json::{json, Value};
+
+const MARKER: &str = "[child-spawn-parent] lab batch slices v1";
+const PREFIX: [&str; 2] = ["plain-slices ", "traced-slices "];
+
+pub(super) fn enabled() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("7")
+}
+
+pub(super) fn check(log: &str, required: bool) -> Result<Option<Value>> {
+    let mut rows = log.lines().filter(|l| {
+        l.contains("batch slices")
+            || l.contains("plain-slices")
+            || l.contains("traced-slices")
+            || l.starts_with("batch-ticks ")
+    });
+    if !required {
+        ensure!(
+            rows.all(|r| !r.contains("slices")),
+            "batch slice experiment excluded"
+        );
+        return Ok(None);
+    }
+    ensure!(rows.next() == Some(MARKER), "missing batch slice marker");
+    let (plain, traced) = super::timing_rows(log, "batch-ticks ")?;
+    let mut stats = vec![];
+    let mut totals = [[0u64; 5]; 2];
+    let mut longest = [[0u32; 5]; 2];
+    let mut long = [[0u32; 5]; 2];
+    for i in 0..100 {
+        ensure!(
+            rows.next().is_some_and(|s| s.starts_with("batch-ticks ")),
+            "missing batch total"
+        );
+        for (mode, total) in [plain[i], traced[i]].into_iter().enumerate() {
+            let row = rows
+                .next()
+                .and_then(|s| s.strip_prefix(PREFIX[mode]))
+                .context("missing batch slice row")?;
+            let fields = row
+                .split(' ')
+                .map(str::parse::<u32>)
+                .collect::<Result<Vec<_>, _>>()?;
+            ensure!(
+                fields.len() == 5 && fields[0] as usize == i + 1,
+                "wrong slice generation or field count"
+            );
+            let mut last = 0;
+            for (k, end) in fields[1..].iter().copied().chain([total]).enumerate() {
+                ensure!(
+                    end > last || (k == 4 && end == last),
+                    "invalid batch slice time"
+                );
+                let ticks = end - last;
+                last = end;
+                totals[mode][k] += u64::from(ticks);
+                longest[mode][k] = longest[mode][k].max(ticks);
+                long[mode][k] += u32::from(ticks >= 1_562_500);
+            }
+        }
+    }
+    ensure!(rows.next().is_none(), "extra batch slice data");
+    for mode in 0..2 {
+        stats.push(json!({"traced":mode,"total_ticks":totals[mode],"max_ticks":longest[mode],"at_least_25_ms":long[mode]}));
+    }
+    Ok(Some(stats.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordered_checked_slices() -> Result<()> {
+        let mut rows = format!("{MARKER}\n");
+        for i in 1..=100 {
+            rows.push_str(&format!("batch-ticks {i} 1562510 1562512\nplain-slices {i} 1562500 1562501 1562503 1562510\ntraced-slices {i} 1 3 7 12\n"));
+        }
+        let report = check(&rows, true)?.unwrap();
+        assert_eq!(
+            report[0]["total_ticks"],
+            json!([156250000, 100, 200, 700, 0])
+        );
+        assert_eq!(report[1]["max_ticks"], json!([1, 2, 4, 5, 1562500]));
+        assert_eq!(report[1]["at_least_25_ms"], json!([0, 0, 0, 0, 100]));
+        assert!(check(&rows, false).is_err());
+        assert!(check("batch-ticks 1 20 30\n", false)?.is_none());
+        assert!(check("traced-slices", false).is_err());
+        let sample = "traced-slices 1 1 3 7 12";
+        for replacement in [
+            "",
+            "plain-slices 1 1 3 7 12",
+            "traced-slices 2 1 3 7 12",
+            "traced-slices 1 1 3 2 12",
+            "traced-slices 1 0 3 7 12",
+            "traced-slices 1 1 3 7 1562513",
+            "traced-slices 1 1 3 7 4294967297",
+            "traced-slices 1 1 3 7",
+            "traced-slices 1 1 3 7 12 13",
+        ] {
+            assert!(
+                check(&rows.replacen(sample, replacement, 1), true).is_err(),
+                "{replacement}"
+            );
+        }
+        for bad in [
+            rows.replace(MARKER, ""),
+            format!("{rows}{sample}"),
+            format!("{MARKER}\n{rows}"),
+        ] {
+            assert!(check(&bad, true).is_err());
+        }
+        Ok(())
+    }
+}

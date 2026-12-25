@@ -1910,6 +1910,10 @@ test-serial-rx-pressure:
 test-trace-early:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=6
 
+.PHONY: test-trace-slices
+test-trace-slices:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=7
+
 .PHONY: test-trace-paired
 test-trace-paired:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=2

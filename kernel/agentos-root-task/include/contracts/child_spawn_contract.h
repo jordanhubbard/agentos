@@ -437,6 +437,10 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 #define AOS_CHILD_PAIRED_DONE "[child-spawn-parent] paired trace publication 100 signals\n"
 #endif
 #define AOS_CHILD_BATCH_SIZE 64u
+/* Lab only. Generation and cumulative ticks after 16, 32, 48, 64 decisions. */
+#define AOS_CHILD_PLAIN_SLICES "plain-slices "
+#define AOS_CHILD_TRACED_SLICES "traced-slices "
+#define AOS_CHILD_SLICES_MARKER "[child-spawn-parent] lab batch slices v1\n"
 #define AOS_CHILD_SERVICE_BUDGET_US 2000u
 #define AOS_CHILD_SERVICE_PERIOD_US 50000u
 #define AOS_CHILD_SCHEDULE_BOUND "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235\n"

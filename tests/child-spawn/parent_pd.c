@@ -314,6 +314,22 @@ static void stalled_drain(sel4_msg_t *req)
     seL4_Signal(AOS_LOG_NOTIFY_CAP);
 }
 
+#ifdef AGENTOS_TRACE_SLICES
+_Static_assert(AOS_CHILD_BATCH_SIZE == 64, "four groups of sixteen");
+static uint64_t slices[AOS_CHILD_GENERATIONS][2][4];
+
+static void report_slices(unsigned generation, unsigned traced)
+{
+    begin_numeric_row(traced ? AOS_CHILD_TRACED_SLICES : AOS_CHILD_PLAIN_SLICES);
+    decimal(generation);
+    for (unsigned k = 0; k < 4; ++k) {
+        serial_log_putc(&log_channel, ' ');
+        decimal(slices[generation - 1][traced][k]);
+    }
+    serial_log_putc(&log_channel, '\n');
+}
+#endif
+
 #ifdef AGENTOS_TRACE_BATCH
 static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, unsigned count)
 {
@@ -368,6 +384,10 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
                 fail("[child-spawn-parent] FAIL batch status\n");
             }
             if (traced) line[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
+#ifdef AGENTOS_TRACE_SLICES
+            if (i % 16u == 15u)
+                slices[generation - 1][traced][i / 16u] = ticks() - start;
+#endif
         }
         if (traced) {
 #ifdef AGENTOS_TRACE_PAIRED
@@ -419,6 +439,10 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
                  * even ones the plain batch separates it from its drain. */
                 unsigned i = generation - 1;
                 uint32_t control = generation & 1u ? samples[i][0] : batch_samples[i][0];
+#ifdef AGENTOS_TRACE_SLICES
+                if (!(generation & 1u)) report_slices(generation, 0);
+                report_slices(generation, 1);
+#endif
                 begin_numeric_row(AOS_CHILD_CUTOFF_PREFIX);
                 decimal(generation);
                 serial_log_putc(&log_channel, ' ');
@@ -447,6 +471,9 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
         }
 #endif
         if (!elapsed || elapsed >= AOS_CHILD_PEER_HZ) {
+#ifdef AGENTOS_TRACE_SLICES
+            report_slices(generation, traced);
+#endif
             begin_numeric_row("batch overrun generation/traced/ticks ");
             decimal(generation);
             serial_log_putc(&log_channel, ' ');
@@ -1194,6 +1221,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
 #ifdef AGENTOS_TRACE_PAIRED
     rank_direct_calls();
+#ifdef AGENTOS_TRACE_SLICES
+    serial_log_puts(&log_channel, AOS_CHILD_SLICES_MARKER);
+#endif
 #endif
     report_peer("peer-phases ", 0, &slowest[0]);
     report_peer("peer-phases ", 1, &slowest[1]);
@@ -1226,6 +1256,10 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         serial_log_putc(&log_channel, ' ');
         decimal(batch_samples[i][1]);
         serial_log_putc(&log_channel, '\n');
+#ifdef AGENTOS_TRACE_SLICES
+        report_slices(i + 1u, 0);
+        report_slices(i + 1u, 1);
+#endif
 #ifdef AGENTOS_TRACE_PAIRED
 #ifdef AGENTOS_TRACE_EARLY
         begin_numeric_row("early-wake ");

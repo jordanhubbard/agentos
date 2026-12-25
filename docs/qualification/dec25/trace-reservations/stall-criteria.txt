@@ -1,0 +1,1 @@
+Inject one real 1 second delay inside the third group of generation 2, traced batch only. Require failure with a group delta at least 62500000 ticks and an expired row before any cost claims. Rebuild unchanged image and check recovery.
