@@ -1,0 +1,14 @@
+#492 bbfe28e7. Test whether relinquishing CPU after the child signals
+success affects serial tail latency. Change only the nonzero generation
+success park and add one late lab marker. No change to crash paths,
+pool exhaustion, 100 alternating generations, 64 batch operations,
+4 denials, 32 losses, stall and recovery, 1s deadlines, CPU shares,
+or original rate loss <5% and p99 increase <10% on every scope.
+Check linked instructions. Require three functional pilots. Preserve
+misses. Different idle behavior excludes pilots from qualification.
+
+Follow with two diagnostic boots. Count child park visits inside and
+outside direct and batch brackets, separately for WFE and Yield.
+Require 400 ordered intervals per boot with monotone child signal
+counts, at most one signal per generation, and a positive signal
+control. Timing includes plugin effects and cannot qualify costs.

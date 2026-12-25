@@ -642,3 +642,60 @@ fn two_span_trace_append() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn successful_child_idle() -> Result<()> {
+    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
+    let dir = archive().join("../trace-park");
+    let mut pilots = Pilots::default();
+    for run in ["park-1", "park-2", "park-3", "wfe", "yield"] {
+        let raw = read_receipt(&dir, run, 0)?;
+        let serial = verified_serial(&raw)?;
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, true)?;
+        live_trace_schedule(serial)?;
+        let observed = matches!(run, "wfe" | "yield");
+        let label = if observed { "observer" } else { "yield" };
+        let marker = format!("[child-spawn-parent] lab child {label}");
+        ensure!(serial
+            .lines()
+            .filter(|s| s.starts_with("[child-spawn-parent] lab "))
+            .eq([marker.as_str()]));
+        if !observed {
+            pilots.record(run, &raw, serial)?;
+            continue;
+        }
+        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        let csv = fs::read_to_string(dir.join(format!("{run}.csv")))?;
+        ensure!(csv.lines().count() == 400);
+        let mut previous = 0;
+        let mut idle = 0u64;
+        // Per scope, count neither, long only, idle only, both.
+        let mut counts = [[0u32; 4]; 2];
+        for (i, line) in csv.lines().enumerate() {
+            let scope = i % 4 / 2;
+            let generation = i / 4 + 1;
+            let mut row = line.split(',');
+            ensure!(row.next() == Some(["direct", "batch"][scope]));
+            let signals = row.next().context("signals")?.parse::<usize>()?;
+            let between = row.next().context("between")?.parse::<u32>()?;
+            let during = row.next().context("during")?.parse::<u32>()?;
+            ensure!(row.next().is_none());
+            // The parent waits for this child only after both batches.
+            ensure!(signals >= previous && (generation - 1..=generation).contains(&signals));
+            previous = signals;
+            idle += u64::from(between) + u64::from(during);
+            let (plain, traced) = &key[scope];
+            let ticks = if (generation + i) % 2 == 1 {
+                traced
+            } else {
+                plain
+            };
+            let bin = usize::from(ticks[generation - 1] >= LONG) + 2 * usize::from(during > 0);
+            counts[scope][bin] += 1;
+        }
+        ensure!(idle > 0);
+        eprintln!("{run} visits={idle} counts={counts:?}");
+    }
+    pilots.verify(3, &dir.join("data.jsonl"))
+}

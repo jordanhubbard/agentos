@@ -81,6 +81,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Transmit polling](qualification/dec24/trace-txfe/README.md) passed nine functional boots. One of three met all paired costs. Full-FIFO regression checks now cover every accepted payload length and oversized requests.
 [Longer matched periods](qualification/dec24/trace-long-pair/README.md) missed cost limits on all six boots. Paired replay now reports the frequency of long waits on each side of the same generation.
 [Two-span append](qualification/dec24/trace-wrap/README.md) improved forced wrap and shortage timings on the host. All three Arm pilots missed at least one cost. Use `make qualification-log-boundaries` to measure those paths separately.
+[Child idle behavior](qualification/dec24/trace-park/README.md) affected overlap with serial work. Yield after signaling passed all cost limits on one of three boots. Two long direct waits in a separate diagnostic had no child park entry.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

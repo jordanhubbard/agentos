@@ -1,0 +1,11 @@
+--- a/tests/child-spawn/child_pd.c
++++ b/tests/child-spawn/child_pd.c
+@@ -137,7 +137,7 @@
+     __asm__ volatile("hint #100" ::: "memory");
+     seL4_Signal(ntfn_slot);
+     if (generation != 0u) {
+-        for (;;) __asm__ volatile("hint #101; wfe" ::: "memory");
++        for (;;) { __asm__ volatile("hint #101" ::: "memory"); seL4_Yield(); }
+     }
+ #ifdef AGENTOS_CHILD_LATE_WRITE
+     /* Test image only. Keep writing until the old mapping faults.
