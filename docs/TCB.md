@@ -119,6 +119,7 @@ Do not grant this interface to arbitrary agents.
 See [operation tests](qualification/dec24/serial-authority/README.md).
 See [full-width request validation](qualification/dec24/serial-header/README.md) for the PL011 label and register checks.
 Input work is [bounded per poll](qualification/dec24/serial-overflow/README.md). Continuous IRQ arrivals can still delay RPCs. A software loss flag requires resynchronization.
+The [repeated burst test](qualification/dec25/trace-irq-window/README.md) uses the authorized RX test slot during serial pressure. Its finite input and sticky loss checks establish no bound for a continuous IRQ source.
 The x86 driver and the separate virtio serial queues have distinct contracts.
 The [v0.8.0 release](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0)
 at `619652b34fa9458338fd69514773a86a167ce992` qualifies VNET routing and CRUD

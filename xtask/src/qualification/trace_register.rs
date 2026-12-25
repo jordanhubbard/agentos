@@ -271,3 +271,85 @@ fn native_status_receipts() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn rx_pressure_and_irq_contexts() -> Result<()> {
+    use super::super::super::{
+        check_child_authority, check_fixed_pressure, check_rx_pressure, live_trace_schedule,
+    };
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-irq-window");
+    let mut seen = BTreeSet::new();
+    let mut pressure_images = Vec::new();
+    let mut donor_images = Vec::new();
+    for name in [
+        "1",
+        "2",
+        "3",
+        "rx",
+        "standard",
+        "pressure1",
+        "pressure2",
+        "pressure3",
+    ] {
+        let raw = calls::read_boot_log(&root, name, 0)?;
+        let serial = verified_serial(&raw)?;
+        let pressure = name.starts_with("pressure");
+        let fixed = matches!(name, "1" | "2" | "3");
+        let donor = fixed || name == "rx";
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, fixed)?;
+        check_rx_pressure(serial, pressure)?;
+        ensure!(measurements(&raw, Profile::Paired).is_err());
+        let (row, key) = segment_costs(serial, Profile::Paired)?;
+        ensure!(summaries_match(&raw, &row) && seen.insert(key));
+        let binding = "[rt] lab serial IRQ budget bound";
+        ensure!(serial.lines().filter(|line| *line == binding).count() == usize::from(donor));
+        if donor {
+            ensure!(live_trace_schedule(serial).is_err());
+            let expected="[rt] trace SC bound serial collector 2000/50000 parent 1000/25000 us extra refills priorities 150/225/235";
+            ensure!(serial
+                .lines()
+                .filter(|l| l.starts_with("[rt] trace SC"))
+                .eq([expected]));
+        } else {
+            live_trace_schedule(serial)?;
+        }
+        if fixed {
+            donor_images.push(trace_image::parse(&raw));
+        } else {
+            let phases = serial.lines().filter_map(|l| {
+                l.strip_prefix("[child-spawn-parent] lab ")?
+                    .strip_suffix(" IRQ payload OK")
+            });
+            ensure!(phases.eq(["first", "second", "overflow", "recovery"]));
+            ensure!(
+                serial
+                    .matches("[child-spawn-parent] lab private serial page intact")
+                    .count()
+                    == 1
+            );
+        }
+        if pressure {
+            pressure_images.push(trace_image::parse(&raw));
+            ensure!(
+                raw.lines()
+                    .filter(|l| *l == "lab RX pressure sent 40 bursts of 1024 bytes")
+                    .count()
+                    == 1
+            );
+        }
+    }
+    let short = calls::read_boot_log(&root, "short", 2)?;
+    let serial = failure_serial(&short, "[child-spawn-parent] FAIL IRQ status")
+        .context("missing short RX denial")?;
+    ensure!(serial
+        .lines()
+        .filter(|l| l.starts_with("IRQ observed"))
+        .eq(["IRQ observed count flags 20479 16"]));
+    ensure!(check_rx_pressure(serial, true).is_err());
+    pressure_images.push(trace_image::parse(&short));
+    ensure!(trace_image::homogeneous(&pressure_images, 4));
+    ensure!(trace_image::homogeneous(&donor_images, 3));
+    Ok(())
+}

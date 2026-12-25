@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+[Repeated UART bursts](dec25/trace-irq-window/README.md) exercise input overflow during tracing in a separate QEMU image. Run `make test-serial-rx-pressure`. Three active-driver boots passed. Shortening the requester period with IRQ funding still missed paired cost limits.
+
 [Native status replies](dec25/trace-native/README.md) and fixed-size append trials passed the protocol but met all costs on only two of six boots. The ordinary reader now compares ticks using strict integer bounds. Replaying all 30 original boots preserved every verdict.
 
 [Joint p99 bounds](dec25/trace-handoff/README.md) now accompany paired series as savings.json. Four previous boots require reductions in both segments with the controls fixed. Shortening requester and collector periods together missed cost targets in all three new pilots. Keep the default schedule.

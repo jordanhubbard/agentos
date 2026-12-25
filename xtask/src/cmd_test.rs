@@ -1923,6 +1923,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=7"
             } else if args.peer_pressure {
                 "CHILD_SPAWN_TEST=3"
+            } else if serial_rx_pressure() {
+                "CHILD_SPAWN_TEST=8"
             } else if serial_rx_test() {
                 "CHILD_SPAWN_TEST=6"
             } else if trace_adjacent() {
@@ -6963,6 +6965,7 @@ fn check_child_spawn(
             );
         }
         if serial_rx_test() {
+            check_rx_pressure(&log, serial_rx_pressure())?;
             anyhow::ensure!(
                 log.lines()
                     .filter(|line| *line == "[child-spawn-parent] lab private serial page intact")
@@ -7113,7 +7116,35 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
 }
 
 fn serial_rx_test() -> bool {
-    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("4")
+    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("4" | "5"))
+}
+
+fn serial_rx_pressure() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("5")
+}
+
+fn check_rx_pressure(log: &str, required: bool) -> anyhow::Result<()> {
+    const RECEIPT: &str = "[child-spawn-parent] lab RX pressure 41608 bytes verified";
+    let reports = log
+        .lines()
+        .filter(|l| l.starts_with("[child-spawn-parent] lab RX pressure"));
+    anyhow::ensure!(
+        reports.eq(required.then_some(RECEIPT)),
+        "missing, duplicate or unexpected RX pressure receipt"
+    );
+    Ok(())
+}
+
+// Triggering on the tagged batch keeps the workload independent of host time.
+fn pressure_burst(line: &[u8], sent: usize) -> Option<[u8; 1024]> {
+    let generation = match sent {
+        0..=19 => 10 + sent,
+        20..=39 => 50 + sent - 20,
+        _ => return None,
+    };
+    let marker = format!("\x1b[36m[child_spawn_parent]\x1b[0m batch {generation:03} ");
+    line.starts_with(marker.as_bytes())
+        .then(|| std::array::from_fn(|i| (generation + i * 29 + (i >> 8)) as u8))
 }
 
 // Inject only after the client has opened its slot. Each receipt is
@@ -7151,6 +7182,8 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
         let mut buf = [0u8; 4096];
         let mut line = Vec::new();
         let mut phase = 0;
+        let pressure = serial_rx_pressure();
+        let mut sent = 0;
         loop {
             let n = stream.read(&mut buf)?;
             if n == 0 {
@@ -7164,7 +7197,17 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
                     }
                     continue;
                 }
-                if phase == 0 && line.starts_with(b"\x1b[36m[child_spawn_parent]\x1b[0m batch 010 ")
+                if pressure && phase < 2 {
+                    if let Some(bytes) = pressure_burst(&line, sent) {
+                        stream.write_all(&bytes)?;
+                        sent += 1;
+                        if sent == 40 {
+                            eprintln!("lab RX pressure sent 40 bursts of 1024 bytes");
+                            phase = 2;
+                        }
+                    }
+                } else if phase == 0
+                    && line.starts_with(b"\x1b[36m[child_spawn_parent]\x1b[0m batch 010 ")
                 {
                     stream.write_all(b"abcdefgh")?;
                     eprintln!("lab RX input sent 1");
@@ -7206,14 +7249,14 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4")
+        Ok("1" | "2" | "3" | "4" | "5")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4")
+        Ok("2" | "3" | "4" | "5")
     )
 }
 
@@ -11652,6 +11695,35 @@ fn tail_chars(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rx_pressure_requires_two_complete_windows() {
+        let mut sent = 0;
+        for generation in 1..=100 {
+            let row = format!("\x1b[36m[child_spawn_parent]\x1b[0m batch {generation:03} A");
+            let foreign = row.replace("child_spawn_parent", "serial_pd");
+            assert!(super::pressure_burst(foreign.as_bytes(), sent).is_none());
+            let burst = super::pressure_burst(row.as_bytes(), sent);
+            if (10..30).contains(&generation) || (50..70).contains(&generation) {
+                let bytes = burst.unwrap();
+                assert_eq!(bytes.len(), 1024);
+                assert_eq!(bytes[0], generation);
+                assert_eq!(bytes[256], generation + 1);
+                assert_eq!(bytes[1023], generation.wrapping_sub(26));
+                sent += 1;
+                assert!(super::pressure_burst(row.as_bytes(), sent).is_none());
+            } else {
+                assert!(burst.is_none());
+            }
+        }
+        assert_eq!(sent, 40);
+        let receipt = "[child-spawn-parent] lab RX pressure 41608 bytes verified";
+        assert!(super::check_rx_pressure(receipt, true).is_ok());
+        assert!(super::check_rx_pressure(receipt, false).is_err());
+        assert!(super::check_rx_pressure("", true).is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("41608", "41607"), true).is_err());
+        assert!(super::check_rx_pressure(&format!("{receipt}\n{receipt}"), true).is_err());
+    }
+
     #[test]
     fn trace_cost_strict_tick_boundaries() {
         // A single tick at either side of a half-tick median matters.
