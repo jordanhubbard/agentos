@@ -478,20 +478,29 @@ static void uart_tagged_line(const char *pd_name, const char *line)
 
 /* ── Ring drain ─────────────────────────────────────────────────────────────── */
 
-static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+/* A wake can represent many producers. Freeze the cursors on first
+ * service and finish every snapshot before waiting for another wake.
+ * Keep pending cursors private even if a producer rewrites its header. */
+enum { RECORDS_PER_TURN = 4 };
+typedef struct {
+    uint32_t head, tail, drained;
+    bool discontinuity;
+} drain_cursor_t;
+
+static bool begin_drain(uint32_t slot, log_ring_state_t *rs, drain_cursor_t *cursor)
 {
     volatile ld_ring_header_t *hdr = get_ring(slot);
-    volatile char *buf = get_ring_buf(slot);
-
-    if (hdr->magic != LOG_RING_MAGIC) return 0;
+    if (hdr->magic != LOG_RING_MAGIC) return false;
+    cursor->discontinuity = false;
+    cursor->drained = 0;
 
 #ifdef AGENTOS_LOG_RINGS
     // Attribution always comes from the read-only configuration. Report at
     // most once per scan, even for a forged or wrapped producer counter.
     volatile aos_log_ring_t *ring = (volatile aos_log_ring_t *)hdr;
     uint32_t lost = __atomic_load_n(&ring->lost_writes, __ATOMIC_ACQUIRE);
-    bool discontinuity = lost != rs->last_loss;
-    if (discontinuity) {
+    cursor->discontinuity = lost != rs->last_loss;
+    if (cursor->discontinuity) {
         char notice[] = "producer reports incomplete writes=0x00000000";
         for (unsigned i = 0; i < 8; i++)
             notice[sizeof(notice) - 2 - i] = "0123456789abcdef"[(lost >> (4*i)) & 15u];
@@ -500,17 +509,24 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
         uart_tagged_line(pd_name_for(rs->pd_id), notice);
     }
 #endif
-    uint32_t head    = __atomic_load_n(&hdr->head, __ATOMIC_ACQUIRE);
-    uint32_t tail    = __atomic_load_n(&hdr->tail, __ATOMIC_RELAXED);
-    uint32_t drained = 0;
-    if (head >= RING_BUF_SIZE || tail >= RING_BUF_SIZE) return 0;
+    cursor->head = __atomic_load_n(&hdr->head, __ATOMIC_ACQUIRE);
+    cursor->tail = __atomic_load_n(&hdr->tail, __ATOMIC_RELAXED);
+    return cursor->head < RING_BUF_SIZE && cursor->tail < RING_BUF_SIZE;
+}
 
+/* Return true only when there are more bytes in this snapshot. */
+static bool drain_turn(uint32_t slot, log_ring_state_t *rs, drain_cursor_t *cursor)
+{
+    volatile char *buf = get_ring_buf(slot);
     const char *name = pd_name_for(rs->pd_id);
+    uint32_t tail = cursor->tail;
+    unsigned remaining = RECORDS_PER_TURN;
+    if (!cursor->drained && cursor->discontinuity) remaining--;
 
-    while (tail != head) {
+    while (tail != cursor->head && remaining) {
         char c = buf[tail % RING_BUF_SIZE];
         tail = (tail + 1) % RING_BUF_SIZE;
-        drained++;
+        cursor->drained++;
 
         if (c != '\n') {
             // Do not allow a client to erase the attribution with terminal
@@ -520,27 +536,86 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
         if (c == '\n' || rs->line_pos == sizeof(rs->line_buf) - 1) {
             rs->line_buf[rs->line_pos] = '\0';
             uart_tagged_line(name, rs->line_buf);
+            remaining--;
             rs->line_pos = 0;
         }
     }
+
+    cursor->tail = tail;
+    if (tail != cursor->head) return true;
 
 #ifdef AGENTOS_LOG_RINGS
     /* An oversized append may leave a final fragment without a newline.
      * The count cannot identify the precise byte where loss occurred.
      * Never prepend that ambiguous suffix to the next drain's record. */
-    if (discontinuity) rs->line_pos = 0;
+    if (cursor->discontinuity) rs->line_pos = 0;
 #endif
-    __atomic_store_n(&hdr->tail, tail, __ATOMIC_RELEASE);
-    rs->bytes_total += drained;
-    total_bytes     += drained;
-    return drained;
+    __atomic_store_n(&get_ring(slot)->tail, tail, __ATOMIC_RELEASE);
+    rs->bytes_total += cursor->drained;
+    total_bytes     += cursor->drained;
+    return false;
 }
+
+#ifndef AGENTOS_LOG_RINGS
+static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+{
+    drain_cursor_t cursor;
+    if (!begin_drain(slot, rs, &cursor)) return 0;
+    while (drain_turn(slot, rs, &cursor)) {}
+    return cursor.drained;
+}
+#endif
+
+#ifdef AGENTOS_LOG_FAIRNESS_TEST
+/* Synchronize the first scan only. Coalesced notifications may arrive
+ * before both writers run. Each writer signals its own final append. */
+static bool pressure_name(const char *name, const char *expected)
+{
+    while (*expected && *expected == *name) { name++; expected++; }
+    return *name == *expected;
+}
+
+static bool pressure_ready(void)
+{
+    static bool started;
+    if (started) return true;
+    bool busy = false, peer = false;
+    for (uint32_t i = 0; i < ring_count; i++) {
+        const char *name = pd_name_for(ring_states[i].pd_id);
+        volatile aos_log_ring_t *ring = (volatile void *)get_ring(ring_states[i].slot);
+        if (pressure_name(name, "operator_session"))
+            busy = __atomic_load_n(&ring->lost_writes, __ATOMIC_ACQUIRE) != 0;
+        if (pressure_name(name, "cc_pd"))
+            peer = __atomic_load_n(&ring->head, __ATOMIC_ACQUIRE) != ring->tail;
+    }
+    started = busy && peer;
+    return started;
+}
+#endif
 
 static void drain_all(void)
 {
+#ifdef AGENTOS_LOG_FAIRNESS_TEST
+    if (!pressure_ready()) return;
+#endif
+    /* Single collector. Keep the per-ring workspace off the PD stack. */
+    static drain_cursor_t cursors[MAX_LOG_RINGS];
+    uint32_t pending[MAX_LOG_RINGS];
+    uint32_t count = 0;
     for (uint32_t i = 0; i < ring_count; i++) {
-        if (ring_states[i].active)
-            drain_ring(ring_states[i].slot, &ring_states[i]);
+        log_ring_state_t *rs = &ring_states[i];
+        if (rs->active && begin_drain(rs->slot, rs, &cursors[i]) &&
+            drain_turn(rs->slot, rs, &cursors[i]))
+            pending[count++] = i;
+    }
+    while (count) {
+        uint32_t next = 0;
+        for (uint32_t j = 0; j < count; j++) {
+            uint32_t i = pending[j];
+            log_ring_state_t *rs = &ring_states[i];
+            if (drain_turn(rs->slot, rs, &cursors[i])) pending[next++] = i;
+        }
+        count = next;
     }
 }
 

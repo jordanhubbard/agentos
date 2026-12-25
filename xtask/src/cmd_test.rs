@@ -1905,6 +1905,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         }
         if args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)) {
             make_args.push(String::from("LOG_RING_TEST=1"));
+            if args.assert_log_rings && std::env::var("AOS_LOG_FAIRNESS").as_deref() == Ok("1") {
+                make_args.push(String::from("LOG_FAIRNESS_TEST=1"));
+            }
         }
         if let Some(mode) = args.log_isolation_probe {
             make_args.push(format!("LOG_ISOLATION_PROBE={mode}"));
@@ -3505,7 +3508,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     if result.is_ok() && (args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)))
     {
         result = result.and_then(|marker| {
-            log_recovery::verify(&std::fs::read_to_string(&log_path)?)?;
+            let serial = std::fs::read_to_string(&log_path)?;
+            log_recovery::verify(&serial)?;
+            if args.assert_log_rings && std::env::var("AOS_LOG_FAIRNESS").as_deref() == Ok("1") {
+                log_recovery::verify_fairness(&serial)?;
+            }
             Ok(marker)
         });
     }

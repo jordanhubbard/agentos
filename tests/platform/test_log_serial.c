@@ -244,6 +244,24 @@ int main(void)
                                "\033[36m[log_drain]\033[0m first-line\n";
     assert(output_len == sizeof(interleaved) - 1);
     assert(!memcmp(output, interleaved, output_len));
+    /* One wake must finish a flood without making a quiet peer wait for it. */
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    assert(get_or_create_ring_state(13, 7));
+    assert(get_or_create_ring_state(999, 2));
+    append_ring(7, "0\n1\n2\n3\n4\n5\n6\n7\n8\n");
+    append_ring(2, "peer\n");
+    drain_all();
+#define BUSY(n) "\033[36m[log_drain]\033[0m " #n "\n"
+    const char turns[] = BUSY(0) BUSY(1) BUSY(2) BUSY(3)
+                         "\033[36m[unknown]\033[0m peer\n"
+                         BUSY(4) BUSY(5) BUSY(6) BUSY(7) BUSY(8);
+#undef BUSY
+    drain_all();
+    assert(output_len == sizeof(turns) - 1);
+    assert(!memcmp(output, turns, output_len));
+
 
     /* Bad cursors are rejected without output or blocking a healthy client. */
     setup();

@@ -63,9 +63,50 @@ pub(super) fn verify(serial: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+const PEER: &str = "\x1b[36m[cc_pd]\x1b[0m quiet peer under pressure";
+
+// The test barrier keeps both rings pending for the first scan.
+// verify() independently checks the entire operator stream and recovery.
+pub(super) fn verify_fairness(serial: &str) -> anyhow::Result<()> {
+    ensure!(
+        serial.matches("quiet peer under pressure").count() == 1,
+        "missing or duplicate peer"
+    );
+    let mut count = 0;
+    for line in serial.lines() {
+        if line == PEER {
+            ensure!(
+                count == 4,
+                "peer after {count} operator records, expected four"
+            );
+            return Ok(());
+        }
+        if let Some(payload) = line.strip_prefix(TAG) {
+            ensure!(count != 0 || payload == LOSS, "missing initial loss");
+            count += 1;
+        }
+    }
+    anyhow::bail!("no attributed peer")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn peer_turn() {
+        let burst = format!("{TAG}{LOSS}\n{TAG}first\n{TAG}second\n{TAG}third\n");
+        verify_fairness(&format!("{burst}{PEER}\n")).unwrap();
+        for invalid in [
+            format!("{PEER}\n{burst}"),
+            format!("{burst}{TAG}fourth\n{PEER}\n"),
+            format!("{burst}{PEER}\n{PEER}\n"),
+            format!("{burst}{}\n", PEER.replace("cc_pd", "other")),
+            format!("{}{PEER}\n", burst.replace(LOSS, "loss")),
+        ] {
+            assert!(verify_fairness(&invalid).is_err());
+        }
+    }
 
     #[test]
     fn log_recovery() {

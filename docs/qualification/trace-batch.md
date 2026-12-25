@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Bounded turns](dec25/trace-fair/README.md) reduced the records sent before a
+pending peer from 18 to four in a synchronized Arm test. Run `make test-log-fairness`.
+This measures service order. The paired cost limits remain separate.
+
 [Repeated UART bursts](dec25/trace-irq-window/README.md) exercise input overflow during tracing in a separate QEMU image. Run `make test-serial-rx-pressure`. Three active-driver boots passed. Shortening the requester period with IRQ funding still missed paired cost limits.
 
 [Native status replies](dec25/trace-native/README.md) and fixed-size append trials passed the protocol but met all costs on only two of six boots. The ordinary reader now compares ticks using strict integer bounds. Replaying all 30 original boots preserved every verdict.

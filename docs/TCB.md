@@ -1806,6 +1806,15 @@ these denials with actual endpoint calls in the healthy test image. Per-client p
 and bounded cursor validation keep a malformed ring from mixing another
 client's output or trapping the drain in an unbounded scan.
 
+The collector snapshots each slot on its first visit. It sends at most four
+tagged records per turn, including any loss notice, and revisits unfinished
+slots in configuration order before waiting again. Only the collector holds
+the continuation cursors. It publishes the tail when that snapshot ends.
+This bounds how many records a ready producer can place ahead of a ready
+peer in one round. A late append to a previously visited slot can still
+wait for the next scan. Synchronous serial IPC, queue pressure and scheduling
+can delay every client. See [the two-producer test](qualification/dec25/trace-fair/README.md).
+
 Log ABI v3 uses word 1 for the producer's modulo-2^32 count of incomplete
 appends. The drain reports changes once per scan with the configured name
 and replaces embedded ASCII controls other than newline. A client controls

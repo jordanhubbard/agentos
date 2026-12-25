@@ -59,6 +59,10 @@ rejected all 12 local gate and disk substitutions (#512). The controller
 still needs exclusive control of the export directory. Trace cost (#492)
 and physical acceptance (#468) remain open.
 
+The [Arm collector test](qualification/dec25/trace-fair/README.md)
+checks an already pending peer during a burst. The dispatch bound does
+not establish the timing limits in #492.
+
 [Arm PL011 diagnostics](qualification/dec24/serial-authority/README.md) now have per-caller staging pages. Only designated test callers get input or baud authority. [Slot limits](qualification/dec24/serial-quota/README.md) protect diagnostic capacity. Unauthenticated output and shared timing still constrain tenant use.
 
 [Paired pressure](qualification/dec24/trace-fanout/README.md) passed all 30 protocol and authority checks but only 11 complete cost checks. [After the PL011 changes](qualification/dec24/serial-authority/README.md#paired-cost-on-the-combined-source), 30/30 passed function and authority again and 10/30 met every cost limit.

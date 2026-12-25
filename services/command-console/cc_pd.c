@@ -2162,6 +2162,9 @@ void cc_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     sel4_dbg_puts("[cc_pd] WARNING: development operator credential in use\n");
 #endif
 #ifdef AGENTOS_LOG_RING_TEST
+#ifdef AGENTOS_LOG_FAIRNESS_TEST
+    log_drain_write(0, 0, "quiet peer under pressure\n");
+#endif
     const uint32_t legacy[] = {OP_LOG_STATUS, OP_LOG_WRITE};
     for (unsigned i = 0; i < 2; i++) {
         sel4_msg_t query = {.opcode = legacy[i], .length = i ? 8u : 0u};

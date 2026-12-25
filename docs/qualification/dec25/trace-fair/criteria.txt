@@ -1,0 +1,5 @@
+Before changing the drain, require an attributed quiet peer within the first
+four tagged records from a flooded producer, counting its loss notice.
+Check a shared wake on Arm and exact host output under a short-line flood.
+Retain every original recovery check, order and loss behavior.
+This is a dispatch bound, not an elapsed-time or #492 cost pass.

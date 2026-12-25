@@ -1841,6 +1841,10 @@ test-log-collector-fault:
 	$(MAKE) -C tools/agentctl
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --log-isolation-probe 4 --timeout-secs $(QEMU_TEST_TIMEOUT)
 
+.PHONY: test-log-fairness
+test-log-fairness:
+	AOS_LOG_FAIRNESS=1 cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-log-rings --timeout-secs $(QEMU_TEST_TIMEOUT)
+
 .PHONY: test-log-rings test-log-isolation
 test-log-rings: test-log-ring-host
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-log-rings --timeout-secs $(QEMU_TEST_TIMEOUT)
