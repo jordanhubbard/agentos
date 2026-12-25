@@ -331,6 +331,38 @@ static void report_slices(unsigned generation, unsigned traced)
 #endif
 
 #ifdef AGENTOS_TRACE_BATCH
+#ifdef AGENTOS_TRACE_EQUAL
+static uint32_t controls[2][AOS_CHILD_GENERATIONS][2];
+
+/* Both labels use this exact function. Assign labels after measurement. */
+static __attribute__((noinline)) uint32_t plain_control(unsigned generation,
+                                                       unsigned count, sel4_msg_t *req)
+{
+    serial_log_wr32(req->data, 0, log_channel.slot);
+    uint64_t start = ticks();
+    for (unsigned i = 0; i < count; ++i) {
+        unsigned deny = count > 1 && (i + generation) % 16 == 0;
+        if (count > 1) serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
+        sel4_msg_t rep = {0};
+        status_call(req, &rep);
+        if (deny) {
+            if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
+                serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
+                fail("[child-spawn-parent] FAIL control denial\n");
+        } else if (rep.opcode != SEL4_ERR_OK ||
+                   rep.length != sizeof(struct serial_reply_status) ||
+                   serial_log_rd32(rep.data, 0) != SERIAL_OK ||
+                   serial_log_rd32(rep.data, 4) != 115200u) {
+            fail("[child-spawn-parent] FAIL control status\n");
+        }
+    }
+    uint64_t elapsed = ticks() - start;
+    if (!elapsed || elapsed >= AOS_CHILD_PEER_HZ)
+        fail("[child-spawn-parent] FAIL control deadline\n");
+    return (uint32_t)elapsed;
+}
+#endif
+
 static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, unsigned count)
 {
     aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
@@ -485,6 +517,14 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
         }
         batch_samples[generation - 1][traced] = (uint32_t)elapsed;
     }
+#ifdef AGENTOS_TRACE_EQUAL
+    for (unsigned group = 0; group < 2; ++group) {
+        for (unsigned j = 0; j < 2; ++j) {
+            uint32_t duration = plain_control(generation, group ? AOS_CHILD_BATCH_SIZE : 1u, req);
+            controls[group][generation - 1][(generation + j) & 1u] = duration;
+        }
+    }
+#endif
     serial_log_wr32(req->data, 0, log_channel.slot);
 }
 
@@ -1279,6 +1319,17 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         serial_log_putc(&log_channel, ' ');
         decimal(drain_ticks[i]);
         serial_log_putc(&log_channel, '\n');
+#ifdef AGENTOS_TRACE_EQUAL
+        for (unsigned group = 0; group < 2; ++group) {
+            begin_numeric_row(group ? AOS_CHILD_CONTROL_BATCH : AOS_CHILD_CONTROL_PEER);
+            decimal(i + 1);
+            serial_log_putc(&log_channel, ' ');
+            decimal(controls[group][i][0]);
+            serial_log_putc(&log_channel, ' ');
+            decimal(controls[group][i][1]);
+            serial_log_putc(&log_channel, '\n');
+        }
+#endif
 #ifdef AGENTOS_TRACE_ADJACENT
         begin_numeric_row(AOS_CHILD_WINDOW_PREFIX);
         decimal(i + 1u);
@@ -1294,6 +1345,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #ifdef AGENTOS_TRACE_BATCH
 #ifdef AGENTOS_TRACE_EARLY
     serial_log_puts(&log_channel, "[child-spawn-parent] lab early notification v1\n");
+#endif
+#ifdef AGENTOS_TRACE_EQUAL
+    serial_log_puts(&log_channel, AOS_CHILD_CONTROL_MARKER);
 #endif
     serial_log_puts(&log_channel, "[child-spawn-parent] PL011 status replies verified v1\n");
 #endif

@@ -2,6 +2,8 @@
 mod log_recovery;
 #[path = "qualification/mod.rs"]
 pub mod qualification;
+#[path = "trace_equal_work.rs"]
+mod trace_equal_work;
 #[path = "trace_image.rs"]
 mod trace_image;
 #[path = "trace_slices.rs"]
@@ -1940,6 +1942,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=9"
             } else if trace_slices::enabled() {
                 "CHILD_SPAWN_TEST=10"
+            } else if trace_equal_work::enabled() {
+                "CHILD_SPAWN_TEST=11"
             } else if trace_paired() {
                 "CHILD_SPAWN_TEST=4"
             } else if trace_batch_enabled() {
@@ -6924,6 +6928,7 @@ fn check_child_spawn(
     let early = trace_early();
     let fixed_pressure = early
         || trace_slices::enabled()
+        || trace_equal_work::enabled()
         || matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
     if fixed_pressure {
         required.push(FIXED_PRESSURE);
@@ -7011,6 +7016,9 @@ fn check_child_spawn(
         let costs = live_peer_costs(&log, trace_paired())?;
         if let Some(report) = trace_slices::check(&log, trace_slices::enabled())? {
             println!("[xtask:test] diagnostic batch slices {report}");
+        }
+        if let Some(report) = trace_equal_work::check(&log, trace_equal_work::enabled())? {
+            println!("[xtask:test] diagnostic equal work {report}");
         }
         anyhow::ensure!(
             !trace_paired() || costs.get("direct_components").is_some(),
@@ -7327,14 +7335,14 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7")
+        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4" | "5" | "6" | "7")
+        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8")
     )
 }
 

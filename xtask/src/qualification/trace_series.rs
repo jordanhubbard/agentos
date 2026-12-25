@@ -72,10 +72,10 @@ enum Profile {
 
 fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
     let serial = verified_serial(log)?;
+    super::super::trace_equal_work::check(serial, false)?;
     ensure!(
         !serial.lines().any(|line| {
-            line.starts_with("control-")
-                || line.starts_with("join-ticks ")
+            line.starts_with("join-ticks ")
                 || line.starts_with("retype-ticks ")
                 || line.starts_with("direct-ipc-ticks ")
                 || line.starts_with("trace-intervals")

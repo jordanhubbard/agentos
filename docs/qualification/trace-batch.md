@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+Run `make test-trace-equal QEMU_TEST_TIMEOUT=300` for the
+[identical-work diagnostic](dec25/trace-equal/README.md). Two untraced
+labels execute the same STATUS function. All three integrated runs
+missed at least one p99 limit between those labels. This comparison
+cannot replace ordinary paired measurements or excuse a cost miss.
+
 [Combined record validation](dec25/trace-loop/README.md) independently
 rejects a substituted approval at generation 32 in a captured Arm boot.
 Splitting the two decision loops failed at least one cost on each of

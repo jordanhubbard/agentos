@@ -1,58 +1,75 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Reuse the M3 ranking calculation. These extra calls change the load.
-use super::super::super::{batch_costs, paired_costs, peer_costs, summarize_ticks, timing_rows};
+use super::super::super::{batch_costs, paired_costs, peer_costs, timing_rows, trace_equal_work};
 use super::*;
 
 fn compare(serial: &str) -> Result<Value> {
     peer_costs(serial)?;
     batch_costs(serial)?;
     paired_costs(serial, true)?.context("paired run required")?;
-    let (mut a, mut b) = timing_rows(serial, "control-peer ")?;
-    let (c, d) = timing_rows(serial, "control-batch ")?;
-    let direction = |x: &[u32], y: &[u32], calls| {
-        let result = summarize_ticks(x.to_vec(), y.to_vec(), calls);
-        json!({
-            "reference_median":result["baseline_median"],
-            "comparison_median":result["traced_median"],
-            "reference_p99":result["baseline_p99"],
-            "comparison_p99":result["traced_p99"],
-            "median_rate_loss":result["median_rate_loss"],
-            "p99_latency_increase":result["p99_latency_increase"],
-            "within_thresholds":result["within_cost_target"]
-        })
-    };
-    let both = |x: &[u32], y: &[u32], calls| json!({"a_to_b": direction(x, y, calls), "b_to_a": direction(y, x, calls)});
-    let direct = both(&a, &b, 1);
-    let batch = both(&c, &d, 64);
-    for i in 0..100 {
-        a[i] += c[i];
-        b[i] += d[i];
-    }
-    Ok(json!({"direct":direct, "batch":batch, "combined":both(&a,&b,65)}))
+    trace_equal_work::compare(serial)
 }
 
 fn report(dir: &Path) -> Result<(Vec<Value>, Vec<Value>)> {
+    report_from(|i| Ok(fs::read_to_string(dir.join(format!("{i}.log")))?))
+}
+
+fn report_from(mut read: impl FnMut(usize) -> Result<String>) -> Result<(Vec<Value>, Vec<Value>)> {
     let mut seen = BTreeSet::new();
-    (1..=3)
-        .map(|i| {
-            let raw = fs::read_to_string(dir.join(format!("{i}.log")))?;
-            let serial = verified_serial(&raw)?;
+    let mut images = Vec::new();
+    let mut paired = BTreeSet::new();
+    let mut live = 0;
+    let mut costs_by_boot = Vec::new();
+    let mut counts_by_boot = Vec::new();
+    for i in 1..=3 {
+        let raw = read(i)?;
+        let serial = verified_serial(&raw)?;
+        ensure!(
+            matches!(measurements(&raw, Profile::Paired), Err(e) if e.to_string().contains("diagnostic")),
+            "expected an excluded diagnostic"
+        );
+        let key = [
+            timing_rows(serial, "control-peer ")?,
+            timing_rows(serial, "control-batch ")?,
+        ];
+        let [(a, b), (c, d)] = &key;
+        let rows = (0..100)
+            .map(|j| [[a[j], c[j], a[j] + c[j]], [b[j], d[j], b[j] + d[j]]])
+            .collect::<Vec<_>>();
+        ensure!(seen.insert(key), "duplicate control timings");
+        let hash = format!("{:x}", Sha256::digest(raw.as_bytes()));
+        let costs = compare(serial)?;
+        let mut counts = json!({"boot":i,"log_sha256":hash,"p99_miss_masks":label_counts(&rows)?});
+        let mut printed = raw
+            .lines()
+            .filter_map(|l| l.strip_prefix("[xtask:test] diagnostic equal work "));
+        if let Some(entry) = printed.next() {
+            ensure!(printed.next().is_none() && serial.contains(trace_equal_work::MARKER));
+            let expected: Value = serde_json::from_slice(&serde_json::to_vec(&costs)?)?;
             ensure!(
-                matches!(measurements(&raw, Profile::Paired), Err(e) if e.to_string().contains("diagnostic")),
-                "expected an excluded diagnostic"
+                serde_json::from_str::<Value>(entry)? == expected,
+                "changed equal work report"
             );
-            let key = [
-                timing_rows(serial, "control-peer ")?,
-                timing_rows(serial, "control-batch ")?,
-            ];
-            let [(a,b),(c,d)] = &key;
-            let rows = (0..100).map(|j| [[a[j],c[j],a[j]+c[j]], [b[j],d[j],b[j]+d[j]]]).collect::<Vec<_>>();
-            ensure!(seen.insert(key), "duplicate control timings");
-            let hash = format!("{:x}", Sha256::digest(raw.as_bytes()));
-            Ok((json!({"boot":i,"diagnostic":true,"costs":compare(serial)?,"log_sha256":hash}),
-                json!({"boot":i,"log_sha256":hash,"p99_miss_masks":label_counts(&rows)?})))
-        })
-        .collect()
+            live += 1;
+        }
+        if serial.contains(trace_equal_work::MARKER)
+            || serial.contains("[rt] trace SC")
+            || raw.contains("[xtask:test] trace-images")
+        {
+            counts["median_miss_bounds"] = equal::bounds(serial, &rows)?;
+            images.push(trace_image::parse(&raw));
+            let (_, timings) = tests::replay_diagnostic(&raw, serial)?;
+            ensure!(paired.insert(timings), "duplicated paired workload");
+        }
+        costs_by_boot.push(json!({"boot":i,"diagnostic":true,"costs":costs,"log_sha256":hash}));
+        counts_by_boot.push(counts);
+    }
+    ensure!(
+        images.is_empty() || trace_image::homogeneous(&images, 3),
+        "missing or mixed control images"
+    );
+    ensure!(live == 0 || live == 3, "inconsistent live control reports");
+    Ok((costs_by_boot, counts_by_boot))
 }
 
 #[test]
@@ -170,3 +187,6 @@ fn exhaustive_label_check() -> Result<()> {
     }
     Ok(())
 }
+
+#[path = "trace_equal.rs"]
+mod equal;

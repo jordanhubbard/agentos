@@ -418,6 +418,10 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 #define AOS_CHILD_PAIR_PREFIX "peer-ticks "
 #define AOS_CHILD_BATCH_PREFIX "batch-ticks "
 #define AOS_CHILD_DRAIN_PREFIX "peer-drain "
+/* Equal-work diagnostic. Both labels measure untraced STATUS calls. */
+#define AOS_CHILD_CONTROL_PEER "control-peer "
+#define AOS_CHILD_CONTROL_BATCH "control-batch "
+#define AOS_CHILD_CONTROL_MARKER "[child-spawn-parent] lab equal work v1\n"
 /* Failed paired drain only. Decimal generation then guest counter ticks
  * for direct publication, intervening control, batch with drain, total.
  * Total also includes the untimed transitions between these segments. */

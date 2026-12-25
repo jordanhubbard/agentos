@@ -1914,6 +1914,10 @@ test-trace-early:
 test-trace-slices:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=7
 
+.PHONY: test-trace-equal
+test-trace-equal:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=8
+
 .PHONY: test-trace-paired
 test-trace-paired:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=2

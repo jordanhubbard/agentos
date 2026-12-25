@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+The [identical-work diagnostic](qualification/dec25/trace-equal/README.md)
+found p99 differences above 10% between untraced calls on all three
+integrated boots. The ordinary reboot missed direct and combined costs.
+The tracing requirement remains open under #492.
+
 [Paired trace validation](qualification/dec25/trace-loop/README.md) checks
 every decision again when computing combined costs. A damaged QEMU
 record failed at generation 32. Loop specialization did not qualify.
