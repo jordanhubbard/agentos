@@ -1,0 +1,9 @@
+At 4cd5ff31 test the private NBD provider on fresh disposable files.
+After a successful read, write and flush atomically replace the gate
+or the backing file by an otherwise valid file. With the same grant,
+require retained clients to fail reads, writes and flushes and new
+clients to fail admission. Neither disk may change. Legitimate owner
+rotation under the original gate must still retire the old grant and
+permit the new one. Cover ordinary, source, destination and EFI media.
+Use real libnbd and nbdkit. Run storage and host regressions. Scope
+is trusted local management error detection, not hostile host fencing.

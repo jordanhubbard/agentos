@@ -1250,6 +1250,25 @@ the lock can finish before the switch. A buffered request waiting
 outside it must recheck authority. Throughput is bounded by this
 serialization and per-write fdatasync.
 
+The provider pins the gate and the selected backing file before
+accepting clients. Every newly opened descriptor must match the
+pinned device and inode. Under the gate the provider checks both
+names, file types, sizes, link counts and owners before I/O and
+before reporting success. Only the grant and admitted writer files
+rotate. A [replacement regression](dec25/storage-identity/README.md)
+covers retained and new connections. Run `make test-epoch-identity`
+with the storage prerequisites above.
+
+Never exchange the gate or disk under a running provider. On an
+identity mismatch stop dispatch, isolate the affected volume,
+reap the provider and all writers and inspect both files against
+the committed journal and generation. Treat any interrupted write
+as uncertain until reconciled. Only start a fresh provider after
+confirming the authoritative disk and sole owner. The provider does
+not lock the directory against an administrator. A concurrent rename
+can race an in-flight operation and no check rolls back issued writes.
+A new provider trusts the initial paths supplied by the controller.
+
 The [libnbd clients](../../tests/platform/epoch_probe.c) use separate
 processes during transfer. A controlled barrier pauses a poison
 write to record three before the lock. The successor writes the real

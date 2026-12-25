@@ -1,0 +1,56 @@
+synced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"default","replaced":"work.raw","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"default","replaced":"gate","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"guest=yes","replaced":"work.raw","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"guest=yes","replaced":"gate","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+fenced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"source=yes","replaced":"source.raw","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+fenced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"source=yes","replaced":"gate","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+fenced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"destination=yes","replaced":"work.raw","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+fenced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"destination=yes","replaced":"gate","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+fenced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"efi-bytes=8724152320","replaced":"work.raw","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+fenced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"efi-bytes=8724152320","replaced":"gate","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+fenced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"efi-bytes=8725200896","replaced":"work.raw","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}
+synced peer=3299716 offset=0 count=512
+fenced peer=3299716 offset=0 count=512
+synced peer=3299716 offset=512 count=512
+synced peer=3299716 offset=512 count=512
+{"mode":"efi-bytes=8725200896","replaced":"gate","startup_pinned":0,"read_denied":0,"write_denied":0,"flush_denied":0,"open_denied":0,"unchanged":0,"pass":0}

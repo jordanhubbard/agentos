@@ -52,7 +52,12 @@ machine can qualify the integrated guest fixes.
 The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 [functional-session receipt](evidence/2026-09-25-guest-sessions/README.md).
 
-## Qualification status on the platform branch, December 24
+## Qualification status on the platform branch, December 25
+
+The [migration storage regression](qualification/dec25/storage-identity/README.md)
+rejected all 12 local gate and disk substitutions (#512). The controller
+still needs exclusive control of the export directory. Trace cost (#492)
+and physical acceptance (#468) remain open.
 
 [Arm PL011 diagnostics](qualification/dec24/serial-authority/README.md) now have per-caller staging pages. Only designated test callers get input or baud authority. [Slot limits](qualification/dec24/serial-quota/README.md) protect diagnostic capacity. Unauthenticated output and shared timing still constrain tenant use.
 

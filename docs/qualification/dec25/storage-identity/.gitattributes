@@ -1,0 +1,4 @@
+# Preserve serial line endings and fixed-size journal padding byte for byte.
+*.serial -text -diff
+*.console -text -diff
+events.jsonl -text -diff

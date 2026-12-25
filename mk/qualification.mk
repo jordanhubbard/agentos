@@ -195,6 +195,11 @@ qualification-storage-tools:
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o $(BUILD_TMP_DIR)/epoch-provider.so
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -pthread tests/platform/epoch_probe.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/epoch-probe
 
+.PHONY: test-epoch-identity
+test-epoch-identity: qualification-storage-tools
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_identity.c -lnbd -o $(BUILD_TMP_DIR)/test-epoch-identity
+	timeout -k 5 90 "$(abspath $(BUILD_TMP_DIR))/test-epoch-identity" "$(abspath $(BUILD_TMP_DIR))/epoch-provider.so"
+
 qualification-checkpoint-fp-fenced: qualification-storage-tools
 	AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" AOS_FP_STORAGE="$${AOS_FP_STORAGE:-transfer}" cargo xtask qualify checkpoint-fp-move
 

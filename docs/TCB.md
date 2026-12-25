@@ -2712,6 +2712,12 @@ threads share the controller address space and its trust boundary.
 The replay tool relies on honest local QMP, process and transaction
 records. It cannot attest a remote host.
 
+The local NBD provider trusts the controller to populate and retain
+its private directory and serialize owner changes under the original
+gate. [Gate and disk identity checks](qualification/dec25/storage-identity/README.md)
+detect replacement visible at admission or I/O boundaries. They cannot
+undo writes or fence an operator with direct filesystem access.
+
 ### Local v7 ownership readback
 
 The controller trusts its private mTLS material, etcd quorum, etcdctl

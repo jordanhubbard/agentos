@@ -23,6 +23,12 @@ static uint64_t capacity = CAPACITY;
 #define KEY 64
 static int root = -1;
 static bool fault, guest, source, destination;
+// Pin the actual objects for the provider's lifetime, including gaps
+// between clients. Each client still needs its own open file description
+// for flock. The owner and writer files rotate and must not be pinned.
+static int gate_pin = -1, disk_pin = -1;
+static const char *disk_name;
+static struct stat gate_id, disk_id;
 #ifdef AOS_LIVE_REPLICA
 #include <libnbd.h>
 #include <pthread.h>
@@ -110,6 +116,45 @@ static int local(const char *name, int flags, off_t size) {
   return fd;
 }
 
+static int pin_resources(void) {
+  if (root < 0 ||
+      (capacity != CAPACITY && (source || destination || guest || fault)))
+    return -1;
+  disk_name = source ? "source.raw" : "work.raw";
+  gate_pin = local("gate", O_PATH, 0);
+  disk_pin = local(disk_name, O_PATH, capacity);
+  if (gate_pin < 0 || disk_pin < 0 || fstat(gate_pin, &gate_id) ||
+      fstat(disk_pin, &disk_id)) {
+    nbdkit_error("cannot pin epoch gate and backing disk");
+    return -1;
+  }
+  return 0;
+}
+
+static void unpin_resources(void) {
+  if (gate_pin >= 0)
+    close(gate_pin);
+  if (disk_pin >= 0)
+    close(disk_pin);
+  if (root >= 0)
+    close(root);
+}
+
+static bool matches(const struct stat *actual, const struct stat *expected) {
+  return actual->st_dev == expected->st_dev &&
+         actual->st_ino == expected->st_ino && S_ISREG(actual->st_mode) &&
+         actual->st_nlink == 1 && actual->st_uid == expected->st_uid &&
+         actual->st_size == expected->st_size;
+}
+
+static bool resources_current(void) {
+  struct stat st;
+  return !fstatat(root, "gate", &st, AT_SYMLINK_NOFOLLOW) &&
+         matches(&st, &gate_id) &&
+         !fstatat(root, disk_name, &st, AT_SYMLINK_NOFOLLOW) &&
+         matches(&st, &disk_id);
+}
+
 static void disconnect_client(void *handle) {
   struct client *c = handle;
   if (c->gate >= 0)
@@ -127,7 +172,7 @@ static int enter(struct client *c) {
     return -1;
   int fd = local("owner", O_RDONLY, KEY);
   char key[KEY];
-  bool ok = fd >= 0 && read(fd, key, KEY) == KEY &&
+  bool ok = resources_current() && fd >= 0 && read(fd, key, KEY) == KEY &&
             CRYPTO_memcmp(c->grant, key, KEY) == 0;
   if (fd >= 0)
     close(fd);
@@ -139,6 +184,8 @@ static int enter(struct client *c) {
   return -1;
 }
 static int leave(struct client *c, bool ok) {
+  if (ok && !resources_current())
+    ok = false;
   if (flock(c->gate, LOCK_UN) || !ok) {
     nbdkit_set_error(EIO);
     return -1;
@@ -146,8 +193,6 @@ static int leave(struct client *c, bool ok) {
   return 0;
 }
 static void *connect_client(int readonly) {
-  if (capacity != CAPACITY && (source || destination || guest || fault))
-    return NULL;
   const char *grant = nbdkit_export_name();
   if (readonly || nbdkit_peer_uid() != geteuid() || !grant ||
       strlen(grant) != KEY)
@@ -157,9 +202,11 @@ static void *connect_client(int readonly) {
     return NULL;
   memcpy(c->grant, grant, KEY);
   c->gate = local("gate", O_RDWR, 0);
-  c->disk = local(source ? "source.raw" : "work.raw", fault ? O_RDONLY : O_RDWR,
-                  capacity);
-  if (c->gate < 0 || c->disk < 0 || enter(c) || leave(c, true)) {
+  c->disk = local(disk_name, fault ? O_RDONLY : O_RDWR, capacity);
+  struct stat st;
+  if (c->gate < 0 || c->disk < 0 || fstat(c->gate, &st) ||
+      !matches(&st, &gate_id) || fstat(c->disk, &st) ||
+      !matches(&st, &disk_id) || enter(c) || leave(c, true)) {
     disconnect_client(c);
     return NULL;
   }
@@ -261,6 +308,8 @@ static int flush_block(void *handle, uint32_t flags) {
 static struct nbdkit_plugin plugin = {
     .name = "aos-epoch",
     .config = config,
+    .config_complete = pin_resources,
+    .unload = unpin_resources,
     .open = connect_client,
     .close = disconnect_client,
     .get_size = size,
