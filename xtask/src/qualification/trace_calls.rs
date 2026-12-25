@@ -699,3 +699,63 @@ fn successful_child_idle() -> Result<()> {
     }
     pilots.verify(3, &dir.join("data.jsonl"))
 }
+
+fn slack_marker(raw: &str, csv: &str, requested: u32) -> Result<String> {
+    let host = raw
+        .split_once("=== Serial output ===\n")
+        .context("serial")?
+        .0;
+    let marker = format!("[xtask:test] timer slack ns={requested}");
+    ensure!(host
+        .lines()
+        .filter(|s| s.starts_with("[xtask:test] timer slack"))
+        .eq([&marker]));
+    let mut pids = host
+        .lines()
+        .filter_map(|s| s.strip_prefix("[xtask:test] QEMU pid="));
+    let pid: u32 = pids.next().context("missing launch pid")?.parse()?;
+    ensure!(pid != 0 && pids.next().is_none());
+    let mut lines = csv.lines();
+    for stage in ["install", "vcpu"] {
+        let mut fields = lines.next().context("probe stage")?.split(',');
+        ensure!(fields.next() == Some(stage));
+        ensure!(fields.next().context("pid")?.parse::<u32>()? == pid);
+        let tid = fields.next().context("tid")?.parse::<u32>()?;
+        ensure!(tid != 0 && (tid == pid) == (stage == "install"));
+        // Both launcher settings gave the same observed value.
+        ensure!(fields.eq(["1", "qemu-system-aar"]));
+    }
+    ensure!(lines.next().is_none());
+    Ok(marker)
+}
+
+#[test]
+fn paired_timer_slack() -> Result<()> {
+    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
+    let dir = archive().join("../trace-slack");
+    let mut pilots = Pilots::default();
+    for run in [
+        "default-1",
+        "tight-1",
+        "tight-2",
+        "default-2",
+        "default-3",
+        "tight-3",
+    ] {
+        let requested = if run.starts_with("default") { 50000 } else { 1 };
+        let raw = read_receipt(&dir, run, 0)?;
+        let csv = fs::read_to_string(dir.join(format!("{run}.csv")))?;
+        let marker = slack_marker(&raw, &csv, requested)?;
+        ensure!(slack_marker(&raw, &csv, 0).is_err());
+        ensure!(slack_marker(&raw, &csv.replace(",1,qemu", ",50000,qemu"), requested).is_err());
+        ensure!(slack_marker(&raw, &csv.replace("vcpu,", "vcpu,0,"), requested).is_err());
+        ensure!(slack_marker(&raw, &csv.repeat(2), requested).is_err());
+        let serial = framed_serial(&raw)?;
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, true)?;
+        live_trace_schedule(serial)?;
+        measurements(&raw.replace(&marker, ""), Profile::Paired)?;
+        pilots.record(run, &raw, serial)?;
+    }
+    pilots.verify(6, &dir.join("data.jsonl"))
+}

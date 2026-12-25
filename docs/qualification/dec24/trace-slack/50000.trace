@@ -1,0 +1,6 @@
+1517823 prctl(PR_MCE_KILL, PR_MCE_KILL_SET, PR_MCE_KILL_EARLY, 0, 0) = 0
+1517823 prctl(PR_SET_TIMERSLACK, 1)     = 0
+1517823 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=1517813, si_uid=1000} ---
+1517825 +++ exited with 0 +++
+1517824 +++ exited with 0 +++
+1517823 +++ exited with 0 +++

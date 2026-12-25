@@ -10,6 +10,10 @@ const BOOTS: usize = 30;
 
 fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
+        !log.contains("[xtask:test] timer slack"),
+        "host timer diagnostics cannot qualify trace costs"
+    );
+    ensure!(
         !log.contains("[rt] lab priorities") && !log.contains("lab-yields"),
         "priority diagnostics cannot qualify trace costs"
     );

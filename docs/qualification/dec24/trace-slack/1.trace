@@ -1,0 +1,6 @@
+1522692 prctl(PR_MCE_KILL, PR_MCE_KILL_SET, PR_MCE_KILL_EARLY, 0, 0) = 0
+1522692 prctl(PR_SET_TIMERSLACK, 1)     = 0
+1522692 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=1522682, si_uid=1000} ---
+1522694 +++ exited with 0 +++
+1522693 +++ exited with 0 +++
+1522692 +++ exited with 0 +++
