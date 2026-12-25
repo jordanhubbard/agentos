@@ -82,6 +82,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Longer matched periods](qualification/dec24/trace-long-pair/README.md) missed cost limits on all six boots. Paired replay now reports the frequency of long waits on each side of the same generation.
 [Two-span append](qualification/dec24/trace-wrap/README.md) improved forced wrap and shortage timings on the host. All three Arm pilots missed at least one cost. Use `make qualification-log-boundaries` to measure those paths separately.
 [Child idle behavior](qualification/dec24/trace-park/README.md) affected overlap with serial work. Yield after signaling passed all cost limits on one of three boots. Two long direct waits in a separate diagnostic had no child park entry.
+[Balanced relabeling](qualification/dec24/trace-controls/README.md#balanced-relabeling-of-identical-work) produced at least one p99 miss in 46–56% of assignments on three identical untraced control boots. These fractions describe the recordings only.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

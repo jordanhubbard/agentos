@@ -90,3 +90,57 @@ series](../trace-rank/series) with these diagnostic captures yielded
 the first control capture three times was separately rejected before
 report creation. The [tests](../trace-uart/xtask.txt) replay all
 three accepted control logs and reject malformed control rows.
+
+## Balanced relabeling of identical work
+
+[Criteria](../../acceptance.md#paired-null-workload-sensitivity-492) ·
+[Exact counts](labels.json) · [Implementation](../../../../xtask/src/qualification/trace_controls.rs)
+
+How often can the strict p99 comparison miss on these same timings
+solely by changing labels? Each pair of generations (1–2 through
+99–100) has two choices. Leave both generations alone, or swap A
+and B in both. Apply the same choice to direct and batch observations,
+keeping the combined sums intact. Each label gets the first call once
+per block. The original global alternation need not hold across block
+boundaries. Neither the guest instructions nor the recorded ticks change.
+
+|Boot|Direct p99 miss|Batch p99 miss|Combined p99 miss|At least one miss|
+|---|---:|---:|---:|---:|
+|1|18.75%|31.25%|31.25%|46.48%|
+|2|10.94%|25.00%|50.00%|53.52%|
+|3|50.00%|12.50%|6.25%|56.25%|
+
+Each denominator is 2^50 assignments of the same 100 generations.
+The output histogram uses index bits 1 for direct, 2 for batch and
+4 for combined misses. Index 0 passes all three p99 comparisons.
+For each scope a miss means ten times B's second highest duration
+is at least eleven times A's. Equal durations occupy separate ranks.
+The replay retains only the two highest values per label and scope.
+Every continuation gives the same final ranks for equal retained
+states, so their multiplicities add. The test compares against sorting
+every assignment for two through eighteen generations in steps of two.
+
+Even without a trace, a single slow generation can affect multiple
+scopes. The spread in the combined column across boots argues for
+checking untraced latency stability before attributing changes to
+publication. These are conditional fractions of assignments. They
+cannot predict a fresh boot, estimate causal cost, or infer the
+probability of passing 30 boots. No median, timer, deadline, order or
+threshold changes apply to the real campaign.
+
+To regenerate both files from the archived serial logs, run from
+the repository root with a fresh output directory.
+
+```sh
+export TRACE_CONTROLS=$(mktemp -d)
+cp docs/qualification/dec24/trace-controls/[123].log "$TRACE_CONTROLS/"
+make qualification-trace-controls-report
+cargo test --locked --offline -p xtask --lib trace_controls::
+```
+
+During development the new fixture check initially failed with
+[the expected file absent](balance/initial.log). After recording the
+histogram the [Make capture](balance/capture.log) reproduced all JSON
+values in both files.
+
+[make test-host](balance/host.log.gz) passed. [The xtask suite](balance/xtask.log.gz) passed 520 tests with ten ignored on the [host sources](balance/host.gz).

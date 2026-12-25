@@ -5354,3 +5354,12 @@ used CPUs 12-15. Run three additional unmodified boots on 12-15 in
 the same private workspace with the same toolchain. Check complete
 image identity, baseline, traced medians, tail, functional failures
 and integration costs. No claim of causality from nonconcurrent groups.
+
+### Paired null workload sensitivity (#492)
+
+For each verified identical control boot, keep both timings of a generation
+together. Exchange A and B in either both or neither of each consecutive
+odd/even pair, with the same exchange in direct and batch. Count joint
+strict p99 misses across all 2^50 assignments. Compare a small instance
+against exhaustive sorting with ties and exact 110% boundaries. Refuse
+unverified inputs. No cost credit or change to the release series.
