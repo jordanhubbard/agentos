@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Post-return limits](dec25/trace-active/README.md) show that only one
+additional complete boot could pass by reducing direct work after IPC
+with other intervals fixed. The active sporadic scheduling trials did
+not qualify a replacement policy.
+
 [Every direct IPC interval](dec25/trace-intervals/README.md) is now recorded
 in paired boots. All six direct p99 misses exceeded the limit before
 publication. Six separate deadline failures occurred before the final

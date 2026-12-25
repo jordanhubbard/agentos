@@ -134,6 +134,9 @@ mod savings;
 #[path = "trace_delivery.rs"]
 mod delivery;
 
+#[path = "trace_post.rs"]
+mod post;
+
 // With 100 samples at most one traced observation may reach 110% of
 // control p99. Keep every crossing, including ties, in generation order.
 // This diagnostic never changes the timings or the qualification verdict.
@@ -352,6 +355,8 @@ use super::super::trace_image;
 #[derive(Default, serde::Serialize)]
 struct Launch {
     #[serde(skip)]
+    post: Option<Value>,
+    #[serde(skip)]
     delivery: Option<Value>,
     #[serde(skip)]
     cutoff: Option<Value>,
@@ -478,7 +483,15 @@ fn read_capture(
     let savings = crossings
         .as_ref()
         .map(|limits| savings::report(&key, limits));
+    let post =
+        if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
+            let (_, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
+            Some(post::report(&key, &ipc))
+        } else {
+            None
+        };
     ensure!(seen.insert(key), "duplicate guest timing series");
+    launch.post = post;
     launch.delivery = delivery;
     launch.crossings = crossings;
     launch.savings = savings;
@@ -594,6 +607,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("long-pairs.json"),
             serde_json::to_vec_pretty(&rows)?,
+        )?;
+        let post: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"post_return":l.post}))
+            .collect();
+        fs::write(
+            run.dir.join("post-return.json"),
+            serde_json::to_vec_pretty(&post)?,
         )?;
         let savings: Vec<_> = launches
             .iter()

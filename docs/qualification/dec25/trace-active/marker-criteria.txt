@@ -1,0 +1,1 @@
+On CPUs 0,2,4,6 repeat each changed mask once to seek post-bind confirmation for launches without one. Require matching guest images and full protocol. No pooling with the original screen.
