@@ -111,3 +111,4 @@ trace-syscalls/**/*.patch -text -whitespace
 trace-slot/**/*.patch -text -whitespace
 trace-reply/**/*.patch -text -whitespace
 trace-periods/**/*.patch -text -whitespace
+trace-limited/**/*.patch -text -whitespace

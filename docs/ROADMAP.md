@@ -73,6 +73,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Direct IPC bounds](qualification/dec24/trace-bounds/README.md) identify five of six direct p99 misses that would persist with zero post-return cost at fixed IPC. Series qualification now rejects missing paired phase ranks. Register IPC with a short append missed all three pilots.
 [Unequal serial periods](qualification/dec24/trace-periods/README.md) preserved the nominal 4% shares. Fifteen Arm boots passed protocol checks, three met every cost limit, and no profile qualified.
 [Launcher summary replay](qualification/dec24/trace-summaries/README.md) matched 57 complete boots across two archives and rejected a substituted report. Cost limits remain open.
+[Limited refill trials](qualification/dec24/trace-limited/README.md) passed all six paired boots but met every cost limit once. All three direct p99 misses were dominated by IPC.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

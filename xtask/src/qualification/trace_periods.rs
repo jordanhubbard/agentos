@@ -143,3 +143,75 @@ fn reject_conflicting_periods() -> Result<()> {
     }
     Ok(())
 }
+
+// A batch median can cross the gap between two clusters of samples.
+// Count both execution orders and retain total elapsed ticks for comparison.
+#[test]
+fn limited_endpoint_refills() -> Result<()> {
+    let dir = archive().join("../trace-limited");
+    let mut seen = BTreeSet::new();
+    let mut images = std::collections::BTreeMap::new();
+    let mut metrics = Vec::new();
+    let mut distribution = Vec::new();
+    for name in ["0-1", "4-1", "4-2", "0-2", "0-3", "4-3"] {
+        let limit = name.split_once('-').unwrap().0;
+        let raw = read_receipt(&dir, name, 0)?;
+        let image = trace_image::parse(&raw).context("launch")?;
+        if let Some(prior) = images.insert(limit, image.clone()) {
+            assert_eq!(prior, image);
+        }
+        let serial = verified_serial(&raw)?;
+        let bound = format!("[rt] trace SC bound parent serial collector 2000/50000 us extra refills {limit}/{limit}/56 priorities 150/225/235");
+        const DONE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+        const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
+        ensure!(serial
+            .lines()
+            .filter(|l| *l == DONE
+                || *l == INSTALLED
+                || l.starts_with("[rt] trace SC")
+                || l.starts_with("[rt] paired ")
+                || l.starts_with("[rt] short serial SC")
+                || l.starts_with("[rt] serial 5000/"))
+            .eq([DONE, &bound, INSTALLED]));
+        assert!(live_trace_schedule(serial).is_err());
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, true)?;
+        let (row, key) = measurements(&raw, Profile::Paired)?;
+        ensure!(summaries_match(&raw, &row));
+        let (mut row, key) = tests::reported_metrics(&raw, row, key)?;
+        for (mode, ticks) in [&key[1].0, &key[1].1].into_iter().enumerate() {
+            let mut long = [0usize; 2];
+            for (i, &t) in ticks.iter().enumerate() {
+                // Odd generations run traced first. Even run plain first.
+                let position = (i + 1 + mode) % 2;
+                long[position] += usize::from(t >= LONG);
+            }
+            distribution.push(json!([
+                name,
+                mode,
+                long[0],
+                long[1],
+                ticks.iter().copied().map(u64::from).sum::<u64>()
+            ]));
+        }
+        ensure!(seen.insert(key));
+        for metric in ["publication", "batch", "combined"] {
+            row[metric]["run"] = json!(name);
+            metrics.push(row[metric].take());
+        }
+    }
+    assert_ne!(images["0"], images["4"]);
+    for (file, rows) in [
+        ("data.jsonl", metrics),
+        ("distribution.jsonl", distribution),
+    ] {
+        assert_eq!(
+            rows,
+            fs::read_to_string(dir.join(file))?
+                .lines()
+                .map(serde_json::from_str::<Value>)
+                .collect::<Result<Vec<_>, _>>()?
+        );
+    }
+    Ok(())
+}
