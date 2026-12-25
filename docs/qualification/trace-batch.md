@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+[End-to-end cutoff](dec24/trace-cutoff/README.md) uses the direct request clock throughout the paired wait. New boots must report priorities 150/225/235 after binding. Older receipts permit analysis but cannot meet the new priority requirement.
+
 Standalone Arm pressure runs stage private copies of the loader and system image. Check [images.json](dec24/trace-images/README.md) alongside timing and authority reports. A missing, duplicated or inconsistent launch identity blocks qualification even if the timings pass.
 
 The [fixed pressure test](dec24/trace-fanout/README.md) requires one group of 60 chunks, a refused 61st and revoked boundary slots in the paired image. Every qualifying series needs authority.json from the same serial streams. Historical timings alone cannot qualify the current harness.

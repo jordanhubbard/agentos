@@ -291,6 +291,9 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
 #endif
     for (unsigned j = first; j < first + count; ++j) {
         unsigned traced = (generation + j) & 1u;
+#ifdef AGENTOS_TRACE_PAIRED
+        uint64_t wake = 0, resumed = 0, expired = 0, yields = 0;
+#endif
         start = ticks();
         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
             unsigned deny = (i + generation) % 16 == 0;
@@ -314,13 +317,28 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
             if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
                 fail("[child-spawn-parent] FAIL batch write\n");
             ++pair_signals;
+            wake = ticks();
 #else
             if (aos_log_ring_write(ring, line) != sizeof(line)-1u)
                 fail("[child-spawn-parent] FAIL batch write\n");
 #endif
             seL4_Signal(AOS_LOG_NOTIFY_CAP);
+#ifdef AGENTOS_TRACE_PAIRED
+            resumed = ticks();
+#endif
             while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+#ifdef AGENTOS_TRACE_PAIRED
+                /* The direct publication and any intervening plain
+                 * batch already consumed part of this deadline. */
+                uint64_t age = ticks() - pending_since;
+                if (age >= AOS_CHILD_PEER_HZ) {
+                    expired = age;
+                    break;
+                }
+                ++yields;
+#else
                 if (ticks() - start >= AOS_CHILD_PEER_HZ) break;
+#endif
                 seL4_Yield();
             }
         }
@@ -340,6 +358,17 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
                  * even ones the plain batch separates it from its drain. */
                 unsigned i = generation - 1;
                 uint32_t control = generation & 1u ? samples[i][0] : batch_samples[i][0];
+                begin_numeric_row(AOS_CHILD_CUTOFF_PREFIX);
+                decimal(generation);
+                serial_log_putc(&log_channel, ' ');
+                decimal(wake - start);
+                serial_log_putc(&log_channel, ' ');
+                decimal(resumed - wake);
+                serial_log_putc(&log_channel, ' ');
+                decimal(yields);
+                serial_log_putc(&log_channel, ' ');
+                decimal(expired);
+                serial_log_putc(&log_channel, '\n');
                 begin_numeric_row(AOS_CHILD_EXPIRED_PREFIX);
                 decimal(generation);
                 serial_log_putc(&log_channel, ' ');

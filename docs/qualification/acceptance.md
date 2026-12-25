@@ -5254,3 +5254,42 @@ duplicate or misplaced labels and mixed images even with distinct valid
 timings. Record the receipt from the same bounded read as the log hash.
 Verify real launches against independently hashed inputs, exercise the
 ordinary 30-boot gate and offline replay, and preserve all cost misses.
+
+### Serial dispatch order under trace pressure (#492)
+
+In private Arm pressure builds count requester yields after each of
+100 shared notifications. Compare three boots each with serial at
+100 and 155, between collector 160 and requester 150 for the second
+case. Verify effective binding requests after successful SetSchedParams.
+Retain the 2000/50000 reservations, service protocol, syscall ordering,
+ordinary pressure, loss recovery, alternating control, one-second drain
+and every existing cost. Preserve misses. Count zero and nonzero yield
+generations separately. Any miss rejects promotion. Exclude diagnostics
+from qualification even when they pass costs. Recheck receive, denial
+and quota behavior at the changed priority.
+
+### End-to-end paired drain cutoff (#492)
+
+The paired wait must stop yielding when the original direct request's
+one-second deadline is reached, including intervening work. Keep the
+existing elapsed verdict and fail even if tail catches up late. Measure
+time before the wake and after its return, yields and unfinished drain
+on failure. Check generation, ordering and arithmetic against the
+existing timeout evidence. Older failures remain readable. Reject
+priority experiments and timeout rows as successful qualifications.
+Withhold a real wake after a plain batch in a private build, check
+failure at the first observed cutoff and retain the timing evidence.
+Test the unaffected batch-only path. Repeat the paired series on
+ordinary images and retain the existing cost and scheduling gates.
+
+### Corrected dispatch-order controls (#492)
+
+Initial static priority assumptions came from the image metadata.
+After the missing scheduling receipt, inspect the compiled descriptor.
+Use collector 235 and requester 150 throughout, and compare serial
+100, 155 and the actual default 225 with three boots each. Preserve
+the original diagnostic failures. Keep the observer, schedule, costs
+and one-second limit fixed for the comparison. Check RX on 155.
+For release builds align the two stale image entries with the static
+descriptor. Require the existing binding receipt to check priorities
+150/225/235 as well as budget, refill and successful installation.

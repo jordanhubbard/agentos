@@ -7,6 +7,10 @@ const BOOTS: usize = 30;
 
 fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
+        !log.contains("[rt] lab priorities") && !log.contains("lab-yields"),
+        "priority diagnostics cannot qualify trace costs"
+    );
+    ensure!(
         !log.contains("[xtask:test] diagnostic icount"),
         "instruction-clock diagnostics cannot qualify wall-time costs"
     );
@@ -15,7 +19,7 @@ fn verified_serial(log: &str) -> Result<&str> {
 
 fn framed_serial(log: &str) -> Result<&str> {
     ensure!(
-        !log.contains("peer-expired"),
+        !log.contains("peer-expired") && !log.contains("peer-cutoff"),
         "expired paired trace in passing log"
     );
     let header = "=== Serial output ===\n";
@@ -142,7 +146,7 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
     // Historical failures did not include a breakdown. Never attribute
     // timings from a wrapper or a second, contradictory failure.
     if !log.contains("peer-expired") {
-        return Some((last, String::new()));
+        return (!log.contains("peer-cutoff")).then_some((last, String::new()));
     }
     if log.matches("peer-expired").count() != 1 {
         return None;
@@ -170,18 +174,43 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
     }
     let before = total.checked_sub(batch)?;
     let other = before.checked_sub(direct)?.checked_sub(control)?;
+    let mut detail = String::new();
+    if log.contains("peer-cutoff") {
+        if log.matches("peer-cutoff").count() != 1 {
+            return None;
+        }
+        let prior = serial.split_once("peer-expired ")?.0;
+        let fields = prior.lines().last()?.strip_prefix("peer-cutoff ")?;
+        let [id, work, signal, yields, expired]: [u64; 5] = fields
+            .split(' ')
+            .map(str::parse)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?
+            .try_into()
+            .ok()?;
+        let wait = batch.checked_sub(work)?.checked_sub(signal)?;
+        let resumed = total - wait;
+        if id != generation
+            || (expired != 0 && !(hz.max(resumed)..=total).contains(&expired))
+            || (yields > 0 && resumed >= hz)
+        {
+            return None;
+        }
+        detail = format!(", before_signal={work}, signal={signal}, after_signal={wait}, yields={yields}, expired_poll={expired}");
+    }
     let kind = if generation % 2 == 1 {
         "plain_direct"
     } else {
         "plain_batch"
     };
-    Some((last, format!(", generation={generation}, direct={direct}, {kind}={control}, transition={other}, before_batch={before}, batch_with_drain={batch}, total_ticks={total}")))
+    Some((last, format!(", generation={generation}, direct={direct}, {kind}={control}, transition={other}, before_batch={before}, batch_with_drain={batch}, total_ticks={total}{detail}")))
 }
 
 use super::super::trace_image;
 #[derive(Default, serde::Serialize)]
 struct Launch {
     boot: usize,
+    priorities_verified: bool,
     log_sha256: Option<String>,
     images: Option<trace_image::Identity>,
 }
@@ -236,6 +265,7 @@ fn read_capture(
         .is_ok()
         .into();
     row["schedule_verified"] = super::super::trace_schedule(serial).is_ok().into();
+    launch.priorities_verified = super::super::live_trace_schedule(serial).is_ok();
     ensure!(seen.insert(key), "duplicate guest timing series");
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -363,6 +393,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     ensure!(
         consistent,
         "missing or inconsistent trace launch images, see images.json"
+    );
+    ensure!(
+        launches.iter().all(|launch| launch.priorities_verified),
+        "unverified trace priorities, see images.json"
     );
     ensure!(
         pass(primary) == BOOTS
@@ -683,6 +717,21 @@ mod tests {
         let installed = "[rt] child-spawn: root installed child fault handler";
         let check = |log: &str| super::super::super::trace_schedule(verified_serial(log)?);
         let good = raw.replacen(installed, &format!("{bound}\n{installed}"), 1);
+        let live = |log: &str| super::super::super::live_trace_schedule(verified_serial(log)?);
+        assert!(live(&good).is_err());
+        let current = good.replace(bound, super::super::super::TRACE_BOUND);
+        live(&current)?;
+        for bad in [
+            current.replace("150/225/235", "150/100/160"),
+            current.replace(installed, &format!("{bound}\n{installed}")),
+            current.replace(installed, &format!("lab-yields 1 0\n{installed}")),
+            current.replace(
+                installed,
+                &format!("[rt] lab priorities 150 155 235\n{installed}"),
+            ),
+        ] {
+            assert!(live(&bad).is_err());
+        }
         check(&good)?;
         for bad in [
             format!("{raw}\n{bound}\n"),
@@ -875,6 +924,37 @@ mod tests {
             assert_eq!(row["combined"]["within_cost_target"], true);
             assert_eq!(row["batch"]["within_cost_target"], true);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn withheld_wake_uses_original_pair_deadline() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/trace-cutoff/withheld.log.gz");
+        let mut log = String::new();
+        GzDecoder::new(File::open(path)?)
+            .take(8 * 1024 * 1024 + 1)
+            .read_to_string(&mut log)?;
+        let (_, detail) = drain_timeout(&log).context("missing withheld signal timeout")?;
+        // The batch itself has used only 0.902 s at failure.
+        assert!(detail.contains("batch_with_drain=56346127, total_ticks=62574211"));
+        assert!(detail.ends_with("before_signal=128102, signal=47, after_signal=56217978, yields=174, expired_poll=62569160"));
+        let line = "peer-cutoff 2 128102 47 174 62569160";
+        for invalid in [
+            "peer-cutoff 1 128102 47 174 62569160",
+            "peer-cutoff 2 128102 47 174 62499999",
+            "peer-cutoff 2 128102 47 174 62574212",
+            "peer-cutoff 2 56346127 1 174 62569160",
+            "peer-cutoff 2 56346127 0 174 0",
+            "peer-cutoff 2 128102 47 174 62569160 1",
+            "peer-cutoff 2 128102 47 174 62569160\nextra",
+        ] {
+            assert!(drain_timeout(&log.replace(line, invalid)).is_none());
+        }
+        assert!(drain_timeout(&format!("{line}\n{log}")).is_none());
+        assert!(drain_timeout(&format!("{line}\n{}", log.replace(line, ""))).is_none());
         Ok(())
     }
 

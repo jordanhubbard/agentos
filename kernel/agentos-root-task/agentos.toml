@@ -33,11 +33,11 @@ priority = 170
 
 [[pd]]
 name = "log_drain"
-priority = 160
+priority = 235
 
 [[pd]]
 name = "serial_pd"
-priority = 100
+priority = 225
 
 # ── Device-owning driver PDs (docs/TCB.md "TCB today") ───────────────────────
 

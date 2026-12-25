@@ -1,0 +1,9 @@
+--- a/kernel/agentos-root-task/src/system_desc_aarch64.c
++++ b/kernel/agentos-root-task/src/system_desc_aarch64.c
+@@ -174,5 +174,5 @@
+             .stack_size     = 0x4000u,
+             .cnode_size_bits = 10u,
+-            .priority       = 225u,
++            .priority       = 224u,
+             .self_svc_id    = SVC_ID_SERIAL,
+             .init_ep_count  = 2u,

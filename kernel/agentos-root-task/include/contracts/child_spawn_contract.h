@@ -422,6 +422,10 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
  * for direct publication, intervening control, batch with drain, total.
  * Total also includes the untimed transitions between these segments. */
 #define AOS_CHILD_EXPIRED_PREFIX "peer-expired "
+/* Immediately before peer-expired: generation, batch ticks before
+ * Signal, ticks in Signal, yield count, pair age at the first expired
+ * wait poll (zero if the loop saw an empty ring before timing out). */
+#define AOS_CHILD_CUTOFF_PREFIX "peer-cutoff "
 #define AOS_CHILD_WINDOW_PREFIX "window-ticks "
 #define AOS_CHILD_WINDOW_DONE "[child-spawn-parent] contiguous 65-call windows\n"
 #define AOS_CHILD_P99_PREFIX "peer-p99-phases "
@@ -429,6 +433,7 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 #define AOS_CHILD_BATCH_SIZE 64u
 #define AOS_CHILD_SERVICE_BUDGET_US 2000u
 #define AOS_CHILD_SERVICE_PERIOD_US 50000u
+#define AOS_CHILD_SCHEDULE_BOUND "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235\n"
 #define AOS_CHILD_SHORT_BUDGET_US 5000u
 #define AOS_CHILD_SHORT_PERIOD_US 500000u
 #define AOS_CHILD_SHORT_DONE "[child-spawn-parent] short serial profile 5000/500000 us\n"

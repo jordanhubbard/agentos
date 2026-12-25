@@ -6973,7 +6973,7 @@ fn check_child_spawn(
         let costs = live_peer_costs(&log, trace_paired())?;
         println!("[xtask:test] peer timing {costs}");
         if trace_batch_enabled() {
-            trace_schedule(&log)?;
+            live_trace_schedule(&log)?;
             check_pressure_order(&log)?;
             println!("[xtask:test] batch timing {}", batch_costs(&log)?);
             if let Some(paired) = profile_costs(&log, trace_paired(), trace_adjacent())? {
@@ -7071,11 +7071,22 @@ fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
     Ok(())
 }
 
+const TRACE_BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235";
+
+fn live_trace_schedule(log: &str) -> anyhow::Result<()> {
+    trace_schedule(log)?;
+    anyhow::ensure!(
+        log.lines().any(|line| line == TRACE_BOUND),
+        "missing pressure priority evidence"
+    );
+    Ok(())
+}
+
 fn trace_schedule(log: &str) -> anyhow::Result<()> {
     const DONE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
     const BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills";
     const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
-    let events = log.lines().filter(|line| {
+    let mut events = log.lines().filter(|line| {
         *line == DONE
             || *line == INSTALLED
             || line.starts_with("[rt] trace SC")
@@ -7084,7 +7095,9 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
             || line.starts_with("[rt] serial 5000/")
     });
     anyhow::ensure!(
-        events.eq([DONE, BOUND, INSTALLED]),
+        events.next() == Some(DONE)
+            && matches!(events.next(), Some(BOUND | TRACE_BOUND))
+            && events.eq([INSTALLED]),
         "missing, conflicting or misplaced pressure scheduling evidence"
     );
     Ok(())
@@ -7211,7 +7224,10 @@ fn live_peer_costs(log: &str, paired: bool) -> anyhow::Result<serde_json::Value>
 }
 
 fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
-    anyhow::ensure!(!log.contains("peer-expired"), "expired paired trace");
+    anyhow::ensure!(
+        !log.contains("peer-expired") && !log.contains("peer-cutoff"),
+        "expired paired trace"
+    );
     check_outcomes(log, "peer", |i| format!("{i:03} status ok"))?;
     let (plain, traced) = timing_rows(log, "peer-ticks ")?;
     let samples = [plain, traced];
@@ -11728,6 +11744,7 @@ mod tests {
             report.replace("peer-p99-phases 2 0 8 2 0\n", ""),
             format!("peer-p99-phases 2 0 8 2 0\n{report}"),
             format!("peer-expired 1 5 5 62500000 62500010\n{report}"),
+            format!("peer-cutoff 1 5 5 1 62500000\n{report}"),
             format!("peer-p99-phases 1 1 9 2 0\npeer-p99-phases 2 0 8 2 0\n{legacy}"),
             legacy,
         ] {

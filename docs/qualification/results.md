@@ -1,4 +1,5 @@
 # Local qualification ledger · 2026-12-19 Pacific
+The [paired cutoff and priority campaign](dec24/trace-cutoff/README.md) passed 27/30 functional checks and 7/30 complete cost checks. All three late pairs exceeded one second before signaling the collector.
 The [image-bound paired campaign](dec24/trace-images/README.md) passed 28/30 functional checks and 11/30 complete cost checks. [Caller-funded status](dec24/trace-funded/README.md) passed zero of six complete cost checks. #492 remains open.
 See [Arm serial page isolation](dec24/serial-pages/README.md) and [UART input and configuration grants](dec24/serial-authority/README.md).
 See [PL011 receive work and overflow](dec24/serial-overflow/README.md) for the UART continuation and loss tests.
