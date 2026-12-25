@@ -448,6 +448,10 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 #define AOS_CHILD_SERVICE_BUDGET_US 2000u
 #define AOS_CHILD_SERVICE_PERIOD_US 50000u
 #define AOS_CHILD_SCHEDULE_BOUND "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235\n"
+/* Ordinary parent only. Preserve 1% while refilling within the peer deadline. */
+#define AOS_CHILD_PARENT_BUDGET_US 2500u
+#define AOS_CHILD_PARENT_PERIOD_US 250000u
+#define AOS_CHILD_NORMAL_BOUND "[rt] serial 5000/500000 parent 2500/250000 us bound priorities 225/150\n"
 #define AOS_CHILD_SHORT_BUDGET_US 5000u
 #define AOS_CHILD_SHORT_PERIOD_US 500000u
 #define AOS_CHILD_SHORT_DONE "[child-spawn-parent] short serial profile 5000/500000 us\n"

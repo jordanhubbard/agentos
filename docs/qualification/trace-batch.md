@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Ordinary Arm peer timing](dec25/trace-ordinary/README.md) separates the
+1% requester regression from the 4% paired cost requirement. Use
+`make test-peer-pressure-ordinary` and `make test-peer-pressure` to compare
+ordinary and historical short schedules on three waves of eight boards.
+
 [Shared line rate](dec25/serial-baud/README.md) corrects STATUS after a
 configuration change. One of three paired boots met all cost limits.
 

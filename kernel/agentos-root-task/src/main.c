@@ -4166,6 +4166,14 @@ void root_task_main(const seL4_BootInfo *bi)
                 sc_budget = AOS_CHILD_SHORT_BUDGET_US;
                 sc_period = AOS_CHILD_SHORT_PERIOD_US;
             }
+#elif defined(AGENTOS_CHILD_SPAWN_TEST) && !defined(AGENTOS_TRACE_BATCH)
+            _Static_assert(4u * AOS_CHILD_PARENT_BUDGET_US == PD_DEFAULT_SC_BUDGET_US &&
+                           4u * AOS_CHILD_PARENT_PERIOD_US == PD_DEFAULT_SC_PERIOD_US,
+                           "ordinary parent must preserve its CPU share");
+            if (name_eq(pd->name, "child_spawn_parent")) {
+                sc_budget = AOS_CHILD_PARENT_BUDGET_US;
+                sc_period = AOS_CHILD_PARENT_PERIOD_US;
+            }
 #endif
 #ifdef AGENTOS_PC99_SURVIVE
             if (i == PC99_CLIENT_INDEX) {
@@ -4233,11 +4241,6 @@ void root_task_main(const seL4_BootInfo *bi)
                 if (pd->self_svc_id == SVC_ID_SERIAL) ++short_serial_count;
                 if (name_eq(pd->name, "child_spawn_parent")) ++short_parent_count;
             }
-#elif defined(AGENTOS_CHILD_SPAWN_TEST) && !defined(AGENTOS_TRACE_BATCH)
-            if (!frequent_refills && pd->self_svc_id == SVC_ID_SERIAL &&
-                sc_budget == 5000u && sc_period == 500000u) ++normal_serial_count;
-            if (!frequent_refills && name_eq(pd->name, "child_spawn_parent") &&
-                sc_budget == 10000u && sc_period == 1000000u) ++normal_parent_count;
 #endif
 
             /*
@@ -4301,6 +4304,11 @@ void root_task_main(const seL4_BootInfo *bi)
                 else if (pd->priority == 225u && pd->self_svc_id == SVC_ID_SERIAL) ++bound_serial;
                 else if (pd->priority == 235u && pd->self_svc_id == SVC_ID_LOG_DRAIN) ++bound_collector;
             }
+#elif defined(AGENTOS_CHILD_SPAWN_TEST) && !defined(AGENTOS_CHILD_SHORT)
+            if (!frequent_refills && pd->priority == 225u && pd->self_svc_id == SVC_ID_SERIAL &&
+                sc_budget == 5000u && sc_period == 500000u) ++normal_serial_count;
+            if (!frequent_refills && pd->priority == 150u && name_eq(pd->name, "child_spawn_parent") &&
+                sc_budget == 2500u && sc_period == 250000u) ++normal_parent_count;
 #endif
 #ifdef AGENTOS_RECEIVER_GROUPS
 #ifdef AGENTOS_RECEIVER_SHORT_VMM
@@ -6519,7 +6527,7 @@ void root_task_main(const seL4_BootInfo *bi)
             serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
 #else
         if (normal_serial_count == 1u && normal_parent_count == 1u)
-            serial_log_puts(&probe_log, "[rt] serial 5000/500000 parent 10000/1000000 us\n");
+            serial_log_puts(&probe_log, AOS_CHILD_NORMAL_BOUND);
 #endif
         serial_log_puts(&probe_log, install_status == 0u ?
             AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_EP_INSTALLED :

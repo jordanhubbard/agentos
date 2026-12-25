@@ -15,7 +15,7 @@ use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
 mod vnet_test;
 use crate::guest_scenario::{self, HostScenarioPlan, ScenarioGuestPlan};
 use crate::guest_session;
-use crate::{rfb, QemuLaunchArgs, TestArgs};
+use crate::{rfb, PeerPressure, QemuLaunchArgs, TestArgs};
 use anyhow::Context;
 use sha2::{Digest, Sha256};
 use std::io::{IsTerminal, Read, Seek, SeekFrom, Write};
@@ -1417,13 +1417,13 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     anyhow::ensure!(
         !args.child_late_write
             || (args.assert_child_spawn
-                && !args.peer_pressure
+                && args.peer_pressure.is_none()
                 && !args.no_build
                 && !trace_batch_enabled()),
         "late write requires a fresh standalone child-spawn image"
     );
     anyhow::ensure!(
-        !args.peer_pressure
+        args.peer_pressure.is_none()
             || (args.assert_child_spawn && !args.no_build && !trace_batch_enabled()),
         "peer pressure requires a fresh child-spawn test without trace batches"
     );
@@ -1930,7 +1930,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         if args.assert_child_spawn {
             make_args.push(String::from(if args.child_late_write {
                 "CHILD_SPAWN_TEST=7"
-            } else if args.peer_pressure {
+            } else if args.peer_pressure == Some(PeerPressure::Short) {
                 "CHILD_SPAWN_TEST=3"
             } else if serial_rx_pressure() {
                 "CHILD_SPAWN_TEST=8"
@@ -2358,8 +2358,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         } else {
             None
         };
-    if args.peer_pressure {
-        return peer_pressure(&repo_root, Duration::from_secs(args.timeout_secs));
+    if let Some(profile) = args.peer_pressure {
+        return peer_pressure(&repo_root, Duration::from_secs(args.timeout_secs), profile);
     }
     let tmp_dir = qemu_tmp_dir(&repo_root);
     std::fs::create_dir_all(&tmp_dir)
@@ -6988,11 +6988,8 @@ fn check_child_spawn(
             }
         } else if !trace_batch_enabled() {
             anyhow::ensure!(
-                log.lines()
-                    .filter(|l| *l == "[rt] serial 5000/500000 parent 10000/1000000 us")
-                    .count()
-                    == 1,
-                "missing or duplicate default serial scheduling evidence"
+                normal_child_binding(&log),
+                "missing or conflicting default serial scheduling evidence"
             );
         }
         if serial_rx_test() {
@@ -7044,7 +7041,79 @@ fn check_child_spawn(
     })
 }
 
-fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
+const NORMAL_CHILD_BINDING: &str =
+    "[rt] serial 5000/500000 parent 2500/250000 us bound priorities 225/150";
+
+fn normal_child_binding(log: &str) -> bool {
+    log.lines()
+        .filter(|line| {
+            line.starts_with("[rt] serial ") && line.contains(" parent ")
+                || line.starts_with("[rt] short parent SC")
+                || line.starts_with("[rt] short serial SC")
+                || line.starts_with("[rt] trace SC bound")
+        })
+        .eq([NORMAL_CHILD_BINDING])
+}
+
+#[test]
+fn ordinary_child_requires_unique_current_binding() {
+    assert!(normal_child_binding(NORMAL_CHILD_BINDING));
+    assert!(!normal_child_binding(""));
+    for conflicting in [
+        NORMAL_CHILD_BINDING,
+        "[rt] serial 5000/500000 parent 10000/1000000 us",
+        "[rt] short parent SC configured",
+        "[rt] short serial SC configured",
+        "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235",
+    ] {
+        assert!(!normal_child_binding(&format!(
+            "{NORMAL_CHILD_BINDING}\n{conflicting}"
+        )));
+    }
+    for part in ["5000/500000", "2500/250000", "bound", "225/150"] {
+        assert!(!normal_child_binding(
+            &NORMAL_CHILD_BINDING.replace(part, "wrong")
+        ));
+    }
+}
+
+#[test]
+fn pressure_profile_selection_is_explicit() {
+    use clap::Parser;
+    #[derive(Parser)]
+    struct TestCli {
+        #[command(flatten)]
+        args: TestArgs,
+    }
+    let parse = |flags: &[&str]| {
+        TestCli::try_parse_from(
+            ["test", "--assert-child-spawn", "--guest-os", "none"]
+                .into_iter()
+                .chain(flags.iter().copied()),
+        )
+        .map(|cli| cli.args.peer_pressure)
+    };
+    assert_eq!(parse(&[]).unwrap(), None);
+    assert_eq!(
+        parse(&["--peer-pressure"]).unwrap(),
+        Some(PeerPressure::Short)
+    );
+    assert_eq!(
+        parse(&["--peer-pressure=ordinary"]).unwrap(),
+        Some(PeerPressure::Ordinary)
+    );
+    assert!(parse(&["--peer-pressure=other"]).is_err());
+    for flag in [
+        "--no-build",
+        "--keep-running",
+        "--child-late-write",
+        "--peer-pressure",
+    ] {
+        assert!(parse(&["--peer-pressure=ordinary", flag]).is_err());
+    }
+}
+fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyhow::Result<()> {
+    let short = profile == PeerPressure::Short;
     use std::os::unix::fs::PermissionsExt;
     let evidence = root.join("_build/evidence");
     std::fs::create_dir_all(&evidence)?;
@@ -7097,7 +7166,7 @@ fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
                 .map(|(slot, log, mut child)| {
                     scope.spawn(move || {
                         let start = Instant::now();
-                        let result = check_child_spawn(&log, &mut child, timeout, true, false);
+                        let result = check_child_spawn(&log, &mut child, timeout, short, false);
                         let mut row = serde_json::json!({"wave":wave,"slot":slot,
                         "elapsed_ms":start.elapsed().as_millis(),"passed":result.is_ok()});
                         match result {
@@ -7119,6 +7188,7 @@ fn peer_pressure(root: &Path, timeout: Duration) -> anyhow::Result<()> {
         let stable = hashes()? == images;
         let passed = stable && rows.iter().all(|row| row["passed"] == true);
         let report = serde_json::json!({"loader":images[0],"image":images[1],"stable":stable,
+            "profile":if short {"short"} else {"ordinary"},
             "passed":passed && rows.len()==24,"runs":rows});
         std::fs::write(dir.join("report.json"), serde_json::to_vec_pretty(&report)?)?;
         anyhow::ensure!(

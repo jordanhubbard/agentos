@@ -41,6 +41,12 @@ pub use guest_scenario::GuestScenarioArgs;
 
 // ── Subcommand arg structs ──────────────────────────────────────────────────
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum PeerPressure {
+    Short,
+    Ordinary,
+}
+
 #[derive(Clone, clap::Args)]
 pub struct TestArgs {
     /// Select a data-defined scenario for --guest-os both.
@@ -114,9 +120,9 @@ pub struct TestArgs {
     /// Require a final late store to fault on the withdrawn gift page.
     #[arg(long, requires = "assert_child_spawn", conflicts_with_all = ["peer_pressure", "no_build", "keep_running"])]
     pub child_late_write: bool,
-    /// Run three eight-board waves with the 1% short-period serial profile.
-    #[arg(long, requires = "assert_child_spawn", conflicts_with_all = ["no_build", "keep_running"])]
-    pub peer_pressure: bool,
+    /// Run three eight-board waves. Bare --peer-pressure selects the short profile.
+    #[arg(long, requires = "assert_child_spawn", conflicts_with_all = ["no_build", "keep_running"], value_enum, num_args = 0..=1, require_equals = true, default_missing_value = "short")]
+    pub peer_pressure: Option<PeerPressure>,
     /// Qualify framebuffer queue transactions from two isolated native clients.
     #[arg(long, conflicts_with_all = ["assert_native_rust", "assert_native_guest", "assert_inspect", "inspect_write_probe", "assert_operator_session", "operator_isolation_probe", "assert_log_rings", "log_isolation_probe", "serial_isolation_probe", "network_isolation_probe", "block_isolation_probe", "virtualizer_authority_probe", "assert_vmx_exit"])]
     pub assert_framebuffer: bool,

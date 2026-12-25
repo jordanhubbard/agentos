@@ -248,7 +248,7 @@ The single-vCPU PCI guest can request ACPI S5. The VMM parks the guest and repor
 The [writer experiment](docs/qualification/writer.md) resumes a periodic guest disk writer across two independent, same-host AArch64 seL4 boards. It requires private host access to both VMMs and disks.
 The deployed VMM cannot export an individual guest to another host.
 The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds blocked flag reads, reports partial FIFO acceptance and preserves configuration on a busy timeout. Serial enqueue does not guarantee delivery.
-The default Arm serial reservation is 5 ms per 500 ms, preserving a 1% share. The original one-second requester period can still produce near-second waits. Explicit receiver and pressure profiles keep their own reservations.
+The Arm serial service gets 5 ms per 500 ms. The [ordinary child test](docs/qualification/dec25/trace-ordinary/README.md) gives its requester 2.5 ms per 250 ms. Each retains 1% with a separate scheduling context. Explicit receiver and pressure profiles keep their own reservations.
 The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
 The PL011 service now binds each open slot to the full caller badge and
 checks [the full IPC header](docs/qualification/dec24/serial-header/README.md) before dispatch. Arm diagnostic clients share
@@ -264,8 +264,8 @@ separates elapsed IPC, validation and publication, and notification time
 for each mode’s slowest sample. These intervals include time off CPU.
 The [paired image](docs/qualification/dec24/trace-rank/README.md) also reports the phases of the individual request that sets p99 in each mode. The host checks generation order and ties against all 100 samples. This diagnostic adds no authority or new clock reads.
 The [short-period stress image](docs/qualification/dec24/peer-pressure/README.md)
-changes only the test parent and serial service to 5 ms per 500 ms.
-Both retain their one percent shares.
+uses 5 ms per 500 ms for both the test parent and serial service.
+The label “short” refers to the original one-second scheduling period.
 The [paired trace experiment](docs/qualification/dec24/trace-paired/README.md)
 uses one notification for two records in a finite producer. The existing
 collector and normal notification policy are unchanged. Both 30-boot
