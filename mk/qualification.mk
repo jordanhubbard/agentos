@@ -488,6 +488,12 @@ qualification-trace-wait-probe:
 qualification-trace-batch-budget-probe: TRACE_PROBE_SOURCE := docs/qualification/dec25/trace-batch-budget/probe.c
 qualification-trace-batch-budget-probe: qualification-trace-wait-probe
 
+.PHONY: qualification-trace-coupled-replay
+qualification-trace-coupled-replay:
+	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --nocapture cmd_test::qualification::trace_series::calls::batch_budget::coupled_batch_transfers) || { printf "%s\n" "$$report"; exit 1; }; \
+	printf "%s\n" "$$report"; \
+	test "$$(printf "%s\n" "$$report" | grep -c '^BUDGET ')" = 6
+
 .PHONY: qualification-trace-batch-end-replay
 .PHONY: qualification-trace-donor-replay
 .PHONY: qualification-trace-pressure-entry-replay

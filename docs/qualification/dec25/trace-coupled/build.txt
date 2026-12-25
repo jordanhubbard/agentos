@@ -1,0 +1,13 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+(cd "$SCHED_WORK" && sha256sum --strict -c "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/irq-window492/active/docs/qualification/dec24/trace-scheduler/header.sha256")
+qemu-plugin.h: OK
+(cd "$SEL4_SDK" && sha256sum --strict -c "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/irq-window492/active/docs/qualification/dec24/trace-scheduler/kernel.sha256")
+board/qemu_virt_aarch64/release/elf/sel4.elf: OK
+pkg-config --exists glib-2.0
+cc -Wall -Wextra -Werror -shared -fPIC -I"$SCHED_WORK" $(pkg-config --cflags glib-2.0) \
+	 /mnt/ubumeh-sources/Src/madmax/agentos/docs/qualification/dec25/trace-batch-budget/probe.c -o "$SCHED_WORK/probe.so"

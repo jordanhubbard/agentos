@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[Limiting both IPC endpoints](qualification/dec25/trace-coupled/README.md)
+left long waits in all six instrumented boots. Every candidate missed
+at least one cost check in separate ordinary trials. Serial trace cost
+remains open under #492.
+
 [Batch timing](qualification/dec25/trace-reservations/README.md)
 measures four groups of sixteen decisions in a separate diagnostic
 image. Four of twelve uninstrumented schedule trials met all costs.

@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Paired endpoint refill limits](dec25/trace-coupled/README.md) left
+529 long groups versus 478 in the instrumented control. Run
+`make qualification-trace-coupled-replay` to reconcile the six
+diagnostic boots. No ordinary candidate qualified.
+
 [Groups of sixteen decisions](dec25/trace-reservations/README.md)
 accounted for 479 of 499 traced intervals of at least 25 ms in six
 diagnostic boots. Use make test-trace-slices. Extending all three

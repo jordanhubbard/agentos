@@ -113,18 +113,25 @@ fn requester_budget() -> Result<()> {
     Ok(())
 }
 pub(super) fn verify_schedule(serial: &str, reduced: bool) -> Result<()> {
+    verify_refills(serial, reduced.then_some("0/56/56"))
+}
+
+pub(super) fn verify_refills(serial: &str, refills: Option<&str>) -> Result<()> {
     check_child_authority(serial, false)?;
     check_fixed_pressure(serial, true)?;
-    if !reduced {
-        live_trace_schedule(serial)?;
-    } else {
-        let changed = TRACE_BOUND.replace("refills priorities", "refills 0/56/56 priorities");
+    if let Some(counts) = refills {
+        let changed = TRACE_BOUND.replace(
+            "refills priorities",
+            &format!("refills {counts} priorities"),
+        );
         ensure!(live_trace_schedule(serial).is_err());
         ensure!(serial
             .lines()
             .filter(|l| l.starts_with("[rt] trace SC"))
             .eq([changed.as_str()]));
         live_trace_schedule(&serial.replace(&changed, TRACE_BOUND))?;
+    } else {
+        live_trace_schedule(serial)?;
     }
     Ok(())
 }

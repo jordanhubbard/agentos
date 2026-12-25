@@ -5,7 +5,63 @@ use super::*;
 const LONG: u64 = 1_562_500; // 25 ms at 62.5 MHz, diagnostic only.
 
 #[derive(Debug, Default, serde::Serialize)]
+struct Groups {
+    count: u32,
+    long: u32,
+    with_long_interval: u32,
+    multiple_long_intervals: u32,
+    dominant: u32,
+    largest_phase: [u32; 4],
+}
+
+impl Groups {
+    // Intervals end at accepted ReplyRecv comparisons. Include the initial
+    // gap but exclude the separate batch trailer. Earlier entries win ties.
+    fn record(&mut self, intervals: &[[u64; 4]; 16]) {
+        self.count += 1;
+        let lengths = intervals.map(|parts| parts.iter().sum::<u64>());
+        let total = lengths.iter().sum::<u64>();
+        if total < LONG {
+            return;
+        }
+        self.long += 1;
+        let slow = lengths.iter().filter(|&&n| n >= LONG).count();
+        self.with_long_interval += u32::from(slow > 0);
+        self.multiple_long_intervals += u32::from(slow > 1);
+        let i = (0..16).rev().max_by_key(|&i| lengths[i]).unwrap();
+        self.dominant += u32::from(lengths[i] * 10 >= total * 9);
+        let phase = (0..4).rev().max_by_key(|&k| intervals[i][k]).unwrap();
+        self.largest_phase[phase] += 1;
+    }
+}
+
+#[test]
+fn concentration_boundaries() {
+    let mut groups = Groups::default();
+    let mut calls = [[0; 4]; 16];
+    calls[0][0] = LONG / 2;
+    calls[1][1] = LONG / 2 - 1;
+    groups.record(&calls);
+    assert_eq!(groups.long, 0);
+    calls[1][1] += 1;
+    groups.record(&calls);
+    assert_eq!(groups.long, 1);
+    assert_eq!(groups.with_long_interval, 0);
+    calls[0] = [LONG, LONG, 0, 0];
+    calls[1][1] = LONG;
+    groups.record(&calls);
+    assert_eq!(groups.multiple_long_intervals, 1);
+    calls[0] = [0, 0, 9 * LONG, 0];
+    groups.record(&calls);
+    calls[0][2] -= 1;
+    groups.record(&calls);
+    assert_eq!(groups.dominant, 1);
+    assert_eq!(groups.largest_phase, [2, 0, 2, 0]);
+}
+
+#[derive(Debug, Default, serde::Serialize)]
 struct Totals {
+    groups: Groups,
     retries: [u64; 2],
     retried_calls: [u64; 2],
     long_gap_with_requester_queue: u32,
@@ -49,6 +105,7 @@ fn reconcile(csv: &str, batches: &(Vec<u32>, Vec<u32>)) -> Result<[Totals; 2]> {
         let summary = &mut totals[mode];
         let mut span = [0u64; 5];
         let mut long = false;
+        let mut group = [[0; 4]; 16];
         for j in 1..=64 {
             let [window, call, gap, head, used, attempts, queued, retry, shead, sused, sattempts, squeued, sretry, middle] =
                 fields(rows.next())?;
@@ -67,7 +124,12 @@ fn reconcile(csv: &str, batches: &(Vec<u32>, Vec<u32>)) -> Result<[Totals; 2]> {
                 summary.retries[side] += n - 1;
                 summary.retried_calls[side] += u64::from(n > 1);
             }
-            for (k, t) in [gap, retry, middle, sretry].into_iter().enumerate() {
+            let parts = [gap, retry, middle, sretry];
+            group[(j as usize - 1) % 16] = parts;
+            if j % 16 == 0 {
+                summary.groups.record(&group);
+            }
+            for (k, t) in parts.into_iter().enumerate() {
                 span[k] += t;
                 if t >= LONG {
                     long = true;
@@ -110,14 +172,30 @@ fn new_batch_transfers() -> Result<()> {
 }
 
 fn replay(dir: &Path) -> Result<()> {
+    replay_profiles(dir, ["batch", "limited"])
+}
+
+#[test]
+fn coupled_batch_transfers() -> Result<()> {
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-coupled");
+    replay_profiles(&dir, ["current", "coupled"])
+}
+
+fn replay_profiles(dir: &Path, profiles: [&str; 2]) -> Result<()> {
     let mut seen = BTreeSet::new();
-    for profile in ["batch", "limited"] {
+    for profile in profiles {
         let mut images = Vec::new();
         for i in 1..=3 {
             let id = format!("{profile}-{i}");
             let raw = read_boot_log(dir, &id, 0)?;
             let serial = framed_serial(&raw)?;
-            budget::verify_schedule(serial, profile == "limited")?;
+            if profile == "coupled" {
+                ensure!(budget::verify_schedule(serial, true).is_err());
+                budget::verify_refills(serial, Some("0/0/56"))?;
+            } else {
+                budget::verify_schedule(serial, profile == "limited")?;
+            }
             ensure!(serial
                 .lines()
                 .filter(|s| s.starts_with("[child-spawn-parent] lab "))
@@ -130,6 +208,7 @@ fn replay(dir: &Path) -> Result<()> {
                 .read_to_string(&mut csv)?;
             ensure!(csv.len() < 2 << 20);
             let rows = reconcile(&csv, &key[1])?;
+            ensure!(rows.iter().all(|row| row.groups.count == 400));
             println!("BUDGET {id} {}", serde_json::to_string(&rows)?);
             ensure!(reconcile(&csv.replacen("1,1,", "1,2,", 1), &key[1]).is_err());
             ensure!(reconcile(csv.split_once('\n').unwrap().1, &key[1]).is_err());

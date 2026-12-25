@@ -1,0 +1,1 @@
+13fda117. Simultaneously bound extra refills on the requester and PL011 to zero or one, collector retains 56. Try 2/50 and 3/75 ms across all three roles. Same nominal 4% share, pressure and priority order, original eight-word ABI, 1s deadline and all six strict costs. Three interleaved rounds with distinct confirmed schedule receipts. No ordinary qualification claim.
