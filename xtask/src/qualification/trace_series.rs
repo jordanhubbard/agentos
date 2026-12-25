@@ -699,6 +699,9 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 #[cfg(test)]
 #[path = "trace_calls.rs"]
 mod calls;
+#[cfg(test)]
+#[path = "trace_early.rs"]
+mod early;
 
 #[cfg(test)]
 mod tests {

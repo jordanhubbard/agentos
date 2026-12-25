@@ -4,6 +4,8 @@ mod log_recovery;
 pub mod qualification;
 #[path = "trace_image.rs"]
 mod trace_image;
+#[path = "trace_wake.rs"]
+mod trace_wake;
 use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
 #[path = "vnet_test.rs"]
 mod vnet_test;
@@ -1932,6 +1934,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=6"
             } else if trace_adjacent() {
                 "CHILD_SPAWN_TEST=5"
+            } else if trace_early() {
+                "CHILD_SPAWN_TEST=9"
             } else if trace_paired() {
                 "CHILD_SPAWN_TEST=4"
             } else if trace_batch_enabled() {
@@ -6764,6 +6768,10 @@ const ADJACENT_WINDOWS: &str = "[child-spawn-parent] contiguous 65-call windows"
 const BATCH_COMPLETE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
 
 fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
+    check_pressure_marker(log, fixed, PAIR_SIGNALS)
+}
+
+fn check_pressure_marker(log: &str, fixed: bool, signal_marker: &str) -> anyhow::Result<()> {
     anyhow::ensure!(
         log.lines()
             .filter(|line| line.starts_with("[child-spawn-parent] OK: 100 groups "))
@@ -6773,7 +6781,7 @@ fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
     if fixed {
         let mut markers = log.lines().filter(|line| {
             [
-                PAIR_SIGNALS,
+                signal_marker,
                 FIXED_PRESSURE,
                 ADJACENT_WINDOWS,
                 BATCH_COMPLETE,
@@ -6787,7 +6795,7 @@ fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
             batch = markers.next();
         }
         anyhow::ensure!(
-            signals == Some(PAIR_SIGNALS)
+            signals == Some(signal_marker)
                 && pressure == Some(FIXED_PRESSURE)
                 && batch == Some(BATCH_COMPLETE)
                 && markers.next().is_none(),
@@ -6909,7 +6917,9 @@ fn check_child_spawn(
         },
     ];
     required.extend_from_slice(CHILD_AUTHORITY);
-    let fixed_pressure = matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
+    let early = trace_early();
+    let fixed_pressure =
+        early || matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
     if fixed_pressure {
         required.push(FIXED_PRESSURE);
     }
@@ -6928,7 +6938,11 @@ fn check_child_spawn(
             "missing complete CC startup status line"
         );
         check_child_authority(&log, late_write)?;
-        check_fixed_pressure(&log, fixed_pressure)?;
+        if early {
+            check_pressure_marker(&log, true, trace_wake::FINAL)?;
+        } else {
+            check_fixed_pressure(&log, fixed_pressure)?;
+        }
         for (marker, expected) in [
             (
                 "[child-spawn-parent] OK: serial quota denied and capacity restored",
@@ -6996,7 +7010,13 @@ fn check_child_spawn(
             verify_status_receipt(&log)?;
             check_pressure_order(&log)?;
             println!("[xtask:test] batch timing {}", batch_costs(&log)?);
-            if let Some(paired) = profile_costs(&log, trace_paired(), trace_adjacent())? {
+            if early {
+                let (signals, consumed) = trace_wake::counts(&log)?;
+                anyhow::ensure!(consumed > 0, "no early consumption observed");
+                println!("[xtask:test] early signals={signals} consumed={consumed}");
+            }
+            if let Some(paired) = notification_costs(&log, trace_paired(), trace_adjacent(), early)?
+            {
                 println!("[xtask:test] paired timing {paired}");
             }
         }
@@ -7281,19 +7301,23 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4" | "5")
+        Ok("1" | "2" | "3" | "4" | "5" | "6")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4" | "5")
+        Ok("2" | "3" | "4" | "5" | "6")
     )
 }
 
 fn trace_adjacent() -> bool {
     std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("3")
+}
+
+fn trace_early() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("6")
 }
 
 // Historical paired logs only have peak breakdowns. A fresh paired
@@ -7431,6 +7455,15 @@ fn profile_costs(
     paired: bool,
     adjacent: bool,
 ) -> anyhow::Result<Option<serde_json::Value>> {
+    notification_costs(log, paired, adjacent, false)
+}
+
+fn notification_costs(
+    log: &str,
+    paired: bool,
+    adjacent: bool,
+    early: bool,
+) -> anyhow::Result<Option<serde_json::Value>> {
     let contiguous = ADJACENT_WINDOWS;
     anyhow::ensure!(
         log.lines().filter(|l| *l == contiguous).count() == usize::from(adjacent)
@@ -7445,24 +7478,35 @@ fn profile_costs(
     let windows = adjacent
         .then(|| timing_rows(log, "window-ticks "))
         .transpose()?;
-    if adjacent {
+    if paired {
         let fields = ["peer-ticks", "batch-ticks", "peer-drain", "window-ticks"];
+        let expected = &fields[..if adjacent { 4 } else { 3 }];
         let order = log.lines().filter_map(|line| {
             let field = line.split_once(' ')?.0;
             fields.contains(&field).then_some(field)
         });
         anyhow::ensure!(
-            order.eq(fields.into_iter().cycle().take(400)),
-            "out of order contiguous timing fields"
+            order.eq(expected.iter().copied().cycle().take(100 * expected.len())),
+            "out of order paired timing fields"
         );
     }
-    let marker = PAIR_SIGNALS;
+    let marker = if early {
+        trace_wake::FINAL
+    } else {
+        PAIR_SIGNALS
+    };
     let rows: Vec<_> = log
         .lines()
         .filter_map(|l| l.strip_prefix("peer-drain "))
         .collect();
     anyhow::ensure!(
-        log.lines().filter(|l| *l == marker).count() == usize::from(paired)
+        log.lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] paired trace publication"))
+            .eq(paired.then_some(marker))
+            && (early
+                || !log
+                    .lines()
+                    .any(|l| l.starts_with("early-wake") || l == trace_wake::LAB))
             && rows.len() == if paired { 100 } else { 0 },
         "wrong trace notification profile"
     );

@@ -54,6 +54,10 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+The [early notification experiment](qualification/dec25/trace-early/README.md)
+observed early collection in three Arm boots. All three missed at least
+one latency limit. The ordinary publication policy remains unchanged.
+
 The [full-width serial reply campaign](qualification/dec25/trace-status-reply/README.md)
 rejected six malformed response variants. Of 30 ordinary boots, 29
 completed and five met all six cost limits. One crossed the deadline

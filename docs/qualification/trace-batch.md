@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Early collector notifications](dec25/trace-early/README.md) allowed the collector
+to consume direct records before batch publication. All three integrated
+trials missed at least one cost limit. Use `make test-trace-early` for
+this experiment only.
+
 [Checked status fields](dec25/trace-fields/README.md) reduced reply copying
 in a disposable requester. One of three pilots met every cost target.
 The paired series now writes cutoffs.json for deadline failures with

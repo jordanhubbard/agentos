@@ -194,6 +194,10 @@ static uint32_t batch_samples[AOS_CHILD_GENERATIONS][2];
 _Static_assert(AOS_CHILD_GENERATIONS == 100, "p99 is the second largest of 100");
 static struct peer_timing second[2];
 static uint64_t pending_since;
+#ifdef AGENTOS_TRACE_EARLY
+struct early_trace { uint32_t at, age, resumed, consumed; };
+static struct early_trace early[AOS_CHILD_GENERATIONS];
+#endif
 static uint32_t drain_ticks[AOS_CHILD_GENERATIONS], pair_signals;
 #ifdef AGENTOS_TRACE_ADJACENT
 static uint32_t windows[AOS_CHILD_GENERATIONS][2];
@@ -316,6 +320,21 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
 #endif
         start = ticks();
         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+#ifdef AGENTOS_TRACE_EARLY
+            if (traced && !(i % 16u)) {
+                struct early_trace *e = &early[generation - 1];
+                if (!e->at) {
+                    uint64_t age = ticks() - pending_since;
+                    e->age = age;
+                    if (age >= AOS_CHILD_PEER_HZ / 10u &&
+                        __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+                        e->at = i + 1;
+                        seL4_Signal(AOS_LOG_NOTIFY_CAP);
+                        e->resumed = ticks() - pending_since;
+                    }
+                }
+            }
+#endif
             unsigned deny = (i + generation) % 16 == 0;
             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
             sel4_msg_t rep = {0};
@@ -334,6 +353,10 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
         }
         if (traced) {
 #ifdef AGENTOS_TRACE_PAIRED
+#ifdef AGENTOS_TRACE_EARLY
+            if (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) == ring->head)
+                early[generation - 1].consumed = ticks() - pending_since;
+#endif
             if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
                 fail("[child-spawn-parent] FAIL batch write\n");
             ++pair_signals;
@@ -1113,6 +1136,19 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         decimal(batch_samples[i][1]);
         serial_log_putc(&log_channel, '\n');
 #ifdef AGENTOS_TRACE_PAIRED
+#ifdef AGENTOS_TRACE_EARLY
+        begin_numeric_row("early-wake ");
+        decimal(i + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(early[i].at);
+        serial_log_putc(&log_channel, ' ');
+        decimal(early[i].age);
+        serial_log_putc(&log_channel, ' ');
+        decimal(early[i].resumed);
+        serial_log_putc(&log_channel, ' ');
+        decimal(early[i].consumed);
+        serial_log_putc(&log_channel, '\n');
+#endif
         begin_numeric_row(AOS_CHILD_DRAIN_PREFIX);
         decimal(i + 1u);
         serial_log_putc(&log_channel, ' ');
@@ -1131,6 +1167,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
     }
 #ifdef AGENTOS_TRACE_BATCH
+#ifdef AGENTOS_TRACE_EARLY
+    serial_log_puts(&log_channel, "[child-spawn-parent] lab early notification v1\n");
+#endif
     serial_log_puts(&log_channel, "[child-spawn-parent] PL011 status replies verified v1\n");
 #endif
     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);

@@ -429,7 +429,11 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 #define AOS_CHILD_WINDOW_PREFIX "window-ticks "
 #define AOS_CHILD_WINDOW_DONE "[child-spawn-parent] contiguous 65-call windows\n"
 #define AOS_CHILD_P99_PREFIX "peer-p99-phases "
+#ifdef AGENTOS_TRACE_EARLY
+#define AOS_CHILD_PAIRED_DONE "[child-spawn-parent] paired trace publication 100 final signals\n"
+#else
 #define AOS_CHILD_PAIRED_DONE "[child-spawn-parent] paired trace publication 100 signals\n"
+#endif
 #define AOS_CHILD_BATCH_SIZE 64u
 #define AOS_CHILD_SERVICE_BUDGET_US 2000u
 #define AOS_CHILD_SERVICE_PERIOD_US 50000u
