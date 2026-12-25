@@ -1,0 +1,1 @@
+qemu-system-aarch64: Could not load plugin /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/split492/probe.so: qemu_plugin_install returned error code -1

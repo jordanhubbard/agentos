@@ -22,7 +22,9 @@ fn verified_serial(log: &str) -> Result<&str> {
         "instruction-clock diagnostics cannot qualify wall-time costs"
     );
     ensure!(
-        !log.contains("[xtask:test] lab accelerator") && !log.contains("[xtask:test] paired TCG"),
+        !log.contains("[xtask:test] lab accelerator")
+            && !log.contains("[xtask:test] paired TCG")
+            && !log.contains("[xtask:test] diagnostic TCG placement"),
         "accelerator experiments cannot qualify trace costs"
     );
     framed_serial(log)
@@ -186,8 +188,7 @@ fn long_pairs(key: &TimingKey) -> Result<Value> {
 
 // Failure diagnostics are untrusted. Only report the specific deadline
 // when the captured producer line and the launcher's verdict agree.
-fn drain_timeout(log: &str) -> Option<(u32, String)> {
-    const FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
+fn failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
     let (header, output) = log.split_once("=== Serial output ===\n")?;
     let (serial, report) = output.split_once("\n=====================\n")?;
     if (!header.is_empty() && !header.ends_with('\n'))
@@ -197,14 +198,49 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
         || !report
             .lines()
             .filter(|l| l.starts_with("FAIL [board="))
-            .eq([format!("FAIL [board=qemu_virt_aarch64]: {FAILURE}").as_str()])
+            .eq([format!("FAIL [board=qemu_virt_aarch64]: {failure}").as_str()])
         || !serial
             .lines()
             .filter(|l| l.starts_with("[child-spawn-parent] FAIL"))
-            .eq([FAILURE])
+            .eq([failure])
     {
         return None;
     }
+    Some(serial)
+}
+
+fn batch_timeout(log: &str) -> Option<(u32, bool, u64)> {
+    const FAILURE: &str = "[child-spawn-parent] FAIL batch deadline";
+    const PREFIX: &str = "batch overrun generation/traced/ticks ";
+    let serial = failure_serial(log, FAILURE)?;
+    if log.matches("batch overrun").count() != 1
+        || log.contains("peer-expired")
+        || log.contains("peer-cutoff")
+        || log.contains("peer overrun")
+    {
+        return None;
+    }
+    let row = serial
+        .lines()
+        .take_while(|line| *line != FAILURE)
+        .find_map(|line| line.strip_prefix(PREFIX))?;
+    let mut fields = row.split(' ');
+    let generation = fields.next()?.parse().ok()?;
+    let traced = match fields.next()? {
+        "0" => false,
+        "1" => true,
+        _ => return None,
+    };
+    let ticks = fields.next()?.parse().ok()?;
+    // The same failure message is used for zero-length intervals.
+    // Do not describe a clock failure as crossing the deadline.
+    (fields.next().is_none() && (1..=100).contains(&generation) && ticks >= 62_500_000)
+        .then_some((generation, traced, ticks))
+}
+
+fn drain_timeout(log: &str) -> Option<(u32, String)> {
+    const FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
+    let serial = failure_serial(log, FAILURE)?;
     // The latest collector output can lag the generation that timed out.
     let mut last = 0;
     for line in serial.lines().take_while(|l| *l != FAILURE) {
@@ -356,6 +392,9 @@ fn read_capture(
     launch.log_sha256 = Some(hash.clone());
     launch.images = trace_image::parse(&log);
     if status.trim() != "0" {
+        if let Some((generation, traced, ticks)) = batch_timeout(&log) {
+            bail!("serial batch deadline, generation={generation}, traced={traced}, ticks={ticks}, log_sha256={hash}");
+        }
         if let Some((last, detail)) = drain_timeout(&log) {
             bail!(
                 "paired trace drain deadline, peer lines before failure={last}{detail}, log_sha256={hash}"

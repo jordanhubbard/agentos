@@ -1,0 +1,8 @@
+#492. 07235ee9. QEMU Arm TCG paired pressure, unchanged 2/50 ms
+reservations and priorities. Compare inherited CPU mask {4,6} on
+both threads with CPU 6 on main and CPU 4 on the single vCPU.
+Require exact mask readback, distinct Linux thread IDs, identical
+loader and payload, original protocol, pressure, schedule, authority,
+one-second deadline and six strict cost checks. Three alternating
+pairs A B B A A B. No exclusions, no production defaults or 30-boot
+claim from probes. Reject host diagnostics in ordinary replay.

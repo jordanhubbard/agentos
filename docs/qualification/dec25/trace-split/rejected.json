@@ -1,0 +1,17 @@
+[
+  {
+    "boot": 1,
+    "error": "accelerator experiments cannot qualify trace costs",
+    "functional": false
+  },
+  {
+    "boot": 2,
+    "error": "accelerator experiments cannot qualify trace costs",
+    "functional": false
+  },
+  {
+    "boot": 3,
+    "error": "serial batch deadline, generation=8, traced=false, ticks=63042069, log_sha256=894cb1d66db63a31cbb7ec7ad265c5968f3cf0462959cdfbb2c2b95bc6ca23fd",
+    "functional": false
+  }
+]
