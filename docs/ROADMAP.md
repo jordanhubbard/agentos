@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+The [cycle timing replay](qualification/dec25/trace-lifecycle/README.md)
+found two pressure cycles lasting at least one second despite meeting
+the traced drain deadline. The host now reports a per-generation lower
+bound separately from the #492 acceptance metrics.
+
 The [full-ring regression](qualification/dec25/trace-halfword/README.md)
 catches a damaged retained byte despite matching loss and recovery
 messages. None of three aligned-copy trials passed every cost in #492.

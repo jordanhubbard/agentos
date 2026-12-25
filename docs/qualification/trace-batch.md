@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Cycle accounting](dec25/trace-lifecycle/README.md) adds the remaining
+plain segment outside the traced drain interval to obtain a lower
+bound for each generation. See cycle_floor in delivery.json. The
+trace deadline applies only to the traced request through drain.
+
 [Retention under stall](dec25/trace-halfword/README.md) checks every
 fragment between the 32-write loss report and recovery. The old host
 accepted a substituted byte in QEMU. Both live and replay readers now

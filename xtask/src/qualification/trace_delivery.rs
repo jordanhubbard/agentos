@@ -12,6 +12,7 @@ pub(super) fn breakdown(serial: &str, key: &TimingKey) -> Result<Value> {
         .iter()
         .all(|(a, b)| a.len() == drains.len() && b.len() == drains.len()));
     let mut gaps = Vec::new();
+    let mut floor = Vec::with_capacity(drains.len());
     for (i, &end) in drains.iter().enumerate() {
         // A traced-first generation places the plain direct call between
         // the two traced segments. Plain-first interposes the plain batch.
@@ -22,6 +23,10 @@ pub(super) fn breakdown(serial: &str, key: &TimingKey) -> Result<Value> {
             .and_then(|r| r.checked_sub(batch[i]))
             .context("segments exceed drain interval")?;
         gaps.push((middle, transition));
+        // Include the one plain segment OUTSIDE the traced deadline.
+        // The other plain segment is already included in end.
+        let outside = if i % 2 == 0 { control[i] } else { plain[i] };
+        floor.push(u64::from(end) + u64::from(outside));
     }
     let row = |i: usize| {
         json!({
@@ -37,7 +42,12 @@ pub(super) fn breakdown(serial: &str, key: &TimingKey) -> Result<Value> {
         .collect();
     let mut by_delay: Vec<_> = (0..drains.len()).collect();
     by_delay.sort_by_key(|&i| std::cmp::Reverse(drains[i]));
+    let mut ranked: Vec<_> = (0..floor.len()).collect();
+    ranked.sort_by_key(|&i| std::cmp::Reverse(floor[i]));
+    let bound = |i: usize| json!({"generation":i+1,"ticks":floor[i]});
     Ok(json!({"max":row(by_delay[0]), "p99":row(by_delay[1]),
+        "cycle_floor":{"sum":floor.iter().sum::<u64>(),
+            "max":bound(ranked[0]),"p99":bound(ranked[1]),"ticks":floor},
         "long_transitions":long}))
 }
 
@@ -75,6 +85,12 @@ fn delivery_keeps_order_and_strict_deadline() -> Result<()> {
     );
     ensure!(result["p99"]["generation"] == 1 && result["p99"]["interposed"] == 3);
     ensure!(result["long_transitions"] == json!([result["p99"]]));
+    let floor = &result["cycle_floor"];
+    ensure!(floor["max"] == json!({"generation":1,"ticks":LONG+34}));
+    ensure!(floor["p99"] == json!({"generation":2,"ticks":LONG+33}));
+    ensure!(floor["sum"] == 2 * LONG + 67 + 49 * (42 + 34));
+    let near = breakdown(&make(HZ - 1, HZ - 1), &key)?;
+    ensure!(near["cycle_floor"]["ticks"][0] == HZ + 10);
     ensure!(breakdown(&make(HZ - 1, HZ - 1), &key)?["max"]["generation"] == 1);
     for bad in [
         make(HZ, 31),
@@ -156,5 +172,114 @@ fn pressure_cadence_replay() -> Result<()> {
         }
         ensure!(images.len() == 1 && systems.insert(images.pop_first().unwrap()));
     }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn timely_drains_can_still_require_long_cycles() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec25/trace-intervals/series");
+    let raw = calls::read_boot_log(&dir, "17", 0)?;
+    let (row, key) = measurements(&raw, Profile::Paired)?;
+    ensure!(summaries_match(&raw, &row));
+    let delivery = breakdown(verified_serial(&raw)?, &key)?;
+    ensure!(delivery["max"]["total"] == 59_478_607);
+    let floor = &delivery["cycle_floor"];
+    ensure!(floor["max"] == json!({"generation":35,"ticks":87_397_333}));
+    ensure!(floor["p99"] == json!({"generation":19,"ticks":68_398_943}));
+    Ok(())
+}
+
+#[cfg(test)]
+fn lifecycle(serial: &str, floor: &Value) -> Result<Value> {
+    let mut totals = [0u64; 4];
+    let mut cycles = Vec::new();
+    let mut minimum_margin = u64::MAX;
+    for line in serial
+        .lines()
+        .filter(|s| s.trim_start().starts_with("cycle-ticks"))
+    {
+        let (tag, rest) = line.split_once(' ').context("missing cycle fields")?;
+        let values = rest
+            .split(' ')
+            .map(str::parse::<u64>)
+            .collect::<Result<Vec<_>, _>>()?;
+        let [generation, phases @ ..] = values.as_slice() else {
+            bail!("empty cycle")
+        };
+        let i = cycles.len();
+        ensure!(tag == "cycle-ticks" && *generation == i as u64 + 1 && phases.len() == 4);
+        let lower = floor["ticks"][i].as_u64().context("missing cycle floor")?;
+        let margin = phases[2]
+            .checked_sub(lower)
+            .context("probe shorter than its segments")?;
+        minimum_margin = minimum_margin.min(margin);
+        let mut duration = 0u64;
+        for (total, &delta) in totals.iter_mut().zip(phases) {
+            ensure!(delta > 0 && delta <= u64::from(HZ) * 300);
+            *total += delta;
+            duration += delta;
+        }
+        cycles.push(duration);
+    }
+    ensure!(cycles.len() == 100);
+    let total = cycles.iter().sum::<u64>();
+    cycles.sort_unstable();
+    Ok(
+        json!({"phase_ticks":totals,"sum":total,"p99":cycles[98],"max":cycles[99],
+        "minimum_probe_margin":minimum_margin,"floor_sum":floor["sum"]}),
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn lifecycle_includes_admission_and_teardown() -> Result<()> {
+    use super::super::super as launcher;
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-lifecycle");
+    let mut seen = BTreeSet::new();
+    let mut images = std::collections::BTreeMap::new();
+    for mode in ["now", "yield"] {
+        let marker = format!("[child-spawn-parent] lab lifecycle {mode}");
+        for round in 1..=3 {
+            let id = format!("{mode}-{round}");
+            let raw = calls::read_boot_log(&dir, &id, 0)?;
+            let image = trace_image::parse(&raw).context("no launch")?.marker();
+            if let Some(old) = images.insert(mode, image.clone()) {
+                assert_eq!(old, image);
+            }
+            let serial = verified_serial(&raw)?;
+            ensure!(serial
+                .lines()
+                .filter(|s| s.starts_with("[child-spawn-parent] lab "))
+                .eq([marker.as_str()]));
+            launcher::live_trace_schedule(serial)?;
+            launcher::verify_status_receipt(serial)?;
+            launcher::check_fixed_pressure(serial, true)?;
+            launcher::check_child_authority(serial, false)?;
+            let (row, key) = tests::replay_diagnostic(&raw, serial)?;
+            ensure!(measurements(&raw.replace(&marker, ""), Profile::Paired).is_err());
+            let timing = breakdown(serial, &key)?;
+            let floor = &timing["cycle_floor"];
+            let report = lifecycle(serial, floor)?;
+            ensure!(seen.insert(key));
+            let first = serial
+                .lines()
+                .find(|s| s.starts_with("cycle-ticks "))
+                .context("no cycles")?;
+            for replacement in [
+                "",
+                "cycle-ticks 2 1 1 1 1",
+                "cycle-ticks 1 1 1 1 1",
+                "cycle-ticks 1 1 1 18446744073709551615 1",
+            ] {
+                ensure!(lifecycle(&serial.replacen(first, replacement, 1), floor).is_err());
+            }
+            let pass = ["publication", "batch", "combined"].map(|s| &row[s]["within_cost_target"]);
+            println!("CYCLE {}", json!({"id":id,"costs":pass,"report":report}));
+        }
+    }
+    ensure!(images["now"] != images["yield"]);
     Ok(())
 }

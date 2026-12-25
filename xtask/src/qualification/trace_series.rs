@@ -85,6 +85,7 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
                 || line.starts_with("direct-ipc-ticks ")
                 || line.starts_with("trace-intervals")
                 || line.starts_with("lab-calls ")
+                || line.trim_start().starts_with("cycle-ticks")
         }),
         "additional diagnostic workload excluded from qualification"
     );
