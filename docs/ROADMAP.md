@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+The [serial backend trials](qualification/dec25/trace-ringbuf/README.md)
+missed at least one cost on each of six QEMU boots. Direct deadline
+failures now distinguish expiry by IPC return from expiry after return.
+Trace cost (#492) remains open.
+
 The [management launcher](qualification/dec25/management-seal/README.md)
 uses sealed boot files. A revoked key recovered a root shell during a
 deliberate initrd substitution on the old version. The updated launcher

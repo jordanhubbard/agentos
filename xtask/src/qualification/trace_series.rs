@@ -9,6 +9,10 @@ mod bounds;
 const BOOTS: usize = 30;
 
 fn verified_serial(log: &str) -> Result<&str> {
+    ensure!(
+        !ring_capture(log),
+        "diagnostic serial capture excluded from qualification"
+    );
     super::super::trace_slices::check(log, false)?;
     ensure!(
         !log.contains("[xtask:test] timer slack"),
@@ -30,6 +34,11 @@ fn verified_serial(log: &str) -> Result<&str> {
         "accelerator experiments cannot qualify trace costs"
     );
     framed_serial(log)
+}
+
+fn ring_capture(log: &str) -> bool {
+    log.contains("[xtask:test] diagnostic serial ring")
+        || log.contains("[xtask:test] serial ring reads")
 }
 
 fn framed_serial(log: &str) -> Result<&str> {
@@ -230,6 +239,7 @@ fn batch_timeout(log: &str) -> Option<(u32, bool, u64)> {
     const FAILURE: &str = "[child-spawn-parent] FAIL batch deadline";
     const PREFIX: &str = "batch overrun generation/traced/ticks ";
     let serial = failure_serial(log, FAILURE)?;
+    let (_, emitted) = collector_prefix(serial, FAILURE).ok()?;
     if log.matches("batch overrun").count() != 1
         || log.contains("peer-expired")
         || log.contains("peer-cutoff")
@@ -251,7 +261,10 @@ fn batch_timeout(log: &str) -> Option<(u32, bool, u64)> {
     let ticks = fields.next()?.parse().ok()?;
     // The same failure message is used for zero-length intervals.
     // Do not describe a clock failure as crossing the deadline.
-    (fields.next().is_none() && (1..=100).contains(&generation) && ticks >= 62_500_000)
+    (fields.next().is_none()
+        && (1..=100).contains(&generation)
+        && emitted.div_ceil(2) <= generation as usize
+        && ticks >= 62_500_000)
         .then_some((generation, traced, ticks))
 }
 
@@ -276,8 +289,9 @@ fn crossing(before: u64, wake: u64, resumed: u64) -> &'static str {
 }
 
 const DRAIN_FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
+const DIRECT_FAILURE: &str = "[child-spawn-parent] FAIL peer deadline";
 
-fn drain_prefix(serial: &str) -> Result<(u32, u64)> {
+fn collector_prefix(serial: &str, failure: &str) -> Result<(u32, usize)> {
     use super::super::{batch_record, collector_records, peer_record};
     // Delivery may lag publication. Require an exact prefix of the normal
     // peer/batch stream, including any records arriving after the failure.
@@ -285,7 +299,7 @@ fn drain_prefix(serial: &str) -> Result<(u32, u64)> {
     let mut records = 0usize;
     let mut last = None;
     for line in serial.lines() {
-        if line == DRAIN_FAILURE {
+        if line == failure {
             last = Some(records.div_ceil(2) as u32);
         }
         let Some((_, row)) = collector_records(line).next() else {
@@ -303,12 +317,57 @@ fn drain_prefix(serial: &str) -> Result<(u32, u64)> {
         );
         records += 1;
     }
-    Ok((last.context("missing failure")?, records.div_ceil(2) as u64))
+    Ok((last.context("missing failure")?, records))
+}
+
+// Paired publication never sends a notification during the direct call.
+// Classify only the first sampled boundary past the deadline. Neither
+// interval distinguishes execution from time waiting to be scheduled.
+fn direct_failure(log: &str) -> Option<Value> {
+    let serial = failure_serial(log, DIRECT_FAILURE)?;
+    let (_, records) = collector_prefix(serial, DIRECT_FAILURE).ok()?;
+    if log.matches("peer-phases").count() != 1
+        || log.matches("peer overrun").count() != 1
+        || ["peer-cutoff", "peer-expired", "batch overrun"]
+            .iter()
+            .any(|s| log.contains(s))
+    {
+        return None;
+    }
+    let mut lines = serial.lines().take_while(|s| *s != DIRECT_FAILURE);
+    let row = lines.find_map(|s| s.strip_prefix("peer-phases "))?;
+    let mut fields = row.split(' ');
+    let generation = fields.next()?.parse::<u32>().ok()?;
+    let mode = fields.next()?.parse::<u32>().ok()?;
+    let ipc = fields.next()?.parse::<u64>().ok()?;
+    let post = fields.next()?.parse::<u64>().ok()?;
+    let elapsed = ipc.checked_add(post)?;
+    if !(1..=100).contains(&generation)
+        || mode > 1
+        || ipc == 0
+        || elapsed < 62_500_000
+        || row != format!("{generation} {mode} {ipc} {post} 0")
+        || !lines.any(|s| {
+            s == format!("peer overrun generation/traced/ticks {generation} {mode} {elapsed}")
+        })
+    {
+        return None;
+    }
+    // A peer record can already be visible (including from the preceding
+    // traced arm on odd generations), but this batch cannot have started.
+    let prior = 2 * (generation as usize - 1);
+    if records > prior + usize::from(mode == 1 || generation % 2 == 1) {
+        return None;
+    }
+    Some(json!({"generation":generation,"traced":mode==1,"ipc":ipc,
+        "validation_and_publish":post,"total":elapsed,
+        "first_expired":if ipc >= 62_500_000 {"ipc_return"} else {"direct_end"}}))
 }
 
 fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
     let serial = failure_serial(log, DRAIN_FAILURE)?;
-    let (last, emitted) = drain_prefix(serial).ok()?;
+    let (last, records) = collector_prefix(serial, DRAIN_FAILURE).ok()?;
+    let emitted = records.div_ceil(2) as u64;
     // Historical failures did not include a breakdown. Never attribute
     // timings from a wrapper or a second, contradictory failure.
     if !log.contains("peer-expired") {
@@ -388,6 +447,8 @@ struct Launch {
     delivery: Option<Value>,
     #[serde(skip)]
     cutoff: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    direct_cutoff: Option<Value>,
     #[serde(skip)]
     summaries_match: Option<bool>,
     #[serde(skip)]
@@ -465,7 +526,17 @@ fn read_capture(
     let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
     launch.log_sha256 = Some(hash.clone());
     launch.images = trace_image::parse(&log);
+    ensure!(
+        !ring_capture(&log),
+        "diagnostic serial capture excluded, log_sha256={hash}"
+    );
     if status.trim() != "0" {
+        if profile == Profile::Paired {
+            if let Some(detail) = direct_failure(&log) {
+                launch.direct_cutoff = Some(detail.clone());
+                bail!("serial direct deadline {detail}, log_sha256={hash}");
+            }
+        }
         if let Some((generation, traced, ticks)) = batch_timeout(&log) {
             bail!("serial batch deadline, generation={generation}, traced={traced}, ticks={ticks}, log_sha256={hash}");
         }
@@ -475,9 +546,15 @@ fn read_capture(
                 "paired trace drain deadline, peer lines before failure={last}{detail}, log_sha256={hash}"
             );
         }
-        if let Some(serial) = failure_serial(&log, DRAIN_FAILURE) {
-            if let Err(err) = drain_prefix(serial) {
-                bail!("{err}, log_sha256={hash}");
+        for failure in [
+            DRAIN_FAILURE,
+            DIRECT_FAILURE,
+            "[child-spawn-parent] FAIL batch deadline",
+        ] {
+            if let Some(serial) = failure_serial(&log, failure) {
+                if let Err(err) = collector_prefix(serial, failure) {
+                    bail!("{err}, log_sha256={hash}");
+                }
             }
         }
         bail!("test process failed, log_sha256={hash}");

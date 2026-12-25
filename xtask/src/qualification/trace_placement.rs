@@ -263,6 +263,8 @@ fn batch_deadline_needs_matching_reports() -> Result<()> {
         assert!(batch_timeout(&raw.replace(fields, replacement)).is_none());
     }
     for altered in [
+        raw.replacen("batch 001 A", "batch 001 D", 1),
+        raw.replace(fields, "1 0 63042069"),
         raw.replace(&row, ""),
         raw.replace(&row, &format!("{row}\n{row}")),
         raw.replace(&row, &format!("peer-expired\n{row}")),
@@ -276,5 +278,112 @@ fn batch_deadline_needs_matching_reports() -> Result<()> {
         batch_timeout(&raw.replace(fields, "100 1 62500000")),
         Some((100, true, 62_500_000))
     );
+    Ok(())
+}
+
+#[test]
+fn direct_deadline_checks_phase_and_fifo() -> Result<()> {
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-ringbuf");
+    let tmp = tempfile::tempdir()?;
+    let mut seen = BTreeSet::new();
+    for (id, generation, mode, ipc, post, boundary) in [
+        ("service", 2, 0, 62_611_023, 52, "ipc_return"),
+        ("publication", 3, 1, 2_882_341, 59_617_714, "direct_end"),
+    ] {
+        let raw = calls::read_boot_log(&dir, id, 2)?;
+        let phase = format!("peer-phases {generation} {mode} {ipc} {post} 0");
+        let total = ipc + post;
+        let row = format!("peer overrun generation/traced/ticks {generation} {mode} {total}");
+        let expected = json!({"generation":generation,"traced":mode==1,"ipc":ipc,
+            "validation_and_publish":post,"total":total,"first_expired":boundary});
+        fs::write(tmp.path().join("1.rc"), "2\n")?;
+        fs::write(tmp.path().join("1.log"), &raw)?;
+        let mut launch = Launch::default();
+        let err = read_capture(tmp.path(), 1, &mut seen, Profile::Paired, &mut launch)
+            .unwrap_err()
+            .to_string();
+        ensure!(err.contains("serial direct deadline") && launch.direct_cutoff == Some(expected));
+        ensure!(launch.images.is_some() && launch.cutoff.is_none() && seen.is_empty());
+        for bad in [
+            raw.replace(&phase, ""),
+            raw.replace(&phase, &format!("{phase}\n{phase}")),
+            raw.replace(
+                &phase,
+                &format!("peer-phases {generation} {mode} 18446744073709551615 1 0"),
+            ),
+            raw.replace(
+                &phase,
+                &format!("peer-phases {generation} {mode} {ipc} {post} 1"),
+            ),
+            raw.replace(&row, &format!("{row}0")),
+            raw.replace(&row, &format!("{row}\nbatch overrun")),
+            raw.replace(&row, &format!("{row}\npeer-expired")),
+            raw.replacen("batch 001 A", "batch 001 D", 1),
+            raw.replace("FAIL [board=", "PASS [board="),
+            raw.replace(
+                &format!("{generation} {mode} {ipc} {post} 0"),
+                "1 0 62499999 0 0",
+            )
+            .replace(&row, "peer overrun generation/traced/ticks 1 0 62499999"),
+        ] {
+            ensure!(direct_failure(&bad).is_none());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn serial_backend_comparison() -> Result<()> {
+    use super::super::super as launcher;
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-ringbuf");
+    let tiny = calls::read_boot_log(&dir, "tiny", 2)?;
+    ensure!(tiny.contains("FAIL [board=qemu_virt_aarch64]: serial ring saturated at 1024 bytes"));
+    ensure!(tiny.contains("[xtask:test] serial ring reads 1 bytes 1024 peak 1024"));
+    let mut images = vec![trace_image::parse(&tiny)];
+    let mut seen = BTreeSet::new();
+    for mode in ["ring", "file"] {
+        for n in 1..=3 {
+            let id = format!("{mode}-{n}");
+            let raw = calls::read_boot_log(&dir, &id, 0)?;
+            images.push(trace_image::parse(&raw));
+            let serial = framed_serial(&raw)?;
+            launcher::check_fixed_pressure(serial, true)?;
+            launcher::check_child_authority(serial, false)?;
+            launcher::live_trace_schedule(serial)?;
+            launcher::verify_status_receipt(serial)?;
+            let (row, key) = if mode == "ring" {
+                let label = "[xtask:test] diagnostic serial ring 1048576";
+                ensure!(raw.matches(label).count() == 1);
+                let mut reports = raw
+                    .lines()
+                    .filter_map(|s| s.strip_prefix("[xtask:test] serial ring reads "));
+                let report = reports.next().context("missing ring report")?;
+                let fields = report.split(' ').collect::<Vec<_>>();
+                ensure!(fields.len() == 5 && fields[1] == "bytes" && fields[3] == "peak");
+                let count = fields[0].parse::<usize>()?;
+                let bytes = fields[2].parse::<usize>()?;
+                let peak = fields[4].parse::<usize>()?;
+                ensure!(
+                    count > 0
+                        && peak > 0
+                        && peak <= bytes
+                        && peak < 1048576
+                        && bytes == serial.len() + 1
+                );
+                ensure!(reports.eq(["1 bytes 0 peak 0"]));
+                ensure!(verified_serial(&raw.replace(label, "")).is_err());
+                tests::replay_diagnostic(&raw, serial)?
+            } else {
+                let (row, key) = measurements(&raw, Profile::Paired)?;
+                tests::reported_metrics(&raw, row, key)?
+            };
+            ensure!(seen.insert(key));
+            let pass = ["publication", "batch", "combined"].map(|s| &row[s]["within_cost_target"]);
+            println!("{id} {pass:?}");
+        }
+    }
+    ensure!(trace_image::homogeneous(&images, 7));
     Ok(())
 }

@@ -1,0 +1,48 @@
+[
+  {
+    "boot": 1,
+    "direct_cutoff": {
+      "first_expired": "ipc_return",
+      "generation": 2,
+      "ipc": 62611023,
+      "total": 62611075,
+      "traced": false,
+      "validation_and_publish": 52
+    },
+    "images": {
+      "image_sha256": "25710f19ea14fa434ce3bb75cfe34de55e218c928422df553e7e8a2d0bdc0592",
+      "loader_sha256": "1938f2d78ed0bec14c5c3f898ea03118807d58e2e4d5738a06aa1a9366b69794"
+    },
+    "log_sha256": "e4f7185146ea29dba01562847a1b696101f3868ab48273092a4f194aa3a869ba",
+    "priorities_verified": false,
+    "status_replies_verified": false
+  },
+  {
+    "boot": 2,
+    "direct_cutoff": {
+      "first_expired": "direct_end",
+      "generation": 3,
+      "ipc": 2882341,
+      "total": 62500055,
+      "traced": true,
+      "validation_and_publish": 59617714
+    },
+    "images": {
+      "image_sha256": "12377d968e07ad3371a4ce7d0501ffe76b90ae4d6db0f28cb8e603808e8b23cb",
+      "loader_sha256": "1938f2d78ed0bec14c5c3f898ea03118807d58e2e4d5738a06aa1a9366b69794"
+    },
+    "log_sha256": "bd11b3fc7a08ab409c88fcaaa82967d522817732cc6b88c6a67135b1cb25ffb1",
+    "priorities_verified": false,
+    "status_replies_verified": false
+  },
+  {
+    "boot": 3,
+    "images": {
+      "image_sha256": "a46214062eca0d696c3d984b35ee4be0016a1b49b7129a61b984c42068864455",
+      "loader_sha256": "68e6e8cae6612225b05d986a3ea2f51cc6ebd8e2d4c1a4c69a4d77c0d3d3ceec"
+    },
+    "log_sha256": "928d51607fd2b84c3cd7bf24cc1cfc10fdac009da3bae72a0ce8ce7187e06de9",
+    "priorities_verified": false,
+    "status_replies_verified": false
+  }
+]

@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Direct timeout diagnosis](dec25/trace-ringbuf/README.md) records the
+first observed deadline crossing in images.json under direct_cutoff.
+Invalid earlier decisions suppress timing attribution. QMP serial
+buffering did not qualify.
+
 [Cycle accounting](dec25/trace-lifecycle/README.md) adds the remaining
 plain segment outside the traced drain interval to obtain a lower
 bound for each generation. See cycle_floor in delivery.json. The
