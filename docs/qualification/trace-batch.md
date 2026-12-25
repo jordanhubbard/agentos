@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+[Native status replies](dec25/trace-native/README.md) and fixed-size append trials passed the protocol but met all costs on only two of six boots. The ordinary reader now compares ticks using strict integer bounds. Replaying all 30 original boots preserved every verdict.
+
 [Joint p99 bounds](dec25/trace-handoff/README.md) now accompany paired series as savings.json. Four previous boots require reductions in both segments with the controls fixed. Shortening requester and collector periods together missed cost targets in all three new pilots. Keep the default schedule.
 
 Paired and adjacent series now emit [ipc.json](dec24/trace-bounds/README.md) with conservative bounds on direct IPC p99 from the two validated phase records. Both records are required for qualification. The ordinary cost verdict still uses complete request durations.

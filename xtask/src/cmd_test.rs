@@ -7478,14 +7478,19 @@ fn timing_series(log: &str, prefix: &str, calls: u32) -> anyhow::Result<serde_js
 fn summarize_ticks(mut base: Vec<u32>, mut trace: Vec<u32>, calls: u32) -> serde_json::Value {
     base.sort_unstable();
     trace.sort_unstable();
-    let median = |v: &[u32]| (v[49] + v[50]) as f64 / 2.0;
+    let twice_median = |v: &[u32]| u64::from(v[49]) + u64::from(v[50]);
+    let median = |v: &[u32]| twice_median(v) as f64 / 2.0;
+    // Decide strict limits in counter ticks. Keep fractional medians
+    // and use the same 11/10 cutoff as the paired tail analysis.
+    let rate_ok = 20 * twice_median(&base) > 19 * twice_median(&trace);
+    let latency_ok = 10 * u64::from(trace[98]) < 11 * u64::from(base[98]);
     let loss = 1.0 - median(&base) / median(&trace);
     let increase = trace[98] as f64 / base[98] as f64 - 1.0;
     serde_json::json!({"pairs":100,"calls_per_sample":calls,"hz":62500000,
         "baseline_median":median(&base),"baseline_p99":base[98],"baseline_max":base[99],
         "traced_median":median(&trace),"traced_p99":trace[98],"traced_max":trace[99],
         "median_rate_loss":loss,"p99_latency_increase":increase,
-        "within_cost_target":loss<0.05 && increase<0.10})
+        "within_cost_target":rate_ok && latency_ok})
 }
 
 fn wait_for_all_markers(
@@ -11647,6 +11652,30 @@ fn tail_chars(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn trace_cost_strict_tick_boundaries() {
+        // A single tick at either side of a half-tick median matters.
+        for (middle, pass) in [(99, true), (100, false), (101, false)] {
+            let mut traced = vec![100; 100];
+            if middle < 100 {
+                traced[..50].fill(middle);
+            } else {
+                traced[50..].fill(middle);
+            }
+            let result = super::summarize_ticks(vec![95; 100], traced, 1);
+            assert_eq!(result["within_cost_target"], pass);
+        }
+        // At rank 99 the maximum is exempt. Keep the combined clock
+        // arithmetic wide enough even for long control intervals.
+        for (p99, pass) in [(65_999_999, true), (66_000_000, false), (66_000_001, false)] {
+            let mut traced = vec![60_000_000; 100];
+            traced[0] = p99;
+            traced[1] = 100_000_000;
+            let result = super::summarize_ticks(vec![60_000_000; 100], traced, 65);
+            assert_eq!(result["within_cost_target"], pass);
+        }
+    }
+
     // Cargo runs tests in the package directory. Use the short name of
     // the same private socket so the checkout prefix costs no sun_path
     // bytes. Keep absolute paths when running the binary elsewhere.

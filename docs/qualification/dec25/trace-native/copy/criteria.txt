@@ -1,0 +1,4 @@
+Follow native criteria on the same base with fixed 19/75-byte copies
+for complete contiguous records. Preserve generic wrap and shortage.
+Require ring model, three boot passes on every cost and protocol, and
+IRQ status parity with nonzero RX, overflow flags and recovery.

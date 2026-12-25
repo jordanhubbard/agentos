@@ -203,3 +203,71 @@ fn donation_requires_separate_accounting() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn native_status_receipts() -> Result<()> {
+    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
+    const PARITY: &str =
+        "[child-spawn-parent] TX parity, hidden close denial, zero error padding OK";
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-native");
+    let mut seen = BTreeSet::new();
+    for (dir, marker) in [
+        (
+            root.clone(),
+            "[child-spawn-parent] lab native status v1 verified",
+        ),
+        (
+            root.join("copy"),
+            "[child-spawn-parent] lab native status v1 fixed copies verified",
+        ),
+    ] {
+        let mut images = Vec::new();
+        for n in ["1", "2", "3", "rx"] {
+            let log = calls::read_boot_log(&dir, n, 0)?;
+            let serial = verified_serial(&log)?;
+            let mut expected = Vec::new();
+            if n == "rx" {
+                expected.extend([
+                    "[child-spawn-parent] lab first IRQ payload OK",
+                    "[child-spawn-parent] lab second IRQ payload OK",
+                    "[child-spawn-parent] lab overflow IRQ payload OK",
+                    "[child-spawn-parent] lab recovery IRQ payload OK",
+                    "[child-spawn-parent] lab private serial page intact",
+                ]);
+            }
+            expected.extend([PARITY, marker]);
+            let evidence = |s: &str| {
+                s.lines()
+                    .filter(|l| {
+                        *l == PARITY
+                            || l.starts_with("[child-spawn-parent] lab ")
+                            || l.starts_with("[rt] lab ")
+                            || l.starts_with("[serial_pd] lab ")
+                    })
+                    .eq(expected.iter().copied())
+            };
+            ensure!(
+                evidence(serial)
+                    && !evidence(&serial.replace(PARITY, ""))
+                    && !evidence(&serial.replace(marker, &format!("{marker}\n{marker}")))
+            );
+            ensure!(measurements(&log, Profile::Paired).is_err());
+            if n == "rx" {
+                continue;
+            }
+            live_trace_schedule(serial)?;
+            check_child_authority(serial, false)?;
+            check_fixed_pressure(serial, true)?;
+            let (costs, key) = segment_costs(serial, Profile::Paired)?;
+            ensure!(summaries_match(&log, &costs) && seen.insert(key));
+            images.push(trace_image::parse(&log));
+            println!(
+                "NATIVE {}",
+                json!({"boot":n,"profile":marker,"costs":costs})
+            );
+        }
+        ensure!(trace_image::homogeneous(&images, 3));
+    }
+    Ok(())
+}
