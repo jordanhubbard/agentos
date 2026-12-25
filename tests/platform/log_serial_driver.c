@@ -45,15 +45,15 @@ void log_serial_driver_init(uint8_t *shared)
     hw_ready = true;
 }
 
-/* Reserve through distinct endpoint identities. No collector is configured
+/* Reserve through distinct endpoint identities. Before the first call no collector is configured
  * in this bridge, so the final two slots are for the root channel. */
 void log_serial_driver_reserve(unsigned index)
 {
     assert(index < SERIAL_MAX_CLIENTS);
     sel4_badge_t badge = 0;
     if (index < SERIAL_MAX_CLIENTS - SERIAL_SLOTS_PER_OWNER) {
-        test_policy.clients |= UINT64_C(1) << index;
-        badge = SERIAL_TRANSFER_BADGE(index);
+        test_policy.clients |= UINT64_C(1) << (index + 1);
+        badge = SERIAL_TRANSFER_BADGE(index + 1);
     }
     sel4_msg_t req = {.opcode = MSG_SERIAL_OPEN, .length = 4}, rep = {0};
     assert(serial_pd_dispatch_one(badge, &req, &rep) == SEL4_ERR_OK);
@@ -68,7 +68,9 @@ uint32_t log_serial_driver_call(uint32_t opcode, uint32_t length,
     req.opcode = opcode;
     req.length = length;
     memcpy(req.data, data, sizeof(req.data));
-    uint32_t rc = serial_pd_dispatch_one(0, &req, &rep);
+    test_policy.clients |= 1;
+    test_policy.collector_badge = SERIAL_TRANSFER_BADGE(0);
+    uint32_t rc = serial_pd_dispatch_one(test_policy.collector_badge, &req, &rep);
     *reply_length = rep.length;
     memcpy(reply_data, rep.data, sizeof(rep.data));
     return rc;

@@ -173,9 +173,7 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 #ifndef SERIAL_OK
 #define SERIAL_OK 0u
 #endif
-#ifndef SERIAL_MAX_WRITE_BYTES
-#define SERIAL_MAX_WRITE_BYTES 256u
-#endif
+#include "../../kernel/agentos-root-task/include/contracts/serial_limits.h"
 #ifndef SERIAL_MAX_CLIENTS
 #define SERIAL_MAX_CLIENTS 8u
 #endif
@@ -407,7 +405,7 @@ static bool uart_emit(const char *s)
                      SERIAL_SHMEM_SLOT_OFFSET(serial_slot);
     while (*s) {
         uint32_t n = 0;
-        while (n < SERIAL_MAX_WRITE_BYTES && s[n]) n++;
+        while (n < SERIAL_COLLECTOR_WRITE_BYTES && s[n]) n++;
 
         for (uint32_t i = 0; i < n; i++)
             shmem[i] = (uint8_t)s[i];
@@ -468,7 +466,7 @@ dropped:
 
 static void uart_tagged_line(const char *pd_name, const char *line)
 {
-    char output[320];
+    char output[SERIAL_COLLECTOR_WRITE_BYTES + 1];
     const char *parts[] = {"\033[36m[", pd_name, "]\033[0m ", line, "\n"};
     uint32_t used = 0;
     for (unsigned p = 0; p < 5; p++)

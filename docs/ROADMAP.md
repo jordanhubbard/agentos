@@ -88,6 +88,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Matched reply transfers](qualification/dec24/trace-service-budget/README.md#matched-transfers-on-the-original-schedule) showed zero ReplyRecv retries in 600 direct calls. Nine of ten long calls spent at least 25 ms in Call retries and one stalled after returning to the requester.
 [Longer requester windows without extra refills](qualification/dec24/trace-refill-burst/README.md) retained the 4% share. All six boots passed functional checks and missed direct costs. Long waits occurred more often in the second batch than the first.
 [Empty-ring copies](qualification/dec24/trace-empty/README.md) met all cost limits in one of three boots per variant. The new concurrent host regression checks 16,384 records through the log drain and serial dispatcher after saturation.
+[Ring recovery](qualification/dec24/trace-recovery/README.md) now checks every retained line in the Arm QEMU serial capture, including its producer tag and position. A console write exposed a split tag and payload. Collector lines now fit one mux request. Performance remains open.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

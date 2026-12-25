@@ -1,0 +1,4 @@
+bac8df119803c46f3ccebe40b8c1822446c4de6af4f9cd754c1c8ba565a7a773  _build/qemu_virt_aarch64/agentos.img
+5a6654ee18824823efd529a45448f096f8adcb26107637d2fa64de24992a7262  _build/evidence/log-isolation/mode-1.img
+c67e4043564f1e1e3ac4ca93404ec4eea47c4726ffc75e4f23fffe2893b59c87  _build/evidence/log-isolation/mode-2.img
+bac8df119803c46f3ccebe40b8c1822446c4de6af4f9cd754c1c8ba565a7a773  _build/evidence/log-isolation/mode-3.img

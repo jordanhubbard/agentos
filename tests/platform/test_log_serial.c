@@ -9,7 +9,8 @@
 #define LOG_DRAIN_TEST_CALL log_serial_call
 #include "../../services/log-drain/log_drain.c"
 
-static uint8_t shared[4096];
+static uint8_t pages[2][4096];
+#define shared pages[1]
 static uint8_t rings[MAX_LOG_RINGS * RING_SIZE];
 /* A drain can tag up to 254 short lines in a single snapshot. */
 static char output[3 * AOS_LOG_PAGE];
@@ -32,7 +33,7 @@ void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
     } else {
         assert(req->opcode == MSG_SERIAL_WRITE);
         assert(req->length == 8);
-        assert(data_rd32(req->data, 4) <= SERIAL_MAX_WRITE_BYTES);
+        assert(data_rd32(req->data, 4) <= SERIAL_COLLECTOR_WRITE_BYTES);
         write_calls++;
     }
     rep->opcode = log_serial_driver_call(req->opcode, req->length, req->data,
@@ -46,7 +47,7 @@ static void setup(void)
     memset(rings, 0, sizeof(rings));
     output_len = 0;
     write_calls = 0;
-    log_serial_driver_init(shared);
+    log_serial_driver_init(pages[0]);
     log_drain_rings_vaddr = (uintptr_t)rings;
     serial_shmem_vaddr = (uintptr_t)shared;
     log_drain_test_init();
@@ -88,6 +89,7 @@ static void check_line_pairs(void)
             char line[256], expected[640];
             size_t used = 0;
             output_len = 0;
+            write_calls = 0;
             for (unsigned i = 0; i < 2; ++i) {
                 unsigned n = i ? b : a;
                 memset(line, i ? 'b' : 'a', n);
@@ -102,11 +104,12 @@ static void check_line_pairs(void)
             assert(flush_ring(0, 13) == SEL4_ERR_OK);
             assert(hdr->tail == hdr->head && !unconfirmed);
             assert(output_len == used && !memcmp(output, expected, used));
+            assert(write_calls == 2);
         }
     }
     for (size_t i = 0; i < sizeof(shared); ++i)
         if (i < SERIAL_SHMEM_SLOT_STRIDE ||
-            i >= SERIAL_SHMEM_SLOT_STRIDE + SERIAL_MAX_WRITE_BYTES)
+            i >= SERIAL_SHMEM_SLOT_STRIDE + SERIAL_COLLECTOR_WRITE_BYTES)
             assert(shared[i] == 0xA5);
     puts("PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds");
 }
@@ -210,7 +213,7 @@ int main(void)
     for (size_t i = 0; i < sizeof(long_line) - 1; i++) long_line[i] = 'a' + i % 26;
     long_line[600] = 0;
     uart_puts(long_line);
-    assert(output_len == 600 && write_calls == 3);
+    assert(output_len == 600 && write_calls == 2);
     assert(memcmp(output, long_line, 600) == 0);
 
     /* Exercise ring drain, including its tag, through the same UART sink. */
@@ -263,6 +266,7 @@ int main(void)
     append_ring(0, "\n");
     assert(flush_ring(0, 13) == SEL4_ERR_OK);
     const char tag[] = "\033[36m[log_drain]\033[0m ";
+    assert(write_calls == 2);
     assert(output_len == 2 * (sizeof(tag) - 1) + 258);
     assert(!memcmp(output, tag, sizeof(tag) - 1));
     for (size_t i = sizeof(tag) - 1; i < sizeof(tag) - 1 + 255; i++) assert(output[i] == 'x');

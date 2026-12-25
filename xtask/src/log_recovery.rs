@@ -1,0 +1,101 @@
+use anyhow::ensure;
+
+const TAG: &str = "\x1b[36m[operator_session]\x1b[0m ";
+const LOSS: &str = "producer reports incomplete writes=0x00000001";
+const CLEAN: &str = "clean record after loss";
+
+/// Apply after QEMU exits so a duplicate after the readiness marker also fails.
+pub(super) fn verify(serial: &str) -> anyhow::Result<()> {
+    for (marker, expected) in [
+        ("[log_drain] unconfirmed serial messages=", 2),
+        ("[log_drain] partial TX receipt", 1),
+        ("[cc_pd] legacy log status and registration denied", 1),
+    ] {
+        ensure!(
+            serial.matches(marker).count() == expected,
+            "unexpected receipt count for {marker}"
+        );
+    }
+    ensure!(
+        serial
+            .lines()
+            .any(|line| line == "[cc_pd] legacy log status and registration denied"),
+        "invalid legacy denial"
+    );
+    let payload = "x".repeat(255);
+    // The 4080-byte ring reserves one byte. Even with both short
+    // records pending, 15 complete lines fit. Discard the torn suffix.
+    let mut expected = [
+        "native log proof: first fragment + second",
+        "control probe: A?B?[2KC?D",
+    ]
+    .into_iter()
+    .chain(std::iter::repeat_n(payload.as_str(), 15))
+    .chain([CLEAN]);
+    let mut count = 0;
+    let mut reported = false;
+    for line in serial.split_inclusive('\n') {
+        if !line.contains("[operator_session]") {
+            continue;
+        }
+        let body = line.strip_prefix(TAG).and_then(|s| s.strip_suffix('\n'));
+        // drain_ring samples the loss counter before the head. A scan
+        // can announce loss before either pending short line, or on
+        // the next scan after the entire oversized append was drained.
+        if body == Some(LOSS) {
+            ensure!(
+                !reported && matches!(count, 0..=2 | 17),
+                "duplicate or misplaced loss notice"
+            );
+            reported = true;
+            continue;
+        }
+        count += 1;
+        ensure!(
+            body.is_some() && body == expected.next(),
+            "invalid operator record {count}"
+        );
+    }
+    ensure!(
+        reported && expected.next().is_none(),
+        "incomplete operator recovery after {count} records"
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_recovery() {
+        let serial = include_str!("../../docs/qualification/dec24/trace-uart/rings.txt");
+        verify(serial).unwrap();
+        let full = format!("{TAG}{}\n", "x".repeat(255));
+        let clean = format!("{TAG}{CLEAN}\n");
+        let notice = format!("{TAG}{LOSS}\n");
+        let without = serial.replace(&notice, "");
+        assert!(verify(&without).is_err());
+        for before in ["native log proof", "control probe", CLEAN] {
+            let start = format!("{TAG}{before}");
+            verify(&without.replacen(&start, &format!("{notice}{start}"), 1)).unwrap();
+        }
+        assert!(verify(&without.replacen(&full, &format!("{full}{notice}"), 1)).is_err());
+        for (from, to) in [
+            (full.as_str(), String::new()),
+            (&full, full.repeat(2)),
+            (&full, full.replacen('x', "", 1)),
+            (&full, full.replace(TAG, "[other] ")),
+            (&full, format!("echo {full}")),
+            (&clean, clean.repeat(2)),
+            (&clean, clean.trim_end().to_owned()),
+            (LOSS, CLEAN.to_owned()),
+            ("unconfirmed serial messages=", "unexpected=".to_owned()),
+        ] {
+            assert!(
+                verify(&serial.replacen(from, &to, 1)).is_err(),
+                "accepted mutation of {from}"
+            );
+        }
+    }
+}

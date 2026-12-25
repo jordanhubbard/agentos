@@ -1,0 +1,8 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/bound492/tree/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.96s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-080ff0421d9cae7c)
+
+running 1 test
+test cmd_test::log_recovery::tests::log_recovery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 480 filtered out; finished in 0.00s

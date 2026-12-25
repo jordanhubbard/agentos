@@ -565,7 +565,9 @@ static uint32_t handle_write(sel4_badge_t badge, const sel4_msg_t *req,
         return SEL4_ERR_BAD_ARG;
     }
 
-    if (len > SERIAL_MAX_WRITE_BYTES) len = SERIAL_MAX_WRITE_BYTES;
+    const uint32_t limit = badge && badge == SERIAL_POLICY.collector_badge
+        ? SERIAL_COLLECTOR_WRITE_BYTES : SERIAL_MAX_WRITE_BYTES;
+    if (len > limit) len = limit;
 
     uint32_t remaining = PL011_WAIT_LIMIT, written = 0;
     const uint8_t *page = transfer_page(badge);

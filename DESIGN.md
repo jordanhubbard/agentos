@@ -504,6 +504,11 @@ every guest or FreeBSD reconstruction.
 AArch64 logging uses a private 4 KiB ring per participating client, read-only
 root-supplied identity/configuration, and a send-only drain notification.
 `log_drain` alone maps the combined log region and drains to the serial driver.
+The PL011 mux accepts up to 319 bytes per call from the root-configured
+collector badge so each formatted line fits in one request. Other writers
+retain the 256-byte limit. Upgrade the driver and drain together. A stalled
+UART can still emit a partial line, and debug output outside the mux is
+outside this serialization boundary.
 Ring version 3 counts incomplete appends in the second header word and
 preserves the page size. A notification prompts a bounded scan. The drain
 attributes the reported count to the configured slot. Upgrade all producers,

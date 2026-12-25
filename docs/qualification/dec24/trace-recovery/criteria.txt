@@ -1,0 +1,12 @@
+#492 318c29b1. Check the complete retained prefix from the oversized
+operator write in the normal and isolation Arm test boots. Require
+exact tag, fragment join, sanitized controls, one loss notice, 15
+complete 255-byte payloads and a clean recovery line. Preserve both
+serial failure checks and the denied legacy operations. Reject missing,
+forged, duplicated, clipped and displaced records. No change to service
+or performance limits. Run make test-log-rings and test-log-isolation.
+
+After interleaved/test-log-isolation failed, require a single bounded
+request for each formatted line from the configured collector. Preserve
+the 256-byte cap for all other writers and the shared PL011 wait budget.
+Rerun host and QEMU checks with the same strict validator.

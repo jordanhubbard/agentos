@@ -234,6 +234,13 @@ static void check_tx_lengths(void)
         assert(data_rd32(rep.data, 12) == total);
         assert(data_rd32(rep.data, 16) == SERIAL_ERR_TX_STALLED);
     }
+    test_policy.collector_badge = owner;
+    regs[UART_FR/4] = UART_FR_RXFE | (1u << 7);
+    assert(dispatch(MSG_SERIAL_WRITE, 8, UINT32_MAX) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, SERIAL_COLLECTOR_WRITE_BYTES);
+    test_policy.collector_badge = SERIAL_TRANSFER_BADGE(1);
+    assert(dispatch(MSG_SERIAL_WRITE, 8, UINT32_MAX) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, SERIAL_MAX_WRITE_BYTES);
     puts("PASS: PL011 payload bounds and full FIFO after every accepted length");
 }
 

@@ -1,3 +1,5 @@
+#[path = "log_recovery.rs"]
+mod log_recovery;
 #[path = "qualification/mod.rs"]
 pub mod qualification;
 #[path = "trace_image.rs"]
@@ -3498,6 +3500,13 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     }
     let _ = qemu.kill();
     let _ = qemu.wait();
+    if result.is_ok() && (args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)))
+    {
+        result = result.and_then(|marker| {
+            log_recovery::verify(&std::fs::read_to_string(&log_path)?)?;
+            Ok(marker)
+        });
+    }
 
     if args.seeded_ssh_key.is_some() {
         if let Some(directory) = &args.seeded_directory {

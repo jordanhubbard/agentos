@@ -20,7 +20,7 @@
  *     Unused request bytes are ignored. Malformed headers cannot mutate
  *     slots and produce BAD_ARG with an empty, zero-filled response.
  *   - MSG_SERIAL_WRITE data must be placed in serial_shmem before the call.
- *     Up to 256 bytes may be written per call.
+ *     Only the configured collector may exceed 256 bytes per call.
  *   - MSG_SERIAL_READ returns available byte count; data placed in serial_shmem.
  *   - MSG_SERIAL_CONFIGURE is valid only on an open client_slot.
  *   - dbg_puts() is only used before serial_pd is initialized (early boot).
@@ -34,7 +34,7 @@
 #define SERIAL_PD_CH_CONTROLLER  CH_SERIAL_PD
 
 /* ─── Configuration ──────────────────────────────────────────────────────── */
-#define SERIAL_MAX_WRITE_BYTES  256u
+#include "serial_limits.h"
 #define SERIAL_MAX_CLIENTS      8u
 
 /*
@@ -42,9 +42,11 @@
  * The driver selects it by the opening badge. Within a page a slot
  * selects the transfer offset. All ports share a two-slot limit per
  * badge. Root retains room for two opens and the collector for one.
- * Writes are bounded by SERIAL_MAX_WRITE_BYTES and reads by the stride.
+ * Writes are bounded by the caller limit in serial_limits.h and reads by the stride.
  */
 #define SERIAL_SHMEM_SLOT_STRIDE 512u
+_Static_assert(SERIAL_COLLECTOR_WRITE_BYTES <= SERIAL_SHMEM_SLOT_STRIDE,
+               "collector write must fit one slot");
 #define SERIAL_SHMEM_SLOT_OFFSET(slot) ((uint32_t)(slot) * SERIAL_SHMEM_SLOT_STRIDE)
 /* PL011 only. The client VA and slot offsets stay fixed. Driver page
  * zero is for the unbadged root endpoint. PD i uses driver page i+1.
@@ -77,7 +79,7 @@ struct serial_req_close {
 
 struct serial_req_write {
     uint32_t client_slot;
-    uint32_t len;               /* bytes in serial_shmem (max SERIAL_MAX_WRITE_BYTES) */
+    uint32_t len;               /* bytes in serial_shmem (capped by caller limit) */
 };
 
 struct serial_req_read {
