@@ -24,7 +24,8 @@ fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
         !log.contains("[xtask:test] lab accelerator")
             && !log.contains("[xtask:test] paired TCG")
-            && !log.contains("[xtask:test] diagnostic TCG placement"),
+            && !log.contains("[xtask:test] diagnostic TCG placement")
+            && !log.contains("[xtask:test] diagnostic status instructions"),
         "accelerator experiments cannot qualify trace costs"
     );
     framed_serial(log)

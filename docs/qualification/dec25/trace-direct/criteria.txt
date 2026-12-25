@@ -1,0 +1,9 @@
+#492 382d1272. In a disposable tree shorten status processing inside
+the driver only. Preserve the full eight-word IPC protocol and replies,
+including ownership denial, header validation, reply caps, RX behavior,
+priorities, periods, paired pressure and one-second deadlines. Host
+compare every output byte for every slot across matching and wrong
+badges, closed and invalid slots and high counter bits. Run serial
+RX regression and three ordinary TCG paired trials. Keep lab results
+out of qualification. No adoption unless all runs meet the original
+functional and timing limits. Compare linked instructions separately.

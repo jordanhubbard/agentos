@@ -203,6 +203,47 @@ static void check_slot_denials(sel4_badge_t former, uint32_t slot)
     }
 }
 
+/* Long-lived clients can cross both 32-bit counters without reopening.
+ * Seed just before rollover, then advance counters through real dispatch. */
+static void check_status_rollover(void)
+{
+    serial_pd_test_init();
+    test_policy.clients = test_policy.receive = 3;
+    uart_mmio_vaddr = (uintptr_t)regs;
+    serial_shmem_vaddr = (uintptr_t)page;
+    regs[UART_FR/4] = UART_FR_RXFE | (1u << 7);
+    hw_ready = true;
+    req = (sel4_msg_t){0};
+    expect_open(owner, 0, SERIAL_OK, 0);
+    clients[0].rx_count = UINT32_MAX;
+    clients[0].tx_count = UINT32_MAX - 1u;
+    deliver_rx('a', SERIAL_ERR_FRAMING);
+    page[1][0] = 'X';
+    page[1][1] = 'Y';
+    assert(dispatch(MSG_SERIAL_WRITE, 8, 1) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 1);
+    for (unsigned i = 0; i < 2; ++i) {
+        memset(&rep, 0xa5, sizeof(rep));
+        assert(dispatch(MSG_SERIAL_STATUS, 4, UINT32_MAX) == SEL4_ERR_OK);
+        assert(rep.length == sizeof(struct serial_reply_status));
+        assert(data_rd32(rep.data, 0) == SERIAL_OK && data_rd32(rep.data, 4) == 115200);
+        assert(data_rd32(rep.data, 8) == i);
+        assert(data_rd32(rep.data, 12) == (i ? 1u : UINT32_MAX));
+        assert(data_rd32(rep.data, 16) == SERIAL_ERR_FRAMING);
+        for (unsigned j = rep.length; j < sizeof(rep.data); ++j) assert(!rep.data[j]);
+        check_slot_denials(SERIAL_TRANSFER_BADGE(1), 0);
+        if (!i) {
+            deliver_rx('b', 0);
+            assert(dispatch(MSG_SERIAL_WRITE, 8, 2) == SEL4_ERR_OK);
+            receipt(SERIAL_OK, 2);
+        }
+    }
+    assert(dispatch(MSG_SERIAL_READ, 8, 2) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 2);
+    assert(page[1][0] == 'a' && page[1][1] == 'b');
+    puts("PASS: PL011 status across RX/TX rollover, sticky errors, queued data and denial");
+}
+
 static void check_tx_lengths(void)
 {
     serial_pd_test_init();
@@ -354,6 +395,7 @@ int main(void)
     check_operation_grants();
     check_bounded_rx();
     check_reservations();
+    check_status_rollover();
     check_tx_lengths();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }

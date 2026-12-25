@@ -779,3 +779,78 @@ fn paired_timer_slack() -> Result<()> {
     }
     pilots.verify(6, &dir.join("data.jsonl"))
 }
+
+#[test]
+fn direct_status_frame() -> Result<()> {
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-direct");
+    let mut images = Vec::new();
+    let mut seen = BTreeSet::new();
+    for id in [
+        "paired-1",
+        "paired-2",
+        "paired-3",
+        "candidate",
+        "base",
+        "first/candidate",
+    ] {
+        let log = read_boot_log(&dir, id, 0)?;
+        let serial = framed_serial(&log)?;
+        super::super::super::live_trace_schedule(serial)?;
+        super::super::super::check_child_authority(serial, false)?;
+        super::super::super::check_fixed_pressure(serial, true)?;
+        let marker = "[child-spawn-parent] lab direct status frame v1";
+        ensure!(serial
+            .lines()
+            .filter(|s| s.starts_with("[child-spawn-parent] lab "))
+            .eq([marker]));
+        let (row, key) = tests::replay_diagnostic(&log, serial)?;
+        ensure!(seen.insert(key));
+        if id == "candidate" || id.starts_with("paired-") {
+            images.push(trace_image::parse(&log));
+        }
+        let instrumented = !id.starts_with("paired");
+        ensure!(
+            log.matches("[xtask:test] diagnostic status instructions")
+                .count()
+                == usize::from(instrumented)
+        );
+        if !instrumented {
+            println!("DIRECT {}", json!({"id":id,"observed":row}));
+            continue;
+        }
+        ensure!(measurements(&log.replace(marker, ""), Profile::Paired).is_err());
+        // Count complete paths only. Interruption and missing samples
+        // must not produce invented instruction counts.
+        let mut csv = String::new();
+        GzDecoder::new(fs::File::open(dir.join(format!("{id}.csv.gz")))?)
+            .take(1 << 20)
+            .read_to_string(&mut csv)?;
+        ensure!(csv.len() < 1 << 20 && csv.ends_with('\n'));
+        let (success, denial) = if id == "base" {
+            ("0,321", "4,211")
+        } else {
+            ("0,70", "4,67")
+        };
+        let mut totals = [0; 2];
+        for path in csv.lines() {
+            ensure!(path == success || path == denial);
+            totals[usize::from(path == denial)] += 1;
+        }
+        println!("PATHS {id} {totals:?}");
+        assert_eq!(
+            totals,
+            if id == "base" {
+                [12134, 798]
+            } else {
+                if id == "candidate" {
+                    [12188, 800]
+                } else {
+                    [12194, 800]
+                }
+            }
+        );
+    }
+    ensure!(trace_image::homogeneous(&images, 4));
+    Ok(())
+}
