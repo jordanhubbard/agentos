@@ -18,7 +18,7 @@ fn verified_serial(log: &str) -> Result<&str> {
         "instruction-clock diagnostics cannot qualify wall-time costs"
     );
     ensure!(
-        !log.contains("[xtask:test] lab accelerator"),
+        !log.contains("[xtask:test] lab accelerator") && !log.contains("[xtask:test] paired TCG"),
         "accelerator experiments cannot qualify trace costs"
     );
     framed_serial(log)

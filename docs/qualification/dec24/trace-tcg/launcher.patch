@@ -1,0 +1,14 @@
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4357,6 +4357,11 @@
+                 ));
+             if use_kvm {
+                 c.arg("-enable-kvm");
++            } else if let Ok(mode) = std::env::var("AOS_TRACE_TCG") {
++                anyhow::ensure!(trace_paired() && !fast && matches!(mode.as_str(), "single" | "multi"),
++                    "TCG comparison requires normal paired trace");
++                eprintln!("[xtask:test] paired TCG {mode}");
++                c.arg("-accel").arg(format!("tcg,thread={mode}"));
+             } else if fast {
+                 c.args(["-accel", "tcg,thread=multi"]);
+             }

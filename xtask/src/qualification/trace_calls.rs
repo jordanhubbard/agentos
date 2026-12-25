@@ -477,3 +477,49 @@ fn full_frame_codec_profiles() -> Result<()> {
     assert_eq!(replay, Value::Array(saved));
     Ok(())
 }
+
+#[test]
+fn paired_tcg_execution_modes() -> Result<()> {
+    let dir = archive().join("../trace-tcg");
+    let observed = fs::read_to_string(dir.join("observation.txt"))?;
+    let mut pilots = Pilots::default();
+    let mut limits = Vec::new();
+    for name in [
+        "single-1", "multi-1", "multi-2", "single-2", "single-3", "multi-3",
+    ] {
+        let mode = name.split_once('-').context("mode")?.0;
+        let raw = read_receipt(&dir, name, 0)?;
+        let host = raw
+            .split_once("=== Serial output ===\n")
+            .context("serial")?
+            .0;
+        let marker = format!("[xtask:test] paired TCG {mode}");
+        ensure!(host
+            .lines()
+            .filter(|l| l.starts_with("[xtask:test] paired TCG"))
+            .eq([&marker]));
+        let pid = host
+            .lines()
+            .find_map(|l| l.strip_prefix("[xtask:test] QEMU pid="))
+            .context("missing QEMU pid")?;
+        // Procfs sampling began after the first launch finished.
+        if name != "single-1" {
+            let record = format!(
+                "{name} {pid}\n-smp\n1\n--\n-accel\ntcg,thread={mode}\nCpus_allowed_list:\t4-7\n"
+            );
+            ensure!(observed.matches(&record).count() == 1);
+        }
+        let serial = framed_serial(&raw)?;
+        super::super::super::live_trace_schedule(serial)?;
+        super::super::super::check_fixed_pressure(serial, true)?;
+        super::super::super::check_child_authority(serial, false)?;
+        measurements(&raw.replace(&marker, ""), Profile::Paired)?;
+        let bound = pilots
+            .record(name, &raw, serial)?
+            .context("missing IPC phases")?;
+        limits.push(json!([name, bound]));
+    }
+    let expected: Value = serde_json::from_slice(&fs::read(dir.join("limits.json"))?)?;
+    assert_eq!(json!(limits), expected);
+    pilots.verify(6, &dir.join("data.jsonl"))
+}

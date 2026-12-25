@@ -76,6 +76,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Limited refill trials](qualification/dec24/trace-limited/README.md) passed all six paired boots but met every cost limit once. All three direct p99 misses were dominated by IPC.
 [Full-frame codec tests](qualification/dec24/trace-codec/README.md) cover 12,800 vectors and 12 experimental Arm pressure boots. Four met every cost. A 212-byte caller helper still saw a 45.89 ms IPC interval at p99.
 [Five millisecond reservations](qualification/dec24/trace-five-ms/README.md) retained 4% per endpoint and passed all six protocol boots. Every boot missed batch cost.
+[Two-core TCG comparison](qualification/dec24/trace-tcg/README.md) passed the protocol on six identical-image boots. Only one met every cost. All three direct p99 misses already exceeded the limit in IPC.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

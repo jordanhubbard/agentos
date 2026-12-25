@@ -1,0 +1,7 @@
+#492 paired trace QEMU execution modes, 750b08c598. Interleave three
+single and three multi TCG boots, keeping one Arm vCPU, same guest
+image hash, normal counter (no icount), CPU mask, 4% shares, fixed
+pressure, ordered trace, failure recovery, baseline and 1 s deadline.
+Require all original checks plus rate loss below 5% and p99 increase
+below 10% for each scope and every boot. Advance only a successful
+three-run pilot to a fresh 30. Preserve all misses. Lab only.
