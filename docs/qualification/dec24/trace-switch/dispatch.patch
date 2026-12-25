@@ -1,0 +1,192 @@
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -9,7 +9,7 @@
+  *   - port_id 0 : raw (no banner)
+  *   - port_id N : output prefixed with "[portN] "
+  *
+- * IPC protocol (sel4_server_t dispatch, opcode in req->opcode):
++ * IPC protocol (fixed dispatch, opcode in req->opcode):
+  *   MSG_SERIAL_OPEN      data[0..3]=port_id  → rep: data[0..3]=ok  data[4..7]=slot
+  *   MSG_SERIAL_CLOSE     data[0..3]=slot     → rep: data[0..3]=ok
+  *   MSG_SERIAL_WRITE     data[0..3]=slot data[4..7]=len; TX data in shmem → data[0..3]=written
+@@ -65,58 +65,6 @@
+ #define SEL4_ERR_BUSY        6u
+ #define SEL4_ERR_FORBIDDEN    9u
+ 
+-typedef uint32_t (*sel4_handler_fn)(sel4_badge_t badge,
+-                                     const sel4_msg_t *req,
+-                                     sel4_msg_t *rep,
+-                                     void *ctx);
+-#define SEL4_SERVER_MAX_HANDLERS 32u
+-typedef struct {
+-    struct {
+-        uint32_t        opcode;
+-        sel4_handler_fn fn;
+-        void           *ctx;
+-    } handlers[SEL4_SERVER_MAX_HANDLERS];
+-    uint32_t  handler_count;
+-    seL4_CPtr ep;
+-} sel4_server_t;
+-
+-static inline void sel4_server_init(sel4_server_t *srv, seL4_CPtr ep)
+-{
+-    srv->handler_count = 0;
+-    srv->ep            = ep;
+-    for (uint32_t i = 0; i < SEL4_SERVER_MAX_HANDLERS; i++) {
+-        srv->handlers[i].opcode = 0;
+-        srv->handlers[i].fn     = (sel4_handler_fn)0;
+-        srv->handlers[i].ctx    = (void *)0;
+-    }
+-}
+-static inline int sel4_server_register(sel4_server_t *srv, uint32_t opcode,
+-                                        sel4_handler_fn fn, void *ctx)
+-{
+-    if (srv->handler_count >= SEL4_SERVER_MAX_HANDLERS) return -1;
+-    srv->handlers[srv->handler_count].opcode = opcode;
+-    srv->handlers[srv->handler_count].fn     = fn;
+-    srv->handlers[srv->handler_count].ctx    = ctx;
+-    srv->handler_count++;
+-    return 0;
+-}
+-static inline uint32_t sel4_server_dispatch(sel4_server_t *srv,
+-                                             sel4_badge_t badge,
+-                                             const sel4_msg_t *req,
+-                                             sel4_msg_t *rep)
+-{
+-    for (uint32_t i = 0; i < srv->handler_count; i++) {
+-        if (srv->handlers[i].opcode == req->opcode) {
+-            uint32_t rc = srv->handlers[i].fn(badge, req, rep,
+-                                               srv->handlers[i].ctx);
+-            rep->opcode = rc;
+-            return rc;
+-        }
+-    }
+-    rep->opcode = SEL4_ERR_INVALID_OP;
+-    rep->length = 0;
+-    return SEL4_ERR_INVALID_OP;
+-}
+ static inline void sel4_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
+ {
+     (void)ep; (void)req;
+@@ -129,7 +77,6 @@
+ 
+ #include <stdint.h>
+ #include <stdbool.h>
+-#include "sel4_server.h"    /* sel4_server_t, sel4_server_init/register/run */
+ #include "sel4_client.h"    /* sel4_client_t, sel4_client_call */
+ #include "sel4_ipc.h"       /* sel4_msg_t, sel4_badge_t, SEL4_ERR_* */
+ #include "system_desc.h"    /* PD_IRQHANDLER_SLOT_BASE */
+@@ -254,9 +201,6 @@
+ static serial_client_t clients[SERIAL_MAX_CLIENTS];
+ static bool            hw_ready = false;
+ 
+-/* Server instance */
+-static sel4_server_t g_srv;
+-
+ /* ── Data-field helpers (little-endian uint32 in sel4_msg_t.data) ─────────── */
+ 
+ static inline uint32_t data_rd32(const uint8_t *d, int off)
+@@ -800,7 +744,15 @@
+             return SEL4_ERR_BAD_ARG;
+         }
+     }
+-    return sel4_server_dispatch(&g_srv, badge, req, rep);
++    switch (req->opcode) {
++    case MSG_SERIAL_OPEN:      return handle_open(badge, req, rep, 0);
++    case MSG_SERIAL_CLOSE:     return handle_close(badge, req, rep, 0);
++    case MSG_SERIAL_WRITE:     return handle_write(badge, req, rep, 0);
++    case MSG_SERIAL_READ:      return handle_read(badge, req, rep, 0);
++    case MSG_SERIAL_STATUS:    return handle_status(badge, req, rep, 0);
++    case MSG_SERIAL_CONFIGURE: return handle_configure(badge, req, rep, 0);
++    default:                   return SEL4_ERR_INVALID_OP;
++    }
+ }
+ 
+ /* ── Test-host entry points ──────────────────────────────────────────────── */
+@@ -808,7 +760,7 @@
+ #ifdef AGENTOS_TEST_HOST
+ 
+ /*
+- * serial_pd_test_init — reset all state and register handlers.
++ * serial_pd_test_init — reset all state.
+  *
+  * Called by the test harness before each group of tests.
+  */
+@@ -829,18 +781,11 @@
+         clients[i].rx.tail   = 0;
+     }
+ 
+-    sel4_server_init(&g_srv, 0 /* ep unused in tests */);
+-    sel4_server_register(&g_srv, MSG_SERIAL_OPEN,      handle_open,      (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_CLOSE,     handle_close,     (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_WRITE,     handle_write,     (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_READ,      handle_read,      (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_STATUS,    handle_status,    (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_CONFIGURE, handle_configure, (void *)0);
+ }
+ 
+ /*
+  * serial_pd_dispatch_one — exercise one IPC round-trip through the
+- * sel4_server dispatch machinery without seL4.
++ * production dispatch path without seL4.
+  */
+ uint32_t serial_pd_dispatch_one(sel4_badge_t badge,
+                                  const sel4_msg_t *req,
+@@ -864,7 +809,7 @@
+  * not ReplyRecv.  Endpoint badges minted by the root task have zero low bits;
+  * bit 0 is reserved for PL011 IRQ 33.
+  */
+-static void serial_pd_run(void)
++static void serial_pd_run(seL4_CPtr ep)
+ {
+     _Static_assert(sizeof(seL4_Word) == 8 && _SEL4_MR_COUNT == 8,
+                    "PL011 request register layout");
+@@ -880,16 +825,16 @@
+             seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
+                 (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
+ #ifdef CONFIG_KERNEL_MCS
+-            info = seL4_ReplyRecv(g_srv.ep, reply_info, &badge,
++            info = seL4_ReplyRecv(ep, reply_info, &badge,
+                                   AGENTOS_IPC_REPLY_CAP);
+ #else
+-            info = seL4_ReplyRecv(g_srv.ep, reply_info, &badge);
++            info = seL4_ReplyRecv(ep, reply_info, &badge);
+ #endif
+         } else {
+ #ifdef CONFIG_KERNEL_MCS
+-            info = seL4_Recv(g_srv.ep, &badge, AGENTOS_IPC_REPLY_CAP);
++            info = seL4_Recv(ep, &badge, AGENTOS_IPC_REPLY_CAP);
+ #else
+-            info = seL4_Recv(g_srv.ep, &badge);
++            info = seL4_Recv(ep, &badge);
+ #endif
+         }
+ 
+@@ -966,16 +911,9 @@
+ 
+     dbg_puts("[serial_pd] ready — waiting for IPC\n");
+ 
+-    sel4_server_init(&g_srv, my_ep);
+-    sel4_server_register(&g_srv, MSG_SERIAL_OPEN,      handle_open,      (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_CLOSE,     handle_close,     (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_WRITE,     handle_write,     (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_READ,      handle_read,      (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_STATUS,    handle_status,    (void *)0);
+-    sel4_server_register(&g_srv, MSG_SERIAL_CONFIGURE, handle_configure, (void *)0);
+ 
+     /* Enter the combined endpoint/IRQ dispatch loop — never returns. */
+-    serial_pd_run();
++    serial_pd_run(my_ep);
+ }
+ 
+ void pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep) { serial_pd_main(my_ep, ns_ep); }
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1115,6 +1115,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab static serial dispatch\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence

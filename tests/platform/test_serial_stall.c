@@ -177,6 +177,32 @@ static void expect_open(sel4_badge_t badge, uint32_t port, uint32_t code, uint32
     for (unsigned i = 8; i < sizeof(rep.data); ++i) assert(rep.data[i] == 0);
 }
 
+/* A former owner must get the same reply for a closed slot, a slot
+ * reassigned to another badge and a slot outside the table. */
+static void check_slot_denials(sel4_badge_t former, uint32_t slot)
+{
+    static const sel4_msg_t requests[] = {
+        {.opcode = MSG_SERIAL_STATUS, .length = sizeof(struct serial_req_status)},
+        {.opcode = MSG_SERIAL_READ, .length = sizeof(struct serial_req_read)},
+        {.opcode = MSG_SERIAL_WRITE, .length = sizeof(struct serial_req_write)},
+        {.opcode = MSG_SERIAL_CONFIGURE, .length = sizeof(struct serial_req_configure)},
+        {.opcode = MSG_SERIAL_CLOSE, .length = sizeof(struct serial_req_close)},
+    };
+    serial_client_t before[SERIAL_MAX_CLIENTS];
+    memcpy(before, clients, sizeof(before));
+    for (unsigned i = 0; i < sizeof(requests)/sizeof(requests[0]); ++i) {
+        sel4_msg_t op = requests[i];
+        data_wr32(op.data, 0, slot);
+        data_wr32(op.data, 4, op.opcode == MSG_SERIAL_CONFIGURE ? 9600u : 1u);
+        memset(&rep, 0xa5, sizeof(rep));
+        assert(serial_pd_dispatch_one(former, &op, &rep) == SEL4_ERR_BAD_ARG);
+        assert(rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4);
+        assert(data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT);
+        for (unsigned j = 4; j < sizeof(rep.data); ++j) assert(rep.data[j] == 0);
+        assert(memcmp(before, clients, sizeof(before)) == 0);
+    }
+}
+
 static void check_reservations(void)
 {
     const sel4_badge_t log = SERIAL_TRANSFER_BADGE(63);
@@ -196,15 +222,18 @@ static void check_reservations(void)
         expect_open(log, 1, SERIAL_ERR_NO_SLOTS, 0);
         sel4_msg_t close = {.opcode = MSG_SERIAL_CLOSE, .length = sizeof(struct serial_req_close)};
         assert(serial_pd_dispatch_one(owner, &close, &rep) == SEL4_ERR_OK);
+        check_slot_denials(owner, 0);
         expect_open(peer, 0, SERIAL_OK, 0);
-        assert(serial_pd_dispatch_one(owner, &close, &rep) == SEL4_ERR_BAD_ARG);
+        check_slot_denials(owner, 0);
+        check_slot_denials(owner, SERIAL_MAX_CLIENTS);
+        check_slot_denials(owner, UINT32_MAX);
         assert(clients[0].open && clients[0].owner == peer);
         data_wr32(close.data, 0, 5+position);
         assert(serial_pd_dispatch_one(log, &close, &rep) == SEL4_ERR_OK);
         expect_open(peer, 1, SERIAL_ERR_NO_SLOTS, 0);
         expect_open(log, 0, SERIAL_OK, 5+position);
     }
-    puts("PASS: PL011 aggregate quota, root and collector reservations, reuse");
+    puts("PASS: PL011 aggregate quota, root and collector reservations, reuse and denial tails");
 }
 
 int main(void)

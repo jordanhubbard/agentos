@@ -1,0 +1,8 @@
+#492 on 04c8e40364. Replace only runtime handler lookup and duplicate
+host registration with static dispatch. Keep exact request and reply
+format, serial_header, owner and open checks, IRQ and ReplyRecv, all
+handler bodies and guest workload. Require real serial host tests,
+three paired QEMU boots under the original pressure, matching hashes,
+all deadlines, ordered outcomes, fault recovery, median rate loss <5%
+and p99 increase <10% per mode per boot. Also require RX isolation.
+Keep misses. No adoption unless 30 new boots pass and gate passes.

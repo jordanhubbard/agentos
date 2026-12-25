@@ -523,3 +523,36 @@ fn paired_tcg_execution_modes() -> Result<()> {
     assert_eq!(json!(limits), expected);
     pilots.verify(6, &dir.join("data.jsonl"))
 }
+
+#[test]
+fn static_serial_dispatch_pilots() -> Result<()> {
+    use super::super::super::{check_child_authority, check_fixed_pressure, live_trace_schedule};
+    let dir = archive().join("../trace-switch");
+    let mut pilots = Pilots::default();
+    for name in ["switch-1", "switch-2", "switch-3", "rx"] {
+        let raw = read_receipt(&dir, name, 0)?;
+        let serial = framed_serial(&raw)?;
+        check_child_authority(serial, false)?;
+        ensure!(measurements(&raw, Profile::Paired).is_err());
+        let markers = serial
+            .lines()
+            .filter_map(|line| line.strip_prefix("[child-spawn-parent] lab "));
+        if name == "rx" {
+            ensure!(markers.eq([
+                "first IRQ payload OK",
+                "second IRQ payload OK",
+                "overflow IRQ payload OK",
+                "recovery IRQ payload OK",
+                "private serial page intact",
+                "static serial dispatch"
+            ]));
+            ensure!(serial.contains("OK: malformed headers denied, slot intact"));
+        } else {
+            ensure!(markers.eq(["static serial dispatch"]));
+            check_fixed_pressure(serial, true)?;
+            live_trace_schedule(serial)?;
+            pilots.record(name, &raw, serial)?;
+        }
+    }
+    pilots.verify(3, &dir.join("data.jsonl"))
+}
