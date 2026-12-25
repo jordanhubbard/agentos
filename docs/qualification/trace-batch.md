@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Publication limits](dec25/trace-aligned/README.md) show all three
+batch p99 failures persisted through decision 64 in six diagnostic boots.
+Aligned local encoding missed batch costs on all three separate pilots.
+Run `cargo test --offline --locked -p xtask --lib publication_floor -- --nocapture`.
+
 [Paired endpoint refill limits](dec25/trace-coupled/README.md) left
 529 long groups versus 478 in the instrumented control. Run
 `make qualification-trace-coupled-replay` to reconcile the six

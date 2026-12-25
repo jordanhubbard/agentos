@@ -1,0 +1,6 @@
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+8ba626092949aa0b968727007f55740173fa6721

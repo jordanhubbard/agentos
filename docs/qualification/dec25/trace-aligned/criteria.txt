@@ -1,0 +1,1 @@
+8ba62609. Keep strict alignment and original 8-word ABI, fixed pressure, badge and reply validation, schedules, drops, stall recovery, deadline and all six costs. Before boot require GCC and Clang UBSan vectors for both alignments. Validate IRQ pressure then three paired boots. No lab qualification.

@@ -54,6 +54,10 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+[Aligned IPC encoding](qualification/dec25/trace-aligned/README.md)
+passed IRQ pressure but missed batch costs in three Arm pilots.
+The host regression now checks both legal payload alignments.
+
 [Limiting both IPC endpoints](qualification/dec25/trace-coupled/README.md)
 left long waits in all six instrumented boots. Every candidate missed
 at least one cost check in separate ordinary trials. Serial trace cost

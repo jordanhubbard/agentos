@@ -24,19 +24,11 @@ static uint64_t microkit_mr_get(unsigned i)
 
 #include "sel4_ipc.h"
 
-int main(void)
+static void check_frame(sel4_msg_t *msg, const uint32_t *before, const uint32_t *after)
 {
-    _Static_assert(_SEL4_MR_COUNT == 8, "host IPC word count");
-    // A message needs only 4-byte alignment, even for 64-bit registers.
-    _Alignas(8) struct {
-        uint32_t before;
-        sel4_msg_t msg;
-        uint32_t after;
-    } frame = { .before = 0xdecafbad, .after = 0xabcdef01 };
-    assert((uintptr_t)&frame.msg.data[0] % 8 == 4);
+    const uint32_t left = *before, right = *after;
     for (unsigned seed = 0; seed < 256; seed++) {
         for (unsigned length = 0; length <= 49; length++) {
-            sel4_msg_t *msg = &frame.msg;
             msg->opcode = UINT32_MAX - seed;
             msg->length = length;
             for (unsigned i = 0; i < 48; i++)
@@ -45,9 +37,13 @@ int main(void)
             reads = writes = 0;
             _sel4_msg_to_mrs(msg);
             assert(writes == 0xff && reads == 0);
+            assert(msg->opcode == UINT32_MAX - seed && msg->length == length);
             assert(registers[0] == UINT32_MAX - seed && registers[1] == length);
-            for (unsigned i = 0; i < 48; i++)
+            for (unsigned i = 0; i < 48; i++) {
+                assert(msg->data[i] == (uint8_t)(seed + 37 * i));
                 assert((uint8_t)(registers[2 + i / 8] >> (8 * (i % 8))) == msg->data[i]);
+            }
+            assert(*before == left && *after == right);
 
             // Supply distinct input to catch decoders that retain request data.
             for (unsigned i = 2; i < 8; i++)
@@ -60,9 +56,26 @@ int main(void)
             assert(msg->length == (length > 48 ? 48 : length));
             for (unsigned i = 0; i < 48; i++)
                 assert(msg->data[i] == (uint8_t)~(seed + 37 * i));
-            assert(frame.before == 0xdecafbad && frame.after == 0xabcdef01);
+            assert(*before == left && *after == right);
         }
     }
-    puts("IPC codec: 12800 fixed-width vectors passed");
+}
+
+int main(void)
+{
+    _Static_assert(_SEL4_MR_COUNT == 8, "host IPC word count");
+    // Both payload offsets are legal, including on strict-alignment targets.
+    _Alignas(8) struct {
+        uint32_t before;
+        sel4_msg_t offset;
+        uint32_t between;
+        sel4_msg_t aligned;
+        uint32_t after;
+    } frame = { .before = 0xdecafbad, .between = 0x12345678, .after = 0xabcdef01 };
+    assert((uintptr_t)frame.offset.data % 8 == 4);
+    assert((uintptr_t)frame.aligned.data % 8 == 0);
+    check_frame(&frame.offset, &frame.before, &frame.between);
+    check_frame(&frame.aligned, &frame.between, &frame.after);
+    puts("IPC codec: 25600 fixed-width vectors passed");
     return 0;
 }

@@ -902,3 +902,95 @@ fn reserved_batch() -> Result<()> {
     }
     pilots.verify(3, &dir.join("data.jsonl"))
 }
+
+/// Optimistic bound with all post-return direct costs and all costs
+/// after decision 64 removed. Keep the actual controls, per-generation
+/// pairing and both sets of in-loop work. Never qualify with these rows.
+#[test]
+fn publication_floor() -> Result<()> {
+    use super::super::super::{summarize_ticks, timing_rows, trace_slices};
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec25/trace-reservations");
+    let mut seen = BTreeSet::new();
+    let mut images = Vec::new();
+    let mut observed_passes = [0; 3];
+    let mut reduced_passes = [0; 3];
+    let mut all = Vec::new();
+    for profile in ["slice", "slow"] {
+        for i in 1..=3 {
+            let id = format!("{profile}{i}");
+            let raw = read_boot_log(&dir, &id, 0)?;
+            let serial = framed_serial(&raw)?;
+            budget::verify_schedule(serial, false)?;
+            trace_slices::check(serial, true)?.context("missing slices")?;
+            images.push(trace_image::parse(&raw));
+            let (observed, key) = tests::replay_diagnostic(&raw, serial)?;
+            ensure!(seen.insert(key));
+            let (direct, charged) = timing_rows(serial, "peer-ticks ")?;
+            let (_, ipc) = timing_rows(serial, "peer-ipc ")?;
+            let (batch, totals) = timing_rows(serial, "batch-ticks ")?;
+            // The slice reader already verified all 100 generation indices,
+            // field counts, cumulative ordering and corresponding totals.
+            let decisions = serial
+                .lines()
+                .filter_map(|line| line.strip_prefix("traced-slices "))
+                .map(|line| {
+                    line.split(' ')
+                        .next_back()
+                        .context("missing decision")?
+                        .parse::<u32>()
+                        .map_err(Into::into)
+                })
+                .collect::<Result<Vec<_>>>()?;
+            ensure!(decisions.len() == 100);
+            let mut control = vec![];
+            let mut floor = vec![];
+            for j in 0..100 {
+                ensure!(ipc[j] <= charged[j] && decisions[j] <= totals[j]);
+                control.push(direct[j] + batch[j]);
+                floor.push(ipc[j] + decisions[j]);
+            }
+            let mut passed = true;
+            for (index, (name, reduced)) in [
+                ("publication", summarize_ticks(direct, ipc, 1)),
+                ("batch", summarize_ticks(batch, decisions, 64)),
+                ("combined", summarize_ticks(control, floor, 65)),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let actual = observed[name]["within_cost_target"]
+                    .as_bool()
+                    .context("observed verdict")?;
+                let possible = reduced["within_cost_target"]
+                    .as_bool()
+                    .context("floor verdict")?;
+                ensure!(!actual || possible);
+                observed_passes[index] += usize::from(actual);
+                reduced_passes[index] += usize::from(possible);
+                passed &= possible;
+                for field in ["baseline_median", "baseline_p99"] {
+                    assert_eq!(observed[name][field], reduced[field]);
+                }
+                for field in ["traced_median", "traced_p99"] {
+                    ensure!(
+                        reduced[field].as_f64().context("floor")?
+                            <= observed[name][field].as_f64().context("original")?
+                    );
+                }
+                println!(
+                    "FLOOR {id} {name} {} {reduced}",
+                    observed[name]["within_cost_target"]
+                );
+            }
+            if passed {
+                all.push(id);
+            }
+        }
+    }
+    ensure!(trace_image::homogeneous(&images, 6));
+    assert_eq!(observed_passes, [1, 3, 3]);
+    assert_eq!(reduced_passes, [3, 3, 3]);
+    assert_eq!(all, ["slice3"]);
+    Ok(())
+}
