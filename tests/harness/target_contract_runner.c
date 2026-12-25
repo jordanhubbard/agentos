@@ -103,6 +103,13 @@ static void serial_check(int ok, const char *name)
     else _tf_fail_point(name, "unexpected serial reply");
 }
 
+static int serial_rate(uint32_t slot, uint32_t expected)
+{
+    sel4_msg_t rep = serial_probe(MSG_SERIAL_STATUS, sizeof(struct serial_req_status), slot, 0);
+    return serial_success(&rep, sizeof(struct serial_reply_status)) &&
+           serial_log_rd32(rep.data, 4) == expected;
+}
+
 static void run_target_serial_tests(void)
 {
     TEST_SECTION("serial_pd");
@@ -147,6 +154,28 @@ static void run_target_serial_tests(void)
     serial_check(rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4 &&
                  serial_log_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT,
                  "serial_pd: reject closed slot");
+
+    /* The TAP writer remains open throughout. Restore its line rate
+     * before printing any result, including a failed observation. */
+    rep = serial_probe(MSG_SERIAL_CONFIGURE, sizeof(struct serial_req_configure),
+                       g_test_log.slot, 38400);
+    int changed = serial_success(&rep, sizeof(struct serial_reply_configure)) &&
+                  serial_rate(g_test_log.slot, 38400);
+    rep = serial_probe(MSG_SERIAL_OPEN, sizeof(struct serial_req_open), 0, 0);
+    slot = serial_log_rd32(rep.data, 4);
+    opened = serial_success(&rep, sizeof(struct serial_reply_open)) &&
+             slot < SERIAL_MAX_CLIENTS && slot != g_test_log.slot;
+    int inherited = opened && serial_rate(slot, 38400);
+    rep = serial_probe(MSG_SERIAL_CONFIGURE, sizeof(struct serial_req_configure),
+                       g_test_log.slot, 115200);
+    int restored = serial_success(&rep, sizeof(struct serial_reply_configure)) &&
+                   serial_rate(g_test_log.slot, 115200) && opened && serial_rate(slot, 115200);
+    if (opened) {
+        rep = serial_probe(MSG_SERIAL_CLOSE, sizeof(struct serial_req_close), slot, 0);
+        restored = restored && serial_success(&rep, sizeof(struct serial_reply_close));
+    }
+    serial_check(changed && inherited, "serial_pd: reopened slot sees 38400");
+    serial_check(restored, "serial_pd: shared rate restored to 115200");
 }
 
 /* ── Emit the run-tests sentinel ──────────────────────────────────────────── */

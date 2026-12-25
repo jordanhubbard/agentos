@@ -14,7 +14,7 @@
  *   MSG_SERIAL_CLOSE     data[0..3]=slot     → rep: data[0..3]=ok
  *   MSG_SERIAL_WRITE     data[0..3]=slot data[4..7]=len; TX data in shmem → data[0..3]=written
  *   MSG_SERIAL_READ      data[0..3]=slot data[4..7]=max → data[0..3]=count; RX data in shmem
- *   MSG_SERIAL_STATUS    data[0..3]=slot → data[0..3]=baud data[4..7]=rx data[8..11]=tx data[12..15]=errs
+ *   MSG_SERIAL_STATUS    data[0..3]=slot → ok, shared baud, rx, tx, errors
  *   MSG_SERIAL_CONFIGURE data[0..3]=slot data[4..7]=baud data[8..11]=flags → data[0..3]=ok
  *
  * Entry point:
@@ -185,7 +185,6 @@ typedef struct {
     sel4_badge_t owner;
     bool      receive, configure;
     uint32_t  port_id;
-    uint32_t  baud;
     uint32_t  flags;
     uint32_t  rx_count;
     uint32_t  tx_count;
@@ -240,6 +239,7 @@ static uint8_t *transfer_page(sel4_badge_t badge)
 
 static serial_client_t clients[SERIAL_MAX_CLIENTS];
 static bool            hw_ready = false;
+static uint32_t        line_baud = 115200;
 
 /* Server instance */
 static sel4_server_t g_srv;
@@ -322,7 +322,7 @@ static bool pl011_set_baud(uint32_t baud, bool initial)
     case 9600:   ibrd = 156; fbrd = 16; break;
     case 38400:  ibrd = 39;  fbrd = 4;  break;
     case 57600:  ibrd = 26;  fbrd = 3;  break;
-    default:
+    default: return false;
     case 115200: ibrd = 13;  fbrd = 1;  break;
     }
 
@@ -340,6 +340,7 @@ static bool pl011_set_baud(uint32_t baud, bool initial)
     pl011_wr(UART_LCR_H, UART_LCR_WLEN8 | UART_LCR_FEN);
     if (initial) pl011_wr(UART_IMSC, 1u << 4);
     pl011_wr(UART_CR, (initial ? 0u : cr) | UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE);
+    line_baud = baud;
     return true;
 }
 
@@ -489,7 +490,7 @@ static uint32_t handle_open(sel4_badge_t badge, const sel4_msg_t *req,
     }
 
     clients[slot] = (serial_client_t){
-        .open = true, .owner = badge, .port_id = port_id, .baud = 115200,
+        .open = true, .owner = badge, .port_id = port_id,
         .receive = (SERIAL_POLICY.receive & bit) != 0,
         .configure = (SERIAL_POLICY.configure & bit) != 0,
     };
@@ -670,7 +671,7 @@ static uint32_t handle_status(sel4_badge_t badge, const sel4_msg_t *req,
     }
 
     data_wr32(rep->data,  0, SERIAL_OK);
-    data_wr32(rep->data,  4, clients[slot].baud);
+    data_wr32(rep->data,  4, line_baud);
     data_wr32(rep->data,  8, clients[slot].rx_count);
     data_wr32(rep->data, 12, clients[slot].tx_count);
     data_wr32(rep->data, 16, clients[slot].err_flags);
@@ -717,12 +718,16 @@ static uint32_t handle_configure(sel4_badge_t badge, const sel4_msg_t *req,
 
     /* Reprogram hardware only for the "master" port (port_id == 0).
      * Virtual ports share the physical baud rate. */
+    if (clients[slot].port_id != 0 && baud != line_baud) {
+        data_wr32(rep->data, 0, SERIAL_ERR_BAD_BAUD);
+        rep->length = 4;
+        return SEL4_ERR_BAD_ARG;
+    }
     if (clients[slot].port_id == 0 && (!hw_ready || !pl011_set_baud(baud, false))) {
         data_wr32(rep->data, 0, SERIAL_ERR_UNAVAILABLE);
         rep->length = 4;
         return SEL4_ERR_BUSY;
     }
-    clients[slot].baud  = baud;
     clients[slot].flags = flags;
 
     data_wr32(rep->data, 0, SERIAL_OK);
@@ -810,12 +815,12 @@ static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
 void serial_pd_test_init(void)
 {
     hw_ready = false;
+    line_baud = 115200;
     test_policy = (serial_transfer_policy_t){0};
 
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
         clients[i].open      = false;
         clients[i].port_id   = 0;
-        clients[i].baud      = 115200;
         clients[i].flags     = 0;
         clients[i].rx_count  = 0;
         clients[i].tx_count  = 0;
@@ -947,7 +952,6 @@ void serial_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
         clients[i].open      = false;
         clients[i].port_id   = 0;
-        clients[i].baud      = 115200;
         clients[i].flags     = 0;
         clients[i].rx_count  = 0;
         clients[i].tx_count  = 0;

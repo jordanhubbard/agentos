@@ -192,7 +192,7 @@ static void check_operation_grants(void)
     uint32_t prior = regs[UART_IBRD/4];
     assert(serial_pd_dispatch_one(reader, &req, &rep) == SEL4_ERR_FORBIDDEN);
     assert(rep.length == 4 && data_rd32(rep.data, 0) == SERIAL_ERR_DENIED);
-    assert(regs[UART_IBRD/4] == prior && clients[0].baud == 115200u);
+    assert(regs[UART_IBRD/4] == prior && line_baud == 115200u);
     req.opcode = MSG_SERIAL_CLOSE;
     req.length = 4;
     assert(serial_pd_dispatch_one(reader, &req, &rep) == SEL4_ERR_OK);
@@ -396,6 +396,52 @@ static void check_reservations(void)
     puts("PASS: PL011 aggregate quota, root and collector reservations, reuse and denial tails");
 }
 
+static int line_request(sel4_badge_t owner, uint32_t op, uint32_t slot, uint32_t baud)
+{
+    req = (sel4_msg_t){.opcode = op, .length = op == MSG_SERIAL_CONFIGURE ? 12 : 4};
+    data_wr32(req.data, 0, slot);
+    data_wr32(req.data, 4, baud);
+    data_wr32(req.data, 8, 7);
+    return serial_pd_dispatch_one(owner, &req, &rep);
+}
+
+static void check_shared_rate(void)
+{
+    const sel4_badge_t master = SERIAL_TRANSFER_BADGE(0);
+    const sel4_badge_t peer = SERIAL_TRANSFER_BADGE(1);
+    serial_pd_test_init();
+    test_policy.clients = 3;
+    test_policy.configure = 1;
+    uart_mmio_vaddr = (uintptr_t)regs;
+    regs[UART_FR/4] = UART_FR_RXFE;
+    hw_ready = pl011_init();
+    assert(line_request(master, MSG_SERIAL_OPEN, 0, 0) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 0);
+    assert(line_request(peer, MSG_SERIAL_OPEN, 0, 0) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 1);
+    clients[1].tx_count = 83;
+    assert(line_request(master, MSG_SERIAL_CONFIGURE, 0, 38400) == SEL4_ERR_OK);
+    assert(line_request(peer, MSG_SERIAL_STATUS, 1, 0) == SEL4_ERR_OK);
+    assert(data_rd32(rep.data, 4) == 38400 && data_rd32(rep.data, 12) == 83);
+    assert(!clients[1].flags && clients[0].flags == 7);
+    assert(line_request(peer, MSG_SERIAL_CONFIGURE, 1, 9600) == SEL4_ERR_FORBIDDEN);
+    assert(line_request(master, MSG_SERIAL_CONFIGURE, 0, 123) == SEL4_ERR_BAD_ARG);
+    regs[UART_FR/4] |= UART_FR_BUSY;
+    assert(line_request(master, MSG_SERIAL_CONFIGURE, 0, 9600) == SEL4_ERR_BUSY);
+    regs[UART_FR/4] = UART_FR_RXFE;
+    assert(line_request(master, MSG_SERIAL_CLOSE, 0, 0) == SEL4_ERR_OK);
+    assert(line_request(master, MSG_SERIAL_OPEN, 1, 0) == SEL4_ERR_OK);
+    receipt(SERIAL_OK, 0);
+    assert(line_request(master, MSG_SERIAL_STATUS, 0, 0) == SEL4_ERR_OK);
+    assert(data_rd32(rep.data, 4) == 38400 && !data_rd32(rep.data, 12));
+    assert(line_request(master, MSG_SERIAL_CONFIGURE, 0, 9600) == SEL4_ERR_BAD_ARG);
+    assert(data_rd32(rep.data, 0) == SERIAL_ERR_BAD_BAUD && !clients[0].flags);
+    assert(line_request(master, MSG_SERIAL_CONFIGURE, 0, 38400) == SEL4_ERR_OK);
+    assert(clients[0].flags == 7 && regs[UART_IBRD/4] == 39);
+    assert(line_request(peer, MSG_SERIAL_STATUS, 1, 0) == SEL4_ERR_OK);
+    assert(data_rd32(rep.data, 4) == 38400 && data_rd32(rep.data, 12) == 83);
+}
+
 int main(void)
 {
     check_status_frames();
@@ -458,10 +504,10 @@ int main(void)
     data_wr32(req.data, 8, 7);
     assert(dispatch(MSG_SERIAL_CONFIGURE, 12, 9600) == SEL4_ERR_BUSY);
     assert(regs[UART_CR/4] == saved && regs[UART_IBRD/4] == 13);
-    assert(clients[0].baud == 115200 && !clients[0].flags);
+    assert(line_baud == 115200 && !clients[0].flags);
     regs[UART_FR/4] = UART_FR_RXFE;
     assert(dispatch(MSG_SERIAL_CONFIGURE, 12, 9600) == SEL4_ERR_OK);
-    assert(regs[UART_IBRD/4] == 156 && clients[0].baud == 9600 && clients[0].flags == 7);
+    assert(regs[UART_IBRD/4] == 156 && line_baud == 9600 && clients[0].flags == 7);
     assert(dispatch(MSG_SERIAL_CLOSE, 4, 0) == SEL4_ERR_OK);
     data_wr32(req.data, 0, 1); // virtual port with a banner
     assert(dispatch(MSG_SERIAL_OPEN, 4, 0) == SEL4_ERR_OK);
@@ -477,5 +523,6 @@ int main(void)
     check_reservations();
     check_status_rollover();
     check_tx_lengths();
+    check_shared_rate();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }

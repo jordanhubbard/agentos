@@ -1,5 +1,8 @@
 # Serial IPC under pool exhaustion
 
+[Shared line rate](dec25/serial-baud/README.md) corrects STATUS after a
+configuration change. One of three paired boots met all cost limits.
+
 [Direct timeout diagnosis](dec25/trace-ringbuf/README.md) records the
 first observed deadline crossing in images.json under direct_cutoff.
 Invalid earlier decisions suppress timing attribution. QMP serial

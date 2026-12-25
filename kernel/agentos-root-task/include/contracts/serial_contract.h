@@ -93,7 +93,7 @@ struct serial_req_status {
 
 struct serial_req_configure {
     uint32_t client_slot;
-    uint32_t baud;              /* e.g. 115200 */
+    uint32_t baud;              /* port 0 sets shared rate, virtual ports must match it */
     uint32_t flags;             /* SERIAL_FLAG_* */
 };
 
@@ -130,7 +130,7 @@ struct serial_reply_read {
 
 struct serial_reply_status {
     uint32_t ok;
-    uint32_t baud;
+    uint32_t baud;              /* shared line rate, counters below are slot-local */
     uint32_t rx_count;          /* arrivals including software drops, modulo 2^32 */
     uint32_t tx_count;          /* bytes transmitted since open */
     uint32_t error_flags;       /* SERIAL_ERR_* bitmask */

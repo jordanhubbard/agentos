@@ -197,11 +197,13 @@ ok 10 - serial_pd: READ zero limit
 ok 11 - serial_pd: STATUS exact transmit count
 ok 12 - serial_pd: CLOSE
 ok 13 - serial_pd: reject closed slot
-ok 14 - log_drain: STATUS returns ok
-ok 15 - log_drain: WRITE returns ok, inval, or exists
-ok 16 - log_drain: STATUS still ok after WRITE
-1..16
-# passed: 16
+ok 14 - serial_pd: reopened slot sees 38400
+ok 15 - serial_pd: shared rate restored to 115200
+ok 16 - log_drain: STATUS returns ok
+ok 17 - log_drain: WRITE returns ok, inval, or exists
+ok 18 - log_drain: STATUS still ok after WRITE
+1..18
+# passed: 18
 # failed: 0
 TAP_DONE:0
 ";
@@ -238,7 +240,7 @@ fn report_tap_result(output: &str, board: &str) -> Result<()> {
     match parse_tap_done(output) {
         Some(TapStatus::Pass) => {
             let (expected, scope) = match board {
-                "qemu_virt_aarch64" => (ARM_CONTRACT, "16 service assertions"),
+                "qemu_virt_aarch64" => (ARM_CONTRACT, "18 service assertions"),
                 "x86_64_generic" => (X86_BOOT, "root boot only"),
                 _ => anyhow::bail!("unsupported TAP board {board}"),
             };
@@ -290,7 +292,8 @@ mod tests {
             "TAP_DONE:0\n".to_owned(),
             ARM_CONTRACT.replace("# serial-slot-probe", ""),
             ARM_CONTRACT.replace("ok 8 -", "not ok 8 -"),
-            ARM_CONTRACT.replace("1..16", "1..15"),
+            ARM_CONTRACT.replace("1..18", "1..16"),
+            ARM_CONTRACT.replace("reopened slot sees 38400", "reopened slot sees 115200"),
             ARM_CONTRACT.replace("# failed: 0", "# failed: 1"),
             format!("{ARM_CONTRACT}TAP_DONE:1\n"),
         ] {

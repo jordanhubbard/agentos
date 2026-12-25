@@ -111,6 +111,10 @@ and minting of endpoint caps. Delegating the same badge would share identity.
 Ordinary diagnostic clients may write but cannot subscribe to UART input
 or reconfigure the port. The IRQ test parent gets input and the contract
 runner gets both operations in their respective test images.
+All slots can observe the [shared line rate](qualification/dec25/serial-baud/README.md)
+through STATUS. Only an authorized port-zero slot can change it. This
+reveals configuration changes to other clients. Flags and counters remain
+local to the slot.
 Root designates the collector's badge in that policy. The [OPEN limit](qualification/dec24/serial-quota/README.md)
 is two slots per badge across ports. Preserve two slots for root and
 one for the collector. Several clients can still consume ordinary
