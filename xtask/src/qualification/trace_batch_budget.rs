@@ -19,7 +19,7 @@ struct Totals {
     p99_ticks: [u64; 5],
 }
 
-fn fields<const N: usize>(line: Option<&str>) -> Result<[u64; N]> {
+pub(super) fn fields<const N: usize>(line: Option<&str>) -> Result<[u64; N]> {
     let mut parts = line.context("short batch capture")?.split(',');
     let mut row = [0; N];
     for n in &mut row {

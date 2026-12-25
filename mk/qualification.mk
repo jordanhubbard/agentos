@@ -485,12 +485,14 @@ qualification-trace-batch-budget-probe: qualification-trace-wait-probe
 
 .PHONY: qualification-trace-batch-end-replay
 .PHONY: qualification-trace-donor-replay
-qualification-trace-donor-replay: BATCH_REPLAY := batch_end::donor::new_donor
-qualification-trace-batch-end-replay: BATCH_REPLAY := batch_end::new_batch_end
-qualification-trace-batch-budget-replay: BATCH_REPLAY := new_batch_transfers
-qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay:
+.PHONY: qualification-trace-pressure-entry-replay
+qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entry::new_pressure_entry
+qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
+qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
+qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
+qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay:
 	@test -n "$$SCHED_WORK"
-	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::batch_budget::$(BATCH_REPLAY)) || { printf "%s\n" "$$report"; exit 1; }; \
+	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::$(BATCH_REPLAY)) || { printf "%s\n" "$$report"; exit 1; }; \
 	printf "%s\n" "$$report"; \
 	printf "%s\n" "$$report" | grep -Fq "test result: ok. 1 passed; 0 failed"
 

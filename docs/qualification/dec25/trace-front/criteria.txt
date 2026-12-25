@@ -1,0 +1,9 @@
+#492 4901bd9b. Test bounded reservation before child provisioning
+in a private Arm pressure image. Retain the 60 distinct 16 KiB objects
+from the same 1 MiB pool until revoke. Allocate the child using the
+remainder, require failure of the 61st chunk immediately before peer
+IPC and both boundary slots absent on teardown. No delay, extra CPU
+or changed IPC workload. Recheck protocol, authority, priorities, one
+second deadlines and paired costs over three boots. Keep the default
+unless all costs pass. Compare pre-IPC work separately with a kernel
+probe of the original and preallocated schedules.

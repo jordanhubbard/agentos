@@ -224,3 +224,6 @@ fn service_budget() -> Result<()> {
     assert_eq!(results, expected);
     Ok(())
 }
+
+#[path = "trace_pressure_entry.rs"]
+mod pressure_entry;

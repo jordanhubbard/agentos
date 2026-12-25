@@ -96,6 +96,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Batch budget measurements](qualification/dec25/trace-batch-budget/README.md) reconciled 76,800 transfers. Limiting requester refills reduced retries but left 424 of 600 batches with a long interval, compared with 425 originally.
 [Final reply to drain](qualification/dec25/trace-batch-end/README.md) identified serial release entries during notification before all 53 long tail waits. Limiting serial refills missed cost limits in all three uninstrumented boots.
 [Caller-funded serial replies](qualification/dec25/trace-donor/README.md) matched 38,400 status and 600 collector transfers. All three uninstrumented pilots met batch and combined limits but missed direct p99 inside IPC. The active service remains in use.
+[Pool reservation order](qualification/dec25/trace-front/README.md) moved the 60 allocations before child setup. First-call retries persisted and one of three pilots passed all costs. Keep the current order.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

@@ -1,0 +1,101 @@
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4364,6 +4364,7 @@
+                     "loader,file={},addr=0x48000000",
+                     build_image.display()
+                 ));
++            if trace_paired() { c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE").expect("probe path")); }
+             if use_kvm {
+                 c.arg("-enable-kvm");
+             } else if fast {
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4280,6 +4280,8 @@
+                 }
+             }
+ #endif
++            if (name_eq(pd->name, "child_spawn_parent")) __asm__ volatile("hint #98" ::: "memory");
++            if (pd->self_svc_id == SVC_ID_SERIAL) __asm__ volatile("hint #100" ::: "memory");
+             sc_err = seL4_TCB_SetSchedParams(
+                          tr.tcb_cap,
+                          seL4_CapInitThreadTCB, /* authority: root TCB, MCP=255 */
+@@ -4287,6 +4289,8 @@
+                          (seL4_Word)pd->priority,
+                          (seL4_CPtr)PD_SLOT_SC(i),
+                          pd_fault_ep);
++            if (name_eq(pd->name, "child_spawn_parent")) __asm__ volatile("hint #99" ::: "memory");
++            if (pd->self_svc_id == SVC_ID_SERIAL) __asm__ volatile("hint #101" ::: "memory");
+             if (sc_err != seL4_NoError) {
+                 dbg_puts("[rt] pd SetSchedParams fail err=");
+                 dbg_hex((seL4_Word)sc_err);
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -441,6 +441,7 @@
+     event[7] += generation % 10;
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned trace = (generation + j) & 1u;
++        __asm__ volatile("hint #96" ::: "memory");
+         uint64_t start = ticks();
+         sel4_call(log_channel.ep, &req, &rep);
+         uint64_t returned = ticks(), published = returned;
+@@ -464,6 +465,8 @@
+ #endif
+         }
+         uint64_t end = ticks(), elapsed = end - start;
++        __asm__ volatile("mov x8, %0\n\tmov x25, %1\n\tmov x26, %2\n\thint #97"
++            :: "r"(end), "r"(elapsed), "r"(returned) : "x8", "x25", "x26", "memory");
+ #ifdef AGENTOS_TRACE_PAIRED
+         published = end;
+ #endif
+@@ -550,6 +553,17 @@
+ static void run_generation(uint64_t generation)
+ {
+     aos_endow_ledger_init(&g_ledger);
++    if (generation) __asm__ volatile("mov x9, %0\n\thint #102" :: "r"(ticks()) : "x9", "memory");
++#ifdef AGENTOS_TRACE_FIXED_PRESSURE
++    if (generation) {
++        __asm__ volatile("mov x9, %0\n\thint #103" :: "r"(ticks()) : "x9", "memory");
++        if (seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT, seL4_UntypedObject,
++                AOS_CHILD_CHUNK_BITS, AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
++                0u, 0u, AOS_CHILD_PRESSURE_BASE, AOS_CHILD_PAIRED_CHUNKS) != seL4_NoError)
++            fail("[child-spawn-parent] FAIL pressure group\n");
++        __asm__ volatile("mov x9, %0\n\thint #104" :: "r"(ticks()) : "x9", "memory");
++    }
++#endif
+
+     /* ── Step 1: retype the two objects this PD endows. Both are fresh,
+      * so this PD holds them at full rights. ── */
+@@ -891,15 +905,13 @@
+         /* Pin the measured footprint. A change in either direction must
+          * fail before timing the serial service. The failed call uses an
+          * empty slot so a slot collision cannot satisfy this check. */
+-        if (seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT, seL4_UntypedObject,
+-                AOS_CHILD_CHUNK_BITS, AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+-                0u, 0u, AOS_CHILD_PRESSURE_BASE, AOS_CHILD_PAIRED_CHUNKS) != seL4_NoError)
+-            fail("[child-spawn-parent] FAIL pressure group\n");
++        __asm__ volatile("mov x9, %0\n\thint #105" :: "r"(ticks()) : "x9", "memory");
+         if (seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT, seL4_UntypedObject,
+                 AOS_CHILD_CHUNK_BITS, AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
+                 0u, 0u, AOS_CHILD_PRESSURE_BASE + AOS_CHILD_PAIRED_CHUNKS,
+                 1u) != seL4_NotEnoughMemory)
+             fail("[child-spawn-parent] FAIL pressure remainder\n");
++        __asm__ volatile("mov x9, %0\n\thint #106" :: "r"(ticks()) : "x9", "memory");
+ #else
+         for (unsigned i = 0; i <= AOS_CHILD_CHUNKS; ++i) {
+             seL4_Error err = seL4_Untyped_Retype(AOS_CHILD_SPAWN_POOL_SLOT,
+@@ -1097,6 +1109,7 @@
+     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+ #ifdef AGENTOS_TRACE_BATCH
+ #ifdef AGENTOS_TRACE_PAIRED
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab pressure reserved first\n");
+     if (pair_signals != AOS_CHILD_GENERATIONS)
+         fail("[child-spawn-parent] FAIL paired signal count\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);
+@@ -1115,6 +1128,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab both budgets\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence
