@@ -178,11 +178,30 @@ fn drain_timeout(log: &str) -> Option<(u32, String)> {
     Some((last, format!(", generation={generation}, direct={direct}, {kind}={control}, transition={other}, before_batch={before}, batch_with_drain={batch}, total_ticks={total}")))
 }
 
+use super::super::trace_image;
+#[derive(Default, serde::Serialize)]
+struct Launch {
+    boot: usize,
+    log_sha256: Option<String>,
+    images: Option<trace_image::Identity>,
+}
+
+#[cfg(test)]
 fn read_boot(
     dir: &Path,
     n: usize,
     seen: &mut BTreeSet<TimingKey>,
     profile: Profile,
+) -> Result<Value> {
+    read_capture(dir, n, seen, profile, &mut Launch::default())
+}
+
+fn read_capture(
+    dir: &Path,
+    n: usize,
+    seen: &mut BTreeSet<TimingKey>,
+    profile: Profile,
+    launch: &mut Launch,
 ) -> Result<Value> {
     let status = fs::read_to_string(dir.join(format!("{n}.rc")))?;
     let path = dir.join(format!("{n}.log"));
@@ -193,6 +212,8 @@ fn read_boot(
         .read_to_string(&mut log)?;
     ensure!(log.len() <= 8 * 1024 * 1024, "oversize test log");
     let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
+    launch.log_sha256 = Some(hash.clone());
+    launch.images = trace_image::parse(&log);
     if status.trim() != "0" {
         if let Some((last, detail)) = drain_timeout(&log) {
             bail!(
@@ -247,6 +268,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let mut seen = BTreeSet::new();
     let mut samples = Vec::new();
     let mut authority = Vec::new();
+    let mut launches = Vec::new();
     for n in 1..=BOOTS {
         if replay.is_none() {
             let status = run.step(
@@ -259,8 +281,13 @@ pub(super) fn test(run: &Run) -> Result<Value> {
                 if status.is_ok() { "0\n" } else { "1\n" },
             )?;
         }
-        let mut row = read_boot(dir, n, &mut seen, profile)
+        let mut receipt = Launch {
+            boot: n,
+            ..Default::default()
+        };
+        let mut row = read_capture(dir, n, &mut seen, profile, &mut receipt)
             .unwrap_or_else(|e| json!({"boot":n,"functional":false,"error":format!("{e:#}")}));
+        launches.push(receipt);
         // Keep archived timing reports byte-compatible. Bind the separate
         // authority verdict to the same bounded read and log digest.
         let verified = row
@@ -314,6 +341,17 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         run.dir.join("timings.json"),
         serde_json::to_vec_pretty(&summary)?,
     )?;
+    let consistent = trace_image::homogeneous(
+        &launches
+            .iter()
+            .map(|l| l.images.clone())
+            .collect::<Vec<_>>(),
+        BOOTS,
+    );
+    fs::write(
+        run.dir.join("images.json"),
+        serde_json::to_vec_pretty(&json!({"consistent":consistent,"boots":launches}))?,
+    )?;
     ensure!(
         functional == BOOTS,
         "incomplete functional series, see timings.json"
@@ -321,6 +359,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     ensure!(
         scheduled == BOOTS,
         "unverified pressure scheduling profile, see timings.json"
+    );
+    ensure!(
+        consistent,
+        "missing or inconsistent trace launch images, see images.json"
     );
     ensure!(
         pass(primary) == BOOTS

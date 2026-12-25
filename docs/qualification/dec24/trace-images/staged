@@ -1,0 +1,2 @@
+loader,file=/var/tmp/agentos-trace-d7uHJE/_build/qemu_virt_aarch64/loader.elf,cpu-num=0
+loader,file=/var/tmp/agentos-trace-d7uHJE/_build/qemu_virt_aarch64/agentos.img,addr=0x48000000

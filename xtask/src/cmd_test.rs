@@ -1,5 +1,7 @@
 #[path = "qualification/mod.rs"]
 pub mod qualification;
+#[path = "trace_image.rs"]
+mod trace_image;
 use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
 #[path = "vnet_test.rs"]
 mod vnet_test;
@@ -2452,12 +2454,30 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         } else {
             None
         };
+    // Trace runs have no guest media. Keep the selected loader and image
+    // private and alive until the QEMU guard has reaped the board.
+    let trace_files = if args.assert_child_spawn && trace_batch_enabled() {
+        anyhow::ensure!(
+            args.board == "qemu_virt_aarch64"
+                && args.guest_os == "none"
+                && profile_plan.is_none()
+                && scenario_plan.is_none(),
+            "trace pressure requires a standalone Arm board"
+        );
+        let (dir, identity) = trace_image::stage(&repo_root)?;
+        println!("{}", identity.marker());
+        Some(dir)
+    } else {
+        None
+    };
     // Measure the host-observed launch-to-authentication interval. Acquisition,
     // compilation and persistent-disk preparation have already completed.
     let boot_clock = Instant::now();
     let mut qemu = ChildGuard::new(spawn_qemu_with_guest(
         &args.board,
-        &repo_root,
+        trace_files
+            .as_ref()
+            .map_or(repo_root.as_path(), |dir| dir.path()),
         &log_path,
         &cc_sock,
         profile_plan.as_ref(),

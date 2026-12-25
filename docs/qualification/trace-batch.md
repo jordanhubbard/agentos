@@ -1,5 +1,7 @@
 # Serial IPC under pool exhaustion
 
+Standalone Arm pressure runs stage private copies of the loader and system image. Check [images.json](dec24/trace-images/README.md) alongside timing and authority reports. A missing, duplicated or inconsistent launch identity blocks qualification even if the timings pass.
+
 The [fixed pressure test](dec24/trace-fanout/README.md) requires one group of 60 chunks, a refused 61st and revoked boundary slots in the paired image. Every qualifying series needs authority.json from the same serial streams. Historical timings alone cannot qualify the current harness.
 The [adjacent workload](dec24/trace-contiguous/README.md) now requires the same pressure evidence as paired. The reader checks the receipt between the signal and batch completion markers. Earlier adjacent timings can be replayed but cannot qualify without this receipt.
 The [later Arm serial changes](dec24/serial-authority/README.md) separate diagnostic pages and restrict input. The rebuilt driver passed all 30 functional runs and met all cost limits on 10.

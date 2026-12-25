@@ -5228,3 +5228,29 @@ After CPU 28 met individual limits and missed batch p99 on all three
 boots, run the remaining combination with the same per-task hint on
 CPU 28 on the same image. Keep these three additional boots separate
 from the rotation and require all the same checks.
+
+### Caller-funded serial status with fixed pool pressure (#492)
+
+Rebase the private status transport onto the full-width serial driver
+and retain the ordinary production build. Reuse the existing IRQ
+reservation. Before timing, require agreement of all 20 response
+bytes with a full status exchange and rejection of long, empty and
+high-bit requests with zero data. Check ownership on compact requests,
+including foreign slots, and preserve full-frame processing. Verify
+one IRQ binding and all three 2/50 ms reservations. Run three pilots
+each on the ordinary and short writers, with 100 alternating pairs,
+fixed allocation pressure, authority and loss recovery. Keep lab
+markers ineligible for release. Explicitly exercise receive interrupts.
+An unsupported change in budget attribution cannot qualify by timing.
+
+### Trace series launch identity (#492)
+
+For the no-guest Arm trace modes bind both QEMU input files to the
+measured run. A concurrent rebuild after staging must not alter either
+selected file. Require cleanup on both normal and failed paths. Preserve
+earlier timing and authority reports but require 30 matching loader and
+system hashes for a qualifying series. Reject missing, malformed,
+duplicate or misplaced labels and mixed images even with distinct valid
+timings. Record the receipt from the same bounded read as the log hash.
+Verify real launches against independently hashed inputs, exercise the
+ordinary 30-boot gate and offline replay, and preserve all cost misses.

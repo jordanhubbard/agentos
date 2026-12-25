@@ -62,6 +62,8 @@ After [RX and quota changes](qualification/dec24/serial-quota/README.md#standard
 The [full-frame reply experiment](qualification/dec24/serial-reply/README.md) missed the individual rate target in all three boots. The original driver remains in use.
 The [short-copy campaign](qualification/dec24/trace-icount/README.md) had three deadline failures and seven complete cost passes. The candidate was rejected.
 With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordinary writer had three drain timeouts and 7/30 complete cost passes. Each timeout included an intervening plain batch.
+The [image-bound campaign](qualification/dec24/trace-images/README.md) matched both inputs on all 30 boots. Two missed the one-second deadline and only 11 passed every cost limit. [Caller-funded status](qualification/dec24/trace-funded/README.md) remains experimental.
+
 [Matched allocation pressure](qualification/dec24/trace-contiguous/README.md) gave 1/6 complete adjacent cost passes. [Host placement trials](qualification/dec24/trace-placement/README.md) gave 2/12 complete paired passes. Keep #492 open.
 
 [Child scheduling tests](qualification/dec24/trace-join/README.md) left the serial cost target open. See the [response ownership tests](qualification/dec24/child-handoff/README.md) for the separate isolation check.
