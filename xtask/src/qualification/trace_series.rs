@@ -269,19 +269,40 @@ fn crossing(before: u64, wake: u64, resumed: u64) -> &'static str {
     }
 }
 
-fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
-    const FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
-    let serial = failure_serial(log, FAILURE)?;
-    // The latest collector output can lag the generation that timed out.
-    let mut last = 0;
-    for line in serial.lines().take_while(|l| *l != FAILURE) {
-        if let Some(event) = line.strip_prefix("\x1b[36m[child_spawn_parent]\x1b[0m peer ") {
-            last += 1;
-            if last > 100 || event != format!("{last:03} status ok") {
-                return None;
-            }
+const DRAIN_FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
+
+fn drain_prefix(serial: &str) -> Result<(u32, u64)> {
+    use super::super::{batch_record, collector_records, peer_record};
+    // Delivery may lag publication. Require an exact prefix of the normal
+    // peer/batch stream, including any records arriving after the failure.
+    // Only count peer lines that preceded the producer's failure marker.
+    let mut records = 0usize;
+    let mut last = None;
+    for line in serial.lines() {
+        if line == DRAIN_FAILURE {
+            last = Some(records.div_ceil(2) as u32);
         }
+        let Some((_, row)) = collector_records(line).next() else {
+            continue;
+        };
+        let generation = records / 2 + 1;
+        let expected = if records % 2 == 0 {
+            peer_record(generation)
+        } else {
+            batch_record(generation)
+        };
+        ensure!(
+            generation <= 100 && row == expected,
+            "invalid collector prefix at generation {generation}"
+        );
+        records += 1;
     }
+    Ok((last.context("missing failure")?, records.div_ceil(2) as u64))
+}
+
+fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
+    let serial = failure_serial(log, DRAIN_FAILURE)?;
+    let (last, emitted) = drain_prefix(serial).ok()?;
     // Historical failures did not include a breakdown. Never attribute
     // timings from a wrapper or a second, contradictory failure.
     if !log.contains("peer-expired") {
@@ -292,7 +313,7 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
     }
     let raw = serial
         .lines()
-        .take_while(|l| *l != FAILURE)
+        .take_while(|l| *l != DRAIN_FAILURE)
         .find_map(|l| l.strip_prefix("peer-expired "))?;
     let [generation, direct, control, batch, total]: [u64; 5] = raw
         .split(' ')
@@ -303,7 +324,7 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
         .ok()?;
     let hz = 62_500_000;
     if !(1..=100).contains(&generation)
-        || generation < u64::from(last)
+        || generation < emitted
         || !(1..hz).contains(&direct)
         || !(1..hz).contains(&control)
         || batch == 0
@@ -447,6 +468,11 @@ fn read_capture(
             bail!(
                 "paired trace drain deadline, peer lines before failure={last}{detail}, log_sha256={hash}"
             );
+        }
+        if let Some(serial) = failure_serial(&log, DRAIN_FAILURE) {
+            if let Err(err) = drain_prefix(serial) {
+                bail!("{err}, log_sha256={hash}");
+            }
         }
         bail!("test process failed, log_sha256={hash}");
     }
@@ -1427,6 +1453,40 @@ mod tests {
     }
 
     #[test]
+    fn stalled_collector_with_substituted_decision() -> Result<()> {
+        let archive =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-skew");
+        let temp = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        for (n, id) in [(1, "intact"), (2, "damaged")] {
+            let raw = calls::read_boot_log(&archive, id, 2)?;
+            let hash = format!("{:x}", Sha256::digest(raw.as_bytes()));
+            fs::write(temp.path().join(format!("{n}.log")), &raw)?;
+            fs::write(temp.path().join(format!("{n}.rc")), "2\n")?;
+            let mut launch = Launch::default();
+            let err = read_capture(temp.path(), n, &mut seen, Profile::Paired, &mut launch)
+                .unwrap_err()
+                .to_string();
+            assert_eq!(launch.log_sha256.as_ref(), Some(&hash));
+            assert!(launch.images.is_some());
+            if id == "intact" {
+                assert!(err.contains("peer lines before failure=1, generation=2"));
+                let cutoff = launch.cutoff.context("missing cutoff")?;
+                assert_eq!(cutoff["generation"], 2);
+                assert_eq!(cutoff["finished"], 62_505_056);
+            } else {
+                assert_eq!(
+                    err,
+                    format!("invalid collector prefix at generation 1, log_sha256={hash}")
+                );
+                assert!(launch.cutoff.is_none());
+            }
+        }
+        assert!(seen.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn cutoff_includes_work_before_the_batch() -> Result<()> {
         use std::io::Read;
 
@@ -1438,6 +1498,33 @@ mod tests {
         .read_to_string(&mut log)?;
         let (last, _, report) = drain_failure(&log).context("missing drain failure")?;
         assert_eq!(last, 50);
+        let batch = log.lines().find(|l| l.contains(" batch 050 ")).unwrap();
+        let peer = log.lines().find(|l| l.contains(" peer 050 ")).unwrap();
+        // A stalled collector may have emitted just the peer, or neither
+        // record of the final pair. Every emitted decision still matters.
+        let partial = log.replace(&format!("{batch}\n"), "");
+        assert_eq!(drain_failure(&partial).unwrap().0, 50);
+        assert_eq!(drain_failure(&partial.replace(peer, "")).unwrap().0, 49);
+        let late = partial.replace(peer, "").replacen(
+            DRAIN_FAILURE,
+            &format!("{DRAIN_FAILURE}\n{peer}\n{batch}"),
+            1,
+        );
+        assert_eq!(drain_failure(&late).unwrap().0, 49);
+        assert!(drain_failure(&late.replace("batch 050 ", "batch 051 ")).is_none());
+        for bad in [
+            log.replace(batch, &batch.replacen('D', "A", 1)),
+            log.replace(batch, &format!("{batch}\n{batch}")),
+            log.replace(peer, ""),
+            log.replace("batch 049 ", "batch 050 "),
+            log.replace("batch 050 ", "batch\t050 "),
+            log.replace(
+                batch,
+                &format!("{batch}\n[child_spawn_parent]\x1b[0m peer 051 status ok"),
+            ),
+        ] {
+            assert!(drain_failure(&bad).is_none());
+        }
         assert_eq!(
             report.context("missing cutoff")?,
             json!({

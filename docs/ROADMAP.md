@@ -54,6 +54,11 @@ The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 
 ## Qualification status on the platform branch, December 25
 
+The [staggered period trials](qualification/dec25/trace-skew/README.md)
+completed all nine ordinary boots. None met all six cost limits. The host
+reader now checks partial collector output before diagnosing a timeout.
+Trace performance (#492) still blocks qualification.
+
 The [identical-work diagnostic](qualification/dec25/trace-equal/README.md)
 found p99 differences above 10% between untraced calls on all three
 integrated boots. The ordinary reboot missed direct and combined costs.

@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Deadline diagnosis](dec25/trace-skew/README.md) checks ordered peer and
+batch records even on failed boots. A substituted approval before a
+stall invalidates timing attribution. Neither staggered endpoint schedule
+met the cost limits across three trials.
+
 Run `make test-trace-equal QEMU_TEST_TIMEOUT=300` for the
 [identical-work diagnostic](dec25/trace-equal/README.md). Two untraced
 labels execute the same STATUS function. All three integrated runs

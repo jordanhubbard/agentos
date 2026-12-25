@@ -379,3 +379,64 @@ fn compare_long_reservations(folder: &str, requester_only: bool) -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn staggered_endpoints() -> Result<()> {
+    use super::super::super::super::{trace_equal_work, verify_status_receipt, TRACE_BOUND};
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-skew");
+    let mut seen = BTreeSet::new();
+    let mut images = std::collections::BTreeMap::new();
+    for (mode, pair) in [
+        ("base", ""),
+        ("short", "1880/47000 2120/53000 "),
+        ("long", "2120/53000 1880/47000 "),
+    ] {
+        let bound = TRACE_BOUND.replace("2000/50000", &format!("{pair}2000/50000"));
+        for round in ["1", "2", "3", "equal"] {
+            let equal = round == "equal";
+            let id = format!("{mode}-{round}");
+            let raw = read_boot_log(&dir, &id, 0)?;
+            let image = trace_image::parse(&raw).context("no launch")?;
+            if let Some(old) = images.insert((mode, equal), image.clone()) {
+                assert_eq!(old, image);
+            } else {
+                ensure!(images.values().filter(|i| **i == image).count() == 1);
+            }
+            let serial = verified_serial(&raw)?;
+            check_period_binding(serial, &bound, None)?;
+            ensure!(live_trace_schedule(serial).is_ok() == pair.is_empty());
+            check_fixed_pressure(serial, true)?;
+            check_child_authority(serial, false)?;
+            verify_status_receipt(serial)?;
+            trace_equal_work::check(serial, equal)?;
+            let mut printed = raw
+                .lines()
+                .filter_map(|l| l.strip_prefix("[xtask:test] diagnostic equal work "));
+            if equal {
+                let control = trace_equal_work::compare(serial)?;
+                let expected: Value = serde_json::from_slice(&serde_json::to_vec(&control)?)?;
+                ensure!(
+                    serde_json::from_str::<Value>(printed.next().context("missing comparison")?)?
+                        == expected
+                );
+            }
+            ensure!(printed.next().is_none());
+            let (row, key) = if !equal {
+                let (row, key) = measurements(&raw, Profile::Paired)?;
+                tests::reported_metrics(&raw, row, key)?
+            } else {
+                tests::replay_diagnostic(&raw, serial)?
+            };
+            ensure!(seen.insert(key));
+            if !equal {
+                ensure!(
+                    ["publication", "batch", "combined"]
+                        .iter()
+                        .any(|k| row[*k]["within_cost_target"] == false),
+                    "unexpected cost pass in {id}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
