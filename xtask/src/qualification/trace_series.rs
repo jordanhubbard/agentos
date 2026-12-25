@@ -636,6 +636,14 @@ mod tests {
     pub(super) fn replay_diagnostic(raw: &str, serial: &str) -> Result<(Value, TimingKey)> {
         assert!(measurements(raw, Profile::Paired).is_err());
         let (row, key) = segment_costs(serial, Profile::Paired)?;
+        reported_metrics(raw, row, key)
+    }
+
+    pub(super) fn reported_metrics(
+        raw: &str,
+        row: Value,
+        key: TimingKey,
+    ) -> Result<(Value, TimingKey)> {
         let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
         for (metric, tag) in [
             ("publication", "peer"),

@@ -71,6 +71,7 @@ With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordi
 [Direct UART slot staging](qualification/dec24/trace-slot/README.md) passed ring, client isolation and collector fault probes. All three paired boots missed individual p99. The 65,025 line-pair regression remains in test-host.
 [Full-width register replies](qualification/dec24/trace-reply/README.md) met all costs twice in nine boots across three profiles. Ordinary serial tests now reject stale reply data after malformed frames and valid status calls.
 [Direct IPC bounds](qualification/dec24/trace-bounds/README.md) identify five of six direct p99 misses that would persist with zero post-return cost at fixed IPC. Series qualification now rejects missing paired phase ranks. Register IPC with a short append missed all three pilots.
+[Unequal serial periods](qualification/dec24/trace-periods/README.md) preserved the nominal 4% shares. Fifteen Arm boots passed protocol checks, three met every cost limit, and no profile qualified.
 
 The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
 

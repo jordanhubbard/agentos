@@ -1,0 +1,13 @@
+c453e456d34b38d58b257414e20cb9731515bf99
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+GNU Make 4.4.1
+SDK sdk-v080
+3e72225020bd2fd120cff60c33346c06235f991ad26fd3b64d497c6f00e05bb9  Cargo.lock
+cpu 4 thread siblings 4-5
+cpu 5 thread siblings 4-5
+cpu 6 thread siblings 6-7
+cpu 7 thread siblings 6-7

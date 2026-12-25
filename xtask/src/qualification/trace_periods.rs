@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Matched active serial period trials. Keep each image and boot distinct.
+use super::super::super::super::{
+    check_child_authority, check_fixed_pressure, live_trace_schedule,
+};
+use super::*;
+
+fn period_receipt(serial: &str, ms: u32, registers: bool) -> Result<()> {
+    let mut markers = serial.lines().filter(|line| {
+        line.starts_with("[rt] lab ")
+            || line.starts_with("[serial_pd] lab ")
+            || line.starts_with("[child-spawn-parent] lab ")
+    });
+    if registers {
+        ensure!(markers.next() == Some("[child-spawn-parent] lab full frame parity"));
+        ensure!(markers.next() == Some("[child-spawn-parent] lab full register reply"));
+    }
+    if ms == 50 {
+        ensure!(markers.next().is_none());
+        return live_trace_schedule(serial);
+    }
+    ensure!(matches!(ms, 49 | 51));
+    ensure!(live_trace_schedule(serial).is_err());
+    let bound = format!(
+        concat!(
+            "[rt] trace SC bound parent collector 2000/50000 serial {}/{} us ",
+            "extra refills priorities 150/225/235"
+        ),
+        ms * 40,
+        ms * 1000
+    );
+    let marker = format!("[rt] lab serial period {ms}ms");
+    ensure!(markers.eq([marker.as_str()]));
+    const DONE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+    const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
+    ensure!(serial
+        .lines()
+        .filter(|l| *l == DONE
+            || *l == INSTALLED
+            || l.starts_with("[rt] trace SC")
+            || l.starts_with("[rt] lab ")
+            || l.starts_with("[rt] paired ")
+            || l.starts_with("[rt] short serial SC")
+            || l.starts_with("[rt] serial 5000/"))
+        .eq([DONE, &bound, &marker, INSTALLED]));
+    Ok(())
+}
+
+#[test]
+fn unequal_periods() -> Result<()> {
+    let dir = archive().join("../trace-periods");
+    let mut seen = BTreeSet::new();
+    let mut images = std::collections::BTreeMap::new();
+    let mut metrics = Vec::new();
+    let mut report = std::collections::BTreeMap::new();
+    let initial = [50, 49, 51, 49, 51, 50, 51, 50, 49]
+        .into_iter()
+        .enumerate()
+        .map(|(i, ms)| (ms, false, i / 3 + 1));
+    let followup = [49, 50, 50, 49, 49, 50]
+        .into_iter()
+        .enumerate()
+        .map(|(i, ms)| (ms, true, i / 2 + 1));
+    for (pos, (ms, registers, round)) in initial.chain(followup).enumerate() {
+        let name = format!("{}{ms}-{round}", if registers { "reg" } else { "" });
+        let raw = read_receipt(&dir, &name, 0)?;
+        let image = trace_image::parse(&raw).context("no launch")?;
+        if let Some(old) = images.insert((ms, registers), image.clone()) {
+            assert_eq!(old, image);
+        } else {
+            ensure!(images
+                .iter()
+                .all(|(period, prior)| *period == (ms, registers) || *prior != image));
+        }
+        let serial = verified_serial(&raw)?;
+        period_receipt(serial, ms, registers)?;
+        assert!(period_receipt(serial, ms, !registers).is_err());
+        check_fixed_pressure(serial, true)?;
+        check_child_authority(serial, false)?;
+        for other in [49, 50, 51] {
+            if ms != other {
+                assert!(period_receipt(serial, other, registers).is_err());
+            }
+        }
+        let (mut row, key) = if ms == 50 && !registers {
+            let (row, key) = measurements(&raw, Profile::Paired)?;
+            tests::reported_metrics(&raw, row, key)?
+        } else {
+            tests::replay_diagnostic(&raw, serial)?
+        };
+        let range = bounds::estimate(&row["publication"], &key[0].1)?.context("missing phase")?;
+        let mut counts = [[0usize; 4]; 2];
+        for (phase, (control, traced)) in key.iter().enumerate() {
+            for (&c, &t) in control.iter().zip(traced) {
+                let bin = usize::from(c >= 1_562_500) + 2 * usize::from(t >= 1_562_500);
+                counts[phase][bin] += 1;
+            }
+        }
+        ensure!(seen.insert(key));
+        report.insert(
+            name.clone(),
+            json!({"ipc":range,"position":pos+1,"long_pairs":counts}),
+        );
+        for metric in ["publication", "batch", "combined"] {
+            row[metric]["run"] = json!(name);
+            metrics.push(row[metric].take());
+        }
+    }
+    assert_eq!(
+        metrics,
+        format!(
+            "{}{}",
+            fs::read_to_string(dir.join("data.jsonl"))?,
+            fs::read_to_string(dir.join("registers.jsonl"))?
+        )
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?
+    );
+    let expected: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    assert_eq!(json!(report), expected);
+    Ok(())
+}
+
+#[test]
+fn reject_conflicting_periods() -> Result<()> {
+    let dir = archive().join("../trace-periods");
+    let raw = read_receipt(&dir, "49-1", 0)?;
+    let serial = verified_serial(&raw)?;
+    period_receipt(serial, 49, false)?;
+    const MARKER: &str = "[rt] lab serial period 49ms";
+    for changed in [
+        serial.replace(MARKER, ""),
+        serial.replace(MARKER, &format!("{MARKER}\n{MARKER}")),
+        serial.replace(MARKER, "[rt] lab serial period 51ms"),
+        serial.replace("1960/49000", "2000/50000"),
+        serial.replace("150/225/235", "150/100/235"),
+        format!("{serial}\n[rt] trace SC unverified"),
+    ] {
+        for ms in [49, 50, 51] {
+            assert!(period_receipt(&changed, ms, false).is_err());
+        }
+    }
+    Ok(())
+}

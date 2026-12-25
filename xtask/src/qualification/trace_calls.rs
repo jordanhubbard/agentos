@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Replay only. Counter reads change scheduling in these private builds.
+#[path = "trace_periods.rs"]
+mod periods;
 #[path = "trace_syscalls.rs"]
 mod syscalls;
 use super::*;
@@ -124,6 +126,12 @@ fn read(name: &str, status: u32) -> Result<String> {
 }
 
 fn read_at(dir: &Path, name: &str, status: u32) -> Result<String> {
+    let raw = read_receipt(dir, name, status)?;
+    ensure!(measurements(&raw, Profile::Paired).is_err());
+    Ok(raw)
+}
+
+fn read_receipt(dir: &Path, name: &str, status: u32) -> Result<String> {
     ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
     let mut raw = String::new();
     GzDecoder::new(fs::File::open(dir.join(format!("{name}.log.gz")))?)
@@ -136,7 +144,6 @@ fn read_at(dir: &Path, name: &str, status: u32) -> Result<String> {
         fs::read_to_string(dir.join(format!("{name}.sha256")))?
             == format!("{hash}  _build/qemu_virt_aarch64/agentos.img\n")
     );
-    ensure!(measurements(&raw, Profile::Paired).is_err());
     Ok(raw)
 }
 

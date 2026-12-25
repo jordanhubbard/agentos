@@ -110,3 +110,4 @@ trace-roundtrip/**/*.patch -text -whitespace
 trace-syscalls/**/*.patch -text -whitespace
 trace-slot/**/*.patch -text -whitespace
 trace-reply/**/*.patch -text -whitespace
+trace-periods/**/*.patch -text -whitespace
