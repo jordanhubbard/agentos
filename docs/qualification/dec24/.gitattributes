@@ -113,3 +113,4 @@ trace-reply/**/*.patch -text -whitespace
 trace-periods/**/*.patch -text -whitespace
 trace-limited/**/*.patch -text -whitespace
 trace-codec/**/*.patch -text -whitespace
+trace-five-ms/**/*.patch -text -whitespace

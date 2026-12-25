@@ -31,6 +31,10 @@ fn period_receipt(serial: &str, ms: u32, registers: bool) -> Result<()> {
     );
     let marker = format!("[rt] lab serial period {ms}ms");
     ensure!(markers.eq([marker.as_str()]));
+    check_period_binding(serial, &bound, &marker)
+}
+
+fn check_period_binding(serial: &str, bound: &str, marker: &str) -> Result<()> {
     const DONE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
     const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
     ensure!(serial
@@ -42,7 +46,7 @@ fn period_receipt(serial: &str, ms: u32, registers: bool) -> Result<()> {
             || l.starts_with("[rt] paired ")
             || l.starts_with("[rt] short serial SC")
             || l.starts_with("[rt] serial 5000/"))
-        .eq([DONE, &bound, &marker, INSTALLED]));
+        .eq([DONE, bound, marker, INSTALLED]));
     Ok(())
 }
 
@@ -211,6 +215,71 @@ fn limited_endpoint_refills() -> Result<()> {
                 .lines()
                 .map(serde_json::from_str::<Value>)
                 .collect::<Result<Vec<_>, _>>()?
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn five_ms_reservations() -> Result<()> {
+    let dir = archive().join("../trace-five-ms");
+    let mut seen = BTreeSet::new();
+    let mut images = std::collections::BTreeMap::new();
+    let mut timing = Vec::new();
+    let mut elapsed = Vec::new();
+    for name in [
+        "serial-1", "both-1", "both-2", "serial-2", "serial-3", "both-3",
+    ] {
+        let (mode, _) = name.split_once('-').unwrap();
+        let raw = read_receipt(&dir, name, 0)?;
+        let image = trace_image::parse(&raw).context("image")?;
+        if let Some(old) = images.insert(mode, image.clone()) {
+            assert_eq!(old, image);
+        }
+        let serial = verified_serial(&raw)?;
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, true)?;
+        ensure!(live_trace_schedule(serial).is_err());
+        for (key, endpoints, role) in [
+            ("serial", "parent collector 2000/50000 serial", "serial"),
+            ("both", "collector 2000/50000 parent serial", "endpoints"),
+        ] {
+            let bound = format!(
+                "[rt] trace SC bound {endpoints} 200/5000 us extra refills priorities 150/225/235"
+            );
+            let marker = format!("[rt] lab {role} period 5ms");
+            assert_eq!(
+                check_period_binding(serial, &bound, &marker).is_ok(),
+                key == mode
+            );
+        }
+        ensure!(measurements(&raw, Profile::Paired).is_err());
+        let (mut row, key) = segment_costs(serial, Profile::Paired)?;
+        ensure!(summaries_match(&raw, &row));
+        for samples in [&key[0].0, &key[0].1] {
+            let count = |threshold| samples.iter().filter(|&&v| v >= threshold).count();
+            elapsed.push(json!([
+                name,
+                count(LONG / 10),
+                count(LONG),
+                samples.iter().copied().map(u64::from).sum::<u64>()
+            ]));
+        }
+        ensure!(seen.insert(key));
+        for field in ["publication", "batch", "combined"] {
+            row[field]["run"] = json!(name);
+            timing.push(row[field].take());
+        }
+    }
+    assert_ne!(images["serial"], images["both"]);
+    for (file, rows) in [("data.jsonl", timing), ("direct.jsonl", elapsed)] {
+        let expected = fs::read_to_string(dir.join(file))?
+            .lines()
+            .map(serde_json::from_str::<Value>)
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(
+            serde_json::from_slice::<Value>(&serde_json::to_vec(&rows)?)?,
+            Value::Array(expected)
         );
     }
     Ok(())

@@ -1,0 +1,5 @@
+#492 Test 200 microseconds every 5 ms on serial alone then both serial and requester.
+Original collector 2 ms every 50 ms. Same 4% reservations, original workload, priorities,
+refill limits, counter and direct/batch/combined costs. Require stable protocol and
+deadline then all six cost checks on three boots before considering promotion.
+Stop on a functional error for diagnosis. No altered schedule can qualify as original.
