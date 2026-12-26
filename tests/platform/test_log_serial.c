@@ -114,6 +114,47 @@ static void check_line_pairs(void)
     puts("PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds");
 }
 
+static void check_tagged_receipts(void)
+{
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    assert(serial_ready && serial_slot == 1);
+    char name[52], line[256], expected[SERIAL_COLLECTOR_WRITE_BYTES + 1];
+    memset(name, 'n', sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
+    memset(line, 'a', sizeof(line) - 1);
+    line[sizeof(line) - 1] = 0;
+    int n = snprintf(expected, sizeof(expected), "\033[36m[%s]\033[0m %s\n", name, line);
+    assert(n == SERIAL_COLLECTOR_WRITE_BYTES);
+    uart_tagged_line(name, line);
+    assert(write_calls == 1 && output_len == (size_t)n);
+    assert(!memcmp(output, expected, output_len));
+    for (size_t i = 0; i < sizeof(shared); ++i) {
+        size_t offset = SERIAL_SHMEM_SLOT_OFFSET(1);
+        if (i < offset || i >= offset + output_len) assert(shared[i] == 0xA5);
+    }
+
+    output_len = 0;
+    truncate_ack = true;
+    uart_tagged_line("t", "once");
+    assert(unconfirmed == 1 && write_calls == 2);
+    uart_tagged_line("t", "withheld");
+    assert(unconfirmed == 2 && write_calls == 3);
+    truncate_ack = false;
+    uart_tagged_line("t", "back");
+    uart_tagged_line("t", "next");
+    const char recovered[] =
+        "\033[36m[t]\033[0m once\n"
+        "\n[log_drain] unconfirmed serial messages=0x00000001\n"
+        "\n[log_drain] unconfirmed serial messages=0x00000002\n"
+        "\033[36m[t]\033[0m back\n"
+        "\033[36m[t]\033[0m next\n";
+    assert(!unconfirmed && write_calls == 6);
+    assert(output_len == sizeof(recovered) - 1 && !memcmp(output, recovered, output_len));
+    puts("PASS: maximum tagged transfer, slot guards and ambiguous tagged receipt recovery");
+}
+
 /* A writer can forge both shared cursors while the collector serves a
  * different ring. A pending turn must resume from its private snapshot. */
 static void check_snapshot_wrap(void)
@@ -233,6 +274,7 @@ int main(void)
 {
     check_concurrent_drain();
     check_line_pairs();
+    check_tagged_receipts();
     check_snapshot_wrap();
     setup();
     log_serial_driver_reserve(0); /* Exercise a nonzero slot and preserve another client's data. */

@@ -509,6 +509,10 @@ collector badge so each formatted line fits in one request. Other writers
 retain the 256-byte limit. Upgrade the driver and drain together. A stalled
 UART can still emit a partial line, and debug output outside the mux is
 outside this serialization boundary.
+With a confirmed open slot and no pending loss report, the collector
+[formats the tagged line in its TX slot](docs/qualification/dec25/trace-slot-output/README.md).
+It waits for the write reply before reusing that space. During channel
+setup or loss reporting it keeps the next line in a private buffer.
 Ring version 3 counts incomplete appends in the second header word and
 preserves the page size. A notification prompts a bounded scan. The drain
 attributes the reported count to the configured slot. Upgrade all producers,

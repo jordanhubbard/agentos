@@ -1807,6 +1807,15 @@ leave a driver slot allocated. The [receipt tests](qualification/dec25/trace-wri
 check framing and recovery. The UART owner is still trusted for truthful
 completion counts.
 
+The collector can write a tagged line directly into its assigned TX slot.
+The slot number comes from a checked OPEN reply. A ring producer supplies
+neither the destination nor the byte count. The synchronous WRITE uses
+the number of bytes formatted, without a terminator. A pending loss
+notice uses the slot first, so the collector keeps the new line private
+until the notice is acknowledged. Failure counts the withheld line too.
+The [slot and receipt tests](qualification/dec25/trace-slot-output/README.md)
+cover the 319-byte boundary and a failed acknowledgement during recovery.
+
 A client appends bounded bytes and signals a send-only notification capability.
 Ordinary appends require no synchronous call. Pending wakeups survive boot ordering
 and a busy consumer, avoiding nameserver/drain call cycles. The drain scans

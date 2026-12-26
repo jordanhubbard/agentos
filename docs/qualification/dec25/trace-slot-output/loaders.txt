@@ -1,0 +1,14 @@
+1938f2d78ed0bec14c5c3f898ea03118807d58e2e4d5738a06aa1a9366b69794  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/irq-window492/active/_build/qemu_virt_aarch64/loader.elf
+  LOAD           0x010000 0x0000000044000000 0x0000000044000000 0x001b5c 0x001b5c R E 0x10000
+  LOAD           0x011b60 0x0000000044001b60 0x0000000044001b60 0x00017e 0x00017e R   0x10000
+  LOAD           0x012000 0x0000000044002000 0x0000000044002000 0x000000 0x004000 RW  0x10000
+eb33d3a0e89981a880729592f9b903351ed71150cab9cc3a51437053b43fb760  -
+457476cc42dcab8526d1fb22681b4f0d0abb9d3d1fb66d44011ec88a5472ff0c  -
+6ebb2c9856f460dab402fa36b4e1eade45adf9436cc6be125bcd7795a5646f42  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/directslot492/active.bin
+68e6e8cae6612225b05d986a3ea2f51cc6ebd8e2d4c1a4c69a4d77c0d3d3ceec  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/statusreply492/proof/_build/qemu_virt_aarch64/loader.elf
+  LOAD           0x010000 0x0000000044000000 0x0000000044000000 0x001b5c 0x001b5c R E 0x10000
+  LOAD           0x011b60 0x0000000044001b60 0x0000000044001b60 0x00017e 0x00017e R   0x10000
+  LOAD           0x012000 0x0000000044002000 0x0000000044002000 0x000000 0x004000 RW  0x10000
+eb33d3a0e89981a880729592f9b903351ed71150cab9cc3a51437053b43fb760  -
+457476cc42dcab8526d1fb22681b4f0d0abb9d3d1fb66d44011ec88a5472ff0c  -
+6ebb2c9856f460dab402fa36b4e1eade45adf9436cc6be125bcd7795a5646f42  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/directslot492/proof.bin

@@ -422,44 +422,51 @@ static void try_serial_init(void)
     }
 }
 
+static char *uart_tx_slot(void)
+{
+    return (char *)serial_shmem_vaddr + SERIAL_SHMEM_SLOT_OFFSET(serial_slot);
+}
+
+/* Synchronous write. Do not touch the slot again until the call returns. */
+static bool uart_send_slot(uint32_t n)
+{
+    sel4_msg_t req = {0}, rep = {0};
+    req.opcode = MSG_SERIAL_WRITE;
+    req.length = 8;
+    data_wr32(req.data, 0, serial_slot);
+    data_wr32(req.data, 4, n);
+#ifdef AGENTOS_LOG_RING_TEST
+    bool injected = reject_next_slot;
+    if (injected) {
+        /* Change only the IPC field, never the transfer page offset. */
+        reject_next_slot = false;
+        data_wr32(req.data, 0, SERIAL_MAX_CLIENTS);
+    }
+#endif
+    if (!serial_output_call(&req, &rep)) return false;
+#ifdef AGENTOS_LOG_RING_TEST
+    if (rep.opcode == SEL4_ERR_BUSY && rep.length == 8u &&
+        data_rd32(rep.data, 0) == SERIAL_ERR_UNAVAILABLE &&
+        data_rd32(rep.data, 4) == 2u)
+        saw_partial_write = true;
+    if (injected)
+        saw_bad_slot = rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4u &&
+            data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT;
+#endif
+    return rep.opcode == SEL4_ERR_OK && rep.length == 8u &&
+           data_rd32(rep.data, 0) == SERIAL_OK && data_rd32(rep.data, 4) == n;
+}
+
 static bool uart_emit(const char *s)
 {
-    uint8_t *shmem = (uint8_t *)serial_shmem_vaddr +
-                     SERIAL_SHMEM_SLOT_OFFSET(serial_slot);
+    char *shmem = uart_tx_slot();
     while (*s) {
         uint32_t n = 0;
-        while (n < SERIAL_COLLECTOR_WRITE_BYTES && s[n]) n++;
-
-        for (uint32_t i = 0; i < n; i++)
-            shmem[i] = (uint8_t)s[i];
-
-        sel4_msg_t req = {0}, rep = {0};
-        req.opcode = MSG_SERIAL_WRITE;
-        req.length = 8;
-        data_wr32(req.data, 0, serial_slot);
-        data_wr32(req.data, 4, n);
-#ifdef AGENTOS_LOG_RING_TEST
-        bool injected = reject_next_slot;
-        if (injected) {
-            /* Change only the IPC field, never the transfer page offset. */
-            reject_next_slot = false;
-            data_wr32(req.data, 0, SERIAL_MAX_CLIENTS);
+        while (n < SERIAL_COLLECTOR_WRITE_BYTES && s[n]) {
+            shmem[n] = s[n];
+            ++n;
         }
-#endif
-        if (!serial_output_call(&req, &rep)) return false;
-#ifdef AGENTOS_LOG_RING_TEST
-        if (rep.opcode == SEL4_ERR_BUSY && rep.length == 8u &&
-            data_rd32(rep.data, 0) == SERIAL_ERR_UNAVAILABLE &&
-            data_rd32(rep.data, 4) == 2u)
-            saw_partial_write = true;
-        if (injected)
-            saw_bad_slot = rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4u &&
-                data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT;
-#endif
-        if (rep.opcode != SEL4_ERR_OK || rep.length != 8u ||
-            data_rd32(rep.data, 0) != SERIAL_OK || data_rd32(rep.data, 4) != n)
-            return false;
-
+        if (!uart_send_slot(n)) return false;
         s += n;
     }
     return true;
@@ -489,14 +496,22 @@ dropped:
 
 static void uart_tagged_line(const char *pd_name, const char *line)
 {
-    char output[SERIAL_COLLECTOR_WRITE_BYTES + 1];
+    /* Opening the channel or reporting loss can itself use the slot.
+     * Keep the line private until those operations have completed. */
+    char local[SERIAL_COLLECTOR_WRITE_BYTES + 1];
+    bool direct = serial_ready && !unconfirmed;
+    char *output = direct ? uart_tx_slot() : local;
     const char *parts[] = {"\033[36m[", pd_name, "]\033[0m ", line, "\n"};
     uint32_t used = 0;
     for (unsigned p = 0; p < 5; p++)
-        for (const char *s = parts[p]; *s && used + 1 < sizeof(output); s++)
+        for (const char *s = parts[p]; *s && used < SERIAL_COLLECTOR_WRITE_BYTES; s++)
             output[used++] = *s;
-    output[used] = 0;
-    uart_puts(output);
+    if (direct) {
+        if (!uart_send_slot(used)) unconfirmed = 1;
+    } else {
+        local[used] = 0;
+        uart_puts(local);
+    }
 }
 
 /* ── Ring drain ─────────────────────────────────────────────────────────────── */

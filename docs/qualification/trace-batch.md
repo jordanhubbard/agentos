@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Direct TX slot formatting](dec25/trace-slot-output/README.md) removes
+an extra scan and copy from ready tagged writes. The host dispatcher
+test ran faster with both compilers. Only one of three updated Arm
+pilots met every cost limit, so the performance gate remains open.
+
 [STATUS transport and batch latency](dec25/trace-shape/README.md)
 covers the four-register reply trial and shorter collector reservation.
 All nine experimental boots passed the protocol and missed costs.
