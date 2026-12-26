@@ -1,258 +1,231 @@
 // SPDX-License-Identifier: BSD-2-Clause
+#define _GNU_SOURCE
 #include "pool.h"
+#include "worker.h"
+#include <errno.h>
 #include <mpi.h>
-enum pool_mode { POOL_SOFTWARE, POOL_V3DV };
-enum { POOL_NODES = 6, POOL_CORES = 4, POOL_MAX_CHUNK = 65535 };
-#include <omp.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <vulkan/vulkan.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
-static _Noreturn void stop(MPI_Comm group, const char *why) {
+extern char **environ;
+static MPI_Comm group;
+static _Noreturn void stop(const char *why) {
   fprintf(stderr, "pool rejected %s\n", why);
+  fflush(stderr);
   MPI_Abort(group, 2);
   abort();
 }
-
 #define REQUIRE(expr)                                                          \
   do {                                                                         \
     if (!(expr))                                                               \
-      stop(group, #expr);                                                      \
+      stop(#expr);                                                             \
   } while (0)
-#define VK(call) REQUIRE((call) == VK_SUCCESS)
 
-static void dispatch(MPI_Comm group, enum pool_mode mode, uint32_t *words,
-                     uint32_t n, const uint32_t *code, size_t bytes) {
-  VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-                           .apiVersion = VK_API_VERSION_1_2};
-  VkInstanceCreateInfo create = {.sType =
-                                     VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-                                 .pApplicationInfo = &app};
-  VkInstance instance;
-  VK(vkCreateInstance(&create, NULL, &instance));
-  uint32_t count = 8;
-  VkPhysicalDevice devices[8], physical = VK_NULL_HANDLE;
-  VK(vkEnumeratePhysicalDevices(instance, &count, devices));
-  for (uint32_t i = 0; i < count; i++) {
-    VkPhysicalDeviceDriverProperties driver = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-    VkPhysicalDeviceProperties2 p = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-        .pNext = &driver};
-    vkGetPhysicalDeviceProperties2(devices[i], &p);
-    if (p.properties.apiVersion < VK_API_VERSION_1_2)
-      continue;
-    if ((mode == POOL_SOFTWARE &&
-         driver.driverID == VK_DRIVER_ID_MESA_LLVMPIPE &&
-         p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) ||
-        (mode == POOL_V3DV && driver.driverID == VK_DRIVER_ID_MESA_V3DV &&
-         p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)) {
-      physical = devices[i];
-      break;
-    }
-  }
-  REQUIRE(physical != VK_NULL_HANDLE);
-  VkQueueFamilyProperties queues[32];
-  count = 32;
-  vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, queues);
-  uint32_t family = 0;
-  while (family < count && !(queues[family].queueFlags & VK_QUEUE_COMPUTE_BIT))
-    ++family;
-  REQUIRE(family < count);
-  float priority = 1;
-  VkDeviceQueueCreateInfo qi = {.sType =
-                                    VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-                                .queueFamilyIndex = family,
-                                .queueCount = 1,
-                                .pQueuePriorities = &priority};
-  VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-                           .queueCreateInfoCount = 1,
-                           .pQueueCreateInfos = &qi};
-  VkDevice device;
-  VK(vkCreateDevice(physical, &di, NULL, &device));
-  VkQueue queue;
-  vkGetDeviceQueue(device, family, 0, &queue);
-
-  size_t size = n * sizeof(*words);
-  VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-                           .size = size,
-                           .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-                           .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
-  VkBuffer buffer;
-  VK(vkCreateBuffer(device, &bi, NULL, &buffer));
-  VkMemoryRequirements req;
-  vkGetBufferMemoryRequirements(device, buffer, &req);
-  VkPhysicalDeviceMemoryProperties mem;
-  vkGetPhysicalDeviceMemoryProperties(physical, &mem);
-  uint32_t type = 0, flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-  for (; type < mem.memoryTypeCount; ++type)
-    if ((req.memoryTypeBits & (1u << type)) &&
-        (mem.memoryTypes[type].propertyFlags & flags) == flags)
-      break;
-  REQUIRE(type < mem.memoryTypeCount);
-  VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-                             .allocationSize = req.size,
-                             .memoryTypeIndex = type};
-  VkDeviceMemory memory;
-  VK(vkAllocateMemory(device, &ai, NULL, &memory));
-  VK(vkBindBufferMemory(device, buffer, memory, 0));
-  void *mapped;
-  VK(vkMapMemory(device, memory, 0, size, 0, &mapped));
-  memcpy(mapped, words, size);
-
-  VkDescriptorSetLayoutBinding binding = {
-      .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-      .descriptorCount = 1,
-      .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
-  VkDescriptorSetLayoutCreateInfo li = {
-      .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-      .bindingCount = 1,
-      .pBindings = &binding};
-  VkDescriptorSetLayout layout;
-  VK(vkCreateDescriptorSetLayout(device, &li, NULL, &layout));
-  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1};
-  VkDescriptorPoolCreateInfo pi = {
-      .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-      .maxSets = 1,
-      .poolSizeCount = 1,
-      .pPoolSizes = &ps};
-  VkDescriptorPool pool;
-  VK(vkCreateDescriptorPool(device, &pi, NULL, &pool));
-  VkDescriptorSetAllocateInfo sai = {
-      .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-      .descriptorPool = pool,
-      .descriptorSetCount = 1,
-      .pSetLayouts = &layout};
-  VkDescriptorSet set;
-  VK(vkAllocateDescriptorSets(device, &sai, &set));
-  VkDescriptorBufferInfo db = {buffer, 0, size};
-  VkWriteDescriptorSet update = {
-      .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-      .dstSet = set,
-      .descriptorCount = 1,
-      .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-      .pBufferInfo = &db};
-  vkUpdateDescriptorSets(device, 1, &update, 0, NULL);
-
-  VkPipelineLayoutCreateInfo pli = {
-      .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-      .setLayoutCount = 1,
-      .pSetLayouts = &layout};
-  VkPipelineLayout pl;
-  VK(vkCreatePipelineLayout(device, &pli, NULL, &pl));
-  VkShaderModuleCreateInfo shader = {
-      .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-      .codeSize = bytes,
-      .pCode = code};
-  VkShaderModule module;
-  VK(vkCreateShaderModule(device, &shader, NULL, &module));
-  VkComputePipelineCreateInfo ci = {
-      .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-      .layout = pl,
-      .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                .stage = VK_SHADER_STAGE_COMPUTE_BIT,
-                .module = module,
-                .pName = "main"}};
-  VkPipeline pipeline;
-  VK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, NULL, &pipeline));
-
-  VkCommandPoolCreateInfo cpi = {.sType =
-                                     VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-                                 .queueFamilyIndex = family};
-  VkCommandPool commands;
-  VK(vkCreateCommandPool(device, &cpi, NULL, &commands));
-  VkCommandBufferAllocateInfo cai = {
-      .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-      .commandPool = commands,
-      .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-      .commandBufferCount = 1};
-  VkCommandBuffer cmd;
-  VK(vkAllocateCommandBuffers(device, &cai, &cmd));
-  VkCommandBufferBeginInfo begin = {
-      .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-      .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-  VK(vkBeginCommandBuffer(cmd, &begin));
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-  vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set,
-                          0, NULL);
-  vkCmdDispatch(cmd, n, 1, 1);
-  VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-                             .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
-                             .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
-  vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                       VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, NULL, 0,
-                       NULL);
-  VK(vkEndCommandBuffer(cmd));
-  VkSubmitInfo submit = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-                         .commandBufferCount = 1,
-                         .pCommandBuffers = &cmd};
-  VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-  VkFence fence;
-  VK(vkCreateFence(device, &fi, NULL, &fence));
-  VK(vkQueueSubmit(queue, 1, &submit, fence));
-  VK(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_C(10000000000)));
-  memcpy(words, mapped, size);
-  vkDestroyFence(device, fence, NULL);
-  vkDestroyCommandPool(device, commands, NULL);
-  vkDestroyPipeline(device, pipeline, NULL);
-  vkDestroyShaderModule(device, module, NULL);
-  vkDestroyPipelineLayout(device, pl, NULL);
-  vkDestroyDescriptorPool(device, pool, NULL);
-  vkDestroyDescriptorSetLayout(device, layout, NULL);
-  vkUnmapMemory(device, memory);
-  vkDestroyBuffer(device, buffer, NULL);
-  vkFreeMemory(device, memory, NULL);
-  vkDestroyDevice(device, NULL);
-  vkDestroyInstance(instance, NULL);
-}
-
-// Only this runtime knows which worker owns each range. Each launch has
-// one trusted transform and at most one operator-provisioned shader.
 static enum pool_mode mode;
 static uint32_t shader[16385], shader_bytes;
-static void execute(const uint32_t control[3], const uint32_t *input,
-                    uint32_t *output) {
-  MPI_Comm group = MPI_COMM_WORLD;
-  int rank;
-  MPI_Comm_rank(group, &rank);
-  uint32_t count = control[0];
-  REQUIRE(count >= POOL_NODES * POOL_CORES &&
-          count <= POOL_NODES * POOL_MAX_CHUNK);
-  REQUIRE(control[1] == CPU_ONLY || control[1] == CPU_THEN_COMPUTE);
-  int counts[POOL_NODES], offsets[POOL_NODES], cursor = 0;
-  for (unsigned i = 0; i < POOL_NODES; ++i) {
-    offsets[i] = cursor;
-    counts[i] = count / POOL_NODES + (i < count % POOL_NODES);
-    cursor += counts[i];
-  }
-  int n = counts[rank];
-  uint32_t *words = calloc(n, sizeof(*words));
-  REQUIRE(words);
-  if (control[2])
-    MPI_Scatterv(input, counts, offsets, MPI_UINT32_T, words, n, MPI_UINT32_T,
-                 0, group);
-  unsigned workers = 0;
-#pragma omp parallel for schedule(static) num_threads(POOL_CORES)              \
-    reduction(| : workers)
-  for (int i = 0; i < n; ++i) {
-    workers |= 1u << omp_get_thread_num();
-    words[i] = pool_transform(words[i], offsets[rank] + i);
-  }
-  REQUIRE(workers == (1u << POOL_CORES) - 1);
-  if (control[1] == CPU_THEN_COMPUTE) {
-    REQUIRE(shader_bytes);
-    dispatch(group, mode, words, n, shader, shader_bytes);
-  }
-  MPI_Gatherv(words, n, MPI_UINT32_T, output, counts, offsets, MPI_UINT32_T, 0,
-              group);
-  free(words);
+static uint32_t generation;
+enum { REQUEST = 1, INPUT, RECEIPT, RESULT };
+
+static void receive(uint32_t *p, int n, int from, int tag) {
+  MPI_Status status;
+  MPI_Recv(p, n, MPI_UINT32_T, from, tag, group, &status);
+  int got;
+  MPI_Get_count(&status, MPI_UINT32_T, &got);
+  REQUIRE(got == n);
 }
 
+// No MPI state is shared with the compute program after exec. This is
+// crash containment for trusted jobs, not a security boundary.
+struct child {
+  pid_t pid;
+  struct work_page *page;
+};
+static struct child start(const uint32_t *h, uint32_t stage,
+                          const uint32_t *input) {
+  int fd = memfd_create("cm5-tile", MFD_CLOEXEC);
+  REQUIRE(fd >= 0 && ftruncate(fd, sizeof(struct work_page)) == 0);
+  struct work_page *page =
+      mmap(NULL, sizeof(*page), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  REQUIRE(page != MAP_FAILED);
+  page->supervisor = getpid();
+  memcpy(page->header, h, sizeof(page->header));
+  page->stage = stage;
+  page->mode = mode;
+  if (stage == CPU_THEN_COMPUTE) {
+    page->shader_bytes = shader_bytes;
+    memcpy(page->shader, shader, shader_bytes);
+  }
+  if (input)
+    memcpy(page->data, input, h[LENGTH] * sizeof(uint32_t));
+  posix_spawn_file_actions_t actions;
+  REQUIRE(!posix_spawn_file_actions_init(&actions));
+  REQUIRE(!posix_spawn_file_actions_adddup2(&actions, fd, WORK_FD));
+  REQUIRE(!posix_spawn_file_actions_addclosefrom_np(&actions, WORK_FD + 1));
+  char *const args[] = {"cm5-tile", "--compute", NULL};
+  pid_t pid;
+  REQUIRE(!posix_spawn(&pid, "/proc/self/exe", &actions, NULL, args, environ));
+  posix_spawn_file_actions_destroy(&actions);
+  close(fd);
+  return (struct child){pid, page};
+}
+
+// Negative means still running. Only a clean exit authorizes publication.
+static int collect(struct child child, int flags) {
+  int status;
+  pid_t result;
+  do
+    result = waitpid(child.pid, &status, flags);
+  while (result < 0 && errno == EINTR);
+  REQUIRE(result >= 0);
+  if (!result)
+    return -1;
+  return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
+                           : 128 + WTERMSIG(status);
+}
+
+static void serve(const uint32_t control[3]) {
+  uint32_t reply[HEADER_WORDS + 1];
+  uint32_t *input = control[2] ? malloc(POOL_MAX_CHUNK * sizeof(*input)) : NULL;
+  REQUIRE(!control[2] || input);
+  for (;;) {
+    receive(reply, HEADER_WORDS, 0, REQUEST);
+    REQUIRE(reply[MAP] == generation);
+    uint32_t n = reply[LENGTH];
+    if (!n)
+      break;
+    REQUIRE(n >= POOL_CORES && n <= POOL_MAX_CHUNK && n <= control[0] &&
+            reply[OFFSET] <= control[0] - n && reply[ATTEMPT] <= 1);
+    if (input)
+      receive(input, n, 0, INPUT);
+    struct child c = start(reply, control[1], input);
+    int status = collect(c, 0);
+    reply[HEADER_WORDS] = status;
+#ifdef CM5_POOL_TEST
+    const char *fault = getenv("CM5_TILE_FAULT");
+    if (fault && !strcmp(fault, "stale") && generation == 5)
+      --reply[MAP];
+#endif
+    MPI_Send(reply, HEADER_WORDS + 1, MPI_UINT32_T, 0, RECEIPT, group);
+    if (!status)
+      MPI_Send(c.page->data, n, MPI_UINT32_T, 0, RESULT, group);
+    munmap(c.page, sizeof(*c.page));
+  }
+  free(input);
+}
+
+struct slot {
+  uint32_t h[HEADER_WORDS];
+  unsigned completed;
+  int offline;
+};
+
+static void schedule(const uint32_t control[3], const uint32_t *input,
+                     uint32_t *output) {
+  uint32_t count = control[0], tiles = count / POOL_CORES;
+  if (tiles > POOL_TILES)
+    tiles = POOL_TILES;
+  // Allocate each interval once. At most one additional entry per tile.
+  uint32_t queue[2 * POOL_TILES][HEADER_WORDS];
+  uint32_t next = 0, tail = tiles, offset = 0, done = 0;
+  for (uint32_t i = 0; i < tiles; i++) {
+    uint32_t n = count / tiles + (i < count % tiles);
+    uint32_t task[] = {generation, offset, n, 0};
+    memcpy(queue[i], task, sizeof(task));
+    offset += n;
+  }
+  struct slot slots[POOL_NODES] = {0};
+  struct child local = {0};
+  while (done < tiles) {
+    unsigned busy = 0;
+    for (int i = 0; i < POOL_NODES; i++) {
+      struct slot *s = &slots[i];
+      if (s->offline)
+        continue;
+      if (!s->h[LENGTH] && next < tail) {
+        memcpy(s->h, queue[next++], sizeof(s->h));
+        const uint32_t *src = input ? input + s->h[OFFSET] : NULL;
+        if (!i)
+          local = start(s->h, control[1], src);
+        else {
+          MPI_Send(s->h, HEADER_WORDS, MPI_UINT32_T, i, REQUEST, group);
+          if (src)
+            MPI_Send(src, s->h[LENGTH], MPI_UINT32_T, i, INPUT, group);
+        }
+      }
+      busy += s->h[LENGTH] != 0;
+    }
+    REQUIRE(busy);
+    int rank = 0;
+    int status = slots[0].h[LENGTH] ? collect(local, WNOHANG) : -1;
+    if (status < 0) {
+      MPI_Status incoming;
+      int ready;
+      MPI_Iprobe(MPI_ANY_SOURCE, RECEIPT, group, &ready, &incoming);
+      if (!ready) {
+        usleep(500);
+        continue;
+      }
+      rank = incoming.MPI_SOURCE;
+      uint32_t receipt[HEADER_WORDS + 1];
+      receive(receipt, HEADER_WORDS + 1, rank, RECEIPT);
+      REQUIRE(slots[rank].h[LENGTH]);
+      if (memcmp(receipt, slots[rank].h, sizeof(slots[rank].h)))
+        stop("stale completion");
+      status = receipt[HEADER_WORDS];
+    }
+    struct slot *s = &slots[rank];
+    if (!status) {
+      uint32_t *dst = output + s->h[OFFSET];
+      if (!rank)
+        memcpy(dst, local.page->data, s->h[LENGTH] * sizeof(*dst));
+      else
+        receive(dst, s->h[LENGTH], rank, RESULT);
+      s->completed++;
+      done++;
+    } else {
+      fprintf(stderr, "map %u offset %u rank %d exit %d attempt %u\n",
+              generation, s->h[OFFSET], rank, status, s->h[ATTEMPT]);
+      if (status < 128)
+        stop("compute rejected task");
+      if (s->h[ATTEMPT])
+        stop("retry exhausted");
+      s->offline = 1;
+      s->h[ATTEMPT] = 1;
+      memcpy(queue[tail++], s->h, sizeof(s->h));
+    }
+    if (!rank)
+      munmap(local.page, sizeof(*local.page));
+    s->h[LENGTH] = 0;
+  }
+  uint32_t finish[HEADER_WORDS] = {generation};
+  for (int i = 1; i < POOL_NODES; ++i)
+    MPI_Send(finish, HEADER_WORDS, MPI_UINT32_T, i, REQUEST, group);
+  printf("{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[", generation,
+         tiles, tail - tiles);
+  for (int i = 0; i < POOL_NODES; i++)
+    printf("%s%u", i ? "," : "", slots[i].completed);
+  puts("]}");
+}
+
+static void execute(const uint32_t control[3], const uint32_t *input,
+                    uint32_t *output) {
+  REQUIRE(++generation);
+  REQUIRE(control[0] >= POOL_NODES * POOL_CORES &&
+          control[0] <= POOL_NODES * POOL_MAX_CHUNK);
+  REQUIRE(control[1] == CPU_ONLY ||
+          (control[1] == CPU_THEN_COMPUTE && shader_bytes));
+  if (output)
+    schedule(control, input, output);
+  else
+    serve(control);
+}
 void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
               uint32_t count) {
-  MPI_Comm group = MPI_COMM_WORLD;
   REQUIRE(count && output && input != output);
   uint32_t control[] = {count, stage, input != NULL};
   MPI_Bcast(control, 3, MPI_UINT32_T, 0, group);
@@ -260,9 +233,11 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
 }
 
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "--compute"))
+    return compute_tile();
   int level, rank, size;
   MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &level);
-  MPI_Comm group = MPI_COMM_WORLD;
+  group = MPI_COMM_WORLD;
   MPI_Comm_rank(group, &rank);
   MPI_Comm_size(group, &size);
   REQUIRE(level >= MPI_THREAD_FUNNELED);

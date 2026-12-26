@@ -10,7 +10,8 @@ uint32_t pool_transform(uint32_t value, uint32_t index);
 
 // Ordered synchronous map. Input may be NULL for index-generated work.
 // Select CPU alone or CPU then the operator-provisioned compute kernel.
-// Separate arrays, 24..393210 words. Failure terminates the dedicated job.
+// Separate arrays, 24..393210 words. A signaled tile may be retried once
+// on another worker. Both stages must be deterministic and side-effect free.
 enum pool_stage { CPU_ONLY, CPU_THEN_COMPUTE };
 void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
               uint32_t count);

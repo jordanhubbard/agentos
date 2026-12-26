@@ -602,12 +602,13 @@ CM5_MPI ?= mpiexec.hydra
 CM5_RUN = timeout -k 5 90 $(CM5_MPI)
 CM5_BIN = $(CM5_LAB)/check
 CM5_SHADER = $(CM5_LAB)/affine.spv
+CM5_SOURCES = tools/cm5-pool/pool.c tools/cm5-pool/compute.c tools/cm5-pool/check.c
 
 .PHONY: build-cm5-pool qualification-cm5-pool
 build-cm5-pool:
 	@mkdir -p "$(CM5_LAB)"
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
-		tools/cm5-pool/pool.c tools/cm5-pool/check.c $(CM5_LIBS) -o "$(CM5_BIN)"
+		$(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)"
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
@@ -630,4 +631,27 @@ qualification-cm5-pool: build-cm5-pool
 			test "$$rc" = 1 && grep -Fq '"verified":false' "$$log" || exit 1;; \
 		esac; \
 		printf '{"fault":"%s","rejected":true}\n' "$$fault"; \
+	done
+	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
+		-DCM5_POOL_TEST $(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)-inject"
+	@set -eu; dir="$(CM5_LAB)"; \
+	for fault in once remote slow twice stale; do \
+		rc=0; log="$$dir/$$fault.log"; result="$$dir/$$fault.out"; \
+		CM5_TILE_FAULT=$$fault $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software "$(CM5_SHADER)" >"$$result" 2>"$$log" || rc=$$?; \
+		case $$fault in \
+		once|remote|slow) \
+			test "$$rc" = 0; test "$$(grep -c '"verified":true' "$$result")" -eq 9; \
+			grep -Fq '"cpu_workers":24,"status":0' "$$result"; \
+			case $$fault in \
+			once) grep -Fq 'map 5 offset 0 rank 0 exit 137 attempt 0' "$$log"; \
+				grep -Fq '"map":5,"tiles":24,"retries":1,"completed":[0,' "$$result";; \
+			remote) grep -Fq 'map 5 offset 8193 rank 1 exit 137 attempt 0' "$$log"; \
+				grep -Eq '"map":5,"tiles":24,"retries":1,"completed":\[[0-9]+,0,' "$$result";; \
+			slow) grep -Fq '"map":5,"tiles":24,"retries":0,"completed":[1,' "$$result";; \
+			esac;; \
+		twice) test "$$rc" = 2; grep -Fq 'pool rejected retry exhausted' "$$log"; \
+			grep -Eq 'map 5 offset 0 rank [1-5] exit 137 attempt 1' "$$log";; \
+		stale) test "$$rc" = 2; grep -Fq 'pool rejected stale completion' "$$log";; \
+		esac; \
+		printf '{"scenario":"%s","passed":true}\n' "$$fault"; \
 	done

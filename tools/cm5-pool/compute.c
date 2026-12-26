@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "pool.h"
+#include "worker.h"
+#include <omp.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vulkan/vulkan.h>
+
+#define REQUIRE(expr)                                                          \
+  do {                                                                         \
+    if (!(expr)) {                                                             \
+      fprintf(stderr, "compute rejected %s\n", #expr);                         \
+      _exit(3);                                                                \
+    }                                                                          \
+  } while (0)
+#define VK(call) REQUIRE((call) == VK_SUCCESS)
+
+static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
+                     const uint32_t *code, size_t bytes) {
+  VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+                           .apiVersion = VK_API_VERSION_1_2};
+  VkInstanceCreateInfo create = {.sType =
+                                     VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+                                 .pApplicationInfo = &app};
+  VkInstance instance;
+  VK(vkCreateInstance(&create, NULL, &instance));
+  uint32_t count = 8;
+  VkPhysicalDevice devices[8], physical = VK_NULL_HANDLE;
+  VK(vkEnumeratePhysicalDevices(instance, &count, devices));
+  for (uint32_t i = 0; i < count; i++) {
+    VkPhysicalDeviceDriverProperties driver = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 p = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+        .pNext = &driver};
+    vkGetPhysicalDeviceProperties2(devices[i], &p);
+    if (p.properties.apiVersion < VK_API_VERSION_1_2)
+      continue;
+    if ((mode == POOL_SOFTWARE &&
+         driver.driverID == VK_DRIVER_ID_MESA_LLVMPIPE &&
+         p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) ||
+        (mode == POOL_V3DV && driver.driverID == VK_DRIVER_ID_MESA_V3DV &&
+         p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)) {
+      physical = devices[i];
+      break;
+    }
+  }
+  REQUIRE(physical != VK_NULL_HANDLE);
+  VkQueueFamilyProperties queues[32];
+  count = 32;
+  vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, queues);
+  uint32_t family = 0;
+  while (family < count && !(queues[family].queueFlags & VK_QUEUE_COMPUTE_BIT))
+    ++family;
+  REQUIRE(family < count);
+  float priority = 1;
+  VkDeviceQueueCreateInfo qi = {.sType =
+                                    VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+                                .queueFamilyIndex = family,
+                                .queueCount = 1,
+                                .pQueuePriorities = &priority};
+  VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+                           .queueCreateInfoCount = 1,
+                           .pQueueCreateInfos = &qi};
+  VkDevice device;
+  VK(vkCreateDevice(physical, &di, NULL, &device));
+  VkQueue queue;
+  vkGetDeviceQueue(device, family, 0, &queue);
+
+  size_t size = n * sizeof(*words);
+  VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+                           .size = size,
+                           .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                           .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+  VkBuffer buffer;
+  VK(vkCreateBuffer(device, &bi, NULL, &buffer));
+  VkMemoryRequirements req;
+  vkGetBufferMemoryRequirements(device, buffer, &req);
+  VkPhysicalDeviceMemoryProperties mem;
+  vkGetPhysicalDeviceMemoryProperties(physical, &mem);
+  uint32_t type = 0, flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  for (; type < mem.memoryTypeCount; ++type)
+    if ((req.memoryTypeBits & (1u << type)) &&
+        (mem.memoryTypes[type].propertyFlags & flags) == flags)
+      break;
+  REQUIRE(type < mem.memoryTypeCount);
+  VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+                             .allocationSize = req.size,
+                             .memoryTypeIndex = type};
+  VkDeviceMemory memory;
+  VK(vkAllocateMemory(device, &ai, NULL, &memory));
+  VK(vkBindBufferMemory(device, buffer, memory, 0));
+  void *mapped;
+  VK(vkMapMemory(device, memory, 0, size, 0, &mapped));
+  memcpy(mapped, words, size);
+
+  VkDescriptorSetLayoutBinding binding = {
+      .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+      .descriptorCount = 1,
+      .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
+  VkDescriptorSetLayoutCreateInfo li = {
+      .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+      .bindingCount = 1,
+      .pBindings = &binding};
+  VkDescriptorSetLayout layout;
+  VK(vkCreateDescriptorSetLayout(device, &li, NULL, &layout));
+  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1};
+  VkDescriptorPoolCreateInfo pi = {
+      .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+      .maxSets = 1,
+      .poolSizeCount = 1,
+      .pPoolSizes = &ps};
+  VkDescriptorPool pool;
+  VK(vkCreateDescriptorPool(device, &pi, NULL, &pool));
+  VkDescriptorSetAllocateInfo sai = {
+      .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+      .descriptorPool = pool,
+      .descriptorSetCount = 1,
+      .pSetLayouts = &layout};
+  VkDescriptorSet set;
+  VK(vkAllocateDescriptorSets(device, &sai, &set));
+  VkDescriptorBufferInfo db = {buffer, 0, size};
+  VkWriteDescriptorSet update = {
+      .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+      .dstSet = set,
+      .descriptorCount = 1,
+      .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+      .pBufferInfo = &db};
+  vkUpdateDescriptorSets(device, 1, &update, 0, NULL);
+
+  VkPipelineLayoutCreateInfo pli = {
+      .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+      .setLayoutCount = 1,
+      .pSetLayouts = &layout};
+  VkPipelineLayout pl;
+  VK(vkCreatePipelineLayout(device, &pli, NULL, &pl));
+  VkShaderModuleCreateInfo shader = {
+      .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+      .codeSize = bytes,
+      .pCode = code};
+  VkShaderModule module;
+  VK(vkCreateShaderModule(device, &shader, NULL, &module));
+  VkComputePipelineCreateInfo ci = {
+      .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+      .layout = pl,
+      .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+                .module = module,
+                .pName = "main"}};
+  VkPipeline pipeline;
+  VK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, NULL, &pipeline));
+
+  VkCommandPoolCreateInfo cpi = {.sType =
+                                     VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+                                 .queueFamilyIndex = family};
+  VkCommandPool commands;
+  VK(vkCreateCommandPool(device, &cpi, NULL, &commands));
+  VkCommandBufferAllocateInfo cai = {
+      .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+      .commandPool = commands,
+      .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+      .commandBufferCount = 1};
+  VkCommandBuffer cmd;
+  VK(vkAllocateCommandBuffers(device, &cai, &cmd));
+  VkCommandBufferBeginInfo begin = {
+      .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+      .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+  VK(vkBeginCommandBuffer(cmd, &begin));
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+  vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set,
+                          0, NULL);
+  vkCmdDispatch(cmd, n, 1, 1);
+  VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                             .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+                             .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
+  vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                       VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, NULL, 0,
+                       NULL);
+  VK(vkEndCommandBuffer(cmd));
+  VkSubmitInfo submit = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+                         .commandBufferCount = 1,
+                         .pCommandBuffers = &cmd};
+  VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+  VkFence fence;
+  VK(vkCreateFence(device, &fi, NULL, &fence));
+  VK(vkQueueSubmit(queue, 1, &submit, fence));
+  VK(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_C(10000000000)));
+  memcpy(words, mapped, size);
+  vkDestroyFence(device, fence, NULL);
+  vkDestroyCommandPool(device, commands, NULL);
+  vkDestroyPipeline(device, pipeline, NULL);
+  vkDestroyShaderModule(device, module, NULL);
+  vkDestroyPipelineLayout(device, pl, NULL);
+  vkDestroyDescriptorPool(device, pool, NULL);
+  vkDestroyDescriptorSetLayout(device, layout, NULL);
+  vkUnmapMemory(device, memory);
+  vkDestroyBuffer(device, buffer, NULL);
+  vkFreeMemory(device, memory, NULL);
+  vkDestroyDevice(device, NULL);
+  vkDestroyInstance(instance, NULL);
+}
+
+int compute_tile(void) {
+  // A process-local timeout bounds the trusted callback and GPU wait.
+  alarm(20);
+  struct stat st;
+  REQUIRE(fstat(WORK_FD, &st) == 0 &&
+          st.st_size == (off_t)sizeof(struct work_page));
+  struct work_page *page =
+      mmap(NULL, sizeof(*page), PROT_READ | PROT_WRITE, MAP_SHARED, WORK_FD, 0);
+  REQUIRE(page != MAP_FAILED);
+  close(WORK_FD);
+  REQUIRE(prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 &&
+          (uint32_t)getppid() == page->supervisor);
+  const uint32_t offset = page->header[OFFSET], n = page->header[LENGTH];
+  REQUIRE(n >= POOL_CORES && n <= POOL_MAX_CHUNK &&
+          offset <= POOL_NODES * POOL_MAX_CHUNK - n);
+  REQUIRE(page->stage == CPU_ONLY || page->stage == CPU_THEN_COMPUTE);
+  unsigned workers = 0;
+#pragma omp parallel for schedule(static) num_threads(POOL_CORES)              \
+    reduction(| : workers)
+  for (uint32_t i = 0; i < n; i++) {
+    workers |= 1u << omp_get_thread_num();
+    page->data[i] = pool_transform(page->data[i], offset + i);
+  }
+  REQUIRE(workers == (1u << POOL_CORES) - 1);
+  if (page->stage == CPU_THEN_COMPUTE) {
+    REQUIRE(page->mode == POOL_SOFTWARE || page->mode == POOL_V3DV);
+    REQUIRE(page->shader_bytes >= 20 &&
+            page->shader_bytes <= sizeof(page->shader) &&
+            page->shader_bytes % 4 == 0);
+    dispatch(page->mode, page->data, n, page->shader, page->shader_bytes);
+  }
+#ifdef CM5_POOL_TEST
+  // Kill after modifying the entire tile. A retry must use original input.
+  const char *fault = getenv("CM5_TILE_FAULT");
+  if (fault && !strcmp(fault, "remote") && page->header[MAP] == 5 &&
+      offset == 8193 && !page->header[ATTEMPT])
+    raise(SIGKILL);
+  if (fault && page->header[MAP] == 5 && offset == 0) {
+    if (!strcmp(fault, "slow"))
+      sleep(2);
+    if (!strcmp(fault, "twice") ||
+        (!strcmp(fault, "once") && !page->header[ATTEMPT]))
+      raise(SIGKILL);
+  }
+#endif
+  return 0;
+}
