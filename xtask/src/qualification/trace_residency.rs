@@ -17,6 +17,10 @@ struct Delays {
 }
 
 fn summarize(csv: &str, direct: &Pair, ipc: &Pair) -> Result<Value> {
+    summarize_for(csv, direct, ipc, 125000)
+}
+
+fn summarize_for(csv: &str, direct: &Pair, ipc: &Pair, requester_ticks: u32) -> Result<Value> {
     ensure!(csv.ends_with('\n') && csv.lines().count() == 200);
     ensure!(ipc.0.len() == 100 && ipc.1.len() == 100);
     let mut budget = String::new();
@@ -72,7 +76,7 @@ fn summarize(csv: &str, direct: &Pair, ipc: &Pair) -> Result<Value> {
             *count += u32::from(delta != 0);
         }
     }
-    let phases = spans(&budget, direct, true)?;
+    let phases = spans_for(&budget, direct, true, requester_ticks)?;
     Ok(json!({
         "phases": phases, "long_ipc": long, "host_events": host,
         "intervening_replies": other, "delays": delays
@@ -117,6 +121,9 @@ fn host_counters_require_both_guest_intervals() -> Result<()> {
     );
     Ok(())
 }
+
+#[path = "trace_admission.rs"]
+mod admission;
 
 #[test]
 #[ignore = "requires marked Arm launches and register captures in SCHED_WORK"]

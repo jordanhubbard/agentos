@@ -1,0 +1,9 @@
+Isolated QEMU Arm lab. Test the pinned seL4 KernelWcetScale simulator
+setting with 1 as the rebuilt control, 2 and 4 as private alternatives.
+The default threshold is 1250 ticks. Wider guards should leave additional
+room after acceptance but may force earlier replenishment and increase
+deadline misses. Keep guest counter, 4% budgets and unchanged full IPC.
+Do not modify pinned SDK files or expected hashes. Compare all three
+locally rebuilt configurations. Require identical configuration except
+scale, all functional checks, deadline and costs for each of three
+pilots to consider further study. No use of pinned-PC observers.

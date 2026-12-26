@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Requester admission](dec25/trace-scaled/README.md) identified 21 long
+returns, all with requester queueing after reply transfer. A longer
+requester period and larger refill list passed direct costs in three
+pilots but missed batch costs. Wider kernel margins also missed.
+
 [Host memory and direct IPC](dec25/trace-resident/README.md) found
 requester queueing in 23 of 26 long IPC intervals across six observed
 boots. Three coincided with a driver queue entry and intervening reply.

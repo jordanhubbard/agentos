@@ -140,6 +140,15 @@ pub(super) fn verify_refills(serial: &str, refills: Option<&str>) -> Result<()> 
 // Counts are per request. The longest individual phase need not account
 // for the whole call, so preserve calls with no phase reaching LONG.
 fn spans(csv: &str, direct: &(Vec<u32>, Vec<u32>), verified: bool) -> Result<[u32; 13]> {
+    spans_for(csv, direct, verified, 125000)
+}
+
+fn spans_for(
+    csv: &str,
+    direct: &(Vec<u32>, Vec<u32>),
+    verified: bool,
+    requester_ticks: u32,
+) -> Result<[u32; 13]> {
     ensure!(csv.lines().count() == 200 && direct.0.len() == 100 && direct.1.len() == 100);
     let mut counts = [0; 13];
     for (i, line) in csv.lines().enumerate() {
@@ -151,7 +160,8 @@ fn spans(csv: &str, direct: &(Vec<u32>, Vec<u32>), verified: bool) -> Result<[u3
         for (side, off) in [1, 6].into_iter().enumerate() {
             let (head, used, attempts, queued, retry) =
                 (v[off], v[off + 1], v[off + 2], v[off + 3], v[off + 4]);
-            ensure!((1..=125000).contains(&head) && attempts > 0);
+            let limit = if side == 0 { requester_ticks } else { 125000 };
+            ensure!((1..=limit).contains(&head) && attempts > 0);
             ensure!((attempts > 1) == (head.saturating_sub(used) < 1250));
             ensure!((attempts > 1) == (retry > 0));
             counts[side] += u32::from(attempts > 1);

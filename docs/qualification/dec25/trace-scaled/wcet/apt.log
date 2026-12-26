@@ -1,0 +1,7 @@
+Get:1 http://archive.ubuntu.com/ubuntu resolute/main amd64 cpp-15-aarch64-linux-gnu amd64 15.2.0-16ubuntu1cross1 [13.3 MB]
+Get:2 http://archive.ubuntu.com/ubuntu resolute/main amd64 cpp-aarch64-linux-gnu amd64 4:15.2.0-5ubuntu1 [5842 B]
+Get:3 http://archive.ubuntu.com/ubuntu resolute/main amd64 gcc-15-aarch64-linux-gnu amd64 15.2.0-16ubuntu1cross1 [26.2 MB]
+Get:4 http://archive.ubuntu.com/ubuntu resolute/main amd64 gcc-aarch64-linux-gnu amd64 4:15.2.0-5ubuntu1 [1216 B]
+Get:5 http://archive.ubuntu.com/ubuntu resolute/main amd64 libgcc-15-dev-arm64-cross all 15.2.0-16ubuntu1cross1 [2742 kB]
+Get:6 http://archive.ubuntu.com/ubuntu resolute-updates/main amd64 binutils-aarch64-linux-gnu amd64 2.46-3ubuntu2.2 [1855 kB]
+Fetched 44.1 MB in 14s (3106 kB/s)

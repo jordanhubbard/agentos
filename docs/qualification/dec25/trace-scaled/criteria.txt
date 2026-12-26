@@ -1,0 +1,9 @@
+5dae9a46. The prior probe associated 23/26 long IPC intervals with
+requester queueing. Test 8 ms per 200 ms at 56 and 248 extra requester
+refills against 2 ms per 50 ms at 56. Same nominal 4% share. Do not
+change collector or serial, priority, pressure, clock, wire protocol,
+notification, deadline or authority. The larger object costs 3072 bytes
+of root memory. Run three rotations with each profile in each position,
+one QEMU at a time. Retain every launch. Require 3/3 protocol and cost
+passes per candidate before considering ordinary qualification.
+No pooling or substitution for the unmodified 30-boot gate.
