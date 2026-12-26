@@ -437,6 +437,15 @@ fn replay_dense() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires paired empty ring collector captures"]
+fn replay_idle() -> Result<()> {
+    replay_clang21(
+        "idle",
+        "6413519a0a7357ede1d266b065c3eaae5af3349f034e0e38c3c05f0a1cc64688",
+    )
+}
+
 fn replay_clang21(name: &str, candidate: &str) -> Result<()> {
     let loader = "de97a022f018155c98dc71b2ee6acd54e54b1eeef1b77c346620b390c58efd6f";
     let stock = "c8c4494bc3d9551f461ce7682cfaca6fa1a1f93f137fb56a6c9bb5651d816c7b";

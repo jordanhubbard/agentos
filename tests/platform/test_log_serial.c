@@ -6,6 +6,15 @@
 #include <platform/log_ring.h>
 #include "log_serial_driver.h"
 
+#ifdef TEST_CONFIGURED_RINGS
+#define AGENTOS_LOG_RINGS
+static const aos_log_config_t fixture = {
+    .count = 2, .clients = {{.name = "alpha"}, {.name = "beta"}}
+};
+#undef AOS_LOG_CONFIG_VA
+#define AOS_LOG_CONFIG_VA ((uintptr_t)&fixture)
+#endif
+
 #define LOG_DRAIN_TEST_CALL log_serial_call
 #include "../../services/log-drain/log_drain.c"
 
@@ -54,6 +63,63 @@ static void setup(void)
     g_serial_ep = 1;
 }
 
+#ifdef AGENTOS_LOG_RINGS
+static void expect_output(const char *text)
+{
+    assert(output_len == strlen(text) && !memcmp(output, text, output_len));
+    output_len = 0;
+}
+
+int main(void)
+{
+    setup();
+    try_serial_init();
+    assert(serial_ready);
+    static aos_log_ring_t sources[2];
+    log_drain_rings_vaddr = (uintptr_t)sources;
+    for (unsigned i = 0; i < 2; ++i) {
+        sources[i].magic = AOS_LOG_MAGIC;
+        assert(get_or_create_ring_state(i, i));
+    }
+    for (unsigned op = OP_LOG_STATUS; op <= OP_LOG_WRITE; ++op) {
+        sel4_msg_t req = {.opcode = op, .length = op == OP_LOG_STATUS ? 0 : 8};
+        sel4_msg_t rep = {.length = 8};
+        assert(log_drain_dispatch_one(1, &req, &rep) == SEL4_ERR_INVALID_OP);
+        assert(!rep.length && ring_count == 2);
+    }
+    aos_log_ring_t *a = &sources[0], *b = &sources[1];
+    a->head = a->tail = AOS_LOG_DATA - 2;
+    assert(aos_log_ring_append(a, "partial", 7) == 7);
+    assert(aos_log_ring_append(b, "kept", 4) == 4);
+    drain_all();
+    drain_all();
+    assert(a->tail == 5 && b->tail == 4);
+    expect_output("");
+    // A loss notice may arrive with no new payload. Discard only A's fragment.
+    a->lost_writes = UINT32_MAX;
+    drain_all();
+    drain_all();
+    expect_output("\033[36m[alpha]\033[0m producer reports incomplete writes=0xffffffff\n");
+    assert(aos_log_ring_append(a, "after\n", 6) == 6);
+    drain_all();
+    expect_output("\033[36m[alpha]\033[0m after\n");
+    assert(aos_log_ring_append(b, " line\n", 6) == 6);
+    a->head = AOS_LOG_DATA;
+    assert(!aos_log_ring_append(a, "bad", 3) && !a->lost_writes);
+    drain_all();
+    drain_all();
+    expect_output("\033[36m[alpha]\033[0m producer reports incomplete writes=0x00000000\n"
+                  "\033[36m[beta]\033[0m kept line\n");
+    assert(a->tail == 11 && b->tail == 10);
+    a->head = a->tail;
+    assert(aos_log_ring_append(a, "fresh\n", 6) == 6);
+    drain_all();
+    expect_output("\033[36m[alpha]\033[0m fresh\n");
+    assert(a->tail == 17 && total_bytes == 29 && !unconfirmed);
+    puts("PASS: empty loss, counter wrap, malformed cursor, private fragments and authority");
+    return 0;
+}
+#else
 static void append_ring(unsigned slot, const char *text)
 {
     ld_ring_header_t *hdr = (ld_ring_header_t *)(rings + slot * RING_SIZE);
@@ -546,3 +612,4 @@ int main(void)
     puts("PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion");
     return 0;
 }
+#endif

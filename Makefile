@@ -1835,6 +1835,11 @@ test-log-ring-host:
 	timeout 10 $(BUILD_TMP_DIR)/test_serial_stall
 	$(CC) -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o $(BUILD_TMP_DIR)/test_log_ring
 	$(BUILD_TMP_DIR)/test_log_ring
+	$(CC) -std=c11 -Wall -Wextra -Werror -Wno-unused-function -fno-strict-aliasing \
+	    -DAGENTOS_TEST_HOST -DTEST_CONFIGURED_RINGS -iquote kernel/agentos-root-task/include \
+	    -I platform/include tests/platform/test_log_serial.c tests/platform/log_serial_driver.c \
+	    -o $(BUILD_TMP_DIR)/test_log_configured
+	timeout 10 $(BUILD_TMP_DIR)/test_log_configured
 
 .PHONY: test-log-collector-fault
 test-log-collector-fault:

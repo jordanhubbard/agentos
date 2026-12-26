@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Idle collector turns](dec26/trace-idle/) passed the one second deadline in
+600 generations. Batch p99 exceeded the limit in all three candidate
+boots. Configured-ring host tests now check loss without new payload.
+
 [Longer requester and serial reservations](dec26/trace-duo/) reduced
 the count of traced batches taking at least 25 ms from 199 to 73 of
 300 per configuration. The number taking at least 100 ms grew from

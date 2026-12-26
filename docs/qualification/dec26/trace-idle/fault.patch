@@ -1,0 +1,11 @@
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -546,7 +546,7 @@
+     volatile aos_log_ring_t *ring = (volatile aos_log_ring_t *)hdr;
+     uint32_t lost = __atomic_load_n(&ring->lost_writes, __ATOMIC_ACQUIRE);
+     cursor->discontinuity = lost != rs->last_loss;
+-    if (cursor->discontinuity) {
++    if (cursor->discontinuity && ring->head != ring->tail) {
+         char notice[] = "producer reports incomplete writes=0x00000000";
+         for (unsigned i = 0; i < 8; i++)
+             notice[sizeof(notice) - 2 - i] = "0123456789abcdef"[(lost >> (4*i)) & 15u];
