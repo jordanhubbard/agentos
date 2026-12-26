@@ -547,8 +547,10 @@ static bool drain_turn(uint32_t slot, log_ring_state_t *rs, drain_cursor_t *curs
     if (!cursor->drained && cursor->discontinuity) remaining--;
 
     while (tail != cursor->head && remaining) {
-        char c = buf[tail % RING_BUF_SIZE];
-        tail = (tail + 1) % RING_BUF_SIZE;
+        /* begin_drain bounded this private cursor. Never reload an
+         * untrusted shared offset between turns of the same snapshot. */
+        char c = buf[tail];
+        if (++tail == RING_BUF_SIZE) tail = 0;
         cursor->drained++;
 
         if (c != '\n') {

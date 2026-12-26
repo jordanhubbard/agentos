@@ -4400,8 +4400,8 @@ pub(crate) fn spawn_qemu_with_guest(
                 ));
             if use_kvm {
                 c.arg("-enable-kvm");
-            } else if arm_tcg == ArmTcg::Fast {
-                c.args(["-accel", "tcg,thread=multi"]);
+            } else if let Some(accelerator) = arm_tcg.accelerator() {
+                c.args(["-accel", accelerator]);
             }
             /*
              * Page-isolated host transport owned by net_pd. Every guest sees

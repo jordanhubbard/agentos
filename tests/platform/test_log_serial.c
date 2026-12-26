@@ -114,6 +114,41 @@ static void check_line_pairs(void)
     puts("PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds");
 }
 
+/* A writer can forge both shared cursors while the collector serves a
+ * different ring. A pending turn must resume from its private snapshot. */
+static void check_snapshot_wrap(void)
+{
+    static const char payload[] = "a\nb\nc\nd\ne\n";
+#define TAGGED(s) "\033[36m[log_drain]\033[0m " s "\n"
+    static const char expected[] =
+        TAGGED("a") TAGGED("b") TAGGED("c") TAGGED("d") TAGGED("e");
+#undef TAGGED
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    log_ring_state_t *rs = get_or_create_ring_state(13, 0);
+    assert(rs && serial_ready);
+    ld_ring_header_t *hdr = (ld_ring_header_t *)rings;
+    for (uint32_t start = 0; start < RING_BUF_SIZE; ++start) {
+        output_len = 0;
+        hdr->head = hdr->tail = start;
+        append_ring(0, payload);
+        uint32_t end = hdr->head;
+        drain_cursor_t cursor;
+        assert(begin_drain(0, rs, &cursor));
+        assert(drain_turn(0, rs, &cursor));
+        assert(cursor.drained == 8 && hdr->tail == start);
+        hdr->head = UINT32_MAX;
+        hdr->tail = RING_BUF_SIZE;
+        assert(!drain_turn(0, rs, &cursor));
+        assert(cursor.drained == sizeof(payload) - 1 && hdr->tail == end);
+        assert(output_len == sizeof(expected) - 1);
+        assert(!memcmp(output, expected, output_len));
+        assert(!begin_drain(0, rs, &cursor));
+    }
+    puts("PASS: private drain cursor at every ring offset across hostile header changes");
+}
+
 enum { RECORDS = 16384, PREFILL = 254 };
 static aos_log_ring_t stream;
 
@@ -198,6 +233,7 @@ int main(void)
 {
     check_concurrent_drain();
     check_line_pairs();
+    check_snapshot_wrap();
     setup();
     log_serial_driver_reserve(0); /* Exercise a nonzero slot and preserve another client's data. */
     uart_puts("release log\n");

@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+[Collector cursor and QEMU threading](dec25/trace-thread/README.md)
+removes redundant remainder operations in the collector. The new
+ordinary campaign passed all costs in 4/30 boots. Of 16 deadline
+misses, 11 occurred before signaling the collector, three at signal
+return, one after it and one in an untraced batch. The OS gate passed
+47 checks. Issue #492 remains open.
+
 [Deadline attribution and requester refills](dec25/trace-prefix/README.md)
 checks for both records from each completed generation before assigning
 a timeout to a later one. The archived campaign retained its nine

@@ -1,0 +1,125 @@
+{
+  "board": "qemu_virt_aarch64",
+  "costs_pass": false,
+  "images": {
+    "image_sha256": "5f23df0eeefd302f559f59932af6e4a7df63bde6d7b60ef0eef71f940ec632fc",
+    "loader_sha256": "1938f2d78ed0bec14c5c3f898ea03118807d58e2e4d5738a06aa1a9366b69794"
+  },
+  "memory": "2G",
+  "protocol_pass": false,
+  "runs": [
+    {
+      "accelerator": "tcg,thread=multi",
+      "capture": "cortex-a57-multi",
+      "cpu": "cortex-a57",
+      "error": "QEMU exited with status exit status: 0 while waiting for required runtime evidence",
+      "protocol_pass": false,
+      "serial_sha256": "bafa6fb0f70dbcf3a2299131882db765f5a3f0ad2145109e3f3fc76fff9a3856",
+      "stable": true
+    },
+    {
+      "accelerator": "tcg,thread=single",
+      "capture": "cortex-a57-single",
+      "cpu": "cortex-a57",
+      "protocol_pass": true,
+      "serial_sha256": "62fa9de1fa422a687a50696725423227b76c22dd2a5c1255021f845277d92ddb",
+      "stable": true,
+      "timing": {
+        "batch": {
+          "baseline_max": 3790805,
+          "baseline_median": 1922615.0,
+          "baseline_p99": 3137482,
+          "calls_per_sample": 64,
+          "hz": 62500000,
+          "median_rate_loss": 0.036781474445299445,
+          "p99_latency_increase": 0.982548107048901,
+          "pairs": 100,
+          "traced_max": 6405225,
+          "traced_median": 1996032.0,
+          "traced_p99": 6220209,
+          "within_cost_target": false
+        },
+        "combined": {
+          "baseline_max": 4049450,
+          "baseline_median": 1925754.5,
+          "baseline_p99": 3804884,
+          "calls_per_sample": 65,
+          "drain_max": 8799613,
+          "drain_p99": 6256033,
+          "hz": 62500000,
+          "median_rate_loss": 0.03810796791386417,
+          "p99_latency_increase": 0.6357697107191704,
+          "pairs": 100,
+          "traced_max": 6407279,
+          "traced_median": 2002048.5,
+          "traced_p99": 6223914,
+          "within_cost_target": false
+        },
+        "costs_pass": false,
+        "direct": {
+          "baseline_max": 1013897,
+          "baseline_median": 2943.0,
+          "baseline_p99": 403870,
+          "calls_per_sample": 1,
+          "direct_components": [
+            {
+              "ipc_median": 2912.5,
+              "ipc_p99": 403800,
+              "post_median": 32.5,
+              "post_p99": 263,
+              "traced": 0
+            },
+            {
+              "ipc_median": 2867.5,
+              "ipc_p99": 279947,
+              "post_median": 150.0,
+              "post_p99": 1631,
+              "traced": 1
+            }
+          ],
+          "hz": 62500000,
+          "median_rate_loss": 0.026141628060886823,
+          "p99_latency_increase": -0.30641047861935766,
+          "p99_phases": [
+            {
+              "generation": 62,
+              "ipc": 403800,
+              "notify": 0,
+              "traced": 0,
+              "validation_and_publish": 70
+            },
+            {
+              "generation": 74,
+              "ipc": 279947,
+              "notify": 0,
+              "traced": 1,
+              "validation_and_publish": 173
+            }
+          ],
+          "pairs": 100,
+          "peak_phases": [
+            {
+              "generation": 25,
+              "ipc": 1013859,
+              "notify": 0,
+              "traced": 0,
+              "validation_and_publish": 38
+            },
+            {
+              "generation": 58,
+              "ipc": 2220887,
+              "notify": 0,
+              "traced": 1,
+              "validation_and_publish": 193
+            }
+          ],
+          "traced_max": 2221080,
+          "traced_median": 3022.0,
+          "traced_p99": 280120,
+          "within_cost_target": true
+        }
+      }
+    }
+  ],
+  "vcpus": 1
+}

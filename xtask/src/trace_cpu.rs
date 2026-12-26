@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Diagnostic CPU portability runs. Never issue a single-board series receipt.
 use super::{
-    batch_costs, check_child_spawn, notification_costs, sha256_file, spawn_qemu_with_guest,
-    trace_image, ChildGuard, TestArgs,
+    batch_costs, check_child_spawn, live_peer_costs, notification_costs, sha256_file,
+    spawn_qemu_with_guest, trace_image, ChildGuard, TestArgs,
 };
 use crate::TracePairOrder;
 use anyhow::{ensure, Context, Result};
@@ -14,13 +14,30 @@ pub(crate) enum ArmTcg {
     Standard,
     Fast,
     TraceA76,
+    TraceSingle,
 }
 
 impl ArmTcg {
     pub(super) fn cpu(self) -> &'static str {
         match self {
-            Self::Standard | Self::Fast => "cortex-a57",
+            Self::Standard | Self::Fast | Self::TraceSingle => "cortex-a57",
             Self::TraceA76 => "cortex-a76",
+        }
+    }
+
+    pub(super) fn accelerator(self) -> Option<&'static str> {
+        match self {
+            Self::TraceSingle => Some("tcg,thread=single"),
+            Self::Fast => Some("tcg,thread=multi"),
+            Self::Standard | Self::TraceA76 => None,
+        }
+    }
+
+    fn capture(self) -> &'static str {
+        match self {
+            Self::TraceSingle => "cortex-a57-single",
+            Self::Fast => "cortex-a57-multi",
+            _ => self.cpu(),
         }
     }
 }
@@ -65,9 +82,19 @@ fn boot(stage: &Path, log: &Path, cpu: ArmTcg, timeout: Duration) -> Result<Valu
     let (_, direct) = check_child_spawn(log, &mut board, timeout, false, false)?;
     drop(board);
     let serial = fs::read_to_string(log)?;
-    let batch = batch_costs(&serial)?;
+    final_timing(&serial, direct)
+}
+
+fn final_timing(serial: &str, direct: Value) -> Result<Value> {
+    // A final write can land between the live marker check and QEMU exit.
+    // Never combine a live direct result with a conflicting saved capture.
+    ensure!(
+        !serial.contains("[child-spawn-parent] FAIL") && live_peer_costs(serial, true)? == direct,
+        "final serial capture contradicts the live child result"
+    );
+    let batch = batch_costs(serial)?;
     let combined =
-        notification_costs(&serial, true, false, false)?.context("missing combined cost")?;
+        notification_costs(serial, true, false, false)?.context("missing combined cost")?;
     let costs_pass = [&direct, &batch, &combined]
         .iter()
         .all(|m| m["within_cost_target"] == true);
@@ -78,6 +105,8 @@ fn models(order: TracePairOrder) -> [ArmTcg; 2] {
     match order {
         TracePairOrder::A57First => [ArmTcg::Standard, ArmTcg::TraceA76],
         TracePairOrder::A76First => [ArmTcg::TraceA76, ArmTcg::Standard],
+        TracePairOrder::SingleFirst => [ArmTcg::TraceSingle, ArmTcg::Fast],
+        TracePairOrder::MultiFirst => [ArmTcg::Fast, ArmTcg::TraceSingle],
     }
 }
 
@@ -98,11 +127,13 @@ pub(super) fn compare(root: &Path, order: TracePairOrder, timeout: Duration) -> 
     let mut runs = Vec::new();
     for model in models(order) {
         let cpu = model.cpu();
-        let log = dir.join(format!("{cpu}.log"));
-        println!("[xtask:test] diagnostic Arm virt CPU {cpu}");
+        let capture = model.capture();
+        let log = dir.join(format!("{capture}.log"));
+        println!("[xtask:test] diagnostic Arm virt CPU {capture}");
         let result = boot(stage.path(), &log, model, timeout);
         let stable = identity.unchanged(stage.path()).unwrap_or(false);
-        let mut row = json!({"cpu":cpu,"stable":stable,"protocol_pass":result.is_ok(),
+        let mut row = json!({"cpu":cpu,"accelerator":model.accelerator(),"capture":capture,
+                             "stable":stable,"protocol_pass":result.is_ok(),
                              "serial_sha256":sha256_file(&log).ok()});
         match result {
             Ok(costs) => row["timing"] = costs,
@@ -133,6 +164,25 @@ pub(super) fn compare(root: &Path, order: TracePairOrder, timeout: Duration) -> 
 mod tests {
     use super::*;
     use clap::Parser;
+
+    #[test]
+    fn final_capture_must_agree_with_live_result() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec25/trace-prefix/full-1");
+        let mut serial = String::new();
+        GzDecoder::new(fs::File::open(archive.join("cortex-a57.log.gz"))?)
+            .take(1024 * 1024)
+            .read_to_string(&mut serial)?;
+        let mut direct = live_peer_costs(&serial, true)?;
+        assert_eq!(final_timing(&serial, direct.clone())?["costs_pass"], true);
+        let late = format!("{serial}\n[child-spawn-parent] FAIL late fault\n");
+        assert!(final_timing(&late, direct.clone()).is_err());
+        direct["traced_p99"] = json!(1);
+        assert!(final_timing(&serial, direct).is_err());
+        Ok(())
+    }
     #[derive(Parser)]
     struct Cli {
         #[command(flatten)]
@@ -168,6 +218,19 @@ mod tests {
             ["cortex-a76", "cortex-a57"]
         );
         assert_eq!(ArmTcg::Fast.cpu(), "cortex-a57");
+        for (order, expected) in [
+            ("single-first", ["tcg,thread=single", "tcg,thread=multi"]),
+            ("multi-first", ["tcg,thread=multi", "tcg,thread=single"]),
+        ] {
+            let pair = models(args(&[order])?.trace_cpu_pair.unwrap());
+            assert_eq!(pair.map(ArmTcg::cpu), ["cortex-a57"; 2]);
+            assert_eq!(pair.map(ArmTcg::accelerator), expected.map(Some));
+            assert_ne!(pair[0].capture(), pair[1].capture());
+        }
+        assert_eq!(
+            models(TracePairOrder::A57First).map(ArmTcg::accelerator),
+            [None; 2]
+        );
         for mode in [None, Some("1"), Some("3"), Some("5"), Some("8")] {
             assert!(validate(&first, mode).is_err());
         }
