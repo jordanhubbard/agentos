@@ -518,6 +518,10 @@ qualification-trace-direct-phases:
 	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::replay_direct_phases) || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test cmd_test::qualification::trace_series::replay_direct_phases ... ok'
 
+.PHONY: qualification-trace-window-replay
+qualification-trace-window-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-window
+qualification-trace-window-replay: BATCH_REPLAY := budget::residency::admission::release::replay_window
+
 .PHONY: qualification-trace-split-replay
 qualification-trace-split-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-budget
 qualification-trace-split-replay: BATCH_REPLAY := budget::residency::admission::release::replay_split
@@ -586,7 +590,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
-qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay qualification-trace-tune-replay qualification-trace-blocks-replay qualification-trace-pack-replay qualification-trace-edges-replay qualification-trace-joint-replay qualification-trace-scan-replay qualification-trace-tags-replay qualification-trace-blend-replay qualification-trace-duo-replay qualification-trace-mid-replay qualification-trace-quick-replay qualification-trace-encoded-replay qualification-trace-split-replay qualification-trace-short-direct-replay qualification-trace-sporadic-irq-replay qualification-trace-exact-replay qualification-trace-merged-replay qualification-trace-dense-replay qualification-trace-idle-replay qualification-trace-fixed-replay:
+qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay qualification-trace-tune-replay qualification-trace-blocks-replay qualification-trace-pack-replay qualification-trace-edges-replay qualification-trace-joint-replay qualification-trace-scan-replay qualification-trace-tags-replay qualification-trace-blend-replay qualification-trace-duo-replay qualification-trace-mid-replay qualification-trace-quick-replay qualification-trace-encoded-replay qualification-trace-window-replay qualification-trace-split-replay qualification-trace-short-direct-replay qualification-trace-sporadic-irq-replay qualification-trace-exact-replay qualification-trace-merged-replay qualification-trace-dense-replay qualification-trace-idle-replay qualification-trace-fixed-replay:
 	@test -n "$$SCHED_WORK"
 	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::$(BATCH_REPLAY)) || { printf "%s\n" "$$report"; exit 1; }; \
 	printf "%s\n" "$$report"; \

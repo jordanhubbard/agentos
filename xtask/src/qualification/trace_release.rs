@@ -212,6 +212,8 @@ fn replay_captures<const N: usize>(
     seen: &mut BTreeSet<TimingKey>,
     unique: &mut BTreeSet<String>,
 ) -> Result<()> {
+    let mut controls = Vec::new();
+    let mut candidates = Vec::new();
     for (driver, expected) in drivers {
         let mut images = Vec::new();
         let mut launches = Vec::new();
@@ -243,6 +245,10 @@ fn replay_captures<const N: usize>(
             println!("DIRECT_CROSSINGS {id} {crossings}");
             let rates = before::direct_rates(&key[0].0, &key[0].1, &ipc.1)?;
             println!("DIRECT_RATES {id} {rates}");
+            println!(
+                "COMBINED_CROSSINGS {id} {}",
+                combined_crossings(&key, &ipc.1)
+            );
             let model = publication_sensitivity(&key, &ipc);
             println!("SENSITIVITY {id} {model}");
             let delays = long_intervals(&key, &ipc);
@@ -256,16 +262,140 @@ fn replay_captures<const N: usize>(
                 tails: Some(recurrence::collect(&key)),
                 ..Default::default()
             });
-            ensure!(seen.insert(key));
+            ensure!(seen.insert(key.clone()));
             images.push(Some(identity));
             println!("PILOT {id} {row}");
+            if driver == "stock" {
+                controls.push((id, key));
+            } else {
+                candidates.push((id, key));
+            }
         }
         require_variant(&images, unique)?;
         let costs = json!({"boots": launches.len(), "all_scopes_passed": cost_passes});
         println!("PILOT_COSTS {driver} {costs}");
         println!("TAILS {driver} {}", recurrence::report(&launches));
     }
+    for (id, key) in candidates {
+        for (control, baseline) in &controls {
+            let comparison = stock_comparison(baseline, &key);
+            println!("STOCK_COMPARISON {id} {control} {comparison}");
+        }
+    }
     Ok(())
+}
+
+// Direct and batch can separately pass even when slow calls coincide.
+// Compare against the plain p99 of sums, not the sum of plain p99s.
+fn combined_crossings(key: &TimingKey, returned: &[u32]) -> Value {
+    let [(plain, direct), (control, batch)] = key;
+    let mut reference: Vec<u64> = plain
+        .iter()
+        .zip(control)
+        .map(|(&a, &b)| u64::from(a) + u64::from(b))
+        .collect();
+    let p99 = *reference.select_nth_unstable(98).1;
+    let crosses = |n: u64| 10 * n >= 11 * p99;
+    let mut rows = Vec::new();
+    for (i, &ipc) in returned.iter().enumerate() {
+        let b = u64::from(batch[i]);
+        let total = b + u64::from(direct[i]);
+        if crosses(total) {
+            rows.push(json!({
+                "generation":i+1, "total":total, "batch":b, "direct_ipc":ipc,
+                "direct_post":direct[i]-ipc, "batch_alone":crosses(b),
+                "without_direct_post":crosses(b+u64::from(ipc))
+            }));
+        }
+    }
+    json!({"plain_p99":p99,"rows":rows})
+}
+
+#[test]
+fn combined_crossings_use_same_generation_and_strict_limit() {
+    let mut key = [
+        (vec![40; 100], vec![40; 100]),
+        (vec![60; 100], vec![60; 100]),
+    ];
+    key[0].0[0] = 80;
+    key[1].0[0] = 20;
+    key[1].1[3] = 70;
+    key[0].1[5] = 51;
+    key[1].1[6] = 110;
+    let mut ipc = vec![39; 100];
+    ipc[5] = 50;
+    let report = combined_crossings(&key, &ipc);
+    assert_eq!(report["plain_p99"], 100);
+    let rows = report["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["generation"], 4);
+    assert_eq!(rows[0]["without_direct_post"], false);
+    assert_eq!(rows[1]["without_direct_post"], true);
+    assert_eq!(rows[1]["batch_alone"], false);
+    assert_eq!(rows[2]["batch_alone"], true);
+}
+
+// A slower plain arm can make a within-boot ratio look better. Show both
+// candidate arms against every original plain control, never pooling
+// boots or feeding cross-boot comparisons into the qualification verdict.
+fn stock_comparison(stock: &TimingKey, candidate: &TimingKey) -> Value {
+    let series = |direct: &[u32], batch: &[u32]| {
+        // Validated by notification_costs. Add within each generation
+        // before sorting. Cross-boot ranks need no generation alignment.
+        let combined = direct.iter().zip(batch).map(|(a, b)| a + b).collect();
+        [direct.to_vec(), batch.to_vec(), combined]
+    };
+    let control = series(&stock[0].0, &stock[1].0);
+    let mut result = json!({});
+    for (arm, times) in [
+        ("plain", series(&candidate[0].0, &candidate[1].0)),
+        ("traced", series(&candidate[0].1, &candidate[1].1)),
+    ] {
+        for (index, (scope, calls)) in [("direct", 1), ("batch", 64), ("combined", 65)]
+            .into_iter()
+            .enumerate()
+        {
+            let stats = crate::cmd_test::summarize_ticks(
+                control[index].clone(),
+                times[index].clone(),
+                calls,
+            );
+            result[arm][scope] = json!({
+                "median_rate_loss":stats["median_rate_loss"],
+                "p99_latency_increase":stats["p99_latency_increase"],
+                "inside_limits":stats["within_cost_target"],
+            });
+        }
+    }
+    result
+}
+
+#[test]
+fn slower_plain_cannot_hide_drift_against_stock() {
+    let stock = [
+        (vec![95; 100], vec![200; 100]),
+        (vec![105; 100], vec![210; 100]),
+    ];
+    let mut candidate = [
+        (vec![100; 100], vec![101; 100]),
+        (vec![105; 100], vec![104; 100]),
+    ];
+    // Different slow generations in each component leave the combined
+    // p99 exactly at the 10% boundary despite both component p99s.
+    candidate[0].1[6] += 15;
+    candidate[1].1[7] += 15;
+    let cross = stock_comparison(&stock, &candidate);
+    assert_eq!(cross["plain"]["direct"]["inside_limits"], false);
+    assert_eq!(cross["traced"]["batch"]["inside_limits"], true);
+    assert_eq!(cross["traced"]["combined"]["inside_limits"], false);
+    assert_eq!(
+        cross["traced"]["combined"]["p99_latency_increase"],
+        220.0 / 200.0 - 1.0
+    );
+    assert_eq!(
+        stock_comparison(&candidate, &candidate)["traced"]["combined"]["inside_limits"],
+        true
+    );
 }
 
 // A new loader build can change its ELF digest without changing the OS.
@@ -627,6 +757,57 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
 }
 
 #[test]
+#[ignore = "requires crossed serial-period and direct-encoding captures"]
+fn replay_window() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let images = [
+        (
+            "stock",
+            "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1",
+        ),
+        (
+            "short",
+            "26614c619150d54e910b9a1baa327465c4acc55fdcf95a52db17088c9c0e942a",
+        ),
+        (
+            "window",
+            "d14d590000526d30d4aa127abc1633aab2ab3779a9a6081fe06cf66b4cb7bc31",
+        ),
+        (
+            "both",
+            "f9e66d25272b14ca9a0ee46d0bc5b34baa8f4e4dfebdee1f0e9036557f4c8289",
+        ),
+    ];
+    replay_captures(
+        &dir,
+        images.map(|(id, image)| (id, Some((loader, image)))),
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )?;
+    let raw = read_receipt(&dir.join("paired"), "both-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "short", "quick", "split"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for (from, to) in [
+        ("1960/49000", "2000/50000"),
+        ("1960/49000", "1960/50000"),
+        ("2000/50000 1960/49000", "1960/49000 2000/50000"),
+        ("56/56/56", "56/55/56"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "both").is_err());
+    }
+    replay_rx(
+        &dir,
+        "both",
+        loader,
+        "31ed6494f6a067e60775f56a09e5868ee44381f77f377087c8b9bd40b27ea4d6",
+    )
+}
+
+#[test]
 #[ignore = "requires fixed-total requester and collector budget captures"]
 fn replay_split() -> Result<()> {
     let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
@@ -841,7 +1022,7 @@ fn replay_slices(
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
     if !matches!(
         profile,
-        "pilot" | "quick" | "mid" | "duo" | "joint" | "blend" | "split"
+        "pilot" | "quick" | "mid" | "duo" | "joint" | "blend" | "split" | "window" | "both"
     ) {
         return checked_schedule(serial, "normal");
     }
@@ -854,6 +1035,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "pilot" => (
             format!("{TRACE_BOUND} serial IRQ bound"),
             TRACE_REFILLS.replace("56/56/56 flags 0/0/0", "120/56/56 flags 1/0/0"),
+        ),
+        "window" | "both" => (
+            TRACE_BOUND.replace("2000/50000", "2000/50000 1960/49000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
         ),
         "split" => (
             TRACE_BOUND.replace("2000/50000", "3000/50000 2000/50000 1000/50000"),

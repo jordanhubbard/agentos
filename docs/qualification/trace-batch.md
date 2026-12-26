@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Short records with a 49 ms serial period](dec26/trace-window/)
+met batch limits on all three combined trials. None met every limit.
+Replay now compares both arms with separate stock boots and identifies
+generations where individually acceptable segments miss in combination.
+
 [Moving CPU time from collector to requester](dec26/trace-budget/)
 preserved all 600 deadlines. Batch p99 missed on all six boots.
 The reader rejects conflicting schedule fragments and checks host
