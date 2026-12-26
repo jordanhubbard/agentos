@@ -152,6 +152,18 @@ fn replay_release() -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires paired compiler tuning captures"]
+fn replay_tune() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_drivers(
+        &dir,
+        ["stock", "tune"],
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )
+}
+
+#[test]
 #[ignore = "requires paired reply reset captures"]
 fn replay_reset() -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
@@ -171,6 +183,7 @@ fn replay_drivers(
 ) -> Result<()> {
     for driver in drivers {
         let mut images = Vec::new();
+        let mut launches = Vec::new();
         for n in 1..=3 {
             let id = format!("{driver}-{n}");
             let raw = read_receipt(&dir.join("paired"), &id, 0)?;
@@ -181,12 +194,19 @@ fn replay_drivers(
             ensure!(!serial.contains("release-edge"));
             let (row, key) = measurements(&raw, Profile::Paired)?;
             let (row, key) = tests::reported_metrics(&raw, row, key)?;
+            launches.push(Launch {
+                boot: n,
+                log_sha256: Some(format!("{:x}", Sha256::digest(raw.as_bytes()))),
+                tails: Some(recurrence::collect(&key)),
+                ..Default::default()
+            });
             ensure!(seen.insert(key));
             images.push(trace_image::parse(&raw));
             println!("PILOT {id} {row}");
         }
         ensure!(trace_image::homogeneous(&images, 3));
         ensure!(unique.insert(images[0].as_ref().unwrap().marker()));
+        println!("TAILS {driver} {}", recurrence::report(&launches));
     }
     Ok(())
 }

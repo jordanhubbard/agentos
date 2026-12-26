@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Compiler pilot and p99 recurrence](dec26/trace-tune/) reports six
+functional boots with six cost misses. Pilot replay now rejects ambiguous
+timing records before parsing the metrics.
+
 [Collector progress](dec25/trace-release/README.md) splits the wait
 using private collector timestamps. Direct WRITE dispatch passed three
 batch pilots but only one boot passed all six costs.

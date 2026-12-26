@@ -150,6 +150,8 @@ mod before;
 mod ceiling;
 #[path = "trace_order.rs"]
 mod order;
+#[path = "trace_recurrence.rs"]
+mod recurrence;
 #[path = "trace_savings.rs"]
 mod savings;
 
@@ -480,6 +482,8 @@ struct Launch {
     #[serde(skip)]
     order: Option<Value>,
     #[serde(skip)]
+    tails: Option<recurrence::Tails>,
+    #[serde(skip)]
     before: Option<Value>,
     #[serde(skip)]
     ceiling: Option<Value>,
@@ -637,7 +641,9 @@ fn read_capture(
             (None, None, None)
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
+    let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
     ensure!(seen.insert(key), "duplicate guest timing series");
+    launch.tails = tails;
     launch.post = post;
     launch.delivery = delivery;
     launch.crossings = crossings;
@@ -728,6 +734,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     )?;
     let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
     if profile == Profile::Paired {
+        fs::write(
+            run.dir.join("recurrence.json"),
+            serde_json::to_vec_pretty(&recurrence::report(&launches))?,
+        )?;
         fs::write(
             run.dir.join("delivery.json"),
             serde_json::to_vec_pretty(&delivery::report(&launches))?,
@@ -971,14 +981,20 @@ mod tests {
         )
         .read_to_string(&mut raw)?;
         let raw = raw.as_str();
-        let (row, _) = measurements(raw, Profile::Paired)?;
+        let (row, key) = measurements(raw, Profile::Paired)?;
         assert!(summaries_match(raw, &row));
+        reported_metrics(raw, row.clone(), key.clone())?;
         let peer = format!("[xtask:test] peer timing {}\n", row["publication"]);
         let batch = format!("[xtask:test] batch timing {}\n", row["batch"]);
         let missing = raw.replace(&peer, "");
         for altered in [
             missing.clone(),
             raw.replace(&peer, &peer.repeat(2)),
+            raw.replacen(
+                "\"baseline_p99\":",
+                "\"baseline_p99\":0,\"baseline_p99\":",
+                1,
+            ),
             raw.replace(&peer, "[xtask:test] peer timing {\n"),
             raw.replace(
                 &peer,
@@ -992,6 +1008,7 @@ mod tests {
             format!("{raw}\n{peer}"),
         ] {
             assert!(!summaries_match(&altered, &row));
+            assert!(reported_metrics(&altered, row.clone(), key.clone()).is_err());
         }
         Ok(())
     }
@@ -1196,18 +1213,11 @@ mod tests {
         row: Value,
         key: TimingKey,
     ) -> Result<(Value, TimingKey)> {
+        ensure!(
+            summaries_match(raw, &row),
+            "pilot timing records disagree with guest measurements"
+        );
         let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
-        for (metric, tag) in [
-            ("publication", "peer"),
-            ("batch", "batch"),
-            ("combined", "paired"),
-        ] {
-            let prefix = format!("[xtask:test] {tag} timing ");
-            let mut lines = raw.lines().filter_map(|l| l.strip_prefix(&prefix));
-            let expected: Value = serde_json::from_str(lines.next().context("missing metric")?)?;
-            assert!(lines.next().is_none());
-            assert_eq!(normalized[metric], expected, "{metric}");
-        }
         Ok((normalized, key))
     }
 
