@@ -137,6 +137,22 @@ worker slot. A duplicate live slot is rejected. Replacement opens a
 fresh connection. The limit of one lost supervisor is an availability
 policy for pure maps, not a quorum or storage ownership mechanism.
 
+The coordinator polls the listener and up to 12 incomplete connections
+together during each admission window. Each candidate has a private
+112-byte greeting and TLS state. Its three-second deadline starts at
+accept and ends earlier if the window closes. A partial greeting does
+not reserve a slot. The coordinator checks identity and availability
+again on a welcome write retry. The first completed admission owns the
+slot. Remaining pending connections close when all slots fill or time
+expires. A full pending table causes immediate refusal of newly accepted
+sockets. Keep the listener on an isolated network. Sustained connection
+pressure can still deny admission.
+
+Each window logs up to 12 individual rejection reasons. Where needed
+one summary reports rejected candidates, excess connections refused
+at capacity and incomplete connections closed at window end. See
+[stalled admission and replacement tests](../../docs/qualification/dec26/cm5-join/).
+
 The protocol uses little-endian 32-bit words. A tile carries a map
 sequence, offset, count, attempt, stage and input flag. The reply repeats
 the first four fields followed by status and, on success, the output.

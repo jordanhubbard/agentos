@@ -127,17 +127,15 @@ static void drop(SSL *s) {
   SSL_free(s);
   close(fd);
 }
-static bool handshake(SSL *s, bool server, int64_t until) {
+static bool handshake(SSL *s, int64_t until) {
   int on = 1;
   CHECK(!setsockopt(SSL_get_fd(s), IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on)));
-  if (!server) {
-    SSL_set_hostflags(s, X509_CHECK_FLAG_NO_WILDCARDS |
-                             X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
-    CHECK(SSL_set1_host(s, "coordinator.cm5"));
-  }
+  SSL_set_hostflags(s, X509_CHECK_FLAG_NO_WILDCARDS |
+                           X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
+  CHECK(SSL_set1_host(s, "coordinator.cm5"));
   for (;;) {
     ERR_clear_error();
-    int rc = server ? SSL_accept(s) : SSL_connect(s);
+    int rc = SSL_connect(s);
     if (rc == 1)
       return SSL_get_verify_result(s) == X509_V_OK &&
              SSL_get0_peer_certificate(s);
@@ -193,9 +191,7 @@ static void setup(const char *directory, const char *mode,
         SSL_CTX_check_private_key(context));
 }
 
-static const char *admit(SSL *s, struct hello *h, int64_t until) {
-  if (!handshake(s, true, until) || !transfer(s, h, sizeof(*h), false, until))
-    return "authentication";
+static const char *validate_hello(SSL *s, const struct hello *h) {
   if (h->slot >= POOL_NODES)
     return "slot";
   char name[32];
@@ -216,43 +212,154 @@ static const char *admit(SSL *s, struct hello *h, int64_t until) {
     for (int i = 0; i < POOL_NODES; i++)
       if (peers[i].tls && !memcmp(peers[i].boot, h->boot, sizeof(h->boot)))
         return "boot";
-  uint32_t welcome = WIRE_VERSION;
-  if (!transfer(s, &welcome, sizeof(welcome), true, until))
+  return NULL;
+}
+
+enum { JOIN_LIMIT = 2 * POOL_NODES };
+struct pending_join {
+  SSL *tls;
+  int64_t expires;
+  struct hello hello;
+  size_t used;
+};
+
+// NULL leaves the socket pending or transfers ownership to peers[].
+// The accept state lets SSL_read drive TLS before any application bytes.
+static const char *advance_join(struct pending_join *j, struct pollfd *p) {
+  SSL *s = j->tls;
+  const struct hello *h = &j->hello;
+  static const uint32_t welcome = WIRE_VERSION;
+  int rc;
+  while (j->used < sizeof(*h)) {
+    if (now() >= j->expires)
+      return "timeout";
+    ERR_clear_error();
+    rc =
+        SSL_read(s, (unsigned char *)&j->hello + j->used, sizeof(*h) - j->used);
+    if (rc <= 0)
+      goto retry;
+    j->used += rc;
+  }
+  if (!SSL_is_init_finished(s) || SSL_get_verify_result(s) != X509_V_OK ||
+      !SSL_get0_peer_certificate(s))
+    return "authentication";
+  // Recheck availability on every write retry. Another connection
+  // could have taken the slot or boot identity while we were polling.
+  const char *reason = validate_hello(s, h);
+  if (reason)
+    return reason;
+  if (now() >= j->expires)
+    return "timeout";
+  ERR_clear_error();
+  rc = SSL_write(s, &welcome, sizeof(welcome));
+  if (rc <= 0)
+    goto retry;
+  if (rc != sizeof(welcome))
     return "welcome";
   peers[h->slot].tls = s;
   memcpy(peers[h->slot].boot, h->boot, sizeof(h->boot));
+  j->tls = NULL;
+  fprintf(stderr, "joined %u after map %u\n", h->slot, generation);
   return NULL;
+
+retry:
+  switch (SSL_get_error(s, rc)) {
+  case SSL_ERROR_WANT_READ:
+    p->events = POLLIN;
+    return NULL;
+  case SSL_ERROR_WANT_WRITE:
+    p->events = POLLOUT;
+    return NULL;
+  default:
+    return j->used == sizeof(*h) ? "welcome" : "authentication";
+  }
 }
 
 // No joins during an in-flight map. A replacement gets a fresh connection
 // and cannot supply any of the previous connection's completions.
 static void join_workers(bool initial) {
   int64_t end = now() + (initial ? DEADLINE : 1500);
-  for (;;) {
-    unsigned live = 0;
-    for (int i = 0; i < POOL_NODES; i++)
-      live += peers[i].tls != NULL;
-    if (live == POOL_NODES)
-      return;
-    if (!await(listener, POLLIN, end)) {
-      CHECK(!initial && live >= POOL_NODES - 1);
-      return;
+  unsigned live = 0;
+  for (int i = 0; i < POOL_NODES; i++)
+    live += peers[i].tls != NULL;
+  if (live == POOL_NODES)
+    return;
+  unsigned rejected = 0, capacity = 0, abandoned = 0;
+  struct pending_join pending[JOIN_LIMIT] = {0};
+  struct pollfd fds[JOIN_LIMIT + 1];
+  fds[JOIN_LIMIT] = (struct pollfd){listener, POLLIN, 0};
+  for (unsigned i = 0; i < JOIN_LIMIT; ++i)
+    fds[i] = (struct pollfd){-1, POLLIN, 0};
+  while (live < POOL_NODES) {
+    int64_t until = end;
+    for (unsigned i = 0; i < JOIN_LIMIT; ++i)
+      if (pending[i].tls && pending[i].expires < until)
+        until = pending[i].expires;
+    int64_t start = now();
+    if (start >= end)
+      break;
+    int rc = poll(fds, JOIN_LIMIT + 1, until > start ? until - start : 0);
+    if (rc < 0 && errno == EINTR)
+      continue;
+    CHECK(rc >= 0);
+    unsigned free_slot = JOIN_LIMIT;
+    for (unsigned i = 0; i < JOIN_LIMIT && live < POOL_NODES; ++i) {
+      struct pending_join *j = &pending[i];
+      if (j->tls) {
+        const char *reason = NULL;
+        if (now() >= j->expires)
+          reason = "timeout";
+        else if (fds[i].revents)
+          reason = advance_join(j, &fds[i]);
+        if (reason) {
+          if (++rejected <= JOIN_LIMIT)
+            fprintf(stderr, "reject %s\n", reason);
+          drop(j->tls);
+          j->tls = NULL;
+        } else if (!j->tls)
+          ++live;
+      }
+      if (!j->tls) {
+        fds[i].fd = -1;
+        free_slot = i;
+      }
     }
+    if (live == POOL_NODES || !(fds[JOIN_LIMIT].revents & POLLIN))
+      continue;
     int fd = accept4(listener, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
-    if (fd < 0 && (errno == EINTR || errno == EAGAIN))
+    if (fd < 0 && (errno == EINTR || errno == EAGAIN || errno == ECONNABORTED))
       continue;
     CHECK(fd >= 0);
+    int on = 1;
+    if (free_slot == JOIN_LIMIT) {
+      ++capacity;
+      close(fd);
+      continue;
+    }
+    if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on))) {
+      ++rejected;
+      close(fd);
+      continue;
+    }
     SSL *s = SSL_new(context);
     CHECK(s && SSL_set_fd(s, fd));
-    struct hello h;
-    int64_t until = now() + HELLO_MS;
-    const char *reason = admit(s, &h, until < end ? until : end);
-    if (reason) {
-      fprintf(stderr, "reject %s\n", reason);
-      drop(s);
-    } else
-      fprintf(stderr, "joined %u after map %u\n", h.slot, generation);
+    SSL_set_accept_state(s);
+    until = now() + HELLO_MS;
+    pending[free_slot] =
+        (struct pending_join){.tls = s, .expires = until < end ? until : end};
+    fds[free_slot] = (struct pollfd){fd, POLLIN, 0};
   }
+  for (unsigned i = 0; i < JOIN_LIMIT; ++i) {
+    if (pending[i].tls) {
+      drop(pending[i].tls);
+      ++abandoned;
+    }
+  }
+  if (capacity || abandoned || rejected > JOIN_LIMIT)
+    fprintf(stderr, "admission map=%u rejected=%u capacity=%u incomplete=%u\n",
+            generation, rejected, capacity, abandoned);
+  if (live != POOL_NODES)
+    CHECK(!initial && live >= POOL_NODES - 1);
 }
 
 static void lost(struct work_queue *q, unsigned i) {
@@ -380,8 +487,8 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
     // Synchronize the external power cut with actual coordinator state.
     const struct slot *victim = &q.slots[2];
     if (!reported && generation == 5 && q.done + 1 == q.tiles &&
-        victim->h[LENGTH] && peers[2].used ==
-            (HEADER_WORDS + 1) * 4 + victim->h[LENGTH] * 2) {
+        victim->h[LENGTH] &&
+        peers[2].used == (HEADER_WORDS + 1) * 4 + victim->h[LENGTH] * 2) {
       printf("CM5_PENDING 2 %u %u %zu %u\n", generation, victim->h[OFFSET],
              peers[2].used, q.done);
       reported = true;
@@ -410,8 +517,32 @@ static int worker(int fd, struct sockaddr_in *addr) {
   }
   SSL *s = SSL_new(context);
   CHECK(s && SSL_set_fd(s, fd));
-  CHECK(handshake(s, false, until));
-  CHECK(transfer(s, &identity, sizeof(identity), true, until));
+  CHECK(handshake(s, until));
+  size_t sent = 0;
+#ifdef CM5_POOL_TEST
+  const char *join_fault = getenv("CM5_SUPERVISOR_FAULT");
+  if (join_fault && (!strcmp(join_fault, "partial-hello") ||
+                     !strcmp(join_fault, "split-hello"))) {
+    sent = sizeof(identity) - 1;
+    CHECK(transfer(s, &identity, sent, true, until));
+  }
+  if (join_fault && !strcmp(join_fault, "partial-hello")) {
+    raise(SIGSTOP);
+    CHECK(await(fd, POLLIN, now() + 1000));
+    uint32_t unexpected;
+    ERR_clear_error();
+    int n = SSL_read(s, &unexpected, sizeof(unexpected));
+    CHECK(n <= 0);
+    int err = SSL_get_error(s, n);
+    CHECK(err == SSL_ERROR_ZERO_RETURN || err == SSL_ERROR_SSL ||
+          err == SSL_ERROR_SYSCALL);
+    fprintf(stderr, "partial hello closed before welcome\n");
+    drop(s);
+    return 0;
+  }
+#endif
+  CHECK(transfer(s, (unsigned char *)&identity + sent, sizeof(identity) - sent,
+                 true, until));
   uint32_t welcome = 0;
   CHECK(transfer(s, &welcome, 4, false, until) && welcome == WIRE_VERSION);
   uint32_t *input = malloc(POOL_MAX_CHUNK * 4);

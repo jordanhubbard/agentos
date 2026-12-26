@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <errno.h>
+#include <poll.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
@@ -157,6 +159,21 @@ static void verify_distribution(const char *file, int failed, int rejoin,
   ASSERT(seen == maps);
 }
 
+static int silent_client(void) {
+  int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  struct sockaddr_in addr = {.sin_family = AF_INET,
+                             .sin_port = htons(atoi(port)),
+                             .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+  ASSERT(fd >= 0 && !connect(fd, (struct sockaddr *)&addr, sizeof(addr)));
+  return fd;
+}
+static void expect_eof(int fd, int ms) {
+  struct pollfd p = {fd, POLLIN, 0};
+  char byte;
+  ASSERT(poll(&p, 1, ms) == 1 && read(fd, &byte, 1) == 0);
+  close(fd);
+}
+
 static void run(const char *name, int rejoin, int stale) {
   scenario = name;
   int wrong = !strcmp(name, "wrong-server");
@@ -176,6 +193,24 @@ static void run(const char *name, int rejoin, int stale) {
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
   fclose(f);
   unsigned workers[6];
+  int stalled = !strcmp(name, "stalled-join");
+  int silent[2] = {-1, -1};
+  unsigned partial = 0;
+  if (stalled) {
+    silent[0] = silent_client();
+    silent[1] = silent_client();
+  }
+  if (!strcmp(name, "join-limit")) {
+    int pending[12];
+    for (int wave = 0; wave < 2; ++wave) {
+      for (unsigned i = 0; i < 12; ++i)
+        pending[i] = silent_client();
+      expect_eof(silent_client(), 1000);
+      for (unsigned i = 0; i < 12; ++i)
+        expect_eof(pending[i], 4000);
+    }
+    ASSERT(matches("reject timeout") == 12 && !matches("joined "));
+  }
   if (!strcmp(name, "repinned")) {
     // Slot one accepts the ordinary executable. Present it first as slot
     // zero using valid credentials for zero. No global allowlist fallback.
@@ -191,6 +226,12 @@ static void run(const char *name, int rejoin, int stale) {
     goto passed;
   }
   wait_for("joined 0 after map 0");
+  if (stalled) {
+    partial = launch("partial", "worker-1", "1", "partial-hello", shader);
+    int status;
+    ASSERT(waitpid(pids[partial], &status, WUNTRACED) == pids[partial] &&
+           WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
+  }
   if (!strcmp(name, "same-boot")) {
     expect(launch("1", "worker-1", "1", NULL, shader), 2);
     wait_for("reject boot");
@@ -230,13 +271,18 @@ static void run(const char *name, int rejoin, int stale) {
   for (int i = 1; i < (missing ? 5 : 6); ++i) {
     char id[] = "worker-0";
     id[7] += i;
-    workers[i] = launch(id + 7, id, id + 7,
-                        i == 1 ? (paused   ? "pause"
-                                  : stale  ? "stale"
-                                  : failed ? "partial"
-                                           : NULL)
-                               : NULL,
-                        shader);
+    const char *fault = NULL;
+    if (i == 1) {
+      if (stalled)
+        fault = "split-hello";
+      else if (paused)
+        fault = "pause";
+      else if (stale)
+        fault = "stale";
+      else if (failed)
+        fault = "partial";
+    }
+    workers[i] = launch(id + 7, id, id + 7, fault, shader);
   }
   if (missing) {
     expect(server, 2);
@@ -245,6 +291,16 @@ static void run(const char *name, int rejoin, int stale) {
     for (unsigned i = 0; i < 5; i++)
       expect(workers[i], 2);
     goto passed;
+  }
+  if (stalled) {
+    wait_for("joined 5 after map 0");
+    for (int i = 0; i < 2; i++)
+      expect_eof(silent[i], 1000);
+    ASSERT(!kill(pids[partial], SIGCONT));
+    expect(partial, 0);
+    ASSERT(occurrences("partial", "partial hello closed before welcome") == 1);
+    ASSERT(matches("joined ") == 6 && matches("reject duplicate") == 0);
+    ASSERT(matches("admission map=0 rejected=0 capacity=0 incomplete=3") == 1);
   }
   if (!strcmp(name, "crash")) {
     expect(server, 137);
@@ -280,8 +336,14 @@ static void run(const char *name, int rejoin, int stale) {
              WIFSTOPPED(status));
     } else if (failed)
       expect(workers[1], 137);
+    int blocked = !strcmp(name, "stalled-rejoin") ? silent_client() : -1;
     if (rejoin)
       workers[1] = launch("replacement", "worker-1", "1", NULL, shader);
+    if (blocked >= 0) {
+      wait_for("joined 1 after map 5");
+      expect_eof(blocked, 1000);
+      wait_for("admission map=5 rejected=0 capacity=0 incomplete=1");
+    }
     int mismatch = !strcmp(name, "wrong-program");
     expect(server, mismatch);
     if (paused) {
@@ -311,6 +373,9 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("lost 1 map 5 offset 8193") == (unsigned)failed);
     ASSERT(matches("\"verified\":true") == 9 && !matches("\"verified\":false"));
     ASSERT(matches("\"maps\":9,\"status\":0") == 1);
+    if (!strcmp(name, "join-limit"))
+      ASSERT(matches("admission map=0 rejected=24 capacity=2 incomplete=0") ==
+             1);
     verify_distribution(file, failed, rejoin, 9);
     if (!strcmp(name, "resume"))
       ASSERT(matches("\"resume\":5,\"restored\":3,\"pending\":21") == 1);
@@ -363,6 +428,8 @@ int main(int argc, char **argv) {
   run("ordinary", 0, 0);
   run("wrong-server", 0, 0);
   bin = argv[1];
+  run("stalled-join", 0, 0);
+  run("join-limit", 0, 0);
   ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
          (int)sizeof(checkpoint));
   ASSERT(!mkdir(checkpoint, 0700));
@@ -376,6 +443,7 @@ int main(int argc, char **argv) {
   run("resume", 0, 0);
   checkpoint[0] = 0;
   run("rejoin", 1, 0);
+  run("stalled-rejoin", 1, 0);
   run("degraded", 0, 0);
   run("stale", 0, 1);
   run("pause", 0, 0);
