@@ -85,7 +85,13 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!slot && request_test())
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
+    unsetenv("CM5_PAUSE_RESTORE");
+    if (!slot && (!strcmp(scenario, "crl-restore") ||
+                  !strcmp(scenario, "restore-expiry")))
+      ASSERT(!setenv("CM5_PAUSE_RESTORE", "1", 1));
     unsetenv("CM5_BUFFER_SHIFT");
+    if (!slot && !strcmp(scenario, "restore-expiry"))
+      ASSERT(!setenv("CM5_BUFFER_SHIFT", "-24", 1));
     if (!slot && !strncmp(scenario, "shift", 5))
       ASSERT(!setenv("CM5_BUFFER_SHIFT", scenario + 5, 1));
     unsetenv("CM5_WORKER_DIGESTS");
@@ -275,14 +281,15 @@ static void run(const char *name, int rejoin, int stale) {
   if (strstr(name, "expiry")) {
     int stopped = !strcmp(name, "paused-expiry");
     int acceptance = acceptance_test();
-    int pause = stopped || acceptance;
+    int restore = !strcmp(name, "restore-expiry");
+    int pause = stopped || acceptance || restore;
     ASSERT(getenv("CM5_TEST_END"));
     time_t end = atol(getenv("CM5_TEST_END"));
     workers[0] = launch("0", "worker-0", "0", name, shader);
     wait_for("joined 0 after map 0");
     for (int i = 1; i <= 6; ++i) {
       if (i == (pause ? 6 : 1)) {
-        pid_t pid = pids[acceptance ? server : workers[0]];
+        pid_t pid = pids[stopped ? workers[0] : server];
         if (pause) {
           int status;
           ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
@@ -307,6 +314,12 @@ static void run(const char *name, int rejoin, int stale) {
              matches("\"retries\":1,") == 1 && matches("\"verified\":true") == 9);
       for (int i = 1; i < 6; ++i)
         expect(workers[i], 0);
+    } else if (restore) {
+      ASSERT(matches("paused during restored tile verification") == 1 &&
+             matches("credential expired before restore") == 1 &&
+             matches("restore output untouched") == 1 &&
+             !matches("\"resume\":") && !matches("\"map\":"));
+      cleanup();
     } else {
       ASSERT(matches(acceptance ? "credential expired before acceptance"
                                 : "credential expired before dispatch") == 1 &&
@@ -765,6 +778,7 @@ int main(int argc, char **argv) {
          (argc == 5 &&
           (!strcmp(argv[4], "expiry") || !strcmp(argv[4], "paused-expiry") ||
            !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
+           !strcmp(argv[4], "restore-expiry") ||
            !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
            !strcmp(argv[4], "same-boot") || !strcmp(argv[4], "deadlines") ||
            !strcmp(argv[4], "buffers") || !strcmp(argv[4], "requests") ||
@@ -805,6 +819,12 @@ int main(int argc, char **argv) {
   }
   if (argc == 5 && strstr(argv[4], "expiry")) {
     bin = argv[1];
+    if (!strcmp(argv[4], "restore-expiry")) {
+      ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
+             (int)sizeof(checkpoint));
+      ASSERT(!mkdir(checkpoint, 0700));
+      run("shift24", 0, 0);
+    }
     run(argv[4], 0, 0);
     return 0;
   }

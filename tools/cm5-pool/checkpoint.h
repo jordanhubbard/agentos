@@ -20,5 +20,6 @@ void checkpoint_advance(const struct crl_revision *revision);
 void checkpoint_enroll(const struct member_roster *roster);
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
                         const uint32_t *input, uint32_t *output,
-                        const void *profile, size_t profile_bytes);
+                        const void *profile, size_t profile_bytes,
+                        void (*authorize)(void));
 void checkpoint_save(const uint32_t *header, const uint32_t *output);

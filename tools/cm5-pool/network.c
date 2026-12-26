@@ -59,7 +59,9 @@ static struct {
   struct member_roster roster;
 } policy;
 static bool restored_roster;
-// Keep one reference per admitted slot even after its socket disappears.
+// Retain each verified path across disconnects. The leaf pointers borrow
+// the first element of the corresponding chain.
+static STACK_OF(X509) *member_chains[POOL_NODES];
 static X509 *members[POOL_NODES];
 
 static bool fingerprint(X509 *cert, unsigned char out[32]) {
@@ -92,7 +94,7 @@ static bool role_leaf(X509 *cert, const char *name) {
 
 static void release_members(void) {
   for (unsigned i = 0; i < POOL_NODES; ++i)
-    X509_free(members[i]);
+    sk_X509_pop_free(member_chains[i], X509_free);
 }
 
 static void configure_workers(const char *path) {
@@ -152,15 +154,36 @@ static bool current_cert(const X509 *cert, time_t at) {
   return cert && X509_cmp_time(X509_get0_notBefore(cert), &at) < 0 &&
          X509_cmp_time(X509_get0_notAfter(cert), &at) > 0;
 }
-static bool credentials_current(SSL *s) {
-  time_t at = time(NULL);
-  STACK_OF(X509) *chain = SSL_get0_verified_chain(s);
+static bool chain_current(STACK_OF(X509) *chain, time_t at) {
   int count = sk_X509_num(chain);
-  bool valid = at != (time_t)-1 && count > 0 &&
-               current_cert(SSL_get_certificate(s), at);
+  bool valid = count > 0;
   for (int i = 0; valid && i < count; ++i)
     valid = current_cert(sk_X509_value(chain, i), at);
   return valid;
+}
+static bool credentials_current(SSL *s) {
+  time_t at = time(NULL);
+  return at != (time_t)-1 && current_cert(SSL_get_certificate(s), at) &&
+         chain_current(SSL_get0_verified_chain(s), at);
+}
+
+// A restored tile is bound to the job roster, not an individual worker.
+// Even a completely cached map must cross an authorization boundary.
+static void authorize_restore(void) {
+  X509 *local = SSL_CTX_get0_certificate(context);
+  if (!revocation_allowed_set(SSL_CTX_get_cert_store(context), local, members,
+                              POOL_NODES)) {
+    fprintf(stderr, "revocation policy denied before restore\n");
+    exit(2);
+  }
+  time_t at = time(NULL);
+  bool valid = at != (time_t)-1 && current_cert(local, at);
+  for (unsigned i = 0; valid && i < POOL_NODES; ++i)
+    valid = chain_current(member_chains[i], at);
+  if (!valid) {
+    fprintf(stderr, "credential expired before restore\n");
+    exit(2);
+  }
 }
 static bool allowed_session(SSL *s) {
   X509 *peer = SSL_get0_peer_certificate(s);
@@ -356,12 +379,14 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
     goto retry;
   if (rc != sizeof(*welcome))
     return "welcome";
-  if (!members[h->slot]) {
-    members[h->slot] = SSL_get1_peer_certificate(s);
-    CHECK(members[h->slot]);
-    if (!restored_roster)
-      CHECK(fingerprint(members[h->slot], policy.roster.workers[h->slot]));
-  }
+  STACK_OF(X509) *chain = X509_chain_up_ref(SSL_get0_verified_chain(s));
+  CHECK(chain && sk_X509_num(chain) > 0 &&
+        X509_cmp(sk_X509_value(chain, 0), SSL_get0_peer_certificate(s)) == 0);
+  if (!members[h->slot] && !restored_roster)
+    CHECK(fingerprint(sk_X509_value(chain, 0), policy.roster.workers[h->slot]));
+  sk_X509_pop_free(member_chains[h->slot], X509_free);
+  member_chains[h->slot] = chain;
+  members[h->slot] = sk_X509_value(chain, 0);
   peers[h->slot].tls = s;
   memcpy(peers[h->slot].boot, h->boot, sizeof(h->boot));
   j->tls = NULL;
@@ -642,7 +667,8 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   CHECK(++generation);
   struct work_queue q;
   partition(&q, generation, count);
-  checkpoint_restore(&q, stage, count, input, output, &policy, sizeof(policy));
+  checkpoint_restore(&q, stage, count, input, output, &policy, sizeof(policy),
+                     authorize_restore);
 #ifdef CM5_BOARD_LOSS
   bool reported = false;
 #endif

@@ -36,6 +36,7 @@ static void crl_case(const char *name, const char *initial,
   int worker = !strcmp(name, "crl-worker");
   int accept = acceptance_test();
   int resume = !strcmp(name, "crl-resume");
+  int restore = !strcmp(name, "crl-restore");
   int success = worker || resume || !strcmp(name, "crl-refresh");
   unsigned slots[6];
   slots[0] =
@@ -49,14 +50,14 @@ static void crl_case(const char *name, const char *initial,
     goto passed;
   }
   wait_for("joined 0 after map 0");
-  if (!worker && !accept)
+  if (!worker && !accept && !restore)
     install_list(update);
   for (unsigned i = 1; i < 6; ++i) {
     char id[] = "worker-0";
     id[7] += i;
     slots[i] = launch(id + 7, id, id + 7, NULL, shader);
   }
-  if (worker || accept) {
+  if (worker || accept || restore) {
     pid_t pid = pids[worker ? slots[0] : server];
     int status;
     ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
@@ -73,6 +74,12 @@ static void crl_case(const char *name, const char *initial,
            matches("\"retries\":1,") == (unsigned)worker);
     if (worker)
       ASSERT(occurrences("0", "revocation policy denied before execution"));
+  } else if (restore) {
+    ASSERT(matches("paused during restored tile verification") == 1);
+    ASSERT(matches("revocation policy denied before restore") == 1);
+    ASSERT(!matches("\"resume\":") && !matches("\"map\":") &&
+           !matches("\"verified\":"));
+    cleanup();
   } else {
     ASSERT(!matches("\"map\":") &&
            matches(accept ? "revocation policy denied before acceptance"
@@ -112,4 +119,6 @@ static void test_revocation(void) {
   crl_case("crl-interrupted", "fresh", NULL);
   ASSERT(!unlink(pending));
   crl_case("crl-resume", "fresh", "fresh");
+  crl_case("crl-restore", "fresh", "revoked");
+  crl_case("crl-restore-rollback", "fresh", NULL);
 }

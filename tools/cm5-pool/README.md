@@ -465,6 +465,16 @@ external effects out of the replayed code. Expect repeated progress output.
 Use a fresh directory to restart from scratch. Preserve a rejected
 directory for diagnosis. Never share one across jobs or tenants.
 
+On a [checkpoint hit](../../docs/qualification/dec26/cm5-restore/) the
+coordinator checks all restored tiles in a private map buffer. Before
+copying any restored range it checks the coordinator certificate and all
+six admitted worker chains for expiry. With CM5_CRL it also checks all
+seven leaves against one signed list. A tile carries no worker identity,
+so even a disconnected member remains part of this decision. A failure
+stops recovery. Keep the checkpoint for investigation. Reserve four
+additional bytes per map word (at most 1,572,840 bytes) for staging.
+Policy changes after this decision cannot recall published results.
+
 The [checkpoint implementation](checkpoint.c) takes an exclusive advisory
 directory lock. Each complete reply gets a SHA-256 checksum covering the
 coordinator profile (boot ID, executable, shader and ordered roster), input,
@@ -479,8 +489,8 @@ across all maps. Retention and cleanup belong to the operator.
 The lock only coordinates cooperating processes using that directory.
 Local storage contains plaintext outputs. Checksums detect accidental
 damage and incompatible replay. A malicious writer could replace data
-and recompute checksums. Completed replies are stored before application
-validation, so repeat result checks on replay. Synchronous disk writes
+and recompute checksums. The coordinator calls pool_verify before saving a
+reply and repeats that check during recovery. Synchronous disk writes
 can delay other connections and trigger deadlines. This scheme provides
 neither host failover nor protection against duplicate external effects.
 See the [fault tests](../../docs/qualification/dec25/cm5-recovery/).

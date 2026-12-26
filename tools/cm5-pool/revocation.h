@@ -29,7 +29,10 @@ static bool verify_leaf(X509_STORE *store, STACK_OF(X509_CRL) * lists,
   return valid;
 }
 
-static bool revocation_allowed(X509_STORE *store, X509 *local, X509 *peer) {
+// One policy snapshot for the whole decision, even if the operator
+// replaces the file while we walk the job roster.
+static bool revocation_allowed_set(X509_STORE *store, X509 *local,
+                                   X509 *const *peers, unsigned count) {
   if (!crl_path)
     return true;
   static unsigned char data[65536];
@@ -67,11 +70,15 @@ static bool revocation_allowed(X509_STORE *store, X509 *local, X509 *peer) {
       memcpy(latest.hash, digest, sizeof(digest));
       checkpoint_advance(&latest);
     }
-    if (peer)
-      valid = verify_leaf(store, lists, peer);
+    for (unsigned i = 0; valid && i < count; ++i)
+      valid = verify_leaf(store, lists, peers[i]);
   }
   ASN1_INTEGER_free(number);
   sk_X509_CRL_free(lists);
   X509_CRL_free(crl);
   return valid;
+}
+
+static bool revocation_allowed(X509_STORE *store, X509 *local, X509 *peer) {
+  return revocation_allowed_set(store, local, &peer, peer ? 1 : 0);
 }

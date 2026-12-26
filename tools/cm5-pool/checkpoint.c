@@ -185,15 +185,17 @@ void checkpoint_save(const uint32_t *h, const uint32_t *output) {
 
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
                         const uint32_t *input, uint32_t *output,
-                        const void *profile, size_t profile_bytes) {
+                        const void *profile, size_t profile_bytes,
+                        void (*authorize)(void)) {
   if (dir < 0)
     return;
   const uint32_t fields[] = {1, stage, count, input != NULL};
   digest(map_key, profile, profile_bytes, fields, sizeof(fields), input,
          input ? count * 4 : 0);
-  // Compact pending tasks backwards so retries can still append at tail.
-  uint32_t *words = malloc(POOL_MAX_CHUNK * sizeof(*words));
-  REQUIRE(words);
+  // Keep restored bytes private through the last verifier callback. Only
+  // allocate staging space if this map actually has a checkpoint.
+  uint32_t *staged = NULL;
+  bool present[POOL_TILES] = {false};
   uint32_t map = q->tasks[0][MAP];
   q->next = q->tiles;
   for (unsigned i = q->tiles; i-- > 0;) {
@@ -201,24 +203,36 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
     char name[48];
     filename(name, h);
     int fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0 && errno == ENOENT) {
-      if (--q->next != i)
-        memcpy(q->tasks[q->next], h, sizeof(q->tasks[i]));
+    if (fd < 0 && errno == ENOENT)
       continue;
-    }
     struct stat st;
     unsigned char stored[32], actual[32];
     REQUIRE(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
             st.st_size == (off_t)(sizeof(stored) + 4 * h[LENGTH]));
+    if (!staged) {
+      staged = malloc(count * sizeof(*staged));
+      REQUIRE(staged);
+    }
+    uint32_t *words = staged + h[OFFSET];
     FILE *fp = fdopen(fd, "rb");
     REQUIRE(fp && fread(stored, 1, sizeof(stored), fp) == sizeof(stored) &&
             fread(words, 4, h[LENGTH], fp) == h[LENGTH] && !fclose(fp));
     checksum(actual, h, words);
     REQUIRE(!memcmp(actual, stored, sizeof(actual)));
     REQUIRE(pool_verify(stage, input, h[OFFSET], words, h[LENGTH]));
-    memcpy(output + h[OFFSET], words, h[LENGTH] * sizeof(*words));
+    present[i] = true;
   }
-  free(words);
+  if (staged)
+    authorize();
+  // Compact pending tasks backwards so retries can still append at tail.
+  for (unsigned i = q->tiles; i-- > 0;) {
+    const uint32_t *h = q->tasks[i];
+    if (present[i])
+      memcpy(output + h[OFFSET], staged + h[OFFSET], h[LENGTH] * sizeof(*staged));
+    else if (--q->next != i)
+      memcpy(q->tasks[q->next], h, sizeof(q->tasks[i]));
+  }
+  free(staged);
   q->done = q->next;
   printf("{\"resume\":%u,\"restored\":%u,\"pending\":%u}\n", map, q->done,
          q->tiles - q->done);

@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "pool.h"
 #include <stdio.h>
+#ifdef CM5_POOL_TEST
+#include <signal.h>
+static uint32_t arena[72];
+static void check_unpublished(void) {
+  for (unsigned i = 0; i < 24; ++i)
+    if (arena[i] != 0)
+      return;
+  fprintf(stderr, "restore output untouched\n");
+}
+#endif
 #include <stdlib.h>
 
 uint32_t pool_shader_probe(uint32_t lane, uint32_t *word) {
@@ -14,6 +24,15 @@ uint32_t pool_transform(uint32_t value, uint32_t index) {
 
 int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
                 const uint32_t *tile, uint32_t count) {
+#ifdef CM5_POOL_TEST
+  // Restart visits the tiles backwards. Stop at the last one in map 1.
+  static int paused;
+  if (!offset && !paused && getenv("CM5_PAUSE_RESTORE")) {
+    paused = 1;
+    fprintf(stderr, "paused during restored tile verification\n");
+    raise(SIGSTOP);
+  }
+#endif
   for (uint32_t j = 0; j < count; j++) {
     uint32_t i = offset + j;
     uint32_t expected = pool_transform(input ? input[i] : 0, i);
@@ -33,7 +52,10 @@ int pool_main(void) {
     long shift = strtol(layout, &end, 10);
     if (!*layout || *end || shift < -24 || shift > 24)
       return 1;
-    uint32_t arena[72] = {0}, *in = arena + 24, *out = in + shift;
+    uint32_t *in = arena + 24, *out = in + shift;
+    if (shift == -24 && getenv("CM5_PAUSE_RESTORE") &&
+        atexit(check_unpublished))
+      return 1;
     for (unsigned i = 0; i < 24; ++i)
       in[i] = i + 1;
     pool_map(CPU_ONLY, in, out, 24);
