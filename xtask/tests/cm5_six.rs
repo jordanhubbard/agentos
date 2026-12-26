@@ -43,6 +43,9 @@ fn check_case(dir: &Path, field: bool, failed: bool, boots: &mut BTreeSet<String
     );
     let cut = failed.then_some(if field { 2 } else { 5 });
     let consoles = read_consoles(dir, failed, 0, boots)?;
+    if case == "six-current" {
+        check_lists(&consoles, false)?;
+    }
     let root = &consoles[6];
     ensure!(root.contains("reboot: Power down"));
     let rejections = root.lines().filter(|line| line.starts_with("reject "));
@@ -281,27 +284,58 @@ fn read_consoles(
     Ok(consoles)
 }
 
-fn denied(logs: &[String]) -> Result<()> {
+fn check_lists(logs: &[String], revoked: bool) -> Result<()> {
+    for (slot, log) in logs.iter().enumerate() {
+        let expected = if revoked && slot == 2 {
+            "CM5_CRL_ACCEPTED 16"
+        } else {
+            "CM5_CRL_ACCEPTED 17"
+        };
+        let mut events = log.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+        ensure!(events.next() == Some(expected), "slot {slot} list");
+        let mut lists = log.lines().filter(|s| s.starts_with("CM5_CRL_ACCEPTED"));
+        ensure!(lists.next() == Some(expected));
+        if slot == 0 {
+            ensure!(events.any(|s| s == "CM5_ATTEMPT wrong-slot"));
+            ensure!(events.next() == Some(expected));
+            ensure!(lists.next() == Some(expected));
+        }
+        ensure!(lists.next().is_none());
+    }
+    Ok(())
+}
+
+fn denied(logs: &[String], revoked: bool) -> Result<()> {
     ensure!(logs.len() == 7);
+    if revoked {
+        check_lists(logs, true)?;
+    }
+    let application = |line: &&str| !revoked || !line.starts_with("CM5_CRL_ACCEPTED ");
     let server = &logs[6];
     let mut admission = server
         .lines()
+        .filter(application)
         .skip_while(|s| *s != "CM5_LINKS_READY")
         .skip(1);
     ensure!(admission.next() == Some(r#"{"port":5306}"#));
     let mut joined = BTreeSet::new();
     let mut refused = 0;
+    let mut withdrawals = 0;
     for line in admission.by_ref().take(7) {
         if line.starts_with("joined ") {
             ensure!(joined.insert(line));
         } else if line.starts_with("reject ") {
-            ensure!(line == "reject identity");
+            match line {
+                "reject identity" => (),
+                "reject revocation" => withdrawals += 1,
+                _ => anyhow::bail!("unexpected rejection {line}"),
+            }
             refused += 1;
         } else {
             anyhow::bail!("unexpected admission event {line}");
         }
     }
-    ensure!(refused == 2 && joined.len() == 5);
+    ensure!(refused == 2 && withdrawals == usize::from(revoked) && joined.len() == 5);
     ensure!(admission.next() == Some("initial admission denied live=5 rejected=2 map=0"));
     ensure!(admission.next() == Some("pool stopped at !initial && live >= POOL_NODES - 1"));
     ensure!(admission.next() == Some("CM5_EXIT 2"));
@@ -312,7 +346,11 @@ fn denied(logs: &[String]) -> Result<()> {
     let welcome =
         "pool stopped at transfer(s, &welcome, 4, false, until) && welcome == identity.version";
     for (slot, log) in logs[..6].iter().enumerate() {
-        let mut events = log.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+        let mut events = log
+            .lines()
+            .filter(application)
+            .skip_while(|s| *s != "CM5_LINKS_READY")
+            .skip(1);
         if slot == 0 || slot == 2 {
             ensure!(events.next() == Some(welcome));
         }
@@ -336,7 +374,19 @@ fn denied(logs: &[String]) -> Result<()> {
 fn replay_denial() -> Result<()> {
     let dir = std::env::var("CM5_DENIED_CAPTURE")?;
     let logs = read_consoles(Path::new(&dir), false, 2, &mut BTreeSet::new())?;
-    denied(&logs)?;
+    let revoked = Path::new(&dir).ends_with("six-revoked");
+    denied(&logs, revoked)?;
+    if revoked {
+        for (slot, from, to) in [
+            (6, "reject revocation", "reject identity"),
+            (6, "CM5_CRL_ACCEPTED 17", "CM5_CRL_ACCEPTED 16"),
+            (2, "CM5_CRL_ACCEPTED 16", "CM5_CRL_ACCEPTED 17"),
+        ] {
+            let mut changed = logs.clone();
+            changed[slot] = changed[slot].replacen(from, to, 1);
+            ensure!(denied(&changed, true).is_err(), "accepted {to}");
+        }
+    }
     for (i, from, to) in [
         (6, "joined 3", "joined 2"),
         (6, "reject identity", "reject timeout"),
@@ -347,7 +397,7 @@ fn replay_denial() -> Result<()> {
     ] {
         let mut changed = logs.clone();
         changed[i] = changed[i].replacen(from, to, 1);
-        ensure!(denied(&changed).is_err(), "accepted {to}");
+        ensure!(denied(&changed, revoked).is_err(), "accepted {to}");
     }
     Ok(())
 }
@@ -357,14 +407,18 @@ fn replay_denial() -> Result<()> {
 fn replay_denial_pair() -> Result<()> {
     let path = std::env::var("CM5_SIX_CAPTURE")?;
     let root = Path::new(&path);
-    let negative = root.join("six-deny");
+    let case = std::env::var("CM5_DENIAL_CASE")?;
+    ensure!(matches!(case.as_str(), "six-deny" | "six-revoked"));
+    let revoked = case == "six-revoked";
+    let negative = root.join(&case);
     let mut boots = BTreeSet::new();
     ensure!(
         receipt(&negative, "result.json")?
-            == json!({"scenario":"six-deny","boots":7,"admitted":5,"maps":0,"passed":true})
+            == json!({"scenario":case,"boots":7,"admitted":5,"maps":0,"passed":true})
     );
-    denied(&read_consoles(&negative, false, 2, &mut boots)?)?;
-    check_case(&root.join("six"), false, false, &mut boots)?;
+    denied(&read_consoles(&negative, false, 2, &mut boots)?, revoked)?;
+    let control = root.join(if revoked { "six-current" } else { "six" });
+    check_case(&control, false, false, &mut boots)?;
     ensure!(boots.len() == 14);
     Ok(())
 }

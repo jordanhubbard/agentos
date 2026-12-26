@@ -847,14 +847,14 @@ CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
 	mixed mixed-loss mixed-vulkan mixed-vulkan-loss sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
-	six six-cut six-vulkan six-vulkan-cut six-deny $(CM5_SIX_FIELD_TESTS)
+	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current $(CM5_SIX_FIELD_TESTS)
 ifneq ($(words $(CM5_ARM_CASE)),1)
 $(error Expected one CM5_ARM_CASE)
 endif
 ifeq ($(filter $(CM5_ARM_CASES),$(CM5_ARM_CASE)),)
 $(error Unknown CM5_ARM_CASE)
 endif
-CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE))
+CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE))
 # Optional host affinity for the six QEMU workers and the coordinator,
 # in slot order. Pass seven whitespace-separated taskset CPU lists.
 CM5_QEMU_CPUS ?=
@@ -865,7 +865,7 @@ endif
 endif
 CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
 CM5_LATE_TILE = $(filter sel4-vulkan-late,$(CM5_ARM_CASE))
-CM5_SEL4 = $(filter six six-deny $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
+CM5_SEL4 = $(filter six six-deny six-revoked six-current $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
@@ -873,6 +873,8 @@ CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
 CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
+CM5_ARM_CRL = $(filter six-revoked six-current,$(CM5_ARM_CASE))
+CM5_ARM_FLAGS += $(if $(CM5_ARM_CRL),-DCM5_ARM_CRL)
 CM5_ARM_FLAGS += $(if $(CM5_LATE_TILE),-DCM5_POOL_TEST -DCM5_LATE_TILE)
 CM5_DISPATCH_CASE = $(if $(CM5_LATE_TILE),late,$(if $(CM5_BOARD_LOSS),2,$(if $(CM5_ARM_LOSS),1,0)))
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
@@ -1017,12 +1019,14 @@ qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=loss
 
-CM5_REPLAYS := qualification-cm5-six-icd-replay qualification-cm5-six-replay qualification-cm5-six-deny-replay qualification-cm5-six-integrity-replay
+CM5_REPLAYS := qualification-cm5-six-crl-replay qualification-cm5-six-icd-replay qualification-cm5-six-replay qualification-cm5-six-deny-replay qualification-cm5-six-integrity-replay
 .PHONY: $(CM5_REPLAYS)
 qualification-cm5-six-icd-replay: private CM5_REPLAY_CASES := six-no-icd six-control
 qualification-cm5-six-icd-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-icd
 qualification-cm5-six-icd-replay: build-cm5-dispatch
 qualification-cm5-six-replay: private CM5_REPLAY_CASES := six six-cut six-vulkan six-vulkan-cut
+qualification-cm5-six-crl-replay: private CM5_REPLAY_CASES := six-revoked six-current
+qualification-cm5-six-crl-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-guest-crl
 qualification-cm5-six-deny-replay: private CM5_REPLAY_CASES := six-deny six
 qualification-cm5-six-integrity-replay: private CM5_REPLAY_CASES := six-damage six-control
 qualification-cm5-six-integrity-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-integrity
@@ -1043,6 +1047,9 @@ $(CM5_REPLAYS):
 	if test -n "$(filter qualification-cm5-six-icd-replay,$@)"; then \
 		$(MAKE) test-cm5-six-icd CM5_WORKER_SPLIT=1 CM5_ICD_CAPTURE="$$tmp/six-no-icd"; \
 		$(MAKE) test-cm5-six-icd-pair CM5_WORKER_SPLIT=1 CM5_SIX_CAPTURE="$$tmp"; \
+	elif test -n "$(filter qualification-cm5-six-crl-replay,$@)"; then \
+		$(MAKE) test-cm5-six-deny-receipts CM5_DENIED_CAPTURE="$$tmp/six-revoked"; \
+		$(MAKE) test-cm5-six-deny-pair CM5_SIX_CAPTURE="$$tmp" CM5_DENIAL_CASE=six-revoked; \
 	elif test -n "$(filter qualification-cm5-six-deny-replay,$@)"; then \
 		$(MAKE) test-cm5-six-deny-receipts CM5_DENIED_CAPTURE="$$tmp/six-deny"; \
 		$(MAKE) test-cm5-six-deny-pair CM5_SIX_CAPTURE="$$tmp"; \
@@ -1116,6 +1123,14 @@ test-cm5-six-deny-receipts:
 	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_denial) || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_denial ... ok'
 
+.PHONY: qualification-cm5-six-crl
+qualification-cm5-six-crl:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-revoked
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-current
+	cmp "$(CM5_LAB)/arm/six-revoked/pool" "$(CM5_LAB)/arm/six-current/pool"
+	cmp "$(CM5_LAB)/arm/six-revoked/init" "$(CM5_LAB)/arm/six-current/init"
+	$(MAKE) test-cm5-six-deny-pair CM5_DENIAL_CASE=six-revoked
+
 .PHONY: qualification-cm5-six-deny
 qualification-cm5-six-deny:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-deny
@@ -1125,6 +1140,7 @@ qualification-cm5-six-deny:
 	$(MAKE) test-cm5-six-deny-pair
 
 .PHONY: test-cm5-six-deny-pair
+test-cm5-six-deny-pair: export CM5_DENIAL_CASE ?= six-deny
 test-cm5-six-deny-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
 test-cm5-six-deny-pair:
 	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_denial_pair) || { printf '%s\n' "$$report"; exit 1; }; \
@@ -1167,13 +1183,38 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	cd "$$tmp"; ln -s aarch64-linux-gnu/ld-linux-aarch64.so.1 root/lib/ld-linux-aarch64.so.1; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test -keyout ca.key -out root/keys/ca.pem; \
+	if test -n "$(CM5_ARM_CRL)"; then \
+		: >index; echo 10 >number; \
+		printf '%s\n' '[ca]' 'default_ca=job' '[job]' 'database=index' 'certificate=root/keys/ca.pem' \
+			'private_key=ca.key' 'crlnumber=number' 'default_md=default' 'default_crl_days=1' >ca.cnf; \
+		make_list() { openssl ca -config ca.cnf -gencrl -out list.pem; \
+			openssl crl -in list.pem -noout -verify -CAfile root/keys/ca.pem -crlnumber; \
+			openssl crl -in list.pem -outform DER -out "$$1"; }; \
+		make_list old.der; \
+		openssl req -new -newkey ed25519 -nodes -subj /CN=worker-2.cm5 -keyout two.key -out request; \
+		printf 'subjectAltName=DNS:worker-2.cm5\nbasicConstraints=critical,CA:FALSE\n' >ext; \
+		openssl x509 -req -days 1 -CA root/keys/ca.pem -CAkey ca.key -CAcreateserial -in request -extfile ext -out two.pem; \
+		openssl verify -verify_hostname worker-2.cm5 -CAfile root/keys/ca.pem -CRLfile list.pem -crl_check two.pem; \
+		if test "$(CM5_ARM_CASE)" = six-revoked; then openssl ca -config ca.cnf -revoke two.pem; fi; \
+		make_list new.der; \
+		rc=0; LC_ALL=C openssl verify -CAfile root/keys/ca.pem -CRLfile list.pem -crl_check two.pem >verify.log 2>&1 || rc=$$?; \
+		cat verify.log; if test "$(CM5_ARM_CASE)" = six-revoked; then test $$rc = 2; grep -q 'error 23 .*certificate revoked' verify.log; else test $$rc = 0; fi; \
+	fi; \
 	is_vmm() { test -n "$$b" && { test "$$1" = 2 || { test -n "$(CM5_SIX)" && test "$$1" != 6; }; }; }; \
 	set --; for i in $(if $(CM5_SIX),6 0 1 2 3 4 5,$(if $(CM5_SEL4),0 1 3 4 5 6 2,0 1 2 3 4 5 6)); do \
 		id=worker-$$i; if test $$i = 6; then id=coordinator; fi; echo $$i >root/role; \
 		if test "$(CM5_ARM_CASE)" = six-deny && test $$i = 2; then id=worker-3; fi; \
-		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout root/keys/key.pem -out request; \
-		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >ext; \
-		openssl x509 -req -days 1 -CA root/keys/ca.pem -CAkey ca.key -CAcreateserial -in request -extfile ext -out root/keys/cert.pem; \
+		if test -n "$(CM5_ARM_CRL)"; then \
+			cp new.der root/keys/current.der; \
+			if test "$(CM5_ARM_CASE)" = six-revoked && test $$i = 2; then cp old.der root/keys/current.der; fi; \
+		fi; \
+		if test -n "$(CM5_ARM_CRL)" && test $$i = 2; then \
+			cp two.key root/keys/key.pem; cp two.pem root/keys/cert.pem; \
+		else \
+			openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout root/keys/key.pem -out request; \
+			printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >ext; \
+			openssl x509 -req -days 1 -CA root/keys/ca.pem -CAkey ca.key -CAcreateserial -in request -extfile ext -out root/keys/cert.pem; \
+		fi; \
 		image=root; if test -n "$(CM5_SIX)" && test $$i = 6; then cp root/keys/cert.pem server.pem; fi; \
 		if test -n "$(CM5_MIXED)"; then \
 			case $$i in 1|3|5|6) image=x86; cp -r root/keys root/role root/dev root/proc root/sys x86/;; esac; \
@@ -1295,7 +1336,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 				fi; \
 			fi; \
 			ticks=0; until grep -Fq "$$marker" "$$source"; do \
-				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || { test -z "$(filter six-damage six-no-icd,$(CM5_ARM_CASE))" && grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; }; then break; fi; \
+				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || { test -z "$(filter six-damage six-no-icd six-revoked,$(CM5_ARM_CASE))" && grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; }; then break; fi; \
 				kill -0 "$$pid"; sleep .1; \
 			done; \
 			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc$$i" log-stream 0 0 >"$$dir/console$(if $(CM5_SIX),-$$i).json"; \
@@ -1321,9 +1362,9 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	if test "$(CM5_ARM_CASE)" = six-damage; then \
 		CM5_DAMAGE_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" record-cm5-six-damage; exit 0; \
 	fi; \
-	if test "$(CM5_ARM_CASE)" = six-deny; then \
+	if test -n "$(filter six-deny six-revoked,$(CM5_ARM_CASE))"; then \
 		CM5_DENIED_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-six-deny-receipts; \
-		printf '{"scenario":"six-deny","boots":7,"admitted":5,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \
+		printf '{"scenario":"$(CM5_ARM_CASE)","boots":7,"admitted":5,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \
 	fi; \
 	cd "$$dir"; for i in 0 1 2 3 4 5 6; do \
 		grep -q "^CM5_BOOT $$i " "$$i.log"; \

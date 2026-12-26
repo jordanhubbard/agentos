@@ -795,6 +795,16 @@ maps. Both cases use the experimental 35/15 schedule. Run
 [captures](../../docs/qualification/dec26/cm5-icd/). This exercises
 software Vulkan discovery on Arm. VideoCore remains unqualified.
 
+Run `make -j6 qualification-cm5-six-crl` in a fresh private CM5_LAB
+to test signed membership withdrawal. Worker 2 presents a matching
+certificate under an older signed list. The coordinator must reject it
+under the newer list before map 1. The control boots seven fresh guests
+with a new CA and current credentials. Both runs use the CPU stencil
+and the software backend. Run `make GUEST_OS=none qualification-cm5-six-crl-replay`
+to check the [recorded consoles](../../docs/qualification/dec26/cm5-guest-crl/).
+This case tests admission with already provisioned lists. It does not
+exercise CRL distribution or physical device isolation.
+
 For reproducible host placement set CM5_QEMU_CPUS to seven
 space-separated CPU lists accepted by taskset. The first six entries
 apply to workers 0–5 and the last to the coordinator. For example,
