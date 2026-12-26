@@ -148,7 +148,28 @@ fn replay_release() -> Result<()> {
         ensure!(unique.insert(images[0].as_ref().unwrap().marker()));
         println!("RELEASE {profile} {}", serde_json::to_string(&delays)?);
     }
-    for driver in ["old", "write"] {
+    replay_drivers(&dir, ["old", "write"], &mut seen, &mut unique)
+}
+
+#[test]
+#[ignore = "requires paired reply reset captures"]
+fn replay_reset() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_drivers(
+        &dir,
+        ["stock", "lazy"],
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )
+}
+
+fn replay_drivers(
+    dir: &Path,
+    drivers: [&str; 2],
+    seen: &mut BTreeSet<TimingKey>,
+    unique: &mut BTreeSet<String>,
+) -> Result<()> {
+    for driver in drivers {
         let mut images = Vec::new();
         for n in 1..=3 {
             let id = format!("{driver}-{n}");

@@ -1,0 +1,1 @@
+leak: tests/platform/test_serial_stall.c:412: check_reused_reply: Assertion `!memcmp(mr, want, sizeof(mr))' failed.

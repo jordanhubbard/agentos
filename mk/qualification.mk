@@ -498,6 +498,9 @@ qualification-trace-coupled-replay:
 .PHONY: qualification-trace-donor-replay
 .PHONY: qualification-trace-pressure-entry-replay
 .PHONY: qualification-trace-residency-replay
+.PHONY: qualification-trace-reset-replay
+qualification-trace-reset-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec25/trace-reset
+qualification-trace-reset-replay: BATCH_REPLAY := budget::residency::admission::release::replay_reset
 .PHONY: qualification-trace-release-replay
 qualification-trace-release-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec25/trace-release
 qualification-trace-release-replay: BATCH_REPLAY := budget::residency::admission::release::replay_release
@@ -515,7 +518,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
-qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay:
+qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay:
 	@test -n "$$SCHED_WORK"
 	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::$(BATCH_REPLAY)) || { printf "%s\n" "$$report"; exit 1; }; \
 	printf "%s\n" "$$report"; \

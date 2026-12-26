@@ -368,6 +368,53 @@ static void check_status_rollover(void)
     puts("PASS: PL011 status across RX/TX rollover, sticky errors, queued data and denial");
 }
 
+// Exercise the actual STATUS/WRITE helpers without the host dispatcher's
+// blanket clear. Stale service bytes must never survive wire encoding.
+static void check_reused_reply(void)
+{
+    serial_pd_test_init();
+    test_policy.clients = 1;
+    uart_mmio_vaddr = (uintptr_t)regs;
+    serial_shmem_vaddr = (uintptr_t)page;
+    hw_ready = true;
+    expect_open(owner, 0, SERIAL_OK, 0);
+    for (unsigned seed = 0; seed <= UINT8_MAX; ++seed) {
+        for (unsigned path = 0; path < 5; ++path) {
+            uint64_t mr[8], want[8] = {0};
+            memset(mr, 0xff, sizeof(mr));
+            memset(&rep, seed, sizeof(rep));
+            rep.length = 0;
+            clients[0].rx_count = 0xabcdef01;
+            clients[0].tx_count = 0x76543210;
+            clients[0].err_flags = SERIAL_ERR_TX_STALLED;
+            regs[UART_FR/4] = UART_FR_RXFE | (path == 2 ? UART_FR_TXFF : 0);
+            sel4_badge_t caller = path >= 3 ? SERIAL_TRANSFER_BADGE(1) : owner;
+            if (path == 0 || path == 3)
+                rep.opcode = serial_status(caller, 0, &rep);
+            else
+                rep.opcode = serial_write(caller, UINT64_C(1) << 32, &rep);
+            if (path >= 3) {
+                want[0] = SEL4_ERR_BAD_ARG;
+                want[1] = 4;
+                want[2] = SERIAL_ERR_BAD_SLOT;
+            } else if (!path) {
+                want[0] = SEL4_ERR_OK;
+                want[1] = 20;
+                want[2] = (UINT64_C(115200) << 32) | SERIAL_OK;
+                want[3] = UINT64_C(0x76543210abcdef01);
+                want[4] = SERIAL_ERR_TX_STALLED;
+            } else {
+                want[0] = path == 1 ? SEL4_ERR_OK : SEL4_ERR_BUSY;
+                want[1] = 8;
+                want[2] = path == 1 ? (UINT64_C(1) << 32) | SERIAL_OK : SERIAL_ERR_UNAVAILABLE;
+            }
+            assert(serial_encode_reply(&rep, mr) == want[0]);
+            assert(!memcmp(mr, want, sizeof(mr)));
+            assert(clients[0].tx_count == 0x76543210u + (path == 1));
+        }
+    }
+    puts("PASS: PL011 reused STATUS and WRITE replies across 1280 poisoned frames");
+}
 static void check_tx_lengths(void)
 {
     serial_pd_test_init();
@@ -580,5 +627,6 @@ int main(void)
     check_status_rollover();
     check_tx_lengths();
     check_shared_rate();
+    check_reused_reply();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }
