@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Authorized STATUS dispatch](dec25/trace-status-owner/README.md) removes
+duplicate slot work. All 30 ordinary Arm boots passed functional checks,
+but only two met all six cost limits. Issue #492 remains open.
+
 [Shorter periods and launch order](dec25/trace-quanta/README.md) covers
 six Arm boots and replays 30 earlier observations. Only one new boot met
 all cost limits. Both experimental schedules stay out of the default.

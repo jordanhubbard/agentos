@@ -657,19 +657,8 @@ static uint32_t handle_read(sel4_badge_t badge, const sel4_msg_t *req,
  *   data[12..15] = tx_count
  *   data[16..19] = err_flags
  */
-static uint32_t handle_status(sel4_badge_t badge, const sel4_msg_t *req,
-                                sel4_msg_t *rep, void *ctx)
+static uint32_t handle_status(uint32_t slot, sel4_msg_t *rep)
 {
-    (void)badge; (void)ctx;
-
-    uint32_t slot = data_rd32(req->data, 0);
-
-    if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open) {
-        data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
-        rep->length = 4;
-        return SEL4_ERR_BAD_ARG;
-    }
-
     data_wr32(rep->data,  0, SERIAL_OK);
     data_wr32(rep->data,  4, line_baud);
     data_wr32(rep->data,  8, clients[slot].rx_count);
@@ -799,6 +788,9 @@ static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
             rep->length = 4u;
             return SEL4_ERR_BAD_ARG;
         }
+        /* STATUS consumes only the slot just authorized. No second
+         * lookup or dispatch through the mutable handler table. */
+        if (req->opcode == MSG_SERIAL_STATUS) return handle_status(slot, rep);
     }
     return sel4_server_dispatch(&g_srv, badge, req, rep);
 }
@@ -834,7 +826,6 @@ void serial_pd_test_init(void)
     sel4_server_register(&g_srv, MSG_SERIAL_CLOSE,     handle_close,     (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_WRITE,     handle_write,     (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_READ,      handle_read,      (void *)0);
-    sel4_server_register(&g_srv, MSG_SERIAL_STATUS,    handle_status,    (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CONFIGURE, handle_configure, (void *)0);
 }
 
@@ -980,7 +971,6 @@ void serial_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     sel4_server_register(&g_srv, MSG_SERIAL_CLOSE,     handle_close,     (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_WRITE,     handle_write,     (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_READ,      handle_read,      (void *)0);
-    sel4_server_register(&g_srv, MSG_SERIAL_STATUS,    handle_status,    (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CONFIGURE, handle_configure, (void *)0);
 
     /* Enter the combined endpoint/IRQ dispatch loop — never returns. */

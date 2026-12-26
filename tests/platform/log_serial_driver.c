@@ -35,6 +35,23 @@ void log_serial_driver_check_owners(void)
     assert(serial_pd_dispatch_one(first, &req, &rep) == SEL4_ERR_BAD_ARG);
     assert(serial_pd_dispatch_one(second, &req, &rep) == SEL4_ERR_OK);
     assert(rep.length == 20 && data_rd32(rep.data, 4) == 115200u);
+    /* Mutations must be visible on every authorized read, including
+     * counter wrap. An intervening denial must not echo earlier data. */
+    for (unsigned i = 0; i < 256; ++i) {
+        clients[0].rx_count = UINT32_MAX - 127u + i;
+        clients[0].tx_count = i * 0x01010101u;
+        clients[0].err_flags = i;
+        assert(serial_pd_dispatch_one(second, &req, &rep) == SEL4_ERR_OK);
+        assert(rep.opcode == SEL4_ERR_OK && rep.length == 20);
+        assert(data_rd32(rep.data, 0) == SERIAL_OK && data_rd32(rep.data, 4) == 115200u);
+        assert(data_rd32(rep.data, 8) == clients[0].rx_count);
+        assert(data_rd32(rep.data, 12) == clients[0].tx_count);
+        assert(data_rd32(rep.data, 16) == i);
+        for (unsigned j = 20; j < sizeof(rep.data); ++j) assert(!rep.data[j]);
+        assert(serial_pd_dispatch_one(first, &req, &rep) == SEL4_ERR_BAD_ARG);
+        assert(rep.length == 4 && data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT);
+        for (unsigned j = 4; j < sizeof(rep.data); ++j) assert(!rep.data[j]);
+    }
 }
 
 void log_serial_driver_init(uint8_t *shared)
