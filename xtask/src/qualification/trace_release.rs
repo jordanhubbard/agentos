@@ -205,6 +205,11 @@ fn replay_drivers<const N: usize>(
             ensure!(!serial.contains("release-edge"));
             let (row, key) = measurements(&raw, Profile::Paired)?;
             let (row, key) = tests::reported_metrics(&raw, row, key)?;
+            if row["publication"].get("direct_components").is_some() {
+                let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+                let model = publication_sensitivity(&key, &ipc);
+                println!("SENSITIVITY {id} {model}");
+            }
             launches.push(Launch {
                 boot: n,
                 log_sha256: Some(format!("{:x}", Sha256::digest(raw.as_bytes()))),
@@ -267,4 +272,63 @@ fn replay_pack() -> Result<()> {
         &mut BTreeSet::new(),
         &mut BTreeSet::new(),
     )
+}
+
+#[test]
+#[ignore = "requires paired aligned record captures"]
+fn replay_edges() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_drivers(
+        &dir,
+        ["stock", "edge"],
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )
+}
+
+// Keep observed IPC samples together by generation. Swapping the pre-return
+// duration is a sensitivity check only. Neither model changes the verdict.
+fn publication_sensitivity(key: &TimingKey, ipc: &(Vec<u32>, Vec<u32>)) -> Value {
+    let (plain, traced) = &key[0];
+    let (base_call, trace_call) = ipc;
+    let matched = traced
+        .iter()
+        .zip(trace_call)
+        .zip(base_call)
+        .map(|((&total, &call), &base)| total - call + base)
+        .collect();
+    let summarize = |ticks| {
+        let row = crate::cmd_test::summarize_ticks(plain.clone(), ticks, 1);
+        json!({
+            "rate_loss": row["median_rate_loss"],
+            "p99_increase": row["p99_latency_increase"]
+        })
+    };
+    json!({
+        "direct_without_post": summarize(trace_call.clone()),
+        "direct_with_plain_ipc": summarize(matched),
+        "required_post_savings": post::report(key, trace_call),
+    })
+}
+
+#[test]
+fn sensitivity_keeps_generation_pairs_and_original_costs() {
+    // Two slow baseline calls coincide with the two expensive publications.
+    // Sorting components independently before subtraction loses this pairing.
+    let mut base = vec![90; 100];
+    let mut total = vec![102; 100];
+    let mut ipc = vec![100; 100];
+    for i in [2, 73] {
+        base[i] = 200;
+        total[i] = 101;
+        ipc[i] = 1;
+    }
+    let plain = base.iter().map(|v| v + 10).collect();
+    let key = [(plain, total), (vec![100; 100], vec![120; 100])];
+    let report = publication_sensitivity(&key, &(base, ipc));
+    let expected = 300.0 / 210.0 - 1.0;
+    assert_eq!(report["direct_with_plain_ipc"]["p99_increase"], expected);
+    assert_eq!(report["direct_without_post"]["rate_loss"], 0.0);
+    assert_eq!(report["required_post_savings"]["batch_pass"], false);
+    assert!(report["required_post_savings"]["all_ticks"].is_null());
 }

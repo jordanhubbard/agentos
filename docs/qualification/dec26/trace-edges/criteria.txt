@@ -1,0 +1,10 @@
+Compare the stock requester to a private aligned body copy of the 19-byte
+direct event. Preserve record bytes, failed append semantics, release,
+wake, baseline service and one-second deadline. Before launch require
+full-page equivalence at every head, including wrap and partial capacity,
+all source alignments, GCC and Clang sanitizers and ring regression.
+Check emitted Arm code. Run three paired boots per build with the usual
+100 generations. Require all direct, batch and combined median rate
+losses below 5% and p99 increases below 10% on all three candidate
+boots before proceeding to a new 30-boot series. Keep negative results.
+Report which direct misses would remain with free publication.
