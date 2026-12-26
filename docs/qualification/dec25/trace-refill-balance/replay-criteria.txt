@@ -1,0 +1,4 @@
+After ordinary replay, change only the collector refill count from
+56 to 8 on boot 1 in a disposable replay input. Require all timing
+samples to remain identical and only that launch to fail the new
+refills_verified check. Keep the original logs untouched.

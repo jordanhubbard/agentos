@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Refill verification](dec25/trace-refill-balance/README.md) checks
+the configured counts and flags for all three roles. A reduced requester
+count previously passed the live check. Ten of 30 ordinary boots met
+all costs. All 13 direct misses exceeded p99 during IPC alone.
+
 [Short record publication](dec25/trace-span/README.md) reduced the
 common measured direct write from 134 to 69 instructions. Nine of
 30 boots passed all costs. Even removing all traced direct work after

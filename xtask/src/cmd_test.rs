@@ -7132,6 +7132,7 @@ fn check_child_spawn(
         println!("[xtask:test] peer timing {costs}");
         if trace_batch_enabled() {
             live_trace_schedule(&log)?;
+            verify_trace_refills(&log)?;
             verify_status_receipt(&log)?;
             verify_idle_slot(&log, fixed_pressure)?;
             check_pressure_order(&log)?;
@@ -7164,6 +7165,7 @@ fn normal_child_binding(log: &str) -> bool {
                 || line.starts_with("[rt] short parent SC")
                 || line.starts_with("[rt] short serial SC")
                 || line.starts_with("[rt] trace SC bound")
+                || line.contains("trace refills")
         })
         .eq([NORMAL_CHILD_BINDING])
 }
@@ -7177,6 +7179,7 @@ fn ordinary_child_requires_unique_current_binding() {
         "[rt] serial 5000/500000 parent 10000/1000000 us",
         "[rt] short parent SC configured",
         "[rt] short serial SC configured",
+        TRACE_REFILLS,
         "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235",
     ] {
         assert!(!normal_child_binding(&format!(
@@ -7327,6 +7330,38 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
 }
 
 const TRACE_BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235";
+const TRACE_REFILLS: &str = "[rt] trace refills 56/56/56 flags 0/0/0";
+
+// Older scheduling records reported priorities without the configured
+// refill counts. Keep that evidence distinct when replaying old captures.
+fn verify_trace_refills(log: &str) -> anyhow::Result<()> {
+    let mut lines = log.lines();
+    anyhow::ensure!(
+        lines.find(|line| line.contains("trace refills")) == Some(TRACE_REFILLS)
+            && lines.next() == Some(TRACE_BOUND)
+            && !lines.any(|line| line.contains("trace refills")),
+        "missing, conflicting or misplaced pressure refill evidence"
+    );
+    Ok(())
+}
+
+#[test]
+fn pressure_refills_must_match_the_bound_profile() {
+    let valid = format!("{TRACE_REFILLS}\n{TRACE_BOUND}");
+    assert!(verify_trace_refills(&valid).is_ok());
+    for invalid in [
+        TRACE_BOUND.to_owned(),
+        format!("{TRACE_BOUND}\n{TRACE_REFILLS}"),
+        format!("{TRACE_REFILLS}\n{valid}"),
+        format!("{valid}\n{TRACE_REFILLS}"),
+        format!("echo {valid}"),
+        valid.replace("56/56/56", "8/32/56"),
+        valid.replace("0/0/0", "0/1/0"),
+        valid.replace("150/225/235", "150/220/235"),
+    ] {
+        assert!(verify_trace_refills(&invalid).is_err());
+    }
+}
 
 const STATUS_RECEIPT: &str = "[child-spawn-parent] PL011 status replies verified v1";
 

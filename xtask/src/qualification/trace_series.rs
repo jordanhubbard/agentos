@@ -489,6 +489,7 @@ struct Launch {
     savings: Option<Value>,
     boot: usize,
     priorities_verified: bool,
+    refills_verified: bool,
     status_replies_verified: bool,
     idle_slot_verified: bool,
     log_sha256: Option<String>,
@@ -604,6 +605,7 @@ fn read_capture(
         .into();
     row["schedule_verified"] = super::super::trace_schedule(serial).is_ok().into();
     launch.priorities_verified = super::super::live_trace_schedule(serial).is_ok();
+    launch.refills_verified = super::super::verify_trace_refills(serial).is_ok();
     launch.status_replies_verified = super::super::verify_status_receipt(serial).is_ok();
     launch.idle_slot_verified = super::super::verify_idle_slot(serial, true).is_ok();
     let ipc = if matches!(profile, Profile::Paired | Profile::Adjacent) {
@@ -884,6 +886,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     ensure!(
         launches.iter().all(|launch| launch.priorities_verified),
         "unverified trace priorities, see images.json"
+    );
+    ensure!(
+        launches.iter().all(|launch| launch.refills_verified),
+        "unverified pressure refills, see images.json"
     );
     ensure!(
         launches.iter().all(|launch| launch.status_replies_verified),

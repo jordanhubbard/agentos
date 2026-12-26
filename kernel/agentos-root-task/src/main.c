@@ -4221,14 +4221,16 @@ void root_task_main(const seL4_BootInfo *bi)
             }
 #endif
 
+            const seL4_Word extra_refills = frequent_refills ? seL4_MaxExtraRefills(sc_bits) : 0u;
+            const seL4_Word sc_flags = 0u;
             sc_err = seL4_SchedControl_ConfigureFlags(
                          schedcontrol_for_node(bi, sched_node_for_pd(pd)),
                          (seL4_SchedContext)PD_SLOT_SC(i),
                          sc_budget,
                          sc_period,
-                         frequent_refills ? seL4_MaxExtraRefills(sc_bits) : 0u,
+                         extra_refills,
                          0u,           /* badge */
-                         0u);          /* flags */
+                         sc_flags);
             if (sc_err != seL4_NoError) {
                 dbg_puts("[rt] pd sc configure fail err=");
                 dbg_hex((seL4_Word)sc_err);
@@ -4297,8 +4299,10 @@ void root_task_main(const seL4_BootInfo *bi)
                 continue;
             }
 #ifdef AGENTOS_TRACE_BATCH
-            /* Count only successfully bound contexts in the pressure image. */
+            /* Check the arguments used for the successful configuration.
+             * The object size alone only bounds the number of refills. */
             if (frequent_refills && sc_bits == seL4_MinSchedContextBits + 3u &&
+                extra_refills == 56u && sc_flags == 0u &&
                 sc_budget == 2000u && sc_period == 50000u) {
                 if (pd->priority == 150u && name_eq(pd->name, "child_spawn_parent")) ++bound_parent;
                 else if (pd->priority == 225u && pd->self_svc_id == SVC_ID_SERIAL) ++bound_serial;
@@ -6523,8 +6527,10 @@ void root_task_main(const seL4_BootInfo *bi)
         if (short_parent_count == 1u)
             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
 #elif defined(AGENTOS_TRACE_BATCH)
-        if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+        if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1) {
+            serial_log_puts(&probe_log, AOS_CHILD_REFILL_BOUND);
             serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
+        }
 #else
         if (normal_serial_count == 1u && normal_parent_count == 1u)
             serial_log_puts(&probe_log, AOS_CHILD_NORMAL_BOUND);

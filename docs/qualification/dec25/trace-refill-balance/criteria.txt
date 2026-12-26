@@ -1,0 +1,9 @@
+4e229c59 Arm virt. Keep 2 ms / 50 ms per role, 150/225/235 priorities,
+full status frames, pressure, authority, loss and one-second deadlines.
+Compare 8/32/56 against 32/8/56 and ordinary maximum 56/56/56 in
+three rotations, one launch at a time without retry. The smaller
+limit allows one eighth as many additional refills as batch calls.
+Only consider an experimental schedule for further qualification if
+all three pilots pass every protocol and cost (strict <5% median rate
+loss and <10% p99 increase for each of direct, batch and combined).
+Never include lab results in a 30-boot ordinary campaign.
