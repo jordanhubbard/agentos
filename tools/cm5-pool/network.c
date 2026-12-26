@@ -1034,6 +1034,9 @@ int main(int argc, char **argv) {
     fprintf(stderr, "revocation policy denied before startup\n");
     exit(2);
   }
+#ifdef CM5_ARM_CRL
+  printf("CM5_CRL_ACCEPTED %llu\n", (unsigned long long)latest.number);
+#endif
 #ifdef CM5_GATEWAY
   CHECK(identity.mode == POOL_SOFTWARE && !shader_bytes);
 #endif

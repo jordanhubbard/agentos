@@ -208,6 +208,9 @@ int main(void) {
   int status;
   CHECK(waitpid(link, &status, 0) == link && WIFEXITED(status) &&
         WEXITSTATUS(status) == 0);
+#ifdef CM5_ARM_CRL
+  CHECK(!setenv("CM5_CRL", "/keys/current.der", 1));
+#endif
   puts("CM5_LINKS_READY");
 #endif
   // Let the emulated link settle before starting the timed TLS exchange.

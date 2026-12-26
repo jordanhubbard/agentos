@@ -1035,6 +1035,7 @@ jobs:
           make qualification-cm5-six-integrity-replay GUEST_OS=none
           make qualification-cm5-six-schedule-replay GUEST_OS=none
           make qualification-cm5-six-deny-replay GUEST_OS=none CM5_SIX_PROOF=docs/qualification/dec26/cm5-input
+          make qualification-cm5-six-crl-replay GUEST_OS=none
 
   tcp-smoke-check:
     name: TCP/IP smoke check (lwIP net_server boot message)
