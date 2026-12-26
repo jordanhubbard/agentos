@@ -255,6 +255,8 @@ fn batch_deadline_needs_matching_reports() -> Result<()> {
     for replacement in [
         "0 0 63042069",
         "101 0 63042069",
+        "100 1 62500000",
+        "08 0 63042069",
         "8 2 63042069",
         "8 0 0",
         "8 0 62499999",
@@ -263,6 +265,7 @@ fn batch_deadline_needs_matching_reports() -> Result<()> {
         assert!(batch_timeout(&raw.replace(fields, replacement)).is_none());
     }
     for altered in [
+        raw.replace(raw.lines().find(|l| l.contains("batch 007 ")).unwrap(), ""),
         raw.replacen("batch 001 A", "batch 001 D", 1),
         raw.replace(fields, "1 0 63042069"),
         raw.replace(&row, ""),
@@ -275,8 +278,8 @@ fn batch_deadline_needs_matching_reports() -> Result<()> {
         assert!(batch_timeout(&altered).is_none());
     }
     assert_eq!(
-        batch_timeout(&raw.replace(fields, "100 1 62500000")),
-        Some((100, true, 62_500_000))
+        batch_timeout(&raw.replace(fields, "8 0 62500000")),
+        Some((8, false, 62_500_000))
     );
     Ok(())
 }
@@ -306,6 +309,11 @@ fn direct_deadline_checks_phase_and_fifo() -> Result<()> {
         ensure!(err.contains("serial direct deadline") && launch.direct_cutoff == Some(expected));
         ensure!(launch.images.is_some() && launch.cutoff.is_none() && seen.is_empty());
         for bad in [
+            raw.replace(&phase, &format!("peer-phases 99 {mode} {ipc} {post} 0"))
+                .replace(
+                    &row,
+                    &format!("peer overrun generation/traced/ticks 99 {mode} {total}"),
+                ),
             raw.replace(&phase, ""),
             raw.replace(&phase, &format!("{phase}\n{phase}")),
             raw.replace(

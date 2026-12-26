@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Deadline attribution and requester refills](dec25/trace-prefix/README.md)
+checks for both records from each completed generation before assigning
+a timeout to a later one. The archived campaign retained its nine
+deadline failures. Neither refill setting qualified in the CPU comparison.
+
 [Cortex-A57 and Cortex-A76](dec25/trace-core/README.md) both ran the
 fixed pressure protocol on QEMU virt. The comparison uses identical
 staged inputs and does not qualify either the Pi board or a cost series.

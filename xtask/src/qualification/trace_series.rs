@@ -239,7 +239,7 @@ fn batch_timeout(log: &str) -> Option<(u32, bool, u64)> {
     const FAILURE: &str = "[child-spawn-parent] FAIL batch deadline";
     const PREFIX: &str = "batch overrun generation/traced/ticks ";
     let serial = failure_serial(log, FAILURE)?;
-    let (_, emitted) = collector_prefix(serial, FAILURE).ok()?;
+    let prefix = collector_prefix(serial, FAILURE).ok()?;
     if log.matches("batch overrun").count() != 1
         || log.contains("peer-expired")
         || log.contains("peer-cutoff")
@@ -262,8 +262,8 @@ fn batch_timeout(log: &str) -> Option<(u32, bool, u64)> {
     // The same failure message is used for zero-length intervals.
     // Do not describe a clock failure as crossing the deadline.
     (fields.next().is_none()
-        && (1..=100).contains(&generation)
-        && emitted.div_ceil(2) <= generation as usize
+        && row == format!("{generation} {} {ticks}", u8::from(traced))
+        && prefix.matches_generation(u64::from(generation))
         && ticks >= 62_500_000)
         .then_some((generation, traced, ticks))
 }
@@ -291,16 +291,30 @@ fn crossing(before: u64, wake: u64, resumed: u64) -> &'static str {
 const DRAIN_FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
 const DIRECT_FAILURE: &str = "[child-spawn-parent] FAIL peer deadline";
 
-fn collector_prefix(serial: &str, failure: &str) -> Result<(u32, usize)> {
+struct CollectorPrefix {
+    before_failure: usize,
+    total: usize,
+}
+
+impl CollectorPrefix {
+    // The producer waits for the collector tail before advancing. Only
+    // records from the failing generation may still be in flight.
+    fn matches_generation(&self, generation: u64) -> bool {
+        (1..=100).contains(&generation)
+            && self.before_failure >= 2 * (generation as usize - 1)
+            && self.total <= 2 * generation as usize
+    }
+}
+
+fn collector_prefix(serial: &str, failure: &str) -> Result<CollectorPrefix> {
     use super::super::{batch_record, collector_records, peer_record};
     // Delivery may lag publication. Require an exact prefix of the normal
     // peer/batch stream, including any records arriving after the failure.
-    // Only count peer lines that preceded the producer's failure marker.
     let mut records = 0usize;
-    let mut last = None;
+    let mut before_failure = None;
     for line in serial.lines() {
         if line == failure {
-            last = Some(records.div_ceil(2) as u32);
+            before_failure = Some(records);
         }
         let Some((_, row)) = collector_records(line).next() else {
             continue;
@@ -317,7 +331,10 @@ fn collector_prefix(serial: &str, failure: &str) -> Result<(u32, usize)> {
         );
         records += 1;
     }
-    Ok((last.context("missing failure")?, records))
+    Ok(CollectorPrefix {
+        before_failure: before_failure.context("missing failure")?,
+        total: records,
+    })
 }
 
 // Paired publication never sends a notification during the direct call.
@@ -325,7 +342,7 @@ fn collector_prefix(serial: &str, failure: &str) -> Result<(u32, usize)> {
 // interval distinguishes execution from time waiting to be scheduled.
 fn direct_failure(log: &str) -> Option<Value> {
     let serial = failure_serial(log, DIRECT_FAILURE)?;
-    let (_, records) = collector_prefix(serial, DIRECT_FAILURE).ok()?;
+    let prefix = collector_prefix(serial, DIRECT_FAILURE).ok()?;
     if log.matches("peer-phases").count() != 1
         || log.matches("peer overrun").count() != 1
         || ["peer-cutoff", "peer-expired", "batch overrun"]
@@ -342,7 +359,7 @@ fn direct_failure(log: &str) -> Option<Value> {
     let ipc = fields.next()?.parse::<u64>().ok()?;
     let post = fields.next()?.parse::<u64>().ok()?;
     let elapsed = ipc.checked_add(post)?;
-    if !(1..=100).contains(&generation)
+    if !prefix.matches_generation(u64::from(generation))
         || mode > 1
         || ipc == 0
         || elapsed < 62_500_000
@@ -356,7 +373,7 @@ fn direct_failure(log: &str) -> Option<Value> {
     // A peer record can already be visible (including from the preceding
     // traced arm on odd generations), but this batch cannot have started.
     let prior = 2 * (generation as usize - 1);
-    if records > prior + usize::from(mode == 1 || generation % 2 == 1) {
+    if prefix.total > prior + usize::from(mode == 1 || generation % 2 == 1) {
         return None;
     }
     Some(json!({"generation":generation,"traced":mode==1,"ipc":ipc,
@@ -366,8 +383,8 @@ fn direct_failure(log: &str) -> Option<Value> {
 
 fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
     let serial = failure_serial(log, DRAIN_FAILURE)?;
-    let (last, records) = collector_prefix(serial, DRAIN_FAILURE).ok()?;
-    let emitted = records.div_ceil(2) as u64;
+    let prefix = collector_prefix(serial, DRAIN_FAILURE).ok()?;
+    let last = prefix.before_failure.div_ceil(2) as u32;
     // Historical failures did not include a breakdown. Never attribute
     // timings from a wrapper or a second, contradictory failure.
     if !log.contains("peer-expired") {
@@ -388,8 +405,7 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
         .try_into()
         .ok()?;
     let hz = 62_500_000;
-    if !(1..=100).contains(&generation)
-        || generation < emitted
+    if !prefix.matches_generation(generation)
         || !(1..hz).contains(&direct)
         || !(1..hz).contains(&control)
         || batch == 0
@@ -1684,6 +1700,11 @@ mod tests {
             .take(8 * 1024 * 1024 + 1)
             .read_to_string(&mut log)?;
         let (_, detail) = drain_timeout(&log).context("missing withheld signal timeout")?;
+        let prior = log.lines().find(|l| l.contains("batch 001 ")).unwrap();
+        let missing = log.replace(prior, "");
+        assert!(drain_timeout(&missing).is_none());
+        let late = missing.replacen(DRAIN_FAILURE, &format!("{DRAIN_FAILURE}\n{prior}"), 1);
+        assert!(drain_timeout(&late).is_none());
         let cutoff = drain_failure(&log).unwrap().2.unwrap();
         assert_eq!(cutoff["first_expired_boundary"], "after_signal");
         assert_eq!(cutoff["signal_start"], 6356186);
