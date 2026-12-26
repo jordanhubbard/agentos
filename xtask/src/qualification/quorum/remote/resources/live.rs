@@ -80,9 +80,14 @@ pub(super) fn transfer(
     let cmd = format!("/bin/aos-owner {} 2 {}", links.id, links.service);
     let mut owner = Pending::arm(run, arbiter, format!("{cmd} live-owner"))?;
     let mut writer = Pending::arm(run, beta, format!("{cmd} live-start"))?;
+    // Make may rebuild xtask between controller startup and guest launch.
+    // Compare the running executables, independent of their path on disk.
+    let runner = sha256_file(Path::new("/proc/self/exe"))?;
+    run.event(json!({"phase":"live-runner","sha256":runner}))?;
     let mut child = run.launch(
         Command::new("make")
             .arg("qualification-live-migration")
+            .env("AOS_LIVE_RUNNER_SHA256", runner)
             .env_remove("AOS_LAB_PARENT")
             .env_remove("AOS_RESOURCE_FENCE")
             .env("TMPDIR", "/var/tmp")
