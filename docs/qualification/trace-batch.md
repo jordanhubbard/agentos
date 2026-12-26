@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Block copy trials](dec26/trace-blocks/) preserved the protocol on
+nine boots. Only one passed all costs. Pilot replay also rejects
+trailing gzip members that could conceal later failure records.
+
 [Compiler pilot and p99 recurrence](dec26/trace-tune/) reports six
 functional boots with six cost misses. Pilot replay now rejects ambiguous
 timing records before parsing the metrics.

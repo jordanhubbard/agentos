@@ -147,13 +147,50 @@ fn read_receipt(dir: &Path, name: &str, status: u32) -> Result<String> {
 }
 
 pub(super) fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<String> {
+    use std::io::{BufRead, BufReader};
+
     ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
+    // Each receipt is one compressed transcript. The read adapter can
+    // consume bytes beyond its member, hiding appended failure records.
+    let mut input = BufReader::new(fs::File::open(dir.join(format!("{name}.log.gz")))?);
     let mut raw = String::new();
-    GzDecoder::new(fs::File::open(dir.join(format!("{name}.log.gz")))?)
+    flate2::bufread::GzDecoder::new(&mut input)
         .take(8 * 1024 * 1024 + 1)
         .read_to_string(&mut raw)?;
     ensure!(raw.len() <= 8 * 1024 * 1024);
+    ensure!(
+        input.fill_buf()?.is_empty(),
+        "trailing data after {name} log"
+    );
     Ok(raw)
+}
+
+#[test]
+fn boot_log_requires_one_complete_member() -> Result<()> {
+    use std::io::Write;
+
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("sample.log.gz");
+    fs::write(dir.path().join("sample.rc"), "0\n")?;
+    let read = || read_boot_log(dir.path(), "sample", 0);
+    let compress = |body: &[u8]| {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+        encoder.write_all(body)?;
+        encoder.finish()
+    };
+    let good = compress(b"completed\n")?;
+    fs::write(&path, &good)?;
+    assert_eq!(read()?, "completed\n");
+    for suffix in [
+        compress(b"[child-spawn-parent] FAIL batch deadline\n")?,
+        vec![0],
+    ] {
+        fs::write(&path, [good.as_slice(), &suffix].concat())?;
+        assert!(read().unwrap_err().to_string().contains("trailing data"));
+    }
+    fs::write(&path, &good[..good.len() - 1])?;
+    assert!(read().is_err());
+    Ok(())
 }
 
 #[test]

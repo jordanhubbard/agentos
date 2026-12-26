@@ -152,6 +152,18 @@ fn replay_release() -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires paired block copy captures"]
+fn replay_blocks() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_drivers(
+        &dir,
+        ["stock", "blocks", "force"],
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )
+}
+
+#[test]
 #[ignore = "requires paired compiler tuning captures"]
 fn replay_tune() -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
@@ -175,9 +187,9 @@ fn replay_reset() -> Result<()> {
     )
 }
 
-fn replay_drivers(
+fn replay_drivers<const N: usize>(
     dir: &Path,
-    drivers: [&str; 2],
+    drivers: [&str; N],
     seen: &mut BTreeSet<TimingKey>,
     unique: &mut BTreeSet<String>,
 ) -> Result<()> {
