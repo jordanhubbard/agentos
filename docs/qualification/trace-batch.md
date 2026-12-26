@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Additional requester refills with IRQ binding](dec26/trace-sporadic-irq/)
+missed direct throughput on three of three candidates. Two already
+missed at STATUS return. Paired series now report both direct limits
+at that boundary in before-publication.json when IPC timings exist.
+
 [Encoding STATUS before the next receive](dec26/trace-encoded/)
 passed the one-second bound for all 600 generations. No candidate
 met every cost. In 30 of 31 direct p99 misses across 105 earlier
