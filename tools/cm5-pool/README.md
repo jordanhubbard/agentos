@@ -179,6 +179,14 @@ worker slot. A duplicate live slot is rejected. Replacement opens a
 fresh connection. The limit of one lost supervisor is an availability
 policy for pure maps, not a quorum or storage ownership mechanism.
 
+During admission the coordinator watches accepted TCP connections for
+shutdown and errors. A disconnected worker releases its slot before
+pending replacements are checked. Replacements must authenticate within
+the original window. The coordinator also checks for disconnects at each
+map boundary. A silent partition or a crash just after the check can
+still reach the tile timeout and retry path. See the
+[early worker loss tests](../../docs/qualification/dec26/cm5-idle/).
+
 The coordinator polls the listener and up to 12 incomplete connections
 together during each admission window. Each candidate has a private
 112-byte greeting and TLS state. Its three-second deadline starts at

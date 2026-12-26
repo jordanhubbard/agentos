@@ -284,26 +284,41 @@ static void join_workers(bool initial) {
   unsigned live = 0;
   for (int i = 0; i < POOL_NODES; i++)
     live += peers[i].tls != NULL;
-  if (live == POOL_NODES)
-    return;
   unsigned rejected = 0, capacity = 0, abandoned = 0;
   struct pending_join pending[JOIN_LIMIT] = {0};
-  struct pollfd fds[JOIN_LIMIT + 1];
+  enum { IDLE = JOIN_LIMIT + 1, FD_COUNT = IDLE + POOL_NODES };
+  struct pollfd fds[FD_COUNT];
   fds[JOIN_LIMIT] = (struct pollfd){listener, POLLIN, 0};
   for (unsigned i = 0; i < JOIN_LIMIT; ++i)
     fds[i] = (struct pollfd){-1, POLLIN, 0};
-  while (live < POOL_NODES) {
+  for (;;) {
+    // A welcome can precede the last join by most of the admission
+    // window. Watch existing slots too, without reading any TLS records.
+    for (unsigned i = 0; i < POOL_NODES; ++i) {
+      int fd = peers[i].tls ? SSL_get_fd(peers[i].tls) : -1;
+      fds[IDLE + i] = (struct pollfd){fd, POLLRDHUP, 0};
+    }
     int64_t until = end;
     for (unsigned i = 0; i < JOIN_LIMIT; ++i)
       if (pending[i].tls && pending[i].expires < until)
         until = pending[i].expires;
     int64_t start = now();
-    if (start >= end)
-      break;
-    int rc = poll(fds, JOIN_LIMIT + 1, until > start ? until - start : 0);
+    // One final nonblocking check includes a newly admitted sixth worker.
+    int wait = live < POOL_NODES && until > start ? until - start : 0;
+    int rc = poll(fds, FD_COUNT, wait);
     if (rc < 0 && errno == EINTR)
       continue;
     CHECK(rc >= 0);
+    for (unsigned i = 0; i < POOL_NODES; ++i) {
+      if (fds[IDLE + i].revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL)) {
+        fprintf(stderr, "disconnected %u after map %u\n", i, generation);
+        drop(peers[i].tls);
+        peers[i].tls = NULL;
+        --live;
+      }
+    }
+    if (live == POOL_NODES || now() >= end)
+      break;
     unsigned free_slot = JOIN_LIMIT;
     for (unsigned i = 0; i < JOIN_LIMIT && live < POOL_NODES; ++i) {
       struct pending_join *j = &pending[i];

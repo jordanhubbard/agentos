@@ -256,6 +256,17 @@ static void run(const char *name, int rejoin, int stale) {
     goto passed;
   }
   wait_for("joined 0 after map 0");
+  int vacant = !strcmp(name, "vacant");
+  if (vacant || !strcmp(name, "early-loss")) {
+    ASSERT(!kill(pids[workers[0]], SIGKILL));
+    expect(workers[0], 137);
+    if (!vacant) {
+      wait_for("disconnected 0 after map 0");
+      expect(launch("impostor", "worker-1", "0", NULL, shader), 2);
+      ASSERT(matches("reject identity") == 1 && !matches("\"map\":"));
+      workers[0] = launch("replacement", "worker-0", "0", NULL, shader);
+    }
+  }
   if (stalled) {
     partial = launch("partial", "worker-1", "1", "partial-hello", shader);
     int status;
@@ -319,6 +330,15 @@ static void run(const char *name, int rejoin, int stale) {
         fault = "partial";
     }
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
+  }
+  if (vacant) {
+    expect(server, 2);
+    ASSERT(matches("joined ") == 6 &&
+           matches("disconnected 0 after map 0") == 1 && !matches("\"map\":") &&
+           matches("pool stopped at !initial"));
+    for (unsigned i = 1; i < 6; i++)
+      expect(workers[i], 2);
+    goto passed;
   }
   if (missing) {
     expect(server, 2);
@@ -442,6 +462,8 @@ static void run(const char *name, int rejoin, int stale) {
       goto passed;
     }
     ASSERT(matches("joined 1 after map 5") == (unsigned)rejoin);
+    if (!strcmp(name, "early-loss"))
+      ASSERT(matches("joined 0 after map 0") == 2 && !matches("lost "));
     ASSERT(matches("lost 1 map 5 offset 8193") == (unsigned)failed);
     ASSERT(matches("\"verified\":true") == 9 && !matches("\"verified\":false"));
     ASSERT(matches("\"maps\":9,\"status\":0") == 1);
@@ -519,6 +541,8 @@ int main(int argc, char **argv) {
       run("wrong-restored", 0, 0);
   }
   checkpoint[0] = 0;
+  run("early-loss", 0, 0);
+  run("vacant", 0, 0);
   run("stalled-join", 0, 0);
   run("join-limit", 0, 0);
   run("blocked-send", 0, 0);

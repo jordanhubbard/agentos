@@ -724,7 +724,7 @@ qualification-cm5-network test-cm5-same-boot test-cm5-timeouts: build-cm5-networ
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	timeout -k 5 120 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(if $(filter test-cm5-same-boot,$@),same-boot,$(if $(filter test-cm5-timeouts,$@),timeouts))
+	timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(if $(filter test-cm5-same-boot,$@),same-boot,$(if $(filter test-cm5-timeouts,$@),timeouts))
 
 # Independent AArch64 Linux guests. Each wire is a private Unix socket.
 CM5_ARM_CC ?= aarch64-linux-gnu-gcc --sysroot=$(abspath $(CM5_ARM_SYSROOT))
@@ -1036,12 +1036,12 @@ test-cm5-native-pool:
 	done; sha256sum -c images.sha256
 
 # Replay the public signed captures without boot credentials or QEMU.
-.PHONY: qualification-cm5-unacked-replay
-qualification-cm5-unacked-replay:
+.PHONY: qualification-cm5-unacked-replay qualification-cm5-idle-replay
+qualification-cm5-unacked-replay qualification-cm5-idle-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_ETHERNET -DCM5_AUTH \
 		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
-	tar -xzf docs/qualification/dec26/cm5-unacked/receipts.tar.gz -C "$$work"; \
+	tar -xzf docs/qualification/dec26/$(patsubst qualification-%-replay,%,$@)/receipts.tar.gz -C "$$work"; \
 	cd "$$work"; \
 	for mode in normal loss unacked; do \
 		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
