@@ -4,6 +4,7 @@
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,6 +58,28 @@ static void port(char path[80], int nr, const char *role)
     errx(1, "missing %s port", role);
 }
 
+enum { SEGMENT = 1 << 20 };
+
+// No published offset while the segment names are changing. A reader
+// spanning a rotation must retry if the before and after reports differ.
+static int start_segment(uint64_t start)
+{
+    if (start) {
+        if (unlink("/run/capture.json")) err(1, "withdraw offsets");
+        if (rename("/run/target", "/run/previous")) err(1, "rotate");
+    }
+    int output = open("/run/target", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (output < 0) err(1, "capture");
+    int status = open("/run/capture.next", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (status < 0) err(1, "capture report");
+    if (dprintf(status, "{\"rotations\":%" PRIu64 ",\"target_start\":%" PRIu64
+                ",\"discarded_bytes\":%" PRIu64 "}\n",
+                start / SEGMENT, start, start ? start - SEGMENT : 0) < 0 ||
+        close(status) || rename("/run/capture.next", "/run/capture.json"))
+        err(1, "publish offsets");
+    return output;
+}
+
 // Keep draining the channel even when the operator is absent. Never
 // interpret terminal escape sequences or commands from the target.
 static void collect(void)
@@ -64,22 +87,35 @@ static void collect(void)
     char data[4096];
     char path[80];
     port(path, 1, "diagnostic");
+    uint64_t start = 0;
+    size_t used = 0;
+    int output = start_segment(start);
     for (;;) {
         int input = open(path, O_RDONLY);
         if (input < 0) { sleep(1); continue; }
-        int output = open("/run/target", O_WRONLY | O_CREAT | O_APPEND, 0600);
-        if (output < 0) err(1, "capture");
-        ssize_t n;
-        while ((n = read(input, data, sizeof data)) > 0) {
-            if (lseek(output, 0, SEEK_END) + n > 1048576) {
-                close(output);
-                if (rename("/run/target", "/run/previous")) err(1, "rotate");
-                output = open("/run/target", O_WRONLY | O_CREAT | O_EXCL, 0600);
+        for (;;) {
+            ssize_t n = read(input, data, sizeof data);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            for (size_t offset = 0; offset < (size_t)n;) {
+                if (used == SEGMENT) {
+                    if (start > UINT64_MAX - SEGMENT) errx(1, "capture overflow");
+                    if (close(output)) err(1, "close capture");
+                    start += SEGMENT;
+                    output = start_segment(start);
+                    used = 0;
+                }
+                size_t len = (size_t)n - offset;
+                if (len > SEGMENT - used) len = SEGMENT - used;
+                ssize_t written = write(output, data + offset, len);
+                if (written < 0 && errno == EINTR) continue;
+                if (written < 0) err(1, "capture write");
+                if (!written) errx(1, "capture stalled");
+                offset += written;
+                used += written;
             }
-            if (write(output, data, n) != n) err(1, "capture write");
         }
         close(input);
-        close(output);
         sleep(1);
     }
 }

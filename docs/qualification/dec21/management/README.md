@@ -128,8 +128,12 @@ ssh -F /dev/null -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
 
 In the shell, inspect /etc/stage, /proc, /run/target and /run/previous.
 Use `tail -F /run/target | cat -v` for untrusted console output.
-The collector rotates at 1 MiB and retains one previous segment.
-Rotation overwrites older history. An absent or silent connection
+For byte-level inspection, use `od -An -tx1 /run/target`. Avoid
+displaying raw console bytes on a terminal. The collector rotates
+on the first byte past 1 MiB and retains one previous segment.
+In builds with [capture accounting](../../dec26/management-capture/),
+read `cat /run/capture.json` to check for overwritten history. If
+the report is absent, treat the offset as unknown. A silent connection
 cannot distinguish a hung board from a disconnected cable.
 For arm-runtime only, on a fresh boot after UART readiness, use
 `aos-node 1 status`. Use exactly one operator and the next sequence

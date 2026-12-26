@@ -1,0 +1,62 @@
+[
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 76667,
+    "marker": "AOS pi5b readback passed - persistence unverified",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-installer",
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 8316,
+    "marker": "AOS node management UART ready",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-runtime",
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 43297,
+    "marker": "AOS pc99 readback passed - persistence unverified",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "installer",
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 11739,
+    "marker": "[rt] parking on fault_ep",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "runtime",
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  }
+]

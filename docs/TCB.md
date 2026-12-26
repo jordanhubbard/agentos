@@ -2924,6 +2924,13 @@ contain secrets or control sequences and must never authorize a grant.
 Use a separate management instance for each machine and stage. Never
 connect a tenant serial console or the cluster quorum to this instance.
 
+The [management collector](qualification/dec26/management-capture/)
+counts locally overwritten diagnostic bytes within one VM boot.
+It cannot see data lost before capture or authenticate the target.
+A logger failure powers down the management VM. Its offsets and
+segments are volatile and writable by management root. Do not rely
+on them for independent audit retention or ownership decisions.
+
 Only the ARM virt runtime profile adds a second UART to the existing
 admission controller. A root operator can send arbitrary frames, exhaust
 the sequence space, stop a worker or disrupt console service. Its command

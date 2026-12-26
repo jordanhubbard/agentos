@@ -1,0 +1,1 @@
+#543. Require exact 1 MiB segments, retain one previous, report dropped prefix byte count and current start, never decode target text. Exercise initial boundary, oversized binary stream, reconnect and credential revocation through dedicated SSH/KVM. Require byte equality, no key material published, four v0.9.0 stages, verified whole disks and replay denial.
