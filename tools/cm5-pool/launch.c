@@ -213,6 +213,12 @@ int worker_ready(enum pool_mode mode, const uint32_t *shader,
   struct child c = launch(h, shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY, NULL,
                           mode, shader, shader_bytes, 1);
   int status = collect_tile(c, 0);
+#ifdef CM5_ARM_VULKAN
+  // Report through reap. The readiness verdict above uses observed exit.
+  if (shader_bytes && !status)
+    fprintf(stderr, "CM5_PROBE_REAP_MS %lld\n",
+            (long long)(monotonic_ms() - c.deadline_ms + EXEC_MS));
+#endif
   REQUIRE(munmap(c.page, sizeof(*c.page)) == 0);
   return status == 0;
 }

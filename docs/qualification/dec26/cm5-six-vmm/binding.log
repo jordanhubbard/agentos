@@ -1,0 +1,7 @@
+slot 0 pid 1155691's current affinity list: 0,1
+slot 1 pid 1155693's current affinity list: 2,3
+slot 2 pid 1155689's current affinity list: 4,5
+slot 3 pid 1155695's current affinity list: 6,7
+slot 4 pid 1155697's current affinity list: 8,9
+slot 5 pid 1155701's current affinity list: 10,11
+slot 6 pid 1156157's current affinity list: 12-15

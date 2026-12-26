@@ -193,7 +193,13 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set,
                             0, NULL);
+#ifdef CM5_FIELD_WIDTH
+    // Private Mandelbrot fixture. Its SPIR-V bounds the final group by
+    // OpArrayLength on the exact descriptor range, including probe tiles.
+    vkCmdDispatch(cmd, (n + CM5_FIELD_WIDTH - 1u) / CM5_FIELD_WIDTH, 1, 1);
+#else
     vkCmdDispatch(cmd, n, 1, 1);
+#endif
     VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                                .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
                                .dstAccessMask = VK_ACCESS_HOST_READ_BIT};

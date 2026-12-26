@@ -715,3 +715,53 @@ frames, board receipts, gateway reports and coordinator credits without
 booting QEMU. The harness also rejects a credit reassignment and a
 missing execution record in a temporary copy. A lost acknowledgment
 can cause a second execution. Only pure tasks are eligible.
+
+## Six guest workers behind six agentOS VMMs
+
+Use `make -j6 qualification-cm5-six-vmm CM5_ARM_SYSROOT="$SYSROOT" CM5_LAB="$(mktemp -d)"`
+on a Linux host with the [Arm Vulkan dependencies](../../docs/qualification/dec26/cm5-arm-vulkan/),
+the [agentOS VMM prerequisites](../../docs/qualification/dec26/cm5-sel4/)
+and the pinned Ubuntu kernel and ISO. Reserve at least 13 GiB of VM
+memory plus space for QEMU, parallel compilation and six independent
+build directories. All links are private Unix sockets. Keep the lab and
+build trees private. Each guest image contains an ephemeral worker key.
+A forced stop can leave key material in /tmp/cm5-arm.* and _build/cm5-*.
+
+The seventh machine boots Linux directly as the test coordinator.
+Each worker boots its own seL4 system, net_pd, net_virt, VMM and
+single-vCPU Linux guest. The virtual NICs present the same MAC address
+on independent links. The initramfs selects a subnet from its local
+slot. Never bridge these links. TCP port 5307 synchronizes startup
+within the isolated test network. A process on that port can delay
+startup. It receives no job data, credentials or authority. Port 5306
+uses normal pool mutual TLS and slot checks.
+
+The suite tests stencil work, stencil with loss, software Vulkan and
+software Vulkan with loss. In each loss case the harness terminates
+its own QEMU board 2 after checking the partial transfer on both ends.
+Only pure jobs may retry. Run `make qualification-cm5-six-replay`
+for the [archived captures](../../docs/qualification/dec26/cm5-six-vmm/).
+To check a fresh completed run, use `make test-cm5-six-receipts` with
+the same CM5_LAB. These tests retain per-guest memory and scheduling
+boundaries. They establish no common address space or hardware GPU pool.
+
+For reproducible host placement set CM5_QEMU_CPUS to seven
+space-separated CPU lists accepted by taskset. The first six entries
+apply to workers 0–5 and the last to the coordinator. For example,
+on the test host logical siblings were consecutive pairs. The setting
+`CM5_QEMU_CPUS="0,1 2,3 4,5 6,7 8,9 10,11 12-15"` gave each worker a
+different physical core and the coordinator two. Check your own
+topology with `lscpu -e=CPU,CORE,MAXMHZ`. Affinity limits eligible CPUs.
+Other host processes can still compete for them. The Vulkan probe
+deadline is sensitive to emulation speed and host contention.
+
+The QEMU Mandelbrot fixture builds the guest shader and its compute
+worker together with 64 invocations per workgroup. Each invocation
+checks the descriptor's runtime array length before accessing a pixel.
+The 65,535-word admission vector occupies 1,024 groups with one
+unused lane. Each 8,192-pixel tile needs 128 groups. The Arm and x86
+guests use Mesa software Vulkan with GALLIVM_PERF=nopt to reduce LLVM
+compilation work. CM5_PROBE_REAP_MS measures the supervisor interval
+through cleanup. Eligibility still depends on timely exit and a full
+match against the CPU vector. The generic host pool keeps its original
+single-invocation contract. Rebuild both sides together.
