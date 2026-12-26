@@ -179,7 +179,10 @@ int main(void) {
     CHECK(execute("/pool", address, "5", shader) == 2);
     puts("CM5_ATTEMPT wrong-slot");
   }
-#if defined(CM5_BOARD_LOSS) || defined(CM5_ARM_LOSS)
+#ifdef CM5_LATE_TILE
+  if (slot[0] == '2')
+    CHECK(!setenv("CM5_SUPERVISOR_FAULT", "late-field", 1));
+#elif defined(CM5_BOARD_LOSS) || defined(CM5_ARM_LOSS)
 #ifdef CM5_BOARD_LOSS
   const char victim = '2';
 #else

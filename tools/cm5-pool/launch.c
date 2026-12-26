@@ -6,6 +6,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,6 +95,31 @@ static int exited(struct child child, int64_t until, int nonblocking) {
 // publication.
 int collect_tile(struct child child, int flags) {
   REQUIRE(flags == 0 || flags == WNOHANG);
+#ifdef CM5_POOL_TEST
+  // Delay observation only. Leave the child, clock and pidfd untouched.
+  const char *worker = getenv("CM5_SUPERVISOR_FAULT");
+  const char *mpi = getenv("CM5_TILE_FAULT");
+  const uint32_t *h = child.page->header;
+  bool late = child.page->probe && worker && !strcmp(worker, "late-probe");
+  if (!child.page->probe && !h[ATTEMPT]) {
+    if (h[MAP] == 5)
+      late = (worker && !strcmp(worker, "late-tile") && h[OFFSET] == 8193) ||
+             (mpi && !strcmp(mpi, "late") && !h[OFFSET]);
+    if (h[MAP] == 2 && h[OFFSET] == 16384)
+      late = worker && !strcmp(worker, "late-field");
+  }
+  if (late && monotonic_ms() < child.deadline_ms) {
+    if (flags == WNOHANG)
+      return -1;
+    struct timespec when = {.tv_sec = child.deadline_ms / 1000,
+                            .tv_nsec = child.deadline_ms % 1000 * 1000000};
+    int rc;
+    do
+      rc = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &when, NULL);
+    while (rc == EINTR);
+    REQUIRE(rc == 0);
+  }
+#endif
   int ready = exited(child, child.deadline_ms, flags);
   if (ready < 0)
     return -1;
@@ -110,11 +136,17 @@ int collect_tile(struct child child, int flags) {
   REQUIRE(result == child.pid);
   close(child.pidfd);
   if (!ready) {
-    // An exit racing the deadline must never publish a late value.
-    REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
     fprintf(stderr, "reaped expired %s after %lld ms\n",
             child.page->probe ? "probe" : "tile",
             (long long)(monotonic_ms() - child.deadline_ms + EXEC_MS));
+    // A zombie can already have a final status when the kill is sent.
+    // Never publish that value or report a signal that did not occur.
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+      fprintf(stderr, "discarded late %s\n",
+              child.page->probe ? "probe" : "tile");
+      return TILE_LATE;
+    }
+    REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
   }
   return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
                            : 128 + WTERMSIG(status);

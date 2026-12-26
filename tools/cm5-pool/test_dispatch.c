@@ -31,8 +31,9 @@ static bool dispatch(const char *s, unsigned tile, unsigned attempt) {
 
 int main(int argc, char **argv) {
   CHECK(argc == 3 && (!strcmp(argv[1], "arm") || !strcmp(argv[1], "mixed")));
-  CHECK(strlen(argv[2]) == 1 && strchr("012", argv[2][0]));
-  unsigned lost = argv[2][0] - '0'; // 0 intact, 1 worker, 2 board
+  bool late = !strcmp(argv[2], "late");
+  CHECK(late || (strlen(argv[2]) == 1 && strchr("012", argv[2][0])));
+  unsigned lost = late ? 2 : argv[2][0] - '0'; // slot with no credit
   bool mixed = !strcmp(argv[1], "mixed");
   bool seen[TILES] = {false}, retry = false, credited = false;
   unsigned counts[WORKERS] = {0};
@@ -42,7 +43,7 @@ int main(int argc, char **argv) {
     FILE *f = fopen(file, "r");
     CHECK(f);
     unsigned probes = 0, expected = slot ? 1 : (mixed ? 3 : 2);
-    bool stopped = false;
+    bool stopped = false, expired = false, discarded = false;
     char line[1024];
     while (fgets(line, sizeof(line), f)) {
       ++row;
@@ -69,11 +70,25 @@ int main(int argc, char **argv) {
           seen[tile] = true;
         }
         ++counts[slot];
+      } else if (prefix(line, "reaped expired ")) {
+        const char tag[] = "reaped expired tile after ";
+        CHECK(late && slot == 2 && counts[slot] == 1 && !stopped && !expired);
+        CHECK(prefix(line, tag));
+        const char *ms = line + sizeof(tag) - 1;
+        size_t digits = strspn(ms, "0123456789");
+        CHECK(digits >= 5 && digits <= 9 && !strcmp(ms + digits, " ms"));
+        CHECK(strtoul(ms, NULL, 10) >= 15000);
+        expired = true;
+      } else if (prefix(line, "discarded late ")) {
+        CHECK(expired && !stopped && !discarded);
+        CHECK(!strcmp(line, "discarded late tile"));
+        discarded = true;
       } else if (prefix(line, "CM5_EXIT") ||
                  prefix(line, "CM5_WAIT_BOARD_LOSS")) {
         CHECK(!stopped);
-        CHECK(!strcmp(line, lost == 2 && slot == 2 ? "CM5_WAIT_BOARD_LOSS"
-                                                   : "CM5_EXIT 0"));
+        bool held = !late && lost == 2 && slot == 2;
+        CHECK(discarded == (late && slot == 2));
+        CHECK(!strcmp(line, held ? "CM5_WAIT_BOARD_LOSS" : "CM5_EXIT 0"));
         stopped = true;
       } else if (prefix(line, "{\"map\":2,")) {
         CHECK(slot == WORKERS && !credited && !stopped);
@@ -92,7 +107,7 @@ int main(int argc, char **argv) {
       CHECK(counts[slot] && probes == expected);
       if (lost && slot == lost) {
         CHECK(counts[slot] == 1);
-        counts[slot] = 0; // The incomplete reply must earn no credit.
+        counts[slot] = 0; // A partial or expired result earns no credit.
       }
     }
   }

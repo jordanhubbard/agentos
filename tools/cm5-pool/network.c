@@ -450,7 +450,7 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
     if (p->used >= header) {
       CHECK(!memcmp(p->reply, s->h, sizeof(s->h)));
       uint32_t status = p->reply[HEADER_WORDS];
-      CHECK(status == 0 || (status > 128 && status < 256));
+      CHECK(status == 0 || tile_retryable(status));
       if (!status)
         need += s->h[LENGTH] * 4;
       if (p->used == need) {
@@ -720,6 +720,8 @@ static int worker(int fd, struct sockaddr_in *addr) {
     }
     if (fault && generation == 5 && !strcmp(fault, "stale"))
       --msg[MAP];
+    if (fault && generation == 5 && !strcmp(fault, "bad-status"))
+      msg[HEADER_WORDS] = TILE_LATE + 1;
 #endif
     CHECK(transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until));
 #ifdef CM5_POOL_TEST

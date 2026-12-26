@@ -12,6 +12,13 @@ enum {
   WORK_FD = 3
 };
 enum { MAP, OFFSET, LENGTH, ATTEMPT, HEADER_WORDS };
+// Completion word after the header. Only zero carries result words.
+// 1 is a rejected computation. 129..255 encode signals. A clean exit
+// first observed after expiry is distinct from death by signal.
+enum { TILE_LATE = 256 };
+static inline int tile_retryable(uint32_t status) {
+  return (status > 128 && status < 256) || status == TILE_LATE;
+}
 struct work_page {
   uint32_t supervisor;
   uint32_t header[HEADER_WORDS];

@@ -232,9 +232,11 @@ static void run(const char *name, int rejoin, int stale) {
     cleanup();
     goto passed;
   }
-  int watchdog = !strcmp(name, "timeouts");
+  int late = !strcmp(name, "late");
+  int watchdog = late || !strcmp(name, "timeouts");
   if (watchdog) {
-    unsigned probe = launch("probe", "worker-1", "1", "stop-probe", shader);
+    unsigned probe = launch("probe", "worker-1", "1",
+                            late ? "late-probe" : "stop-probe", shader);
     siginfo_t info = {0};
     for (unsigned j = 0; j < 2000; j++) {
       ASSERT(!waitid(P_PID, pids[probe], &info, WEXITED | WNOHANG | WNOWAIT));
@@ -242,7 +244,8 @@ static void run(const char *name, int rejoin, int stale) {
         break;
       usleep(10000);
     }
-    ASSERT(occurrences("probe", "probe stopped after pipeline") == 1);
+    ASSERT(occurrences("probe", late ? "discarded late probe"
+                                     : "probe stopped after pipeline") == 1);
     ASSERT(info.si_pid == pids[probe]);
     expect(probe, 2);
     ASSERT(occurrences("probe", "reaped expired probe") == 1 &&
@@ -340,7 +343,7 @@ static void run(const char *name, int rejoin, int stale) {
     const char *fault = NULL;
     if (i == 1) {
       if (watchdog)
-        fault = "stop-tile";
+        fault = late ? "late-tile" : "stop-tile";
       else if (stalled)
         fault = "split-hello";
       else if (bad_map)
@@ -350,7 +353,7 @@ static void run(const char *name, int rejoin, int stale) {
       else if (paused)
         fault = "pause";
       else if (stale)
-        fault = "stale";
+        fault = name;
       else if (failed)
         fault = "partial";
     }
@@ -449,7 +452,8 @@ static void run(const char *name, int rejoin, int stale) {
   }
   if (stale) {
     expect(server, 2);
-    ASSERT(matches("pool stopped at !memcmp") &&
+    ASSERT(matches(!strcmp(name, "bad-status") ? "pool stopped at status == 0"
+                                               : "pool stopped at !memcmp") &&
            matches("\"verified\":true") == 4);
     cleanup();
   } else {
@@ -513,7 +517,8 @@ static void run(const char *name, int rejoin, int stale) {
       ASSERT(matches("admission map=0 rejected=24 capacity=2 incomplete=0") ==
              1);
     if (watchdog)
-      ASSERT(occurrences("1", "tile stopped after dispatch") == 1 &&
+      ASSERT(occurrences("1", late ? "discarded late tile"
+                                   : "tile stopped after dispatch") == 1 &&
              occurrences("1", "reaped expired tile") == 1);
     verify_distribution(file, failed || watchdog, rejoin || watchdog, 9);
     if (!strcmp(name, "resume"))
@@ -551,6 +556,7 @@ int main(int argc, char **argv) {
   }
   if (argc == 5 && !strcmp(argv[4], "timeouts")) {
     bin = argv[1];
+    run("late", 0, 0);
     run("timeouts", 0, 0);
     return 0;
   }
@@ -617,6 +623,7 @@ int main(int argc, char **argv) {
   run("stalled-rejoin", 1, 0);
   run("degraded", 0, 0);
   run("stale", 0, 1);
+  run("bad-status", 0, 1);
   run("pause", 0, 0);
   bin = "./pool-net";
   run("missing", 0, 0);

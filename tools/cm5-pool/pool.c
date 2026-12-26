@@ -62,9 +62,11 @@ static void serve(const uint32_t control[3]) {
       c.page->data[n - 1] ^= 1;
     if (fault && !strcmp(fault, "stale") && generation == 5)
       --reply[MAP];
+    if (fault && !strcmp(fault, "bad-status") && generation == 5)
+      reply[HEADER_WORDS] = UINT32_MAX;
 #endif
     MPI_Send(reply, HEADER_WORDS + 1, MPI_UINT32_T, 0, RECEIPT, group);
-    if (!status)
+    if (!reply[HEADER_WORDS])
       MPI_Send(c.page->data, n, MPI_UINT32_T, 0, RESULT, group);
     munmap(c.page, sizeof(*c.page));
   }
@@ -112,7 +114,10 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
       REQUIRE(slots[rank].h[LENGTH]);
       if (memcmp(receipt, slots[rank].h, sizeof(slots[rank].h)))
         stop("stale completion");
-      status = receipt[HEADER_WORDS];
+      uint32_t code = receipt[HEADER_WORDS];
+      if (code > 1 && !tile_retryable(code))
+        stop("invalid completion status");
+      status = (int)code;
     }
     struct slot *s = &slots[rank];
     if (!status) {
@@ -129,7 +134,7 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
     } else {
       fprintf(stderr, "map %u offset %u rank %d exit %d attempt %u\n",
               generation, s->h[OFFSET], rank, status, s->h[ATTEMPT]);
-      if (status < 128)
+      if (!tile_retryable(status))
         stop("compute rejected task");
     }
     if (!rank)

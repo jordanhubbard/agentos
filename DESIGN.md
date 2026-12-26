@@ -510,6 +510,12 @@ host checker compares those records to the coordinator's credit for
 each worker. Reissuing a pure tile recovers the result after board loss.
 The failed VM and its private state are discarded.
 
+A [late completion](docs/qualification/dec26/cm5-late/) keeps the
+worker connected. Its Linux supervisor must reap the child before it
+reports expiry. A clean exit observed too late grants no authority to
+publish data or admit a worker. The coordinator can reissue only the
+affected pure tile within the existing one-retry budget.
+
 Hosted Vulkan workers must [verify a full shader dispatch](docs/qualification/dec26/cm5-shader-admission/)
 before joining or rejoining. The application supplies inputs and expected
 words without seeing topology. A passing vector gives no guarantee for

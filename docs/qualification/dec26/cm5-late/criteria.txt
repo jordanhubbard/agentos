@@ -1,0 +1,8 @@
+Reproduce the clean exit already visible when the Linux supervisor
+observes the deadline. Use the real pidfd, wait status, 15 s deadline
+and software Vulkan. Deny late probe admission. On a late successful
+tile send only a retryable status, never its payload or an invented
+signal. Require one retry, zero credit for the late slot on that map,
+nine verified maps and reuse of the worker. Cover blocking TLS workers
+and nonblocking MPI rank zero. Keep stopped-child kill and reap tests,
+rejection of compute errors, original retry budget and outer timeouts.

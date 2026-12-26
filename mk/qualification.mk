@@ -682,14 +682,17 @@ qualification-cm5-pool: build-cm5-pool
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		-DCM5_POOL_TEST $(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)-inject"
 	@set -eu; dir="$(CM5_LAB)"; \
-	for fault in once remote slow twice stale wrong stopped; do \
+	for fault in once remote slow twice stale bad-status wrong stopped late; do \
 		rc=0; log="$$dir/$$fault.log"; result="$$dir/$$fault.out"; \
 		CM5_TILE_FAULT=$$fault $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software "$(CM5_SHADER)" >"$$result" 2>"$$log" || rc=$$?; \
 		case $$fault in \
-		once|remote|slow|stopped) \
+		once|remote|slow|stopped|late) \
 			test "$$rc" = 0; test "$$(grep -c '"verified":true' "$$result")" -eq 9; \
 			grep -Fq '"cpu_workers":24,"status":0' "$$result"; \
 			case $$fault in \
+			late) grep -Fq 'map 5 offset 0 rank 0 exit 256 attempt 0' "$$log"; \
+				grep -Fq "discarded late tile" "$$log"; \
+				grep -Fq '"map":5,"tiles":24,"retries":1,"completed":[0,' "$$result";; \
 			once|stopped) grep -Fq 'map 5 offset 0 rank 0 exit 137 attempt 0' "$$log"; \
 				if test "$$fault" = stopped; then grep -Fq "tile stopped after dispatch" "$$log" && grep -Fq "reaped expired tile" "$$log" || exit 1; fi; \
 				grep -Fq '"map":5,"tiles":24,"retries":1,"completed":[0,' "$$result";; \
@@ -700,6 +703,8 @@ qualification-cm5-pool: build-cm5-pool
 		twice) test "$$rc" = 2; grep -Fq 'pool rejected retry exhausted' "$$log"; \
 			grep -Eq 'map 5 offset 0 rank [1-5] exit 137 attempt 1' "$$log";; \
 		stale) test "$$rc" = 2; grep -Fq 'pool rejected stale completion' "$$log";; \
+		bad-status) test "$$rc" = 2; grep -Fq 'pool rejected invalid completion status' "$$log"; \
+			! grep -Fq '"map":5,' "$$result" || exit 1;; \
 		wrong) test "$$rc" = 2; grep -Fq "invalid result rank 1 map 5 offset 8193 attempt 0" "$$log"; ! grep -Fq '"map":5,' "$$result" || exit 1;; \
 		esac; \
 		printf '{"scenario":"%s","passed":true}\n' "$$fault"; \
@@ -754,14 +759,17 @@ CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
 CM5_BOARD_LOSS = $(filter sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
-CM5_SEL4 = $(filter sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)
+CM5_LATE_TILE = $(filter sel4-vulkan-late,$(CM5_ARM_CASE))
+CM5_SEL4 = $(filter sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(CM5_SEL4)$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
-CM5_ARM_FIELD = $(filter vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
+CM5_ARM_FIELD = $(filter vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
+CM5_ARM_FLAGS += $(if $(CM5_LATE_TILE),-DCM5_POOL_TEST -DCM5_LATE_TILE)
+CM5_DISPATCH_CASE = $(if $(CM5_LATE_TILE),late,$(if $(CM5_BOARD_LOSS),2,$(if $(CM5_ARM_LOSS),1,0)))
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN)
 CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4)
@@ -805,6 +813,13 @@ qualification-cm5-dispatch-replay: build-cm5-dispatch
 		mv "$$file" original; sed "$$edit" original >"$$file"; \
 		rc=0; "$$checker" mixed 2 || rc=$$?; test "$$rc" = 1; \
 		mv original "$$file"; echo "rejected $$fault"; \
+	done; \
+	late="$(CURDIR)/docs/qualification/dec26/cm5-late/board/arm/sel4-vulkan-late"; \
+	for i in 0 1 2 3 4 5 6; do gzip -dc "$$late/$$i.log.gz" >"$$i.log"; done; \
+	"$$checker" mixed late; mv 2.log original; \
+	for edit in 's/after [0-9]* ms/after 14999 ms/' '/^discarded late tile/d'; do \
+		sed "$$edit" original >2.log; \
+		rc=0; "$$checker" mixed late || rc=$$?; test "$$rc" = 1; \
 	done
 
 .PHONY: build-cm5-arm qualification-cm5-arm
@@ -841,6 +856,7 @@ qualification-cm5-sel4-vulkan:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-vulkan
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-vulkan-loss
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-vulkan-board-loss
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-vulkan-late
 
 .PHONY: qualification-cm5-sel4
 qualification-cm5-sel4:
@@ -1026,18 +1042,22 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		grep -q "^CM5_ATTEMPT wrong-binary" 0.log; test "$$(grep -c "^reject binary" 6.log)" = 1; expected=2; \
 	fi; \
 	if test -n "$(CM5_ARM_FIELD)"; then \
-		./check-dispatch $(if $(CM5_MIXED),mixed,arm) $(if $(CM5_BOARD_LOSS),2,$(if $(CM5_ARM_LOSS),1,0)); \
+		./check-dispatch $(if $(CM5_MIXED),mixed,arm) $(CM5_DISPATCH_CASE); \
 		grep -h "^CM5_DISPATCH " [0-5].log | tr -d "\r" >dispatch.log; \
 		for i in $$(seq 0 23); do \
 			test "$$(grep -cx "CM5_DISPATCH 2 $$((i*8192)) 8192 0" dispatch.log)" = 1; \
 		done; \
-		test "$$(wc -l <dispatch.log)" = "$(if $(or $(CM5_ARM_LOSS),$(CM5_BOARD_LOSS)),25,24)"; \
+		test "$$(wc -l <dispatch.log)" = "$(if $(filter 0,$(CM5_DISPATCH_CASE)),24,25)"; \
 		grep -q '^CM5_ATTEMPT wrong-program' 0.log; test "$$(grep -c '^reject profile' 6.log)" = 1; \
 		expected=$$((expected+1)); full=2; \
 		for stage in cpu compute; do \
 			grep -Fq '"stage":"'"$$stage"'","pixels":196608,"capped":44979,"errors":0,"verified":true' 6.log; \
 		done; grep -q '"maps":2,"status":0' 6.log; \
-		if test -n "$(CM5_BOARD_LOSS)"; then \
+		if test -n "$(CM5_LATE_TILE)"; then \
+			full=1; test "$$(grep -c '^discarded late tile' 2.log)" = 1; \
+			grep -q '^reaped expired tile after ' 2.log; \
+			! grep -Eq '^(lost |discarded )' 6.log || exit 1; \
+		elif test -n "$(CM5_BOARD_LOSS)"; then \
 			full=1; grep -q '^CM5_DISPATCH 2 16384 8192 0' 2.log; \
 			grep -q '^CM5_DISPATCH 2 16384 8192 1' 0.log; \
 			test "$$(grep -h '^CM5_RETRY ' [0-5].log | wc -l)" = 1; \

@@ -88,10 +88,19 @@ The Vulkan fence timeout remains ten seconds within the execution budget.
 
 The supervisor polls the handle for exit. On expiry it sends SIGKILL
 through that handle and waits up to two more seconds to observe exit.
-Only a confirmed kill and successful wait allow the normal retry path.
-A late normal exit, unavailable handle or inability to confirm the kill
-fails the supervisor closed. This can require MPI job restart. A probe
-failure prevents admission. See the [stopped-child tests](../../docs/qualification/dec26/cm5-watch/).
+Retry requires a successful wait. A confirmed kill reports 137. A
+successful exit first observed after expiry reports 256 with no data.
+Both consume the same single retry allowance for pure work. An expired
+probe cannot admit a worker. Missing handles, unconfirmed exits and
+late errors still fail the supervisor closed. See the
+[stopped-child tests](../../docs/qualification/dec26/cm5-watch/) and
+[late completion tests](../../docs/qualification/dec26/cm5-late/).
+
+The completion word is unsigned. Only zero carries data. A computation
+rejection is fatal. Both transports accept 129 through 255 for signals
+and 256 for late success. Update coordinators before workers and refresh
+the executable pins together. Older TLS coordinators reject 256. Drain
+active jobs first and keep matched binaries with the old pins for rollback.
 
 The budget applies to observed completion. Scheduling delays can cause
 a completed child to miss it. Enforcement requires a running supervisor.
@@ -486,10 +495,11 @@ that already finished on the lost board.
 
 Run `make -j5 qualification-cm5-sel4-vulkan` with the same mixed
 parameters plus the [software Vulkan dependencies](../../docs/qualification/dec26/cm5-sel4-vulkan/).
-The three cases use Mandelbrot tiles and check all 196,608 pixels on
+The four cases use Mandelbrot tiles and check all 196,608 pixels on
 both paths. Each Vulkan case builds a host checker in its case directory.
 To replay the console checks there, run `./check-dispatch mixed 0` for
-an intact run. Use 1 for a cut reply from slot 1 and 2 for board loss.
+an intact run. Use 1 for a cut reply from slot 1, 2 for board loss
+and `late` for a discarded completion on the still-running board.
 For the all-Arm direct Linux cases replace `mixed` with `arm`.
 
 The caller trusts the host, coordinator and test CA. The seL4 guest holds
