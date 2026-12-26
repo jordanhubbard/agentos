@@ -561,6 +561,49 @@ fn sensitivity_keeps_generation_pairs_and_original_costs() {
     assert!(report["required_post_savings"]["all_ticks"].is_null());
 }
 
+fn verify_rx_inputs(raw: &str) -> Result<()> {
+    // These are host writes. Console output cannot stand in for them.
+    let mut lines = raw.lines().filter(|line| {
+        line.starts_with("[xtask:test] QEMU pid=")
+            || line.starts_with("lab RX")
+            || *line == "=== Serial output ==="
+    });
+    ensure!(lines
+        .next()
+        .is_some_and(|s| s.starts_with("[xtask:test] QEMU pid=")));
+    ensure!(
+        lines.eq([
+            "lab RX pressure sent 40 bursts of 1024 bytes",
+            "lab RX overflow input sent",
+            "lab RX recovery input sent",
+            "=== Serial output ===",
+        ]),
+        "missing, misplaced or conflicting RX injection evidence"
+    );
+    Ok(())
+}
+
+#[test]
+fn rx_injection_requires_ordered_host_writes() {
+    let pid = "[xtask:test] QEMU pid=1";
+    let burst = "lab RX pressure sent 40 bursts of 1024 bytes";
+    let overflow = "lab RX overflow input sent";
+    let recovery = "lab RX recovery input sent";
+    let frame = "=== Serial output ===";
+    let valid = format!("{pid}\n{burst}\n{overflow}\n{recovery}\n{frame}");
+    assert!(verify_rx_inputs(&valid).is_ok());
+    for bad in [
+        valid.replace(overflow, ""),
+        valid.replace(recovery, ""),
+        valid.replace("40 bursts", "39 bursts"),
+        format!("{pid}\n{burst}\n{recovery}\n{overflow}\n{frame}"),
+        format!("{pid}\n{burst}\n{overflow}\n{frame}\n{recovery}"),
+        format!("{valid}\n{recovery}"),
+    ] {
+        assert!(verify_rx_inputs(&bad).is_err());
+    }
+}
+
 fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()> {
     let rx = read_receipt(&dir.join("paired"), "rx", 0)?;
     let serial = verified_serial(&rx)?;
@@ -578,12 +621,45 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
     crate::cmd_test::check_fixed_pressure(serial, false)?;
     crate::cmd_test::check_rx_pressure(serial, true)?;
     verify_status_receipt(serial)?;
-    ensure!(rx
-        .lines()
-        .filter(|line| line.starts_with("lab RX pressure sent"))
-        .eq(["lab RX pressure sent 40 bursts of 1024 bytes"]));
+    verify_rx_inputs(&rx)?;
     tests::replay_diagnostic(&rx, serial)?;
     Ok(())
+}
+
+#[test]
+#[ignore = "requires fixed-total requester and collector budget captures"]
+fn replay_split() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let split = "0869bcaebe0dd75adf9f35639ab3fb919852197c4bfc34a4c8d1690446d51c1b";
+    replay_pinned([("stock", loader, stock), ("split", loader, split)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let raw = read_receipt(&dir.join("paired"), "split-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for profile in ["stock", "quick", "duo", "joint", "pilot", "blend", "mid"] {
+        ensure!(check_pilot_schedule(serial, profile).is_err());
+    }
+    // Check each role independently, including an equal-total swap.
+    for (from, to) in [
+        (
+            "3000/50000 2000/50000 1000/50000",
+            "1000/50000 2000/50000 3000/50000",
+        ),
+        ("3000/50000", "3000/50001"),
+        ("2000/50000", "2001/50000"),
+        ("1000/50000", "1000/49999"),
+        ("56/56/56", "56/56/55"),
+        ("0/0/0", "0/0/1"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "split").is_err());
+    }
+    replay_rx(
+        &dir,
+        "split",
+        loader,
+        "21938a29e645eb292981bebf09f52f3004f5bc1245d9f0995f43128c1f064e4e",
+    )
 }
 
 #[test]
@@ -765,7 +841,7 @@ fn replay_slices(
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
     if !matches!(
         profile,
-        "pilot" | "quick" | "mid" | "duo" | "joint" | "blend"
+        "pilot" | "quick" | "mid" | "duo" | "joint" | "blend" | "split"
     ) {
         return checked_schedule(serial, "normal");
     }
@@ -778,6 +854,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "pilot" => (
             format!("{TRACE_BOUND} serial IRQ bound"),
             TRACE_REFILLS.replace("56/56/56 flags 0/0/0", "120/56/56 flags 1/0/0"),
+        ),
+        "split" => (
+            TRACE_BOUND.replace("2000/50000", "3000/50000 2000/50000 1000/50000"),
+            TRACE_REFILLS.to_owned(),
         ),
         "quick" => (
             TRACE_BOUND.replace("2000/50000", "2000/50000 2000/50000 400/10000"),

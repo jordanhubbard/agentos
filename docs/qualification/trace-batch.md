@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Moving CPU time from collector to requester](dec26/trace-budget/)
+preserved all 600 deadlines. Batch p99 missed on all six boots.
+The reader rejects conflicting schedule fragments and checks host
+overflow and recovery writes before accepting RX replay.
+
 [Short direct records](dec26/trace-short-direct/) reduced observed median
 time after STATUS return. Two candidates missed batch throughput.
 The reader now rejects malformed tags that hid extra producer output.
