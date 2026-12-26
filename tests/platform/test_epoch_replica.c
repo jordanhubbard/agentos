@@ -10,8 +10,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define CHECK(e)                                                               \
@@ -23,6 +25,7 @@
   } while (0)
 enum { SIZE = 64 << 20 };
 static pid_t service, provider;
+static const char *late_filter;
 static char grant[65];
 
 static void stop(pid_t *pid) {
@@ -69,11 +72,19 @@ static struct nbd_handle *client(void) {
   nbd_close(h);
   return NULL;
 }
+static int64_t now_ms(void) {
+  struct timespec ts;
+  CHECK(!clock_gettime(CLOCK_MONOTONIC, &ts));
+  return ts.tv_sec * INT64_C(1000) + ts.tv_nsec / 1000000;
+}
+
 static bool scenario(const char *plugin, const char *fallback_plugin,
                      const char *mode, bool dest) {
   CHECK(!mkdir(mode, 0700) && !chdir(mode));
   bool fault = !strcmp(mode, "local"), remote = !strcmp(mode, "remote"),
-       cut = !strcmp(mode, "cut");
+       cut = !strcmp(mode, "cut"), handshake = !strcmp(mode, "handshake"),
+       stalled = handshake || !strcmp(mode, "write"),
+       late = !strcmp(mode, "late");
   close(create("gate", 0));
   int owner = create("owner", 64);
   CHECK(write(owner, grant, 64) == 64);
@@ -88,6 +99,12 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
   if (!service) {
     const char *file = getenv("NBD_FILE_PLUGIN");
     const char *delay = getenv("NBD_DELAY_FILTER");
+    if (late) {
+      execlp("nbdkit", "nbdkit", "-f", "--exit-with-parent", "-U", socket,
+             "--filter", delay ? delay : "delay", "--filter", late_filter,
+             file ? file : "file", "remote.raw", "delay-open=2", (char *)NULL);
+      _exit(127);
+    }
     if (cut) {
       execlp("nbdkit", "nbdkit", "-f", "--exit-with-parent", "-U", socket,
              "--filter", delay ? delay : "delay", file ? file : "file",
@@ -112,13 +129,57 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
     CHECK(write(writer, &pid, sizeof pid) == sizeof pid);
     close(writer);
   }
-  if (!fault && !remote) {
+  if (!fault && !remote && !handshake && !late) {
     CHECK(!nbd_pwrite(a, bytes, 512, 0, 0) && !nbd_flush(b, 0));
     CHECK(!nbd_pread(b, buf, 512, 0, 0) && !memcmp(buf, bytes, 512));
     CHECK(pread(backing, buf, 512, 0) == 512 && !memcmp(buf, bytes, 512));
     CHECK(access("replica.pending", F_OK) && errno == ENOENT);
   }
-  if (cut) {
+  if (stalled || late) {
+    if (stalled) {
+      int state;
+      CHECK(!kill(service, SIGSTOP));
+      CHECK(waitpid(service, &state, WUNTRACED) == service &&
+            WIFSTOPPED(state));
+    }
+    int64_t start = now_ms();
+    int64_t cookie = nbd_aio_pwrite(a, bytes, 512, 512, NBD_NULL_COMPLETION, 0);
+    CHECK(cookie > 0);
+    int result;
+    while (!(result = nbd_aio_command_completed(a, cookie))) {
+      if (now_ms() - start >= 5000) {
+        fprintf(stderr, "%s: no reply within 5 seconds\n", mode);
+        CHECK(false);
+      }
+      CHECK(nbd_poll(a, 50) >= 0);
+    }
+    int64_t elapsed = now_ms() - start;
+    CHECK(result == -1 && nbd_get_errno() == EIO && nbd_aio_is_ready(a));
+    CHECK(elapsed >= 2900 && elapsed < 5000);
+    int gate = open("gate", O_RDWR);
+    CHECK(gate >= 0 && !flock(gate, LOCK_EX | LOCK_NB));
+    CHECK(!access("replica.pending", F_OK));
+    close(gate);
+    CHECK(nbd_flush(b, 0) == -1 && nbd_get_errno() == EIO);
+    CHECK(!client());
+    if (stalled)
+      CHECK(!kill(service, SIGCONT));
+    if (late) {
+      // Negotiation and the write each take two seconds. They must
+      // share one budget. The remote write can finish after EIO.
+      CHECK(pread(backing, buf, 512, 512) == 512 && !memcmp(buf, zero, 512));
+      do {
+        CHECK(now_ms() - start < 7000);
+        usleep(10000);
+        CHECK(pread(backing, buf, 512, 512) == 512);
+      } while (memcmp(buf, bytes, 512));
+      printf("{\"mode\":\"late\",\"remote_bytes_seen_ms\":%lld}\n",
+             (long long)(now_ms() - start));
+    }
+    CHECK(pread(local, buf, 512, 512) == 512 && !memcmp(buf, zero, 512));
+    printf("{\"mode\":\"%s\",\"reply_ms\":%lld,\"gate_free\":true}\n", mode,
+           (long long)elapsed);
+  } else if (cut) {
     CHECK(nbd_aio_pwrite(a, bytes, 512, 512, NBD_NULL_COMPLETION, 0) > 0);
     for (unsigned i = 0; access("replica.pending", F_OK); i++)
       CHECK(i < 400 && !nbd_poll(a, 10));
@@ -142,7 +203,7 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
     bool unchanged =
         pread(backing, buf, 512, 1024) == 512 && !memcmp(buf, zero, 512);
     printf("{\"mode\":\"%s\",\"read_denied\":%d,\"flush_denied\":%d,\"write_"
-           "denied\":%d,\"open_denied\":%d,\"remote_unchanged\":%d}\n",
+           "denied\":%d,\"open_denied\":%d,\"remote_1024_unchanged\":%d}\n",
            mode, rd, flush, wr, !fresh, unchanged);
     pass = rd && flush && wr && !fresh && unchanged;
     if (fresh)
@@ -178,8 +239,9 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
   return pass;
 }
 int main(int argc, char **argv) {
-  CHECK(argc == 3 && argv[1][0] == '/' && argv[2][0] == '/' &&
-        !atexit(cleanup));
+  CHECK(argc == 4 && argv[1][0] == '/' && argv[2][0] == '/' &&
+        argv[3][0] == '/' && !atexit(cleanup));
+  late_filter = argv[3];
   setbuf(stdout, NULL);
   CHECK(!setenv("AOS_REMOTE_LANES", ".", 1));
   memset(grant, 'a', 64);
@@ -187,5 +249,11 @@ int main(int argc, char **argv) {
   pass &= scenario(argv[1], argv[2], "remote", true);
   if (pass)
     pass &= scenario(argv[1], argv[2], "cut", true);
+  if (pass)
+    pass &= scenario(argv[1], argv[2], "handshake", false);
+  if (pass)
+    pass &= scenario(argv[1], argv[2], "write", true);
+  if (pass)
+    pass &= scenario(argv[1], argv[2], "late", false);
   return !pass;
 }

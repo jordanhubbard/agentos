@@ -1144,6 +1144,13 @@ jobs:
       - name: Run xtask test
         run: cargo run --manifest-path xtask/Cargo.toml -- test
 
+      - name: Exercise storage fencing with disposable Unix NBD services
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nbdkit nbdkit-plugin-dev libnbd-dev libssl-dev
+          make GUEST_OS=none test-epoch-replica test-epoch-identity test-epoch-owner
+
   # ---------------------------------------------------------------------------
   # E8-S4: xtask build check — verify the task runner itself compiles cleanly
   # ---------------------------------------------------------------------------
