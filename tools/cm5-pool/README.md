@@ -162,7 +162,20 @@ need the same executable and shader bytes. A dedicated private CA signs
 one coordinator certificate and six unique worker certificates. Each
 process gets only its own key.pem, cert.pem and the public ca.pem. Use
 DNS subject alternative names coordinator.cm5 and worker-0.cm5 through
-worker-5.cm5. Restrict key permissions to the owning service account.
+worker-5.cm5. Use exactly one DNS SAN per non-CA leaf, with no other
+SANs. Use a different key per role. The tested profile uses Ed25519
+throughout. A key comparison must return unequal in OpenSSL. Unsupported
+comparisons, including some mixed key types, fail admission. Restrict key
+permissions to the owning service account.
+
+The first successful welcome fixes that slot's SHA-256 leaf fingerprint
+for this coordinator process. Even after disconnect, a different slot
+cannot reuse its key. A new certificate for the original key also fails
+rejoin. Renew or rotate credentials between jobs. Established sockets
+are not continuously revalidated. To revoke access stop the affected
+job and replace compromised credentials before starting a fresh job.
+See [membership and recovery tests](../../docs/qualification/dec26/cm5-members/)
+and run `make test-cm5-members` with the same driver settings as below.
 
 For the loopback tests install OpenSSL 3 headers, libraries and CLI in
 addition to the compiler and graphics dependencies above. Run
@@ -329,6 +342,16 @@ on the coordinator with an operator-owned local scratch directory use
 
 Use the matching worker commands with software and affine.spv. Each
 worker still needs its own credentials. Checkpointing defaults to off.
+Start with an empty private directory. After all six initial joins the
+coordinator publishes `members.v1` before the first map. This 256-byte
+file contains a checksum and seven ordered leaf fingerprints. Never
+remove it to change the membership of an existing job. A populated
+directory without this file is rejected, including legacy checkpoints.
+Finish older jobs using their original binaries, certificates and
+directories. Roll back using the matching prior set. Upgrades and key
+changes require fresh job directories. A failed first enrollment with
+no durable roster and no tiles can start over in the empty directory.
+
 On coordinator failure stop any surviving workers, restart the coordinator
 on the same Linux boot with the same job path and parameters, and start
 all six workers again. The application entry point runs again. Keep all
@@ -338,7 +361,7 @@ directory for diagnosis. Never share one across jobs or tenants.
 
 The [checkpoint implementation](checkpoint.c) takes an exclusive advisory
 directory lock. Each complete reply gets a SHA-256 checksum covering the
-coordinator profile (including boot ID, executable and shader), input,
+coordinator profile (boot ID, executable, shader and ordered roster), input,
 stage, map sequence, tile range and result. A temporary anonymous inode
 is synced, linked without replacement and the directory synced before
 retiring the tile. A missing tile runs again. Invalid tiles abort the job.

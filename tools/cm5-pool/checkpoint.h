@@ -4,7 +4,14 @@
 
 // One private directory per deterministic job. The coordinator holds
 // the directory lock for its lifetime. All errors terminate the run.
-void checkpoint_open(const char *path);
+struct member_roster {
+  unsigned char coordinator[32];
+  unsigned char workers[POOL_NODES][32];
+};
+// On entry only the local coordinator fingerprint is set. True means
+// all worker identities were recovered before opening the listener.
+bool checkpoint_open(const char *path, struct member_roster *roster);
+void checkpoint_enroll(const struct member_roster *roster);
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
                         const uint32_t *input, uint32_t *output,
                         const void *profile, size_t profile_bytes);

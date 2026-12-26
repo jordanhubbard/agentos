@@ -206,8 +206,24 @@ static void run(const char *name, int rejoin, int stale) {
   char file[100];
   snprintf(file, sizeof(file), "%s-root.log", name);
   ASSERT(!unlink(file) || errno == ENOENT);
-  unsigned server =
-      launch("root", wrong ? "worker-0" : "coordinator", NULL, NULL, shader);
+  int members = !strcmp(name, "members");
+  int changed_server = !strcmp(name, "new-server");
+  int changed_worker = !strcmp(name, "new-worker");
+  const char *server_id = wrong ? "worker-0"
+                          : changed_server || !strcmp(name, "many-server")
+                              ? name
+                              : "coordinator";
+  unsigned server = launch("root", server_id, NULL, NULL, shader);
+  if (changed_server || !strcmp(name, "damaged-roster") ||
+      !strcmp(name, "missing-roster")) {
+    expect(server, 2);
+    const char *reason = changed_server                    ? "saved.coordinator"
+                         : !strcmp(name, "damaged-roster") ? "actual, stored"
+                                                           : "e->d_name";
+    ASSERT(matches("checkpoint rejected") == 1 && matches(reason) == 1 &&
+           !matches("\"port\":"));
+    goto passed;
+  }
   wait_for("\"port\":");
   if (!strcmp(name, "crash")) {
     expect(launch("second", "coordinator", NULL, NULL, shader), 2);
@@ -275,15 +291,45 @@ static void run(const char *name, int rejoin, int stale) {
     expect(launch("misplaced", "worker-0", "0", NULL, shader), 2);
     ASSERT(matches("reject binary") == 1 && !matches("joined"));
   }
+  if (members) {
+    unsigned multi = launch("multi", "many-worker", "0", NULL, shader);
+    wait_for("reject identity");
+    expect(multi, 2);
+    ASSERT(!matches("joined "));
+  }
+  if (changed_worker) {
+    expect(launch("alternate", "alternate", "0", NULL, shader), 2);
+    ASSERT(matches("reject credential") == 1 && !matches("joined ") &&
+           !matches("\"resume\":"));
+    cleanup();
+    goto passed;
+  }
   workers[0] = launch("0", "worker-0", "0", NULL, shader);
-  if (wrong) {
+  if (wrong || !strcmp(name, "many-server")) {
     expect(workers[0], 2);
+    ASSERT(occurrences("0", "handshake(s, until)") == 1);
     wait_for("reject authentication");
     ASSERT(!matches("joined"));
     cleanup();
     goto passed;
   }
   wait_for("joined 0 after map 0");
+  if (members) {
+    expect(launch("alias", "alias", "1", NULL, shader), 2);
+    ASSERT(matches("reject shared-key") == 1);
+    expect(launch("server-key", "server-key", "1", NULL, shader), 2);
+    ASSERT(occurrences("server-key", "handshake(s, until)") == 1);
+    ASSERT(!kill(pids[workers[0]], SIGKILL));
+    expect(workers[0], 137);
+    wait_for("disconnected 0 after map 0");
+    expect(launch("offline", "alias", "1", NULL, shader), 2);
+    ASSERT(matches("reject shared-key") == 2);
+    expect(launch("renewed", "renewed", "0", NULL, shader), 2);
+    expect(launch("alternate", "alternate", "0", NULL, shader), 2);
+    ASSERT(matches("reject credential") == 2 && matches("joined ") == 1 &&
+           !matches("\"map\":"));
+    workers[0] = launch("replacement", "worker-0", "0", NULL, shader);
+  }
   int vacant = !strcmp(name, "vacant");
   if (vacant || !strcmp(name, "early-loss")) {
     ASSERT(!kill(pids[workers[0]], SIGKILL));
@@ -508,7 +554,7 @@ static void run(const char *name, int rejoin, int stale) {
       goto passed;
     }
     ASSERT(matches("joined 1 after map 5") == (unsigned)rejoin);
-    if (!strcmp(name, "early-loss"))
+    if (members || !strcmp(name, "early-loss"))
       ASSERT(matches("joined 0 after map 0") == 2 && !matches("lost "));
     ASSERT(matches("lost 1 map 5 offset 8193") == (unsigned)failed);
     ASSERT(matches("\"verified\":true") == 9 && !matches("\"verified\":false"));
@@ -529,9 +575,9 @@ passed:
   printf("{\"scenario\":\"%s\",\"passed\":true}\n", name);
   fflush(stdout);
 }
-static void flip_word(void) {
+static void flip_word(const char *name) {
   char path[4200];
-  snprintf(path, sizeof(path), "%s/map-1-offset-0.tile", checkpoint);
+  snprintf(path, sizeof(path), "%s/%s", checkpoint, name);
   FILE *f = fopen(path, "r+b");
   ASSERT(f && !fseek(f, 32, SEEK_SET));
   int c = fgetc(f);
@@ -539,15 +585,41 @@ static void flip_word(void) {
          !fclose(f));
 }
 int main(int argc, char **argv) {
-  ASSERT(argc == 4 || (argc == 5 && (!strcmp(argv[4], "same-boot") ||
-                                     !strcmp(argv[4], "requests") ||
-                                     !strcmp(argv[4], "timeouts"))));
+  ASSERT(argc == 4 ||
+         (argc == 5 &&
+          (!strcmp(argv[4], "members") || !strcmp(argv[4], "same-boot") ||
+           !strcmp(argv[4], "requests") || !strcmp(argv[4], "timeouts"))));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
   setbuf(stdout, NULL);
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5 && !strcmp(argv[4], "members")) {
+    bin = "./pool-net";
+    run("members", 0, 0);
+    run("many-server", 0, 0);
+    bin = argv[1];
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
+           (int)sizeof(checkpoint));
+    ASSERT(!mkdir(checkpoint, 0700));
+    // The crash fixture restores the first three maps from this run.
+    run("storage", 0, 0);
+    run("crash", 0, 0);
+    run("new-worker", 0, 0);
+    run("new-server", 0, 0);
+    flip_word("members.v1");
+    run("damaged-roster", 0, 0);
+    flip_word("members.v1");
+    char path[4200], saved[4200];
+    snprintf(path, sizeof(path), "%s/members.v1", checkpoint);
+    snprintf(saved, sizeof(saved), "%s/saved", keys);
+    ASSERT(!rename(path, saved));
+    run("missing-roster", 0, 0);
+    ASSERT(!rename(saved, path));
+    run("resume", 0, 0);
+    return 0;
+  }
   if (argc == 5 && !strcmp(argv[4], "requests")) {
     bin = argv[1];
     run("requests", 0, 0);
@@ -614,9 +686,9 @@ int main(int argc, char **argv) {
   run("crash", 0, 0);
   run("changed", 0, 0);
   run("repinned", 0, 0);
-  flip_word();
+  flip_word("map-1-offset-0.tile");
   run("corrupt", 0, 0);
-  flip_word();
+  flip_word("map-1-offset-0.tile");
   run("resume", 0, 0);
   checkpoint[0] = 0;
   run("rejoin", 1, 0);

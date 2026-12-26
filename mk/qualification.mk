@@ -727,10 +727,11 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-.PHONY: test-cm5-same-boot test-cm5-timeouts test-cm5-requests
-qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: export LP_NUM_THREADS := 1
-qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: export OMP_DYNAMIC := FALSE
-qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: build-cm5-network
+CM5_NET_TESTS := qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members
+.PHONY: $(CM5_NET_TESTS)
+$(CM5_NET_TESTS): export LP_NUM_THREADS := 1
+$(CM5_NET_TESTS): export OMP_DYNAMIC := FALSE
+$(CM5_NET_TESTS): build-cm5-network
 	patch --batch --fuzz=0 -o "$(CM5_LAB)/bad-pixel.spvasm" tools/cm5-pool/mandelbrot.spvasm < tools/cm5-pool/bad-pixel.patch
 	spirv-as --target-env vulkan1.1 "$(CM5_LAB)/bad-pixel.spvasm" -o "$(CM5_LAB)/bad-pixel.spv"
 	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/bad-pixel.spv"
@@ -740,11 +741,24 @@ qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
 		-keyout "$$keys/ca.key" -out "$$keys/ca.pem"; \
-	for id in coordinator worker-0 worker-1 worker-2 worker-3 worker-4 worker-5 stranger; do \
+	extras=''; if test "$@" = test-cm5-members; then \
+		extras='many-worker many-server alias server-key renewed alternate new-server'; \
+	fi; \
+	for id in coordinator worker-0 worker-1 worker-2 worker-3 worker-4 worker-5 stranger $$extras; do \
 		dir="$$keys/$$id"; mkdir "$$dir"; cp "$$keys/ca.pem" "$$dir/"; \
-		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" \
-			-keyout "$$dir/key.pem" -out "$$dir/request"; \
-		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >"$$dir/ext"; \
+		san="DNS:$$id.cm5"; reuse=''; case $$id in \
+			many-worker) san=DNS:worker-0.cm5,DNS:worker-1.cm5;; \
+			many-server) san=DNS:coordinator.cm5,DNS:worker-1.cm5;; \
+			alias) san=DNS:worker-1.cm5; reuse=worker-0;; \
+			server-key) san=DNS:worker-1.cm5; reuse=coordinator;; \
+			renewed) san=DNS:worker-0.cm5; reuse=worker-0;; \
+			alternate) san=DNS:worker-0.cm5;; \
+			new-server) san=DNS:coordinator.cm5;; \
+		esac; \
+		if test -n "$$reuse"; then cp "$$keys/$$reuse/key.pem" "$$dir/key.pem"; set -- -key "$$dir/key.pem"; \
+		else set -- -newkey ed25519 -nodes -keyout "$$dir/key.pem"; fi; \
+		openssl req -new "$$@" -subj "/CN=$$id.cm5" -out "$$dir/request"; \
+		printf 'subjectAltName=%s\nbasicConstraints=critical,CA:FALSE\n' "$$san" >"$$dir/ext"; \
 		if test "$$id" = stranger; then set -- -signkey "$$dir/key.pem"; \
 		else set -- -CA "$$keys/ca.pem" -CAkey "$$keys/ca.key" -CAcreateserial; fi; \
 		openssl x509 -req -days 1 "$$@" -in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \

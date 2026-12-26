@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "checkpoint.h"
 #include "pool.h"
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <openssl/evp.h>
@@ -22,16 +23,6 @@
 static int dir = -1;
 static unsigned char map_key[32];
 
-void checkpoint_open(const char *path) {
-  if (!path)
-    return;
-  dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-  struct stat st;
-  REQUIRE(dir >= 0 && !fstat(dir, &st) && st.st_uid == geteuid() &&
-          !(st.st_mode & 077));
-  REQUIRE(!flock(dir, LOCK_EX | LOCK_NB));
-}
-
 static void digest(unsigned char *out, const void *a, size_t na, const void *b,
                    size_t nb, const void *c, size_t nc) {
   EVP_MD_CTX *ctx = EVP_MD_CTX_new();
@@ -44,6 +35,72 @@ static void digest(unsigned char *out, const void *a, size_t na, const void *b,
 
 static void filename(char *name, const uint32_t *h) {
   snprintf(name, 48, "map-%u-offset-%u.tile", h[MAP], h[OFFSET]);
+}
+
+static void publish(const char *name, const unsigned char sum[32],
+                    const void *data, size_t bytes) {
+  int fd = openat(dir, ".", O_WRONLY | O_TMPFILE | O_CLOEXEC, 0600);
+  REQUIRE(fd >= 0);
+  FILE *fp = fdopen(fd, "wb");
+  REQUIRE(fp && fwrite(sum, 1, 32, fp) == 32 &&
+          fwrite(data, 1, bytes, fp) == bytes && !fflush(fp) && !fsync(fd));
+  // Publish a complete, synced anonymous inode without replacing a record.
+  char path[64];
+  snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+  REQUIRE(!linkat(AT_FDCWD, path, dir, name, AT_SYMLINK_FOLLOW) &&
+          !fsync(dir) && !fclose(fp));
+}
+
+static const char roster_name[] = "members.v1";
+
+static void roster_checksum(unsigned char sum[32],
+                            const struct member_roster *r) {
+  digest(sum, roster_name, sizeof(roster_name), r, sizeof(*r), NULL, 0);
+}
+
+bool checkpoint_open(const char *path, struct member_roster *roster) {
+  if (!path)
+    return false;
+  dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  struct stat st;
+  REQUIRE(dir >= 0 && !fstat(dir, &st) && st.st_uid == geteuid() &&
+          !(st.st_mode & 077));
+  REQUIRE(!flock(dir, LOCK_EX | LOCK_NB));
+  int fd =
+      openat(dir, roster_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  if (fd < 0 && errno == ENOENT) {
+    // A missing roster in an existing job must never reopen enrollment.
+    DIR *entries = fdopendir(openat(dir, ".", O_DIRECTORY | O_CLOEXEC));
+    REQUIRE(entries);
+    errno = 0;
+    struct dirent *e;
+    while ((e = readdir(entries)))
+      REQUIRE(!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."));
+    REQUIRE(!errno && !closedir(entries));
+    return false;
+  }
+  struct member_roster saved;
+  unsigned char stored[32], actual[32];
+  REQUIRE(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
+          st.st_uid == geteuid() && !(st.st_mode & 077) &&
+          st.st_size == (off_t)(sizeof(saved) + sizeof(stored)));
+  FILE *fp = fdopen(fd, "rb");
+  REQUIRE(fp && fread(stored, 1, sizeof(stored), fp) == sizeof(stored) &&
+          fread(&saved, 1, sizeof(saved), fp) == sizeof(saved) && !fclose(fp));
+  roster_checksum(actual, &saved);
+  REQUIRE(!memcmp(actual, stored, sizeof(actual)));
+  REQUIRE(!memcmp(saved.coordinator, roster->coordinator,
+                  sizeof(saved.coordinator)));
+  *roster = saved;
+  return true;
+}
+
+void checkpoint_enroll(const struct member_roster *roster) {
+  if (dir < 0)
+    return;
+  unsigned char sum[32];
+  roster_checksum(sum, roster);
+  publish(roster_name, sum, roster, sizeof(*roster));
 }
 
 // Attempt numbers and worker identities may change on re-execution.
@@ -72,17 +129,7 @@ void checkpoint_save(const uint32_t *h, const uint32_t *output) {
   }
 #endif
   checksum(sum, h, words);
-  int fd = openat(dir, ".", O_WRONLY | O_TMPFILE | O_CLOEXEC, 0600);
-  REQUIRE(fd >= 0);
-  FILE *fp = fdopen(fd, "wb");
-  REQUIRE(fp && fwrite(sum, 1, sizeof(sum), fp) == sizeof(sum) &&
-          fwrite(words, 4, h[LENGTH], fp) == h[LENGTH] && !fflush(fp) &&
-          !fsync(fd));
-  // Publish the fully synced anonymous inode without replacing a tile.
-  char path[64];
-  snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
-  REQUIRE(!linkat(AT_FDCWD, path, dir, name, AT_SYMLINK_FOLLOW) &&
-          !fsync(dir) && !fclose(fp));
+  publish(name, sum, words, 4 * h[LENGTH]);
 }
 
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,

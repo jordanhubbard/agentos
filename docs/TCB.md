@@ -3154,6 +3154,15 @@ formal assurance is claimed for these services or the configuration.
 
 ## Hosted compute validation
 
+The [membership tests](qualification/dec26/cm5-members/) rely on the
+job CA, OpenSSL, Linux credential isolation and the coordinator's private
+checkpoint directory. A CA-authorized client can claim its role first
+on a fresh job. Credential continuity prevents substitution under the
+same DNS name after enrollment. It cannot prevent a holder of a copied
+key and certificate from using that role. A directory writer can replace
+the roster and tiles. Treat the job owner as trusted. No new device
+authority or kernel verification follows from this check.
+
 In the [mixed Vulkan fixture](qualification/dec26/cm5-sel4-vulkan/)
 the Linux guest holds a single slot key. Its kernel can read the key
 and forge console receipts. Trust the disposable test host, its CA,

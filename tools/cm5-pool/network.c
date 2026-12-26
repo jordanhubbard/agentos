@@ -53,7 +53,45 @@ static struct hello identity;
 static struct {
   struct hello coordinator;
   unsigned char binaries[POOL_NODES][32];
+  // Checkpoints bind the exact leaf certificates, in role order.
+  struct member_roster roster;
 } policy;
+static bool restored_roster;
+// Keep one reference per admitted slot even after its socket disappears.
+static X509 *members[POOL_NODES];
+
+static bool fingerprint(X509 *cert, unsigned char out[32]) {
+  unsigned n = 0;
+  return cert && X509_digest(cert, EVP_sha256(), out, &n) == 1 && n == 32;
+}
+
+static bool independent_keys(X509 *a, X509 *b) {
+  if (!a || !b)
+    return false;
+  EVP_PKEY *ka = X509_get0_pubkey(a), *kb = X509_get0_pubkey(b);
+  // Fail closed for unsupported comparisons, even across key types.
+  return ka && kb && EVP_PKEY_eq(ka, kb) == 0;
+}
+
+// X509_check_host alone also accepts a certificate naming several slots.
+static bool role_leaf(X509 *cert, const char *name) {
+  if (!cert || X509_check_ca(cert) != 0)
+    return false;
+  GENERAL_NAMES *names =
+      X509_get_ext_d2i(cert, NID_subject_alt_name, NULL, NULL);
+  bool single = names && sk_GENERAL_NAME_num(names) == 1 &&
+                sk_GENERAL_NAME_value(names, 0)->type == GEN_DNS;
+  GENERAL_NAMES_free(names);
+  return single && X509_check_host(cert, name, 0,
+                                   X509_CHECK_FLAG_NO_WILDCARDS |
+                                       X509_CHECK_FLAG_NEVER_CHECK_SUBJECT,
+                                   NULL) == 1;
+}
+
+static void release_members(void) {
+  for (unsigned i = 0; i < POOL_NODES; ++i)
+    X509_free(members[i]);
+}
 
 static void configure_workers(const char *path) {
   policy.coordinator = identity;
@@ -138,9 +176,12 @@ static bool handshake(SSL *s, int64_t until) {
   for (;;) {
     ERR_clear_error();
     int rc = SSL_connect(s);
-    if (rc == 1)
+    if (rc == 1) {
+      X509 *server = SSL_get0_peer_certificate(s);
       return SSL_get_verify_result(s) == X509_V_OK &&
-             SSL_get0_peer_certificate(s);
+             role_leaf(server, "coordinator.cm5") &&
+             independent_keys(server, SSL_get_certificate(s));
+    }
     if (!retry_io(s, rc, until))
       return false;
   }
@@ -198,10 +239,8 @@ static const char *validate_hello(SSL *s, const struct hello *h) {
     return "slot";
   char name[32];
   snprintf(name, sizeof(name), "worker-%u.cm5", h->slot);
-  if (X509_check_host(SSL_get0_peer_certificate(s), name, 0,
-                      X509_CHECK_FLAG_NO_WILDCARDS |
-                          X509_CHECK_FLAG_NEVER_CHECK_SUBJECT,
-                      NULL) != 1)
+  X509 *cert = SSL_get0_peer_certificate(s);
+  if (!role_leaf(cert, name))
     return "identity";
   if (h->version != WIRE_VERSION || h->mode != identity.mode ||
       memcmp(h->program, identity.program, 32))
@@ -210,6 +249,17 @@ static const char *validate_hello(SSL *s, const struct hello *h) {
     return "binary";
   if (peers[h->slot].tls)
     return "duplicate";
+  if (restored_roster || members[h->slot]) {
+    unsigned char digest[32];
+    if (!fingerprint(cert, digest) ||
+        memcmp(policy.roster.workers[h->slot], digest, sizeof(digest)))
+      return "credential";
+  }
+  if (!independent_keys(cert, SSL_get_certificate(s)))
+    return "shared-key";
+  for (unsigned i = 0; i < POOL_NODES; ++i)
+    if (i != h->slot && members[i] && !independent_keys(cert, members[i]))
+      return "shared-key";
   if (h->mode == POOL_V3DV)
     for (int i = 0; i < POOL_NODES; i++)
       if (peers[i].tls && !memcmp(peers[i].boot, h->boot, sizeof(h->boot)))
@@ -258,6 +308,12 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
     goto retry;
   if (rc != sizeof(welcome))
     return "welcome";
+  if (!members[h->slot]) {
+    members[h->slot] = SSL_get1_peer_certificate(s);
+    CHECK(members[h->slot]);
+    if (!restored_roster)
+      CHECK(fingerprint(members[h->slot], policy.roster.workers[h->slot]));
+  }
   peers[h->slot].tls = s;
   memcpy(peers[h->slot].boot, h->boot, sizeof(h->boot));
   j->tls = NULL;
@@ -554,8 +610,7 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
     // Synchronize the external power cut with actual coordinator state.
     const struct slot *victim = &q.slots[2];
     bool cut = stage == CPU_THEN_COMPUTE || generation == 5;
-    if (!reported && cut && q.done + 1 == q.tiles &&
-        victim->h[LENGTH] &&
+    if (!reported && cut && q.done + 1 == q.tiles && victim->h[LENGTH] &&
         peers[2].used == (HEADER_WORDS + 1) * 4 + victim->h[LENGTH] * 2) {
       printf("CM5_PENDING 2 %u %u %zu %u\n", generation, victim->h[OFFSET],
              peers[2].used, q.done);
@@ -785,13 +840,18 @@ int main(int argc, char **argv) {
   int rc;
   if (server) {
     configure_workers(getenv("CM5_WORKER_DIGESTS"));
-    checkpoint_open(getenv("CM5_CHECKPOINT"));
+    CHECK(fingerprint(SSL_CTX_get0_certificate(context),
+                      policy.roster.coordinator));
+    CHECK(atexit(release_members) == 0);
+    restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster);
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));
     socklen_t len = sizeof(addr);
     CHECK(!getsockname(fd, (struct sockaddr *)&addr, &len));
     printf("{\"port\":%u}\n", ntohs(addr.sin_port));
     join_workers(true);
+    if (!restored_roster)
+      checkpoint_enroll(&policy.roster);
 #ifdef CM5_POOL_TEST
     const char *scenario = getenv("CM5_INVALID_REQUESTS");
     if (scenario) {
