@@ -19,3 +19,19 @@ _Static_assert(sizeof(struct aos_link_request) == 404, "compute link ABI");
 #define AOS_LINK_DENIED "CM5_DENIED"
 #define AOS_LINK_RESULT "CM5_RESULT "
 #define AOS_LINK_DONE "CM5_DONE "
+
+/* Lab Ethernet only. Each isolated wire reuses the same addresses.
+ * net_pd translates the client source (03) to the physical NIC (01).
+ * The fixed-size payload starts immediately after the 14-byte header.
+ * Use byte copies for unaligned integers. */
+#if defined(AGENTOS_TILE_NET) || defined(CM5_ETHERNET)
+static const uint8_t aos_to_board[14] = {2,0,0,0,0,3, 2,0,0,0,0,4, 0x88,0xb5};
+static const uint8_t aos_to_gateway[14] = {2,0,0,0,0,4, 2,0,0,0,0,3, 0x88,0xb5};
+static const uint8_t aos_from_nic[14] = {2,0,0,0,0,4, 2,0,0,0,0,1, 0x88,0xb5};
+enum { AOS_LINK_REJECT = 1, AOS_LINK_OK, AOS_LINK_END };
+struct aos_link_response {
+    uint32_t magic, status, sequence, map, offset, count;
+    uint8_t output[AOS_LINK_WORDS];
+};
+_Static_assert(sizeof(struct aos_link_response) == 120, "compute reply ABI");
+#endif

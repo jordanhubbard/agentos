@@ -7,6 +7,11 @@ _Static_assert(2 * AOS_LINK_WORDS + 60 <= SERIAL_MAX_WRITE_BYTES, "reply too lar
 _Static_assert(AOS_LINK_POINTS <= (unsigned)AOS_TILE_POINTS, "tile range");
 static uint32_t link_input[AOS_LINK_POINTS], link_output[AOS_LINK_POINTS];
 
+#ifdef AGENTOS_TILE_NET
+#include "tile_net.h"
+#else
+#define link_attach() ((void)0)
+#define link_reply(req, status) ((void)0)
 static void read_request(struct aos_link_request *frame)
 {
     sel4_msg_t req = {.opcode = MSG_SERIAL_READ, .length = 8}, rep;
@@ -29,6 +34,8 @@ static void read_request(struct aos_link_request *frame)
     }
 }
 
+#endif
+
 static void serve_tiles(void)
 {
     static const char digits[] = "0123456789abcdef";
@@ -38,6 +45,7 @@ static void serve_tiles(void)
     tile.input = link_input;
     tile.output = link_output;
     unsigned sequence = 1, last_map = 0, denied = 0;
+    link_attach();
     serial_log_puts(&log_channel, AOS_LINK_READY "\n");
     for (;;) {
         struct aos_link_request req;
@@ -48,6 +56,7 @@ static void serve_tiles(void)
             begin_numeric_row(AOS_LINK_DONE);
             decimal(sequence - 1);
             serial_log_putc(&log_channel, '\n');
+            link_reply(&req, AOS_LINK_END);
             return;
         }
         if (!req.map || req.map < last_map || req.map > last_map + 1 ||
@@ -77,10 +86,12 @@ static void serve_tiles(void)
             serial_log_putc(&log_channel, digits[v & 15]);
         }
         serial_log_putc(&log_channel, '\n');
+        link_reply(&req, AOS_LINK_OK);
         last_map = req.map;
         continue;
 reject:
         if (++denied > 4) fail("[child-spawn-parent] FAIL link denial limit\n");
         serial_log_puts(&log_channel, AOS_LINK_DENIED "\n");
+        link_reply(&req, AOS_LINK_REJECT);
     }
 }

@@ -1,0 +1,9 @@
+#516 Private Ethernet qualification, before implementation
+Boot six independent Arm virt seL4 images. Require native client 2 to
+attach to net_pd through net_virt on each. Only the parent gets the queue.
+Use private Ethernet links for all requests and responses. Keep UART
+output only for independent checking. Reject malformed link frames,
+expired sequences, range overflow and replay. Require exact results for
+all 144 tiles and all six participants. Kill board 2 after assignment
+on pass 5 and require one retry and identical output. Regress UART,
+host tests and OS gate. No physical or untrusted network admission.

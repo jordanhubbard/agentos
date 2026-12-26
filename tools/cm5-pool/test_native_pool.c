@@ -77,6 +77,9 @@ static unsigned matches(const char *log, const char *part) {
 // Reconstruct each output byte directly from the periodic initial state.
 // Never use a gateway's completion message as evidence of a board result.
 static unsigned reference[AOS_LINK_MAPS + 1][AOS_LINK_POINTS];
+#ifdef CM5_ETHERNET
+#include "test_tile_capture.h"
+#endif
 static void verify(void) {
   for (unsigned i = 0; i < AOS_LINK_POINTS; i++)
     reference[0][i] = (i * 73 + i / 11) % 251;
@@ -101,6 +104,12 @@ static void verify(void) {
     TEST(matches(serial, "agentOS boot complete") == 1);
     TEST(matches(serial, AOS_LINK_READY) == 1 &&
          matches(serial, AOS_LINK_DENIED) == 3);
+#ifdef CM5_ETHERNET
+    FILE *wire = capture_open(i);
+    TEST(matches(serial, "CM5_DROP") == 2);
+    TEST(matches(serial, "ATTACH client=2 vmm_slot=2") == 1);
+    TEST(matches(serial, "RX delivered from net_pd") == 1);
+#endif
     TEST(matches(log, "replay denied") == 1);
     TEST(!matches(serial, "[child-spawn-parent] FAIL"));
     FILE *f = fopen(log, "r");
@@ -130,6 +139,9 @@ static void verify(void) {
         TEST(snprintf(expected + used, 3, "%02x", reference[map][off + k]) ==
              2);
       TEST(matches(serial, expected) == 1);
+#ifdef CM5_ETHERNET
+      capture_tile(wire, total, map, off, n);
+#endif
     }
     fclose(f);
     int dead = loss && i == 2;
@@ -138,6 +150,9 @@ static void verify(void) {
     TEST(matches(serial, AOS_LINK_RESULT) == total);
     snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
     TEST(matches(serial, done) == (unsigned)!dead);
+#ifdef CM5_ETHERNET
+    capture_close(wire, total, dead);
+#endif
   }
   TEST(retries == (unsigned)loss);
   for (unsigned m = 0; m < AOS_LINK_MAPS; m++)
@@ -176,9 +191,19 @@ int main(int argc, char **argv) {
     char ch[512], log[64];
     TEST(snprintf(sock[i], sizeof(sock[i]), "%s/%s%d", keys, argv[3], i) <
          (int)sizeof(sock[i]));
+#ifdef CM5_ETHERNET
+    char serial[64];
+    char dump[128];
+    snprintf(dump, sizeof(dump),
+             "filter-dump,id=trace,netdev=w,file=link-%d.pcap", i);
+    snprintf(serial, sizeof(serial), "file:board-%d.log", i);
+    snprintf(ch, sizeof(ch),
+             "stream,id=w,server=on,addr.type=unix,addr.path=%s", sock[i]);
+#else
     snprintf(ch, sizeof(ch),
              "socket,id=uart,path=%s,server=on,wait=on,logfile=board-%d.log",
              sock[i], i);
+#endif
     snprintf(log, sizeof(log), "qemu-%d.log", i);
     char *q[] = {"qemu-system-aarch64",
                  "-accel",
@@ -195,10 +220,22 @@ int main(int argc, char **argv) {
                  "none",
                  "-monitor",
                  "none",
+#ifdef CM5_ETHERNET
+                 "-serial",
+                 serial,
+                 "-netdev",
+                 ch,
+                 "-device",
+                 "virtio-net-device,netdev=w,bus=virtio-mmio-bus.16,mac=02:00:"
+                 "00:00:00:01,ctrl_vq=off,mq=off",
+                 "-object",
+                 dump,
+#else
                  "-chardev",
                  ch,
                  "-serial",
                  "chardev:uart",
+#endif
                  "-global",
                  "virtio-mmio.force-legacy=off",
                  "-chardev",
@@ -218,6 +255,13 @@ int main(int argc, char **argv) {
     for (int j = 0; j < 1000 && access(sock[i], F_OK); j++)
       usleep(10000);
     TEST(!access(sock[i], F_OK));
+#ifdef CM5_ETHERNET
+    char serial[64];
+    snprintf(serial, sizeof(serial), "board-%d.log", i);
+    for (int j = 0; j < 3000 && !matches(serial, AOS_LINK_READY); j++)
+      usleep(10000);
+    TEST(matches(serial, AOS_LINK_READY) == 1);
+#endif
   }
   char ca[256];
   snprintf(ca, sizeof(ca), "%s/coordinator", keys);

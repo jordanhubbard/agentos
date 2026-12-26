@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+// QEMU filter-dump, classic little-endian pcap. Reconstruct each frame
+// independently of the gateway, including direction and unused bytes.
+static void packet(FILE *f, const uint8_t *header, const void *body, size_t n) {
+  uint32_t record[4];
+  uint8_t frame[14 + sizeof(struct aos_link_request)];
+  TEST(n <= sizeof(frame) - 14 && fread(record, sizeof(record), 1, f) == 1);
+  TEST(record[2] == 14 + n && record[3] == 14 + n);
+  TEST(fread(frame, 14 + n, 1, f) == 1 && !memcmp(frame, header, 14) &&
+       !memcmp(frame + 14, body, n));
+}
+
+static void pair(FILE *f, const struct aos_link_request *req, unsigned status) {
+  struct aos_link_response rep = {
+      AOS_LINK_MAGIC, status, req->sequence, req->map, req->offset,
+      req->count,     {0}};
+  if (status == AOS_LINK_OK)
+    for (unsigned i = 0; i < req->count; i++)
+      rep.output[i] = reference[req->map][req->offset + i];
+  packet(f, aos_to_board, req, sizeof(*req));
+  packet(f, aos_from_nic, &rep, sizeof(rep));
+}
+
+static FILE *capture_open(unsigned slot) {
+  char name[64];
+  snprintf(name, sizeof(name), "link-%u.pcap", slot);
+  FILE *f = fopen(name, "rb");
+  uint32_t hdr[6];
+  TEST(f && fread(hdr, sizeof(hdr), 1, f) == 1 && hdr[0] == 0xa1b2c3d4 &&
+       hdr[1] == 0x00040002 && hdr[5] == 1);
+  struct aos_link_request probe = {
+      .magic = AOS_LINK_MAGIC, .map = 1, .count = 1};
+  uint8_t foreign[14];
+  memcpy(foreign, aos_to_board, 14);
+  foreign[11] ^= 1;
+  packet(f, foreign, &probe, sizeof(probe));
+  packet(f, aos_to_board, &probe, sizeof(probe) - 1);
+  pair(f, &probe, AOS_LINK_REJECT);
+  probe.sequence = 1;
+  probe.offset = UINT32_MAX;
+  pair(f, &probe, AOS_LINK_REJECT);
+  return f;
+}
+
+static void capture_tile(FILE *f, unsigned seq, unsigned map, unsigned off,
+                         unsigned n) {
+  struct aos_link_request req = {AOS_LINK_MAGIC, seq, map, off, n, {0}};
+  const unsigned *v = reference[map - 1];
+  for (unsigned k = 0; k < n; k++) {
+    unsigned j = off + k;
+    req.input[k] = v[j ? j - 1 : AOS_LINK_POINTS - 1] | v[j] << 8 |
+                   v[(j + 1) % AOS_LINK_POINTS] << 16;
+  }
+  pair(f, &req, AOS_LINK_OK);
+  if (seq == 1)
+    pair(f, &req, AOS_LINK_REJECT);
+}
+
+static void capture_close(FILE *f, unsigned total, int dead) {
+  struct aos_link_request end = {.magic = AOS_LINK_MAGIC,
+                                 .sequence = total + 1};
+  if (!dead)
+    pair(f, &end, AOS_LINK_END);
+  TEST(fgetc(f) == EOF && feof(f) && !ferror(f));
+  TEST(!fclose(f));
+}

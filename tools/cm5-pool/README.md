@@ -382,3 +382,14 @@ The caller trusts the host, coordinator and test CA. The seL4 guest holds
 a disposable credential for one slot. Its Linux kernel can impersonate
 the process and misreport the executable digest. No native worker
 authority or physical DMA protection is established here.
+
+### Private Ethernet transport
+
+Run `make qualification-cm5-native-ethernet CM5_LAB="$(mktemp -d)"`
+with the same dependencies. Six private QEMU stream netdevs carry
+the stencil frames. The parent uses client 2 of net_virt and no UART
+input. The runner checks both the serial diagnostics and every packet
+recorded in `native-ethernet/{normal,loss}/link-*.pcap`. Only run this
+with synthetic inputs on an isolated host. The trusted gateways still
+terminate TLS and hold credentials. See the [test and packet replay
+instructions](../../docs/qualification/dec26/cm5-ethernet/).

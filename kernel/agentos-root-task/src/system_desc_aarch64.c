@@ -267,13 +267,13 @@ const system_desc_t system_desc_aarch64 = {
                 { SVC_ID_LOG_DRAIN,  PD_CNODE_SLOT_LOG_DRAIN_EP  },
             },
             .irq_count =
-#if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_GUEST_SECONDARY)
+#if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_GUEST_SECONDARY) || defined(AGENTOS_TILE_NET)
                               1u,
 #else
                               0u,
 #endif
             .irqs = {
-#if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_GUEST_SECONDARY)
+#if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_GUEST_SECONDARY) || defined(AGENTOS_TILE_NET)
                 { .irq_number = 64u, .ntfn_badge = 0x80000000u,
                   .name = "host-net-bus16" },
 #endif
@@ -722,8 +722,14 @@ const system_desc_t system_desc_aarch64 = {
             .cnode_size_bits = AOS_CHILD_SPAWN_PARENT_CNODE_BITS,
             .priority = 150u,
             .self_svc_id = 0u,
+#ifdef AGENTOS_TILE_NET
+            .init_ep_count = 2u,
+            .init_eps = {
+                { SVC_ID_NET_VIRT, PD_CNODE_SLOT_NET_VIRT_EP },
+#else
             .init_ep_count = 1u,
             .init_eps = {
+#endif
                 { SVC_ID_SERIAL, PD_CNODE_SLOT_SERIAL_EP },
             },
         },

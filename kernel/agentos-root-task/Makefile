@@ -1191,11 +1191,17 @@ ifdef CHILD_SPAWN_TEST
   endif
   CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SPAWN_TEST=1
   CFLAGS += -DAGENTOS_CHILD_SPAWN_TEST=1
-  ifneq ($(filter 12 13,$(CHILD_SPAWN_TEST)),)
+  ifneq ($(filter 12 13 14,$(CHILD_SPAWN_TEST)),)
     CFLAGS += -DAGENTOS_NATIVE_TILE=1 -I$(REPO_ROOT)/tools/cm5-pool
-    ifeq ($(CHILD_SPAWN_TEST),13)
+    ifneq ($(filter 13 14,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_TILE_LINK=1
-      CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1
+      ifeq ($(CHILD_SPAWN_TEST),14)
+        CFLAGS_ROOT_TASK += -DAGENTOS_TILE_NET=1
+        CFLAGS += -DAGENTOS_TILE_NET=1
+        $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/rust_pd_network.o $(BUILD_DIR)/net_virt_pump.pd.o
+      else
+        CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1
+      endif
     else
       $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/stencil_parent.o
     endif
@@ -1746,7 +1752,9 @@ $(BUILD_DIR)/child_spawn_payload.o: $(BUILD_DIR)/child_spawn_payload.bin
 		--redefine-sym _binary_child_spawn_payload_bin_size=__child_spawn_payload_size \
 		child_spawn_payload.bin child_spawn_payload.o
 
-$(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c $(GUEST_CONFIG_STAMP)
+$(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c \
+    $(addprefix $(REPO_ROOT)/tests/child-spawn/,native_tile.h tile_link.h tile_net.h) \
+    include/contracts/compute_link.h include/contracts/compute_tile.h $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
 $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/child_spawn_parent.o $(BUILD_DIR)/child_spawn.o $(BUILD_DIR)/endowment.o $(BUILD_DIR)/endow_ledger.pd.o $(BUILD_DIR)/authority.pd.o $(BUILD_DIR)/child_spawn_payload.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o

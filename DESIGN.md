@@ -516,6 +516,13 @@ frame and revokes the child pool before returning the result. No capability
 crosses the network. This test runs six independent seL4 kernels on one
 host. Native Ethernet admission and device assignment remain unqualified.
 
+An [Ethernet test image](docs/qualification/dec26/cm5-ethernet/)
+replaces each UART data connection with a private QEMU Ethernet link.
+The same parent uses native client 2 through net_virt and net_pd.
+The UART records independent receipts. A host verifier reconstructs
+every expected Ethernet frame and checks captures on all six links.
+The last hop still depends on trusted local gateways.
+
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
 does not establish FreeBSD VNET routing. Historical managed Debian and scoped

@@ -1,0 +1,2 @@
+failed line 10: fread(frame, 14 + n, 1, f) == 1 && !memcmp(frame, header, 14) && !memcmp(frame + 14, body, n)
+exit 1

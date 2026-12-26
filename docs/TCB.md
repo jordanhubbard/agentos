@@ -3187,6 +3187,20 @@ restart on boot. There is no durable replay protection or authorization
 for third-party clients. Network or UART exposure outside the private
 test host is unsupported.
 
+The [Ethernet fixture](qualification/dec26/cm5-ethernet/) uses
+CHILD_SPAWN_TEST=14. Only net_pd receives IRQ 64, NIC registers and
+the DMA region. Only net_virt spans the driver and client queues.
+Root grants child_spawn_parent the native client 2 frame, a badged
+net_virt attach endpoint, a send-only wake capability and a receive-only
+notification. The parent can see all traffic delivered to this client
+and submit arbitrary frames. It has no serial receive grant. Its children
+receive neither the network mapping nor the network capabilities.
+The gateway certificate authenticates the Linux process. The last hop
+uses unencrypted Ethernet on a dedicated private QEMU socket. The
+headers and sequence checks cannot authenticate the peer. The test
+captures contain synthetic inputs and outputs. Do not attach these
+links to a shared network or use them for tenant data.
+
 In the [PL011 pressure test](qualification/dec25/trace-status-reply/README.md)
 the requester checks STATUS reply metadata and raw words before narrowing
 them. Only the expected success and bad-slot shapes are admissible.

@@ -1,0 +1,22 @@
+subject=CN=worker-4.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-5.cm5
+failed line 64: WIFEXITED(status) && WEXITSTATUS(status) == rc
+make[2]: *** [mk/qualification.mk:972: test-cm5-native-pool] Error 1
+make[2]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/enc492/lab'
+make[1]: *** [mk/qualification.mk:966: qualification-cm5-native-pool] Error 2
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/enc492/lab'
+make: *** [mk/qualification.mk:961: qualification-cm5-native-ethernet] Error 2
+{"port":36875}
+pool stopped at !initial && live >= POOL_NODES - 1
+[36m[entropy_pd][0m ╚══════════════════════════════════════╝
+[36m[entropy_pd][0m [boot] protection domain: entropy_pd starting
+[36m[entropy_pd][0m [entropy_pd] WARNING: no virtio-rng device frame provisioned; serving AOS_ENTROPY_ERR_UNAVAILABLE
+[cc_pd] STATUS after FEAT_OK write=0x000000000000000b
+[cc_pd] VirtIO serial ready
+agentOS boot complete
+[36m[net_pd][0m [net_pd] OPEN: handle=0 iface=2 slot=0
+[36m[net_virt][0m [net_virt] ATTACH client=2 vmm_slot=2 net_pd contract v5 hw=1
+[36m[net_virt][0m [net_virt] [net_pd] HOST_READY: virtio-net bus.16
+CM5_READY 1

@@ -195,7 +195,7 @@ static void nv_publish_links(void)
 
 static seL4_CPtr vmm_ep_for_slot(uint32_t vmm_slot)
 {
-#ifdef AGENTOS_NATIVE_RUST_TEST
+#if defined(AGENTOS_NATIVE_RUST_TEST) || defined(AGENTOS_TILE_NET)
     if (vmm_slot == NET_VIRT_SLOT_NATIVE) return PD_CNODE_SLOT_NET_NATIVE_NOTIFY;
 #endif
 #if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_X86_FIRMWARE_RESET)

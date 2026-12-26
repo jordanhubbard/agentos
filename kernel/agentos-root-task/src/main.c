@@ -3579,6 +3579,8 @@ void root_task_main(const seL4_BootInfo *bi)
         if (pd->self_svc_id == SVC_ID_NET_VIRT) net_virt_index = i;
 #ifdef AGENTOS_NATIVE_RUST_TEST
         if (pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE) native_net_index = i;
+#elif defined(AGENTOS_TILE_NET)
+        if (name_eq(pd->name, "child_spawn_parent")) native_net_index = i;
 #endif
         if (pd->self_svc_id == SVC_ID_LOG_DRAIN) log_drain_index = i;
 #ifdef AGENTOS_GUEST_INPUT
@@ -3603,9 +3605,7 @@ void root_task_main(const seL4_BootInfo *bi)
             pd->self_svc_id == SVC_ID_OPERATOR_SESSION ||
             pd->self_svc_id == SVC_ID_LOG_DRAIN ||
             pd->self_svc_id == SVC_ID_NET_VIRT ||
-#ifdef AGENTOS_NATIVE_RUST_TEST
-            pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE ||
-#endif
+            i == native_net_index ||
             pd->self_svc_id == SVC_ID_BLK_VIRT ||
             pd->self_svc_id == SVC_ID_SERIAL_VIRT) {
             seL4_Error err = ut_alloc(seL4_NotificationObject,
@@ -4619,7 +4619,7 @@ void root_task_main(const seL4_BootInfo *bi)
                  ep_spec->service_id == SVC_ID_BLK_VIRT ||
                  ep_spec->service_id == SVC_ID_SERIAL_VIRT)) {
                 badge = virt_client_badge(pd_is_secondary_guest_vmm(pd) ? 1u : 0u);
-            } else if (pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE &&
+            } else if (i == native_net_index &&
                        ep_spec->service_id == SVC_ID_NET_VIRT) {
                 badge = VIRT_NET_BADGE_NATIVE;
             } else if (pd->self_svc_id == SVC_ID_CC_PD &&
@@ -5313,16 +5313,14 @@ void root_task_main(const seL4_BootInfo *bi)
         if (g_net_shared_frame_caps[0] != seL4_CapNull &&
             (name_eq(pd->name, "net_pd") ||
              name_eq(pd->name, "net_virt") ||
-#ifdef AGENTOS_NATIVE_RUST_TEST
-             pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE ||
-#endif
+             i == native_net_index ||
              pd_is_guest_vmm(pd))) {
             seL4_Error net_err = seL4_NoError;
             for (uint32_t f = 0u; f < AOS_NET_SHMEM_FRAMES && net_err == seL4_NoError; ++f) {
                 if (pd_is_guest_vmm(pd) &&
                     f != (pd_is_secondary_guest_vmm(pd) ? 1u : 0u)) continue;
                 if (name_eq(pd->name, "net_pd") && f != AOS_NET_DRIVER_FRAME) continue;
-                if (pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE && f != AOS_NET_NATIVE_CLIENT) continue;
+                if (i == native_net_index && f != AOS_NET_NATIVE_CLIENT) continue;
                 seL4_Word net_shared_copy = ut_alloc_slot();
                 net_err = seL4_NotEnoughMemory;
                 if (net_shared_copy != seL4_CapNull) {
