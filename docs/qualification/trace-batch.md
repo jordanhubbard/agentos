@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Longer requester and serial reservations](dec26/trace-duo/) reduced
+the count of traced batches taking at least 25 ms from 199 to 73 of
+300 per configuration. The number taking at least 100 ms grew from
+68 to 73. No candidate passed every cost limit. Driver replay now
+rejects deletion of the complete IPC series and its launcher summary.
+
 [IRQ binding with a scaled requester](dec26/trace-blend/) completed
 all 600 paired generations across three control and three experimental
 boots. No candidate passed every cost. The longest candidate drain took

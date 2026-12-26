@@ -1,0 +1,9 @@
+#492 Test the requester and serial server together at 8 ms per 200 ms
+and 248 extra refills each. Keep collector at 2 ms per 50 ms and 56
+extra refills. Require 4% nominal share each, 150/225/235 priorities,
+zero flags, active services and the unchanged workload and clock.
+Require schedule and refill receipts, all protocol checks, 100 generations
+and the one second deadline per boot. Alternate stock duo duo stock stock
+duo. Require median rate loss <5% and p99 increase <10% per scope
+(direct, batch, combined) for each candidate before a 30-boot run.
+Preserve failures. Check RX pressure separately.

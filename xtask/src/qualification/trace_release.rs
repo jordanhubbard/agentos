@@ -186,6 +186,17 @@ fn replay_reset() -> Result<()> {
     )
 }
 
+// All driver pilots postdate the per-generation IPC records. The
+// general series reader also accepts older images without these rows.
+fn driver_measurements(raw: &str) -> Result<(Value, TimingKey)> {
+    let (row, key) = measurements(raw, Profile::Paired)?;
+    ensure!(
+        row["publication"].get("direct_components").is_some(),
+        "driver pilot requires all 100 IPC intervals"
+    );
+    tests::reported_metrics(raw, row, key)
+}
+
 fn replay_drivers<const N: usize>(
     dir: &Path,
     drivers: [&str; N],
@@ -204,25 +215,21 @@ fn replay_drivers<const N: usize>(
             verify_idle_slot(serial, true)?;
             verify_status_receipt(serial)?;
             ensure!(!serial.contains("release-edge"));
-            let (row, key) = measurements(&raw, Profile::Paired)?;
-            let (row, key) = tests::reported_metrics(&raw, row, key)?;
+            let (row, key) = driver_measurements(&raw)?;
             if ["publication", "batch", "combined"]
                 .iter()
                 .all(|k| row[k]["within_cost_target"] == true)
             {
                 cost_passes += 1;
             }
-            if row["publication"].get("direct_components").is_some() {
-                let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
-                let model = publication_sensitivity(&key, &ipc);
-                println!("SENSITIVITY {id} {model}");
-                let delays = long_intervals(&key, &ipc);
-                println!("INTERVALS {id} {delays}");
-                let delivery = crate::cmd_test::qualification::trace_series::delivery::breakdown(
-                    serial, &key,
-                )?;
-                println!("DELIVERY {id} {delivery}");
-            }
+            let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+            let model = publication_sensitivity(&key, &ipc);
+            println!("SENSITIVITY {id} {model}");
+            let delays = long_intervals(&key, &ipc);
+            println!("INTERVALS {id} {delays}");
+            let delivery =
+                crate::cmd_test::qualification::trace_series::delivery::breakdown(serial, &key)?;
+            println!("DELIVERY {id} {delivery}");
             launches.push(Launch {
                 boot: n,
                 log_sha256: Some(format!("{:x}", Sha256::digest(raw.as_bytes()))),
@@ -303,6 +310,51 @@ fn replay_tags() -> Result<()> {
     let stock = "c91bfc57c77480ec576edf8be2b450c825714553930ae09c7bde7d0e2091b3d7";
     let tag = "33b6dea30d5b4f06978ff368de08afdd6986923733f99e69446e3bcc2e245422";
     replay_pinned([("stock", stock), ("tag", tag)])
+}
+
+#[test]
+#[ignore = "requires paired requester and serial reservation captures"]
+fn replay_duo() -> Result<()> {
+    let stock = "cb033040e89d9c58f7f43f6cdcc373f4c5ddc5e3641988dfdafef52fa49f7246";
+    let duo = "5b1479e8610db07af4d5ecfc79a344d32e04e7b0198faeb73262753b563cb489";
+    replay_pinned([("stock", stock), ("duo", duo)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
+    let raw = read_receipt(&dir, "duo-1", 0)?;
+    // Removing the entire series and the matching launcher field used
+    // to produce a consistent legacy report for this modern image.
+    let mut stripped = String::new();
+    for line in raw.lines() {
+        if line.starts_with("peer-ipc ") {
+            continue;
+        }
+        if let Some(body) = line.strip_prefix("[xtask:test] peer timing ") {
+            let mut summary: Value = serde_json::from_str(body)?;
+            summary
+                .as_object_mut()
+                .context("timing object")?
+                .remove("direct_components")
+                .context("IPC summary")?;
+            stripped.push_str(&format!("[xtask:test] peer timing {summary}"));
+        } else {
+            stripped.push_str(line);
+        }
+        stripped.push('\n');
+    }
+    let (row, key) = measurements(&stripped, Profile::Paired)?;
+    tests::reported_metrics(&stripped, row, key)?;
+    ensure!(driver_measurements(&stripped).is_err());
+    let serial = framed_serial(&raw)?;
+    ensure!(check_pilot_schedule(serial, "stock").is_err());
+    for (from, to) in [
+        ("248/248/56", "248/56/56"),
+        ("8000/200000 8000/200000", "8000/200000 2000/50000"),
+        ("flags 0/0/0", "flags 0/1/0"),
+        ("150/225/235", "150/235/225"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "duo").is_err());
+    }
+    Ok(())
 }
 
 #[test]
@@ -434,6 +486,10 @@ fn replay_joint() -> Result<()> {
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "duo" => (
+            TRACE_BOUND.replace("2000/50000", "8000/200000 8000/200000 2000/50000"),
+            TRACE_REFILLS.replace("56/56/56", "248/248/56"),
+        ),
         "joint" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000"),
             TRACE_REFILLS.replace("56/56/56", "120/120/120"),
