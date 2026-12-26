@@ -497,11 +497,14 @@ qualification-trace-coupled-replay:
 .PHONY: qualification-trace-batch-end-replay
 .PHONY: qualification-trace-donor-replay
 .PHONY: qualification-trace-pressure-entry-replay
+.PHONY: qualification-trace-residency-replay
+qualification-trace-residency-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec25/trace-resident
+qualification-trace-residency-replay: BATCH_REPLAY := budget::residency::replay_residency
 qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entry::new_pressure_entry
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
-qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay:
+qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay:
 	@test -n "$$SCHED_WORK"
 	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::$(BATCH_REPLAY)) || { printf "%s\n" "$$report"; exit 1; }; \
 	printf "%s\n" "$$report"; \

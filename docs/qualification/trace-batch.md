@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Host memory and direct IPC](dec25/trace-resident/README.md) found
+requester queueing in 23 of 26 long IPC intervals across six observed
+boots. Three coincided with a driver queue entry and intervening reply.
+Preallocation missed costs in all three uninstrumented pilots.
+
 [Refill verification](dec25/trace-refill-balance/README.md) checks
 the configured counts and flags for all three roles. A reduced requester
 count previously passed the live check. Ten of 30 ordinary boots met

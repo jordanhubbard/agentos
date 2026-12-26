@@ -234,3 +234,6 @@ fn service_budget() -> Result<()> {
 
 #[path = "trace_pressure_entry.rs"]
 mod pressure_entry;
+
+#[path = "trace_residency.rs"]
+mod residency;

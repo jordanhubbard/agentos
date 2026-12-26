@@ -27,11 +27,11 @@ fn verified_serial(log: &str) -> Result<&str> {
         "instruction-clock diagnostics cannot qualify wall-time costs"
     );
     ensure!(
-        !log.contains("[xtask:test] lab accelerator")
+        !log.contains("[xtask:test] lab ")
             && !log.contains("[xtask:test] paired TCG")
             && !log.contains("[xtask:test] diagnostic TCG placement")
             && !log.contains("[xtask:test] diagnostic status instructions"),
-        "accelerator experiments cannot qualify trace costs"
+        "launcher experiments cannot qualify trace costs"
     );
     framed_serial(log)
 }
@@ -1113,6 +1113,8 @@ mod tests {
         let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
         measurements(raw, Profile::Paired)?;
         for marked in [
+            format!("[xtask:test] lab preallocated Arm guest RAM\n{raw}"),
+            format!("{raw}\n[xtask:test] lab unknown launcher option\n"),
             format!("[xtask:test] diagnostic icount shift=4\n{raw}"),
             format!("{raw}\n[xtask:test] diagnostic icount shift=3\n"),
         ] {
