@@ -454,9 +454,14 @@ on the coordinator with an operator-owned local scratch directory use
 Use the matching worker commands with software and affine.spv. Each
 worker still needs its own credentials. Checkpointing defaults to off.
 Start with an empty private directory. After all six initial joins the
-coordinator publishes `members.v1` (or `members.crl.v1` with CM5_CRL)
-before the first map. This 256-byte
-file contains a checksum and seven ordered leaf fingerprints. Never
+coordinator publishes `members.v2` (or `members.crl.v2` with CM5_CRL)
+before the first map. This 288-byte
+file contains a checksum, seven ordered leaf fingerprints and a fresh
+32-byte job ID. The coordinator logs checkpoint_job after joining workers.
+It retains that ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
+exercise cross-job swaps with identical programs and inputs. All records
+must be regular files owned by the coordinator user, private to that user
+and have one hard link. V1 directories require their original binary. Never
 remove it to change the membership of an existing job. A populated
 directory without this file is rejected, including legacy checkpoints.
 Finish older jobs using their original binaries, certificates and
@@ -464,7 +469,7 @@ directories. Roll back using the matching prior set. Upgrades and key
 changes require fresh job directories. A failed first enrollment with
 no durable roster and no tiles can start over in the empty directory.
 
-The signed list profile also requires `crl.v1` on restart. A valid newer
+The signed list profile also requires `crl.v2` on restart. A valid newer
 list advances this record. An older list or different bytes at the
 same number stop recovery before the listener opens. A leftover
 `crl.pending` indicates an interrupted update. Preserve the directory

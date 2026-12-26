@@ -112,12 +112,21 @@ static void test_revocation(void) {
   crl_case("crl-refresh", "current", "fresh");
   crl_case("crl-downgrade", "fresh", NULL);
   crl_case("crl-restart-old", "current", NULL);
-  flip_word("crl.v1");
+  flip_word("crl.v2");
   crl_case("crl-damaged", "fresh", NULL);
-  flip_word("crl.v1");
+  flip_word("crl.v2");
   char live[4200], pending[4200];
-  snprintf(live, sizeof(live), "%s/crl.v1", checkpoint);
+  snprintf(live, sizeof(live), "%s/crl.v2", checkpoint);
   snprintf(pending, sizeof(pending), "%s/crl.pending", checkpoint);
+  char alias[4200];
+  snprintf(alias, sizeof(alias), "%s/alias", keys);
+  ASSERT(!link(live, alias));
+  crl_case("crl-linked", "fresh", NULL);
+  ASSERT(matches("private_record") == 1);
+  ASSERT(!unlink(alias) && !chmod(live, 0640));
+  crl_case("crl-permissions", "fresh", NULL);
+  ASSERT(matches("private_record") == 1);
+  ASSERT(!chmod(live, 0600));
   ASSERT(!link(live, pending));
   crl_case("crl-interrupted", "fresh", NULL);
   ASSERT(!unlink(pending));
@@ -131,6 +140,13 @@ static void test_revocation(void) {
          (int)sizeof(checkpoint));
   ASSERT(!mkdir(checkpoint, 0700));
   crl_case("crl-local-seed", "fresh", "fresh");
+  // The other job saved the same signed list offered on restart.
+  // Its revision record must still fail under this job's identity.
+  snprintf(alias, sizeof(alias), "%s/crl.v2", checkpoint);
+  ASSERT(!renameat2(AT_FDCWD, live, AT_FDCWD, alias, RENAME_EXCHANGE));
+  crl_case("crl-cross", "revoked", NULL);
+  ASSERT(matches("memcmp(sum, stored") == 1);
+  ASSERT(!renameat2(AT_FDCWD, live, AT_FDCWD, alias, RENAME_EXCHANGE));
   crl_case("crl-local-foreign", "foreign-local", NULL);
   crl_case("crl-local-expired", "expired-local", NULL);
   crl_case("crl-local-live", "fresh", "local");

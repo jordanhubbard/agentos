@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <openssl/evp.h>
+#include <openssl/rand.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,10 +54,28 @@ static void publish(const char *name, const unsigned char sum[32],
 }
 
 static const char *roster_name;
-static const char revision_name[] = "crl.v1";
+static const char revision_name[] = "crl.v2";
 static const char staging[] = "crl.pending";
 static const struct crl_revision *current;
-static bool enrolled;
+static const struct member_roster *enrolled;
+
+static bool private_record(int fd, size_t bytes) {
+  struct stat st;
+  return fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
+         st.st_uid == geteuid() && !(st.st_mode & 077) && st.st_nlink == 1 &&
+         st.st_size == (off_t)bytes;
+}
+
+static bool absent(const char *name) {
+  struct stat st;
+  return fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW) == -1 && errno == ENOENT;
+}
+
+static void revision_checksum(unsigned char sum[32],
+                              const struct crl_revision *revision) {
+  digest(sum, revision_name, sizeof(revision_name), enrolled->job_id,
+         sizeof(enrolled->job_id), revision, sizeof(*revision));
+}
 
 // The directory lock serializes updates. If interrupted after linking the
 // pending record, fail closed on restart until the operator restores policy.
@@ -64,27 +83,21 @@ void checkpoint_advance(const struct crl_revision *revision) {
   if (!enrolled)
     return;
   unsigned char sum[32];
-  digest(sum, revision_name, sizeof(revision_name), revision, sizeof(*revision),
-         NULL, 0);
+  revision_checksum(sum, revision);
   publish(staging, sum, revision, sizeof(*revision));
   REQUIRE(!renameat(dir, staging, dir, revision_name) && !fsync(dir));
 }
 
 static void check_revision(void) {
-  struct stat st;
-  REQUIRE(fstatat(dir, staging, &st, AT_SYMLINK_NOFOLLOW) == -1 &&
-          errno == ENOENT);
+  REQUIRE(absent(staging));
   int fd = openat(dir, revision_name,
                   O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   unsigned char stored[32], sum[32];
   struct crl_revision saved;
-  REQUIRE(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
-          st.st_uid == geteuid() && !(st.st_mode & 077) &&
-          st.st_size == (off_t)(sizeof(saved) + sizeof(stored)) &&
+  REQUIRE(private_record(fd, sizeof(saved) + sizeof(stored)) &&
           read(fd, stored, sizeof(stored)) == sizeof(stored) &&
           read(fd, &saved, sizeof(saved)) == sizeof(saved) && !close(fd));
-  digest(sum, revision_name, sizeof(revision_name), &saved, sizeof(saved), NULL,
-         0);
+  revision_checksum(sum, &saved);
   REQUIRE(!memcmp(sum, stored, sizeof(sum)) && saved.number > 0 &&
           current->number >= saved.number);
   if (current->number == saved.number)
@@ -101,7 +114,7 @@ static void roster_checksum(unsigned char sum[32],
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision) {
   current = revision;
-  roster_name = current ? "members.crl.v1" : "members.v1";
+  roster_name = current ? "members.crl.v2" : "members.v2";
   if (!path)
     return false;
   dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -109,6 +122,10 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   REQUIRE(dir >= 0 && !fstat(dir, &st) && st.st_uid == geteuid() &&
           !(st.st_mode & 077));
   REQUIRE(!flock(dir, LOCK_EX | LOCK_NB));
+  REQUIRE(absent("members.v1") && absent("members.crl.v1") && absent("crl.v1"));
+  REQUIRE(absent(current ? "members.v2" : "members.crl.v2"));
+  if (!current)
+    REQUIRE(absent(revision_name) && absent(staging));
   int fd =
       openat(dir, roster_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0 && errno == ENOENT) {
@@ -124,9 +141,7 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   }
   struct member_roster saved;
   unsigned char stored[32], actual[32];
-  REQUIRE(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
-          st.st_uid == geteuid() && !(st.st_mode & 077) &&
-          st.st_size == (off_t)(sizeof(saved) + sizeof(stored)));
+  REQUIRE(private_record(fd, sizeof(saved) + sizeof(stored)));
   FILE *fp = fdopen(fd, "rb");
   REQUIRE(fp && fread(stored, 1, sizeof(stored), fp) == sizeof(stored) &&
           fread(&saved, 1, sizeof(saved), fp) == sizeof(saved) && !fclose(fp));
@@ -136,19 +151,20 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
                   sizeof(saved.coordinator)));
   *roster = saved;
   if (current) {
-    enrolled = true;
+    enrolled = roster;
     check_revision();
   }
   return true;
 }
 
-void checkpoint_enroll(const struct member_roster *roster) {
+void checkpoint_enroll(struct member_roster *roster) {
   if (dir < 0)
     return;
   unsigned char sum[32];
+  REQUIRE(RAND_bytes(roster->job_id, sizeof(roster->job_id)) == 1);
   roster_checksum(sum, roster);
   if (current) {
-    enrolled = true;
+    enrolled = roster;
     checkpoint_advance(current);
   }
   publish(roster_name, sum, roster, sizeof(*roster));
@@ -189,7 +205,7 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
                         void (*authorize)(void)) {
   if (dir < 0)
     return;
-  const uint32_t fields[] = {1, stage, count, input != NULL};
+  const uint32_t fields[] = {2, stage, count, input != NULL};
   digest(map_key, profile, profile_bytes, fields, sizeof(fields), input,
          input ? count * 4 : 0);
   // Keep restored bytes private through the last verifier callback. Only
@@ -205,10 +221,8 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
     int fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0 && errno == ENOENT)
       continue;
-    struct stat st;
     unsigned char stored[32], actual[32];
-    REQUIRE(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
-            st.st_size == (off_t)(sizeof(stored) + 4 * h[LENGTH]));
+    REQUIRE(private_record(fd, sizeof(stored) + 4 * h[LENGTH]));
     if (!staged) {
       staged = malloc(count * sizeof(*staged));
       REQUIRE(staged);

@@ -1,0 +1,1 @@
+checkpoint rejected private_record(fd, sizeof(saved) + sizeof(stored)) && read(fd, stored, sizeof(stored)) == sizeof(stored) && read(fd, &saved, sizeof(saved)) == sizeof(saved) && !close(fd)

@@ -518,7 +518,10 @@ accelerator isolation remain outside this test.
 The [TLS coordinator](docs/qualification/dec26/cm5-members/) requires
 one DNS role per leaf and a different public key per role. It keeps each
 successful enrollment across socket loss. A checkpointed job publishes
-its ordered certificate fingerprints before dispatching work. On restart
+its ordered certificate fingerprints and a [random job ID](docs/qualification/dec26/cm5-job-records/)
+before dispatching work. V2 binds both tile and revocation records to
+that ID. Whole-directory clones share an identity and still need external
+fencing. V1 jobs require their original executable. On restart
 the coordinator checks its own certificate before listening and each
 worker's credential before sending a welcome. Initial enrollment trusts
 the job CA. The roster cannot determine how many physical boards hold keys.

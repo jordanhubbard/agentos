@@ -53,7 +53,7 @@ int pool_main(void) {
     if (!*layout || *end || shift < -24 || shift > 24)
       return 1;
     uint32_t *in = arena + 24, *out = in + shift;
-    if (shift == -24 && getenv("CM5_PAUSE_RESTORE") &&
+    if (shift == -24 &&
         atexit(check_unpublished))
       return 1;
     for (unsigned i = 0; i < 24; ++i)

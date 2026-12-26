@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <sched.h>
 #include <signal.h>
@@ -91,6 +92,8 @@ static unsigned launch(const char *label, const char *id, const char *slot,
                   !strcmp(scenario, "restore-expiry")))
       ASSERT(!setenv("CM5_PAUSE_RESTORE", "1", 1));
     unsetenv("CM5_BUFFER_SHIFT");
+    if (!slot && !strncmp(scenario, "job-", 4))
+      ASSERT(!setenv("CM5_BUFFER_SHIFT", "-24", 1));
     if (!slot && !strcmp(scenario, "restore-expiry"))
       ASSERT(!setenv("CM5_BUFFER_SHIFT", "-24", 1));
     if (!slot && !strncmp(scenario, "shift", 5))
@@ -260,6 +263,11 @@ static void run(const char *name, int rejoin, int stale) {
                               ? name
                               : "coordinator";
   unsigned server = launch("root", server_id, NULL, NULL, shader);
+  if (!strncmp(name, "roster-", 7)) {
+    expect(server, 2);
+    ASSERT(matches("checkpoint rejected") == 1 && !matches("\"port\":"));
+    goto passed;
+  }
   if (changed_server || !strcmp(name, "damaged-roster") ||
       !strcmp(name, "missing-roster")) {
     expect(server, 2);
@@ -622,6 +630,23 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("joined ") == 6 && matches("reject duplicate") == 0);
     ASSERT(matches("admission map=0 rejected=0 capacity=0 incomplete=3") == 1);
   }
+  if (!strcmp(name, "job-seed") || !strcmp(name, "job-resume")) {
+    expect(server, 0);
+    ASSERT(matches("adjacent buffers verified") == 1);
+    for (int i = 0; i < 6; ++i)
+      expect(workers[i], 0);
+    goto passed;
+  }
+  if (!strncmp(name, "job-", 4)) {
+    expect(server, 2);
+    ASSERT(matches("joined ") == 6 && !matches("\"resume\":") &&
+           !matches("adjacent buffers verified") &&
+           matches("restore output untouched") == 1);
+    ASSERT(matches(!strcmp(name, "job-cross") ? "checkpoint rejected !memcmp"
+                                               : "checkpoint rejected private_record") == 1);
+    cleanup();
+    goto passed;
+  }
   if (!strncmp(name, "shift", 5)) {
     unsigned adjacent = !strcmp(name, "shift24") || !strcmp(name, "shift-24");
     expect(server, adjacent ? 0 : 2);
@@ -774,6 +799,19 @@ static void flip_word(const char *name) {
   ASSERT(c != EOF && !fseek(f, 32, SEEK_SET) && fputc(c ^ 1, f) != EOF &&
          !fclose(f));
 }
+static void read_job_id(char id[65]) {
+  char file[100], line[256];
+  snprintf(file, sizeof(file), "%s-root.log", scenario);
+  FILE *f = fopen(file, "r");
+  ASSERT(f && matches("\"checkpoint_job\"") == 1);
+  int length = 0;
+  while (fgets(line, sizeof(line), f)) {
+    if (sscanf(line, "{\"checkpoint_job\":\"%64[0-9a-f]\"}%n", id, &length) == 1)
+      break;
+  }
+  ASSERT(length && strlen(id) == 64 && line[length] == '\n' && !fclose(f));
+}
+
 int main(int argc, char **argv) {
   ASSERT(argc == 4 ||
          (argc == 5 &&
@@ -782,7 +820,8 @@ int main(int argc, char **argv) {
            !strcmp(argv[4], "restore-expiry") ||
            !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
            !strcmp(argv[4], "same-boot") || !strcmp(argv[4], "deadlines") ||
-           !strcmp(argv[4], "buffers") || !strcmp(argv[4], "requests") ||
+           !strcmp(argv[4], "buffers") || !strcmp(argv[4], "jobs") ||
+           !strcmp(argv[4], "requests") ||
            !strcmp(argv[4], "timeouts"))));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
@@ -790,6 +829,54 @@ int main(int argc, char **argv) {
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5 && !strcmp(argv[4], "jobs")) {
+    bin = argv[1];
+    char first[4200], tile[4200], roster[4200], other[4200];
+    char first_id[65], second_id[65], resumed_id[65];
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/first", keys) <
+           (int)sizeof(checkpoint));
+    ASSERT(!mkdir(checkpoint, 0700));
+    run("shift24", 0, 0);
+    read_job_id(first_id);
+    snprintf(first, sizeof(first), "%s/map-1-offset-0.tile", checkpoint);
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/second", keys) <
+           (int)sizeof(checkpoint));
+    ASSERT(!mkdir(checkpoint, 0700));
+    run("job-seed", 0, 0);
+    read_job_id(second_id);
+    ASSERT(strcmp(first_id, second_id));
+    ASSERT(matches("\"restored\":0,\"pending\":6") == 1);
+    snprintf(tile, sizeof(tile), "%s/map-1-offset-0.tile", checkpoint);
+    // Offset zero is verified last, after five good tiles were staged.
+    ASSERT(!renameat2(AT_FDCWD, first, AT_FDCWD, tile, RENAME_EXCHANGE));
+    run("job-cross", 0, 0);
+    ASSERT(!renameat2(AT_FDCWD, first, AT_FDCWD, tile, RENAME_EXCHANGE));
+    snprintf(other, sizeof(other), "%s/alias", keys);
+    ASSERT(!link(tile, other));
+    run("job-linked", 0, 0);
+    ASSERT(!unlink(other) && !chmod(tile, 0640));
+    run("job-readable", 0, 0);
+    ASSERT(!chmod(tile, 0600));
+    snprintf(roster, sizeof(roster), "%s/members.v2", checkpoint);
+    ASSERT(!link(roster, other));
+    run("roster-linked", 0, 0);
+    ASSERT(!unlink(other) && !chmod(roster, 0620));
+    run("roster-writable", 0, 0);
+    ASSERT(!chmod(roster, 0600));
+    snprintf(other, sizeof(other), "%s/members.v1", checkpoint);
+    ASSERT(!rename(roster, other));
+    run("roster-legacy", 0, 0);
+    ASSERT(!rename(other, roster));
+    snprintf(other, sizeof(other), "%s/members.crl.v2", checkpoint);
+    ASSERT(!mkdir(other, 0700));
+    run("roster-mixed", 0, 0);
+    ASSERT(!rmdir(other));
+    run("job-resume", 0, 0);
+    read_job_id(resumed_id);
+    ASSERT(!strcmp(second_id, resumed_id));
+    ASSERT(matches("\"restored\":6,\"pending\":0") == 1);
+    return 0;
+  }
   if (argc == 5 && !strcmp(argv[4], "buffers")) {
     bin = argv[1];
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
@@ -842,11 +929,11 @@ int main(int argc, char **argv) {
     run("crash", 0, 0);
     run("new-worker", 0, 0);
     run("new-server", 0, 0);
-    flip_word("members.v1");
+    flip_word("members.v2");
     run("damaged-roster", 0, 0);
-    flip_word("members.v1");
+    flip_word("members.v2");
     char path[4200], saved[4200];
-    snprintf(path, sizeof(path), "%s/members.v1", checkpoint);
+    snprintf(path, sizeof(path), "%s/members.v2", checkpoint);
     snprintf(saved, sizeof(saved), "%s/saved", keys);
     ASSERT(!rename(path, saved));
     run("missing-roster", 0, 0);
