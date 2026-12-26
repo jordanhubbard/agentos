@@ -162,6 +162,7 @@ struct BusyTrace {
     contextual: bool,
     live_hold: bool,
     verified: Option<u64>,
+    frozen_writes: Option<u64>,
     injected: bool,
     accepted: bool,
     held: bool,
@@ -177,10 +178,32 @@ struct BusyTrace {
     holds_us: u64,
 }
 
-fn verify_held_sync(log: &str, pid: u64) -> Result<()> {
+// The retained probe runs after rotation, followed by the paused source
+// QEMU write. No successful write may follow either denial.
+fn verify_held_sync(log: &str, pid: u64, writes: u64) -> Result<()> {
+    let mut lines = log.lines();
+    let denial = format!("fenced peer={pid} offset=1048576 count=4096");
+    ensure!(
+        lines.next_back() == Some(denial.as_str()),
+        "missing terminal source denial"
+    );
+    let probe = lines
+        .next_back()
+        .and_then(|s| s.strip_prefix("fenced peer="))
+        .and_then(|s| s.strip_suffix(" offset=1048576 count=512"))
+        .and_then(|s| s.parse::<u32>().ok())
+        .context("missing retained denial")?;
+    ensure!(
+        probe > 0 && u64::from(probe) != pid,
+        "invalid retained peer"
+    );
+    let prefix = format!("synced peer={pid} offset=");
+    let mut count = 0u64;
+    let mut initial = false;
+    let mut journal = false;
     let mut prior = "";
     let mut found = false;
-    for line in log.lines() {
+    for line in lines {
         if let Some(fields) = line.strip_prefix("held-sync ") {
             let offset = fields
                 .strip_prefix(&format!("peer={pid} offset="))
@@ -196,28 +219,90 @@ fn verify_held_sync(log: &str, pid: u64) -> Result<()> {
                 "invalid durable held write"
             );
             found = true;
+        } else {
+            let offset = line
+                .strip_prefix(&prefix)
+                .and_then(|s| s.strip_suffix(" count=4096"))
+                .and_then(|s| s.parse::<u64>().ok())
+                .context("unexpected source provider record")?;
+            ensure!(
+                offset == 1048576 || ((8388608..8421376).contains(&offset) && offset % 4096 == 0),
+                "unexpected source write offset"
+            );
+            initial |= offset == 1048576;
+            journal |= offset == 8388608;
+            count += 1;
         }
         prior = line;
     }
     ensure!(found, "missing durable held write");
+    ensure!(
+        initial && journal && count == writes,
+        "source write history differs from freeze"
+    );
     Ok(())
 }
 
 #[test]
 fn live_hold_requires_one_matching_sync() -> Result<()> {
-    let log =
-        "synced peer=19 offset=8388608 count=4096\nheld-sync peer=19 offset=8388608 count=4096\n";
-    verify_held_sync(log, 19)?;
-    assert!(verify_held_sync(log, 18).is_err());
+    let log = "synced peer=19 offset=1048576 count=4096\n\
+        synced peer=19 offset=8388608 count=4096\nheld-sync peer=19 offset=8388608 count=4096\n\
+        fenced peer=18 offset=1048576 count=512\nfenced peer=19 offset=1048576 count=4096\n";
+    verify_held_sync(log, 19, 2)?;
+    assert!(verify_held_sync(log, 18, 2).is_err());
+    assert!(verify_held_sync(log, 19, 1).is_err());
     for bad in [
+        log.replace("peer=18", "peer=19"),
+        log.replacen("peer=19", "peer=20", 1),
+        log.replace("fenced peer=18 offset=1048576 count=512\n", ""),
+        format!("{log}synced peer=19 offset=8388608 count=4096\n"),
+        log.trim_end().rsplit_once('\n').unwrap().0.to_owned(),
         log.repeat(2),
         log.replace("8388608", "8421376"),
         log.replace("4096", "512"),
         log.replacen("8388608", "8392704", 1),
         log.lines().next().unwrap().to_owned(),
     ] {
-        assert!(verify_held_sync(&bad, 19).is_err());
+        assert!(verify_held_sync(&bad, 19, 2).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn held_transfer_binds_provider_tail_and_frozen_count() -> Result<()> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec24/guest-period/b1/guest");
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    for file in fs::read_dir(source)? {
+        let file = file?;
+        fs::copy(file.path(), dir.join(file.file_name()))?;
+    }
+    fp_trial(dir, false)?;
+    let log = dir.join("provider-fp.log");
+    let original = fs::read_to_string(&log)?;
+    let first = original.lines().next().context("missing first write")?;
+    for bad in [
+        format!("{original}{first}\n"),
+        original.trim_end().rsplit_once('\n').unwrap().0.to_owned(),
+    ] {
+        fs::write(&log, bad)?;
+        assert_eq!(
+            fp_trial(dir, false).unwrap_err().to_string(),
+            "missing terminal source denial"
+        );
+    }
+    fs::write(log, original)?;
+    let events = dir.join("events.jsonl");
+    let raw = fs::read_to_string(&events)?;
+    // Keep the reserved event file length and all timestamps intact.
+    let altered = raw.replace("\"writes\":14}", "\"writes\":13}");
+    assert_ne!(raw, altered);
+    fs::write(events, altered)?;
+    assert_eq!(
+        fp_trial(dir, false).unwrap_err().to_string(),
+        "source write history differs from freeze"
+    );
     Ok(())
 }
 
@@ -349,6 +434,7 @@ impl BusyTrace {
                         self.verified.is_some() && self.verified == v["source_pid"].as_u64(),
                         "unverified held write"
                     );
+                    self.frozen_writes = v["writes"].as_u64();
                 }
                 self.revoked = true;
             }
@@ -1826,7 +1912,11 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         );
         let pid = busy.verified.context("missing held source")?;
         let log = fs::read_to_string(dir.join("provider-fp.log"))?;
-        verify_held_sync(&log, pid)?;
+        verify_held_sync(
+            &log,
+            pid,
+            busy.frozen_writes.context("missing frozen write count")?,
+        )?;
         row["live_hold"] = json!(true);
     }
     busy.finish(&mut row, e)?;
