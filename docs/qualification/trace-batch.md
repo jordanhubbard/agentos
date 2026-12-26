@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[STATUS transport and batch latency](dec25/trace-shape/README.md)
+covers the four-register reply trial and shorter collector reservation.
+All nine experimental boots passed the protocol and missed costs.
+The reader now checks IPC row placement within each measured generation.
+
 [Collector cursor and QEMU threading](dec25/trace-thread/README.md)
 removes redundant remainder operations in the collector. The new
 ordinary campaign passed all costs in 4/30 boots. Of 16 deadline

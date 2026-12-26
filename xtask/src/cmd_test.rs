@@ -7715,7 +7715,9 @@ fn drain_ticks(log: &str, paired: bool) -> anyhow::Result<Vec<u32>> {
             .context("malformed drain interval")?;
         let elapsed = elapsed.parse::<u32>()?;
         anyhow::ensure!(
-            generation.parse::<usize>()? == ticks.len() + 1 && (1..62_500_000).contains(&elapsed),
+            generation == (ticks.len() + 1).to_string()
+                && (1..62_500_000).contains(&elapsed)
+                && line == format!("peer-drain {generation} {elapsed}"),
             "invalid paired drain interval"
         );
         ticks.push(elapsed);
@@ -7748,10 +7750,23 @@ fn notification_costs(
         .then(|| timing_rows(log, "window-ticks "))
         .transpose()?;
     if paired {
-        let fields = ["peer-ticks", "batch-ticks", "peer-drain", "window-ticks"];
-        let expected = &fields[..if adjacent { 4 } else { 3 }];
+        // Older images omitted peer-ipc. Once present, its position is
+        // part of the same transaction as the batch and drain.
+        let fields = [
+            "peer-ticks",
+            "peer-ipc",
+            "batch-ticks",
+            "peer-drain",
+            "window-ticks",
+        ];
+        let ipc = log.lines().any(|s| s.trim_start().starts_with("peer-ipc"));
+        let expected: Vec<_> = fields
+            .iter()
+            .copied()
+            .filter(|&name| (ipc || name != "peer-ipc") && (adjacent || name != "window-ticks"))
+            .collect();
         let order = log.lines().filter_map(|line| {
-            let field = line.split_once(' ')?.0;
+            let field = line.split_whitespace().next()?;
             fields.contains(&field).then_some(field)
         });
         anyhow::ensure!(
@@ -7822,19 +7837,30 @@ fn notification_costs(
 fn timing_rows(log: &str, prefix: &str) -> anyhow::Result<(Vec<u32>, Vec<u32>)> {
     let mut base = Vec::new();
     let mut trace = Vec::new();
-    for line in log.lines().filter_map(|l| l.strip_prefix(prefix)) {
-        let fields: Vec<u32> = line
-            .split_whitespace()
-            .map(str::parse)
-            .collect::<Result<_, _>>()?;
+    for raw in log
+        .lines()
+        .filter(|l| l.trim_start().starts_with(prefix.trim_end()))
+    {
+        let line = raw
+            .strip_prefix(prefix)
+            .context("malformed timing prefix")?;
+        // Preserve historical whitespace normalization for duplicate
+        // detection, but require the producer's unsigned decimal tokens.
+        let mut fields = line.split_whitespace();
+        let mut row = [0u32; 3];
+        for value in &mut row {
+            let token = fields.next().context("short timing row")?;
+            *value = token.parse()?;
+            anyhow::ensure!(token == value.to_string(), "noncanonical timing number");
+        }
         anyhow::ensure!(
-            fields.len() == 3
-                && fields[0] as usize == base.len() + 1
-                && fields[1..].iter().all(|t| (1..62_500_000).contains(t)),
+            fields.next().is_none()
+                && row[0] as usize == base.len() + 1
+                && row[1..].iter().all(|t| (1..62_500_000).contains(t)),
             "bad peer timing row"
         );
-        base.push(fields[1]);
-        trace.push(fields[2]);
+        base.push(row[1]);
+        trace.push(row[2]);
     }
     anyhow::ensure!(base.len() == 100, "incomplete peer timing series");
     Ok((base, trace))

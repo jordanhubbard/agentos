@@ -1296,6 +1296,31 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn paired_ipc_rows_belong_before_their_batches() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec25/trace-thread/series");
+        let raw = calls::read_boot_log(&dir, "7", 0)?;
+        let parse = |log: &str| measurements(log, Profile::Paired);
+        let (report, _) = parse(&raw)?;
+        assert_eq!(report["publication"]["within_cost_target"], true);
+        let ipc = raw.lines().find(|s| s.starts_with("peer-ipc 1 ")).unwrap();
+        let batch = raw
+            .lines()
+            .find(|s| s.starts_with("batch-ticks 1 "))
+            .unwrap();
+        let without = raw.replacen(ipc, "", 1);
+        for bad in [
+            without.replacen(batch, &format!("{batch}\n{ipc}"), 1),
+            raw.replacen(batch, &format!("{batch}\n {batch}"), 1),
+            raw.replacen("peer-ipc 1 ", "peer-ipc +1 ", 1),
+            raw.replacen("peer-drain 1 ", "peer-drain 01 ", 1),
+        ] {
+            assert!(parse(&bad).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn adjacent_windows_include_both_segments_and_match_consumption() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-adjacent/adjacent/1.log");
         let parse = |s: &str| measurements(s, Profile::Adjacent);
