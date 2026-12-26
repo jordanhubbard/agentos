@@ -587,6 +587,15 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
 }
 
 #[test]
+#[ignore = "requires direct-only short record captures"]
+fn replay_short_direct() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let short = "26614c619150d54e910b9a1baa327465c4acc55fdcf95a52db17088c9c0e942a";
+    replay_pinned([("stock", loader, stock), ("short", loader, short)])
+}
+
+#[test]
 #[ignore = "requires paired early STATUS encoding captures"]
 fn replay_encoded() -> Result<()> {
     let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";

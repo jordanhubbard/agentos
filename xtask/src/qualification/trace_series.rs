@@ -1552,6 +1552,10 @@ mod tests {
                 .replacen(&full, loss, 1)
                 .replacen("swap", &full, 1),
             raw.replacen("pressure collector ready", "", 1),
+            raw.replacen(loss, &format!("{loss}\n[child_spawn_parent] P001"), 1),
+            raw.replacen(loss, &format!("{loss}\n {loss}"), 1),
+            raw.replacen(loss, &format!("{loss}\n\x1b[31m{loss}"), 1),
+            raw.replacen(recovery, &format!("{recovery}\n{loss}"), 1),
             raw.replacen(loss, "", 1),
             raw.replacen(recovery, "", 1),
             raw.replacen(loss, &loss.replace("parent", "child"), 1),
