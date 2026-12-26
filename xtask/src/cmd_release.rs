@@ -550,32 +550,47 @@ fn validate_branch_protection(protection: &serde_json::Value) -> Result<()> {
 }
 
 fn open_milestone_tasks(root: &Path, version: &str) -> Result<Vec<String>> {
-    let output = Command::new("mac")
+    let output = Command::new("gh")
         .args([
-            "task",
-            "list",
-            "--project",
-            "agentos",
-            "--json",
-            "--full-ids",
+            "api",
+            "--paginate",
+            "repos/jordanhubbard/agentos/issues?state=open&per_page=100",
         ])
         .current_dir(root)
         .output()
-        .context("MAC is required for release milestone triage")?;
-    anyhow::ensure!(output.status.success(), "MAC milestone query failed");
-    let tasks: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+        .context("GitHub CLI is required for release milestone triage")?;
+    anyhow::ensure!(output.status.success(), "GitHub milestone query failed");
+    open_release_issues(&output.stdout, version)
+}
+
+fn open_release_issues(bytes: &[u8], version: &str) -> Result<Vec<String>> {
     let prefixes = milestone_prefixes(version)?;
     let mut open = Vec::new();
-    for task in tasks.as_array().into_iter().flatten() {
-        let state = task["state"].as_str().unwrap_or_default();
-        let title = task["title"].as_str().unwrap_or_default();
-        if prefixes.iter().any(|prefix| title.starts_with(prefix))
-            && !matches!(state, "completed" | "cancelled")
-        {
-            open.push(task["id"].as_str().unwrap_or(title).to_string());
+    let mut received = false;
+    // Some gh versions concatenate pages, others emit successive arrays.
+    for page in serde_json::Deserializer::from_slice(bytes).into_iter::<Vec<serde_json::Value>>() {
+        for issue in page? {
+            if issue.get("pull_request").is_some() {
+                continue;
+            }
+            let number = issue["number"].as_u64().context("missing issue number")?;
+            let title = issue["title"].as_str().context("missing issue title")?;
+            let milestone = match issue.get("milestone").context("missing milestone field")? {
+                serde_json::Value::Null => "",
+                m => m["title"].as_str().context("invalid milestone")?,
+            };
+            if prefixes.iter().any(|prefix| {
+                let tag = prefix.trim_end_matches(':');
+                title.starts_with(prefix) || milestone == tag || milestone == &tag[1..]
+            }) {
+                open.push(format!("#{number}"));
+            }
         }
+        received = true;
     }
+    anyhow::ensure!(received, "missing GitHub issue response");
     open.sort();
+    open.dedup();
     Ok(open)
 }
 
@@ -982,6 +997,23 @@ mod tests {
         assert_eq!(bump_version("1.2.3", BumpKind::Patch).unwrap(), "1.2.4");
         assert_eq!(bump_version("1.2.3", BumpKind::Minor).unwrap(), "1.3.0");
         assert_eq!(bump_version("1.2.3", BumpKind::Major).unwrap(), "2.0.0");
+    }
+
+    #[test]
+    fn release_issues_cover_pages_and_exclude_pull_requests() {
+        let pages = br#"[{"number":1,"title":"v0.9: test","milestone":null},
+                         {"number":2,"title":"v0.9: merge","pull_request":{}}]
+                        [{"number":3,"title":"test","milestone":{"title":"0.9.0"}},
+                         {"number":4,"title":"test","milestone":{"title":"v0.9"}},
+                         {"number":5,"title":"v0.90: later","milestone":null}]"#;
+        assert_eq!(
+            open_release_issues(pages, "0.9.0").unwrap(),
+            ["#1", "#3", "#4"]
+        );
+        assert!(open_release_issues(b"[]", "0.9.0").unwrap().is_empty());
+        for invalid in ["", "{}", "[] [", "[{}]", "[{\"number\":1,\"title\":\"x\"}]"] {
+            assert!(open_release_issues(invalid.as_bytes(), "0.9.0").is_err());
+        }
     }
 
     #[test]

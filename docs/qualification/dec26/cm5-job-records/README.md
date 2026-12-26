@@ -27,3 +27,6 @@ good tiles. No output escaped. [Restart](job-resume-root.log) restored
 all six with the [original ID](job-seed-root.log). The [foreign list
 record](crl-cross-root.log) failed before listen. [Host suite](host.log.gz)
 passed. No hardware, native seL4 isolation or shared disk fence was tested.
+
+The [membership, buffer and network regressions](net.log.gz) passed all
+48 cases, including storage failure, coordinator crash and restart.

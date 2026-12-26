@@ -114,6 +114,11 @@ The Rust plan and checked receipt together record:
 Any change to the source revision, policy, gates, release metadata, or artifact
 set invalidates the prepared receipt and requires a fresh check.
 
+The release checker reads every page of open GitHub Issues. It includes
+issues assigned to the exact version or series milestone (with or without
+a leading v) and titles prefixed with `vX.Y.Z:` or `vX.Y:`. Pull requests
+are checked separately through branch protection.
+
 ## Release notes and presentations
 
 ### Required design review for every release
