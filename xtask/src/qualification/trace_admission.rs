@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Final accepted requester budget and queue positions during direct STATUS.
 use super::*;
+#[path = "trace_release.rs"]
+mod release;
 
 #[derive(Default, serde::Serialize)]
 struct Band {

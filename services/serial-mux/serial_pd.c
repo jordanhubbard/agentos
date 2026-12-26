@@ -579,21 +579,10 @@ static uint32_t handle_close(sel4_badge_t badge, const sel4_msg_t *req,
  *   data[0..3] = SERIAL_OK or error code
  *   data[4..7] = bytes written
  */
-static uint32_t handle_write(sel4_badge_t badge, const sel4_msg_t *req,
-                               sel4_msg_t *rep, void *ctx)
+/* Called only by serial_write after validating the badge and slot. */
+static uint32_t handle_write(sel4_badge_t badge, uint32_t slot, uint32_t len,
+                             sel4_msg_t *rep)
 {
-    (void)badge; (void)ctx;
-
-    uint32_t slot = data_rd32(req->data, 0);
-    uint32_t len  = data_rd32(req->data, 4);
-
-    if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open) {
-        data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
-        data_wr32(rep->data, 4, 0u);
-        rep->length = 8;
-        return SEL4_ERR_BAD_ARG;
-    }
-
     const uint32_t limit = badge && badge == SERIAL_POLICY.collector_badge
         ? SERIAL_COLLECTOR_WRITE_BYTES : SERIAL_MAX_WRITE_BYTES;
     if (len > limit) len = limit;
@@ -834,6 +823,14 @@ static inline uint32_t serial_status(sel4_badge_t badge, uint32_t slot, sel4_msg
     return handle_status(slot, rep);
 }
 
+/* WRITE fits in MR2. Its high word is an untrusted byte count. */
+static inline uint32_t serial_write(sel4_badge_t badge, uint64_t payload, sel4_msg_t *rep)
+{
+    uint32_t slot = (uint32_t)payload;
+    if (!serial_slot_owned(badge, slot)) return serial_bad_slot(rep);
+    return handle_write(badge, slot, (uint32_t)(payload >> 32), rep);
+}
+
 /* Call only after serial_header. The slot is an index, not authority. */
 static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
                                 sel4_msg_t *rep)
@@ -841,6 +838,8 @@ static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
     if (req->opcode != MSG_SERIAL_OPEN) {
         uint32_t slot = data_rd32(req->data, 0);
         if (req->opcode == MSG_SERIAL_STATUS) return serial_status(badge, slot, rep);
+        if (req->opcode == MSG_SERIAL_WRITE)
+            return serial_write(badge, slot | ((uint64_t)data_rd32(req->data, 4) << 32), rep);
         if (!serial_slot_owned(badge, slot)) return serial_bad_slot(rep);
     }
     return sel4_server_dispatch(&g_srv, badge, req, rep);
@@ -875,7 +874,6 @@ void serial_pd_test_init(void)
     sel4_server_init(&g_srv, 0 /* ep unused in tests */);
     sel4_server_register(&g_srv, MSG_SERIAL_OPEN,      handle_open,      (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CLOSE,     handle_close,     (void *)0);
-    sel4_server_register(&g_srv, MSG_SERIAL_WRITE,     handle_write,     (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_READ,      handle_read,      (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CONFIGURE, handle_configure, (void *)0);
 }
@@ -970,6 +968,11 @@ static void serial_pd_run(void)
                     reply_pending = true;
                     continue;
                 }
+                if (op == MSG_SERIAL_WRITE) {
+                    rep.opcode = serial_write(badge, seL4_GetMR(2), &rep);
+                    reply_pending = true;
+                    continue;
+                }
                 /* No accepted operation uses more than three little-endian
                  * u32 fields. Leave ignored bytes out of the request. */
                 sel4_msg_t req = {.opcode = (uint32_t)op, .length = (uint32_t)bytes};
@@ -1027,7 +1030,6 @@ void serial_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     sel4_server_init(&g_srv, my_ep);
     sel4_server_register(&g_srv, MSG_SERIAL_OPEN,      handle_open,      (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CLOSE,     handle_close,     (void *)0);
-    sel4_server_register(&g_srv, MSG_SERIAL_WRITE,     handle_write,     (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_READ,      handle_read,      (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CONFIGURE, handle_configure, (void *)0);
 

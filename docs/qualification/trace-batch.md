@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Collector progress](dec25/trace-release/README.md) splits the wait
+using private collector timestamps. Direct WRITE dispatch passed three
+batch pilots but only one boot passed all six costs.
+
 [Service period and drain latency](dec25/trace-service-period/README.md)
 found 91 of 95 long post-decision phases after Signal returned. Neither
 shorter serial periods nor polling before yield met every cost limit.

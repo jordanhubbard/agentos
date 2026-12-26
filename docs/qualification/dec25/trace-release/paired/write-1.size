@@ -1,0 +1,2 @@
+   text	   data	    bss	    dec	    hex	filename
+  31432	     40	   7176	  38648	   96f8	_build/qemu_virt_aarch64/serial_pd.elf

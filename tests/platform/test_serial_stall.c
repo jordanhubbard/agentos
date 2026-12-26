@@ -314,6 +314,7 @@ static void check_slot_denials(sel4_badge_t former, uint32_t slot)
     memcpy(before, clients, sizeof(before));
     for (unsigned i = 0; i < sizeof(requests)/sizeof(requests[0]); ++i) {
         sel4_msg_t op = requests[i];
+        uint32_t prior_dr = regs[UART_DR/4];
         data_wr32(op.data, 0, slot);
         data_wr32(op.data, 4, op.opcode == MSG_SERIAL_CONFIGURE ? 9600u : 1u);
         memset(&rep, 0xa5, sizeof(rep));
@@ -322,6 +323,7 @@ static void check_slot_denials(sel4_badge_t former, uint32_t slot)
         assert(data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT);
         for (unsigned j = 4; j < sizeof(rep.data); ++j) assert(rep.data[j] == 0);
         assert(memcmp(before, clients, sizeof(before)) == 0);
+        assert(regs[UART_DR/4] == prior_dr);
     }
 }
 
@@ -436,6 +438,15 @@ static void check_reservations(void)
         assert(serial_pd_dispatch_one(log, &close, &rep) == SEL4_ERR_OK);
         expect_open(peer, 1, SERIAL_ERR_NO_SLOTS, 0);
         expect_open(log, 0, SERIAL_OK, 5+position);
+        /* Same low word, all high bits set. A different owner cannot
+         * transmit even when the requested length would be clamped. */
+        uint32_t slot = 5 + position;
+        uint64_t payload = ((uint64_t)UINT32_MAX << 32) | slot;
+        regs[UART_DR/4] = 0xdead;
+        rep = (sel4_msg_t){0};
+        assert(serial_write(peer, payload, &rep) == SEL4_ERR_BAD_ARG);
+        assert(rep.length == 4 && data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT);
+        assert(regs[UART_DR/4] == 0xdead && clients[slot].tx_count == 0);
     }
     puts("PASS: PL011 aggregate quota, root and collector reservations, reuse and denial tails");
 }

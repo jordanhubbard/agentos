@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Offline only. The private collector timestamps its own ring snapshot
+//! before returning the consumed bytes to that same producer.
+use super::*;
+use crate::cmd_test::trace_slices;
+
+#[derive(Default, serde::Serialize)]
+struct Delays {
+    yielded: u32,
+    long: u32,
+    long_yielded: u32,
+    // Intersections of the post-resume wait with the four collector phases.
+    // Before scan, through first record, rest of scan, after final sample.
+    ticks: [u64; 4],
+    longest_phase: [u32; 4],
+}
+
+fn fields<const N: usize>(line: &str, prefix: &str, generation: u32) -> Result<[u32; N]> {
+    let mut values = line
+        .strip_prefix(prefix)
+        .context("wrong release row")?
+        .split(' ');
+    ensure!(values.next().context("generation")?.parse::<u32>()? == generation);
+    let mut row = [0; N];
+    for field in &mut row {
+        *field = values.next().context("short release row")?.parse()?;
+    }
+    ensure!(values.next().is_none());
+    Ok(row)
+}
+
+impl Delays {
+    fn add(&mut self, edge: [u32; 5], signal: [u32; 2], total: u32, decision: u32) -> Result<()> {
+        let [begin, first, end, wait, yields] = edge;
+        let [entry, resumed] = signal;
+        // A previously pending wake can start draining before Signal.
+        ensure!(decision <= begin && begin <= first && first <= end && end <= total);
+        ensure!(decision <= entry && entry < resumed && resumed <= total);
+        ensure!(if yields == 0 {
+            wait == 0
+        } else {
+            resumed <= wait && wait <= total && yields <= total - wait
+        });
+        self.yielded += u32::from(yields > 0);
+        if total - resumed >= 1_562_500 {
+            self.long += 1;
+            self.long_yielded += u32::from(yields > 0);
+            let mut last = resumed;
+            let mut spans = [0; 4];
+            for (i, t) in [begin, first, end, total].into_iter().enumerate() {
+                spans[i] = t.saturating_sub(last);
+                self.ticks[i] += u64::from(spans[i]);
+                last = last.max(t);
+            }
+            ensure!(spans.iter().sum::<u32>() == total - resumed);
+            self.longest_phase[(0..4).max_by_key(|&i| spans[i]).unwrap()] += 1;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn release_intersections() -> Result<()> {
+    let mut d = Delays::default();
+    d.add([8, 16, 24, 21, 1], [10, 20], 1_562_520, 7)?;
+    assert_eq!(d.ticks, [0, 0, 4, 1_562_496]);
+    assert_eq!(d.long_yielded, 1);
+    d.add([8, 16, 18, 0, 0], [10, 20], 1_562_519, 7)?;
+    assert_eq!(d.long, 1);
+    for bad in [
+        [6, 11, 15, 0, 0],
+        [9, 12, 11, 0, 0],
+        [9, 12, 31, 0, 0],
+        [9, 12, 15, 19, 1],
+        [9, 12, 15, 21, 0],
+        [9, 12, 15, 21, 10],
+    ] {
+        assert!(d.add(bad, [10, 20], 30, 7).is_err());
+    }
+    for bad in [
+        "edge 1 2",
+        "edge 2 2 3",
+        "edge 1 2 3 4",
+        "edge 1 2 4294967296",
+    ] {
+        assert!(fields::<2>(bad, "edge ", 1).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires timestamped collector images"]
+fn replay_release() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    let mut unique = BTreeSet::new();
+    for profile in ["stock", "scaled", "sp25", "updated"] {
+        let mut images = Vec::new();
+        let mut delays = Delays::default();
+        for n in 1..=3 {
+            let id = format!("{profile}-{n}");
+            let raw = read_receipt(&dir, &id, 0)?;
+            let serial = framed_serial(&raw)?;
+            checked_schedule(
+                serial,
+                if matches!(profile, "stock" | "updated") {
+                    "normal"
+                } else {
+                    profile
+                },
+            )?;
+            verify_idle_slot(serial, true)?;
+            verify_status_receipt(serial)?;
+            let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+            ensure!(seen.insert(key));
+            let split = trace_slices::check(serial, true)?.context("missing slices")?;
+            let mut reported = raw
+                .lines()
+                .filter_map(|s| s.strip_prefix("[xtask:test] diagnostic batch slices "));
+            ensure!(
+                serde_json::from_str::<Value>(reported.next().context("missing report")?)? == split
+                    && reported.next().is_none()
+            );
+            let mut rows = serial.lines().filter(|l| {
+                [
+                    "release-edge",
+                    "signal-slices",
+                    "batch-ticks",
+                    "traced-slices",
+                ]
+                .iter()
+                .any(|s| l.contains(s))
+            });
+            let prior = delays.long;
+            for g in 1..=100 {
+                let mut next = || rows.next().context("missing release observation");
+                let [_, total] = fields(next()?, "batch-ticks ", g)?;
+                let [_, _, _, decision] = fields(next()?, "traced-slices ", g)?;
+                let edge = fields(next()?, "release-edge ", g)?;
+                let signal = fields(next()?, "signal-slices ", g)?;
+                delays.add(edge, signal, total, decision)?;
+            }
+            ensure!(rows.next().is_none());
+            ensure!(split[1]["tail"]["at_least_25_ms"][2] == delays.long - prior);
+            images.push(trace_image::parse(&raw));
+        }
+        ensure!(trace_image::homogeneous(&images, 3));
+        ensure!(unique.insert(images[0].as_ref().unwrap().marker()));
+        println!("RELEASE {profile} {}", serde_json::to_string(&delays)?);
+    }
+    for driver in ["old", "write"] {
+        let mut images = Vec::new();
+        for n in 1..=3 {
+            let id = format!("{driver}-{n}");
+            let raw = read_receipt(&dir.join("paired"), &id, 0)?;
+            let serial = framed_serial(&raw)?;
+            checked_schedule(serial, "normal")?;
+            verify_idle_slot(serial, true)?;
+            verify_status_receipt(serial)?;
+            ensure!(!serial.contains("release-edge"));
+            let (row, key) = measurements(&raw, Profile::Paired)?;
+            let (row, key) = tests::reported_metrics(&raw, row, key)?;
+            ensure!(seen.insert(key));
+            images.push(trace_image::parse(&raw));
+            println!("PILOT {id} {row}");
+        }
+        ensure!(trace_image::homogeneous(&images, 3));
+        ensure!(unique.insert(images[0].as_ref().unwrap().marker()));
+    }
+    Ok(())
+}
