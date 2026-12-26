@@ -70,6 +70,14 @@ The [recovery observer](docs/qualification/roles.md#authority-after-a-managed-su
 Each [temporary recovery client](docs/qualification/roles.md#confined-recovery-clients) executes under Linux filesystem and socket restrictions. The observer checks publication directly on quorum before replacement boot.
 The [Linux lab guardian](docs/qualification/runbook.md#linux-lab-cleanup) owns temporary files and reaps descendants if the launcher or scenario dies. It has no role in admission or quorum decisions.
 The [receiver scheduling experiment](docs/qualification/standby.md#receiver-scheduling-and-native-ipc) shortens refill periods on selected services while preserving their CPU reservations. Optional C and Rust test PDs exercise IPC during guest activation without a network attachment. Default scheduling is unchanged.
+
+The [serial pressure verifier](docs/qualification/dec26/trace-blend/)
+checks the root's scheduling receipts. An additional experimental
+binding, priority override or short-period configuration invalidates
+an ordinary run. The paired pressure profile also requires the expected
+refill counts and rejects conflicting parent and serial reservations.
+These checks establish consistency of the captured configuration.
+They cannot identify the scheduling context used on every IPC.
 The [busy storage trials](docs/qualification/receiver.md#retry-after-an-in-flight-block-write) vary only the host delay before retrying a refused cut. Source execution resumes after each refusal. Admission still requires a newly validated export.
 The [lifecycle notification lab](docs/qualification/notifications.md) uses a separate authenticated stream for each reader generation. Its observer receives a bounded subset of host lifecycle events.
 

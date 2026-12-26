@@ -1,0 +1,10 @@
+Compare active service and ordinary requester to serial IRQ scheduling
+context binding plus an 8 ms per 200 ms requester with 248 extra refills.
+Preserve active startup, 4 percent share per role, 56 extra refills for
+serial and collector, no flags, 150/225/235 priorities, protocol, paired
+ordering, clock, pressure and one second deadline. Require a distinct
+post-bind receipt. Run stock, blend, blend, stock, stock, blend in
+ordinary Arm QEMU, 100 generations per boot. Require functional checks
+and all direct, batch and combined rate loss <5% and p99 increase <10%
+per candidate boot before any 30-boot follow-up. Retain every miss.
+Exercise the RX pressure path separately before any promotion.

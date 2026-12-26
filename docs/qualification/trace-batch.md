@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[IRQ binding with a scaled requester](dec26/trace-blend/) completed
+all 600 paired generations across three control and three experimental
+boots. No candidate passed every cost. The longest candidate drain took
+588 ms. The live scheduling verifier now rejects conflicting root records
+for ordinary and pressure runs.
+
 [Producer tag caching](dec26/trace-tags/) passed all protocol checks.
 One of three candidate boots and one of three controls passed all costs.
 Both candidate direct p99 misses were already present through STATUS return.

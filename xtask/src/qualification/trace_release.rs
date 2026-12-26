@@ -218,6 +218,10 @@ fn replay_drivers<const N: usize>(
                 println!("SENSITIVITY {id} {model}");
                 let delays = long_intervals(&key, &ipc);
                 println!("INTERVALS {id} {delays}");
+                let delivery = crate::cmd_test::qualification::trace_series::delivery::breakdown(
+                    serial, &key,
+                )?;
+                println!("DELIVERY {id} {delivery}");
             }
             launches.push(Launch {
                 boot: n,
@@ -299,6 +303,29 @@ fn replay_tags() -> Result<()> {
     let stock = "c91bfc57c77480ec576edf8be2b450c825714553930ae09c7bde7d0e2091b3d7";
     let tag = "33b6dea30d5b4f06978ff368de08afdd6986923733f99e69446e3bcc2e245422";
     replay_pinned([("stock", stock), ("tag", tag)])
+}
+
+#[test]
+#[ignore = "requires paired IRQ binding and scaled requester captures"]
+fn replay_blend() -> Result<()> {
+    let stock = "cb033040e89d9c58f7f43f6cdcc373f4c5ddc5e3641988dfdafef52fa49f7246";
+    let blend = "ad5d26e2e2a91c38a943218e8e5023a5f632f164b85faff2faf312c43f18cd34";
+    replay_pinned([("stock", stock), ("blend", blend)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
+    let raw = read_receipt(&dir, "blend-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    ensure!(check_pilot_schedule(serial, "stock").is_err());
+    for (from, to) in [
+        (" serial IRQ bound", ""),
+        ("248/56/56", "56/56/56"),
+        ("8000/200000", "2000/50000"),
+        ("flags 0/0/0", "flags 1/0/0"),
+        ("150/225/235", "150/235/225"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "blend").is_err());
+    }
+    Ok(())
 }
 
 // Both builds emit the same protocol. Bind the archived labels to
@@ -406,11 +433,18 @@ fn replay_joint() -> Result<()> {
 
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
     use crate::cmd_test::TRACE_REFILLS;
-    if profile != "joint" {
-        return checked_schedule(serial, "normal");
-    }
-    let bound = TRACE_BOUND.replace("2000/50000", "4000/100000");
-    let refills = TRACE_REFILLS.replace("56/56/56", "120/120/120");
+    let (bound, refills) = match profile {
+        "joint" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000"),
+            TRACE_REFILLS.replace("56/56/56", "120/120/120"),
+        ),
+        "blend" => (
+            TRACE_BOUND.replace("2000/50000", "8000/200000 2000/50000 2000/50000")
+                + " serial IRQ bound",
+            TRACE_REFILLS.replace("56/56/56", "248/56/56"),
+        ),
+        _ => return checked_schedule(serial, "normal"),
+    };
     ensure!(live_trace_schedule(serial).is_err() && verify_trace_refills(serial).is_err());
     ensure!(serial
         .lines()

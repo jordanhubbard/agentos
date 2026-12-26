@@ -7167,13 +7167,24 @@ fn check_child_spawn(
 const NORMAL_CHILD_BINDING: &str =
     "[rt] serial 5000/500000 parent 2500/250000 us bound priorities 225/150";
 
+// Both current profiles must exclude independent scheduling overrides.
+// Historical experiments match their own markers in dedicated readers.
+fn alternate_child_schedule(line: &str) -> bool {
+    line.starts_with("[rt] lab ")
+        || line.starts_with("[rt] short parent SC")
+        || line.starts_with("[rt] short serial SC")
+}
+
+fn serial_parent_schedule(line: &str) -> bool {
+    line.starts_with("[rt] serial ") && line.contains(" parent ")
+}
+
 fn normal_child_binding(log: &str) -> bool {
     log.lines()
         .filter(|line| {
-            line.starts_with("[rt] serial ") && line.contains(" parent ")
-                || line.starts_with("[rt] short parent SC")
-                || line.starts_with("[rt] short serial SC")
-                || line.starts_with("[rt] trace SC bound")
+            serial_parent_schedule(line)
+                || alternate_child_schedule(line)
+                || line.starts_with("[rt] trace SC")
                 || line.contains("trace refills")
         })
         .eq([NORMAL_CHILD_BINDING])
@@ -7346,12 +7357,40 @@ const TRACE_REFILLS: &str = "[rt] trace refills 56/56/56 flags 0/0/0";
 fn verify_trace_refills(log: &str) -> anyhow::Result<()> {
     let mut lines = log.lines();
     anyhow::ensure!(
-        lines.find(|line| line.contains("trace refills")) == Some(TRACE_REFILLS)
+        !log.lines()
+            .any(|line| alternate_child_schedule(line) || serial_parent_schedule(line))
+            && lines.find(|line| line.contains("trace refills")) == Some(TRACE_REFILLS)
             && lines.next() == Some(TRACE_BOUND)
             && !lines.any(|line| line.contains("trace refills")),
         "missing, conflicting or misplaced pressure refill evidence"
     );
     Ok(())
+}
+
+#[test]
+fn conflicting_root_schedules_cannot_qualify() {
+    let done = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+    let installed = "[rt] child-spawn: root installed child fault handler";
+    let valid = format!("{done}\n{TRACE_REFILLS}\n{TRACE_BOUND}\n{installed}");
+    let accepts = |log: &str| live_trace_schedule(log).is_ok() && verify_trace_refills(log).is_ok();
+    assert!(accepts(&valid));
+    for other in [
+        "[rt] lab serial IRQ budget bound",
+        "[rt] lab serial IRQ budget bound sporadic",
+        "[rt] lab priorities 150 155 235",
+        "[rt] short parent SC configured",
+        "[rt] serial 2000/50000 parent 2500/250000 us bound priorities 225/150",
+    ] {
+        let profiles: [(&str, fn(&str) -> bool); 2] = [
+            (&valid, accepts),
+            (NORMAL_CHILD_BINDING, normal_child_binding),
+        ];
+        for (record, check) in profiles {
+            for log in [format!("{other}\n{record}"), format!("{record}\n{other}")] {
+                assert!(!check(&log), "accepted conflicting schedule {log}");
+            }
+        }
+    }
 }
 
 #[test]
