@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Direct IPC before publication](dec25/trace-matched/README.md) compares
+labels and execution order in the same 30 boots. Separate identical-work
+controls missed batch limits twice in three boots. No costs were adjusted.
+
 [Authorized STATUS dispatch](dec25/trace-status-owner/README.md) removes
 duplicate slot work. All 30 ordinary Arm boots passed functional checks,
 but only two met all six cost limits. Issue #492 remains open.

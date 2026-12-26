@@ -144,6 +144,8 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
+#[path = "trace_before.rs"]
+mod before;
 #[path = "trace_order.rs"]
 mod order;
 #[path = "trace_savings.rs"]
@@ -476,6 +478,8 @@ struct Launch {
     #[serde(skip)]
     order: Option<Value>,
     #[serde(skip)]
+    before: Option<Value>,
+    #[serde(skip)]
     crossings: Option<Value>,
     #[serde(skip)]
     savings: Option<Value>,
@@ -615,12 +619,15 @@ fn read_capture(
     let savings = crossings
         .as_ref()
         .map(|limits| savings::report(&key, limits));
-    let post =
+    let (post, before) =
         if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
-            let (_, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
-            Some(post::report(&key, &ipc))
+            let (plain, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
+            (
+                Some(post::report(&key, &ipc)),
+                Some(before::report(&plain, &ipc)),
+            )
         } else {
-            None
+            (None, None)
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     ensure!(seen.insert(key), "duplicate guest timing series");
@@ -630,6 +637,7 @@ fn read_capture(
     launch.savings = savings;
     launch.long_pairs = pairs;
     launch.order = order;
+    launch.before = before;
     launch.ipc = ipc;
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -753,6 +761,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("order.json"),
             serde_json::to_vec_pretty(&orders)?,
+        )?;
+        let before: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"ipc":l.before}))
+            .collect();
+        fs::write(
+            run.dir.join("before-publication.json"),
+            serde_json::to_vec_pretty(&before)?,
         )?;
         let post: Vec<_> = launches
             .iter()
