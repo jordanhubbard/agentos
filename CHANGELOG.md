@@ -5,10 +5,51 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
+### Added
+
+- Run native agent lifecycle, capability retirement, fault and collector
+  recovery scenarios with the [qualification runbook](docs/qualification/runbook.md).
+  The tests use selected seL4 compositions. The composed system has no
+  end-to-end verification claim.
+- Exercise [planned migration](docs/qualification/dec21/live-migration/)
+  of a constrained Buildroot workload on compatible emulated Arm boards.
+  The measurements cover memory writes, a retained TCP connection, disk
+  visibility, clocks and exclusive ownership. Whole-board QEMU transfer,
+  per-guest state export and cold recovery have separate evidence.
+- Build PC99 and Raspberry Pi diagnostic media as regular files. The
+  management environment supports privileged key-based SSH. Isolate its
+  network and keys from tenants. See the [installation procedures](docs/qualification/runbook.md).
+- Submit CPU and Vulkan jobs with the [six-worker pool](tools/cm5-pool/).
+  TLS workers authenticate roles, verify tiles and recover pure jobs.
+  QEMU and Mesa software Vulkan results do not qualify physical VideoCore.
+- Reproduce the [Rocky and NixOS EFI trials](docs/qualification/dec24/disk-efi/)
+  with their pinned guest profiles. These receipts cover specific test
+  configurations and carry no generic x86 guest guarantee.
+
+### Changes and recovery
+
+- Checkpoint v2 binds tiles and revocation records to a job ID. Finish
+  v1 jobs with the original binary, keys, directory and boot. Start a
+  fresh private directory for v2. Never mix formats or reuse writable
+  state across owners. Preserve a failed directory for diagnosis.
+- Release checks read GitHub Issues for the exact version and series.
+  First-party Rust manifests now use the repository BSD-2-Clause license.
+
+### Known limits
+
+- Physical HP Ryzen and Raspberry Pi 5 acceptance, DMA containment,
+  Windows 11 support and live migration across instruction sets remain
+  unqualified. No unattended disk deployment is part of this release.
+- Serial trace cost remains above target in paired trials. The
+  [shutdown regression](docs/qualification/dec26/cm5-poweroff/) catches
+  post-job panics. An intermittent Arm guest shutdown lockup is unresolved.
+
 ### Documentation
 
 - Regenerated `DESIGN.md` as the authoritative current architecture for the
-  v0.8.0 baseline, with explicit composition, capability and evidence limits.
+  v0.9.0 baseline, with explicit composition, capability and evidence limits.
   Every release, including patches, now requires a recorded design review.
 - Reconciled the overview, roadmap, developer and security guidance with
   separate serial virtualization, isolated client queues, native networking,

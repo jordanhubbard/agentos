@@ -5,6 +5,10 @@ VNET v2 separates an IPv4 routing domain (VRF), subnets, router interfaces
 `net_virt` owns the forwarding state and isolated sDDF queues. It owns no
 device frame or IRQ. Guest kernels use the existing libvmm emulated NICs.
 
+In v0.9.0 a durable route describes forwarding intent. It grants no
+workload ownership. The migration labs separately fence network and disk
+access before resuming a writer. See [the design](../DESIGN.md).
+
 ## Object model
 
 | Object | Parent and meaning |

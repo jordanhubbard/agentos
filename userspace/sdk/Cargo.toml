@@ -1,7 +1,7 @@
 [package]
 license.workspace = true
 name = "agentos-sdk"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2021"
 description = "agentOS SDK - core abstractions for agent-native operating system"
 authors = ["Natasha (agent on do-host1)"]

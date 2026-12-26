@@ -38,7 +38,7 @@ every guest type or physical platform.
 
 ---
 
-## 2. Threat model: useful software is not automatically trusted
+## 2. Which components must be trusted?
 
 **Current invariant**
 
@@ -60,7 +60,7 @@ evaluation or side-channel analysis.
 
 ---
 
-## 3. seL4 is the mechanism, not the marketing adjective
+## 3. What seL4 enforces
 
 **Current mechanism**
 
@@ -84,7 +84,7 @@ contract.
 
 ---
 
-## 4. The API is the product surface
+## 4. How clients request service
 
 **Current direction with implemented contracts**
 
@@ -132,7 +132,7 @@ canonical NIC through its own client page beside a live Ubuntu guest.
 
 ---
 
-## 5a. VNET routes change independently of NICs
+## 6. VNET routes change independently of NICs
 
 **VNET v2 on AArch64**
 
@@ -158,7 +158,7 @@ Physical uplinks, NAT, IPv6 and HA remain outside this release.
 
 ---
 
-## 6. Guest boot acceptance reaches multi-user
+## 7. Guest boot acceptance reaches multi-user
 
 **AArch64 release acceptance**
 
@@ -186,7 +186,7 @@ The harness rejects rescue and installer shells.
 
 ---
 
-## 6a. Initial control authority comes from the shipping descriptor
+## 8. Initial control authority comes from the shipping descriptor
 
 **Generated from the default AArch64 system table**
 
@@ -207,7 +207,7 @@ endpoint: routing policy alone does not remove that capability.
 
 ---
 
-## 7. Memory identity is not an API
+## 9. Memory identity is not an API
 
 **Current mechanism**
 
@@ -230,7 +230,7 @@ This separation enables:
 
 ---
 
-## 8. Failure is part of the protocol
+## 10. Failure is part of the protocol
 
 **Current mechanisms**
 
@@ -256,7 +256,7 @@ destroyed and invalid guest handles rejected
 
 ---
 
-## 8a. Guest architectural faults return to the guest
+## 11. Guest architectural faults return to the guest
 
 **Recorded Intel qualification output**
 
@@ -276,7 +276,7 @@ The test checks recovery under the VMX/EPT composition using the qualified SDK.
 
 ---
 
-## 9. Observation can use a client with limited authority
+## 12. Observation can use a client with limited authority
 
 **Implemented and target-qualified**
 
@@ -295,7 +295,7 @@ reports while exercising backpressure.
 
 ---
 
-## 10. Diagnostic identity is assigned outside the producer
+## 13. Diagnostic identity is assigned outside the producer
 
 **Implemented on AArch64**
 
@@ -313,7 +313,7 @@ bytes. The producer still controls its own message contents.
 
 ---
 
-## 11. Evidence has levels
+## 14. Evidence has levels
 
 ```text
 source contract
@@ -335,7 +335,7 @@ Functional sessions execute every declared profile assertion.
 
 ---
 
-## 12. Fast desktop proof: workload first
+## 15. Fast desktop proof: workload first
 
 **Deferred workload proof — pinned Debian follow-on**
 
@@ -357,7 +357,7 @@ Required proof:
 
 ---
 
-## 13. Real display virtualization follows the service boundary
+## 16. Real display virtualization follows the service boundary
 
 **AArch64 guest-visible qualification**
 
@@ -383,7 +383,7 @@ through a documented API.
 
 ---
 
-## 14. Platform support and guest support
+## 17. Platform support and guest support
 
 **Architecture-specific qualification**
 
@@ -405,7 +405,62 @@ remain outside these claims.
 
 ---
 
-## 15. Releases bind claims to one revision
+## 18. A transfer has a visible pause
+
+**Six Arm trials with a writing Buildroot guest**
+
+The source copied memory while the workload ran. At a supported stop,
+the controller checked the device state and transferred ownership.
+
+Upper bounds on the pause through dispatch ranged from 2.978 to 3.115 seconds
+across the six runs. A retained connection could still stall.
+
+The controller, storage providers and QEMU host were trusted. Arbitrary
+guest state, cross-ISA migration and host crash recovery need separate tests.
+
+> Speaker notes: The numbers are upper bounds per run. Dispatch is earlier
+> than application recovery. The guest workload checked clocks and storage.
+> The controller selected a compatible user context with idle devices.
+
+---
+
+## 19. One result from six workers
+
+**The application supplies independent pieces of work**
+
+A coordinator places tiles, checks their results and returns them in
+input order. Each worker keeps its own CPU and GPU memory.
+
+A fresh job ID binds checkpoint records to one run. Recovery checks
+the roster and rejects an otherwise valid tile from another job.
+
+Mixed Arm and x86 tests used emulation. Vulkan ran on a software driver.
+Physical VideoCore performance and DMA containment remain open.
+
+> Speaker notes: Retrying a pure tile can repeat computation. The runtime
+> cannot safely retry arbitrary external effects. A whole-directory copy
+> retains the same ID and needs independent ownership controls.
+
+---
+
+## 20. A correct result can still fail qualification
+
+**Serial tracing**
+
+All 600 paired generations met a one-second deadline. Neither collector
+met every rate and latency target on any of the six boots.
+
+**Guest shutdown**
+
+A coordinator verified all six steps and then panicked. The harness now
+checks Linux poweroff after the application reports completion.
+
+> Speaker notes: These are two experiments. The serial trial retains the
+> production collector. A separate watchdog lockup remains unexplained.
+
+---
+
+## 21. Releases bind claims to one revision
 
 **Current release mechanism**
 
@@ -426,7 +481,7 @@ selection, or artifacts invalidates the checked receipt.
 
 ---
 
-## 16. What expert review can change
+## 22. What expert review can change
 
 Near-term review questions:
 

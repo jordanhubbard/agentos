@@ -5,9 +5,13 @@ acceptance. GitHub Issues and Projects record task state, ownership and
 dependencies. Releases are integration boundaries, not date
 promises, and close only when their runtime evidence matches their claims.
 
-The current release line is `v0.8.x`. New work lands on the default branch
+The current release line is `v0.9.x`. New work lands on the default branch
 first. Patch releases may carry bounded correctness and security fixes without
 changing the dependency order below.
+
+The v0.9.0 line adds managed execution, recovery experiments and a
+six-worker compute interface. Hardware acceptance and serial performance
+remain open. See [release scope](../CHANGELOG.md#090---2026-12-26).
 
 The numbered themes below record planning history, not proof that each theme
 shipped in its corresponding release. In particular, publishing v0.6.0 did

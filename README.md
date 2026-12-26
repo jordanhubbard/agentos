@@ -6,8 +6,9 @@ hosts Linux and FreeBSD as virtio guests. QEMU is the hardware emulator used
 for prototyping; the same driver PDs that own QEMU's virtio devices today are
 meant to own real devices on a board.
 
-The current release is [v0.8.0](https://github.com/jordanhubbard/agentos/releases/tag/v0.8.0).
-See the [v0.8 review](docs/v0.8-review.md) for evidence limits and reproduction commands.
+The [v0.9.0 release notes](CHANGELOG.md#090---2026-12-26) describe the
+current scope. Use the [qualification runbook](docs/qualification/runbook.md)
+for experiments and the [v0.8 review](docs/v0.8-review.md) for historical results.
 
 Read [DESIGN.md](DESIGN.md) for the authoritative current architecture,
 [TCB.md](docs/TCB.md) for binding resource ownership and qualification limits,

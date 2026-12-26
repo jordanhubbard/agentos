@@ -3,7 +3,7 @@
 Refresh this ledger from the named authority before rendering a release
 edition. “Planned” and “under qualification” are not synonyms for shipped.
 
-Release narrative refresh: 2026-12-05 for the v0.8.0 edition. The historical
+Release narrative refresh: 2026-12-26 for the v0.9.0 edition. The historical
 receipts below qualify only their named revisions. The new edition requires
 its own clean-commit release check and published receipt.
 
@@ -77,3 +77,12 @@ from the compiled default AArch64 system descriptor, restricted to CC, the
 manager and the primary VMM. It records initial endpoint grants, including
 CC's retained direct VMM endpoint; it does not imply exclusive routing through
 the manager or enumerate dynamic queue mappings.
+
+## v0.9.0 evidence review
+
+| Claim | Source and acceptance limit |
+|---|---|
+| The constrained Arm guest can resume under writes | [Six runs](../../qualification/dec21/live-migration/) on two emulated boards. Measured stop through dispatch upper bounds range from 2.978 to 3.115 seconds. This experiment depends on trusted host processes, compatible user state and an idle device cut. |
+| The compute interface returns verified ordered work | [Mixed ISA](../../qualification/dec26/cm5-mixed/) and [software Vulkan](../../qualification/dec26/cm5-sel4-vulkan/) use separately booted systems. Each worker owns local memory. The evidence excludes physical VideoCore acceleration. |
+| Separate pure jobs have separate checkpoint identities | [V2 adversarial restarts](../../qualification/dec26/cm5-job-records/) reject exchanged records. Trusted local storage remains necessary. |
+| Time limits and overhead have independent verdicts | [Paired serial trial](../../qualification/dec26/trace-idle/) met all deadlines and missed cost targets. [Shutdown trials](../../qualification/dec26/cm5-poweroff/) caught a panic following verified output. The earlier soft lockup remains unexplained. |
