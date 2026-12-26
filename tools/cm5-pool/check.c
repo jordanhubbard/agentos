@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "pool.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+uint32_t pool_transform(uint32_t value, uint32_t index) {
+  return (value ^ (index * 65537u)) + 11u;
+}
+
+int pool_main(void) {
+  const uint32_t sizes[] = {24, 196613, 393210};
+  for (unsigned j = 0; j < 3; ++j) {
+    uint32_t n = sizes[j];
+    uint32_t *input = malloc(n * sizeof(*input)),
+             *output = malloc(n * sizeof(*output));
+    if (!input || !output) {
+      free(input);
+      free(output);
+      return 1;
+    }
+    for (uint32_t i = 0; i < n; ++i)
+      input[i] = 0x9e3779b9u * i + 13u;
+    for (unsigned step = 0; step < 3; ++step) {
+      pool_map(step == 0 ? CPU_ONLY : CPU_THEN_COMPUTE,
+               step == 2 ? NULL : input, output, n);
+      if (getenv("CM5_FAULT_RESULT") && step == 1)
+        output[n - 1] ^= 1;
+      int ok = 1;
+      for (uint32_t i = 0; i < n; ++i) {
+        uint32_t expected = pool_transform(step == 2 ? 0 : input[i], i);
+        if (step)
+          expected = expected * 3u + 7u;
+        if (output[i] != expected) {
+          ok = 0;
+          break;
+        }
+      }
+      printf(
+          "{\"stage\":\"%s\",\"generated\":%s,\"words\":%u,\"verified\":%s}\n",
+          step ? "compute" : "cpu", step == 2 ? "true" : "false", n,
+          ok ? "true" : "false");
+      if (!ok) {
+        free(input);
+        free(output);
+        return 1;
+      }
+    }
+    free(input);
+    free(output);
+  }
+  return 0;
+}

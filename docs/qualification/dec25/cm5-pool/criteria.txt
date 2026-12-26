@@ -1,0 +1,1 @@
+Six MPICH processes, four CPU workers per process, one compute dispatch per process. Compare every element after uneven scatter/gather against a sequential oracle. Reject missing rank, corrupt result, software driver for physical mode and duplicated hosts. Bound job duration. No physical, driver isolation, speedup or distributed seL4 claim.

@@ -593,3 +593,41 @@ test-parallel-bundle:
 		cmp "$$dir/clean.sha256" "$$dir/$$product.sha256"; \
 		echo "PASS: $$product, one writer and matching embedded objects"; \
 	done
+
+# Optional Linux lab. No native device authority or MPI dependency in OS images.
+CM5_CC ?= mpicc.mpich
+CM5_LIBS ?= -lvulkan
+CM5_LAB ?= $(BUILD_TMP_DIR)/cm5-pool
+CM5_MPI ?= mpiexec.hydra
+CM5_RUN = timeout -k 5 90 $(CM5_MPI)
+CM5_BIN = $(CM5_LAB)/check
+CM5_SHADER = $(CM5_LAB)/affine.spv
+
+.PHONY: build-cm5-pool qualification-cm5-pool
+build-cm5-pool:
+	@mkdir -p "$(CM5_LAB)"
+	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
+		tools/cm5-pool/pool.c tools/cm5-pool/check.c $(CM5_LIBS) -o "$(CM5_BIN)"
+	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
+	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
+
+qualification-cm5-pool: export LP_NUM_THREADS := 1
+qualification-cm5-pool: export OMP_DYNAMIC := FALSE
+qualification-cm5-pool: build-cm5-pool
+	@set -eu; dir="$(CM5_LAB)"; \
+	$(CM5_RUN) -n 6 "$(CM5_BIN)" software "$(CM5_SHADER)" >"$$dir/pass.jsonl"; \
+	test "$$(grep -c '"verified":true' "$$dir/pass.jsonl")" -eq 9; \
+	grep -Fq '"cpu_workers":24,"status":0' "$$dir/pass.jsonl"; \
+	cat "$$dir/pass.jsonl"; \
+	for fault in missing duplicate corrupt; do \
+		rc=0; log="$$dir/$$fault.log"; \
+		case $$fault in \
+		missing) $(CM5_RUN) -n 5 "$(CM5_BIN)" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+			test "$$rc" = 2 && grep -Fq 'pool rejected wrong worker count' "$$log" || exit 1;; \
+		duplicate) $(CM5_RUN) -n 6 "$(CM5_BIN)" v3dv "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+			test "$$rc" = 2 && grep -Fq 'pool rejected duplicate hardware domain' "$$log" || exit 1;; \
+		corrupt) CM5_FAULT_RESULT=1 $(CM5_RUN) -n 6 "$(CM5_BIN)" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+			test "$$rc" = 1 && grep -Fq '"verified":false' "$$log" || exit 1;; \
+		esac; \
+		printf '{"fault":"%s","rejected":true}\n' "$$fault"; \
+	done

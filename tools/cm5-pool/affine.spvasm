@@ -1,0 +1,37 @@
+; SPDX-License-Identifier: BSD-2-Clause
+; One u32 per invocation in set 0 binding 0. Local size 1 avoids padding.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint GLCompute %main "main" %gid
+OpExecutionMode %main LocalSize 1 1 1
+OpDecorate %gid BuiltIn GlobalInvocationId
+OpDecorate %array ArrayStride 4
+OpMemberDecorate %block 0 Offset 0
+OpDecorate %block Block
+OpDecorate %data DescriptorSet 0
+OpDecorate %data Binding 0
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%u = OpTypeInt 32 0
+%vec = OpTypeVector %u 3
+%input = OpTypePointer Input %vec
+%gid = OpVariable %input Input
+%array = OpTypeRuntimeArray %u
+%block = OpTypeStruct %array
+%ptr = OpTypePointer StorageBuffer %block
+%data = OpVariable %ptr StorageBuffer
+%word = OpTypePointer StorageBuffer %u
+%zero = OpConstant %u 0
+%three = OpConstant %u 3
+%seven = OpConstant %u 7
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%id = OpLoad %vec %gid
+%i = OpCompositeExtract %u %id 0
+%address = OpAccessChain %word %data %zero %i
+%x = OpLoad %u %address
+%mul = OpIMul %u %x %three
+%result = OpIAdd %u %mul %seven
+OpStore %address %result
+OpReturn
+OpFunctionEnd
