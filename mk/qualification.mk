@@ -727,7 +727,7 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_NET_TESTS := qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members
+CM5_NET_TESTS := qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry
 .PHONY: $(CM5_NET_TESTS)
 $(CM5_NET_TESTS): export LP_NUM_THREADS := 1
 $(CM5_NET_TESTS): export OMP_DYNAMIC := FALSE
@@ -768,7 +768,22 @@ $(CM5_NET_TESTS): build-cm5-network
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(patsubst test-cm5-%,%,$(filter test-cm5-%,$@))
+	if test "$@" = test-cm5-expiry; then \
+		dir="$$keys/worker-0"; for mode in expiry paused-expiry acceptance-expiry issuer-expiry; do \
+			end=$$(date -u -d '+7 seconds' +%s); \
+			until_date=$$(date -u -d "@$$end" +%Y%m%d%H%M%SZ); \
+			set -- -not_after "$$until_date"; \
+			if test "$$mode" = issuer-expiry; then \
+				openssl x509 -in "$$keys/ca.pem" -signkey "$$keys/ca.key" "$$@" -out "$$keys/coordinator/ca.pem"; \
+				openssl x509 -in "$$keys/coordinator/ca.pem" -noout -subject -dates; \
+				set -- -days 1; \
+			fi; \
+			openssl x509 -req "$$@" -CA "$$keys/ca.pem" -CAkey "$$keys/ca.key" -CAcreateserial \
+				-in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
+			openssl x509 -in "$$dir/cert.pem" -noout -subject -dates; \
+			CM5_TEST_END="$$end" timeout -k 5 60 ./test-network ./pool-net-inject ./affine.spv "$$keys" "$$mode"; \
+		done; \
+	else timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(patsubst test-cm5-%,%,$(filter test-cm5-%,$@)); fi
 
 # Independent AArch64 Linux guests. Each wire is a private Unix socket.
 CM5_ARM_CC ?= aarch64-linux-gnu-gcc --sysroot=$(abspath $(CM5_ARM_SYSROOT))

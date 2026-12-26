@@ -12,6 +12,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static pid_t pids[20];
@@ -37,6 +38,10 @@ static void cleanup(void) {
 static int request_test(void) {
   return !strcmp(scenario, "requests") || !strcmp(scenario, "bad-header");
 }
+static int acceptance_test(void) {
+  return !strcmp(scenario, "acceptance-expiry") ||
+         !strcmp(scenario, "issuer-expiry");
+}
 static unsigned launch(const char *label, const char *id, const char *slot,
                        const char *fault, const char *program) {
   ASSERT(children < 20);
@@ -52,6 +57,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!freopen(log, "w", stdout) || dup2(1, 2) < 0)
       _exit(99);
     unsetenv("CM5_SUPERVISOR_FAULT");
+    unsetenv("CM5_PAUSE_ACCEPTANCE");
+    if (!slot && acceptance_test())
+      ASSERT(!setenv("CM5_PAUSE_ACCEPTANCE", "1", 1));
     unsetenv("CM5_INVALID_REQUESTS");
     if (!slot && request_test())
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
@@ -233,6 +241,49 @@ static void run(const char *name, int rejoin, int stale) {
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
   fclose(f);
   unsigned workers[6];
+  if (strstr(name, "expiry")) {
+    int stopped = !strcmp(name, "paused-expiry");
+    int acceptance = acceptance_test();
+    int pause = stopped || acceptance;
+    ASSERT(getenv("CM5_TEST_END"));
+    time_t end = atol(getenv("CM5_TEST_END"));
+    workers[0] = launch("0", "worker-0", "0", name, shader);
+    wait_for("joined 0 after map 0");
+    for (int i = 1; i <= 6; ++i) {
+      if (i == (pause ? 6 : 1)) {
+        pid_t pid = pids[acceptance ? server : workers[0]];
+        if (pause) {
+          int status;
+          ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
+        }
+        ASSERT(time(NULL) < end);
+        while (time(NULL) <= end)
+          usleep(10000);
+        if (pause)
+          ASSERT(!kill(pid, SIGCONT));
+      }
+      if (i < 6) {
+        char id[] = "worker-0";
+        id[7] += i;
+        workers[i] = launch(id + 7, id, id + 7, NULL, shader);
+      }
+    }
+    expect(server, stopped ? 0 : 2);
+    ASSERT(matches("joined ") == 6);
+    if (stopped) {
+      expect(workers[0], 2);
+      ASSERT(occurrences("0", "credential expired before execution") == 1 &&
+             matches("\"retries\":1,") == 1 && matches("\"verified\":true") == 9);
+      for (int i = 1; i < 6; ++i)
+        expect(workers[i], 0);
+    } else {
+      ASSERT(matches(acceptance ? "credential expired before acceptance"
+                                : "credential expired before dispatch") == 1 &&
+             !matches("\"map\":"));
+      cleanup();
+    }
+    goto passed;
+  }
   if (!strcmp(name, "probe-tail")) {
     expect(launch("tail", "worker-0", "0", "probe-tail", shader), 2);
     ASSERT(occurrences("tail", "compute rejected !memcmp") == 1 &&
@@ -587,7 +638,9 @@ static void flip_word(const char *name) {
 int main(int argc, char **argv) {
   ASSERT(argc == 4 ||
          (argc == 5 &&
-          (!strcmp(argv[4], "members") || !strcmp(argv[4], "same-boot") ||
+          (!strcmp(argv[4], "expiry") || !strcmp(argv[4], "paused-expiry") ||
+           !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
+           !strcmp(argv[4], "members") || !strcmp(argv[4], "same-boot") ||
            !strcmp(argv[4], "requests") || !strcmp(argv[4], "timeouts"))));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
@@ -595,6 +648,11 @@ int main(int argc, char **argv) {
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5 && strstr(argv[4], "expiry")) {
+    bin = argv[1];
+    run(argv[4], 0, 0);
+    return 0;
+  }
   if (argc == 5 && !strcmp(argv[4], "members")) {
     bin = "./pool-net";
     run("members", 0, 0);

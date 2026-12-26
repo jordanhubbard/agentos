@@ -1,0 +1,3 @@
+14ab811fbe893d7581f3a51d7406ed2afb7dcd8c72a0ee6c4ad8a5d050f2af06  tools/cm5-pool/network.c
+752ab969349336b5806f0e86fba2a307175e2c4d70d2b710ebc5f6cf1d336e08  tools/cm5-pool/test_network.c
+4ba4d2309f8a995f5e64a8f4a296c32312c3f2be3931671f17f67a7d77256c48  mk/qualification.mk

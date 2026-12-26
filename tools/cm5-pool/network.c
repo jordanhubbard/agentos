@@ -144,12 +144,36 @@ static bool retry_io(SSL *s, int rc, int64_t until) {
   return await(SSL_get_fd(s), e == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT,
                until);
 }
+// TLS authenticates at handshake. Recheck the local leaf and the verified
+// peer path at work boundaries, including after a blocked write resumes.
+static bool current_cert(const X509 *cert, time_t at) {
+  return cert && X509_cmp_time(X509_get0_notBefore(cert), &at) < 0 &&
+         X509_cmp_time(X509_get0_notAfter(cert), &at) > 0;
+}
+static bool credentials_current(SSL *s) {
+  time_t at = time(NULL);
+  STACK_OF(X509) *chain = SSL_get0_verified_chain(s);
+  int count = sk_X509_num(chain);
+  bool valid = at != (time_t)-1 && count > 0 &&
+               current_cert(SSL_get_certificate(s), at);
+  for (int i = 0; valid && i < count; ++i)
+    valid = current_cert(sk_X509_value(chain, i), at);
+  return valid;
+}
+static void require_current(SSL *s, const char *operation) {
+  if (!credentials_current(s)) {
+    fprintf(stderr, "credential expired before %s\n", operation);
+    exit(2);
+  }
+}
 static bool transfer(SSL *s, void *buf, size_t bytes, bool send,
                      int64_t until) {
   unsigned char *p = buf;
   while (bytes) {
     if (now() >= until)
       return false;
+    if (send)
+      require_current(s, "send");
     ERR_clear_error();
     int n = send ? SSL_write(s, p, bytes) : SSL_read(s, p, bytes);
     if (n <= 0) {
@@ -300,6 +324,8 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
   const char *reason = validate_hello(s, h);
   if (reason)
     return reason;
+  if (!credentials_current(s))
+    return "expiry";
   if (now() >= j->expires)
     return "timeout";
   ERR_clear_error();
@@ -472,6 +498,7 @@ static bool transmit(struct peer *p, const uint32_t *input) {
   while (p->sent < end) {
     if (now() >= p->write_until)
       return false;
+    require_current(p->tls, "dispatch");
     bool first = p->sent < header;
     const unsigned char *data =
         first ? (const unsigned char *)p->request + p->sent
@@ -510,6 +537,7 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
       if (!status)
         need += s->h[LENGTH] * 4;
       if (p->used == need) {
+        require_current(p->tls, "receipt");
         if (!status) {
           if (!pool_verify(p->request[HEADER_WORDS], input, s->h[OFFSET],
                            p->reply + HEADER_WORDS + 1, s->h[LENGTH])) {
@@ -518,6 +546,11 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
                     s->h[MAP], s->h[OFFSET], s->h[ATTEMPT]);
             exit(2);
           }
+#ifdef CM5_POOL_TEST
+          if (!i && generation == 1 && getenv("CM5_PAUSE_ACCEPTANCE"))
+            raise(SIGSTOP);
+#endif
+          require_current(p->tls, "acceptance");
           memcpy(output + s->h[OFFSET], p->reply + HEADER_WORDS + 1,
                  need - header);
           checkpoint_save(s->h, output);
@@ -751,6 +784,11 @@ static int worker(int fd, struct sockaddr_in *addr) {
     until = now() + DEADLINE;
     if (has_input)
       CHECK(transfer(s, input, n * 4, false, until));
+#ifdef CM5_POOL_TEST
+    if (join_fault && !strcmp(join_fault, "paused-expiry") && generation == 1)
+      raise(SIGSTOP);
+#endif
+    require_current(s, "execution");
 #ifdef CM5_GATEWAY
     board_tile(msg, input);
     msg[HEADER_WORDS] = 0;

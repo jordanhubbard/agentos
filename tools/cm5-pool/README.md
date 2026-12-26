@@ -251,6 +251,17 @@ Workers exit after
 restart. A partition can leave the old computation running. Use only
 pure tasks, never writes to shared external resources.
 
+Keep clocks synchronized and provision certificates for the full job
+including recovery. At admission and work boundaries the Linux TLS
+process checks the dates of its own leaf and OpenSSL's verified peer
+chain. An invalid date during dispatch or result acceptance stops
+the coordinator. Discard partial output. A worker that discovers expiry
+before running a tile or sending its reply exits. Its lost connection
+uses the ordinary pure-task retry budget. Already submitted work can
+continue. If a credential is compromised, stop all participants,
+isolate the old keys and start a fresh job with a new CA and directory.
+See [expiry tests](../../docs/qualification/dec26/cm5-expiry/).
+
 The peer's executable digest and boot ID are self-reported. They catch
 configuration mistakes among trusted peers. Retain independent evidence
 of board identity and device access. Credential rotation requires a new

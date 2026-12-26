@@ -3163,6 +3163,11 @@ key and certificate from using that role. A directory writer can replace
 the roster and tiles. Treat the job owner as trusted. No new device
 authority or kernel verification follows from this check.
 
+The [credential lifetime checks](qualification/dec26/cm5-expiry/) also
+trust the system wall clock on every Linux participant. Clock rollback
+can extend authority. These checks cannot recall a submitted device
+operation or detect revocation of a still-valid credential.
+
 In the [mixed Vulkan fixture](qualification/dec26/cm5-sel4-vulkan/)
 the Linux guest holds a single slot key. Its kernel can read the key
 and forge console receipts. Trust the disposable test host, its CA,

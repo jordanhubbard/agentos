@@ -1,0 +1,8 @@
+#516 TLS authority lifetime, before implementation
+On loopback with six authenticated Linux workers and a short-lived leaf,
+prove slot zero joins while valid. Delay the other five until expiry.
+Require the coordinator to refuse work before dispatch and publish no map.
+In a second run stop slot zero on the first request and resume after
+expiry. Require local refusal before computation and correct recovery
+by the remaining five. Preserve both failures and results. Repeat the
+credential, TLS, native Arm QEMU and host regression checks.
