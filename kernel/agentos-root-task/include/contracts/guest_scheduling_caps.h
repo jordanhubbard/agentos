@@ -52,9 +52,15 @@
 #define AOS_GUEST_CLIENT_PERIOD_US(client) AOS_GUEST_SCHED_PERIOD_US
 #endif
 
-/* Only the primary execute-import pair may redistribute its half core.
+/* Private QEMU profiles redistribute only the primary pair's half core.
  * The second guest and any execution runners retain their own budgets. */
-#ifdef AGENTOS_RECEIVER_GUEST40
+#ifdef AGENTOS_CM5_WORKER_SPLIT
+#if defined(AGENTOS_RECEIVER_GUEST40) || defined(AGENTOS_RECEIVER_SHORT_VCPU)
+#error Conflicting guest schedules
+#endif
+#define AOS_PRIMARY_MONITOR_BUDGET_US 15000u
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 35000u : AOS_GUEST_SCHED_BUDGET_US)
+#elif defined(AGENTOS_RECEIVER_GUEST40)
 #if !defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_RECEIVER_SHORT_VCPU)
 #error Invalid guest share experiment
 #endif

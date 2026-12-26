@@ -742,6 +742,17 @@ The sum of the nominal shares does not guarantee admission safety
 or bound interference from other scheduling contexts. This profile
 requires explicit selection and has no physical qualification.
 
+The [CM5 worker experiment](qualification/dec26/cm5-schedule/README.md)
+uses a single QEMU Arm guest per board. With `CM5_WORKER_SPLIT=1`
+the guest receives 35 ms and the primary VMM receives 15 ms per
+100 ms period. The pair retains its nominal half-core reservation.
+Object sizes, priorities, service reservations and cap distribution
+stay unchanged. Root uses the existing serial diagnostic path for two
+configuration records. The manager shares the guest budget definition,
+but only host tests cover its configuration path in this variant.
+Less monitor time can delay boot, device service and shutdown.
+These tests establish no worst-case latency or hardware guarantee.
+
 The [seven-net20-guest36 profile](qualification/dec24/guest-period/README.md)
 reserves 3.6 ms per 10 ms for primary guest execution. Each of net_pd
 and net_virt gets 0.6 ms per 20 ms. Their combined share with the

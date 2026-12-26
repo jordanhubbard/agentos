@@ -193,6 +193,34 @@ fn reject_changed_receipts() -> Result<()> {
     check()
 }
 
+fn check_worker_schedule(board: &str, split: bool) -> Result<()> {
+    let mut rows = board.lines().filter(|s| s.contains("[rt] CM5 "));
+    if split {
+        ensure!(rows.next() == Some("[rt] CM5 monitor 15000/100000"));
+        ensure!(rows.next() == Some("[rt] CM5 guest 35000/100000"));
+    }
+    ensure!(rows.next().is_none());
+    Ok(())
+}
+
+#[test]
+fn reject_mixed_worker_schedules() -> Result<()> {
+    let pair = "[rt] CM5 monitor 15000/100000\n[rt] CM5 guest 35000/100000\n";
+    check_worker_schedule(pair, true)?;
+    check_worker_schedule("", false)?;
+    ensure!(check_worker_schedule(pair, false).is_err());
+    for bad in [
+        String::new(),
+        pair.repeat(2),
+        pair.replace("35000", "25000"),
+        pair.replace("15000/", "25000/"),
+        pair.lines().last().unwrap().to_owned(),
+    ] {
+        ensure!(check_worker_schedule(&bad, true).is_err());
+    }
+    Ok(())
+}
+
 fn read_consoles(
     dir: &Path,
     failed: bool,
@@ -234,6 +262,12 @@ fn read_consoles(
             ensure!(response["data_hex"] == hex);
             ensure!(one(&guest, "CM5_LINK ")? == format!("CM5_LINK eth0 10.90.{}.2", slot + 1));
             let board = fs::read_to_string(dir.join(format!("sel4-{slot}.log")))?;
+            let split = match std::env::var("CM5_WORKER_SPLIT").as_deref() {
+                Ok("1") => true,
+                Ok("0") | Err(std::env::VarError::NotPresent) => false,
+                _ => anyhow::bail!("invalid worker schedule"),
+            };
+            check_worker_schedule(&board, split).with_context(|| format!("schedule {slot}"))?;
             one(&board, "guest_vmm|INFO: starting guest at")?;
             ensure!(board.contains("emulated virtio-net: attached to net_virt"));
             ensure!(

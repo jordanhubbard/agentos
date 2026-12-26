@@ -1276,6 +1276,17 @@ endif
 GUEST_PRIMARY_PROFILE ?=
 GUEST_SECONDARY_PROFILE ?=
 GUEST_PRIMARY_LARGE ?= 0
+# Private single-worker lab. Both configuration paths must agree.
+ifeq ($(CM5_WORKER_SPLIT),1)
+ifneq ($(AGENTOS_BOARD)/$(GUEST_SECONDARY_PROFILE)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64////)
+$(error CM5_WORKER_SPLIT requires one QEMU Arm worker without migration probes)
+endif
+ifeq ($(filter cm5-%.toml,$(notdir $(GUEST_PRIMARY_PROFILE))),)
+$(error CM5_WORKER_SPLIT requires a generated cm5 worker profile)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_CM5_WORKER_SPLIT=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_CM5_WORKER_SPLIT=1
+endif
 IMAGES += serial_virt.elf
 # The shared manifest also bundles this ELF for x86; only the AArch64
 # descriptor starts it and provisions its queue/observation capabilities.
