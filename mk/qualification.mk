@@ -846,14 +846,14 @@ CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
 	mixed mixed-loss mixed-vulkan mixed-vulkan-loss sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
-	six six-cut six-vulkan six-vulkan-cut six-deny
+	six six-cut six-vulkan six-vulkan-cut six-deny six-damage six-control
 ifneq ($(words $(CM5_ARM_CASE)),1)
 $(error Expected one CM5_ARM_CASE)
 endif
 ifeq ($(filter $(CM5_ARM_CASES),$(CM5_ARM_CASE)),)
 $(error Unknown CM5_ARM_CASE)
 endif
-CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny,$(CM5_ARM_CASE))
+CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny six-damage six-control,$(CM5_ARM_CASE))
 # Optional host affinity for the six QEMU workers and the coordinator,
 # in slot order. Pass seven whitespace-separated taskset CPU lists.
 CM5_QEMU_CPUS ?=
@@ -864,14 +864,14 @@ endif
 endif
 CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
 CM5_LATE_TILE = $(filter sel4-vulkan-late,$(CM5_ARM_CASE))
-CM5_SEL4 = $(filter six six-deny six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
+CM5_SEL4 = $(filter six six-deny six-damage six-control six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
-CM5_ARM_FIELD = $(filter six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
+CM5_ARM_FIELD = $(filter six-damage six-control six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
 CM5_ARM_FLAGS += $(if $(CM5_LATE_TILE),-DCM5_POOL_TEST -DCM5_LATE_TILE)
 CM5_DISPATCH_CASE = $(if $(CM5_LATE_TILE),late,$(if $(CM5_BOARD_LOSS),2,$(if $(CM5_ARM_LOSS),1,0)))
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
@@ -879,6 +879,7 @@ override CM5_FIELD_WIDTH := 64
 CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN -DCM5_FIELD_WIDTH=$(CM5_FIELD_WIDTH))
 CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4) $(if $(CM5_SIX),-DCM5_SIX)
 CM5_ARM_FLAGS += $(if $(CM5_BOARD_LOSS),-DCM5_POOL_TEST -DCM5_BOARD_LOSS)
+CM5_ARM_FLAGS += $(if $(filter six-damage six-control,$(CM5_ARM_CASE)),-DCM5_POOL_TEST)
 CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
 CM5_ARM_FLAGS += $(if $(filter capacity,$(CM5_ARM_CASE)),-DCM5_ARM_CAPACITY)
 CM5_ARM_FLAGS += $(if $(filter shutdown-panic,$(CM5_ARM_CASE)),-DCM5_SHUTDOWN_PANIC)
@@ -956,7 +957,7 @@ qualification-cm5-probe-replay: build-cm5-dispatch
 build-cm5-arm:
 	@mkdir -p "$(CM5_ARM_OUT)"
 	@printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","passed":false}\n' >"$(CM5_ARM_OUT)/result.json"
-	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
+	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) $(if $(filter six-damage,$(CM5_ARM_CASE)),-DCM5_DAMAGE) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool"
 ifneq ($(CM5_MIXED),)
@@ -1015,30 +1016,38 @@ qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=loss
 
-.PHONY: qualification-cm5-six-replay qualification-cm5-six-deny-replay
+CM5_REPLAYS := qualification-cm5-six-replay qualification-cm5-six-deny-replay qualification-cm5-six-integrity-replay
+.PHONY: $(CM5_REPLAYS)
+qualification-cm5-six-replay: private CM5_REPLAY_CASES := six six-cut six-vulkan six-vulkan-cut
+qualification-cm5-six-deny-replay: private CM5_REPLAY_CASES := six-deny six
+qualification-cm5-six-integrity-replay: private CM5_REPLAY_CASES := six-damage six-control
+qualification-cm5-six-integrity-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-integrity
 qualification-cm5-six-deny-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-six-deny
 CM5_SIX_PROOF ?= $(CURDIR)/docs/qualification/dec26/cm5-six-vmm
-qualification-cm5-six-replay: build-cm5-dispatch
-qualification-cm5-six-replay qualification-cm5-six-deny-replay:
+qualification-cm5-six-replay qualification-cm5-six-integrity-replay: build-cm5-dispatch
+$(CM5_REPLAYS):
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
-	for case in $(if $(filter qualification-cm5-six-deny-replay,$@),six-deny six,six six-cut six-vulkan six-vulkan-cut); do \
+	for case in $(CM5_REPLAY_CASES); do \
 		src="$(abspath $(CM5_SIX_PROOF))/$$case"; out="$$tmp/$$case"; mkdir "$$out"; \
 		cp "$$src"/console-*.json "$$src/result.json" "$$out/"; \
 		for name in 0 1 2 3 4 5 6 sel4-0 sel4-1 sel4-2 sel4-3 sel4-4 sel4-5; do \
 			gzip -dc "$$src/$$name.log.gz" >"$$out/$$name.log"; \
 		done; \
 		loss=0; case $$case in *-cut) loss=2; cp "$$src/cut.json" "$$out/";; esac; \
-		case $$case in six-vulkan*) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm "$$loss");; esac; \
+		case $$case in six-control) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm 0 timed);; six-vulkan*) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm "$$loss");; esac; \
 	done; \
 	if test -n "$(filter qualification-cm5-six-deny-replay,$@)"; then \
 		$(MAKE) test-cm5-six-deny-receipts CM5_DENIED_CAPTURE="$$tmp/six-deny"; \
 		$(MAKE) test-cm5-six-deny-pair CM5_SIX_CAPTURE="$$tmp"; \
+	elif test -n "$(filter qualification-cm5-six-integrity-replay,$@)"; then \
+		$(MAKE) test-cm5-six-damage CM5_DAMAGE_CAPTURE="$$tmp/six-damage"; \
+		$(MAKE) test-cm5-six-damage-pair CM5_SIX_CAPTURE="$$tmp"; \
 	else $(MAKE) test-cm5-six-receipts CM5_SIX_CAPTURE="$$tmp"; fi
 
 .PHONY: test-cm5-six-receipts
 test-cm5-six-receipts: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
 test-cm5-six-receipts:
-	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --include-ignored --skip replay_denial) || { printf '%s\n' "$$report"; exit 1; }; \
+	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --include-ignored --skip replay_denial --skip replay_damage) || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_six ... ok'
 
 .PHONY: qualification-cm5-six-vmm
@@ -1048,6 +1057,26 @@ qualification-cm5-six-vmm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-vulkan
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-vulkan-cut
 	$(MAKE) test-cm5-six-receipts
+
+.PHONY: test-cm5-six-damage test-cm5-six-damage-pair qualification-cm5-six-integrity record-cm5-six-damage
+test-cm5-six-damage-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-damage test-cm5-six-damage-pair:
+	@set -eu; name=replay_damage$(if $(filter test-cm5-six-damage-pair,$@),_pair); \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
+# Only publish after replaying the raw console captures. Keep historical
+# failures intact by using a separate directory for offline rechecks.
+record-cm5-six-damage: test-cm5-six-damage
+	@test -n "$$CM5_DAMAGE_CAPTURE"
+	@printf '{"scenario":"six-damage","boots":7,"rejected_slot":2,"passed":true}\n' | tee "$$CM5_DAMAGE_CAPTURE/result.json"
+
+qualification-cm5-six-integrity:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-damage
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-control
+	cmp "$(CM5_LAB)/arm/six-damage/pool" "$(CM5_LAB)/arm/six-control/pool"
+	cmp "$(CM5_LAB)/arm/six-damage/mandelbrot.spv" "$(CM5_LAB)/arm/six-control/mandelbrot.spv"
+	$(MAKE) test-cm5-six-damage-pair
 
 .PHONY: test-cm5-six-deny-receipts
 test-cm5-six-deny-receipts:
@@ -1215,7 +1244,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 				fi; \
 			fi; \
 			ticks=0; until grep -Fq "$$marker" "$$source"; do \
-				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; then break; fi; \
+				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || { test "$(CM5_ARM_CASE)" != six-damage && grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; }; then break; fi; \
 				kill -0 "$$pid"; sleep .1; \
 			done; \
 			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc$$i" log-stream 0 0 >"$$dir/console$(if $(CM5_SIX),-$$i).json"; \
@@ -1235,6 +1264,9 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			done; \
 		else jobs="$$*"; wait "$$pid"; fi; \
 	done; \
+	if test "$(CM5_ARM_CASE)" = six-damage; then \
+		CM5_DAMAGE_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" record-cm5-six-damage; exit 0; \
+	fi; \
 	if test "$(CM5_ARM_CASE)" = six-deny; then \
 		CM5_DENIED_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-six-deny-receipts; \
 		printf '{"scenario":"six-deny","boots":7,"admitted":5,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \

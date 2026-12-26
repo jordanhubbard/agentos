@@ -753,6 +753,16 @@ To check a fresh completed run, use `make test-cm5-six-receipts` with
 the same CM5_LAB. These tests retain per-guest memory and scheduling
 boundaries. They establish no common address space or hardware GPU pool.
 
+### Rejection of a complete incorrect Vulkan result
+
+Run `make -j6 qualification-cm5-six-integrity CM5_ARM_SYSROOT="$SYSROOT" CM5_LAB="$(mktemp -d)"`
+with the same prerequisites. The first job injects a one-bit error after
+slot 2 completes its Vulkan tile. A full invalid result must abort the map.
+The second job uses the same pool and shader with injection disabled and
+must finish both maps without retries. Both programs are lab builds with
+test hooks. Run `make qualification-cm5-six-integrity-replay GUEST_OS=none`
+to check the [archived captures](../../docs/qualification/dec26/cm5-integrity/).
+
 ### Refusal before the first map
 
 Use `make -j6 qualification-cm5-six-deny` with the same private lab,

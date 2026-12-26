@@ -938,6 +938,12 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
 #ifdef CM5_POOL_TEST
     const char *fault = getenv("CM5_SUPERVISOR_FAULT");
+    if (fault && !strcmp(fault, "wrong-field") && generation == 2) {
+      CHECK(stage == CPU_THEN_COMPUTE && !msg[HEADER_WORDS] && n);
+      c.page->data[n - 1] ^= 1;
+      printf("CM5_DAMAGE %u %u %u %u %u\n", identity.slot, generation,
+             msg[OFFSET], n, msg[ATTEMPT]);
+    }
     if (fault && ((!strcmp(fault, "wrong-cpu") && generation == 1) ||
                   (!strcmp(fault, "wrong-generated") && generation == 3) ||
                   (!strcmp(fault, "wrong-compute") && generation == 5))) {
