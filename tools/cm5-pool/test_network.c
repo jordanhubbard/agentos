@@ -83,7 +83,8 @@ static void wait_for(const char *needle) {
   }
   ASSERT(matches(needle));
 }
-static void verify_distribution(const char *file, int failed, int rejoin) {
+static void verify_distribution(const char *file, int failed, int rejoin,
+                                unsigned maps) {
   FILE *f = fopen(file, "r");
   ASSERT(f);
   char line[2048];
@@ -97,7 +98,7 @@ static void verify_distribution(const char *file, int failed, int rejoin) {
                   "u,%u,%u,%u,%u]}",
                   &map, &tiles, &retries, c, c + 1, c + 2, c + 3, c + 4,
                   c + 5) == 9);
-    ASSERT(map == seen + 1 && tiles == (map <= 3 ? 6u : 24u));
+    ASSERT(map == seen + 1 && tiles == (maps == 9 && map <= 3 ? 6u : 24u));
     ASSERT(retries == (unsigned)(failed && map == 5));
     unsigned total = 0;
     for (unsigned i = 0; i < 6; ++i) {
@@ -109,7 +110,7 @@ static void verify_distribution(const char *file, int failed, int rejoin) {
     ++seen;
   }
   fclose(f);
-  ASSERT(seen == 9);
+  ASSERT(seen == maps);
 }
 
 static void run(const char *name, int rejoin, int stale) {
@@ -171,7 +172,8 @@ static void run(const char *name, int rejoin, int stale) {
       expect(workers[1], 137);
     if (rejoin)
       workers[1] = launch("replacement", "worker-1", "1", NULL, shader);
-    expect(server, 0);
+    int mismatch = !strcmp(name, "wrong-program");
+    expect(server, mismatch);
     if (paused) {
       ASSERT(!kill(pids[workers[1]], SIGKILL));
       expect(workers[1], 137);
@@ -181,11 +183,25 @@ static void run(const char *name, int rejoin, int stale) {
     for (int i = 0; i < 6; ++i)
       if (!failed || i != 1 || rejoin)
         expect(workers[i], 0);
+    if (mismatch || !strcmp(name, "field")) {
+      ASSERT(matches("\"field\":\"mandelbrot\"") == 2);
+      ASSERT(matches("\"pixels\":196608,\"capped\":44979,\"errors\":0") ==
+             (mismatch ? 1u : 2u));
+      ASSERT(matches("\"stage\":\"compute\",\"pixels\":196608,\"capped\":0,"
+                     "\"errors\":196608,\"verified\":false") ==
+             (unsigned)mismatch);
+      ASSERT(matches("\"verified\":true") == (mismatch ? 1u : 2u));
+      ASSERT(matches("\"verified\":false") == (unsigned)mismatch);
+      ASSERT(matches(mismatch ? "\"maps\":2,\"status\":1"
+                              : "\"maps\":2,\"status\":0") == 1);
+      verify_distribution(file, 0, 0, 2);
+      goto passed;
+    }
     ASSERT(matches("joined 1 after map 5") == (unsigned)rejoin);
     ASSERT(matches("lost 1 map 5 offset 8193") == (unsigned)failed);
     ASSERT(matches("\"verified\":true") == 9 && !matches("\"verified\":false"));
     ASSERT(matches("\"maps\":9,\"status\":0") == 1);
-    verify_distribution(file, failed, rejoin);
+    verify_distribution(file, failed, rejoin, 9);
   }
 passed:
   children = 0;
@@ -197,6 +213,11 @@ int main(int argc, char **argv) {
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  bin = "./pool-field";
+  run("wrong-program", 0, 0);
+  shader = "./mandelbrot.spv";
+  run("field", 0, 0);
+  shader = argv[2];
   bin = "./pool-net";
   run("ordinary", 0, 0);
   run("wrong-server", 0, 0);

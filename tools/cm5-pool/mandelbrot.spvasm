@@ -1,0 +1,76 @@
+; SPDX-License-Identifier: BSD-2-Clause
+; One u32 per invocation in set 0 binding 0. Local size 1 avoids padding.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint GLCompute %main "main" %gid
+OpExecutionMode %main LocalSize 1 1 1
+OpDecorate %gid BuiltIn GlobalInvocationId
+OpDecorate %array ArrayStride 4
+OpMemberDecorate %block 0 Offset 0
+OpDecorate %block Block
+OpDecorate %data DescriptorSet 0
+OpDecorate %data Binding 0
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%u = OpTypeInt 32 0
+%vec = OpTypeVector %u 3
+%input = OpTypePointer Input %vec
+%gid = OpVariable %input Input
+%array = OpTypeRuntimeArray %u
+%block = OpTypeStruct %array
+%ptr = OpTypePointer StorageBuffer %block
+%data = OpVariable %ptr StorageBuffer
+%word = OpTypePointer StorageBuffer %u
+%zero = OpConstant %u 0
+%bool = OpTypeBool
+%s = OpTypeInt 32 1
+%width = OpConstant %u 512
+%limit = OpConstant %u 128
+%one = OpConstant %u 1
+%origin = OpConstant %s 0
+%stride = OpConstant %s 24
+%left = OpConstant %s 8192
+%top = OpConstant %s 4608
+%scale = OpConstant %s 4096
+%threshold = OpConstant %s 67108864
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%id = OpLoad %vec %gid
+%i = OpCompositeExtract %u %id 0
+%address = OpAccessChain %word %data %zero %i
+%pixel = OpLoad %u %address
+%col = OpUMod %u %pixel %width
+%row = OpUDiv %u %pixel %width
+%cx = OpBitcast %s %col
+%cy = OpBitcast %s %row
+%dx = OpIMul %s %cx %stride
+%dy = OpIMul %s %cy %stride
+%a = OpISub %s %dx %left
+%b = OpISub %s %dy %top
+OpBranch %loop
+%loop = OpLabel
+%n = OpPhi %u %zero %entry %inc %step
+%x = OpPhi %s %origin %entry %nx %step
+%y = OpPhi %s %origin %entry %ny %step
+%xx = OpIMul %s %x %x
+%yy = OpIMul %s %y %y
+%radius2 = OpIAdd %s %xx %yy
+%inside = OpSLessThanEqual %bool %radius2 %threshold
+%more = OpULessThan %bool %n %limit
+%again = OpLogicalAnd %bool %inside %more
+OpLoopMerge %done %step None
+OpBranchConditional %again %step %done
+%step = OpLabel
+%diff = OpISub %s %xx %yy
+%xy = OpIMul %s %x %y
+%twice = OpIAdd %s %xy %xy
+%real = OpSDiv %s %diff %scale
+%imag = OpSDiv %s %twice %scale
+%nx = OpIAdd %s %real %a
+%ny = OpIAdd %s %imag %b
+%inc = OpIAdd %u %n %one
+OpBranch %loop
+%done = OpLabel
+OpStore %address %n
+OpReturn
+OpFunctionEnd

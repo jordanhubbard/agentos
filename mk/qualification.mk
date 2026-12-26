@@ -602,7 +602,8 @@ CM5_MPI ?= mpiexec.hydra
 CM5_RUN = timeout -k 5 90 $(CM5_MPI)
 CM5_BIN = $(CM5_LAB)/check
 CM5_SHADER = $(CM5_LAB)/affine.spv
-CM5_COMMON = tools/cm5-pool/launch.c tools/cm5-pool/compute.c tools/cm5-pool/check.c
+CM5_RUNTIME = tools/cm5-pool/launch.c tools/cm5-pool/compute.c
+CM5_COMMON = $(CM5_RUNTIME) tools/cm5-pool/check.c
 CM5_SOURCES = tools/cm5-pool/pool.c $(CM5_COMMON)
 
 .PHONY: build-cm5-pool qualification-cm5-pool
@@ -664,6 +665,9 @@ CM5_NET_CC = $(CC) -std=c11 -Wall -Wextra -Werror -O2 -fopenmp
 build-cm5-network:
 	@mkdir -p "$(CM5_LAB)"
 	$(CM5_NET_CC) $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net"
+	$(CM5_NET_CC) tools/cm5-pool/network.c $(CM5_RUNTIME) tools/cm5-pool/mandelbrot.c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-field"
+	spirv-as --target-env vulkan1.1 tools/cm5-pool/mandelbrot.spvasm -o "$(CM5_LAB)/mandelbrot.spv"
+	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/mandelbrot.spv"
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 

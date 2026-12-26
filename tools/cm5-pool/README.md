@@ -168,3 +168,19 @@ the job. Discard partial output. Before agentOS admission require
 authenticated membership, fenced job ownership, per-tenant reservations,
 DMA containment and authorized local GPU service access. The current
 two-slot capacity store must not be relabeled as a six-node scheduler.
+
+## Comparing CPU and Vulkan on one field
+
+The [Mandelbrot application](mandelbrot.c) uses the same pool interface
+for two evaluations of a 512 by 384 grid. In the CPU map, each worker
+derives coordinates from global indices. In the compute map, a nonzero
+input selects index forwarding and the [shader](mandelbrot.spvasm)
+evaluates the recurrence. Both return one iteration count per point.
+The coordinator checks both arrays against its own sequential evaluation.
+No image or display is required.
+
+The network qualification command above runs both evaluations and a
+negative control. To run this example with the manual commands, replace
+pool-net with pool-field and affine.spv with mandelbrot.spv on every
+participant. The execution profile still has to match on every peer.
+See the [software results](../../docs/qualification/dec25/cm5-field/).
