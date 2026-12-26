@@ -7025,6 +7025,7 @@ fn check_child_spawn(
         if trace_batch_enabled() {
             live_trace_schedule(&log)?;
             verify_status_receipt(&log)?;
+            verify_idle_slot(&log, fixed_pressure)?;
             check_pressure_order(&log)?;
             println!("[xtask:test] batch timing {}", batch_costs(&log)?);
             if early {
@@ -7204,6 +7205,41 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
 const TRACE_BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235";
 
 const STATUS_RECEIPT: &str = "[child-spawn-parent] PL011 status replies verified v1";
+
+const IDLE_RECEIPT: &str = "[child-spawn-parent] PL011 idle slot verified v1";
+
+// Only the fixed-pressure probe owns a slot with no writes or RX grant
+// throughout the measurement. Keep the earlier framing receipt distinct.
+fn verify_idle_slot(log: &str, fixed: bool) -> anyhow::Result<()> {
+    let events = log
+        .lines()
+        .filter(|line| line.contains("PL011 idle slot") || line.contains("PL011 status replies"));
+    anyhow::ensure!(
+        events.eq(fixed
+            .then_some(IDLE_RECEIPT)
+            .into_iter()
+            .chain([STATUS_RECEIPT])),
+        "missing, conflicting or misplaced idle slot evidence"
+    );
+    Ok(())
+}
+
+#[test]
+fn idle_slot_evidence_is_profile_specific() {
+    let valid = format!("{IDLE_RECEIPT}\n{STATUS_RECEIPT}");
+    assert!(verify_idle_slot(&valid, true).is_ok());
+    assert!(verify_idle_slot(&valid, false).is_err());
+    assert!(verify_idle_slot(STATUS_RECEIPT, false).is_ok());
+    for invalid in [
+        STATUS_RECEIPT.to_owned(),
+        format!("{STATUS_RECEIPT}\n{IDLE_RECEIPT}"),
+        format!("{IDLE_RECEIPT}\n{valid}"),
+        format!("echo {valid}"),
+        valid.replace("slot verified v1", "slot verified v2"),
+    ] {
+        assert!(verify_idle_slot(&invalid, true).is_err());
+    }
+}
 
 fn verify_status_receipt(log: &str) -> anyhow::Result<()> {
     const DONE: &str =

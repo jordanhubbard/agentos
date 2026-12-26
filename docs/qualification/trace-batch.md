@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Idle slot verification](dec25/trace-idle/README.md) rejects traffic on the
+requester slot while the collector owns the output. In 30 boots, 21
+completed and six met all costs. Eight deadlines expired before the
+collector signal and one untraced batch missed its own deadline.
+
 [Ordinary Arm peer timing](dec25/trace-ordinary/README.md) separates the
 1% requester regression from the 4% paired cost requirement. Use
 `make test-peer-pressure-ordinary` and `make test-peer-pressure` to compare

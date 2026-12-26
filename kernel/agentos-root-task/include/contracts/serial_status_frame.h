@@ -32,3 +32,12 @@ static inline bool serial_status_frame_valid(uint64_t label, uint64_t words,
     return label == SEL4_ERR_BAD_ARG && mr[1] == 4 &&
            mr[2] == SERIAL_ERR_BAD_SLOT && !(mr[3] | mr[4]);
 }
+
+/* Additional invariant for a validated STATUS reply from the fixed
+ * pressure probe. Its private slot has no RX grant or writes during the
+ * measurement. The collector transmits through a different slot. */
+static inline bool serial_status_idle_slot(const uint64_t mr[8])
+{
+    return mr[2] == ((UINT64_C(115200) << 32) | SERIAL_OK) &&
+           (mr[3] | mr[4]) == 0;
+}

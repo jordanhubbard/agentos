@@ -85,6 +85,16 @@ static void check_status_frames(void)
         mr[0] |= UINT64_C(1) << 32;
         assert(!serial_status_frame_valid(mr[0], 8, 0, 0, mr));
     }
+    uint64_t idle[8] = { SEL4_ERR_OK, sizeof(struct serial_reply_status),
+        (UINT64_C(115200) << 32) | SERIAL_OK };
+    assert(serial_status_idle_slot(idle));
+    for (unsigned i = 2; i <= 4; ++i) {
+        for (unsigned bit = 0; bit < 64; ++bit) {
+            idle[i] ^= UINT64_C(1) << bit;
+            assert(!serial_status_idle_slot(idle));
+            idle[i] ^= UINT64_C(1) << bit;
+        }
+    }
     puts("PASS: PL011 status receipt header and payload mutations");
 }
 

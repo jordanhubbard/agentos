@@ -174,6 +174,10 @@ static inline void status_call(const sel4_msg_t *req, sel4_msg_t *rep)
             seL4_MessageInfo_get_length(info), seL4_MessageInfo_get_extraCaps(info),
             seL4_MessageInfo_get_capsUnwrapped(info), mr))
         fail("[child-spawn-parent] FAIL noncanonical serial status reply\n");
+#ifdef AGENTOS_TRACE_FIXED_PRESSURE
+    if (mr[0] == SEL4_ERR_OK && !serial_status_idle_slot(mr))
+        fail("[child-spawn-parent] FAIL unexpected idle slot status\n");
+#endif
     rep->opcode = (uint32_t)mr[0];
     rep->length = (uint32_t)mr[1];
     __builtin_memcpy(rep->data, mr + 2, sizeof(rep->data));
@@ -1348,6 +1352,9 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
 #ifdef AGENTOS_TRACE_EQUAL
     serial_log_puts(&log_channel, AOS_CHILD_CONTROL_MARKER);
+#endif
+#ifdef AGENTOS_TRACE_FIXED_PRESSURE
+    serial_log_puts(&log_channel, "[child-spawn-parent] PL011 idle slot verified v1\n");
 #endif
     serial_log_puts(&log_channel, "[child-spawn-parent] PL011 status replies verified v1\n");
 #endif

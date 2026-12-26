@@ -462,6 +462,7 @@ struct Launch {
     boot: usize,
     priorities_verified: bool,
     status_replies_verified: bool,
+    idle_slot_verified: bool,
     log_sha256: Option<String>,
     images: Option<trace_image::Identity>,
 }
@@ -576,6 +577,7 @@ fn read_capture(
     row["schedule_verified"] = super::super::trace_schedule(serial).is_ok().into();
     launch.priorities_verified = super::super::live_trace_schedule(serial).is_ok();
     launch.status_replies_verified = super::super::verify_status_receipt(serial).is_ok();
+    launch.idle_slot_verified = super::super::verify_idle_slot(serial, true).is_ok();
     let ipc = if matches!(profile, Profile::Paired | Profile::Adjacent) {
         bounds::estimate(&row["publication"], &key[0].1)?
     } else {
@@ -824,6 +826,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         "unverified serial status replies, see images.json"
     );
     if require_ranks {
+        ensure!(
+            launches.iter().all(|launch| launch.idle_slot_verified),
+            "unverified idle serial slot, see images.json"
+        );
         bounds::require_complete(&launches)?;
     }
     ensure!(
