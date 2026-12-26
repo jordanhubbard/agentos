@@ -1,0 +1,9 @@
+#516 before implementation
+Require ten separate Arm seL4 images with one compiled access per image.
+For each mode require all six compute parents to complete native Ethernet
+work, including packet checks and the terminal response. After that each
+must trigger a root-verified data fault from its own TCB at the exact
+forbidden address in the compiled direction. Cover both guest queues,
+the driver transfer page, NIC registers and the DMA window, read and
+write. Reject wrong-mode or absent evidence. Keep the non-probe pool
+and Rust client working. Run host tests and the OS gate.

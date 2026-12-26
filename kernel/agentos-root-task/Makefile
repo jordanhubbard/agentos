@@ -1198,6 +1198,10 @@ ifdef CHILD_SPAWN_TEST
       ifeq ($(CHILD_SPAWN_TEST),14)
         CFLAGS_ROOT_TASK += -DAGENTOS_TILE_NET=1
         CFLAGS += -DAGENTOS_TILE_NET=1
+        ifdef CM5_NET_PROBE
+          CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(CM5_NET_PROBE)
+          CFLAGS += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(CM5_NET_PROBE)
+        endif
         $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/rust_pd_network.o $(BUILD_DIR)/net_virt_pump.pd.o
       else
         CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1

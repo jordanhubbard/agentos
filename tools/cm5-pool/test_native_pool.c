@@ -12,6 +12,12 @@
 #include <unistd.h>
 
 enum { N = 6, TILES = 24 };
+#ifdef CM5_NET_PROBE
+#if !defined(CM5_ETHERNET) || CM5_NET_PROBE < 1 || CM5_NET_PROBE > 10
+#error "parent fault probes require Ethernet and a mode in 1..10"
+#endif
+#define PARENT_FAULT "[rt] compute parent fault verified mode="
+#endif
 _Static_assert(AOS_LINK_POINTS == TILES * AOS_LINK_WORDS - 1,
                "only the last range is short");
 static pid_t board[N], worker[N], root;
@@ -74,6 +80,28 @@ static unsigned matches(const char *log, const char *part) {
   fclose(f);
   return n;
 }
+#ifdef CM5_NET_PROBE
+static void verify_fault(const char *serial, const char *done) {
+  char expected[96], line[2048];
+  snprintf(expected, sizeof(expected), PARENT_FAULT "%d ok", CM5_NET_PROBE);
+  FILE *f = fopen(serial, "r");
+  TEST(f);
+  unsigned state = 0;
+  while (fgets(line, sizeof(line), f)) {
+    line[strcspn(line, "\r\n")] = 0;
+    if (!strcmp(line, done)) {
+      TEST(state == 0);
+      state = 1;
+    } else if (strstr(line, PARENT_FAULT)) {
+      TEST(state == 1 && !strcmp(line, expected));
+      state = 2;
+    }
+  }
+  TEST(feof(f) && !ferror(f) && state == 2);
+  TEST(!fclose(f));
+}
+#endif
+
 // Reconstruct each output byte directly from the periodic initial state.
 // Never use a gateway's completion message as evidence of a board result.
 static unsigned reference[AOS_LINK_MAPS + 1][AOS_LINK_POINTS];
@@ -150,6 +178,10 @@ static void verify(void) {
     TEST(matches(serial, AOS_LINK_RESULT) == total);
     snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
     TEST(matches(serial, done) == (unsigned)!dead);
+#ifdef CM5_NET_PROBE
+    TEST(!dead);
+    verify_fault(serial, done);
+#endif
 #ifdef CM5_ETHERNET
     capture_close(wire, total, dead);
 #endif
@@ -305,10 +337,25 @@ int main(int argc, char **argv) {
   for (int i = 0; i < N; i++)
     if (worker[i])
       expect(worker + i, 0);
+#ifdef CM5_NET_PROBE
+  for (int i = 0; i < N; i++) {
+    char serial[64];
+    snprintf(serial, sizeof(serial), "board-%d.log", i);
+    for (int j = 0; j < 500 && !matches(serial, PARENT_FAULT); j++)
+      usleep(10000);
+  }
+#endif
   verify();
   printf("{\"case\":\"%s\",\"boards\":6,\"tiles\":144,\"retries\":%d,"
+#ifdef CM5_NET_PROBE
+         "\"parent_probe\":%d,\"verified_faults\":6,"
+#endif
          "\"start_to_coordinator_exit_ms\":%lld,\"cut_to_coordinator_exit_ms\":"
          "%lld,"
          "\"passed\":true}\n",
-         argv[3], loss, end - started, loss ? end - cut : 0);
+         argv[3], loss,
+#ifdef CM5_NET_PROBE
+         CM5_NET_PROBE,
+#endif
+         end - started, loss ? end - cut : 0);
 }

@@ -1276,6 +1276,11 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
 #ifdef AGENTOS_TILE_LINK
     serve_tiles();
+#if defined(AGENTOS_TILE_NET) && defined(AGENTOS_NATIVE_NET_ISOLATION_PROBE)
+    extern void agentos_pd_net_isolation_probe(void);
+    agentos_pd_net_isolation_probe();
+    fail("[child-spawn-parent] FAIL forbidden network access returned\n");
+#endif
     park();
 #elif defined(AGENTOS_NATIVE_TILE)
     native_workload();

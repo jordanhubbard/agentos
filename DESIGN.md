@@ -523,6 +523,11 @@ The UART records independent receipts. A host verifier reconstructs
 every expected Ethernet frame and checks captures on all six links.
 The last hop still depends on trusted local gateways.
 
+In the [parent isolation suite](docs/qualification/dec26/cm5-parent-faults/)
+each board completes the network workload before a compiled forbidden
+load or store. Root checks the resulting seL4 data fault directly on
+the parent. These test images terminate after the probe.
+
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
 does not establish FreeBSD VNET routing. Historical managed Debian and scoped

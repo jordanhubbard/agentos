@@ -203,7 +203,14 @@ _Static_assert(AOS_LOG_NOTIFY_CAP < AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
 #define ROOT_PROBE_BADGE AOS_NATIVE_NET_PROBE_BADGE
 #define ROOT_PROBE_ADDRESS AOS_NATIVE_NET_PROBE_ADDRESS
 #define ROOT_PROBE_WRITE AOS_NATIVE_NET_PROBE_WRITE
+#ifdef AGENTOS_TILE_NET
+#define TILE_MODE_TEXT_(x) #x
+#define TILE_MODE_TEXT(x) TILE_MODE_TEXT_(x)
+#define ROOT_PROBE_MESSAGE "[rt] compute parent fault verified mode=" \
+    TILE_MODE_TEXT(AGENTOS_NATIVE_NET_ISOLATION_PROBE) " ok\n"
+#else
 #define ROOT_PROBE_MESSAGE AOS_NATIVE_NET_PROBE_MESSAGE
+#endif
 #elif defined(AOS_VMM_ISOLATION_PROBE)
 #define ROOT_FAULT_PROBE 1
 #define ROOT_PROBE_NATIVE 0
@@ -4270,7 +4277,7 @@ void root_task_main(const seL4_BootInfo *bi)
             if ((ROOT_PROBE_NATIVE == 4 && pd->self_svc_id == SVC_ID_FRAMEBUFFER_TEST0 + ROOT_PROBE_CLIENT) ||
                 (ROOT_PROBE_NATIVE == 3 && pd->self_svc_id == SVC_ID_OPERATOR_SESSION) ||
                 (ROOT_PROBE_NATIVE == 2 && pd->self_svc_id == SVC_ID_CC_PD) ||
-                (ROOT_PROBE_NATIVE == 1 && pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE) ||
+                (ROOT_PROBE_NATIVE == 1 && i == native_net_index) ||
                 (ROOT_PROBE_NATIVE == 5 && pd->self_svc_id == SVC_ID_CAP_LEND_BORROWER) ||
                 (ROOT_PROBE_NATIVE == 6 && pd->self_svc_id == SVC_ID_LOG_DRAIN) ||
                 (ROOT_PROBE_NATIVE == 0 && pd_is_guest_vmm(pd) &&
@@ -6489,7 +6496,9 @@ void root_task_main(const seL4_BootInfo *bi)
      * was all it meant before) and not "the faulting thread was the
      * child" (which root has no way to check).
      */
-    if (g_child_spawn_install_ep != seL4_CapNull &&
+    /* The native network probe faults the already badged parent itself.
+     * It never asks root to install a handler on a child. */
+    if (ROOT_PROBE_NATIVE != 1 && g_child_spawn_install_ep != seL4_CapNull &&
         g_child_spawn_install_reply != seL4_CapNull &&
         g_child_spawn_install_recv != seL4_CapNull &&
         g_child_spawn_fault_ep != seL4_CapNull) {

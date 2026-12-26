@@ -1,0 +1,8 @@
+missing
+failed line 100: feof(f) && !ferror(f) && state == 2
+early
+failed line 96: state == 1 && !strcmp(line, expected)
+duplicate
+failed line 96: state == 1 && !strcmp(line, expected)
+wrong
+failed line 96: state == 1 && !strcmp(line, expected)

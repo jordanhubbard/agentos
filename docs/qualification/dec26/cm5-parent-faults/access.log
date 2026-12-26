@@ -1,0 +1,110 @@
+mode 1
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 52a4c008     	mov	w8, #0x26000000         // =637534208
+  4057d8: f9400108     	ldr	x8, [x8]
+  4057dc: d65f03c0     	ret
+mode 2
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 5297dde9     	mov	w9, #0xbeef             // =48879
+  4057d8: 52a4c008     	mov	w8, #0x26000000         // =637534208
+  4057dc: 72bbd5a9     	movk	w9, #0xdead, lsl #16
+  4057e0: f9000109     	str	x9, [x8]
+  4057e4: d65f03c0     	ret
+mode 3
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 52a4c408     	mov	w8, #0x26200000         // =639631360
+  4057d8: f9400108     	ldr	x8, [x8]
+  4057dc: d65f03c0     	ret
+mode 4
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 5297dde9     	mov	w9, #0xbeef             // =48879
+  4057d8: 52a4c408     	mov	w8, #0x26200000         // =639631360
+  4057dc: 72bbd5a9     	movk	w9, #0xdead, lsl #16
+  4057e0: f9000109     	str	x9, [x8]
+  4057e4: d65f03c0     	ret
+mode 5
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 52a4cc08     	mov	w8, #0x26600000         // =643825664
+  4057d8: f9400108     	ldr	x8, [x8]
+  4057dc: d65f03c0     	ret
+mode 6
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 5297dde9     	mov	w9, #0xbeef             // =48879
+  4057d8: 52a4cc08     	mov	w8, #0x26600000         // =643825664
+  4057dc: 72bbd5a9     	movk	w9, #0xdead, lsl #16
+  4057e0: f9000109     	str	x9, [x8]
+  4057e4: d65f03c0     	ret
+mode 7
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 52a0c408     	mov	w8, #0x6200000          // =102760448
+  4057d8: f9400108     	ldr	x8, [x8]
+  4057dc: d65f03c0     	ret
+mode 8
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 5297dde9     	mov	w9, #0xbeef             // =48879
+  4057d8: 52a0c408     	mov	w8, #0x6200000          // =102760448
+  4057dc: 72bbd5a9     	movk	w9, #0xdead, lsl #16
+  4057e0: f9000109     	str	x9, [x8]
+  4057e4: d65f03c0     	ret
+mode 9
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 52a48008     	mov	w8, #0x24000000         // =603979776
+  4057d8: f9400108     	ldr	x8, [x8]
+  4057dc: d65f03c0     	ret
+mode 10
+
+image/child_spawn_parent.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+00000000004057d4 <agentos_pd_net_isolation_probe>:
+  4057d4: 5297dde9     	mov	w9, #0xbeef             // =48879
+  4057d8: 52a48008     	mov	w8, #0x24000000         // =603979776
+  4057dc: 72bbd5a9     	movk	w9, #0xdead, lsl #16
+  4057e0: f9000109     	str	x9, [x8]
+  4057e4: d65f03c0     	ret

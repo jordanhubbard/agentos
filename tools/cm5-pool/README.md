@@ -393,3 +393,9 @@ recorded in `native-ethernet/{normal,loss}/link-*.pcap`. Only run this
 with synthetic inputs on an isolated host. The trusted gateways still
 terminate TLS and hold credentials. See the [test and packet replay
 instructions](../../docs/qualification/dec26/cm5-ethernet/).
+
+Run `make qualification-cm5-parent-faults CM5_LAB="$(mktemp -d)"`
+to repeat the workload on ten separate images. Each image checks a
+different forbidden parent access after completion. The [results and
+replay instructions](../../docs/qualification/dec26/cm5-parent-faults/)
+identify the five regions and both access directions.

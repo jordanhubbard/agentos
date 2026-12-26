@@ -3201,6 +3201,14 @@ headers and sequence checks cannot authenticate the peer. The test
 captures contain synthetic inputs and outputs. Do not attach these
 links to a shared network or use them for tenant data.
 
+The [compute parent probes](qualification/dec26/cm5-parent-faults/)
+compile one terminal load or store into each test image. Root installs
+the mode-specific fault badge directly on the native client's TCB and
+waits for faults instead of serving the child installer. Only this
+test variant intentionally faults after the last tile. The observed
+denials cover the five tested addresses in the parent VSpace. No
+probe attempts a device-initiated transfer.
+
 In the [PL011 pressure test](qualification/dec25/trace-status-reply/README.md)
 the requester checks STATUS reply metadata and raw words before narrowing
 them. Only the expected success and bad-slot shapes are admissible.

@@ -959,6 +959,12 @@ CM5_NATIVE_OUT = $(abspath $(CM5_LAB)/$(if $(CM5_ETHERNET),native-ethernet,nativ
 .PHONY: qualification-cm5-native-ethernet
 qualification-cm5-native-ethernet:
 	$(MAKE) qualification-cm5-native-pool CM5_ETHERNET=1
+.PHONY: qualification-cm5-parent-faults
+qualification-cm5-parent-faults:
+	@set -eu; for probe in 1 2 3 4 5 6 7 8 9 10; do \
+		$(MAKE) qualification-cm5-native-ethernet CM5_NET_PROBE=$$probe \
+			CM5_LAB="$(abspath $(CM5_LAB))/parent-faults/$$probe"; \
+	done
 CM5_NATIVE_BOARD ?= $(CM5_NATIVE_OUT)/image
 .PHONY: qualification-cm5-native-pool test-cm5-native-pool
 qualification-cm5-native-pool:
@@ -971,7 +977,7 @@ test-cm5-native-pool:
 		tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
 		-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include \
-		tools/cm5-pool/test_native_pool.c -o "$(CM5_NATIVE_OUT)/run"
+		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) tools/cm5-pool/test_native_pool.c -o "$(CM5_NATIVE_OUT)/run"
 	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
@@ -984,7 +990,7 @@ test-cm5-native-pool:
 			-in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
 	done; \
 	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
-	for mode in normal loss; do \
+	for mode in normal $(if $(CM5_NET_PROBE),,loss); do \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
 		(cd "$$mode"; ../run "$$keys" "$(CM5_NATIVE_BOARD)" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
 	done; sha256sum -c images.sha256
