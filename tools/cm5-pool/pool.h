@@ -7,6 +7,10 @@ int pool_main(void);
 // Pure CPU stage linked into the same executable on each worker.
 // Do not depend on globals initialized by pool_main or call pool_map here.
 uint32_t pool_transform(uint32_t value, uint32_t index);
+// Required only when provisioning a compute shader. In a disposable
+// worker before admission, supply a valid shader input and return the
+// expected output for each lane 0..65534. No pool_main state is available.
+uint32_t pool_shader_probe(uint32_t lane, uint32_t *word);
 
 // Ordered synchronous map. Input may be NULL for index-generated work.
 // Select CPU alone or CPU then the operator-provisioned compute kernel.

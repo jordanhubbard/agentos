@@ -278,11 +278,18 @@ enters the application. A disposable [child](launch.c) uses the same
 [compute path](compute.c) as a tile. Four OpenMP threads must participate.
 If a shader was supplied, the driver and device must match the requested
 profile, support the maximum tile, allocate and map the storage buffer,
-and create the provisioned pipeline. A dash in the shader position skips
-Vulkan for applications using CPU_ONLY exclusively.
+create the provisioned pipeline and run a full 65,535-word dispatch.
+After fence completion every word must match the expected result.
+Applications provisioning a shader must link `pool_shader_probe` from
+[pool.h](pool.h). For each lane, supply a legal post-CPU input and
+return its expected shader output, independent of coordinator state.
+The disposable child runs this callback before joining. It skips
+`pool_transform` and never receives job data. A dash in the shader
+position skips Vulkan for applications using CPU_ONLY exclusively.
 
-The probe omits the application callback and command submission. Real
-tiles repeat resource checks and still need output verification.
+The [admission tests](../../docs/qualification/dec26/cm5-shader-admission/)
+include a shader that passes the vector and fails at a later pixel.
+Real tiles repeat resource checks and still need output verification.
 For v3dv, including CPU-only jobs, each OpenMP thread reads its own
 Linux CPU affinity. Before the transform, every subset of the four
 threads must have at least as many eligible logical CPUs as threads.
@@ -387,11 +394,11 @@ and dispatch.log under arm/vulkan and arm/vulkan-loss in CM5_LAB.
 Guest zero first presents a mismatched compute profile and attempts a
 different slot. The coordinator requires six authenticated workers before
 starting the Mandelbrot application. Each worker checks for the software
-driver and creates the pipeline before connecting. After the CPU map,
+driver and verifies the shader probe before connecting. After the CPU map,
 the workers run the same field through Vulkan. In these test images each
 completed Vulkan dispatch emits its map, offset, length and attempt to
 the VM console after fence completion and readback. The receipt excludes
-input and output words. Preflight probes do not count as dispatches.
+input and output words. Preflight dispatches produce no tile receipts.
 
 In the loss build, guest one powers down during a deliberately corrupted
 partial result. The other five workers must finish all outstanding work

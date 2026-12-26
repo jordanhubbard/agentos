@@ -127,7 +127,7 @@ struct child start_tile(const uint32_t *h, uint32_t stage,
 }
 
 // Exercise the same executable and device setup in a disposable child.
-// Never call application code or submit synthetic inputs to a shader.
+// Only the application's dedicated probe may supply pre-admission vectors.
 int worker_ready(enum pool_mode mode, const uint32_t *shader,
                  uint32_t shader_bytes) {
   uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_MAX_CHUNK};

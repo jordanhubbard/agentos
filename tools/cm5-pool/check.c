@@ -3,6 +3,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+uint32_t pool_shader_probe(uint32_t lane, uint32_t *word) {
+  *word = lane * 0x9e3779b9u + 13u;
+  return *word * 3u + 7u;
+}
+
 uint32_t pool_transform(uint32_t value, uint32_t index) {
   return (value ^ (index * 65537u)) + 11u;
 }

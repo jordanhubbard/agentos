@@ -217,6 +217,21 @@ static void run(const char *name, int rejoin, int stale) {
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
   fclose(f);
   unsigned workers[6];
+  if (!strcmp(name, "probe-tail")) {
+    expect(launch("tail", "worker-0", "0", "probe-tail", shader), 2);
+    ASSERT(occurrences("tail", "compute rejected !memcmp") == 1 &&
+           occurrences("tail", "worker_ready") == 1 && !matches("joined "));
+    cleanup();
+    goto passed;
+  }
+  if (!strcmp(name, "shader-admission")) {
+    expect(launch("mismatch", "worker-0", "0", NULL, shader), 2);
+    ASSERT(occurrences("mismatch", "compute rejected !memcmp") == 1 &&
+           occurrences("mismatch", "worker_ready") == 1 &&
+           !matches("joined ") && !matches("\"map\":"));
+    cleanup();
+    goto passed;
+  }
   int watchdog = !strcmp(name, "timeouts");
   if (watchdog) {
     unsigned probe = launch("probe", "worker-1", "1", "stop-probe", shader);
@@ -546,6 +561,8 @@ int main(int argc, char **argv) {
     return 0;
   }
   bin = "./pool-field";
+  run("shader-admission", 0, 0);
+  shader = "./bad-pixel.spv";
   run("wrong-program", 0, 0);
   shader = "./mandelbrot.spv";
   run("field", 0, 0);
@@ -565,6 +582,7 @@ int main(int argc, char **argv) {
   run("ordinary", 0, 0);
   run("wrong-server", 0, 0);
   bin = argv[1];
+  run("probe-tail", 0, 0);
   run("requests", 0, 0);
   run("bad-header", 0, 0);
   const char *bad[] = {"wrong-compute", "wrong-cpu", "wrong-generated"};

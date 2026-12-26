@@ -20,6 +20,11 @@ static uint32_t escape(uint32_t index) {
   return n;
 }
 
+uint32_t pool_shader_probe(uint32_t lane, uint32_t *word) {
+  *word = lane;
+  return escape(lane);
+}
+
 uint32_t pool_transform(uint32_t offload, uint32_t index) {
   return offload ? index : escape(index);
 }

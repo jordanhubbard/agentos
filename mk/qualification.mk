@@ -644,6 +644,16 @@ build-cm5-pool:
 qualification-cm5-pool: export LP_NUM_THREADS := 1
 qualification-cm5-pool: export OMP_DYNAMIC := FALSE
 qualification-cm5-pool: build-cm5-pool
+	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
+		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c $(CM5_LIBS) -o "$(CM5_BIN)-cpu"
+	@set -eu; dir="$(CM5_LAB)"; rc=0; log="$$dir/no-probe.log"; \
+	$(CM5_RUN) -n 6 "$(CM5_BIN)-cpu" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+	test "$$rc" = 2; test "$$(grep -c 'compute rejected pool_shader_probe' "$$log")" = 6; \
+	grep -Fq 'pool rejected worker resources' "$$log"; \
+	if grep -Fq verified "$$log"; then exit 1; fi; \
+	VK_DRIVER_FILES=/dev/null $(CM5_RUN) -n 6 "$(CM5_BIN)-cpu" software - >"$$dir/cpu.jsonl"; \
+	test "$$(grep -c '"verified":true' "$$dir/cpu.jsonl")" = 6; \
+	printf '{"scenario":"cpu-only-contract","passed":true}\n'
 	@set -eu; dir="$(CM5_LAB)"; \
 	$(CM5_RUN) -n 6 "$(CM5_BIN)" software "$(CM5_SHADER)" >"$$dir/pass.jsonl"; \
 	test "$$(grep -c '"verified":true' "$$dir/pass.jsonl")" -eq 9; \
@@ -708,6 +718,9 @@ build-cm5-network:
 qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: export LP_NUM_THREADS := 1
 qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: export OMP_DYNAMIC := FALSE
 qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: build-cm5-network
+	patch --batch --fuzz=0 -o "$(CM5_LAB)/bad-pixel.spvasm" tools/cm5-pool/mandelbrot.spvasm < tools/cm5-pool/bad-pixel.patch
+	spirv-as --target-env vulkan1.1 "$(CM5_LAB)/bad-pixel.spvasm" -o "$(CM5_LAB)/bad-pixel.spv"
+	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/bad-pixel.spv"
 	$(CM5_NET_CC) -DCM5_POOL_TEST $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net-inject"
 	$(CM5_NET_CC) tools/cm5-pool/test_network.c -o "$(CM5_LAB)/test-network"
 	@set -eu; cd "$(CM5_LAB)"; umask 077; keys=$$(mktemp -d); \

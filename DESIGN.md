@@ -500,6 +500,12 @@ a disposable slot credential. The guest kernel retains access to that key.
 TLS membership conveys no seL4 capability. Native compute admission and
 accelerator isolation remain outside this test.
 
+Hosted Vulkan workers must [verify a full shader dispatch](docs/qualification/dec26/cm5-shader-admission/)
+before joining or rejoining. The application supplies inputs and expected
+words without seeing topology. A passing vector gives no guarantee for
+other inputs. The coordinator independently verifies returned tiles before
+credit. This check assumes trusted local executables and drivers.
+
 The separate [native CPU fixture](docs/qualification/dec26/cm5-native/)
 links the stencil application into a test parent and its pure transform
 into a one-page seL4 child image. The parent schedules one tile at a

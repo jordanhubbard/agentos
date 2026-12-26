@@ -14,6 +14,9 @@
 #include <unistd.h>
 #include <vulkan/vulkan.h>
 
+// CPU-only applications can omit the shader contract.
+#pragma weak pool_shader_probe
+
 #define REQUIRE(expr)                                                          \
   do {                                                                         \
     if (!(expr)) {                                                             \
@@ -25,6 +28,7 @@
 
 static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                      const uint32_t *code, size_t bytes, unsigned probe) {
+  (void)probe; // Used by the stopped-probe fault injection build.
   VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                            .apiVersion = VK_API_VERSION_1_2};
   VkInstanceCreateInfo create = {.sType =
@@ -168,7 +172,7 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
     raise(SIGSTOP);
   }
 #endif
-  if (!probe) {
+  {
     VkCommandPoolCreateInfo cpi = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
         .queueFamilyIndex = family};
@@ -283,11 +287,27 @@ int compute_tile(void) {
     REQUIRE(page->shader_bytes >= 20 &&
             page->shader_bytes <= sizeof(page->shader) &&
             page->shader_bytes % 4 == 0);
+    uint32_t *expected = NULL;
+    if (page->probe) {
+      REQUIRE(pool_shader_probe && n == POOL_MAX_CHUNK);
+      expected = malloc(n * sizeof(*expected));
+      REQUIRE(expected);
+      for (uint32_t i = 0; i < n; ++i)
+        expected[i] = pool_shader_probe(i, &page->data[i]);
+    }
     dispatch(page->mode, page->data, n, page->shader, page->shader_bytes,
              page->probe);
+    if (expected) {
+#ifdef CM5_POOL_TEST
+      const char *inject = getenv("CM5_SUPERVISOR_FAULT");
+      if (inject && !strcmp(inject, "probe-tail"))
+        page->data[n - 1] ^= 1;
+#endif
+      REQUIRE(!memcmp(page->data, expected, n * sizeof(*expected)));
+      free(expected);
+    }
 #ifdef CM5_ARM_VULKAN
-    // Disposable VM serial only. Report completed dispatches, never probe
-    // pipeline creation or application data.
+    // Disposable VM serial only. Keep probes separate from credited work.
     if (!page->probe)
       fprintf(stderr, "CM5_DISPATCH %u %u %u %u\n", page->header[MAP], offset,
               n, page->header[ATTEMPT]);

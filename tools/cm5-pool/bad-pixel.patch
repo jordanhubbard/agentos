@@ -1,0 +1,13 @@
+--- mandelbrot.spvasm
++++ bad-pixel.spvasm
+@@ -35,2 +35,3 @@
+ %threshold = OpConstant %s 67108864
++%bad = OpConstant %u 98304
+ %main = OpFunction %void None %fn
+@@ -73,3 +74,5 @@
+ %done = OpLabel
+-OpStore %address %n
++%hit = OpIEqual %bool %pixel %bad
++%out = OpSelect %u %hit %zero %n
++OpStore %address %out
+ OpReturn
