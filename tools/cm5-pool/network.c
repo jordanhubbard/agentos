@@ -499,6 +499,9 @@ static void join_workers(bool initial) {
   if (capacity || abandoned || rejected > JOIN_LIMIT)
     fprintf(stderr, "admission map=%u rejected=%u capacity=%u incomplete=%u\n",
             generation, rejected, capacity, abandoned);
+  if (initial && live != POOL_NODES)
+    fprintf(stderr, "initial admission denied live=%u rejected=%u map=%u\n",
+            live, rejected, generation);
   if (live != POOL_NODES)
     CHECK(!initial && live >= POOL_NODES - 1);
 }
@@ -831,7 +834,13 @@ static int worker(int fd, struct sockaddr_in *addr) {
   for (;;) {
     uint32_t msg[HEADER_WORDS + 2];
     until = now() + 120000;
-    CHECK(transfer(s, msg, sizeof(msg), false, until));
+    if (!transfer(s, msg, sizeof(msg), false, until)) {
+      fprintf(stderr, "worker %u lost request stream after map %u\n",
+              identity.slot, generation);
+      free(input);
+      drop(s);
+      return 2;
+    }
     const char *reason = admit_request(&accepted, msg);
     if (reason) {
       fprintf(stderr, "rejected request %s\n", reason);

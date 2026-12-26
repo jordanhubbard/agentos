@@ -42,51 +42,7 @@ fn check_case(dir: &Path, field: bool, failed: bool, boots: &mut BTreeSet<String
             == json!({"scenario":format!("arm-{app}-{case}"),"boots":7,"workers":6,"passed":true})
     );
     let cut = failed.then_some(if field { 2 } else { 5 });
-    let mut consoles = Vec::new();
-    for slot in 0..=6 {
-        let guest = fs::read_to_string(dir.join(format!("{slot}.log")))?;
-        let boot = one(&guest, "CM5_BOOT ")?;
-        let id = boot
-            .strip_prefix(&format!("CM5_BOOT {slot} "))
-            .context("slot")?;
-        ensure!(
-            id.len() == 36
-                && id.bytes().enumerate().all(|(i, byte)| match i {
-                    8 | 13 | 18 | 23 => byte == b'-',
-                    _ => byte.is_ascii_hexdigit(),
-                })
-                && boots.insert(id.to_owned()),
-            "duplicate or malformed boot"
-        );
-        ensure!(one(&guest, "CM5_ARCH ")? == "CM5_ARCH aarch64");
-        ensure!(one(&guest, "CM5_LINKS_READY")? == "CM5_LINKS_READY");
-        ensure!(!["Kernel panic", "Oops:", "BUG: soft lockup"]
-            .iter()
-            .any(|s| guest.contains(s)));
-        let victim = failed && slot == 2;
-        if victim {
-            ensure!(!guest.contains("CM5_EXIT") && guest.contains("CM5_WAIT_BOARD_LOSS"));
-            ensure!(receipt(dir, "cut.json")? == json!({"slot":2,"signal":"SIGKILL","status":137}));
-        } else {
-            ensure!(one(&guest, "CM5_EXIT")? == "CM5_EXIT 0");
-        }
-        if slot < 6 {
-            let response = receipt(dir, &format!("console-{slot}.json"))?;
-            ensure!(response["mr"] == json!([0, guest.len(), 0, 0]));
-            let hex: String = guest.bytes().map(|b| format!("{b:02x}")).collect();
-            ensure!(response["data_hex"] == hex);
-            ensure!(one(&guest, "CM5_LINK ")? == format!("CM5_LINK eth0 10.90.{}.2", slot + 1));
-            let board = fs::read_to_string(dir.join(format!("sel4-{slot}.log")))?;
-            one(&board, "guest_vmm|INFO: starting guest at")?;
-            ensure!(board.contains("emulated virtio-net: attached to net_virt"));
-            ensure!(
-                board.contains("HOST_TX: QEMU bus.16 completion observed")
-                    && board.contains("frame(s) from net_virt")
-            );
-            ensure!(board.contains("guest_vmm|INFO: Stopped guest") != victim);
-        }
-        consoles.push(guest);
-    }
+    let consoles = read_consoles(dir, failed, 0, boots)?;
     let root = &consoles[6];
     ensure!(root.contains("reboot: Power down"));
     let rejections = root.lines().filter(|line| line.starts_with("reject "));
@@ -235,4 +191,146 @@ fn reject_changed_receipts() -> Result<()> {
         fs::write(&path, original)?;
     }
     check()
+}
+
+fn read_consoles(
+    dir: &Path,
+    failed: bool,
+    exit: u8,
+    boots: &mut BTreeSet<String>,
+) -> Result<Vec<String>> {
+    let mut consoles = Vec::new();
+    for slot in 0..=6 {
+        let guest = fs::read_to_string(dir.join(format!("{slot}.log")))?;
+        let boot = one(&guest, "CM5_BOOT ")?;
+        let id = boot
+            .strip_prefix(&format!("CM5_BOOT {slot} "))
+            .context("slot")?;
+        ensure!(
+            id.len() == 36
+                && id.bytes().enumerate().all(|(i, byte)| match i {
+                    8 | 13 | 18 | 23 => byte == b'-',
+                    _ => byte.is_ascii_hexdigit(),
+                })
+                && boots.insert(id.to_owned()),
+            "duplicate or malformed boot"
+        );
+        ensure!(one(&guest, "CM5_ARCH ")? == "CM5_ARCH aarch64");
+        ensure!(one(&guest, "CM5_LINKS_READY")? == "CM5_LINKS_READY");
+        ensure!(!["Kernel panic", "Oops:", "BUG: soft lockup"]
+            .iter()
+            .any(|s| guest.contains(s)));
+        let victim = failed && slot == 2;
+        if victim {
+            ensure!(!guest.contains("CM5_EXIT") && guest.contains("CM5_WAIT_BOARD_LOSS"));
+            ensure!(receipt(dir, "cut.json")? == json!({"slot":2,"signal":"SIGKILL","status":137}));
+        } else {
+            ensure!(one(&guest, "CM5_EXIT")? == format!("CM5_EXIT {exit}"));
+        }
+        if slot < 6 {
+            let response = receipt(dir, &format!("console-{slot}.json"))?;
+            ensure!(response["mr"] == json!([0, guest.len(), 0, 0]));
+            let hex: String = guest.bytes().map(|b| format!("{b:02x}")).collect();
+            ensure!(response["data_hex"] == hex);
+            ensure!(one(&guest, "CM5_LINK ")? == format!("CM5_LINK eth0 10.90.{}.2", slot + 1));
+            let board = fs::read_to_string(dir.join(format!("sel4-{slot}.log")))?;
+            one(&board, "guest_vmm|INFO: starting guest at")?;
+            ensure!(board.contains("emulated virtio-net: attached to net_virt"));
+            ensure!(
+                board.contains("HOST_TX: QEMU bus.16 completion observed")
+                    && board.contains("frame(s) from net_virt")
+            );
+            ensure!(board.contains("guest_vmm|INFO: Stopped guest") != victim);
+        }
+        consoles.push(guest);
+    }
+    Ok(consoles)
+}
+
+fn denied(logs: &[String]) -> Result<()> {
+    ensure!(logs.len() == 7);
+    let server = &logs[6];
+    let mut admission = server
+        .lines()
+        .skip_while(|s| *s != "CM5_LINKS_READY")
+        .skip(1);
+    ensure!(admission.next() == Some(r#"{"port":5306}"#));
+    let mut joined = BTreeSet::new();
+    let mut refused = 0;
+    for line in admission.by_ref().take(7) {
+        if line.starts_with("joined ") {
+            ensure!(joined.insert(line));
+        } else if line.starts_with("reject ") {
+            ensure!(line == "reject identity");
+            refused += 1;
+        } else {
+            anyhow::bail!("unexpected admission event {line}");
+        }
+    }
+    ensure!(refused == 2 && joined.len() == 5);
+    ensure!(admission.next() == Some("initial admission denied live=5 rejected=2 map=0"));
+    ensure!(admission.next() == Some("pool stopped at !initial && live >= POOL_NODES - 1"));
+    ensure!(admission.next() == Some("CM5_EXIT 2"));
+    ensure!(admission
+        .next()
+        .is_some_and(|line| line.starts_with('[') && line.ends_with("] reboot: Power down")));
+    ensure!(admission.next().is_none());
+    let welcome =
+        "pool stopped at transfer(s, &welcome, 4, false, until) && welcome == identity.version";
+    for (slot, log) in logs[..6].iter().enumerate() {
+        let mut events = log.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+        if slot == 0 || slot == 2 {
+            ensure!(events.next() == Some(welcome));
+        }
+        if slot == 0 {
+            ensure!(events.next() == Some("CM5_ATTEMPT wrong-slot"));
+        }
+        if slot != 2 {
+            ensure!(joined.contains(format!("joined {slot} after map 0").as_str()));
+            ensure!(
+                events.next().context("missing worker termination")?
+                    == format!("worker {slot} lost request stream after map 0")
+            );
+        }
+        ensure!(events.next() == Some("CM5_EXIT 2") && events.next().is_none());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires six-deny captures"]
+fn replay_denial() -> Result<()> {
+    let dir = std::env::var("CM5_DENIED_CAPTURE")?;
+    let logs = read_consoles(Path::new(&dir), false, 2, &mut BTreeSet::new())?;
+    denied(&logs)?;
+    for (i, from, to) in [
+        (6, "joined 3", "joined 2"),
+        (6, "reject identity", "reject timeout"),
+        (6, "initial admission", "missing admission"),
+        (3, "after map 0", "after map 1"),
+        (6, "CM5_EXIT", "{\"map\":1}\nCM5_EXIT"),
+        (2, "pool stopped", "CM5_DISPATCH 1"),
+    ] {
+        let mut changed = logs.clone();
+        changed[i] = changed[i].replacen(from, to, 1);
+        ensure!(denied(&changed).is_err(), "accepted {to}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires six-deny and six captures"]
+fn replay_denial_pair() -> Result<()> {
+    let path = std::env::var("CM5_SIX_CAPTURE")?;
+    let root = Path::new(&path);
+    let negative = root.join("six-deny");
+    let mut boots = BTreeSet::new();
+    ensure!(
+        receipt(&negative, "result.json")?
+            == json!({"scenario":"six-deny","boots":7,"admitted":5,"maps":0,"passed":true})
+    );
+    denied(&read_consoles(&negative, false, 2, &mut boots)?)?;
+    check_case(&root.join("six"), false, false, &mut boots)?;
+    ensure!(boots.len() == 14);
+    Ok(())
 }

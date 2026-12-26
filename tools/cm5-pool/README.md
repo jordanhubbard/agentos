@@ -745,6 +745,17 @@ To check a fresh completed run, use `make test-cm5-six-receipts` with
 the same CM5_LAB. These tests retain per-guest memory and scheduling
 boundaries. They establish no common address space or hardware GPU pool.
 
+### Refusal before the first map
+
+Use `make -j6 qualification-cm5-six-deny` with the same private lab,
+cross compiler, sysroot and CPU masks as the six-VMM run. During
+six-deny, worker 2 has a freshly issued worker-3 certificate. All
+six links must reach readiness. The test expects the supervisor
+processes to exit with status 2 and their guest kernels to power
+off. It then repeats the ordinary stencil on fresh boards with
+matching identities. The [paired evidence](../../docs/qualification/dec26/cm5-six-deny/)
+can be replayed with `make qualification-cm5-six-deny-replay`.
+
 For reproducible host placement set CM5_QEMU_CPUS to seven
 space-separated CPU lists accepted by taskset. The first six entries
 apply to workers 0–5 and the last to the coordinator. For example,
