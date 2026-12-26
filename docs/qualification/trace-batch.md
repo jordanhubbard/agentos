@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Requester code generation](dec25/trace-funded/README.md) reduced the
+observed approval paths from 119–126 to 72–76 requester instructions
+between STATUS calls. Five of 30 boots met every cost limit. The
+active service remains in use.
+
 [PL011 reply encoding](dec25/trace-reply/README.md) clears unused bytes
 and decodes the STATUS slot after validating the header. The measured
 allowed path fell from 219 to 108 driver instructions. Only five of 30

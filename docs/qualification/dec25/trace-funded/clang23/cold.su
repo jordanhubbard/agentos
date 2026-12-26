@@ -1,0 +1,8 @@
+fresh492/cold.c:1238:pd_main	256	static
+fresh492/cold.c:106:fail	48	static
+fresh492/cold.c:755:run_generation	1424	static
+fresh492/cold.c:266:report_peer	96	static
+fresh492/cold.c:131:report_spawn_failure	64	static
+fresh492/cold.c:165:status_call	16	static
+include/sel4_ipc.h:121:sel4_call	0	static
+include/serial_log.h:66:serial_log_flush	288	static

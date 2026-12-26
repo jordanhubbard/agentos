@@ -1,0 +1,7 @@
+Compare active and caller funding on 646b8501, two different requester
+periods under caller funding, original shares, drivers, authority,
+workload, counters and service semantics. Use matched rotating order
+active, 1250, 2000 then 1250, 2000, active then 2000, active, 1250.
+Require every boot to pass protocol, deadline and direct, batch and
+combined 5%/10% costs plus separate RX before any promotion. Diagnostic
+schedules cannot qualify in ordinary replay. No concurrent test jobs.

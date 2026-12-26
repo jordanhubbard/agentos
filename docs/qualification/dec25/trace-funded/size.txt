@@ -1,0 +1,5 @@
+   text	   data	    bss	    dec	    hex	filename
+  29335	    280	  10408	  40023	   9c57	original.o
+  25481	    280	  10408	  36169	   8d49	cold.o
+  30291	    280	  10408	  40979	   a013	inline.o
+  26073	    280	  10408	  36761	   8f99	both.o

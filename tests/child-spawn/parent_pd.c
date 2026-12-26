@@ -103,7 +103,8 @@ static void park(void)
 /* Report and stop. Every failure in this file is fatal: a partially
  * completed proof that keeps going would let a later marker appear
  * without the earlier one being true. */
-static void fail(const char *message)
+/* Keep the serial failure reporter out of the per-call validation path. */
+static __attribute__((cold, noinline)) void fail(const char *message)
 {
     serial_log_puts(&log_channel, message);
     park();
@@ -161,8 +162,10 @@ static void require_absent(seL4_CPtr cnode, seL4_CPtr slot, unsigned bits)
 }
 
 /* Keep both sides of the timing comparison on the same full-frame path.
- * A short reply can leave stale request words in the IPC buffer. */
-static inline void status_call(const sel4_msg_t *req, sel4_msg_t *rep)
+ * A short reply can leave stale request words in the IPC buffer.
+ * Inline so callers can discard unused decoded fields after checking
+ * all eight wire words. RX and residue checks still use the full reply. */
+static inline __attribute__((always_inline)) void status_call(const sel4_msg_t *req, sel4_msg_t *rep)
 {
     _Static_assert(_SEL4_MR_COUNT == 8 && sizeof(seL4_Word) == 8, "PL011 frame");
     uint32_t slot = serial_log_rd32(req->data, 0);
