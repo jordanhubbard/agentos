@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Short direct records](dec26/trace-short-direct/) reduced observed median
+time after STATUS return. Two candidates missed batch throughput.
+The reader now rejects malformed tags that hid extra producer output.
+
 [Additional requester refills with IRQ binding](dec26/trace-sporadic-irq/)
 missed direct throughput on three of three candidates. Two already
 missed at STATUS return. Paired series now report both direct limits

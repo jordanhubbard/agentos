@@ -7839,10 +7839,18 @@ fn check_pressure_order(log: &str) -> anyhow::Result<()> {
     const FULL: &str = "full fragment";
     const LAST: &str = "last fragment";
     let mut events = log.lines().filter_map(|line| {
-        let msg = line
+        // A broken prefix or missing reset must not hide a duplicate
+        // receipt, raw producer code or loss report from the FIFO check.
+        if !line.contains("[child_spawn_parent]") {
+            return None;
+        }
+        let Some(msg) = line
             .strip_prefix("\x1b[36m")
             .unwrap_or(line)
-            .strip_prefix("[child_spawn_parent]\x1b[0m ")?;
+            .strip_prefix("[child_spawn_parent]\x1b[0m ")
+        else {
+            return Some("malformed producer tag");
+        };
         match msg {
             "pressure collector ready" => Some("ready"),
             "producer reports incomplete writes=0x00000020" => Some("loss"),
