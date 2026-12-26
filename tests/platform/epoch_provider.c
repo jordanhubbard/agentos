@@ -33,12 +33,42 @@ static struct stat gate_id, disk_id;
 #ifdef AOS_LIVE_REPLICA
 #include <libnbd.h>
 #include <pthread.h>
+#include <time.h>
 // All clients of this provider share one authenticated worker lane.
 // Serialize the complete exchange across nbdkit connections. Never
 // acknowledge locally after a broken connection or a remote refusal.
 static struct nbd_handle *replica;
 static pthread_mutex_t lane_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool failed;
+
+// The epoch controller allows three seconds for gate acquisition. Bound
+// remote progress under the same gate, including the first negotiation.
+// A timeout does not imply that the peer discarded the submitted write.
+enum { LANE_MS = 3000 };
+static int64_t now_ms(void) {
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts))
+    return -1;
+  return ts.tv_sec * INT64_C(1000) + ts.tv_nsec / 1000000;
+}
+
+static bool await_lane(int64_t end, int64_t cookie) {
+  for (;;) {
+    int64_t now = now_ms();
+    if (now < 0 || now >= end) {
+      nbdkit_error("replica %s deadline", cookie ? "write" : "handshake");
+      return false;
+    }
+    int done = cookie ? nbd_aio_command_completed(replica, cookie)
+                      : nbd_aio_is_ready(replica);
+    if (done)
+      return done == 1;
+    if (nbd_aio_is_dead(replica) || nbd_aio_is_closed(replica) ||
+        nbd_poll(replica, (int)(end - now)) < 0)
+      return false;
+  }
+}
+
 static bool mirror(const void *data, uint32_t count, uint64_t offset) {
   const char *dir = getenv("AOS_REMOTE_LANES");
   char path[108];
@@ -48,17 +78,29 @@ static bool mirror(const void *data, uint32_t count, uint64_t offset) {
                    source ? "alpha" : "beta");
   if (n <= 0 || n >= (int)sizeof path || pthread_mutex_lock(&lane_lock))
     return false;
+  int64_t start = now_ms();
+  if (start < 0)
+    failed = true;
+  int64_t end = start + LANE_MS;
   if (!replica && !failed) {
     replica = nbd_create();
-    if (!replica || nbd_connect_unix(replica, path) ||
+    if (!replica || nbd_aio_connect_unix(replica, path) || !await_lane(end, 0) ||
         nbd_get_size(replica) != CAPACITY)
       failed = true;
   }
-  if (!failed && nbd_pwrite(replica, data, count, offset, 0))
-    failed = true;
+  if (!failed) {
+    int64_t cookie = nbd_aio_pwrite(replica, data, count, offset,
+                                    NBD_NULL_COMPLETION, 0);
+    failed = cookie <= 0 || !await_lane(end, cookie);
+  }
+  // Retire any outstanding command before returning its borrowed buffer.
+  if (failed && replica) {
+    nbd_close(replica);
+    replica = NULL;
+  }
   bool ok = !failed;
   if (!ok)
-    nbdkit_error("remote write refused at %" PRIu64, offset);
+    nbdkit_error("remote write unconfirmed at %" PRIu64, offset);
   pthread_mutex_unlock(&lane_lock);
   return ok;
 }

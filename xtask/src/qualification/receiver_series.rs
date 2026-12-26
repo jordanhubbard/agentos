@@ -1908,7 +1908,6 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
                 .is_none_or(|r| r["reserved_events"] == reserved),
             "mixed event file modes"
         );
-        row["reserved_events"] = json!(reserved);
         if fenced {
             let (id, order) =
                 fence::check(&pair[0], dir, &row).with_context(|| pair[0].display().to_string())?;
@@ -1916,6 +1915,9 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             orders.insert(order.clone());
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
         }
+        // The remote service saves fp_trial's exact output. Only enrich
+        // the series row after the independent copy has been compared.
+        row["reserved_events"] = json!(reserved);
         ensure!(
             std::env::var_os("AOS_REQUIRE_LIVE").is_none() || row["live"].is_object(),
             "expected live migration"
@@ -2047,6 +2049,29 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
         rows.iter()
             .all(|r| r["live"].is_null() || r["live"]["under_limit"] == true),
         "live deadline missed"
+    );
+    Ok(())
+}
+
+#[test]
+fn replay_matches_saved_transfer_before_series_annotations() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/guest-period");
+    let pairs: Vec<_> = ["b1", "b2", "b3"]
+        .into_iter()
+        .flat_map(|name| {
+            let outer = root.join(name);
+            [outer.clone(), outer.join("guest")]
+        })
+        .collect();
+    check_fp_series(&pairs, true)?;
+    let mut changed = fp_trial(&pairs[1], false)?;
+    changed["application_us"] = json!(changed["application_us"].as_u64().unwrap() + 1);
+    assert_eq!(
+        fence::check(&pairs[0], &pairs[1], &changed)
+            .unwrap_err()
+            .to_string(),
+        "resource copy differs from replay"
     );
     Ok(())
 }

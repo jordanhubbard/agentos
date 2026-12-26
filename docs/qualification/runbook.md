@@ -480,6 +480,22 @@ be exercised by the local board harness.
 
 ### Disk and ownership fault matrix
 
+In the live replica lab, treat a transport timeout as an ambiguous
+write. The [stalled-provider tests](dec26/replica-stall/) cover a
+remote change after the local error. A free gate permits inspection.
+It cannot prove that the remote request stopped.
+
+1. Keep both workloads paused and withhold storage and network grants.
+   Check the provider log for the affected offset and preserve
+   `replica.pending`, the owner record and both histories.
+2. Fence and stop both providers and the remote service before reading
+   either backing file for recovery. Verify process exit and independent
+   revocation receipts. Hold on disagreement or missing evidence.
+3. Use a fresh private root and an independently verified committed
+   snapshot under a new epoch. Never delete the marker to resume the
+   old export or retry a write based solely on its error response.
+   The disposable lab does not automate snapshot selection or regrant.
+
 After installing the handoff and cluster dependencies above, use a
 private checkout with no other board build active. Leave
 `AOS_KEEP_CHECKPOINT` unset unless retaining guest memory is intentional.
