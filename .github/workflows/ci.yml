@@ -1138,19 +1138,20 @@ jobs:
       - name: Install software Vulkan and TLS dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libssl-dev libvulkan-dev mesa-vulkan-drivers spirv-tools
+          sudo apt-get install -y libssl-dev libvulkan-dev mesa-vulkan-drivers spirv-tools vulkan-tools
       - name: Exercise six local TLS workers with software Vulkan
         run: |
           icds=(/usr/share/vulkan/icd.d/lvp*.json)
           test "${#icds[@]}" -eq 1 && test -f "${icds[0]}" || exit 1
           export VK_DRIVER_FILES="${icds[0]}"
+          vulkaninfo --summary
           make test-cm5-jobs test-cm5-revoke GUEST_OS=none CM5_LAB="$RUNNER_TEMP/cm5-recovery"
-      - name: Preserve coordinator diagnostics
+      - name: Preserve recovery diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cm5-recovery
-          path: ${{ runner.temp }}/cm5-recovery/*-root.log
+          path: ${{ runner.temp }}/cm5-recovery/*.log
           if-no-files-found: warn
 
   # ---------------------------------------------------------------------------

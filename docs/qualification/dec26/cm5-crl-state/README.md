@@ -48,7 +48,7 @@ local writers, physical GPUs, cross-host fencing or arbitrary side effects.
 
 Use Linux, OpenSSL, OpenMP, SPIR-V Tools and Mesa lavapipe. Set the ICD
 path to the installed software driver. The two-core [CI rehearsal](ci.log.gz)
-also passed all 65 cases. The workflow retains coordinator logs only.
+also passed all 65 cases. The workflow retains coordinator and worker logs.
 
     export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
     taskset -c 8-15 make test-cm5-jobs test-cm5-revoke GUEST_OS=none CM5_LAB="$(mktemp -d)"
@@ -60,3 +60,8 @@ worker-loss runs](mixed-final.log.gz) passed. The latter use the
 [mixed CPU setup](../cm5-mixed/#reproduction) and check compatibility.
 Only the TLS tests above exercise external policy state.
 All [48 network, membership and buffer regressions](net-final.log.gz) passed.
+
+The [initial hosted trial](https://github.com/jordanhubbard/agentos/actions/runs/51980169350/job/160714565700)
+failed waiting for the first shift24 worker. Only the coordinator's port
+was captured. Subsequent runs include the software driver inventory and
+worker logs for diagnosis.
