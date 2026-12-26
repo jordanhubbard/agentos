@@ -1,0 +1,7 @@
+Run the full qualification-live-fence-series at 22cba6b3, default host compiler
+settings and unchanged guest36 on CPUs 0-15. Require matching measured builds,
+held writes, both withdrawal orders (storage, network, storage), intact memory,
+clock, disk, TCP and authority checks and offline replay. Every application
+and final stop through dispatch must be strictly below 5000000 us and each
+transfer below 60000000 us. Preserve misses and fail the whole series if any
+gate fails. Record cut request timing and dispatch to receipt intervals.

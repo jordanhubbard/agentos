@@ -1,0 +1,59 @@
+22cba6b3ba08543db12911da0c1752720d553c83
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+f6778a42c0e8308017d2b79de825c185824c89d2b1a06c7e1db1f9d4564cb933  docs/qualification/dec26/live-matched/receipts.tar.gz
+aa63485e52b6099d4e95a9fe8100a808fd5a6645129601c81565d4161a4bc9f3  docs/qualification/dec26/live-matched/series.json
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+make qualification-live-fence-series exit 2
+make GUEST_OS=none qualification-check-live-fence exit 2, series.json identical by cmp
+Error: application deadline missed
+t1
+{"phase":"live-runner","sha256":"971f69cee1c3e048ce017197a4b1b30be9180c8840cb8fa75fa93d869c13b01b"}
+{"phase":"live-runner","sha256":"971f69cee1c3e048ce017197a4b1b30be9180c8840cb8fa75fa93d869c13b01b"}
+{"accepted":false,"attempt":1,"console_coalesced":null,"irqs":null,"phase":"source-irq","policy":"fixed","publication":0,"queued":null,"request_us":873152,"span_us":12595,"suspended_us":885747,"timer_hint":0,"withheld":false}
+{"accepted":true,"attempt":2,"console_coalesced":178,"irqs":[],"phase":"source-irq","policy":"fixed","publication":1,"queued":0,"request_us":1366152,"span_us":599029,"suspended_us":1472181,"timer_hint":0,"withheld":false}
+{"elapsed_ms":4411,"phase":"dispatched"}
+{"elapsed_ms":6243,"phase":"application-receipt"}
+a4d8b31ddd40129a35b54f364f3543fa20157550cb428ec6d732bd19a27d3cfb
+7c55cbd0c208e472ed03f7c73c0032fa9a56f59be8123234773792b9946e42d3
+fenced peer=376112 offset=1048576 count=512
+fenced peer=376114 offset=1048576 count=4096
+fenced peer=540594 offset=1048576 count=512
+fenced peer=464319 offset=1048576 count=4096
+[false,0,"remote migration deadline missed, see transfer.json"]
+[true,0,null]
+t2
+{"phase":"live-runner","sha256":"971f69cee1c3e048ce017197a4b1b30be9180c8840cb8fa75fa93d869c13b01b"}
+{"phase":"live-runner","sha256":"971f69cee1c3e048ce017197a4b1b30be9180c8840cb8fa75fa93d869c13b01b"}
+{"accepted":false,"attempt":1,"console_coalesced":null,"irqs":null,"phase":"source-irq","policy":"fixed","publication":0,"queued":null,"request_us":692427,"span_us":13645,"suspended_us":706072,"timer_hint":0,"withheld":false}
+{"accepted":false,"attempt":2,"console_coalesced":173,"irqs":[],"phase":"source-irq","policy":"fixed","publication":11,"queued":0,"request_us":1184180,"span_us":504870,"suspended_us":1197297,"timer_hint":1,"withheld":false}
+{"accepted":false,"attempt":3,"console_coalesced":173,"irqs":[],"phase":"source-irq","policy":"fixed","publication":11,"queued":0,"request_us":1232841,"span_us":541952,"suspended_us":1234379,"timer_hint":3,"withheld":false}
+{"accepted":true,"attempt":4,"console_coalesced":173,"irqs":[],"phase":"source-irq","policy":"fixed","publication":1,"queued":0,"request_us":1658021,"span_us":1073908,"suspended_us":1766335,"timer_hint":0,"withheld":false}
+{"elapsed_ms":4291,"phase":"dispatched"}
+{"elapsed_ms":5775,"phase":"application-receipt"}
+a4d8b31ddd40129a35b54f364f3543fa20157550cb428ec6d732bd19a27d3cfb
+7c55cbd0c208e472ed03f7c73c0032fa9a56f59be8123234773792b9946e42d3
+fenced peer=973107 offset=1048576 count=512
+fenced peer=973109 offset=1048576 count=4096
+fenced peer=1130429 offset=1048576 count=512
+fenced peer=1059787 offset=1048576 count=4096
+[false,0,"remote migration deadline missed, see transfer.json"]
+[true,0,null]
+t3
+{"phase":"live-runner","sha256":"971f69cee1c3e048ce017197a4b1b30be9180c8840cb8fa75fa93d869c13b01b"}
+{"phase":"live-runner","sha256":"971f69cee1c3e048ce017197a4b1b30be9180c8840cb8fa75fa93d869c13b01b"}
+{"accepted":false,"attempt":1,"console_coalesced":null,"irqs":null,"phase":"source-irq","policy":"fixed","publication":0,"queued":null,"request_us":743023,"span_us":11541,"suspended_us":754564,"timer_hint":0,"withheld":false}
+{"accepted":false,"attempt":2,"console_coalesced":177,"irqs":[],"phase":"source-irq","policy":"fixed","publication":11,"queued":0,"request_us":1240006,"span_us":509169,"suspended_us":1252192,"timer_hint":1,"withheld":false}
+{"accepted":true,"attempt":3,"console_coalesced":177,"irqs":[],"phase":"source-irq","policy":"fixed","publication":1,"queued":0,"request_us":1298033,"span_us":654464,"suspended_us":1397487,"timer_hint":0,"withheld":false}
+{"elapsed_ms":4433,"phase":"dispatched"}
+{"elapsed_ms":5958,"phase":"application-receipt"}
+a4d8b31ddd40129a35b54f364f3543fa20157550cb428ec6d732bd19a27d3cfb
+7c55cbd0c208e472ed03f7c73c0032fa9a56f59be8123234773792b9946e42d3
+fenced peer=1568912 offset=1048576 count=512
+fenced peer=1568914 offset=1048576 count=4096
+fenced peer=1731921 offset=1048576 count=512
+fenced peer=1659786 offset=1048576 count=4096
+[false,0,"remote migration deadline missed, see transfer.json"]
+[true,0,null]
