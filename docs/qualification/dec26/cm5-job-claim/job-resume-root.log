@@ -1,0 +1,12 @@
+{"port":36209}
+joined 0 after map 0
+joined 2 after map 0
+joined 4 after map 0
+joined 3 after map 0
+joined 1 after map 0
+joined 5 after map 0
+{"checkpoint_job":"305636b01319a0476f02b9772a5e4b20f1860692f10757f79c7ca255cba9546f"}
+{"resume":1,"restored":6,"pending":0}
+{"map":1,"tiles":6,"retries":0,"completed":[0,0,0,0,0,0]}
+adjacent buffers verified
+{"backend":"software","maps":1,"status":0}

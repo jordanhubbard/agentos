@@ -79,7 +79,8 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_STOP_LAST");
     if (!slot && !strcmp(scenario, "deadline-send"))
       ASSERT(!setenv("CM5_STOP_SEND", "1", 1));
-    if (!slot && !strcmp(scenario, "deadline-accept"))
+    if (!slot && (!strcmp(scenario, "deadline-accept") ||
+                  !strcmp(scenario, "job-seed")))
       ASSERT(!setenv("CM5_STOP_LAST", "1", 1));
     if (!slot && acceptance_test())
       ASSERT(!setenv("CM5_PAUSE_ACCEPTANCE", "1", 1));
@@ -244,6 +245,7 @@ static void expect_eof(int fd, int ms) {
 
 static void flip_word(const char *name);
 #include "test_revocation.h"
+#include "test_job_claim.h"
 
 static void run(const char *name, int rejoin, int stale) {
   scenario = name;
@@ -635,6 +637,8 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("admission map=0 rejected=0 capacity=0 incomplete=3") == 1);
   }
   if (!strcmp(name, "job-seed") || !strcmp(name, "job-resume")) {
+    if (!strcmp(name, "job-seed"))
+      check_fresh_claim(server);
     expect(server, 0);
     ASSERT(matches("adjacent buffers verified") == 1);
     for (int i = 0; i < 6; ++i)
@@ -898,6 +902,7 @@ int main(int argc, char **argv) {
     ASSERT(!mkdir(other, 0700));
     run("roster-mixed", 0, 0);
     ASSERT(!rmdir(other));
+    check_recovered_claim(second_id);
     run("job-resume", 0, 0);
     read_job_id(resumed_id);
     ASSERT(!strcmp(second_id, resumed_id));

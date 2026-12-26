@@ -3,7 +3,8 @@
 #include "queue.h"
 
 // One private directory per deterministic job. The coordinator holds
-// the directory lock for its lifetime. All errors terminate the run.
+// the directory lock and a per-job Linux network namespace claim for
+// its lifetime. All errors terminate the run.
 struct member_roster {
   unsigned char coordinator[32];
   unsigned char workers[POOL_NODES][32];

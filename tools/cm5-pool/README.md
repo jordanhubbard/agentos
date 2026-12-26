@@ -472,7 +472,20 @@ v0.9.0 binary ignores the selector. Use the same updated build throughout
 a pinned job. If enrollment was interrupted before you recorded the ID,
 keep the directory for investigation and submit the pure job afresh.
 The ID is public. It detects accidental substitution of a different job.
-It cannot fence a clone or detect rollback within the same job.
+It cannot detect rollback within the same job.
+
+All updated checkpoint coordinators, including automatic restarts, also
+[claim the job ID](../../docs/qualification/dec26/cm5-job-claim/) in
+their Linux network namespace. An abstract Unix stream socket binds the
+prefix `@agentos.cm5.job.` (initial NUL) followed by the 32 raw ID bytes.
+No process listens on it. A suspended owner retains the claim. If startup
+reports `job already active`, check the original coordinator and namespace.
+Local processes can reserve names and deny service. Do not bypass a
+conflict by switching namespaces or using an old binary. After owner
+exit recover only from the authoritative directory with current policy.
+Other hosts and namespaces need external fencing. A stale copy can still
+start after release and may contain older revocation state. Discard no
+evidence and never run non-repeatable side effects during replay.
 
 The coordinator retains the ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
 exercise cross-job swaps with identical programs and inputs. All records
