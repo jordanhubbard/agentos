@@ -1,0 +1,1 @@
+checkpoint rejected !memcmp(sum, stored, sizeof(sum)) && saved.number > 0 && current->number >= saved.number

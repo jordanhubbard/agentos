@@ -799,12 +799,13 @@ $(CM5_NET_TESTS): build-cm5-network
 		  printf '%s\n' '[ca]' 'default_ca=job' '[job]' 'database=index' 'certificate=ca.pem' \
 		    'private_key=ca.key' 'crlnumber=number' 'default_md=default' 'default_crl_days=1' > ca.cnf; \
 		  openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test -keyout other.key -out other.pem; \
-		  for name in old current conflict fresh foreign expired revoked; do \
+		for name in old current conflict fresh foreign expired revoked local foreign-local expired-local; do \
 		    set --; case $$name in \
 		      conflict) echo 11 > number; set -- -crldays 2;; \
-		      foreign) set -- -cert other.pem -keyfile other.key;; \
-		      expired) set -- -crl_lastupdate 20200101000000Z -crl_nextupdate 20200102000000Z;; \
+			foreign|foreign-local) set -- -cert other.pem -keyfile other.key;; \
+			expired|expired-local) set -- -crl_lastupdate 20200101000000Z -crl_nextupdate 20200102000000Z;; \
 		      revoked) openssl ca -config ca.cnf -revoke worker-0/cert.pem;; \
+			local) openssl ca -config ca.cnf -revoke coordinator/cert.pem;; \
 		    esac; \
 		    openssl ca -config ca.cnf -gencrl "$$@" -out list.pem; \
 		    openssl crl -in list.pem -outform DER -out "$$name.der"; \

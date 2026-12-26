@@ -25,9 +25,11 @@ static void crl_case(const char *name, const char *initial,
   unsigned server = launch("root", "coordinator", NULL, NULL, shader);
   if (!update) {
     expect(server, 2);
+    int policy = !checkpoint[0] || !strcmp(name, "crl-local-start") ||
+                 !strcmp(name, "crl-local-expired") ||
+                 !strcmp(name, "crl-local-foreign");
     ASSERT(!matches("\"port\":") &&
-           matches(checkpoint[0] ? "checkpoint rejected"
-                                 : "revocation policy denied"));
+           matches(policy ? "revocation policy denied" : "checkpoint rejected"));
     goto passed;
   }
   wait_for("\"port\":");
@@ -36,8 +38,9 @@ static void crl_case(const char *name, const char *initial,
   int worker = !strcmp(name, "crl-worker");
   int accept = acceptance_test();
   int resume = !strcmp(name, "crl-resume");
-  int restore = !strcmp(name, "crl-restore");
-  int success = worker || resume || !strcmp(name, "crl-refresh");
+  int restore = !strcmp(name, "crl-restore") || !strcmp(name, "crl-local-live");
+  int success = worker || resume || !strcmp(name, "crl-refresh") ||
+                !strcmp(name, "crl-local-seed");
   unsigned slots[6];
   slots[0] =
       launch("0", "worker-0", "0", worker ? "paused-expiry" : NULL, shader);
@@ -121,4 +124,19 @@ static void test_revocation(void) {
   crl_case("crl-resume", "fresh", "fresh");
   crl_case("crl-restore", "fresh", "revoked");
   crl_case("crl-restore-rollback", "fresh", NULL);
+
+  // A signed withdrawal of the coordinator must survive both restart
+  // and in-flight recovery. Invalid higher numbers must not poison it.
+  ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/local", keys) <
+         (int)sizeof(checkpoint));
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-local-seed", "fresh", "fresh");
+  crl_case("crl-local-foreign", "foreign-local", NULL);
+  crl_case("crl-local-expired", "expired-local", NULL);
+  crl_case("crl-local-live", "fresh", "local");
+  crl_case("crl-local-live-rollback", "fresh", NULL);
+  ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
+         (int)sizeof(checkpoint));
+  crl_case("crl-local-start", "local", NULL);
+  crl_case("crl-local-start-rollback", "revoked", NULL);
 }

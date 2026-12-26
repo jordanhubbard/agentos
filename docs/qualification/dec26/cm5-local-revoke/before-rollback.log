@@ -1,0 +1,2 @@
+{"port":51287}
+pool stopped at !initial && live >= POOL_NODES - 1

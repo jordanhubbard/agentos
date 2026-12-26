@@ -294,11 +294,6 @@ static void setup(const char *directory, const char *mode,
   snprintf(path, sizeof(path), "%s/key.pem", directory);
   CHECK(SSL_CTX_use_PrivateKey_file(context, path, SSL_FILETYPE_PEM) == 1 &&
         SSL_CTX_check_private_key(context));
-  if (!revocation_allowed(SSL_CTX_get_cert_store(context),
-                          SSL_CTX_get0_certificate(context), NULL)) {
-    fprintf(stderr, "revocation policy denied before startup\n");
-    exit(2);
-  }
 }
 
 static const char *validate_hello(SSL *s, const struct hello *h) {
@@ -955,6 +950,19 @@ int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
   setvbuf(stdout, NULL, _IOLBF, 0);
   setup(argv[4], argv[5], argv[6]);
+  if (!revocation_allowed(SSL_CTX_get_cert_store(context),
+                          SSL_CTX_get0_certificate(context), NULL)) {
+    // At startup only an authenticated local withdrawal can set latest
+    // on denial. Lock and advance an existing matching job before exit.
+    // Never enroll a new roster or open a listener on this path.
+    if (server && latest.number && getenv("CM5_CHECKPOINT")) {
+      CHECK(fingerprint(SSL_CTX_get0_certificate(context),
+                        policy.roster.coordinator));
+      checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster, &latest);
+    }
+    fprintf(stderr, "revocation policy denied before startup\n");
+    exit(2);
+  }
 #ifdef CM5_GATEWAY
   CHECK(identity.mode == POOL_SOFTWARE && !shader_bytes);
 #endif

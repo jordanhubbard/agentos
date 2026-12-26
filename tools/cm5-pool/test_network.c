@@ -87,6 +87,7 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_CHECKPOINT");
     unsetenv("CM5_PAUSE_RESTORE");
     if (!slot && (!strcmp(scenario, "crl-restore") ||
+                  !strcmp(scenario, "crl-local-live") ||
                   !strcmp(scenario, "restore-expiry")))
       ASSERT(!setenv("CM5_PAUSE_RESTORE", "1", 1));
     unsetenv("CM5_BUFFER_SHIFT");

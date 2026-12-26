@@ -16,14 +16,22 @@ static const char *crl_path;
 static struct crl_revision latest;
 
 static bool verify_leaf(X509_STORE *store, STACK_OF(X509_CRL) * lists,
-                        X509 *leaf) {
+                        X509 *leaf, bool *revoked) {
   X509_STORE_CTX *ctx = X509_STORE_CTX_new();
   bool valid = false;
   if (ctx && leaf && X509_STORE_CTX_init(ctx, store, leaf, NULL) == 1) {
-    X509_STORE_CTX_set0_crls(ctx, lists);
-    X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_CRL_CHECK);
-    valid = X509_verify_cert(ctx) == 1 &&
-            sk_X509_num(X509_STORE_CTX_get0_chain(ctx)) == 2;
+    if (lists) {
+      X509_STORE_CTX_set0_crls(ctx, lists);
+      X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_CRL_CHECK);
+    }
+    int result = X509_verify_cert(ctx);
+    if (sk_X509_num(X509_STORE_CTX_get0_chain(ctx)) == 2) {
+      valid = result == 1;
+      if (revoked && lists && result == 0 &&
+          X509_STORE_CTX_get_error_depth(ctx) == 0 &&
+          X509_STORE_CTX_get_error(ctx) == X509_V_ERR_CERT_REVOKED)
+        *revoked = true;
+    }
   }
   X509_STORE_CTX_free(ctx);
   return valid;
@@ -52,6 +60,7 @@ static bool revocation_allowed_set(X509_STORE *store, X509 *local,
   ASN1_INTEGER *number =
       crl ? X509_CRL_get_ext_d2i(crl, NID_crl_number, NULL, NULL) : NULL;
   uint64_t serial;
+  bool revoked = false;
   unsigned char digest[32];
   valid =
       crl && cursor == data + st.st_size && number &&
@@ -62,16 +71,18 @@ static bool revocation_allowed_set(X509_STORE *store, X509 *local,
       EVP_Digest(data, st.st_size, digest, NULL, EVP_sha256(), NULL) &&
       (serial != latest.number ||
        !memcmp(latest.hash, digest, sizeof(digest))) &&
-      lists && sk_X509_CRL_push(lists, crl) && verify_leaf(store, lists, local);
-  if (valid) {
-    // Advance even if this authenticated update revokes the peer.
+      lists && sk_X509_CRL_push(lists, crl) &&
+      verify_leaf(store, lists, local, &revoked);
+  // A revoked local leaf must never authorize work. Check its direct
+  // trust path separately before persisting the authenticated denial.
+  if (valid || (revoked && verify_leaf(store, NULL, local, NULL))) {
     if (serial > latest.number) {
       latest.number = serial;
       memcpy(latest.hash, digest, sizeof(digest));
       checkpoint_advance(&latest);
     }
     for (unsigned i = 0; valid && i < count; ++i)
-      valid = verify_leaf(store, lists, peers[i]);
+      valid = verify_leaf(store, lists, peers[i], NULL);
   }
   ASN1_INTEGER_free(number);
   sk_X509_CRL_free(lists);

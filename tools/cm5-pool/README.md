@@ -334,7 +334,12 @@ job. A rejected worker can lose its tile to the existing retry path.
 Credential checks cannot undo already issued requests. A copied key
 remains usable until the corresponding certificate is denied or expires.
 Only a checkpointed coordinator preserves the highest accepted list
-number and digest across restarts. Restore the latest signed list on
+number and digest across restarts. This includes an authenticated list
+that [revokes the coordinator itself](../../docs/qualification/dec26/cm5-local-revoke/).
+On startup it locks an existing matching job to record that denial
+before exiting. A busy lock, damaged directory or failed write can
+prevent persistence. Never rely on a failed startup to distribute policy.
+Restore the latest signed list on
 every participant before restart. Run `make test-cm5-revoke` for the
 [loopback tests](../../docs/qualification/dec26/cm5-revoke/).
 
