@@ -206,6 +206,16 @@ at capacity and incomplete connections closed at window end. See
 The protocol uses little-endian 32-bit words. A tile carries a map
 sequence, offset, count, attempt, stage and input flag. The reply repeats
 the first four fields followed by status and, on success, the output.
+Each worker checks the header before reading a payload. One map on one
+connection permits up to 24 disjoint ranges in any order, with a fixed
+stage and input flag. Changing the attempt cannot authorize overlap.
+Map numbers may jump forward after a restore. Only six zero words
+terminate the stream cleanly. A violation closes that connection.
+The native gateway additionally limits input to six CPU stencil maps,
+96 words per request and 2303 points. These checks do not survive a
+reconnect or coordinate ownership across workers. Retries still need
+pure operations. See [request tests](../../docs/qualification/dec26/cm5-ranges/).
+
 Only a complete matched reply reaches the application array. A broken
 connection or 30-second tile timeout discards the partial buffer and
 permits one retry from the original input on another supervisor. Frames

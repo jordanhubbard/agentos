@@ -23,7 +23,7 @@ _Static_assert(AOS_LINK_POINTS == TILES * AOS_LINK_WORDS - 1,
 static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
-static int loss, unacked;
+static int loss, unacked, requests;
 #define TEST(x)                                                                \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -187,6 +187,17 @@ static void verify(void) {
     TEST(matches(serial, "RX delivered from net_pd") == 1);
 #endif
     TEST(matches(log, "replay denied") == 1);
+    if (requests) {
+      char receipt[64];
+      snprintf(receipt, sizeof(receipt), "header rejected slot %u", i);
+      TEST(matches("root.log", receipt) == 1);
+      const char *reason = i < 2   ? "overlap"
+                           : i < 5 ? "board bounds"
+                                   : "finish";
+      snprintf(receipt, sizeof(receipt), "rejected request %s", reason);
+      TEST(matches(log, receipt) == 1 &&
+           matches(log, "rejected request ") == 1);
+    }
     TEST(!matches(serial, "[child-spawn-parent] FAIL"));
     FILE *f = fopen(log, "r");
     TEST(f);
@@ -235,13 +246,15 @@ static void verify(void) {
       TEST((maps[j] != 0) == (!dead || j < 4));
     TEST(matches(serial, AOS_LINK_RESULT) == total);
     snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
-    TEST(matches(serial, done) == (unsigned)!dead);
+    TEST(matches(serial, done) == (unsigned)!(dead || requests));
+    if (requests)
+      TEST(!matches(serial, AOS_LINK_DONE));
 #ifdef CM5_NET_PROBE
     TEST(!dead);
     verify_fault(serial, done);
 #endif
 #ifdef CM5_ETHERNET
-    capture_close(wire, total, dead);
+    capture_close(wire, total, dead || requests);
 #endif
   }
   TEST(retries == (unsigned)loss);
@@ -259,9 +272,10 @@ static long long monotonic_ms(void) {
 static void select_case(const char *name) {
 #ifdef CM5_AUTH
   unacked = !strcmp(name, "unacked");
+  requests = !strcmp(name, "requests");
 #endif
   loss = unacked || !strcmp(name, "loss");
-  TEST(loss || !strcmp(name, "normal"));
+  TEST(loss || requests || !strcmp(name, "normal"));
 }
 int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "--verify")) {
@@ -278,6 +292,7 @@ int main(int argc, char **argv) {
   unsetenv("CM5_WORKER_DIGESTS");
   unsetenv("CM5_CUT_BOARD");
   unsetenv("CM5_CUT_GATEWAY");
+  unsetenv("CM5_TEST_HEADERS");
   long long started = monotonic_ms(), cut = 0;
   char loader[4096], image[4096];
   TEST(snprintf(loader, sizeof(loader), "loader,file=%s/loader.elf,cpu-num=0",
@@ -386,7 +401,10 @@ int main(int argc, char **argv) {
   snprintf(ca, sizeof(ca), "%s/coordinator", keys);
   char *server[] = {"../gateway", "coordinator", "127.0.0.1", "0",
                     ca,           "software",    "-",         NULL};
+  if (requests)
+    TEST(!setenv("CM5_TEST_HEADERS", "1", 1));
   root = start("root.log", server, -1);
+  unsetenv("CM5_TEST_HEADERS");
   for (int j = 0; j < 500 && !matches("root.log", "\"port\":"); j++)
     usleep(10000);
   FILE *f = fopen("root.log", "r");
@@ -436,7 +454,7 @@ int main(int argc, char **argv) {
   long long end = monotonic_ms();
   for (int i = 0; i < N; i++)
     if (worker[i])
-      expect(worker + i, 0);
+      expect(worker + i, requests ? 2 : 0);
 #ifdef CM5_NET_PROBE
   for (int i = 0; i < N; i++) {
     char serial[64];

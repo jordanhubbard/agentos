@@ -573,6 +573,51 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
 #include "gateway.h"
 #endif
 
+// One authenticated stream can skip maps, e.g. after checkpoint restore.
+// Track the current map only. A failed tile retries on a different worker.
+struct assignments {
+  uint32_t map, stage, input, count;
+  struct {
+    uint32_t start, end;
+  } ranges[POOL_TILES];
+};
+
+static const char *admit_request(struct assignments *a, const uint32_t *msg) {
+  uint32_t map = msg[MAP], start = msg[OFFSET], n = msg[LENGTH];
+  uint32_t stage = msg[HEADER_WORDS], input = msg[HEADER_WORDS + 1];
+  if (!map)
+    return start || n || msg[ATTEMPT] || stage || input ? "finish" : NULL;
+  if (map < a->map)
+    return "stale";
+  if (n < POOL_CORES || n > POOL_MAX_CHUNK ||
+      start > POOL_MAX_CHUNK * POOL_NODES - n || msg[ATTEMPT] > 1)
+    return "bounds";
+  if (input > 1 ||
+      (stage != CPU_ONLY && (stage != CPU_THEN_COMPUTE || !shader_bytes)))
+    return "profile";
+#ifdef CM5_GATEWAY
+  if (!input || stage != CPU_ONLY)
+    return "profile";
+  if (map > AOS_LINK_MAPS || n > AOS_LINK_WORDS || start > AOS_LINK_POINTS - n)
+    return "board bounds";
+#endif
+  if (map != a->map) {
+    a->map = map;
+    a->stage = stage;
+    a->input = input;
+    a->count = 0;
+  } else if (stage != a->stage || input != a->input)
+    return "profile";
+  if (a->count == POOL_TILES)
+    return "limit";
+  for (unsigned i = 0; i < a->count; ++i)
+    if (start < a->ranges[i].end && a->ranges[i].start < start + n)
+      return "overlap";
+  a->ranges[a->count].start = start;
+  a->ranges[a->count++].end = start + n;
+  return NULL;
+}
+
 static int worker(int fd, struct sockaddr_in *addr) {
   int64_t until = now() + HELLO_MS;
 #ifdef CM5_POOL_TEST
@@ -621,18 +666,24 @@ static int worker(int fd, struct sockaddr_in *addr) {
   CHECK(transfer(s, &welcome, 4, false, until) && welcome == WIRE_VERSION);
   uint32_t *input = malloc(POOL_MAX_CHUNK * 4);
   CHECK(input);
+  struct assignments accepted = {0};
   for (;;) {
     uint32_t msg[HEADER_WORDS + 2];
     until = now() + 120000;
     CHECK(transfer(s, msg, sizeof(msg), false, until));
+    const char *reason = admit_request(&accepted, msg);
+    if (reason) {
+      fprintf(stderr, "rejected request %s\n", reason);
+      free(input);
+      drop(s);
+      return 2;
+    }
     if (!msg[MAP])
       break;
-    const unsigned n = msg[LENGTH], stage = msg[HEADER_WORDS],
-                   has_input = msg[HEADER_WORDS + 1];
-    CHECK(msg[MAP] >= generation && n >= POOL_CORES && n <= POOL_MAX_CHUNK &&
-          msg[OFFSET] <= POOL_MAX_CHUNK * POOL_NODES - n && msg[ATTEMPT] <= 1 &&
-          has_input <= 1);
-    CHECK(stage == CPU_ONLY || (stage == CPU_THEN_COMPUTE && shader_bytes));
+    const unsigned n = msg[LENGTH], has_input = msg[HEADER_WORDS + 1];
+#ifndef CM5_GATEWAY
+    const unsigned stage = msg[HEADER_WORDS];
+#endif
     generation = msg[MAP];
 #ifdef CM5_POOL_TEST
     if (stop_input && generation == 5) {
@@ -645,7 +696,6 @@ static int worker(int fd, struct sockaddr_in *addr) {
     if (has_input)
       CHECK(transfer(s, input, n * 4, false, until));
 #ifdef CM5_GATEWAY
-    CHECK(has_input && stage == CPU_ONLY);
     board_tile(msg, input);
     msg[HEADER_WORDS] = 0;
     CHECK(transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until));
@@ -700,6 +750,10 @@ static int worker(int fd, struct sockaddr_in *addr) {
   return 0;
 }
 
+#ifdef CM5_POOL_TEST
+#include "test_requests.h"
+#endif
+
 static unsigned number(const char *text, unsigned max) {
   char *end;
   unsigned long v = strtoul(text, &end, 10);
@@ -735,11 +789,39 @@ int main(int argc, char **argv) {
     CHECK(!getsockname(fd, (struct sockaddr *)&addr, &len));
     printf("{\"port\":%u}\n", ntohs(addr.sin_port));
     join_workers(true);
+#ifdef CM5_POOL_TEST
+    const char *scenario = getenv("CM5_INVALID_REQUESTS");
+    if (scenario) {
+      rc = test_requests(scenario);
+      close(fd);
+      SSL_CTX_free(context);
+      return rc;
+    }
+#endif
     rc = pool_main();
     uint32_t finish[HEADER_WORDS + 2] = {0};
     for (int i = 0; i < POOL_NODES; i++)
       if (peers[i].tls) {
-        transfer(peers[i].tls, finish, sizeof(finish), true, now() + 1000);
+#if defined(CM5_GATEWAY) && defined(CM5_AUTH)
+        // Signed QEMU fixture only. Send headers without payloads so any
+        // worker that starts reading data fails the rejection test.
+        if (getenv("CM5_TEST_HEADERS")) {
+          const uint32_t bad[][HEADER_WORDS + 2] = {
+              {6, 0, 96, 1, CPU_ONLY, 1}, {6, 95, 4, 0, CPU_ONLY, 1},
+              {6, 0, 97, 0, CPU_ONLY, 1}, {6, 2300, 4, 0, CPU_ONLY, 1},
+              {7, 0, 4, 0, CPU_ONLY, 1},  {0, 0, 0, 0, 0, 1},
+          };
+          memcpy(finish, bad[i], sizeof(finish));
+          CHECK(transfer(peers[i].tls, finish, sizeof(finish), true,
+                         now() + 1000));
+          unsigned char byte;
+          int64_t until = now() + 5000;
+          CHECK(!transfer(peers[i].tls, &byte, 1, false, until) &&
+                now() < until);
+          printf("header rejected slot %d\n", i);
+        } else
+#endif
+          transfer(peers[i].tls, finish, sizeof(finish), true, now() + 1000);
         drop(peers[i].tls);
       }
     close(fd);

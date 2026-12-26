@@ -6,7 +6,8 @@ static struct aos_signed_request first;
 static void check_boot_packet(const struct aos_signed_request *current) {
   struct aos_signed_request original;
   char path[64];
-  snprintf(path, sizeof(path), "../normal/first-%u.bin", capture_slot);
+  snprintf(path, sizeof(path), "%sfirst-%u.bin", loss ? "../normal/" : "",
+           capture_slot);
   FILE *file = fopen(path, "rb");
   TEST(file && fread(&original, sizeof(original), 1, file) == 1 &&
        !fclose(file));

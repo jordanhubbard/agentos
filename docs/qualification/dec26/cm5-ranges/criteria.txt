@@ -1,0 +1,13 @@
+Use the six real mutually authenticated Linux worker sessions. Verify a
+first generated CPU tile at each worker, then try duplicate execution
+with a new attempt, partial overlap, stage drift, input drift, a malformed
+stop and a 25th disjoint assignment in one map. Require explicit refusal
+before payload consumption or dispatch. Preserve skipped generations,
+disjoint out-of-order work, legitimate retries, clean shutdown, restart,
+GPU work and six-board signed gateway recovery. Bound state per connection.
+
+Signed gateway extension: after all 144 stencil tiles, replace the six
+clean stop headers with one invalid header per gateway. Require each to
+exit 2 with the precise reason before any payload read, no normal end
+frame and no additional request or execution in signed captures and UART
+logs. Fail replay if a rejection is removed. Preserve ordinary clean end.

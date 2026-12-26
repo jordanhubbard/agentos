@@ -704,10 +704,10 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-.PHONY: test-cm5-same-boot test-cm5-timeouts
-qualification-cm5-network test-cm5-same-boot test-cm5-timeouts: export LP_NUM_THREADS := 1
-qualification-cm5-network test-cm5-same-boot test-cm5-timeouts: export OMP_DYNAMIC := FALSE
-qualification-cm5-network test-cm5-same-boot test-cm5-timeouts: build-cm5-network
+.PHONY: test-cm5-same-boot test-cm5-timeouts test-cm5-requests
+qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: export LP_NUM_THREADS := 1
+qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: export OMP_DYNAMIC := FALSE
+qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests: build-cm5-network
 	$(CM5_NET_CC) -DCM5_POOL_TEST $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net-inject"
 	$(CM5_NET_CC) tools/cm5-pool/test_network.c -o "$(CM5_LAB)/test-network"
 	@set -eu; cd "$(CM5_LAB)"; umask 077; keys=$$(mktemp -d); \
@@ -724,10 +724,11 @@ qualification-cm5-network test-cm5-same-boot test-cm5-timeouts: build-cm5-networ
 		openssl x509 -req -days 1 "$$@" -in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
 	done; \
 	sha256sum pool-net-inject pool-net pool-net-inject pool-net-inject pool-net-inject pool-net-inject | cut -d" " -f1 >"$$keys/repinned"; \
+	sha256sum pool-net pool-net pool-net pool-net pool-net pool-net | cut -d" " -f1 >"$$keys/ordinary"; \
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(if $(filter test-cm5-same-boot,$@),same-boot,$(if $(filter test-cm5-timeouts,$@),timeouts))
+	timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(patsubst test-cm5-%,%,$(filter test-cm5-%,$@))
 
 # Independent AArch64 Linux guests. Each wire is a private Unix socket.
 CM5_ARM_CC ?= aarch64-linux-gnu-gcc --sysroot=$(abspath $(CM5_ARM_SYSROOT))
@@ -1033,23 +1034,36 @@ test-cm5-native-pool:
 			-in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
 	done; \
 	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
-	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked)); do \
+	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests)); do \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
 		(cd "$$mode"; ../run "$$keys" "$(CM5_NATIVE_BOARD)" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
-	done; sha256sum -c images.sha256
+	done; sha256sum -c images.sha256; \
+	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests)); do \
+		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
+	done
 
 # Replay the public signed captures without boot credentials or QEMU.
-.PHONY: qualification-cm5-unacked-replay qualification-cm5-idle-replay
-qualification-cm5-unacked-replay qualification-cm5-idle-replay:
+.PHONY: qualification-cm5-unacked-replay qualification-cm5-idle-replay qualification-cm5-ranges-replay
+qualification-cm5-unacked-replay qualification-cm5-idle-replay qualification-cm5-ranges-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_ETHERNET -DCM5_AUTH \
 		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
 	tar -xzf docs/qualification/dec26/$(patsubst qualification-%-replay,%,$@)/receipts.tar.gz -C "$$work"; \
 	cd "$$work"; \
-	for mode in normal loss unacked; do \
+	for mode in normal loss unacked $(if $(filter qualification-cm5-ranges-replay,$@),requests); do \
 		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
 		printf '{"case":"%s","verified":true}\n' "$$mode"; \
 	done; \
+	if test "$@" = qualification-cm5-ranges-replay; then \
+		cp requests/link-2.pcap saved; printf x >>requests/link-2.pcap; \
+		rc=0; (cd requests; timeout -k 2 15 ../run --verify requests) >error 2>&1 || rc=$$?; \
+		test "$$rc" = 1 && grep -Fq 'fgetc(f) == EOF' error || exit 1; \
+		mv saved requests/link-2.pcap; \
+		sed -i '/^rejected request /d' requests/worker-3.log; \
+		rc=0; (cd requests; timeout -k 2 15 ../run --verify requests) >error 2>&1 || rc=$$?; \
+		test "$$rc" = 1 && grep -Fq 'matches(log, receipt)' error || exit 1; \
+		printf '{"missing_refusal_rejected":true,"trailing_wire_byte_rejected":true}\n'; \
+	fi; \
 	cd unacked; cp root.log original; \
 	sed '/^{"map":5,/s/"completed":\[[^]]*\]/"completed":[0,0,24,0,0,0]/' original >root.log; \
 	rc=0; timeout -k 2 15 ../run --verify unacked >error 2>&1 || rc=$$?; \

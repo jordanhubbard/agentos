@@ -34,6 +34,9 @@ static void cleanup(void) {
       waitpid(pids[i], NULL, 0);
     }
 }
+static int request_test(void) {
+  return !strcmp(scenario, "requests") || !strcmp(scenario, "bad-header");
+}
 static unsigned launch(const char *label, const char *id, const char *slot,
                        const char *fault, const char *program) {
   ASSERT(children < 20);
@@ -49,16 +52,23 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!freopen(log, "w", stdout) || dup2(1, 2) < 0)
       _exit(99);
     unsetenv("CM5_SUPERVISOR_FAULT");
+    unsetenv("CM5_INVALID_REQUESTS");
+    if (!slot && request_test())
+      ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
     unsetenv("CM5_WORKER_DIGESTS");
-    if (!slot &&
-        (!strcmp(scenario, "repinned") || !strcmp(scenario, "malformed"))) {
+    if (!slot && (request_test() || !strcmp(scenario, "repinned") ||
+                  !strcmp(scenario, "malformed"))) {
       char manifest[4096];
-      const char *base = !strcmp(scenario, "repinned") ? scenario : label;
+      const char *base = request_test()                  ? "ordinary"
+                         : !strcmp(scenario, "repinned") ? scenario
+                                                         : label;
       ASSERT(snprintf(manifest, sizeof(manifest), "%s/%s", keys, base) <
              (int)sizeof(manifest));
       ASSERT(!setenv("CM5_WORKER_DIGESTS", manifest, 1));
     }
+    if (slot && request_test())
+      bin = "./pool-net";
     if (slot && !strcmp(scenario, "repinned") &&
         (!strcmp(slot, "1") || !strcmp(label, "misplaced")))
       bin = "./pool-net";
@@ -331,6 +341,23 @@ static void run(const char *name, int rejoin, int stale) {
     }
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
   }
+  if (request_test()) {
+    const char *conflict[] = {"overlap", "overlap", "profile",
+                              "profile", "finish",  "limit"};
+    const char *malformed[] = {"stale",  "bounds", "bounds",
+                               "bounds", "bounds", "profile"};
+    const char **reason = !strcmp(name, "requests") ? conflict : malformed;
+    expect(server, 0);
+    ASSERT(matches("verified 41 generated tiles") == 1 &&
+           matches("answered=0") == 6);
+    for (unsigned i = 0; i < 6; ++i) {
+      char label[] = {(char)('0' + i), 0}, expected[64];
+      expect(workers[i], 2);
+      snprintf(expected, sizeof(expected), "rejected request %s", reason[i]);
+      ASSERT(occurrences(label, expected) == 1);
+    }
+    goto passed;
+  }
   if (vacant) {
     expect(server, 2);
     ASSERT(matches("joined ") == 6 &&
@@ -493,6 +520,7 @@ static void flip_word(void) {
 }
 int main(int argc, char **argv) {
   ASSERT(argc == 4 || (argc == 5 && (!strcmp(argv[4], "same-boot") ||
+                                     !strcmp(argv[4], "requests") ||
                                      !strcmp(argv[4], "timeouts"))));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
@@ -500,6 +528,12 @@ int main(int argc, char **argv) {
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5 && !strcmp(argv[4], "requests")) {
+    bin = argv[1];
+    run("requests", 0, 0);
+    run("bad-header", 0, 0);
+    return 0;
+  }
   if (argc == 5 && !strcmp(argv[4], "timeouts")) {
     bin = argv[1];
     run("timeouts", 0, 0);
@@ -531,6 +565,8 @@ int main(int argc, char **argv) {
   run("ordinary", 0, 0);
   run("wrong-server", 0, 0);
   bin = argv[1];
+  run("requests", 0, 0);
+  run("bad-header", 0, 0);
   const char *bad[] = {"wrong-compute", "wrong-cpu", "wrong-generated"};
   for (unsigned i = 0; i < 3; i++) {
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/%s", keys, bad[i]) <

@@ -28,7 +28,9 @@ static void board_frame(const struct aos_link_request *req, int probe) {
     const char *previous = getenv("CM5_PRIOR_BOOT");
     CHECK(previous);
     char path[64];
-    snprintf(path, sizeof(path), "../normal/first-%u.bin", identity.slot);
+    // Only the cross-boot probe reads another case's evidence.
+    snprintf(path, sizeof(path), "%sfirst-%u.bin",
+             probe == 7 ? "../normal/" : "", identity.slot);
     if (probe == 7) {
       FILE *f = fopen(path, "rb");
       CHECK(f && fread(&packet, sizeof(packet), 1, f) == 1 && !fclose(f));
