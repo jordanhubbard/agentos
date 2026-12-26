@@ -30,7 +30,7 @@ _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
       exit(2);                                                                 \
     }                                                                          \
   } while (0)
-enum { WIRE_VERSION = 1, DEADLINE = 30000, HELLO_MS = 3000 };
+enum { WIRE_VERSION = 1, DEADLINE = 30000, HELLO_MS = 3000, SEND_MS = 3000 };
 struct hello {
   uint32_t version, mode, slot;
   unsigned char binary[32], program[32], boot[36];
@@ -39,7 +39,9 @@ _Static_assert(sizeof(struct hello) == 112, "hello layout");
 struct peer {
   SSL *tls;
   unsigned char boot[36];
-  int64_t expires;
+  int64_t expires, write_until;
+  uint32_t request[HEADER_WORDS + 2];
+  size_t sent;
   short events;
   size_t used;
   uint32_t reply[HEADER_WORDS + 1 + POOL_MAX_CHUNK];
@@ -369,19 +371,56 @@ static void lost(struct work_queue *q, unsigned i) {
   peers[i].tls = NULL;
   CHECK(retire_tile(q, &q->slots[i], false));
 }
-static bool request(struct peer *p, struct slot *s, enum pool_stage stage,
+static void request(struct peer *p, struct slot *s, enum pool_stage stage,
                     const uint32_t *input) {
-  uint32_t msg[HEADER_WORDS + 2];
-  memcpy(msg, s->h, sizeof(s->h));
-  msg[HEADER_WORDS] = stage;
-  msg[HEADER_WORDS + 1] = input != NULL;
-  p->used = 0;
+#ifdef CM5_POOL_TEST
+  if (p == peers + 1 && generation == 5 && getenv("CM5_SMALL_SEND")) {
+    int size = 2048;
+    CHECK(!setsockopt(SSL_get_fd(p->tls), SOL_SOCKET, SO_SNDBUF, &size,
+                      sizeof(size)));
+  }
+#endif
+  memcpy(p->request, s->h, sizeof(s->h));
+  p->request[HEADER_WORDS] = stage;
+  p->request[HEADER_WORDS + 1] = input != NULL;
+  p->used = p->sent = 0;
+  p->events = POLLOUT;
+  int64_t start = now();
+  p->expires = start + DEADLINE;
+  p->write_until = start + SEND_MS;
+}
+
+static int64_t deadline(const struct peer *p) {
+  return p->write_until ? p->write_until : p->expires;
+}
+
+// Preserve the exact buffer and length across OpenSSL WANT retries.
+static bool transmit(struct peer *p, const uint32_t *input) {
+  size_t header = sizeof(p->request);
+  size_t end = header + (input ? p->request[LENGTH] * sizeof(*input) : 0);
+  while (p->sent < end) {
+    if (now() >= p->write_until)
+      return false;
+    bool first = p->sent < header;
+    const unsigned char *data =
+        first ? (const unsigned char *)p->request + p->sent
+              : (const unsigned char *)(input + p->request[OFFSET]) +
+                    (p->sent - header);
+    ERR_clear_error();
+    int n = SSL_write(p->tls, data, (first ? header : end) - p->sent);
+    if (n > 0) {
+      p->sent += n;
+      continue;
+    }
+    int e = SSL_get_error(p->tls, n);
+    if (e != SSL_ERROR_WANT_READ && e != SSL_ERROR_WANT_WRITE)
+      return false;
+    p->events = e == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT;
+    return true;
+  }
+  p->write_until = 0;
   p->events = POLLIN;
-  p->expires = now() + DEADLINE;
-  int64_t until = now() + 3000;
-  return transfer(p->tls, msg, sizeof(msg), true, until) &&
-         (!input || transfer(p->tls, (void *)(input + s->h[OFFSET]),
-                             s->h[LENGTH] * 4, true, until));
+  return true;
 }
 
 // Keep partial frames private to the connection. A paused worker must not
@@ -454,10 +493,8 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
       fds[i] = (struct pollfd){-1, POLLIN, 0};
       if (!p->tls)
         continue;
-      if (assign_tile(&q, s) && !request(p, s, stage, input)) {
-        lost(&q, i);
-        continue;
-      }
+      if (assign_tile(&q, s))
+        request(p, s, stage, input);
       live++;
       eligible += !s->offline;
       if (!s->h[LENGTH])
@@ -465,13 +502,11 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
       fds[i].fd = SSL_get_fd(p->tls);
       fds[i].events = p->events;
       busy++;
-      if (p->expires < limit)
-        limit = p->expires;
+      if (deadline(p) < limit)
+        limit = deadline(p);
     }
     CHECK(live >= POOL_NODES - 1 && eligible);
-    // A write failure on the last slot may have requeued the only tile.
-    if (!busy)
-      continue;
+    CHECK(busy);
     int64_t left = limit - now();
     int rc = poll(fds, POOL_NODES, left > 0 ? left : 0);
     if (rc < 0 && errno == EINTR)
@@ -479,10 +514,19 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
     CHECK(rc >= 0);
     for (unsigned i = 0; i < POOL_NODES; i++) {
       struct peer *p = &peers[i];
-      if (fds[i].fd < 0 || (!fds[i].revents && now() < p->expires))
+      if (fds[i].fd < 0 || (!fds[i].revents && now() < deadline(p)))
         continue;
-      progress(&q, i, output);
+      if (p->write_until && !transmit(p, input)) {
+        fprintf(stderr, "request failed slot %u map %u at %u completed tiles\n",
+                i, generation, q.done);
+        lost(&q, i);
+      } else if (!p->write_until)
+        progress(&q, i, output);
     }
+#ifdef CM5_POOL_TEST
+    if (generation == 5 && peers[1].tls && peers[1].write_until && q.done == 23)
+      fprintf(stderr, "sending at 23 completed tiles\n");
+#endif
 #ifdef CM5_BOARD_LOSS
     // Synchronize the external power cut with actual coordinator state.
     const struct slot *victim = &q.slots[2];
@@ -508,6 +552,14 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
 
 static int worker(int fd, struct sockaddr_in *addr) {
   int64_t until = now() + HELLO_MS;
+#ifdef CM5_POOL_TEST
+  const char *join_fault = getenv("CM5_SUPERVISOR_FAULT");
+  bool stop_input = join_fault && !strcmp(join_fault, "blocked-send");
+  if (stop_input) {
+    int size = 2048;
+    CHECK(!setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)));
+  }
+#endif
   int rc = connect(fd, (struct sockaddr *)addr, sizeof(*addr));
   if (rc < 0) {
     CHECK(errno == EINPROGRESS && await(fd, POLLOUT, until));
@@ -520,7 +572,6 @@ static int worker(int fd, struct sockaddr_in *addr) {
   CHECK(handshake(s, until));
   size_t sent = 0;
 #ifdef CM5_POOL_TEST
-  const char *join_fault = getenv("CM5_SUPERVISOR_FAULT");
   if (join_fault && (!strcmp(join_fault, "partial-hello") ||
                      !strcmp(join_fault, "split-hello"))) {
     sent = sizeof(identity) - 1;
@@ -560,6 +611,13 @@ static int worker(int fd, struct sockaddr_in *addr) {
           has_input <= 1);
     CHECK(stage == CPU_ONLY || (stage == CPU_THEN_COMPUTE && shader_bytes));
     generation = msg[MAP];
+#ifdef CM5_POOL_TEST
+    if (stop_input && generation == 5) {
+      CHECK(has_input && msg[OFFSET] == 8193);
+      fprintf(stderr, "stopped before payload\n");
+      raise(SIGSTOP);
+    }
+#endif
     until = now() + DEADLINE;
     if (has_input)
       CHECK(transfer(s, input, n * 4, false, until));

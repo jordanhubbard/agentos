@@ -159,7 +159,12 @@ the first four fields followed by status and, on success, the output.
 Only a complete matched reply reaches the application array. A broken
 connection or 30-second tile timeout discards the partial buffer and
 permits one retry from the original input on another supervisor. Frames
-are bounded and writes have a three-second deadline. Workers exit after
+are bounded. Each coordinator request has a three-second send deadline
+inside its tile deadline. The coordinator polls sends and replies together
+so a worker that stops reading cannot hold up the other sockets. Keep
+input unchanged until return. Synchronous checkpoint I/O can still stall
+all connections. See the [send stall tests](../../docs/qualification/dec26/cm5-transmit/).
+Workers exit after
 120 seconds without a request. Optional local checkpoints support manual
 restart. A partition can leave the old computation running. Use only
 pure tasks, never writes to shared external resources.

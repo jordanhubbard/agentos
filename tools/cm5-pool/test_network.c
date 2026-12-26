@@ -76,6 +76,11 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       if (!strcmp(scenario, "changed"))
         ASSERT(!setenv("CM5_CHANGED_INPUT", "1", 1));
     }
+    if (!slot &&
+        (!strcmp(scenario, "blocked-send") || !strcmp(scenario, "resume-send")))
+      setenv("CM5_SMALL_SEND", "1", 1);
+    else
+      unsetenv("CM5_SMALL_SEND");
     if (fault)
       setenv("CM5_SUPERVISOR_FAULT", fault, 1);
     if (!strcmp(label, "no-icd") || !strcmp(program, "-"))
@@ -177,7 +182,9 @@ static void expect_eof(int fd, int ms) {
 static void run(const char *name, int rejoin, int stale) {
   scenario = name;
   int wrong = !strcmp(name, "wrong-server");
-  int paused = !strcmp(name, "pause");
+  int backpressure = !strcmp(name, "blocked-send");
+  int resume_send = !strcmp(name, "resume-send");
+  int paused = backpressure || !strcmp(name, "pause");
   int failed = paused || rejoin || !strcmp(name, "degraded");
   char file[100];
   snprintf(file, sizeof(file), "%s-root.log", name);
@@ -275,6 +282,8 @@ static void run(const char *name, int rejoin, int stale) {
     if (i == 1) {
       if (stalled)
         fault = "split-hello";
+      else if (backpressure || resume_send)
+        fault = "blocked-send";
       else if (paused)
         fault = "pause";
       else if (stale)
@@ -329,11 +338,15 @@ static void run(const char *name, int rejoin, int stale) {
            matches("\"verified\":true") == 4);
     cleanup();
   } else {
-    if (paused) {
+    if (paused || resume_send) {
       int status;
       ASSERT(waitpid(pids[workers[1]], &status, WUNTRACED) ==
                  pids[workers[1]] &&
              WIFSTOPPED(status));
+      if (resume_send) {
+        wait_for("sending at 23 completed tiles");
+        ASSERT(!kill(pids[workers[1]], SIGCONT));
+      }
     } else if (failed)
       expect(workers[1], 137);
     int blocked = !strcmp(name, "stalled-rejoin") ? silent_client() : -1;
@@ -349,7 +362,10 @@ static void run(const char *name, int rejoin, int stale) {
     if (paused) {
       ASSERT(!kill(pids[workers[1]], SIGKILL));
       expect(workers[1], 137);
-      ASSERT(matches("discarded 16406 partial bytes at 23 completed tiles") ==
+      ASSERT(matches(
+                 backpressure
+                     ? "request failed slot 1 map 5 at 23 completed tiles"
+                     : "discarded 16406 partial bytes at 23 completed tiles") ==
              1);
     }
     for (int i = 0; i < 6; ++i)
@@ -430,6 +446,8 @@ int main(int argc, char **argv) {
   bin = argv[1];
   run("stalled-join", 0, 0);
   run("join-limit", 0, 0);
+  run("blocked-send", 0, 0);
+  run("resume-send", 0, 0);
   ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
          (int)sizeof(checkpoint));
   ASSERT(!mkdir(checkpoint, 0700));
