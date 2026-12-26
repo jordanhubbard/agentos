@@ -1,0 +1,9 @@
+#492 8037b96c. Isolate peer_probe and batch_probe in their own
+non-inlined functions aligned to 64 bytes. Check the compiled
+functions and preserve both timing arms, original schedule, ordered
+decisions, protocol, bounded drain, authority and collector recovery.
+One ordinary QEMU at a time. Stock-1 outline-1 outline-2 stock-2
+stock-3 outline-3 then RX pressure on outline. Require all three
+outline boots below 5% median rate loss and 10% p99 increase in all
+three scopes before launching a full campaign. Separately compare
+each plain stock arm against each other one to expose baseline drift.

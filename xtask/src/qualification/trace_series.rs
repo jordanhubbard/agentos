@@ -144,6 +144,23 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
+// Compare before insertion so a rejected capture never becomes a baseline.
+// A single edited observation changes the whole key but leaves three
+// complete ordered columns intact. Check even a column moved to another arm.
+fn require_fresh_columns(seen: &BTreeSet<TimingKey>, key: &TimingKey) -> Result<()> {
+    ensure!(!seen.contains(key), "duplicate guest timing series");
+    fn columns([(a, b), (c, d)]: &TimingKey) -> [&[u32]; 4] {
+        [a, b, c, d]
+    }
+    let current = columns(key);
+    for previous in seen {
+        for column in columns(previous) {
+            ensure!(!current.contains(&column), "reused guest timing column");
+        }
+    }
+    Ok(())
+}
+
 #[path = "trace_before.rs"]
 mod before;
 #[path = "trace_ceiling.rs"]
@@ -699,7 +716,8 @@ fn read_capture(
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
-    ensure!(seen.insert(key), "duplicate guest timing series");
+    require_fresh_columns(seen, &key)?;
+    seen.insert(key);
     launch.tails = tails;
     launch.post = post;
     launch.delivery = delivery;
@@ -1666,6 +1684,49 @@ mod tests {
         ] {
             assert!(parse(&bad).is_err());
         }
+    }
+    #[test]
+    fn reused_timing_column_is_detected_even_after_relabeling() {
+        let original = [(vec![1; 100], vec![2; 100]), (vec![3; 100], vec![4; 100])];
+        let seen = BTreeSet::from([original]);
+        for source in 1..=4 {
+            for target in 0..4 {
+                let mut columns = [vec![5; 100], vec![6; 100], vec![7; 100], vec![8; 100]];
+                columns[target].fill(source);
+                let [a, b, c, d] = columns;
+                let mut key = [(a, b), (c, d)];
+                assert!(require_fresh_columns(&seen, &key).is_err());
+                // A matching prefix alone is insufficient.
+                for (plain, traced) in &mut key {
+                    plain[99] += 10;
+                    traced[99] += 10;
+                }
+                assert!(require_fresh_columns(&seen, &key).is_ok());
+            }
+        }
+    }
+    #[test]
+    fn changing_one_batch_cannot_reuse_three_timing_columns() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        let changed = raw.replace("batch-ticks 1 4703274 ", "batch-ticks 1 4703275 ");
+        ensure!(raw != changed);
+        let dir = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        for (n, text) in [(1, raw), (2, changed.as_str())] {
+            fs::write(dir.path().join(format!("{n}.rc")), "0\n")?;
+            fs::write(dir.path().join(format!("{n}.log")), text)?;
+            // Both are structurally valid when read alone.
+            read_boot(dir.path(), n, &mut BTreeSet::new(), Profile::Paired)?;
+        }
+        read_boot(dir.path(), 1, &mut seen, Profile::Paired)?;
+        let second = read_boot(dir.path(), 2, &mut seen, Profile::Paired);
+        ensure!(second.is_err(), "reused three of four guest timing columns");
+        ensure!(second
+            .unwrap_err()
+            .to_string()
+            .contains("reused guest timing column"));
+        ensure!(seen.len() == 1);
+        Ok(())
     }
     #[test]
     fn changed_wrapper_cannot_reuse_guest_samples() {

@@ -262,7 +262,8 @@ fn replay_captures<const N: usize>(
                 tails: Some(recurrence::collect(&key)),
                 ..Default::default()
             });
-            ensure!(seen.insert(key.clone()));
+            require_fresh_columns(seen, &key)?;
+            seen.insert(key.clone());
             images.push(Some(identity));
             println!("PILOT {id} {row}");
             if driver == "stock" {
@@ -275,6 +276,16 @@ fn replay_captures<const N: usize>(
         let costs = json!({"boots": launches.len(), "all_scopes_passed": cost_passes});
         println!("PILOT_COSTS {driver} {costs}");
         println!("TAILS {driver} {}", recurrence::report(&launches));
+    }
+    // Compare control runs in both directions. Even without tracing,
+    // replenishment and host delays can move the observed order statistics.
+    for (id, key) in &controls {
+        for (reference, baseline) in &controls {
+            if id != reference {
+                let comparison = stock_comparison(baseline, key);
+                println!("PLAIN_REPEAT {id} {reference} {}", comparison["plain"]);
+            }
+        }
     }
     for (id, key) in candidates {
         for (control, baseline) in &controls {
@@ -754,6 +765,22 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
     verify_rx_inputs(&rx)?;
     tests::replay_diagnostic(&rx, serial)?;
     Ok(())
+}
+
+#[test]
+#[ignore = "requires separate requester probe captures"]
+fn replay_outline() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let trial = "bc76289de1f67da39114a440676e4570e767897d20f9330f728f1ba6b6db3a89";
+    replay_pinned([("stock", loader, stock), ("outline", loader, trial)])?;
+    // The trial changes requester layout only. Require the stock schedule.
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        "70fd89d69ceef89abedfdb81619c87842ee0533bbac33925726d5e386b342667",
+    )
 }
 
 #[test]
