@@ -1,0 +1,9 @@
+#492 b7d102fa. Isolate collector refill latency. Only the log drain
+moves from 2 ms per 50 ms to 400 us per 10 ms. All nominal shares 4%,
+extra refills 56, priorities 150/225/235, no flags. Preserve the full
+service, authority, order, 100 generations, loss and recovery, one
+second drain deadline, timing and pressure. Run stock quick quick stock
+stock quick sequentially. Require median loss <5% and p99 increase
+<10% per boot for direct, batch and combined before a 30 boot campaign.
+Keep misses and run separate RX pressure. Compare drain times from
+the direct request, including any plain batch between it and the wake.
