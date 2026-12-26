@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Shorter periods and launch order](dec25/trace-quanta/README.md) covers
+six Arm boots and replays 30 earlier observations. Only one new boot met
+all cost limits. Both experimental schedules stay out of the default.
+
 [Direct TX slot formatting](dec25/trace-slot-output/README.md) removes
 an extra scan and copy from ready tagged writes. The host dispatcher
 test ran faster with both compilers. Only one of three updated Arm

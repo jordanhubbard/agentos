@@ -144,6 +144,8 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
+#[path = "trace_order.rs"]
+mod order;
 #[path = "trace_savings.rs"]
 mod savings;
 
@@ -472,6 +474,8 @@ struct Launch {
     #[serde(skip)]
     long_pairs: Option<Value>,
     #[serde(skip)]
+    order: Option<Value>,
+    #[serde(skip)]
     crossings: Option<Value>,
     #[serde(skip)]
     savings: Option<Value>,
@@ -618,12 +622,14 @@ fn read_capture(
         } else {
             None
         };
+    let order = pairs.as_ref().map(|_| order::report(&key));
     ensure!(seen.insert(key), "duplicate guest timing series");
     launch.post = post;
     launch.delivery = delivery;
     launch.crossings = crossings;
     launch.savings = savings;
     launch.long_pairs = pairs;
+    launch.order = order;
     launch.ipc = ipc;
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -735,6 +741,18 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("long-pairs.json"),
             serde_json::to_vec_pretty(&rows)?,
+        )?;
+        let orders: Vec<_> = launches
+            .iter()
+            .map(|l| {
+                json!({
+                    "boot":l.boot, "log_sha256":l.log_sha256, "order":l.order
+                })
+            })
+            .collect();
+        fs::write(
+            run.dir.join("order.json"),
+            serde_json::to_vec_pretty(&orders)?,
         )?;
         let post: Vec<_> = launches
             .iter()
