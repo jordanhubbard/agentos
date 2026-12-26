@@ -1,0 +1,5 @@
+{"event":{"cut":"93333f1a2bf37e6d8d7d06bb3673c0ca99d82dbc0d30af2ca1a7baa92b8a1ed6","phase":"destination-writer","pid":2561434},"us":127398732}
+{"event":{"cut":"93333f1a2bf37e6d8d7d06bb3673c0ca99d82dbc0d30af2ca1a7baa92b8a1ed6","phase":"rewritten-grant-refused","pid":2561434},"us":127630255}
+{"event":{"cut":"93333f1a2bf37e6d8d7d06bb3673c0ca99d82dbc0d30af2ca1a7baa92b8a1ed6","nic_idle":true,"paused":true,"phase":"granted-loss","pid":2561434},"us":127653333}
+{"event":{"denied":["write","flush","read","reconnect"],"disk":"6113ba72ff444c6a9bd9b932ac5fa6868bf96d8d0396ef9143bc913dad66056e","first":14,"phase":"destination-revoked","pid":2561434,"total":14,"writes":0},"us":127791404}
+{"event":{"cut":"93333f1a2bf37e6d8d7d06bb3673c0ca99d82dbc0d30af2ca1a7baa92b8a1ed6","disk":"6113ba72ff444c6a9bd9b932ac5fa6868bf96d8d0396ef9143bc913dad66056e","phase":"granted-cold-refused","running_writers":0},"us":128131209}

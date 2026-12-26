@@ -1,0 +1,8 @@
+Issue 556. Reproduce offline acceptance of a late write, missing destination
+denial, false writer and wrong freeze count. Reject all four. Keep old series
+readable without claiming missing logs. For a new held migration check exact
+post-reap transcript against the prefix before grant rotation, the retained
+probe and QEMU PID. Replay the raw file against the new receipt. Keep all
+original deadlines and checks. One storage-first QEMU migration exercises
+the new evidence. Qualification requires three fresh matched passes.
+Also require a real grant-rewrite failure injection with zero destination writes and retained-client denial after the paused receiver is killed.
