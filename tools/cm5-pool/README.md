@@ -486,6 +486,13 @@ identify the five regions and both access directions.
 Use `make qualification-cm5-native-auth CM5_LAB="$(mktemp -d)"`
 with OpenSSL 3 and Rust's aarch64-unknown-none target. The host
 provisions two fresh signing identities per board. The launcher
-retains public keys for offline verification. The loss run replays a
-valid tile from the normal run after key rotation. Keep the two case
-directories together. See [commands and packet evidence](../../docs/qualification/dec26/cm5-auth/).
+retains public keys for offline verification. Both loss cases replay a
+valid tile from the normal run after key rotation. Keep all three case
+directories together. See the [signed protocol](../../docs/qualification/dec26/cm5-auth/)
+and [gateway failure experiment](../../docs/qualification/dec26/cm5-unacked/).
+
+Run `make qualification-cm5-unacked-replay` to check the captured signed
+frames, board receipts, gateway reports and coordinator credits without
+booting QEMU. The harness also rejects a credit reassignment and a
+missing execution record in a temporary copy. A lost acknowledgment
+can cause a second execution. Only pure tasks are eligible.

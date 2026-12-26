@@ -23,7 +23,7 @@ _Static_assert(AOS_LINK_POINTS == TILES * AOS_LINK_WORDS - 1,
 static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
-static int loss;
+static int loss, unacked;
 #define TEST(x)                                                                \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -64,7 +64,8 @@ static pid_t start(const char *log, char *const args[], int slot) {
     if (slot >= 0 && setenv("CM5_PRIOR_BOOT", loss ? "1" : "0", 1))
       _exit(125);
 #endif
-    if (loss && slot == 2 && setenv("CM5_CUT_BOARD", "1", 1))
+    if (loss && slot == 2 &&
+        setenv(unacked ? "CM5_CUT_GATEWAY" : "CM5_CUT_BOARD", "1", 1))
       _exit(125);
 #ifdef CM5_AUTH
     if (slot >= 0)
@@ -117,6 +118,36 @@ static void verify_fault(const char *serial, const char *done) {
 // Reconstruct each output byte directly from the periodic initial state.
 // Never use a gateway's completion message as evidence of a board result.
 static unsigned reference[AOS_LINK_MAPS + 1][AOS_LINK_POINTS];
+// Compare the coordinator's per-slot accounting with independently
+// reconstructed native results. Never infer credits from a final sum.
+static void verify_credit(unsigned credit[AOS_LINK_MAPS][N]) {
+  FILE *f = fopen("root.log", "r");
+  TEST(f);
+  unsigned map = 0;
+  char line[2048], expected[256];
+  while (fgets(line, sizeof(line), f)) {
+    TEST(strncmp(line, "{\"step\":", 8));
+    if (strncmp(line, "{\"map\":", 7))
+      continue;
+    TEST(map < AOS_LINK_MAPS);
+    unsigned *c = credit[map];
+    map++;
+    snprintf(expected, sizeof(expected),
+             "{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[%u,%u,%u,%"
+             "u,%u,%u]}\n",
+             map, TILES, (unsigned)(loss && map == 5), c[0], c[1], c[2], c[3],
+             c[4], c[5]);
+    TEST(!strcmp(line, expected));
+    unsigned sum = 0;
+    for (unsigned j = 0; j < AOS_LINK_POINTS; j++)
+      sum += reference[map][j];
+    snprintf(expected, sizeof(expected),
+             "{\"step\":%u,\"points\":%u,\"sum\":%u,\"verified\":true}\n", map,
+             AOS_LINK_POINTS, sum);
+    TEST(fgets(line, sizeof(line), f) && !strcmp(line, expected));
+  }
+  TEST(map == AOS_LINK_MAPS && !ferror(f) && !fclose(f));
+}
 #ifdef CM5_ETHERNET
 #include "test_tile_capture.h"
 #endif
@@ -131,6 +162,7 @@ static void verify(void) {
                         4;
   }
   unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
+  unsigned credit[AOS_LINK_MAPS][N] = {0}, discarded = 0;
   TEST(matches("root.log", "joined ") == N);
   TEST(matches("root.log", "\"verified\":true") == AOS_LINK_MAPS);
   TEST(matches("root.log", "\"maps\":6,\"status\":0") == 1);
@@ -161,20 +193,30 @@ static void verify(void) {
     unsigned maps[AOS_LINK_MAPS] = {0}, total = 0;
     char line[2048];
     while (fgets(line, sizeof(line), f)) {
-      if (strncmp(line, "completed ", 10))
+      int orphan = !strncmp(line, "uncredited ", 11);
+      if (!orphan && strncmp(line, "completed ", 10))
         continue;
       unsigned slot, map, off, n, retry;
-      TEST(sscanf(line, "completed %u %u %u %u %u", &slot, &map, &off, &n,
-                  &retry) == 5);
+      char end;
+      TEST(sscanf(line + (orphan ? 11 : 10), "%u %u %u %u %u%c", &slot, &map,
+                  &off, &n, &retry, &end) == 6 &&
+           end == '\n');
       TEST(slot == i && map >= 1 && map <= AOS_LINK_MAPS &&
            off < AOS_LINK_POINTS);
       TEST(!(off % AOS_LINK_WORDS) &&
            n == (off + AOS_LINK_WORDS > AOS_LINK_POINTS ? AOS_LINK_POINTS - off
                                                         : AOS_LINK_WORDS));
-      TEST(!seen[map - 1][off / AOS_LINK_WORDS]++);
-      TEST(retry == (unsigned)(loss && map == 5 && off == 192));
-      retries += retry;
-      maps[map - 1]++;
+      if (orphan) {
+        TEST(unacked && i == 2 && map == 5 && off == 192 && !retry &&
+             !discarded);
+        discarded++;
+      } else {
+        TEST(!seen[map - 1][off / AOS_LINK_WORDS]++);
+        TEST(retry == (unsigned)(loss && map == 5 && off == 192));
+        retries += retry;
+        maps[map - 1]++;
+        credit[map - 1][i]++;
+      }
       char expected[256];
       int used = snprintf(expected, sizeof(expected),
                           AOS_LINK_RESULT "%u %u %u ", ++total, map, off);
@@ -203,6 +245,8 @@ static void verify(void) {
 #endif
   }
   TEST(retries == (unsigned)loss);
+  TEST(discarded == (unsigned)unacked);
+  verify_credit(credit);
   for (unsigned m = 0; m < AOS_LINK_MAPS; m++)
     for (unsigned t = 0; t < TILES; t++)
       TEST(seen[m][t] == 1);
@@ -212,22 +256,28 @@ static long long monotonic_ms(void) {
   TEST(!clock_gettime(CLOCK_MONOTONIC, &ts));
   return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
+static void select_case(const char *name) {
+#ifdef CM5_AUTH
+  unacked = !strcmp(name, "unacked");
+#endif
+  loss = unacked || !strcmp(name, "loss");
+  TEST(loss || !strcmp(name, "normal"));
+}
 int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "--verify")) {
-    loss = !strcmp(argv[2], "loss");
-    TEST(loss || !strcmp(argv[2], "normal"));
+    select_case(argv[2]);
     verify();
     return 0;
   }
   TEST(argc == 4);
   keys = argv[1];
-  loss = !strcmp(argv[3], "loss");
-  TEST(loss || !strcmp(argv[3], "normal"));
+  select_case(argv[3]);
   TEST(!atexit(cleanup));
   alarm(240);
   unsetenv("CM5_CHECKPOINT");
   unsetenv("CM5_WORKER_DIGESTS");
   unsetenv("CM5_CUT_BOARD");
+  unsetenv("CM5_CUT_GATEWAY");
   long long started = monotonic_ms(), cut = 0;
   char loader[4096], image[4096];
   TEST(snprintf(loader, sizeof(loader), "loader,file=%s/loader.elf,cpu-num=0",
@@ -362,15 +412,25 @@ int main(int argc, char **argv) {
       TEST(0);
     }
     TEST(WSTOPSIG(status) == SIGSTOP &&
-         matches("worker-2.log", "cut before send 2 5 192") == 1);
+         matches("worker-2.log", unacked ? "uncredited 2 5 192 96 0"
+                                         : "cut before send 2 5 192") == 1);
     cut = monotonic_ms();
-    TEST(!kill(board[2], SIGKILL));
-    TEST(waitpid(board[2], &status, 0) == board[2]);
-    board[2] = 0;
-    TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
-    fprintf(stderr, "board 2 reaped after SIGKILL on map 5 offset 192\n");
-    TEST(!kill(worker[2], SIGCONT));
-    expect(worker + 2, 2);
+    if (unacked) {
+      TEST(!kill(worker[2], SIGKILL));
+      TEST(waitpid(worker[2], &status, 0) == worker[2]);
+      worker[2] = 0;
+      TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+      fprintf(stderr,
+              "gateway 2 reaped after signed reply on map 5 offset 192\n");
+    } else {
+      TEST(!kill(board[2], SIGKILL));
+      TEST(waitpid(board[2], &status, 0) == board[2]);
+      board[2] = 0;
+      TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+      fprintf(stderr, "board 2 reaped after SIGKILL on map 5 offset 192\n");
+      TEST(!kill(worker[2], SIGCONT));
+      expect(worker + 2, 2);
+    }
   }
   expect(&root, 0);
   long long end = monotonic_ms();
@@ -386,14 +446,15 @@ int main(int argc, char **argv) {
   }
 #endif
   verify();
-  printf("{\"case\":\"%s\",\"boards\":6,\"tiles\":144,\"retries\":%d,"
+  printf("{\"case\":\"%s\",\"boards\":6,\"tiles\":144,\"native_executions\":%u,"
+         "\"retries\":%d,"
 #ifdef CM5_NET_PROBE
          "\"parent_probe\":%d,\"verified_faults\":6,"
 #endif
          "\"start_to_coordinator_exit_ms\":%lld,\"cut_to_coordinator_exit_ms\":"
          "%lld,"
          "\"passed\":true}\n",
-         argv[3], loss,
+         argv[3], AOS_LINK_MAPS * TILES + unacked, loss,
 #ifdef CM5_NET_PROBE
          CM5_NET_PROBE,
 #endif

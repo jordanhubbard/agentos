@@ -1,0 +1,7 @@
+Keep the six real Arm QEMU seL4 kernels, native stencil and signed Ethernet
+protocol unchanged. Kill gateway 2 after the signed OK reply for map 5
+offset 192, before any TLS receipt. Verify the exact uncredited execution
+from serial and packet capture. Require one retry on a surviving board,
+145 native executions but 144 credited tiles, all six assembled results
+correct. Compare per-slot credits with board receipts. Preserve normal and
+pre-send loss tests. Reject altered credit totals and missing evidence.

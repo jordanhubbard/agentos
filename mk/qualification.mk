@@ -1024,7 +1024,29 @@ test-cm5-native-pool:
 			-in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
 	done; \
 	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
-	for mode in normal $(if $(CM5_NET_PROBE),,loss); do \
+	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked)); do \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
 		(cd "$$mode"; ../run "$$keys" "$(CM5_NATIVE_BOARD)" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
 	done; sha256sum -c images.sha256
+
+# Replay the public signed captures without boot credentials or QEMU.
+.PHONY: qualification-cm5-unacked-replay
+qualification-cm5-unacked-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_ETHERNET -DCM5_AUTH \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec26/cm5-unacked/receipts.tar.gz -C "$$work"; \
+	cd "$$work"; \
+	for mode in normal loss unacked; do \
+		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
+		printf '{"case":"%s","verified":true}\n' "$$mode"; \
+	done; \
+	cd unacked; cp root.log original; \
+	sed '/^{"map":5,/s/"completed":\[[^]]*\]/"completed":[0,0,24,0,0,0]/' original >root.log; \
+	rc=0; timeout -k 2 15 ../run --verify unacked >error 2>&1 || rc=$$?; \
+	test "$$rc" = 1 && grep -Fq '!strcmp(line, expected)' error || exit 1; \
+	mv original root.log; \
+	sed -i '/^uncredited /d' worker-2.log; \
+	rc=0; timeout -k 2 15 ../run --verify unacked >error 2>&1 || rc=$$?; \
+	test "$$rc" = 1 && grep -Fq 'AOS_LINK_RESULT) == total' error || exit 1; \
+	printf '{"altered_credit_rejected":true,"missing_execution_rejected":true}\n'

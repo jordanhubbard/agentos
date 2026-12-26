@@ -189,6 +189,17 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
   }
 #ifdef CM5_ETHERNET
   exchange(&req, AOS_LINK_OK, data);
+#ifdef CM5_AUTH
+  // Test the ambiguous outcome after native execution and before TLS delivery.
+  if (getenv("CM5_CUT_GATEWAY") && msg[MAP] == 5) {
+    CHECK(!msg[ATTEMPT]);
+    printf("uncredited %u %u %u %u %u\n", identity.slot, msg[MAP], msg[OFFSET],
+           n, msg[ATTEMPT]);
+    fflush(stdout);
+    raise(SIGSTOP);
+    CHECK(0);
+  }
+#endif
 #else
   board_send(&req);
   char prefix[64];

@@ -535,6 +535,11 @@ anonymous pipe. The parent authenticates the private copy of a request
 before dispatch. Each reply is bound to the same slot and transport
 number. The gateway requires a verified exchange before joining the TLS
 pool. Signatures leave synthetic inputs and results visible on the wire.
+The [gateway loss test](docs/qualification/dec26/cm5-unacked/) cuts the
+trusted gateway after it verifies a native result and before it forwards
+that result to the coordinator. The scheduler may run the same pure tile
+on another board. Native executions and coordinator credits are counted
+separately. A retry cannot establish exclusive ownership of writable state.
 
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
