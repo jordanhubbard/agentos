@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <net/if.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,8 +56,13 @@ static int execute(const char *exe, const char *address, const char *slot,
   pid_t p = fork();
   CHECK(p >= 0);
   if (!p) {
+#ifdef CM5_ARM_CAPACITY
+    const char *mode = "v3dv"; // CPU-only hardware policy, no shader.
+#else
+    const char *mode = "software";
+#endif
     execl(exe, "pool", slot ? "worker" : "coordinator", address, "5306",
-          "/keys", "software", shader, slot, (char *)NULL);
+          "/keys", mode, shader, slot, (char *)NULL);
     perror("exec");
     _exit(98);
   }
@@ -137,6 +143,20 @@ int main(void) {
   }
 #endif
   const char *shader = "-";
+#ifdef CM5_ARM_CAPACITY
+  if (!server) {
+    cpu_set_t original;
+    CHECK(!sched_getaffinity(0, sizeof(original), &original));
+    CHECK(CPU_COUNT(&original) == 4);
+    cpu_set_t limited = original;
+    CPU_CLR(3, &limited);
+    CHECK(CPU_COUNT(&limited) == 3);
+    CHECK(!sched_setaffinity(0, sizeof(limited), &limited));
+    CHECK(execute("/pool", address, slot, shader) == 2);
+    CHECK(!sched_setaffinity(0, sizeof(original), &original));
+    puts("CM5_ATTEMPT restricted-cpu");
+  }
+#endif
 #ifdef CM5_ARM_VULKAN
   shader = "/mandelbrot.spv";
   CHECK(!setenv("VK_DRIVER_FILES", "/lvp_icd.json", 1));

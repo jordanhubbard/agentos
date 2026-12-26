@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #define _GNU_SOURCE
 #include <errno.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,9 +80,10 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("VK_DRIVER_FILES", "/dev/null", 1));
     if (!strcmp(label, "one-thread"))
       ASSERT(!setenv("OMP_THREAD_LIMIT", "1", 1));
+    int hardware = !strcmp(label, "gpu") || !strcmp(scenario, "same-boot");
     execl(bin, bin, slot ? "worker" : "coordinator", "127.0.0.1",
-          slot ? port : "0", path, !strcmp(label, "gpu") ? "v3dv" : "software",
-          program, slot, (char *)NULL);
+          slot ? port : "0", path, hardware ? "v3dv" : "software", program,
+          slot, (char *)NULL);
     _exit(97);
   }
   pids[children] = pid;
@@ -189,10 +191,24 @@ static void run(const char *name, int rejoin, int stale) {
     goto passed;
   }
   wait_for("joined 0 after map 0");
+  if (!strcmp(name, "same-boot")) {
+    expect(launch("1", "worker-1", "1", NULL, shader), 2);
+    wait_for("reject boot");
+    ASSERT(matches("joined ") == 1 && matches("reject ") == 1);
+    ASSERT(!matches("\"map\":") && !matches("\"verified\":"));
+    ASSERT(occurrences("1", "welcome") == 1);
+    cleanup();
+    goto passed;
+  }
   int missing = !strcmp(name, "missing");
   if (missing) {
+    cpu_set_t available;
+    ASSERT(!sched_getaffinity(0, sizeof(available), &available));
     const char *labels[] = {"no-icd", "gpu", "one-thread"};
-    const char *reasons[] = {"vkCreateInstance", "physical != VK_NULL_HANDLE",
+    const char *reasons[] = {"vkCreateInstance",
+                             CPU_COUNT(&available) < 4
+                                 ? "distinct_cpus(masks)"
+                                 : "physical != VK_NULL_HANDLE",
                              "workers =="};
     for (unsigned j = 0; j < 3; j++) {
       expect(launch(labels[j], "worker-5", "5", NULL, shader), 2);
@@ -314,13 +330,19 @@ static void flip_word(void) {
          !fclose(f));
 }
 int main(int argc, char **argv) {
-  ASSERT(argc == 4);
+  ASSERT(argc == 4 || (argc == 5 && !strcmp(argv[4], "same-boot")));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
   setbuf(stdout, NULL);
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5) {
+    bin = "./pool-net";
+    shader = "-";
+    run("same-boot", 0, 0);
+    return 0;
+  }
   bin = "./pool-field";
   run("wrong-program", 0, 0);
   shader = "./mandelbrot.spv";

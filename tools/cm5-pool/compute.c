@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
+#define _GNU_SOURCE
 #include "pool.h"
 #include "worker.h"
 #include <omp.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -211,6 +213,26 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
   vkDestroyInstance(instance, NULL);
 }
 
+// Hall's condition on the 15 nonempty subsets of a CM5 team. Counting
+// the whole union alone misses two threads restricted to the same CPU.
+static int distinct_cpus(const cpu_set_t masks[POOL_CORES]) {
+  _Static_assert(POOL_CORES == 4, "bounded four-thread admission check");
+  for (unsigned subset = 1; subset < (1u << POOL_CORES); subset++) {
+    cpu_set_t eligible;
+    CPU_ZERO(&eligible);
+    int needed = 0;
+    for (unsigned i = 0; i < POOL_CORES; i++) {
+      if (subset & (1u << i)) {
+        CPU_OR(&eligible, &eligible, &masks[i]);
+        needed++;
+      }
+    }
+    if (CPU_COUNT(&eligible) < needed)
+      return 0;
+  }
+  return 1;
+}
+
 int compute_tile(void) {
   // A process-local timeout bounds the trusted callback and GPU wait.
   alarm(20);
@@ -227,17 +249,28 @@ int compute_tile(void) {
   REQUIRE(n >= POOL_CORES && n <= POOL_MAX_CHUNK &&
           offset <= POOL_NODES * POOL_MAX_CHUNK - n);
   REQUIRE(page->stage == CPU_ONLY || page->stage == CPU_THEN_COMPUTE);
+  REQUIRE(page->mode == POOL_SOFTWARE || page->mode == POOL_V3DV);
+  cpu_set_t masks[POOL_CORES];
   unsigned workers = 0;
-#pragma omp parallel for schedule(static) num_threads(POOL_CORES)              \
-    reduction(| : workers)
-  for (uint32_t i = 0; i < n; i++) {
-    workers |= 1u << omp_get_thread_num();
-    if (!page->probe)
-      page->data[i] = pool_transform(page->data[i], offset + i);
+#pragma omp parallel num_threads(POOL_CORES) reduction(| : workers)
+  {
+    unsigned tid = omp_get_thread_num();
+    if (page->mode == POOL_V3DV) {
+      REQUIRE(omp_get_num_threads() == POOL_CORES);
+      REQUIRE(sched_getaffinity(0, sizeof(masks[tid]), &masks[tid]) == 0);
+#pragma omp barrier
+#pragma omp single
+      { REQUIRE(distinct_cpus(masks)); }
+    }
+#pragma omp for schedule(static)
+    for (uint32_t i = 0; i < n; i++) {
+      workers |= 1u << tid;
+      if (!page->probe)
+        page->data[i] = pool_transform(page->data[i], offset + i);
+    }
   }
   REQUIRE(workers == (1u << POOL_CORES) - 1);
   if (page->stage == CPU_THEN_COMPUTE) {
-    REQUIRE(page->mode == POOL_SOFTWARE || page->mode == POOL_V3DV);
     REQUIRE(page->shader_bytes >= 20 &&
             page->shader_bytes <= sizeof(page->shader) &&
             page->shader_bytes % 4 == 0);

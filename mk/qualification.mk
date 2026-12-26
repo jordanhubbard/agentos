@@ -612,6 +612,12 @@ CM5_RUNTIME = tools/cm5-pool/launch.c tools/cm5-pool/compute.c
 CM5_COMMON = $(CM5_RUNTIME) tools/cm5-pool/check.c
 CM5_SOURCES = tools/cm5-pool/pool.c $(CM5_COMMON)
 
+.PHONY: test-cm5-affinity
+test-cm5-affinity:
+	@mkdir -p "$(CM5_LAB)"
+	$(CM5_NET_CC) $(CM5_RUNTIME) tools/cm5-pool/test_affinity.c -lvulkan -o "$(CM5_LAB)/test-affinity"
+	timeout -k 5 60 "$(CM5_LAB)/test-affinity"
+
 .PHONY: build-cm5-pool qualification-cm5-pool
 build-cm5-pool:
 	@mkdir -p "$(CM5_LAB)"
@@ -681,9 +687,10 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-qualification-cm5-network: export LP_NUM_THREADS := 1
-qualification-cm5-network: export OMP_DYNAMIC := FALSE
-qualification-cm5-network: build-cm5-network
+.PHONY: test-cm5-same-boot
+qualification-cm5-network test-cm5-same-boot: export LP_NUM_THREADS := 1
+qualification-cm5-network test-cm5-same-boot: export OMP_DYNAMIC := FALSE
+qualification-cm5-network test-cm5-same-boot: build-cm5-network
 	$(CM5_NET_CC) -DCM5_POOL_TEST $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net-inject"
 	$(CM5_NET_CC) tools/cm5-pool/test_network.c -o "$(CM5_LAB)/test-network"
 	@set -eu; cd "$(CM5_LAB)"; umask 077; keys=$$(mktemp -d); \
@@ -703,7 +710,7 @@ qualification-cm5-network: build-cm5-network
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	timeout -k 5 120 ./test-network ./pool-net-inject ./affine.spv "$$keys"
+	timeout -k 5 120 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(if $(filter test-cm5-same-boot,$@),same-boot)
 
 # Independent AArch64 Linux guests. Each wire is a private Unix socket.
 CM5_ARM_CC ?= aarch64-linux-gnu-gcc --sysroot=$(abspath $(CM5_ARM_SYSROOT))
@@ -725,6 +732,7 @@ CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN)
 CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4)
 CM5_ARM_FLAGS += $(if $(CM5_BOARD_LOSS),-DCM5_POOL_TEST -DCM5_BOARD_LOSS)
 CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
+CM5_ARM_FLAGS += $(if $(filter capacity,$(CM5_ARM_CASE)),-DCM5_ARM_CAPACITY)
 # Ubuntu 26.04 AArch64 lavapipe and its runtime dependencies.
 CM5_ARM_MESA = libvulkan_lvp.so libLLVM.so.21.1 libdrm.so.2 libexpat.so.1 \
 	libxcb.so.1 libxcb-randr.so.0 libX11-xcb.so.1 libxcb-dri3.so.0 \
@@ -773,6 +781,10 @@ qualification-cm5-sel4:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-board-loss
 
 .PHONY: test-cm5-arm
+.PHONY: qualification-cm5-capacity
+qualification-cm5-capacity:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=capacity
+
 qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=loss
@@ -903,6 +915,14 @@ test-cm5-arm: build-cm5-arm
 	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
 	grep -q '^CM5_ATTEMPT wrong-slot' 0.log; test "$$(grep -c '^reject identity' 6.log)" = 1; \
 	test "$$(grep -c '^joined ' 6.log)" = 6; \
+	if test "$(CM5_ARM_CASE)" = capacity; then \
+		for i in 0 1 2 3 4 5; do \
+			test "$$(grep -c '^compute rejected distinct_cpus(masks)' "$$i.log")" = 1; \
+			grep -q '^CM5_ATTEMPT restricted-cpu' "$$i.log"; \
+			grep -q "^joined $$i after map 0" 6.log; \
+		done; \
+		grep -Fq '"backend":"v3dv","maps":6,"status":0' 6.log; \
+	fi; \
 	expected=1; if test -n "$(CM5_MIXED)"; then \
 		for i in 1 3 5 6; do grep -q "^CM5_ARCH x86_64" "$$i.log"; done; \
 		for i in 0 2 4; do grep -q "^CM5_ARCH aarch64" "$$i.log"; done; \
