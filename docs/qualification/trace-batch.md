@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Requester replenishment](dec25/trace-fraction/README.md) missed costs
+under caller funding. All 12 batch crossings in three additional boots
+preceded Signal. Paired replay now reports the effect of limiting direct
+IPC time in ipc-ceiling.json without changing the verdict.
+
 [Final capture validation](dec25/trace-final/README.md) rejects a late
 failure previously accepted by parallel probes. Two of 30 ordinary
 boots met all costs. In 17 boots IPC alone already missed a direct
