@@ -13,6 +13,41 @@ static uint8_t page[2][SERIAL_TRANSFER_PAGE];
 static sel4_msg_t req, rep;
 static const sel4_badge_t owner = SERIAL_TRANSFER_BADGE(0);
 
+// Exercise all eight STATUS slots with nonzero counters and poisoned
+// buffers. A closed slot can retain the old owner's badge in memory.
+static void check_status_matrix(void)
+{
+    serial_pd_test_init();
+    for (unsigned slot = 0; slot < SERIAL_MAX_CLIENTS; ++slot) {
+        clients[slot].owner = SERIAL_TRANSFER_BADGE(slot);
+        clients[slot].rx_count = UINT32_MAX - slot;
+        clients[slot].tx_count = UINT32_C(0x81234567) + slot;
+        clients[slot].err_flags = SERIAL_ERR_TX_STALLED;
+        for (unsigned open = 0; open < 2; ++open) {
+            clients[slot].open = open;
+            for (unsigned caller = 0; caller < SERIAL_MAX_CLIENTS; ++caller) {
+                sel4_badge_t badge = SERIAL_TRANSFER_BADGE(caller);
+                uint64_t mr[8], want[8] = {SEL4_ERR_BAD_ARG, 4, SERIAL_ERR_BAD_SLOT};
+                if (open && caller == slot) {
+                    want[0] = SEL4_ERR_OK;
+                    want[1] = 20;
+                    want[2] = (UINT64_C(115200) << 32) | SERIAL_OK;
+                    want[3] = ((UINT64_C(0x81234567) + slot) << 32) | (UINT32_MAX - slot);
+                    want[4] = SERIAL_ERR_TX_STALLED;
+                }
+                sel4_msg_t status;
+                memset(&status, 0xa5, sizeof(status));
+                memset(mr, 0xff, sizeof(mr));
+                status.opcode = serial_status(badge, slot, &status);
+                assert(serial_encode_reply(&status, mr) == want[0]);
+                assert(!memcmp(mr, want, sizeof(mr)));
+            }
+        }
+    }
+    serial_pd_test_init();
+    puts("PASS: PL011 STATUS full replies for all 128 owner, slot and open-state combinations");
+}
+
 static void check_reply_encoding(void)
 {
     sel4_msg_t reply = {0};
@@ -676,5 +711,6 @@ int main(void)
     check_tx_lengths();
     check_shared_rate();
     check_reused_reply();
+    check_status_matrix();
     puts("PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse");
 }

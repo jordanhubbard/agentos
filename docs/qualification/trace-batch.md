@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Encoding STATUS before the next receive](dec26/trace-encoded/)
+passed the one-second bound for all 600 generations. No candidate
+met every cost. In 30 of 31 direct p99 misses across 105 earlier
+pilot records, enough calls crossed the threshold before publication
+to miss even with zero further work at those recorded timings.
+
 [A shorter collector period](dec26/trace-quick/) met the deadline in all
 600 generations. Neither schedule met all costs. A separate diagnostic
 boot exceeded the batch p99 limit before signaling the collector.

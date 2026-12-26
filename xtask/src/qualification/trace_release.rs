@@ -239,6 +239,8 @@ fn replay_captures<const N: usize>(
                 cost_passes += 1;
             }
             let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+            let crossings = direct_crossings(&key[0].0, &key[0].1, &ipc.1)?;
+            println!("DIRECT_CROSSINGS {id} {crossings}");
             let model = publication_sensitivity(&key, &ipc);
             println!("SENSITIVITY {id} {model}");
             let delays = long_intervals(&key, &ipc);
@@ -510,6 +512,56 @@ fn replay_edges() -> Result<()> {
     )
 }
 
+// The paired verdict uses the second largest of 100 elapsed samples.
+// Count crossings against the *full* plain p99. The IPC and total ranks
+// can belong to different generations, so classify before sorting.
+fn direct_crossings(plain: &[u32], traced: &[u32], returned: &[u32]) -> Result<Value> {
+    ensure!(plain.len() == 100 && traced.len() == 100 && returned.len() == 100);
+    let mut baseline = plain.to_vec();
+    baseline.sort_unstable();
+    let threshold = 11 * u64::from(baseline[98]);
+    let mut at_return = Vec::new();
+    let mut after_return = Vec::new();
+    for (i, (&end, &call)) in traced.iter().zip(returned).enumerate() {
+        ensure!(call > 0 && call <= end);
+        if 10 * u64::from(call) >= threshold {
+            at_return.push(i + 1);
+        } else if 10 * u64::from(end) >= threshold {
+            after_return.push(i + 1);
+        }
+    }
+    Ok(json!({"baseline_p99":baseline[98], "by_return":at_return,
+        "after_return":after_return, "fails_before_publication":at_return.len()>=2,
+        "fails_latency":at_return.len()+after_return.len()>=2}))
+}
+
+#[test]
+fn direct_crossings_keep_ties_and_distinct_generations() -> Result<()> {
+    let mut plain = vec![100; 100];
+    plain[24] = u32::MAX;
+    let mut traced = vec![109; 100];
+    let mut returned = vec![108; 100];
+    traced[72] = u32::MAX;
+    let first = direct_crossings(&plain, &traced, &returned)?;
+    assert_eq!(first["fails_latency"], false);
+    traced[2] = 110;
+    returned[2] = 110;
+    let both = direct_crossings(&plain, &traced, &returned)?;
+    assert_eq!(both["by_return"], json!([3]));
+    assert_eq!(both["after_return"], json!([73]));
+    assert_eq!(both["fails_latency"], true);
+    assert_eq!(both["fails_before_publication"], false);
+    returned[72] = u32::MAX;
+    assert_eq!(
+        direct_crossings(&plain, &traced, &returned)?["fails_before_publication"],
+        true
+    );
+    returned[0] = 110;
+    assert!(direct_crossings(&plain, &traced, &returned).is_err());
+    assert!(direct_crossings(&plain, &traced, &returned[1..]).is_err());
+    Ok(())
+}
+
 // Keep observed IPC samples together by generation. Swapping the pre-return
 // duration is a sensitivity check only. Neither model changes the verdict.
 fn publication_sensitivity(key: &TimingKey, ipc: &(Vec<u32>, Vec<u32>)) -> Value {
@@ -557,6 +609,47 @@ fn sensitivity_keeps_generation_pairs_and_original_costs() {
     assert!(report["required_post_savings"]["all_ticks"].is_null());
 }
 
+fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()> {
+    let rx = read_receipt(&dir.join("paired"), "rx", 0)?;
+    let serial = verified_serial(&rx)?;
+    ensure!(trace_image::parse(&rx)
+        .context("missing RX image")?
+        .matches_pilot(loader, image));
+    let normalized = if profile == "stock" {
+        serial.to_owned()
+    } else {
+        normalize_pilot(serial, profile)?
+    };
+    live_trace_schedule(&normalized)?;
+    verify_trace_refills(&normalized)?;
+    crate::cmd_test::check_child_authority(serial, false)?;
+    crate::cmd_test::check_fixed_pressure(serial, false)?;
+    crate::cmd_test::check_rx_pressure(serial, true)?;
+    verify_status_receipt(serial)?;
+    ensure!(rx
+        .lines()
+        .filter(|line| line.starts_with("lab RX pressure sent"))
+        .eq(["lab RX pressure sent 40 bursts of 1024 bytes"]));
+    tests::replay_diagnostic(&rx, serial)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires paired early STATUS encoding captures"]
+fn replay_encoded() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let early = "5c37f968c85755ebb4b6b3c4d8792831c4d5dff27d253e784767de7ddf9bc59c";
+    replay_pinned([("stock", loader, stock), ("early", loader, early)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_rx(
+        &dir,
+        "stock",
+        loader,
+        "3c46aafb439a30bc8969ecec7ddb1b4d0cf9e33afb965a4a9c8e63cbddeeaae2",
+    )
+}
+
 #[test]
 #[ignore = "requires short collector captures"]
 fn replay_quick() -> Result<()> {
@@ -594,26 +687,12 @@ fn replay_quick() -> Result<()> {
     }
     // RX has its own image and an extra IRQ workload. Never pool its
     // timings with the six paired launches or the two slice diagnostics.
-    let rx = read_receipt(&dir.join("paired"), "rx", 0)?;
-    let serial = verified_serial(&rx)?;
-    ensure!(trace_image::parse(&rx)
-        .context("missing RX image")?
-        .matches_pilot(
-            quick.0,
-            "bd7dc6a0ed021ca7337172cf83cb8c6a7535484acd8991e4b0322b381c949905",
-        ));
-    let normalized = normalize_pilot(serial, "quick")?;
-    live_trace_schedule(&normalized)?;
-    verify_trace_refills(&normalized)?;
-    crate::cmd_test::check_child_authority(serial, false)?;
-    crate::cmd_test::check_fixed_pressure(serial, false)?;
-    crate::cmd_test::check_rx_pressure(serial, true)?;
-    verify_status_receipt(serial)?;
-    ensure!(rx
-        .lines()
-        .filter(|line| line.starts_with("lab RX pressure sent"))
-        .eq(["lab RX pressure sent 40 bursts of 1024 bytes"]));
-    tests::replay_diagnostic(&rx, serial)?;
+    replay_rx(
+        &dir,
+        "quick",
+        quick.0,
+        "bd7dc6a0ed021ca7337172cf83cb8c6a7535484acd8991e4b0322b381c949905",
+    )?;
     replay_slices(
         &dir,
         "quick",
