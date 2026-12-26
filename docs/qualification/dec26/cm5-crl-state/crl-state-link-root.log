@@ -1,0 +1,1 @@
+checkpoint rejected fd >= 0 && !fstat(fd, &st) && st.st_uid == geteuid() && !(st.st_mode & 077)

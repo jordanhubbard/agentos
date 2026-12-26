@@ -42,9 +42,10 @@ static void filename(char *name, const uint32_t *h) {
   snprintf(name, 48, "map-%u-offset-%u.tile", h[MAP], h[OFFSET]);
 }
 
-static void publish(const char *name, const unsigned char sum[32],
+static void publish(int directory, const char *name,
+                    const unsigned char sum[32],
                     const void *data, size_t bytes) {
-  int fd = openat(dir, ".", O_WRONLY | O_TMPFILE | O_CLOEXEC, 0600);
+  int fd = openat(directory, ".", O_WRONLY | O_TMPFILE | O_CLOEXEC, 0600);
   REQUIRE(fd >= 0);
   FILE *fp = fdopen(fd, "wb");
   REQUIRE(fp && fwrite(sum, 1, 32, fp) == 32 &&
@@ -52,11 +53,12 @@ static void publish(const char *name, const unsigned char sum[32],
   // Publish a complete, synced anonymous inode without replacing a record.
   char path[64];
   snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
-  REQUIRE(!linkat(AT_FDCWD, path, dir, name, AT_SYMLINK_FOLLOW) &&
-          !fsync(dir) && !fclose(fp));
+  REQUIRE(!linkat(AT_FDCWD, path, directory, name, AT_SYMLINK_FOLLOW) &&
+          !fsync(directory) && !fclose(fp));
 }
 
 static const char *roster_name;
+static int policy_dir = -1;
 static const char revision_name[] = "crl.v2";
 static const char staging[] = "crl.pending";
 static const struct crl_revision *current;
@@ -69,9 +71,9 @@ static bool private_record(int fd, size_t bytes) {
          st.st_size == (off_t)bytes;
 }
 
-static bool absent(const char *name) {
+static bool absent(int directory, const char *name) {
   struct stat st;
-  return fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW) == -1 && errno == ENOENT;
+  return fstatat(directory, name, &st, AT_SYMLINK_NOFOLLOW) == -1 && errno == ENOENT;
 }
 
 static void revision_checksum(unsigned char sum[32],
@@ -87,13 +89,14 @@ void checkpoint_advance(const struct crl_revision *revision) {
     return;
   unsigned char sum[32];
   revision_checksum(sum, revision);
-  publish(staging, sum, revision, sizeof(*revision));
-  REQUIRE(!renameat(dir, staging, dir, revision_name) && !fsync(dir));
+  publish(policy_dir, staging, sum, revision, sizeof(*revision));
+  REQUIRE(!renameat(policy_dir, staging, policy_dir, revision_name) &&
+          !fsync(policy_dir));
 }
 
 static void check_revision(void) {
-  REQUIRE(absent(staging));
-  int fd = openat(dir, revision_name,
+  REQUIRE(absent(policy_dir, staging));
+  int fd = openat(policy_dir, revision_name,
                   O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   unsigned char stored[32], sum[32];
   struct crl_revision saved;
@@ -101,8 +104,8 @@ static void check_revision(void) {
           read(fd, stored, sizeof(stored)) == sizeof(stored) &&
           read(fd, &saved, sizeof(saved)) == sizeof(saved) && !close(fd));
   revision_checksum(sum, &saved);
-  REQUIRE(!memcmp(sum, stored, sizeof(sum)) && saved.number > 0 &&
-          current->number >= saved.number);
+  REQUIRE(!memcmp(sum, stored, sizeof(sum)) && saved.number > 0);
+  REQUIRE(current->number >= saved.number);
   if (current->number == saved.number)
     REQUIRE(!memcmp(current->hash, saved.hash, sizeof(saved.hash)));
   else
@@ -139,35 +142,54 @@ static void claim_job(const struct member_roster *roster) {
   }
 }
 
+static int lock_directory(const char *path) {
+  int fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  struct stat st;
+  REQUIRE(fd >= 0 && !fstat(fd, &st) && st.st_uid == geteuid() &&
+          !(st.st_mode & 077));
+  REQUIRE(!flock(fd, LOCK_EX | LOCK_NB));
+  return fd;
+}
+
+static void require_empty(int directory) {
+  DIR *entries = fdopendir(openat(directory, ".", O_DIRECTORY | O_CLOEXEC));
+  REQUIRE(entries);
+  errno = 0;
+  struct dirent *e;
+  while ((e = readdir(entries)))
+    REQUIRE(!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."));
+  REQUIRE(!errno && !closedir(entries));
+}
+
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision) {
   const char *expected = getenv("CM5_CHECKPOINT_JOB");
+  const char *state = getenv("CM5_CRL_STATE");
   REQUIRE(!expected || path);
-  current = revision;
-  roster_name = current ? "members.crl.v2" : "members.v2";
+  REQUIRE(!state || (revision && expected && path));
   if (!path)
     return false;
-  dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-  struct stat st;
-  REQUIRE(dir >= 0 && !fstat(dir, &st) && st.st_uid == geteuid() &&
-          !(st.st_mode & 077));
-  REQUIRE(!flock(dir, LOCK_EX | LOCK_NB));
-  REQUIRE(absent("members.v1") && absent("members.crl.v1") && absent("crl.v1"));
-  REQUIRE(absent(current ? "members.v2" : "members.crl.v2"));
-  if (!current)
-    REQUIRE(absent(revision_name) && absent(staging));
+  current = revision;
+  dir = lock_directory(path);
+  // Use a separate roster name and checksum domain. A missing external
+  // directory must never turn a restored copy into a local-policy job.
+  policy_dir = state ? lock_directory(state) : dir;
+  roster_name = state ? "members.external.v2"
+                      : current ? "members.crl.v2" : "members.v2";
+  const char *formats[] = {"members.v1", "members.crl.v1", "crl.v1",
+                           "members.v2", "members.crl.v2", "members.external.v2"};
+  for (size_t i = 0; i < sizeof(formats) / sizeof(*formats); i++)
+    REQUIRE(!strcmp(formats[i], roster_name) || absent(dir, formats[i]));
+  if (!current || state)
+    REQUIRE(absent(dir, revision_name) && absent(dir, staging));
   int fd =
       openat(dir, roster_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0 && errno == ENOENT) {
     REQUIRE(!expected || !strcmp(expected, "new"));
     // A missing roster in an existing job must never reopen enrollment.
-    DIR *entries = fdopendir(openat(dir, ".", O_DIRECTORY | O_CLOEXEC));
-    REQUIRE(entries);
-    errno = 0;
-    struct dirent *e;
-    while ((e = readdir(entries)))
-      REQUIRE(!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."));
-    REQUIRE(!errno && !closedir(entries));
+    require_empty(dir);
+    if (state)
+      require_empty(policy_dir);
     return false;
   }
   struct member_roster saved;
@@ -205,7 +227,7 @@ void checkpoint_enroll(struct member_roster *roster) {
     enrolled = roster;
     checkpoint_advance(current);
   }
-  publish(roster_name, sum, roster, sizeof(*roster));
+  publish(dir, roster_name, sum, roster, sizeof(*roster));
 }
 
 // Attempt numbers and worker identities may change on re-execution.
@@ -234,7 +256,7 @@ void checkpoint_save(const uint32_t *h, const uint32_t *output) {
   }
 #endif
   checksum(sum, h, words);
-  publish(name, sum, words, 4 * h[LENGTH]);
+  publish(dir, name, sum, words, 4 * h[LENGTH]);
 }
 
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,

@@ -1,0 +1,36 @@
+{"port":52291}
+joined 0 after map 0
+joined 1 after map 0
+joined 4 after map 0
+joined 3 after map 0
+joined 5 after map 0
+joined 2 after map 0
+{"checkpoint_job":"c495e194c6e3728fb11a7631c8040266afadcc19765ec287b0b4b51c99bc8dfe"}
+{"resume":1,"restored":6,"pending":0}
+{"map":1,"tiles":6,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"resume":2,"restored":6,"pending":0}
+{"map":2,"tiles":6,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"compute","generated":false,"words":24,"verified":true}
+{"resume":3,"restored":6,"pending":0}
+{"map":3,"tiles":6,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"compute","generated":true,"words":24,"verified":true}
+{"resume":4,"restored":24,"pending":0}
+{"map":4,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"cpu","generated":false,"words":196613,"verified":true}
+{"resume":5,"restored":24,"pending":0}
+{"map":5,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"compute","generated":false,"words":196613,"verified":true}
+{"resume":6,"restored":24,"pending":0}
+{"map":6,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"compute","generated":true,"words":196613,"verified":true}
+{"resume":7,"restored":24,"pending":0}
+{"map":7,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"cpu","generated":false,"words":393210,"verified":true}
+{"resume":8,"restored":24,"pending":0}
+{"map":8,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"compute","generated":false,"words":393210,"verified":true}
+{"resume":9,"restored":24,"pending":0}
+{"map":9,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"compute","generated":true,"words":393210,"verified":true}
+{"backend":"software","maps":9,"status":0}

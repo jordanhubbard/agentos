@@ -498,7 +498,7 @@ directories. Roll back using the matching prior set. Upgrades and key
 changes require fresh job directories. A failed first enrollment with
 no durable roster and no tiles can start over in the empty directory.
 
-The signed list profile also requires `crl.v2` on restart. A valid newer
+By default the signed list profile also requires `crl.v2` on restart. A valid newer
 list advances this record. An older list or different bytes at the
 same number stop recovery before the listener opens. A leftover
 `crl.pending` indicates an interrupted update. Preserve the directory
@@ -541,6 +541,40 @@ reply and repeats that check during recovery. Synchronous disk writes
 can delay other connections and trigger deadlines. This scheme provides
 neither host failover nor protection against duplicate external effects.
 See the [fault tests](../../docs/qualification/dec25/cm5-recovery/).
+
+### Keeping revocation history across snapshot restores
+
+For jobs that may be restored from a copy, keep the coordinator's highest
+authenticated list number and digest in an independent private directory.
+Use the updated binary from enrollment onward. Older builds ignore
+`CM5_CRL_STATE` on new jobs. Provision the signed list on every worker
+as described above. Only the coordinator needs the state directory.
+
+    job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
+    state=$(mktemp -d "$POLICY_ROOT/cm5.XXXXXXXX")
+    CM5_CRL="$LIST" CM5_CRL_STATE="$state" CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB=new ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+Keep the trusted submission record, including the emitted job ID and
+state path, outside the checkpoint backup. Require `members.external.v2`
+in the job directory and `crl.v2` in the policy directory. Use dedicated,
+empty directories on local Linux storage with the same locking, sync and
+anonymous-file support as the checkpoint. Place the policy directory
+outside the snapshot and restore domain. Preserve it across restarts.
+To restore the job, stop and fence the previous owner, distribute the
+latest signed list, and point `restored` at the recovered job directory.
+
+    CM5_CRL="$LIST" CM5_CRL_STATE="$state" CM5_CHECKPOINT="$restored" CM5_CHECKPOINT_JOB="$job_id" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+Both paths are locked. The [restart tests](../../docs/qualification/dec26/cm5-crl-state/)
+cover older and conflicting policy, an authenticated coordinator withdrawal,
+and concurrent use of the state directory. An unavailable directory,
+missing revision or leftover `crl.pending` stops recovery. Preserve both
+directories and use a fresh pair with current policy for a new pure job.
+Do not convert existing jobs in place. Without this option the local
+revision is restored along with the job. Rolling back both directories,
+tampering by the coordinator user and remote ownership require separate
+controls. This check protects policy history only. It does not establish
+whether a snapshot contains the newest computation results.
 
 ## Seven AArch64 Linux guests
 

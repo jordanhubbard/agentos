@@ -22,6 +22,8 @@ struct crl_revision {
 void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster);
 // CM5_CHECKPOINT_JOB=new requires enrollment. Any other supplied value
 // requires an existing matching roster before even a CRL update.
+// CM5_CRL_STATE selects a separate locked policy directory for signed
+// jobs. Retain it independently when restoring the checkpoint directory.
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision);
 void checkpoint_advance(const struct crl_revision *revision);
