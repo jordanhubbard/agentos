@@ -17,6 +17,11 @@ pub(super) struct Identity {
 }
 
 impl Identity {
+    #[cfg(test)]
+    pub(super) fn image_digest(&self) -> &str {
+        &self.image_sha256
+    }
+
     pub(super) fn unchanged(&self, root: &Path) -> Result<bool> {
         let build = root.join(BUILD);
         Ok(

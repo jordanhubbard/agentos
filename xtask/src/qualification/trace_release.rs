@@ -144,8 +144,7 @@ fn replay_release() -> Result<()> {
             ensure!(split[1]["tail"]["at_least_25_ms"][2] == delays.long - prior);
             images.push(trace_image::parse(&raw));
         }
-        ensure!(trace_image::homogeneous(&images, 3));
-        ensure!(unique.insert(images[0].as_ref().unwrap().marker()));
+        require_variant(&images, &mut unique)?;
         println!("RELEASE {profile} {}", serde_json::to_string(&delays)?);
     }
     replay_drivers(&dir, ["old", "write"], &mut seen, &mut unique)
@@ -216,9 +215,56 @@ fn replay_drivers<const N: usize>(
             images.push(trace_image::parse(&raw));
             println!("PILOT {id} {row}");
         }
-        ensure!(trace_image::homogeneous(&images, 3));
-        ensure!(unique.insert(images[0].as_ref().unwrap().marker()));
+        require_variant(&images, unique)?;
         println!("TAILS {driver} {}", recurrence::report(&launches));
     }
     Ok(())
+}
+
+// A new loader build can change its ELF digest without changing the OS.
+fn require_variant(
+    images: &[Option<trace_image::Identity>],
+    unique: &mut BTreeSet<String>,
+) -> Result<()> {
+    ensure!(trace_image::homogeneous(images, 3));
+    let image = images[0].as_ref().context("missing boot identity")?;
+    ensure!(
+        unique.insert(image.image_digest().to_owned()),
+        "reused OS image across trace variants"
+    );
+    Ok(())
+}
+
+#[test]
+fn loader_change_alone_is_not_a_variant() -> Result<()> {
+    let boots = |loader: &str, image: &str| {
+        let log = format!(
+            "[xtask:test] Launching QEMU for board=qemu_virt_aarch64...\n\
+             [xtask:test] trace-images-v1 {} {}\n\
+             [xtask:test] QEMU pid=10\n=== Serial output ===\n",
+            loader.repeat(64),
+            image.repeat(64)
+        );
+        vec![trace_image::parse(&log); 3]
+    };
+    let mut seen = BTreeSet::new();
+    require_variant(&boots("a", "1"), &mut seen)?;
+    assert!(require_variant(&boots("b", "1"), &mut seen).is_err());
+    require_variant(&boots("a", "2"), &mut seen)?;
+    let mut mixed = boots("a", "3");
+    mixed[1] = boots("b", "3").pop().unwrap();
+    assert!(require_variant(&mixed, &mut seen).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires paired packed decision captures"]
+fn replay_pack() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_drivers(
+        &dir,
+        ["stock", "pack"],
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )
 }
