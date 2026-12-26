@@ -334,3 +334,116 @@ fn replay_denial_pair() -> Result<()> {
     ensure!(boots.len() == 14);
     Ok(())
 }
+
+fn damaged(logs: &[String]) -> Result<()> {
+    let root = &logs[6];
+    let bad = "invalid result slot 2 map 2 offset 16384 attempt 0";
+    ensure!(one(root, "invalid result")? == bad);
+    ensure!(
+        root.lines()
+            .filter(|s| s.trim_start().starts_with('{'))
+            .count()
+            == 3
+    );
+    let mut records = root.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+    ensure!(records.next() == Some(r#"{"port":5306}"#));
+    let admission: Vec<_> = records.by_ref().take(8).collect();
+    ensure!(admission
+        .iter()
+        .copied()
+        .filter(|s| s.starts_with("reject "))
+        .eq(["reject profile", "reject identity"]));
+    for slot in 0..6 {
+        ensure!(admission.contains(&format!("joined {slot} after map 0").as_str()));
+    }
+    check_map(
+        &serde_json::from_str(records.next().context("CPU map")?)?,
+        1,
+        None,
+    )?;
+    let row: Value = serde_json::from_str(records.next().context("CPU output")?)?;
+    ensure!(
+        row == json!({"field":"mandelbrot","stage":"cpu","pixels":196608,"capped":44979,"errors":0,"verified":true})
+    );
+    ensure!(records.next() == Some(bad) && records.next() == Some("CM5_EXIT 2"));
+    ensure!(records
+        .next()
+        .is_some_and(|line| line.starts_with('[') && line.ends_with("] reboot: Power down")));
+    ensure!(records.next().is_none());
+    let damage = "CM5_DAMAGE 2 2 16384 8192 0";
+    ensure!(logs
+        .iter()
+        .flat_map(|s| s.lines())
+        .filter(|s| s.starts_with("CM5_DAMAGE"))
+        .eq([damage]));
+    for (i, log) in logs[..6].iter().enumerate() {
+        ensure!(!log.contains("CM5_RETRY"));
+        if i == 2 {
+            let events = log.lines().filter(|s| {
+                ["CM5_SHADER_READY", "CM5_DISPATCH", "CM5_DAMAGE", "CM5_EXIT"]
+                    .iter()
+                    .any(|tag| s.starts_with(tag))
+            });
+            ensure!(events.eq([
+                "CM5_SHADER_READY 65535",
+                "CM5_DISPATCH 2 16384 8192 0",
+                damage,
+                "CM5_EXIT 2"
+            ]));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a complete damaged Vulkan tile"]
+fn replay_damage() -> Result<()> {
+    let dir = std::env::var("CM5_DAMAGE_CAPTURE")?;
+    let logs = read_consoles(Path::new(&dir), false, 2, &mut BTreeSet::new())?;
+    damaged(&logs)?;
+    for (i, from, to) in [
+        (2, "CM5_DAMAGE 2", "CM5_DAMAGE 3"),
+        (
+            2,
+            "CM5_DISPATCH",
+            "CM5_DISPATCH 2 16384 8192 0\nCM5_DISPATCH",
+        ),
+        (6, "CM5_LINKS_READY", "{\"status\":0}\nCM5_LINKS_READY"),
+        (2, "CM5_DISPATCH 2 16384", "CM5_DISPATCH 2 8192"),
+        (6, "offset 16384", "offset 8192"),
+        (6, "invalid result", "lost"),
+        (6, "CM5_EXIT", "{\"map\":2}\nCM5_EXIT"),
+        (6, "44979", "44978"),
+        (6, "joined 1", "joined 2"),
+        (6, "CM5_EXIT", "  {\"status\":0}\nCM5_EXIT"),
+    ] {
+        let mut changed = logs.clone();
+        changed[i] = changed[i].replacen(from, to, 1);
+        ensure!(
+            changed[i] != logs[i] && damaged(&changed).is_err(),
+            "accepted {to}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires damaged and clean Vulkan captures"]
+fn replay_damage_pair() -> Result<()> {
+    let path = std::env::var("CM5_SIX_CAPTURE")?;
+    let root = Path::new(&path);
+    let negative = root.join("six-damage");
+    let mut boots = BTreeSet::new();
+    ensure!(
+        receipt(&negative, "result.json")?
+            == json!({"scenario":"six-damage","boots":7,"rejected_slot":2,"passed":true})
+    );
+    damaged(&read_consoles(&negative, false, 2, &mut boots)?)?;
+    let control = root.join("six-control");
+    check_case(&control, true, false, &mut boots)?;
+    for slot in 0..6 {
+        ensure!(!fs::read_to_string(control.join(format!("{slot}.log")))?.contains("CM5_DAMAGE"));
+    }
+    ensure!(boots.len() == 14);
+    Ok(())
+}

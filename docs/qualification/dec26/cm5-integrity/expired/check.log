@@ -1,0 +1,21 @@
+     Running tests/cm5_six.rs (_build/cargo/debug/deps/cm5_six-8503da060b39d498)
+error: test failed, to rerun pass `-p xtask --test cm5_six`
+
+running 1 test
+test replay_damage ... FAILED
+
+failures:
+
+---- replay_damage stdout ----
+Error: missing invalid result
+
+
+failures:
+    replay_damage
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+make[2]: *** [mk/qualification.mk:1064: test-cm5-six-damage] Error 1
+make[2]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/labels'
+make[1]: *** [mk/qualification.mk:1095: test-cm5-arm] Error 2
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/labels'
+make: *** [mk/qualification.mk:1069: qualification-cm5-six-integrity] Error 2

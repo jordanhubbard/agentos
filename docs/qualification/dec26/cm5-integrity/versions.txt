@@ -1,0 +1,11 @@
+fc0c4f0043cae4de297beef987293b6f571b7a6d
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+aarch64-linux-gnu-gcc-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696  _build/guest-images/ubuntu-26.04-aarch64-Image
+a9248cc642afa357d2ef8dfdd73d4fec31afec513581685ce219141824eeaaa1  /home/jkh/.cache/agentos/microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board/board/qemu_virt_aarch64/release/elf/sel4.elf
+6b96916daf95e10dcbdb9b348f5b510f9a1097ac094102e43c132fbe6f853d82  tools/cm5-pool/arm_init.c
+8e192c6b7a073921d7959c5dea93092f7a16a41e6c74ef78303724f1990c7ee2  tools/cm5-pool/network.c
+8e7f872bd4acb8c71ea7ea67eba655960a5a63108dcb9e2ac44245d6a26217cf  tools/cm5-pool/mandelbrot.c
