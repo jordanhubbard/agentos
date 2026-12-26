@@ -1,0 +1,9 @@
+old privileged shell verified, revoked key denied
+old replay refused before QEMU
+substituted revoked initrd after enrollment consumption
+new privileged shell verified, revoked key denied
+new replay refused before QEMU
+test management_reenrollment ... ok
+test management has been running for over 60 seconds
+test management ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 158.47s

@@ -2327,6 +2327,11 @@ control from the pc99 build directory. The independent SSH management
 environment remains separate. These disks cannot install an operational
 cluster.
 
+For [EFI and SSH qualification](dec26/efi-management/), set
+`MGMT_PROFILE=release09` only with the raw install.img from the exact
+reviewed diagnostic kit. Leave it unset for the legacy compressed
+writer. Both are automatic writers for disposable QEMU files only.
+
 With ARM_INPUTS set, run `make qualification-pi-sdk` to check the
 standalone board tools against a conflicting SDK path. SEL4_SDK
 selects the outer agentOS build. The Pi tools obtain their own
