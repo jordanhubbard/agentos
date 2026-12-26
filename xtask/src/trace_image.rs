@@ -18,6 +18,13 @@ pub(super) struct Identity {
 
 impl Identity {
     #[cfg(test)]
+    pub(super) fn matches_pilot(&self, loader: &str, image: &str) -> bool {
+        self.serial_limit == Some(1_048_576)
+            && self.loader_sha256 == loader
+            && self.image_sha256 == image
+    }
+
+    #[cfg(test)]
     pub(super) fn image_digest(&self) -> &str {
         &self.image_sha256
     }
@@ -126,6 +133,24 @@ pub(super) fn homogeneous(images: &[Option<Identity>], expected: usize) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilot_requires_both_inputs_and_bounded_capture() {
+        let loader = "a".repeat(64);
+        let image = "b".repeat(64);
+        let mut identity = Identity {
+            serial_limit: Some(1_048_576),
+            loader_sha256: loader.clone(),
+            image_sha256: image.clone(),
+        };
+        assert!(identity.matches_pilot(&loader, &image));
+        assert!(!identity.matches_pilot(&image, &image));
+        assert!(!identity.matches_pilot(&loader, &loader));
+        for limit in [None, Some(1_048_575)] {
+            identity.serial_limit = limit;
+            assert!(!identity.matches_pilot(&loader, &image));
+        }
+    }
 
     #[test]
     fn independent_private_inputs() -> Result<()> {

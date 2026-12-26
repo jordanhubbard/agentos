@@ -203,13 +203,29 @@ fn replay_drivers<const N: usize>(
     seen: &mut BTreeSet<TimingKey>,
     unique: &mut BTreeSet<String>,
 ) -> Result<()> {
-    for driver in drivers {
+    replay_captures(dir, drivers.map(|driver| (driver, None)), seen, unique)
+}
+
+fn replay_captures<const N: usize>(
+    dir: &Path,
+    drivers: [(&str, Option<(&str, &str)>); N],
+    seen: &mut BTreeSet<TimingKey>,
+    unique: &mut BTreeSet<String>,
+) -> Result<()> {
+    for (driver, expected) in drivers {
         let mut images = Vec::new();
         let mut launches = Vec::new();
         let mut cost_passes = 0;
         for n in 1..=3 {
             let id = format!("{driver}-{n}");
             let raw = read_receipt(&dir.join("paired"), &id, 0)?;
+            let identity = trace_image::parse(&raw).context("pilot launch identity")?;
+            if let Some((loader, image)) = expected {
+                ensure!(
+                    identity.matches_pilot(loader, image),
+                    "unexpected {id} loader, capture mode or OS image"
+                );
+            }
             let serial = framed_serial(&raw)?;
             check_pilot_schedule(serial, driver)?;
             verify_idle_slot(serial, true)?;
@@ -237,7 +253,7 @@ fn replay_drivers<const N: usize>(
                 ..Default::default()
             });
             ensure!(seen.insert(key));
-            images.push(trace_image::parse(&raw));
+            images.push(Some(identity));
             println!("PILOT {id} {row}");
         }
         require_variant(&images, unique)?;
@@ -301,7 +317,9 @@ fn replay_pack() -> Result<()> {
 fn replay_scan() -> Result<()> {
     let stock = "de6c21057649175b5acfab85cf8b35f9f8dbaa9a0c5cc525d85cbb82c68510e6";
     let scan = "ce880ae78f2f3511472bdfa53c8a95d737f7d9ffa3c0adf061814f1f58f7f88a";
-    replay_pinned([("stock", stock), ("scan", scan)])
+    let original = "68e6e8cae6612225b05d986a3ea2f51cc6ebd8e2d4c1a4c69a4d77c0d3d3ceec";
+    let candidate = "c244a92ecb54c2b5f5778de3a9fd96a3a8dabb56fbaaa0b52811fc1a7e35ec2a";
+    replay_pinned([("stock", original, stock), ("scan", candidate, scan)])
 }
 
 #[test]
@@ -309,7 +327,8 @@ fn replay_scan() -> Result<()> {
 fn replay_tags() -> Result<()> {
     let stock = "c91bfc57c77480ec576edf8be2b450c825714553930ae09c7bde7d0e2091b3d7";
     let tag = "33b6dea30d5b4f06978ff368de08afdd6986923733f99e69446e3bcc2e245422";
-    replay_pinned([("stock", stock), ("tag", tag)])
+    let candidate = "de97a022f018155c98dc71b2ee6acd54e54b1eeef1b77c346620b390c58efd6f";
+    replay_pinned([("stock", STOCK_LOADER, stock), ("tag", candidate, tag)])
 }
 
 #[test]
@@ -317,7 +336,10 @@ fn replay_tags() -> Result<()> {
 fn replay_duo() -> Result<()> {
     let stock = "cb033040e89d9c58f7f43f6cdcc373f4c5ddc5e3641988dfdafef52fa49f7246";
     let duo = "5b1479e8610db07af4d5ecfc79a344d32e04e7b0198faeb73262753b563cb489";
-    replay_pinned([("stock", stock), ("duo", duo)])?;
+    replay_pinned([
+        ("stock", STOCK_LOADER, stock),
+        ("duo", SCHEDULE_LOADER, duo),
+    ])?;
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
     let raw = read_receipt(&dir, "duo-1", 0)?;
     // Removing the entire series and the matching launcher field used
@@ -362,7 +384,10 @@ fn replay_duo() -> Result<()> {
 fn replay_blend() -> Result<()> {
     let stock = "cb033040e89d9c58f7f43f6cdcc373f4c5ddc5e3641988dfdafef52fa49f7246";
     let blend = "ad5d26e2e2a91c38a943218e8e5023a5f632f164b85faff2faf312c43f18cd34";
-    replay_pinned([("stock", stock), ("blend", blend)])?;
+    replay_pinned([
+        ("stock", STOCK_LOADER, stock),
+        ("blend", SCHEDULE_LOADER, blend),
+    ])?;
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
     let raw = read_receipt(&dir, "blend-1", 0)?;
     let serial = framed_serial(&raw)?;
@@ -380,18 +405,29 @@ fn replay_blend() -> Result<()> {
     Ok(())
 }
 
-// Both builds emit the same protocol. Bind the archived labels to
-// the OS images so exchanging two complete triplets cannot pass.
-fn replay_pinned(builds: [(&str, &str); 2]) -> Result<()> {
+const STOCK_LOADER: &str = "e0b9a35a48681206c302da9f9113b6aafe8ffd9b1076956e7777b4387f7fa055";
+const SCHEDULE_LOADER: &str = "07bc4daf2b0e2155f71be323b70a8e4c71d7856082d45453de21b86156e82fde";
+
+#[test]
+#[ignore = "requires paired exact STATUS captures"]
+fn replay_exact() -> Result<()> {
+    let stock = "cb033040e89d9c58f7f43f6cdcc373f4c5ddc5e3641988dfdafef52fa49f7246";
+    let exact = "792824cdefdd5a7a3421568a024b807714208a98f1fa9bc25f02ae3bbdcf51d0";
+    replay_pinned([
+        ("stock", STOCK_LOADER, stock),
+        ("exact", STOCK_LOADER, exact),
+    ])
+}
+
+// Homogeneity alone allows replacing every loader in one triplet.
+fn replay_pinned(builds: [(&str, &str, &str); 2]) -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
-    let mut seen = BTreeSet::new();
-    let mut unique = BTreeSet::new();
-    for (driver, expected) in builds {
-        ensure!(!unique.contains(expected), "duplicate manifest digest");
-        replay_drivers(&dir, [driver], &mut seen, &mut unique)?;
-        ensure!(unique.contains(expected), "unexpected {driver} image");
-    }
-    Ok(())
+    replay_captures(
+        &dir,
+        builds.map(|(name, loader, image)| (name, Some((loader, image)))),
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )
 }
 
 #[test]
