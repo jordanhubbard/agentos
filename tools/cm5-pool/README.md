@@ -449,7 +449,7 @@ on the coordinator with an operator-owned local scratch directory use
 
     job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
     printf '%s\n' "$job"
-    CM5_CHECKPOINT="$job" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+    CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB=new ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
 
 Use the matching worker commands with software and affine.spv. Each
 worker still needs its own credentials. Checkpointing defaults to off.
@@ -458,7 +458,23 @@ coordinator publishes `members.v2` (or `members.crl.v2` with CM5_CRL)
 before the first map. This 288-byte
 file contains a checksum, seven ordered leaf fingerprints and a fresh
 32-byte job ID. The coordinator logs checkpoint_job after joining workers.
-It retains that ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
+Record that value with the original submission outside the checkpoint
+directory. For recovery, set `job_id` from that trusted record and run
+
+    CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB="$job_id" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+With the updated coordinator, `new` requires an empty directory and a
+64-character lowercase hexadecimal ID requires the matching existing
+roster. Missing paths, empty selectors and mismatches stop startup before
+listening or updating the stored revocation revision. An unset selector
+preserves automatic enrollment or recovery by directory alone. The
+v0.9.0 binary ignores the selector. Use the same updated build throughout
+a pinned job. If enrollment was interrupted before you recorded the ID,
+keep the directory for investigation and submit the pure job afresh.
+The ID is public. It detects accidental substitution of a different job.
+It cannot fence a clone or detect rollback within the same job.
+
+The coordinator retains the ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
 exercise cross-job swaps with identical programs and inputs. All records
 must be regular files owned by the coordinator user, private to that user
 and have one hard link. V1 directories require their original binary. Never

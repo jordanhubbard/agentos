@@ -111,8 +111,15 @@ static void roster_checksum(unsigned char sum[32],
   digest(sum, roster_name, strlen(roster_name) + 1, r, sizeof(*r), NULL, 0);
 }
 
+void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster) {
+  for (size_t i = 0; i < sizeof(roster->job_id); ++i)
+    snprintf(text + 2 * i, 3, "%02x", (unsigned)roster->job_id[i]);
+}
+
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision) {
+  const char *expected = getenv("CM5_CHECKPOINT_JOB");
+  REQUIRE(!expected || path);
   current = revision;
   roster_name = current ? "members.crl.v2" : "members.v2";
   if (!path)
@@ -129,6 +136,7 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   int fd =
       openat(dir, roster_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0 && errno == ENOENT) {
+    REQUIRE(!expected || !strcmp(expected, "new"));
     // A missing roster in an existing job must never reopen enrollment.
     DIR *entries = fdopendir(openat(dir, ".", O_DIRECTORY | O_CLOEXEC));
     REQUIRE(entries);
@@ -149,6 +157,11 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   REQUIRE(!memcmp(actual, stored, sizeof(actual)));
   REQUIRE(!memcmp(saved.coordinator, roster->coordinator,
                   sizeof(saved.coordinator)));
+  if (expected) {
+    char id[JOB_TEXT_SIZE];
+    checkpoint_id(id, &saved);
+    REQUIRE(!strcmp(expected, id));
+  }
   *roster = saved;
   if (current) {
     enrolled = roster;

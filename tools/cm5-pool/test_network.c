@@ -21,6 +21,7 @@ static unsigned children;
 static const char *bin, *shader, *keys, *scenario;
 static char port[12];
 static char checkpoint[4096];
+static const char *expected_job;
 #define ASSERT(x)                                                              \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -86,6 +87,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!slot && request_test())
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
+    unsetenv("CM5_CHECKPOINT_JOB");
+    if (!slot && expected_job)
+      ASSERT(!setenv("CM5_CHECKPOINT_JOB", expected_job, 1));
     unsetenv("CM5_PAUSE_RESTORE");
     if (!slot && (!strcmp(scenario, "crl-restore") ||
                   !strcmp(scenario, "crl-local-live") ||
@@ -842,10 +846,33 @@ int main(int argc, char **argv) {
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/second", keys) <
            (int)sizeof(checkpoint));
     ASSERT(!mkdir(checkpoint, 0700));
+    expected_job = "new";
     run("job-seed", 0, 0);
     read_job_id(second_id);
     ASSERT(strcmp(first_id, second_id));
     ASSERT(matches("\"restored\":0,\"pending\":6") == 1);
+    expected_job = first_id;
+    run("roster-other-job", 0, 0);
+    expected_job = "new";
+    run("roster-already-enrolled", 0, 0);
+    expected_job = "";
+    run("roster-blank", 0, 0);
+    expected_job = second_id + 1;
+    run("roster-short", 0, 0);
+    char longer[66];
+    snprintf(longer, sizeof(longer), "%sx", second_id);
+    expected_job = longer;
+    run("roster-trailing", 0, 0);
+    expected_job = second_id;
+    checkpoint[0] = 0;
+    run("roster-no-path", 0, 0);
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/empty", keys) <
+           (int)sizeof(checkpoint));
+    ASSERT(!mkdir(checkpoint, 0700));
+    run("roster-empty", 0, 0);
+    ASSERT(!rmdir(checkpoint));
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/second", keys) <
+           (int)sizeof(checkpoint));
     snprintf(tile, sizeof(tile), "%s/map-1-offset-0.tile", checkpoint);
     // Offset zero is verified last, after five good tiles were staged.
     ASSERT(!renameat2(AT_FDCWD, first, AT_FDCWD, tile, RENAME_EXCHANGE));
