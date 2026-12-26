@@ -45,7 +45,16 @@ static inline uint32_t aos_log_ring_append(aos_log_ring_t *ring, const char *rec
     uint32_t space = (tail > head ? tail : tail + AOS_LOG_DATA) - head - 1u;
     uint32_t n = len < space ? len : space;
     if (n == len && len <= AOS_LOG_DATA - head) {
-        __builtin_memcpy(ring->data + head, record, len);
+        uint8_t *dst = ring->data + head;
+        /* Keep short fixed records inline on strict-alignment Arm, even
+         * at odd ring positions. Volatile byte stores prevent folding the
+         * loop back into a library call. The release below publishes it. */
+        if (__builtin_constant_p(len) && len <= 32u) {
+            volatile uint8_t *to = dst;
+            for (uint32_t i = 0; i < len; ++i) to[i] = (uint8_t)record[i];
+        } else {
+            __builtin_memcpy(dst, record, len);
+        }
         head += len;
         if (head == AOS_LOG_DATA) head = 0;
     } else {

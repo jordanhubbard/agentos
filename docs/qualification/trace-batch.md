@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Short record publication](dec25/trace-span/README.md) reduced the
+common measured direct write from 134 to 69 instructions. Nine of
+30 boots passed all costs. Even removing all traced direct work after
+return in replay leaves 14 direct misses. Issue #492 remains open.
+
 [Requester code generation](dec25/trace-funded/README.md) reduced the
 observed approval paths from 119–126 to 72–76 requester instructions
 between STATUS calls. Five of 30 boots met every cost limit. The

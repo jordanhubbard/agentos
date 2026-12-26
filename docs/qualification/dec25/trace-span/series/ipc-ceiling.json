@@ -1,0 +1,509 @@
+[
+  {
+    "boot": 1,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 111641
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 111641
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 111641
+      }
+    },
+    "log_sha256": "6441f2f4df16ea21c33dc4c9b38c660479d376fed8451cbe4c710fe2f85ade08"
+  },
+  {
+    "boot": 2,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": {
+        "affected_calls": 9,
+        "ticks": 12082
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2861204
+      }
+    },
+    "log_sha256": "b270ed740bd1810ae1e60ac61470d559d85f9624e06a5999a0ee3a654d6c439c"
+  },
+  {
+    "boot": 3,
+    "ceiling": {
+      "all": {
+        "affected_calls": 44,
+        "ticks": 3328
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2888552
+      },
+      "direct": {
+        "affected_calls": 44,
+        "ticks": 3328
+      }
+    },
+    "log_sha256": "886de44edf7ca0fce381fbd243f4df23de83f30529a06d8d645db23422dfb3b5"
+  },
+  {
+    "boot": 4,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 3001479
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 3001479
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 3001479
+      }
+    },
+    "log_sha256": "02aa88c113ec73eba972e6e6aea5f2c2f722cd7bc658f592ff71eaec03b3f931"
+  },
+  {
+    "boot": 5,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 2753014
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2753014
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2753014
+      }
+    },
+    "log_sha256": "942a8311534a09fb20b57fc06fd1bc8a5ce164480b877d2ae280adf150e53101"
+  },
+  {
+    "boot": 6,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 2958395
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2958395
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2958395
+      }
+    },
+    "log_sha256": "8263cf54fff7e227608a62e5c15309e97741722ea46050c599363a99d3f95bb7"
+  },
+  {
+    "boot": 7,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 69191
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 69191
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 69191
+      }
+    },
+    "log_sha256": "b834be7f3e471f306f991e6c12799584a7bc5bfad61f96f972eb542cd25c50d8"
+  },
+  {
+    "boot": 8,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 124425
+      }
+    },
+    "log_sha256": "b864769c9d23b16d29fd9c2d601cda5205e40d2253ec036f0a712997196cdc3c"
+  },
+  {
+    "boot": 9,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 949893
+      }
+    },
+    "log_sha256": "fedbe444ac04c1e0474aa2450be0e264830a3cf363e056d909ee03d447a010e4"
+  },
+  {
+    "boot": 10,
+    "ceiling": {
+      "all": {
+        "affected_calls": 3,
+        "ticks": 48172
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2691876
+      },
+      "direct": {
+        "affected_calls": 3,
+        "ticks": 48172
+      }
+    },
+    "log_sha256": "de462d9478581bcd1ebfcfe2107b31039d2eba72e331700911c61ead84d283f3"
+  },
+  {
+    "boot": 11,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2869632
+      }
+    },
+    "log_sha256": "1c32c25a1ce546fdf8bcdc075f92678bf3b07991d298cd2e28ead6f1f2826a50"
+  },
+  {
+    "boot": 12,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2459690
+      }
+    },
+    "log_sha256": "378c425547c165d58d4d904f09396c127d6f186e6cd17be845be7912127773b2"
+  },
+  {
+    "boot": 13,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2679012
+      }
+    },
+    "log_sha256": "40fa68bd4a7d5002224e629ee51c51060d44e56295167b73c3fd91c5d9bfd7ab"
+  },
+  {
+    "boot": 14,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 5,
+        "ticks": 50991
+      }
+    },
+    "log_sha256": "17ec71d37766ae9ce9a3f680f969e6d410df4555208586048c4c25acdb599d3e"
+  },
+  {
+    "boot": 15,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 2,
+        "ticks": 79596
+      }
+    },
+    "log_sha256": "a22c41bb1f245b3d94a6a2ea9f8f328221bfef064373a753c93071a6d93314fd"
+  },
+  {
+    "boot": 16,
+    "ceiling": {
+      "all": {
+        "affected_calls": 53,
+        "ticks": 2923
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2910511
+      },
+      "direct": {
+        "affected_calls": 53,
+        "ticks": 2923
+      }
+    },
+    "log_sha256": "74fcee4cb0bb4b981dce409de2a1dcb31b445a5457006dacff2343f916fd1793"
+  },
+  {
+    "boot": 17,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 3,
+        "ticks": 545640
+      }
+    },
+    "log_sha256": "16ad90c5bbbcd51d45c8c8f0d1d73e680b409ddea2366aed30fbef3e333d4b6b"
+  },
+  {
+    "boot": 18,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 46,
+        "ticks": 3180
+      }
+    },
+    "log_sha256": "105da4948bc811fdf7c552e720aa4eeb198d749e459f06c81241168022b9bf77"
+  },
+  {
+    "boot": 19,
+    "ceiling": {
+      "all": {
+        "affected_calls": 4,
+        "ticks": 35216
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2864640
+      },
+      "direct": {
+        "affected_calls": 4,
+        "ticks": 35216
+      }
+    },
+    "log_sha256": "90abeebe4ff5c35f282cbed10b5f03ed44e74a7f814e17bd48a03e1dba4d5f63"
+  },
+  {
+    "boot": 20,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 2190667
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2190667
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2190667
+      }
+    },
+    "log_sha256": "c626fcf2f1a5ad3d269fbe954d1e191b57b45a4cd4c712698fe69f272c951dbb"
+  },
+  {
+    "boot": 21,
+    "ceiling": {
+      "all": {
+        "affected_calls": 2,
+        "ticks": 998981
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2822952
+      },
+      "direct": {
+        "affected_calls": 2,
+        "ticks": 998981
+      }
+    },
+    "log_sha256": "e1c783c7128356f044428f43e7a210c9430a740abc62e1531ed79f873327e34c"
+  },
+  {
+    "boot": 22,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 2844306
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2844306
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2844306
+      }
+    },
+    "log_sha256": "d811892f51a0fd05ba9c38511681b08f442fd2a0cd6759cc29a35eaf0920c861"
+  },
+  {
+    "boot": 23,
+    "ceiling": {
+      "all": {
+        "affected_calls": 2,
+        "ticks": 127620
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 278467
+      },
+      "direct": {
+        "affected_calls": 2,
+        "ticks": 127620
+      }
+    },
+    "log_sha256": "02ecaf2894a067029ea688cd741bdcb1e9be58f02d4a81b6ab59b25c9c6a93b6"
+  },
+  {
+    "boot": 24,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 2358181
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2358181
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2358181
+      }
+    },
+    "log_sha256": "279bc0f9e057bbd97c188ccb927ff48d2df34ef191f79d7169d363259f0ab7ef"
+  },
+  {
+    "boot": 25,
+    "ceiling": {
+      "all": null,
+      "batch_pass": false,
+      "combined": null,
+      "direct": {
+        "affected_calls": 2,
+        "ticks": 184082
+      }
+    },
+    "log_sha256": "6d23980e0b13f64c3b265624580a2fd9e6e1698e4f315f3f3b5de1e8ddc3ea36"
+  },
+  {
+    "boot": 26,
+    "ceiling": {
+      "all": {
+        "affected_calls": 4,
+        "ticks": 569314
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2906395
+      },
+      "direct": {
+        "affected_calls": 4,
+        "ticks": 569314
+      }
+    },
+    "log_sha256": "d6a6b5b43d34d97badf2707427b7f99d1bb084c514c3703db41e547ec2787e80"
+  },
+  {
+    "boot": 27,
+    "ceiling": {
+      "all": {
+        "affected_calls": 2,
+        "ticks": 20749
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2870973
+      },
+      "direct": {
+        "affected_calls": 2,
+        "ticks": 20749
+      }
+    },
+    "log_sha256": "a99bc13ecdd203e460dd0ed6a8af7f7c1a6a6bfcc7410aeebcae816d083d0853"
+  },
+  {
+    "boot": 28,
+    "ceiling": {
+      "all": {
+        "affected_calls": 4,
+        "ticks": 148282
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 2,
+        "ticks": 504539
+      },
+      "direct": {
+        "affected_calls": 4,
+        "ticks": 148282
+      }
+    },
+    "log_sha256": "a8cb30ad7ae67c9bde090686653089e53b2c7b3f64f10cf941d0a07681d355c1"
+  },
+  {
+    "boot": 29,
+    "ceiling": {
+      "all": {
+        "affected_calls": 0,
+        "ticks": 2814783
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2814783
+      },
+      "direct": {
+        "affected_calls": 0,
+        "ticks": 2814783
+      }
+    },
+    "log_sha256": "08ea3ed2a2b439d71270684bcfbc1b370e8b788e5a8edaf627bb971d0f1c7618"
+  },
+  {
+    "boot": 30,
+    "ceiling": {
+      "all": {
+        "affected_calls": 3,
+        "ticks": 145245
+      },
+      "batch_pass": true,
+      "combined": {
+        "affected_calls": 0,
+        "ticks": 2160325
+      },
+      "direct": {
+        "affected_calls": 3,
+        "ticks": 145245
+      }
+    },
+    "log_sha256": "6e2418b65d3eb08da18025720d717ed811c2ff00ab433eeb083acd36986ffca3"
+  }
+]

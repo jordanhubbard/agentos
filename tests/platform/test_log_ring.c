@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 static struct { uint64_t before; aos_log_ring_t ring; uint64_t after; } memory;
 
 static void compare_boundaries(void)
@@ -39,8 +40,42 @@ static void compare_boundaries(void)
     }
 }
 
+/* Use literal sizes at the call sites so optimized builds take the
+ * constant-size path. No terminator or spare byte at the source end. */
+static void compare_fixed(uint32_t len)
+{
+    for (unsigned shift = 0; shift <= 1; ++shift) {
+        char *allocation = malloc(len + shift);
+        assert(allocation);
+        char *src = allocation + shift;
+        for (uint32_t i = 0; i < len; ++i) src[i] = (char)(i + 1);
+        for (uint32_t h = 0; h < AOS_LOG_DATA; ++h) {
+            const uint32_t spaces[] = {0, 1, len - 1, len, AOS_LOG_DATA - 1};
+            for (unsigned j = 0; j < sizeof(spaces) / sizeof(spaces[0]); ++j) {
+                aos_log_ring_t expected = {.magic = AOS_LOG_MAGIC, .head = h,
+                    .tail = (h + spaces[j] + 1) % AOS_LOG_DATA, .lost_writes = UINT32_MAX};
+                memset(expected.data, 0xaa, sizeof(expected.data));
+                aos_log_ring_t actual = expected;
+                uint32_t n = spaces[j] < len ? spaces[j] : len;
+                for (uint32_t i = 0; i < n; ++i)
+                    expected.data[(h + i) % AOS_LOG_DATA] = (uint8_t)src[i];
+                expected.head = (h + n) % AOS_LOG_DATA;
+                if (n != len) ++expected.lost_writes;
+                uint32_t wrote = len == 19 ? aos_log_ring_append(&actual, src, 19) :
+                                 len == 32 ? aos_log_ring_append(&actual, src, 32) :
+                                             aos_log_ring_append(&actual, src, 75);
+                assert(wrote == n && !memcmp(&actual, &expected, sizeof(actual)));
+            }
+        }
+        free(allocation);
+    }
+}
+
 int main(void)
 {
+    compare_fixed(19);
+    compare_fixed(32);
+    compare_fixed(75);
     compare_boundaries();
     memory.before = memory.after = UINT64_C(0x1122334455667788);
     aos_log_ring_t *r = &memory.ring;

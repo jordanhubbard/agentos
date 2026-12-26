@@ -1,0 +1,3 @@
++ clang-21 -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -Iplatform/include tests/platform/test_log_ring.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/span492/clang-21
++ /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/span492/clang-21
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan

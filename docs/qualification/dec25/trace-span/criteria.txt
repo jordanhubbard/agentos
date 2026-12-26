@@ -1,0 +1,7 @@
+Base 410a2a8f. Reduce matched direct copy instructions on Arm without
+changing the cursor protocol, invalid cursor handling, release order,
+partial writes, payload, signal count or service work. Compare exact
+nonterminated buffers and every head with both source parities, full
+and partial space and wrap. Check compiler output and real QEMU.
+Require 30/30 ordinary boots with unchanged protocol, 1 s deadline,
+median rate loss <5% and p99 increase <10% in all scopes. Preserve misses.
