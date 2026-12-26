@@ -704,14 +704,30 @@ CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
-CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(filter loss,$(CM5_ARM_CASE)),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
+CM5_ARM_LOSS = $(filter loss vulkan-loss,$(CM5_ARM_CASE))
+CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
+CM5_ARM_FIELD = $(filter vulkan vulkan-loss,$(CM5_ARM_CASE))
+CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
+CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN)
+# Ubuntu 26.04 AArch64 lavapipe and its runtime dependencies.
+CM5_ARM_MESA = libvulkan_lvp.so libLLVM.so.21.1 libdrm.so.2 libexpat.so.1 \
+	libxcb.so.1 libxcb-randr.so.0 libX11-xcb.so.1 libxcb-dri3.so.0 \
+	libxcb-present.so.0 libxcb-xfixes.so.0 libxcb-sync.so.1 libxcb-shm.so.0 \
+	libxshmfence.so.1 libwayland-client.so.0 libdisplay-info.so.3 libstdc++.so.6 \
+	libm.so.6 libffi.so.8 libedit.so.2 libxml2.so.16 libtinfo.so.6 libbsd.so.0 \
+	libXau.so.6 libXdmcp.so.6 libmd.so.0
+.PHONY: qualification-cm5-arm-vulkan
+qualification-cm5-arm-vulkan:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=vulkan
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=vulkan-loss
+
 .PHONY: build-cm5-arm qualification-cm5-arm
 build-cm5-arm:
 	@mkdir -p "$(CM5_ARM_OUT)"
-	@printf '{"scenario":"arm-stencil-$(CM5_ARM_CASE)","passed":false}\n' >"$(CM5_ARM_OUT)/result.json"
+	@printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","passed":false}\n' >"$(CM5_ARM_OUT)/result.json"
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
-		$(CM5_RUNTIME) tools/cm5-pool/stencil.c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool"
+		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool"
 
 .PHONY: test-cm5-arm
 qualification-cm5-arm:
@@ -726,7 +742,12 @@ test-cm5-arm: build-cm5-arm
 	trap 'exit 1' INT TERM; \
 	for sub in dev proc sys keys lib/aarch64-linux-gnu; do mkdir -p "$$tmp/root/$$sub"; done; \
 	cp "$$dir/init" "$$dir/pool" "$$tmp/root/"; \
-	for lib in ld-linux-aarch64.so.1 libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1; do \
+	if test -n "$(CM5_ARM_FIELD)"; then \
+		spirv-as --target-env vulkan1.1 tools/cm5-pool/mandelbrot.spvasm -o "$$dir/mandelbrot.spv"; \
+		spirv-val --target-env vulkan1.1 "$$dir/mandelbrot.spv"; \
+		cp "$$dir/mandelbrot.spv" "$(CM5_ARM_SYSROOT)/usr/share/vulkan/icd.d/lvp_icd.json" "$$tmp/root/"; \
+	fi; \
+	for lib in ld-linux-aarch64.so.1 libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1 $(if $(CM5_ARM_FIELD),$(CM5_ARM_MESA)); do \
 		cp -L "$(CM5_ARM_SYSROOT)/usr/lib/aarch64-linux-gnu/$$lib" "$$tmp/root/lib/aarch64-linux-gnu/"; \
 	done; \
 	cd "$$tmp"; ln -s aarch64-linux-gnu/ld-linux-aarch64.so.1 root/lib/ld-linux-aarch64.so.1; \
@@ -745,7 +766,7 @@ test-cm5-arm: build-cm5-arm
 		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device virtio-net-device,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
 		timeout -k 5 120 qemu-system-aarch64 -machine virt,gic-version=3 -cpu cortex-a76 -accel tcg \
-			-smp 4 -m 512M -nodefaults -display none -serial stdio -no-reboot -kernel "$$kernel" -initrd "$$i.cpio" \
+			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$kernel" -initrd "$$i.cpio" \
 			-append "console=ttyAMA0 rdinit=/init panic=-1 quiet cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
 		if test $$i = 6; then \
@@ -760,16 +781,38 @@ test-cm5-arm: build-cm5-arm
 	cd "$$dir"; for i in 0 1 2 3 4 5 6; do grep -q "^CM5_BOOT $$i " "$$i.log"; grep -q '^CM5_EXIT 0' "$$i.log"; done; \
 	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
 	grep -q '^CM5_ATTEMPT wrong-slot' 0.log; test "$$(grep -c '^reject identity' 6.log)" = 1; \
-	test "$$(grep -c '^reject ' 6.log)" = 1; test "$$(grep -c '^joined ' 6.log)" = 6; \
-	full=6; if test "$(CM5_ARM_CASE)" = loss; then \
-		full=4; grep -q '^cut slot 1 map 5 offset 1366 after 2732 of 5464 bytes' 1.log; \
-		grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 5 offset 1366' 6.log; \
-		grep -q '^discarded 2752 partial bytes at 23 completed tiles' 6.log; \
-		for pair in 5:1 6:0; do \
-			grep -Eq '"map":'$${pair%:*}',"tiles":24,"retries":'$${pair#*:}',"completed":\[[1-9][0-9]*,0(,[1-9][0-9]*){4}\]' 6.log; \
+	test "$$(grep -c '^joined ' 6.log)" = 6; \
+	if test -n "$(CM5_ARM_FIELD)"; then \
+		for i in 0 1 2 3 4 5; do grep -q "^CM5_DISPATCH 2 " "$$i.log"; done; \
+		grep -h "^CM5_DISPATCH " [0-5].log | tr -d "\r" >dispatch.log; \
+		for i in $$(seq 0 23); do \
+			test "$$(grep -cx "CM5_DISPATCH 2 $$((i*8192)) 8192 0" dispatch.log)" = 1; \
 		done; \
+		test "$$(wc -l <dispatch.log)" = "$(if $(CM5_ARM_LOSS),25,24)"; \
+		grep -q '^CM5_ATTEMPT wrong-program' 0.log; test "$$(grep -c '^reject profile' 6.log)" = 1; \
+		test "$$(grep -c '^reject ' 6.log)" = 2; full=2; \
+		for stage in cpu compute; do \
+			grep -Fq '"stage":"'"$$stage"'","pixels":196608,"capped":44979,"errors":0,"verified":true' 6.log; \
+		done; grep -q '"maps":2,"status":0' 6.log; \
+		if test -n "$(CM5_ARM_LOSS)"; then \
+			grep -qx "CM5_DISPATCH 2 8192 8192 1" dispatch.log; \
+			full=1; grep -q '^cut slot 1 map 2 offset 8192 after 16384 of 32768 bytes' 1.log; \
+			grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 2 offset 8192' 6.log; \
+			grep -q '^discarded 16404 partial bytes at 23 completed tiles' 6.log; \
+			grep -Eq '"map":2,"tiles":24,"retries":1,"completed":\[[1-9][0-9]*,0(,[1-9][0-9]*){4}\]' 6.log; \
+		fi; \
+	else \
+		test "$$(grep -c '^reject ' 6.log)" = 1; full=6; \
+		if test "$(CM5_ARM_CASE)" = loss; then \
+			full=4; grep -q '^cut slot 1 map 5 offset 1366 after 2732 of 5464 bytes' 1.log; \
+			grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 5 offset 1366' 6.log; \
+			grep -q '^discarded 2752 partial bytes at 23 completed tiles' 6.log; \
+			for pair in 5:1 6:0; do \
+				grep -Eq '"map":'$${pair%:*}',"tiles":24,"retries":'$${pair#*:}',"completed":\[[1-9][0-9]*,0(,[1-9][0-9]*){4}\]' 6.log; \
+			done; \
+		fi; \
+		grep -q '"step":6,"points":32771,"sum":4031247,"verified":true' 6.log; \
+		test "$$(grep -c '"points":32771,.*"verified":true' 6.log)" = 6; grep -q '"maps":6,"status":0' 6.log; \
 	fi; \
 	test "$$(grep -Ec '"tiles":24,"retries":0,"completed":\[([1-9][0-9]*,){5}[1-9][0-9]*\]' 6.log)" = "$$full"; \
-	grep -q '"step":6,"points":32771,"sum":4031247,"verified":true' 6.log; \
-	test "$$(grep -c '"points":32771,.*"verified":true' 6.log)" = 6; grep -q '"maps":6,"status":0' 6.log; \
-	printf '{"scenario":"arm-stencil-$(CM5_ARM_CASE)","boots":7,"workers":6,"passed":true}\n' | tee result.json
+	printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","boots":7,"workers":6,"passed":true}\n' | tee result.json

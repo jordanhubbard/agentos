@@ -393,14 +393,17 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
     CHECK(transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until));
 #ifdef CM5_POOL_TEST
-    if (fault && generation == 5 &&
-        (!strcmp(fault, "partial") || !strcmp(fault, "pause"))) {
+    bool pause_compute =
+        fault && stage == CPU_THEN_COMPUTE && !strcmp(fault, "pause-compute");
+    if (pause_compute ||
+        (fault && generation == 5 &&
+         (!strcmp(fault, "partial") || !strcmp(fault, "pause")))) {
       CHECK(!msg[HEADER_WORDS]);
       c.page->data[0] ^= 1;
       CHECK(transfer(s, c.page->data, n * 2, true, until));
       fprintf(stderr, "cut slot %u map %u offset %u after %u of %u bytes\n",
               identity.slot, generation, msg[OFFSET], n * 2, n * 4);
-      if (!strcmp(fault, "pause"))
+      if (pause_compute || !strcmp(fault, "pause"))
         raise(SIGSTOP);
       raise(SIGKILL);
     }

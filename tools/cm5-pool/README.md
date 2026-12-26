@@ -272,3 +272,30 @@ The coordinator must reissue just that tile and complete the remaining
 step with five workers. The ordinary binary has no fault hooks.
 These images use Linux process privileges and direct QEMU virtio NICs.
 They are disposable control-plane tests, outside the seL4 guest stack.
+
+## AArch64 Vulkan across guest kernels
+
+[Setup and results](../../docs/qualification/dec26/cm5-arm-vulkan/)
+
+    make qualification-cm5-arm-vulkan CM5_ARM_SYSROOT="$SYSROOT"
+
+This separate target uses the Ubuntu 26.04 Arm64 lavapipe driver, LLVM
+21, SPIRV-Tools and 1 GiB RAM per QEMU machine. Allow 7 GiB of guest RAM
+plus QEMU overhead and 2 GiB free in /tmp. It leaves the CPU-only suite
+independent of Mesa and LLVM. The two cases write serial logs, result.json
+and dispatch.log under arm/vulkan and arm/vulkan-loss in CM5_LAB.
+
+Guest zero first presents a mismatched compute profile and attempts a
+different slot. The coordinator requires six authenticated workers before
+starting the Mandelbrot application. Each worker checks for the software
+driver and creates the pipeline before connecting. After the CPU map,
+the workers run the same field through Vulkan. In these test images each
+completed Vulkan dispatch emits its map, offset, length and attempt to
+the VM console after fence completion and readback. The receipt excludes
+input and output words. Preflight probes do not count as dispatches.
+
+In the loss build, guest one powers down during a deliberately corrupted
+partial result. The other five workers must finish all outstanding work
+including one replacement dispatch for that exact range. This tests
+Linux process and network recovery with an emulated CPU. The guest has
+no physical GPU or DMA assignment.

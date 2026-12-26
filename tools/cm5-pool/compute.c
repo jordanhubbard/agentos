@@ -243,6 +243,13 @@ int compute_tile(void) {
             page->shader_bytes % 4 == 0);
     dispatch(page->mode, page->data, n, page->shader, page->shader_bytes,
              page->probe);
+#ifdef CM5_ARM_VULKAN
+    // Disposable VM serial only. Report completed dispatches, never probe
+    // pipeline creation or application data.
+    if (!page->probe)
+      fprintf(stderr, "CM5_DISPATCH %u %u %u %u\n", page->header[MAP],
+              offset, n, page->header[ATTEMPT]);
+#endif
   }
 #ifdef CM5_POOL_TEST
   // Kill after modifying the entire tile. A retry must use original input.
