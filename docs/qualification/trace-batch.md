@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Fixed tag delimiters](dec26/trace-fixed/) met the deadline in all 600
+generations. Only one of three candidate boots passed every cost limit.
+The configured test now checks both labels and loss at every name length
+and ring offset. Production formatting is unchanged.
+
 [Idle collector turns](dec26/trace-idle/) passed the one second deadline in
 600 generations. Batch p99 exceeded the limit in all three candidate
 boots. Configured-ring host tests now check loss without new payload.

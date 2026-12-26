@@ -446,6 +446,15 @@ fn replay_idle() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires paired fixed delimiter captures"]
+fn replay_fixed() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let fixed = "2e3c10b9a0e8160ad4f8c8751591d488cddf7f7cc0d2f1e345ed9230055d141c";
+    replay_pinned([("stock", loader, stock), ("fixed", loader, fixed)])
+}
+
 fn replay_clang21(name: &str, candidate: &str) -> Result<()> {
     let loader = "de97a022f018155c98dc71b2ee6acd54e54b1eeef1b77c346620b390c58efd6f";
     let stock = "c8c4494bc3d9551f461ce7682cfaca6fa1a1f93f137fb56a6c9bb5651d816c7b";

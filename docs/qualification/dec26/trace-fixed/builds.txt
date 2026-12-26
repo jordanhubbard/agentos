@@ -1,0 +1,8 @@
+   text	   data	    bss	    dec	    hex	filename
+  30416	     40	  21512	  51968	   cb00	stock.elf
+  32126	     40	  21512	  53678	   d1ae	fixed.elf
+776c3023de424a264458d01f3ba8b66816a90b4c470ab427dce9316c57e1fad4  stock.elf
+505a2e08dc0d1572d3d648c38f38048b85808ac0bafc4e606ef2bb3228d2217b  fixed.elf
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)

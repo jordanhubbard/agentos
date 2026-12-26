@@ -8,7 +8,7 @@
 
 #ifdef TEST_CONFIGURED_RINGS
 #define AGENTOS_LOG_RINGS
-static const aos_log_config_t fixture = {
+static aos_log_config_t fixture = {
     .count = 2, .clients = {{.name = "alpha"}, {.name = "beta"}}
 };
 #undef AOS_LOG_CONFIG_VA
@@ -70,6 +70,44 @@ static void expect_output(const char *text)
     output_len = 0;
 }
 
+// Model independent root configurations, with nonzero padding after
+// each terminator. A shorter name must not retain its predecessor's bytes.
+static void check_configured_tags(aos_log_ring_t *a, aos_log_ring_t *b)
+{
+    char text[256];
+    const unsigned width = sizeof(fixture.clients[0].name);
+    for (unsigned len = 0; len < width; ++len) {
+        char *left = fixture.clients[0].name, *right = fixture.clients[1].name;
+        memset(left, 'a', width);
+        memset(right, 'Z', width);
+        left[len] = 0;
+        right[width - 1 - len] = 0;
+        setup();
+        try_serial_init();
+        log_drain_rings_vaddr = (uintptr_t)a;
+        a->lost_writes = 0;
+        assert(serial_ready && get_or_create_ring_state(0, 0));
+        assert(get_or_create_ring_state(1, 1));
+        for (unsigned start = 0; start < AOS_LOG_DATA; start++) {
+            a->head = a->tail = start;
+            b->head = b->tail = AOS_LOG_DATA - 1 - start;
+            ++a->lost_writes;
+            assert(aos_log_ring_append(a, "ok\n", 3) == 3);
+            assert(aos_log_ring_append(b, "no\n", 3) == 3);
+            write_calls = 0;
+            drain_all();
+            int n = snprintf(text, sizeof(text),
+                "\033[36m[%s]\033[0m producer reports incomplete writes=0x%08x\n"
+                "\033[36m[%s]\033[0m ok\n\033[36m[%s]\033[0m no\n",
+                left, a->lost_writes, left, right);
+            assert(n > 0 && (size_t)n < sizeof(text));
+            expect_output(text);
+            assert(write_calls == 3 && a->head == a->tail && b->head == b->tail);
+        }
+    }
+    puts("PASS: adjacent producer tags and loss at all name lengths and ring offsets");
+}
+
 int main(void)
 {
     setup();
@@ -117,6 +155,7 @@ int main(void)
     expect_output("\033[36m[alpha]\033[0m fresh\n");
     assert(a->tail == 17 && total_bytes == 29 && !unconfirmed);
     puts("PASS: empty loss, counter wrap, malformed cursor, private fragments and authority");
+    check_configured_tags(a, b);
     return 0;
 }
 #else
