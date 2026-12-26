@@ -46,6 +46,9 @@ quorum storage fence or seL4 device authority.
 
 ## Results and reproduction
 
+The orphan observation below predates [pre-exec cleanup](../cm5-supervisor/).
+The updated test holds the pipe open through automatic child termination.
+
 On one Linux x86-64 host use the [CM5 prerequisites](../cm5-pinning/)
 with four available logical CPUs for admission and fresh private
 CM5_LAB directories per suite. Run hardware-profile tests sequentially

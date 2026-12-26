@@ -144,8 +144,8 @@ and driver memory, local scratch, output and coordinator headroom.
 
 Install GCC with OpenMP, MPICH and development headers, Vulkan loader and
 headers, Mesa software Vulkan and SPIRV-Tools. MPICH supplies the Hydra
-launcher. The Linux worker needs procfs, memfd and glibc support for
-posix_spawn_file_actions_addclosefrom_np. On the tested x86-64 Ubuntu host run
+launcher. The Linux worker needs procfs, memfd, pidfds, close_range
+and glibc with _Fork. On the tested x86-64 Ubuntu host run
 
     VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json make qualification-cm5-pool
 
@@ -387,6 +387,11 @@ with an abstract Unix stream socket named `@agentos.cm5.compute`
 CPU-only v3dv jobs use the same claim. Keep provisioning and worker
 versions consistent across coordinators. Decommission older workers
 before relying on exclusion. Software workers do not participate.
+
+The launcher arms [parent-death cleanup](../../docs/qualification/dec26/cm5-supervisor/)
+before executing a tile. Use ordinary executables without set-ID bits or
+file capabilities. If a child stalls before arming, its inherited claim
+can still prevent replacement until it exits.
 
 On `hardware claim unavailable`, check local worker and tile lifetimes
 and socket resource limits. A stopped worker still holds its claim.

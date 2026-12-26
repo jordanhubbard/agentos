@@ -4,6 +4,8 @@
 #include "pool.h"
 #include "worker.h"
 #include <fcntl.h>
+#include <poll.h>
+#include <sys/pidfd.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
@@ -35,7 +37,7 @@ uint32_t pool_transform(uint32_t value, uint32_t index) {
 
 static int cpu[POOL_CORES];
 
-// Hold the real exec'd tile in the window before it arms PDEATHSIG.
+// Hold the real exec'd tile before compute_tile or any callback.
 // Closing the test's pipe releases it even if the fixture exits early.
 static void supervisor_loss(void) {
   int gate[2], ready[2], status;
@@ -58,15 +60,19 @@ static void supervisor_loss(void) {
   close(ready[1]);
   pid_t tile;
   CHECK(read(ready[0], &tile, sizeof(tile)) == sizeof(tile) && tile > 1);
+  struct pollfd dead = {.fd = pidfd_open(tile, 0), .events = POLLIN};
+  CHECK(dead.fd >= 0);
+  CHECK(!worker_ready(POOL_V3DV, NULL, 0));
   close(ready[0]);
   CHECK(!kill(owner, SIGKILL));
   CHECK(waitpid(owner, &status, 0) == owner && WIFSIGNALED(status) &&
         WTERMSIG(status) == SIGKILL);
-  CHECK(waitpid(tile, &status, WNOHANG) == 0);
-  CHECK(!worker_ready(POOL_V3DV, NULL, 0));
+  int exited = poll(&dead, 1, 2000);
+  close(dead.fd);
   close(gate[1]);
-  CHECK(waitpid(tile, &status, 0) == tile && WIFEXITED(status) &&
-        WEXITSTATUS(status) == 3);
+  CHECK(waitpid(tile, &status, 0) == tile);
+  CHECK(exited == 1 && (dead.revents & POLLIN));
+  CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
   CHECK(worker_ready(POOL_V3DV, NULL, 0));
   puts("{\"scenario\":\"supervisor-loss\",\"passed\":true}");
 }

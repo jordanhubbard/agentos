@@ -6,7 +6,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
-#include <spawn.h>
+#include <sys/prctl.h>
 #include <stddef.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -83,20 +83,25 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   }
   if (input)
     memcpy(page->data, input, h[LENGTH] * sizeof(uint32_t));
-  posix_spawn_file_actions_t actions;
-  REQUIRE(!posix_spawn_file_actions_init(&actions));
-  REQUIRE(!posix_spawn_file_actions_adddup2(&actions, fd, WORK_FD));
-  // Retain exclusion across supervisor death until this tile also exits.
-  if (mode == POOL_V3DV) {
-    REQUIRE(claim >= 0);
-    REQUIRE(!posix_spawn_file_actions_adddup2(&actions, claim, CLAIM_FD));
-  }
-  REQUIRE(!posix_spawn_file_actions_addclosefrom_np(
-      &actions, mode == POOL_V3DV ? CLAIM_FD + 1 : WORK_FD + 1));
+  const int hardware = mode == POOL_V3DV;
+  REQUIRE(!hardware || claim > CLAIM_FD);
+  const pid_t supervisor = getpid();
   char *const args[] = {"cm5-tile", "--compute", NULL};
-  pid_t pid;
-  REQUIRE(!posix_spawn(&pid, "/proc/self/exe", &actions, NULL, args, environ));
-  posix_spawn_file_actions_destroy(&actions);
+  // Arm before the loader or OpenMP can stall. Skip library atfork hooks
+  // in the threaded supervisor. No allocation, logging or MPI before exec.
+  pid_t pid = _Fork();
+  REQUIRE(pid >= 0);
+  if (!pid) {
+    if (prctl(PR_SET_PDEATHSIG, (long)SIGKILL) || getppid() != supervisor ||
+        dup2(fd, WORK_FD) < 0 ||
+        // dup2(fd, fd) leaves MFD_CLOEXEC in place.
+        fcntl(WORK_FD, F_SETFD, 0) ||
+        (hardware && dup2(claim, CLAIM_FD) < 0) ||
+        close_range(hardware ? CLAIM_FD + 1 : WORK_FD + 1, ~0U, 0))
+      _exit(3);
+    execve("/proc/self/exe", args, environ);
+    _exit(3);
+  }
   close(fd);
   int pidfd = pidfd_open(pid, 0);
   // Fail closed. The child checks its parent after setting PDEATHSIG.

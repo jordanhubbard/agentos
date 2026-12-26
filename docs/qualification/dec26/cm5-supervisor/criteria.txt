@@ -1,0 +1,1 @@
+With the execed tile blocked before compute_tile, reject rival admission, kill supervisor, observe SIGKILL within 2 seconds without releasing pipe, then admit a replacement. Retain affinity, TLS, MPI and Arm results.
