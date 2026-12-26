@@ -784,6 +784,17 @@ off. It then repeats the ordinary stencil on fresh boards with
 matching identities. The [paired evidence](../../docs/qualification/dec26/cm5-six-deny/)
 can be replayed with `make qualification-cm5-six-deny-replay`.
 
+Use `make -j6 qualification-cm5-six-icd` with a fresh private lab and
+the same Arm Vulkan prerequisites to exercise a local accelerator
+failure. Worker 2 lacks the software Vulkan driver's JSON manifest.
+Its probe must fail at instance creation before TLS join. The other
+five workers must join and receive no work. The second run boots
+fresh guests with the manifest restored and checks both Mandelbrot
+maps. Both cases use the experimental 35/15 schedule. Run
+`make qualification-cm5-six-icd-replay GUEST_OS=none` to check the
+[captures](../../docs/qualification/dec26/cm5-icd/). This exercises
+software Vulkan discovery on Arm. VideoCore remains unqualified.
+
 For reproducible host placement set CM5_QEMU_CPUS to seven
 space-separated CPU lists accepted by taskset. The first six entries
 apply to workers 0–5 and the last to the coordinator. For example,

@@ -481,3 +481,143 @@ fn replay_damage_pair() -> Result<()> {
     ensure!(boots.len() == 14);
     Ok(())
 }
+
+fn probe_sequence(events: &mut std::str::Lines<'_>, missing: bool) -> Result<()> {
+    let mut last = 0;
+    for stage in [
+        "begin",
+        "reference",
+        "instance",
+        "device",
+        "pipeline",
+        "fence",
+        "verified",
+    ] {
+        if missing && stage == "instance" {
+            ensure!(events.next() == Some("compute rejected (vkCreateInstance(&create, ((void *)0), &instance)) == VK_SUCCESS"));
+            ensure!(
+                events.next()
+                    == Some("pool stopped at worker_ready(identity.mode, shader, shader_bytes)")
+            );
+            return Ok(());
+        }
+        let raw = events
+            .next()
+            .and_then(|s| s.strip_prefix(&format!("CM5_PROBE_STEP {stage} ")))
+            .with_context(|| format!("missing {stage} checkpoint"))?;
+        let time = raw.parse::<u64>()?;
+        ensure!(time >= last && time.to_string() == raw);
+        last = time;
+    }
+    ensure!(events.next() == Some("CM5_SHADER_READY 65535"));
+    let raw = events
+        .next()
+        .and_then(|s| s.strip_prefix("CM5_PROBE_REAP_MS "))
+        .context("missing reap")?;
+    let elapsed = raw.parse::<u64>()?;
+    ensure!(elapsed > 0 && elapsed.to_string() == raw);
+    Ok(())
+}
+
+fn missing_icd(logs: &[String]) -> Result<()> {
+    ensure!(logs.len() == 7);
+    for (slot, log) in logs.iter().enumerate() {
+        let (start, _) = log
+            .split_once("CM5_LINKS_READY")
+            .context("missing rendezvous")?;
+        ensure!(start
+            .lines()
+            .all(|line| ["CM5_CLOCK ", "CM5_ARCH ", "CM5_BOOT ", "CM5_LINK "]
+                .iter()
+                .any(|prefix| line.starts_with(prefix))));
+        ensure!(
+            !log.contains("CM5_DISPATCH") && !log.contains("CM5_RETRY") && !log.contains("\"map\"")
+        );
+        let mut events = log.lines();
+        ensure!(events.any(|s| s == "CM5_LINKS_READY"));
+        if slot == 6 {
+            ensure!(events.next() == Some(r#"{"port":5306}"#));
+            let mut expected: BTreeSet<_> = [0, 1, 3, 4, 5]
+                .map(|i| format!("joined {i} after map 0"))
+                .into_iter()
+                .collect();
+            let mut rejects = ["reject profile", "reject identity"].into_iter();
+            for line in events.by_ref().take(7) {
+                if line.starts_with("reject ") {
+                    ensure!(rejects.next() == Some(line));
+                } else {
+                    ensure!(expected.remove(line), "unexpected admission {line}");
+                }
+            }
+            ensure!(expected.is_empty() && rejects.next().is_none());
+            ensure!(events.next() == Some("initial admission denied live=5 rejected=2 map=0"));
+            ensure!(events.next() == Some("pool stopped at !initial && live >= POOL_NODES - 1"));
+        } else {
+            if slot == 0 {
+                let reject = "pool stopped at transfer(s, &welcome, 4, false, until) && welcome == identity.version";
+                ensure!(events.next() == Some(reject));
+                ensure!(events.next() == Some("CM5_ATTEMPT wrong-program"));
+                probe_sequence(&mut events, false)?;
+                ensure!(events.next() == Some(reject));
+                ensure!(events.next() == Some("CM5_ATTEMPT wrong-slot"));
+            }
+            probe_sequence(&mut events, slot == 2).with_context(|| format!("slot {slot}"))?;
+            if slot != 2 {
+                ensure!(
+                    events.next().context("missing disconnect")?
+                        == format!("worker {slot} lost request stream after map 0")
+                );
+            }
+        }
+        ensure!(events.next() == Some("CM5_EXIT 2"));
+        if slot == 6 {
+            ensure!(events
+                .next()
+                .is_some_and(|s| s.starts_with('[') && s.ends_with("] reboot: Power down")));
+        }
+        ensure!(events.next().is_none());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires missing Vulkan manifest captures"]
+fn replay_icd() -> Result<()> {
+    let dir = std::env::var("CM5_ICD_CAPTURE")?;
+    let logs = read_consoles(Path::new(&dir), false, 2, &mut BTreeSet::new())?;
+    missing_icd(&logs)?;
+    for (slot, from, to) in [
+        (2, "vkCreateInstance", "vkCreateDevice"),
+        (2, "CM5_EXIT", "CM5_SHADER_READY 65535\nCM5_EXIT"),
+        (1, "CM5_EXIT", "CM5_DISPATCH 2 0 8192 0\nCM5_EXIT"),
+        (1, "CM5_PROBE_STEP fence", "CM5_PROBE_STEP device"),
+        (6, "joined 3", "joined 2"),
+        (6, "live=5", "live=6"),
+        (6, "CM5_LINKS_READY", "{\"map\":1}\nCM5_LINKS_READY"),
+    ] {
+        let mut changed = logs.clone();
+        changed[slot] = changed[slot].replacen(from, to, 1);
+        ensure!(
+            changed != logs && missing_icd(&changed).is_err(),
+            "accepted {to}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires absent and restored Vulkan manifest captures"]
+fn replay_icd_pair() -> Result<()> {
+    let path = std::env::var("CM5_SIX_CAPTURE")?;
+    let root = Path::new(&path);
+    let negative = root.join("six-no-icd");
+    let mut boots = BTreeSet::new();
+    ensure!(
+        receipt(&negative, "result.json")?
+            == json!({"scenario":"six-no-icd","boots":7,"admitted":5,"maps":0,"passed":true})
+    );
+    missing_icd(&read_consoles(&negative, false, 2, &mut boots)?)?;
+    check_case(&root.join("six-control"), true, false, &mut boots)?;
+    ensure!(boots.len() == 14);
+    Ok(())
+}

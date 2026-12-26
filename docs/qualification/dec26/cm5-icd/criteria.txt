@@ -1,0 +1,7 @@
+#516 f9712e92. Withhold only the Vulkan ICD manifest from worker 2 in
+a six-worker ARM seL4 pool. Require all links and TLS, five verified
+probes, failed instance creation on slot 2, no admission of slot 2,
+no maps, no fallback or dispatch and bounded shutdown. Repeat with
+manifest restored using identical pool, shader and init. Require six
+admitted workers and 24 independently verified software Vulkan tiles.
+Keep all failures. No physical accelerator claim.
