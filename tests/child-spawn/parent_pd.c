@@ -761,6 +761,10 @@ static void peer_probe(uint64_t generation)
     if (generation == AOS_CHILD_GENERATIONS) stalled_drain(&req);
 }
 
+#ifdef AGENTOS_NATIVE_TILE
+#include "native_tile.h"
+#endif
+
 static void run_generation(uint64_t generation)
 {
     aos_endow_ledger_init(&g_ledger);
@@ -852,6 +856,9 @@ static void run_generation(uint64_t generation)
     pattern[0] = AOS_CHILD_SPAWN_PATTERN0;
     pattern[1] = AOS_CHILD_SPAWN_PATTERN1;
     pattern[2] = generation;
+#ifdef AGENTOS_NATIVE_TILE
+    if (generation) prepare_tile(generation);
+#endif
     if (seL4_ARM_Page_CleanInvalidate_Data(gift_frame, 0u, 4096u) != seL4_NoError) {
         fail("[child-spawn-parent] FAIL prep8\n");
     }
@@ -1182,6 +1189,9 @@ static void run_generation(uint64_t generation)
         fail("[child-spawn-parent] FAIL probe1-pattern\n");
     }
     if (resp[4] != ~generation) fail("[child-spawn-parent] FAIL generation\n");
+#ifdef AGENTOS_NATIVE_TILE
+    if (generation) accept_tile(generation);
+#endif
     if (generation) {
         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
         require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
@@ -1262,7 +1272,11 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         seL4_Yield();
     }
 #endif
+#ifdef AGENTOS_NATIVE_TILE
+    native_workload();
+#else
     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
+#endif
 #ifdef AGENTOS_SERIAL_RX_TEST
     if (*(volatile uint64_t *)AGENTOS_SERIAL_SHMEM_VA != UINT64_C(0x9b5fd7a1e583c492))
         fail("[child-spawn-parent] FAIL serial transfer page alias\n");

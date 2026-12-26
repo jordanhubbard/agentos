@@ -3162,6 +3162,16 @@ presented by the parent. The parent is trusted to present the correct
 thread. No general sandbox, DMA or kernel proof follows from this
 [test](qualification/dec24/child-handoff/README.md).
 
+The [native stencil test](qualification/dec26/cm5-native/) adds one
+request and one reply inside the same frame for generations 1 through
+100. The child may overwrite the entire frame. The parent keeps its
+output pointer, tile offset and length private, checks the response
+metadata after withdrawal, and copies only its own expected range.
+It verifies each whole map against a separate local calculation before
+the next step. The parent, test image, serial service and launcher
+remain trusted. No new endpoint, shared mapping or device grant is
+introduced. In particular, the test has no network admission path.
+
 In the [PL011 pressure test](qualification/dec25/trace-status-reply/README.md)
 the requester checks STATUS reply metadata and raw words before narrowing
 them. Only the expected success and bad-slot shapes are admissible.

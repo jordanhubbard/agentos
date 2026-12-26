@@ -759,6 +759,10 @@ qualification-cm5-mixed:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-loss
 
+.PHONY: qualification-cm5-native
+qualification-cm5-native:
+	AOS_NATIVE_TILE=1 $(MAKE) test-child-spawn
+
 .PHONY: qualification-cm5-sel4
 qualification-cm5-sel4:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4

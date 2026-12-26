@@ -338,6 +338,15 @@ recomputes a range previously dispatched on x86-64 worker one. This
 works for deterministic tasks that can restart from their inputs.
 It does not transfer CPU registers, process address spaces or VM state.
 
+## Native seL4 CPU test
+
+`make qualification-cm5-native QEMU_TEST_TIMEOUT=300` runs the same
+[stencil source](stencil.c) on Arm virt without Linux. In this test
+configuration the application calls `pool_map` six times on arrays of
+7,679 words. A new child executes each tile. The local backend supports
+this fixed CPU workload only. Its 96 successful tile invocations execute
+sequentially. See [authority and fault evidence](../../docs/qualification/dec26/cm5-native/).
+
 ## Linux worker under the agentOS VMM
 
 [Reproduction and qualification evidence](../../docs/qualification/dec26/cm5-sel4/)

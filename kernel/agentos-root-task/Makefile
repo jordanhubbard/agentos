@@ -1191,6 +1191,11 @@ ifdef CHILD_SPAWN_TEST
   endif
   CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SPAWN_TEST=1
   CFLAGS += -DAGENTOS_CHILD_SPAWN_TEST=1
+  ifeq ($(CHILD_SPAWN_TEST),12)
+    CFLAGS += -DAGENTOS_NATIVE_TILE=1 -I$(REPO_ROOT)/tools/cm5-pool
+    $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/stencil_parent.o
+    $(BUILD_DIR)/child_spawn_child.elf: $(BUILD_DIR)/stencil_child.o
+  endif
   ifeq ($(CHILD_SPAWN_TEST),7)
     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_LATE_WRITE=1
     CFLAGS += -DAGENTOS_CHILD_LATE_WRITE=1
@@ -1666,6 +1671,10 @@ $(BUILD_DIR)/cap_lend_borrower.elf: $(BUILD_DIR)/cap_lend_borrower.o $(BUILD_DIR
 # objcopy-to-.o step mirrors the existing $(PD_BUNDLE_OBJ) /
 # $(PD_MANIFEST_OBJ) rules above exactly (same --input-target=binary,
 # same cd-into-BUILD_DIR-for-predictable-symbol-names trick).
+$(BUILD_DIR)/stencil_parent.o: $(REPO_ROOT)/tools/cm5-pool/stencil.c $(GUEST_CONFIG_STAMP)
+	$(CC) -c $(CFLAGS) -DAOS_STENCIL_PARENT $< -o $@
+$(BUILD_DIR)/stencil_child.o: $(REPO_ROOT)/tools/cm5-pool/stencil.c $(GUEST_CONFIG_STAMP)
+	$(CC) -c $(CFLAGS) -DAOS_STENCIL_CHILD $< -o $@
 $(BUILD_DIR)/child_spawn_child.o: $(REPO_ROOT)/tests/child-spawn/child_pd.c $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@

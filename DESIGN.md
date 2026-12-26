@@ -500,6 +500,14 @@ a disposable slot credential. The guest kernel retains access to that key.
 TLS membership conveys no seL4 capability. Native compute admission and
 accelerator isolation remain outside this test.
 
+The separate [native CPU fixture](docs/qualification/dec26/cm5-native/)
+links the stencil application into a test parent and its pure transform
+into a one-page seL4 child image. The parent schedules one tile at a
+time, withdraws the child mapping before checking the reply and revokes
+the allocation pool between generations. A local notification completes
+each assignment. There is no network endpoint in the child. A remote
+coordinator cannot currently submit to this backend.
+
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
 does not establish FreeBSD VNET routing. Historical managed Debian and scoped

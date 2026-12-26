@@ -85,6 +85,29 @@
 #include <sel4/sel4.h>
 
 #include "contracts/child_spawn_contract.h"
+#ifdef AGENTOS_NATIVE_TILE
+#include "contracts/compute_tile.h"
+#include "pool.h"
+
+static void compute(uint64_t generation)
+{
+    const volatile struct aos_tile *in =
+        (const volatile void *)(AOS_CHILD_SPAWN_GIFT_VA + AOS_TILE_REQUEST);
+    volatile struct aos_tile *out =
+        (volatile void *)(AOS_CHILD_SPAWN_GIFT_VA + AOS_TILE_REPLY);
+    uint32_t tag = in->generation, offset = in->offset, count = in->count;
+    out->generation = generation;
+    if (in->status || !aos_tile_valid(generation, tag, offset, count)) {
+        out->status = AOS_TILE_DENIED;
+        return;
+    }
+    out->offset = offset;
+    out->count = count;
+    for (unsigned i = 0; i < count; i++)
+        out->words[i] = pool_transform(in->words[i], offset + i);
+    out->status = AOS_TILE_OK;
+}
+#endif
 
 static void park(void)
 {
@@ -131,6 +154,9 @@ void pd_main(seL4_CPtr ntfn_slot, seL4_CPtr frame_slot)
     resp[3] = ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1;
     uint64_t generation = gift[2];
     resp[4] = ~generation;
+#ifdef AGENTOS_NATIVE_TILE
+    if (generation) compute(generation);
+#endif
     __atomic_thread_fence(__ATOMIC_RELEASE);
 
     /* Step 3: the one way this domain can reach the outside world. */

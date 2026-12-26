@@ -1956,6 +1956,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=4"
             } else if trace_batch_enabled() {
                 "CHILD_SPAWN_TEST=2"
+            } else if native_tile_enabled() {
+                "CHILD_SPAWN_TEST=12"
             } else {
                 "CHILD_SPAWN_TEST=1"
             }));
@@ -7033,6 +7035,9 @@ fn check_child_spawn(
         },
     ];
     required.extend_from_slice(CHILD_AUTHORITY);
+    if native_tile_enabled() {
+        required.push(NATIVE_TILE_COMPLETE);
+    }
     let early = trace_early();
     let fixed_pressure = early
         || trace_slices::enabled()
@@ -7056,6 +7061,9 @@ fn check_child_spawn(
             "missing complete CC startup status line"
         );
         check_child_authority(&log, late_write)?;
+        if native_tile_enabled() {
+            check_native_tiles(&log)?;
+        }
         if early {
             check_pressure_marker(&log, true, trace_wake::FINAL)?;
         } else {
@@ -7602,6 +7610,37 @@ fn serial_capture_socket(
             .spawn(pump)?,
     );
     Ok("chardev:uart".into())
+}
+
+fn native_tile_enabled() -> bool {
+    std::env::var("AOS_NATIVE_TILE").as_deref() == Ok("1")
+}
+
+const NATIVE_TILE_COMPLETE: &str = "[child-spawn-parent] native 4 denied 96 tiles verified";
+
+fn check_native_tiles(log: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        log.lines()
+            .filter(|line| *line == NATIVE_TILE_COMPLETE)
+            .count()
+            == 1,
+        "missing or duplicate native tile completion"
+    );
+    let mut rows = log
+        .lines()
+        .filter_map(|line| line.strip_prefix("native-stencil "));
+    for (step, sum) in [957510, 955184, 953297, 950971, 947832, 944590]
+        .iter()
+        .enumerate()
+    {
+        let expected = format!("{} {sum}", step + 1);
+        anyhow::ensure!(
+            rows.next() == Some(expected.as_str()),
+            "missing or incorrect native stencil row {expected}"
+        );
+    }
+    anyhow::ensure!(rows.next().is_none(), "unexpected native stencil result");
+    Ok(())
 }
 
 fn trace_batch_enabled() -> bool {
@@ -12208,6 +12247,26 @@ fn tail_chars(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn native_tiles_require_all_steps_in_order() {
+        let log = format!(
+            "native-stencil 1 957510\nnative-stencil 2 955184\nnative-stencil 3 953297\n\
+             native-stencil 4 950971\nnative-stencil 5 947832\nnative-stencil 6 944590\n{}\n",
+            super::NATIVE_TILE_COMPLETE
+        );
+        super::check_native_tiles(&log).unwrap();
+        for bad in [
+            log.replace("950971", "950970"),
+            log.replace("native-stencil 3 953297\n", ""),
+            log.replace("2 955184", "1 957510"),
+            log.replace(super::NATIVE_TILE_COMPLETE, ""),
+            format!("{log}{log}"),
+            format!("{log}native-stencil 6 944590\n"),
+        ] {
+            assert!(super::check_native_tiles(&bad).is_err());
+        }
+    }
+
     #[test]
     fn rx_pressure_requires_two_complete_windows() {
         let mut sent = 0;
