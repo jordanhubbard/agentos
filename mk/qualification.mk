@@ -1216,11 +1216,11 @@ test-cm5-native-pool:
 		); export CM5_CRL="$$keys/live.der"; \
 	fi; \
 	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
-	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests)); do \
+	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests padding)); do \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
 		(cd "$$mode"; ../run "$$keys" "$(CM5_NATIVE_BOARD)" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
 	done; sha256sum -c images.sha256; \
-	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests)); do \
+	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests padding)); do \
 		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
 	done
 
@@ -1237,25 +1237,40 @@ qualification-cm5-parent-probes-replay:
 		printf '{"probe":%d,"boards":6,"verified":true}\n' "$$probe"; \
 	done
 
-CM5_SIGNED_REPLAYS = qualification-cm5-unacked-replay qualification-cm5-idle-replay \
+CM5_SIGNED_REPLAYS = qualification-cm5-unacked-replay qualification-cm5-idle-replay qualification-cm5-padding-replay \
 	qualification-cm5-ranges-replay qualification-cm5-parent-ranges-replay
 .PHONY: $(CM5_SIGNED_REPLAYS)
-qualification-cm5-parent-ranges-replay: private CM5_PARENT_CHECK = -DCM5_RANGE_PROBE
+qualification-cm5-parent-ranges-replay qualification-cm5-padding-replay: private CM5_PARENT_CHECK = -DCM5_RANGE_PROBE
 $(CM5_SIGNED_REPLAYS):
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) $(CM5_PARENT_CHECK) -DCM5_ETHERNET -DCM5_AUTH \
 		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
 	dir=docs/qualification/dec26/$(patsubst qualification-%-replay,%,$@); \
+	if test "$@" = qualification-cm5-padding-replay; then \
+		mkdir "$$work/before"; tar -xzf "$$dir/before.tar.gz" -C "$$work/before"; \
+		(cd "$$work/before"; timeout -k 2 15 ../run --verify-before-padding); \
+		mkdir "$$work/dirty"; tar -xzf "$$dir/dirty.tar.gz" -C "$$work/dirty"; \
+		(cd "$$work/dirty"; timeout -k 2 15 ../run --verify-dirty-response); \
+	fi; \
 	if test "$@" = qualification-cm5-parent-ranges-replay; then \
 		mkdir "$$work/before"; tar -xzf "$$dir/before.tar.gz" -C "$$work/before"; \
 		(cd "$$work/before/normal"; timeout -k 2 15 ../../run --verify-before-overlap); \
 	fi; \
 	tar -xzf "$$dir/receipts.tar.gz" -C "$$work"; \
 	cd "$$work"; \
-	for mode in normal loss unacked $(if $(filter %-ranges-replay,$@),requests); do \
+	for mode in normal loss unacked $(if $(filter %-ranges-replay qualification-cm5-padding-replay,$@),requests) $(if $(filter qualification-cm5-padding-replay,$@),padding); do \
 		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
 		printf '{"case":"%s","verified":true}\n' "$$mode"; \
 	done; \
+	if test "$@" = qualification-cm5-padding-replay; then \
+		for kind in tile end; do \
+			cp padding/worker-0.log saved; sed -i "/^$$kind padding denied/d" padding/worker-0.log; \
+			rc=0; (cd padding; timeout -k 2 15 ../run --verify padding) >error 2>&1 || rc=$$?; \
+			test "$$rc" = 1 && grep -Fq "$$kind padding denied" error || exit 1; \
+			mv saved padding/worker-0.log; \
+			printf '{"missing_%s_padding_refusal_rejected":true}\n' "$$kind"; \
+		done; \
+	fi; \
 	if test "$@" = qualification-cm5-parent-ranges-replay; then \
 		sed -i '/^overlap denied/d' normal/worker-0.log; \
 		rc=0; (cd normal; timeout -k 2 15 ../run --verify normal) >error 2>&1 || rc=$$?; \

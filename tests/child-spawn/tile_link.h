@@ -59,6 +59,7 @@ static void serve_tiles(void)
         if (req.magic != AOS_LINK_MAGIC || req.sequence != sequence)
             goto reject;
         if (!req.map && !req.offset && !req.count && history.map == AOS_LINK_MAPS) {
+            if (!aos_link_input_valid(&req)) goto reject;
             begin_numeric_row(AOS_LINK_DONE);
             decimal(sequence - 1);
             serial_log_putc(&log_channel, '\n');

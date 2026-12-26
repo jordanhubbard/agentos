@@ -654,7 +654,7 @@ The list covers their TLS credentials. Board signing keys have a
 separate lifetime. The host provisions two fresh signing identities
 per board. The launcher
 retains public keys for offline verification. Both loss cases replay a
-valid tile from the normal run after key rotation. Keep all four case
+valid tile from the normal run after key rotation. Keep all five case
 directories together. See the [signed protocol](../../docs/qualification/dec26/cm5-auth/)
 and [gateway failure experiment](../../docs/qualification/dec26/cm5-unacked/).
 
@@ -665,6 +665,14 @@ valid assignment must succeed with the same application sequence.
 Run `make test-cm5-link-ranges` for the interval oracle and
 `make qualification-cm5-parent-ranges-replay` for the
 [signed captures](../../docs/qualification/dec26/cm5-parent-ranges/).
+
+The [padding case](../../docs/qualification/dec26/cm5-padding/) uses
+the same four-denial budget. It substitutes a one-point tile with a
+nonzero unused input word for the invalid offset, and a malformed end
+command for the overlap. An authenticated refusal consumes a transport
+number. The next valid tile or end command must succeed at the unchanged
+application sequence. Run `make qualification-cm5-padding-replay` for
+the signed packet, serial, worker and coordinator checks.
 
 Run `make qualification-cm5-unacked-replay` to check the captured signed
 frames, board receipts, gateway reports and coordinator credits without

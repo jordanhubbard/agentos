@@ -31,13 +31,18 @@ static void pair(FILE *f, const struct aos_link_request *req, unsigned status) {
 #endif
 }
 
-static FILE *capture_open(unsigned slot) {
+static FILE *capture_stream(unsigned slot) {
   char name[64];
   snprintf(name, sizeof(name), "link-%u.pcap", slot);
   FILE *f = fopen(name, "rb");
   uint32_t hdr[6];
   TEST(f && fread(hdr, sizeof(hdr), 1, f) == 1 && hdr[0] == 0xa1b2c3d4 &&
        hdr[1] == 0x00040002 && hdr[5] == 1);
+  return f;
+}
+
+static FILE *capture_prefix(unsigned slot) {
+  FILE *f = capture_stream(slot);
   struct aos_link_request probe = {
       .magic = AOS_LINK_MAGIC, .map = 1, .count = 1};
 #ifdef CM5_AUTH
@@ -50,8 +55,17 @@ static FILE *capture_open(unsigned slot) {
   packet(f, aos_to_board, &probe, sizeof(probe) - 1);
 #endif
   pair(f, &probe, AOS_LINK_REJECT);
-  probe.sequence = 1;
-  probe.offset = UINT32_MAX;
+  return f;
+}
+
+static FILE *capture_open(unsigned slot) {
+  FILE *f = capture_prefix(slot);
+  struct aos_link_request probe = {
+      .magic = AOS_LINK_MAGIC, .sequence = 1, .map = 1, .count = 1};
+  if (padding)
+    probe.input[slot == 0 ? 1 : 96 - slot] = 1;
+  else
+    probe.offset = UINT32_MAX;
   pair(f, &probe, AOS_LINK_REJECT);
   return f;
 }
@@ -69,6 +83,8 @@ static void capture_tile(FILE *f, unsigned seq, unsigned map, unsigned off,
   if (seq == 1) {
     pair(f, &req, AOS_LINK_REJECT);
 #ifdef CM5_RANGE_PROBE
+    if (padding)
+      return;
     // Independently reconstruct the first tile and its fresh-sequence
     // overlap. The probe retains the first request's entire input.
     TEST(map == 1 && off == capture_slot * AOS_LINK_WORDS &&
@@ -86,8 +102,16 @@ static void capture_tile(FILE *f, unsigned seq, unsigned map, unsigned off,
 static void capture_close(FILE *f, unsigned total, int dead) {
   struct aos_link_request end = {.magic = AOS_LINK_MAGIC,
                                  .sequence = total + 1};
-  if (!dead)
+  if (!dead) {
+#ifdef CM5_RANGE_PROBE
+    if (padding) {
+      end.input[capture_slot] = UINT32_MAX;
+      pair(f, &end, AOS_LINK_REJECT);
+      end.input[capture_slot] = 0;
+    }
+#endif
     pair(f, &end, AOS_LINK_END);
+  }
   TEST(fgetc(f) == EOF && feof(f) && !ferror(f));
   TEST(!fclose(f));
 }

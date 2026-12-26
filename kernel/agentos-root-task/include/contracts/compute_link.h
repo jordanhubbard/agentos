@@ -17,6 +17,18 @@ struct aos_link_request {
 };
 _Static_assert(sizeof(struct aos_link_request) == 404, "compute link ABI");
 
+/* The entire fixed frame is authenticated on signed links. Every unused
+ * word must be zero, including all 96 words of an end request. */
+static inline int aos_link_input_valid(const struct aos_link_request *req)
+{
+    if (req->count > AOS_LINK_WORDS) return 0;
+    for (unsigned i = 0; i < req->count; ++i)
+        if (req->input[i] >> 24) return 0;
+    for (unsigned i = req->count; i < AOS_LINK_WORDS; ++i)
+        if (req->input[i]) return 0;
+    return 1;
+}
+
 /* Receiver-private state, never mapped into a child or sent on the wire.
  * A map may arrive out of offset order. Validate before changing history
  * so even an invalid first request for the next map cannot erase it. */
@@ -35,8 +47,7 @@ static inline int aos_link_admit(struct aos_link_history *history,
         !req->count || req->count > AOS_LINK_WORDS ||
         req->offset > AOS_LINK_POINTS - req->count)
         return 0;
-    for (unsigned i = 0; i < req->count; ++i)
-        if (req->input[i] >> 24) return 0;
+    if (!aos_link_input_valid(req)) return 0;
     unsigned used = req->map == history->map ? history->used : 0;
     if (used >= AOS_LINK_RANGES) return 0;
     uint32_t end = req->offset + req->count;
@@ -69,6 +80,23 @@ struct aos_link_response {
     uint8_t output[AOS_LINK_WORDS];
 };
 _Static_assert(sizeof(struct aos_link_response) == 120, "compute reply ABI");
+
+/* A denial echoes the submitted count, even if that count was invalid.
+ * Only a successful tile carries output bytes. */
+static inline int aos_link_output_valid(const struct aos_link_response *rep)
+{
+    unsigned used = 0;
+    if (rep->status == AOS_LINK_OK) {
+        if (!rep->count || rep->count > AOS_LINK_WORDS) return 0;
+        used = rep->count;
+    } else if (rep->status != AOS_LINK_REJECT &&
+               (rep->status != AOS_LINK_END || rep->count)) {
+        return 0;
+    }
+    for (unsigned i = used; i < AOS_LINK_WORDS; ++i)
+        if (rep->output[i]) return 0;
+    return 1;
+}
 #endif
 
 #ifdef CM5_AUTH

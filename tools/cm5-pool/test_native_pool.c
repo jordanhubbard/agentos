@@ -23,7 +23,7 @@ _Static_assert(AOS_LINK_POINTS == TILES * AOS_LINK_WORDS - 1,
 static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
-static int loss, unacked, requests;
+static int loss, unacked, requests, padding;
 #define TEST(x)                                                                \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -164,6 +164,39 @@ static void build_reference(void) {
 }
 
 #ifdef CM5_RANGE_PROBE
+// Fault image only. Check both signatures and the exact nonzero byte.
+// The first transport replay precedes body validation, as in pair().
+static void verify_dirty_response(void) {
+  FILE *wire = capture_stream(0);
+  struct aos_link_request req = {AOS_LINK_MAGIC, 0, 1, 0, 1, {0}};
+  struct aos_link_response rep = {AOS_LINK_MAGIC, AOS_LINK_REJECT, 0, 1, 0, 1, {0}};
+  rep.output[AOS_LINK_WORDS - 1] = 1;
+  verify_challenges(wire, 0, &req);
+  packet(wire, aos_to_board, &req, sizeof(req));
+  packet(wire, aos_from_nic, &rep, sizeof(rep));
+  packet(wire, aos_to_board, &req, sizeof(req));
+  capture_close(wire, 0, 1);
+  TEST(!aos_link_output_valid(&rep));
+  TEST(matches("worker-0.log", "aos_link_output_valid") == 1);
+  TEST(matches("board-0.log", AOS_LINK_DENIED) == 1);
+  TEST(!matches("board-0.log", AOS_LINK_RESULT));
+  puts("{\"signed_dirty_response_rejected\":true}");
+}
+
+// Historical failure only. The one active word contains three zero
+// samples. The second word should have prevented execution altogether.
+static void verify_before_padding(void) {
+  FILE *wire = capture_prefix(0);
+  struct aos_link_request req = {AOS_LINK_MAGIC, 1, 1, 0, 1, {0, 1}};
+  struct aos_link_response rep = {AOS_LINK_MAGIC, AOS_LINK_OK, 1, 1, 0, 1, {0}};
+  TEST(!aos_link_input_valid(&req));
+  packet(wire, aos_to_board, &req, sizeof(req));
+  packet(wire, aos_from_nic, &rep, sizeof(rep));
+  capture_close(wire, 1, 1);
+  TEST(matches("board-0.log", AOS_LINK_RESULT "1 1 0 00") == 1);
+  puts("{\"previous_image_accepted_padding\":true}");
+}
+
 // Historical failure only. Require both signed results and no later
 // frames on board zero. Never use this reader for an acceptance run.
 static void verify_before_overlap(void) {
@@ -203,7 +236,9 @@ static void verify(void) {
     TEST(matches(serial, AOS_LINK_READY) == 1);
 #ifdef CM5_RANGE_PROBE
     TEST(matches(serial, AOS_LINK_DENIED) == 4);
-    TEST(matches(log, "overlap denied") == 1);
+    TEST(matches(log, "overlap denied") == (unsigned)!padding);
+    TEST(matches(log, "tile padding denied") == (unsigned)padding);
+    TEST(matches(log, "end padding denied") == (unsigned)padding);
 #else
     TEST(matches(serial, AOS_LINK_DENIED) == 3);
 #endif
@@ -304,12 +339,23 @@ static void select_case(const char *name) {
 #ifdef CM5_AUTH
   unacked = !strcmp(name, "unacked");
   requests = !strcmp(name, "requests");
+#ifdef CM5_RANGE_PROBE
+  padding = !strcmp(name, "padding");
+#endif
 #endif
   loss = unacked || !strcmp(name, "loss");
-  TEST(loss || requests || !strcmp(name, "normal"));
+  TEST(loss || requests || padding || !strcmp(name, "normal"));
 }
 int main(int argc, char **argv) {
 #ifdef CM5_RANGE_PROBE
+  if (argc == 2 && !strcmp(argv[1], "--verify-dirty-response")) {
+    verify_dirty_response();
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[1], "--verify-before-padding")) {
+    verify_before_padding();
+    return 0;
+  }
   if (argc == 2 && !strcmp(argv[1], "--verify-before-overlap")) {
     verify_before_overlap();
     return 0;
@@ -330,6 +376,9 @@ int main(int argc, char **argv) {
   unsetenv("CM5_CUT_BOARD");
   unsetenv("CM5_CUT_GATEWAY");
   unsetenv("CM5_TEST_HEADERS");
+  unsetenv("CM5_TEST_PADDING");
+  if (padding)
+    TEST(!setenv("CM5_TEST_PADDING", "1", 1));
   long long started = monotonic_ms(), cut = 0;
   char loader[4096], image[4096];
   TEST(snprintf(loader, sizeof(loader), "loader,file=%s/loader.elf,cpu-num=0",

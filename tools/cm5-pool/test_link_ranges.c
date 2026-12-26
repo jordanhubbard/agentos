@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+#define CM5_ETHERNET 1
 #include "contracts/compute_link.h"
 #include <assert.h>
 #include <stdio.h>
@@ -10,10 +11,66 @@ static void reject(struct aos_link_history *history, struct aos_link_request r) 
   assert(!memcmp(&saved, history, sizeof(saved)));
 }
 
+static void check_padding(void) {
+  struct aos_link_request end = {0};
+  assert(aos_link_input_valid(&end));
+  for (unsigned i = 0; i < AOS_LINK_WORDS; i++) {
+    end.input[i] = UINT32_MAX;
+    assert(!aos_link_input_valid(&end));
+    end.input[i] = 0;
+  }
+  end.count = UINT32_MAX;
+  assert(!aos_link_input_valid(&end));
+
+  struct aos_link_response reply = {.status = AOS_LINK_OK};
+  assert(!aos_link_output_valid(&reply));
+  for (unsigned n = 1; n <= AOS_LINK_WORDS; n++) {
+    reply.count = n;
+    memset(reply.output, 0xff, n);
+    assert(aos_link_output_valid(&reply));
+    for (unsigned i = n; i < AOS_LINK_WORDS; i++) {
+      reply.output[i] = 1;
+      assert(!aos_link_output_valid(&reply));
+      reply.output[i] = 0;
+    }
+  }
+  reply.count = UINT32_MAX;
+  assert(!aos_link_output_valid(&reply));
+  memset(reply.output, 0, sizeof(reply.output));
+  reply.status = AOS_LINK_END;
+  assert(!aos_link_output_valid(&reply));
+  for (unsigned i = 0; i < AOS_LINK_WORDS; i++) {
+    reply.status = AOS_LINK_REJECT;
+    reply.count = UINT32_MAX; // echoed bad length
+    assert(aos_link_output_valid(&reply));
+    reply.output[i] = 1;
+    assert(!aos_link_output_valid(&reply));
+    reply.status = AOS_LINK_END;
+    reply.count = 0;
+    assert(!aos_link_output_valid(&reply));
+    reply.output[i] = 0;
+    assert(aos_link_output_valid(&reply));
+  }
+  reply.status = 0;
+  assert(!aos_link_output_valid(&reply));
+}
+
 int main(void) {
+  check_padding();
   struct aos_link_history base = {0};
   struct aos_link_request r = {.map = 1, .offset = 96, .count = 96};
   assert(aos_link_admit(&base, &r));
+  // A bad first request for a new map must not retire the old map.
+  unsigned padding = 0;
+  for (unsigned n = 1; n < AOS_LINK_WORDS; n++) {
+    struct aos_link_request bad = {.map = 2, .count = n};
+    for (unsigned i = n; i < AOS_LINK_WORDS; i++) {
+      bad.input[i] = 1;
+      reject(&base, bad);
+      bad.input[i] = 0;
+      ++padding;
+    }
+  }
   // Independent per-point oracle, including both adjacent boundaries.
   unsigned cases = 0;
   for (r.count = 1; r.count <= AOS_LINK_WORDS; ++r.count) {
@@ -63,6 +120,6 @@ int main(void) {
   for (r.map = 3; r.map <= AOS_LINK_MAPS; ++r.map)
     assert(aos_link_admit(&base, &r) && base.used == 1);
   reject(&base, r);
-  printf("{\"intervals\":%u,\"map_transitions\":true,\"capacity\":%u}\n",
-         cases, AOS_LINK_RANGES);
+  printf("{\"intervals\":%u,\"map_transitions\":true,\"capacity\":%u,"
+         "\"dirty_tiles\":%u}\n", cases, AOS_LINK_RANGES, padding);
 }

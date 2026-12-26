@@ -91,7 +91,8 @@ static void exchange(const struct aos_link_request *req, unsigned status,
 #endif
   CHECK(rep.magic == AOS_LINK_MAGIC && rep.status == status &&
         rep.sequence == req->sequence && rep.map == req->map &&
-        rep.offset == req->offset && rep.count == req->count);
+        rep.offset == req->offset && rep.count == req->count &&
+        aos_link_output_valid(&rep));
   if (status == AOS_LINK_OK) {
     CHECK(data && rep.count <= AOS_LINK_WORDS);
     for (unsigned i = 0; i < rep.count; i++)
@@ -163,6 +164,15 @@ static void board_start(void) {
 #endif
   expect_denial(&test);
   test.sequence = sequence;
+#ifdef CM5_AUTH
+  if (getenv("CM5_TEST_PADDING")) {
+    // Otherwise valid one-point tile. Vary the first nonzero unused word.
+    test.input[identity.slot ? AOS_LINK_WORDS - identity.slot : 1] = 1;
+    expect_denial(&test);
+    puts("tile padding denied");
+    return;
+  }
+#endif
   test.offset = UINT32_MAX;
   expect_denial(&test);
 }
@@ -217,15 +227,17 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
     expect_denial(&req);
     puts("replay denied");
 #ifdef CM5_AUTH
-    // Fresh transport number and next application sequence. Reuse the
-    // whole first range on slot zero and cross an edge on each other slot.
-    req.sequence++;
-    if (identity.slot) {
-      unsigned shift = AOS_LINK_WORDS - identity.slot;
-      req.offset = identity.slot & 1 ? req.offset - shift : req.offset + shift;
+    if (!getenv("CM5_TEST_PADDING")) {
+      // Fresh transport number and next application sequence. Reuse the
+      // whole first range on slot zero and cross an edge on each other slot.
+      req.sequence++;
+      if (identity.slot) {
+        unsigned shift = AOS_LINK_WORDS - identity.slot;
+        req.offset = identity.slot & 1 ? req.offset - shift : req.offset + shift;
+      }
+      expect_denial(&req);
+      puts("overlap denied");
     }
-    expect_denial(&req);
-    puts("overlap denied");
 #endif
   }
   sequence++;
@@ -236,6 +248,14 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
 static void board_finish(void) {
   struct aos_link_request end = {.magic = AOS_LINK_MAGIC, .sequence = sequence};
 #ifdef CM5_ETHERNET
+#ifdef CM5_AUTH
+  if (getenv("CM5_TEST_PADDING")) {
+    struct aos_link_request dirty = end;
+    dirty.input[identity.slot] = UINT32_MAX;
+    expect_denial(&dirty);
+    puts("end padding denied");
+  }
+#endif
   exchange(&end, AOS_LINK_END, NULL);
 #else
   board_send(&end);

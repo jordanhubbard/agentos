@@ -1,0 +1,3 @@
+{"previous_image_accepted_padding":true}
+failed line 115: fgetc(f) == EOF && feof(f) && !ferror(f)
+make: *** [mk/qualification.mk:1245: qualification-cm5-padding-replay] Error 1

@@ -3232,6 +3232,11 @@ The [native range history](qualification/dec26/cm5-parent-ranges/)
 is private to the parent. It uses 200 bytes for the current map,
 interval count and 24 pairs of 32-bit endpoints. The parent checks
 the private request before copying inputs or allocating a generation.
+The [fixed-frame checks](qualification/dec26/cm5-padding/) require
+zero unused input words even for session termination. The Ethernet
+gateway checks unused response bytes before copying results. These
+checks enforce the message format. Validating a signature alone says
+nothing about the sender's choice of payload.
 No additional mapping, device access or capability is granted. History
 is local to the board and boot. A valid disjoint request can still
 supply arbitrary packed samples. The coordinator checks the result
