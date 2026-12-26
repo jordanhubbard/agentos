@@ -19,7 +19,8 @@ repository root. Allow space for two gigabytes of board RAM plus six
     make test-host
     make gate QEMU_TEST_TIMEOUT=300
 
-Case output is under CM5_LAB/arm/{sel4,sel4-loss}. Each case stages
+These original cases write under CM5_LAB/arm/{sel4,sel4-loss}. The suite
+also runs a [later board-loss case](../cm5-board-loss/). Each case stages
 its own temporary profile and build directory. The guest kernel and
 device tree have fixed SHA-256 pins. Padding the newc archive to 16 MiB
 keeps the DTB end address at 0x51000000. The test hashes the archive

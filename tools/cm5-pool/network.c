@@ -334,6 +334,9 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   struct work_queue q;
   partition(&q, generation, count);
   checkpoint_restore(&q, stage, count, input, output, &policy, sizeof(policy));
+#ifdef CM5_BOARD_LOSS
+  bool reported = false;
+#endif
   while (q.done < q.tiles) {
     struct pollfd fds[POOL_NODES];
     int64_t limit = now() + DEADLINE;
@@ -373,6 +376,17 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
         continue;
       progress(&q, i, output);
     }
+#ifdef CM5_BOARD_LOSS
+    // Synchronize the external power cut with actual coordinator state.
+    const struct slot *victim = &q.slots[2];
+    if (!reported && generation == 5 && q.done + 1 == q.tiles &&
+        victim->h[LENGTH] && peers[2].used ==
+            (HEADER_WORDS + 1) * 4 + victim->h[LENGTH] * 2) {
+      printf("CM5_PENDING 2 %u %u %zu %u\n", generation, victim->h[OFFSET],
+             peers[2].used, q.done);
+      reported = true;
+    }
+#endif
   }
   printf("{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[", generation,
          q.tiles, q.tail - q.tiles);
@@ -417,6 +431,11 @@ static int worker(int fd, struct sockaddr_in *addr) {
     struct child c = start_tile(msg, stage, has_input ? input : NULL,
                                 identity.mode, shader, shader_bytes);
     msg[HEADER_WORDS] = collect_tile(c, 0);
+#ifdef CM5_BOARD_LOSS
+    if (msg[ATTEMPT] && !msg[HEADER_WORDS])
+      printf("CM5_RETRY %u %u %u %u\n", identity.slot, generation, msg[OFFSET],
+             n);
+#endif
 #ifdef CM5_POOL_TEST
     const char *fault = getenv("CM5_SUPERVISOR_FAULT");
     if (fault && generation == 5 && !strcmp(fault, "stale"))

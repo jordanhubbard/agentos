@@ -708,9 +708,10 @@ CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
-CM5_SEL4 = $(filter sel4 sel4-loss,$(CM5_ARM_CASE))
+CM5_BOARD_LOSS = $(filter sel4-board-loss,$(CM5_ARM_CASE))
+CM5_SEL4 = $(filter sel4 sel4-loss sel4-board-loss,$(CM5_ARM_CASE))
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss,$(CM5_ARM_CASE))
-CM5_MIXED = $(filter sel4 sel4-loss mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_MIXED = $(CM5_SEL4)$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
@@ -719,6 +720,7 @@ CM5_ARM_FIELD = $(filter vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss,$(CM5
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN)
 CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4)
+CM5_ARM_FLAGS += $(if $(CM5_BOARD_LOSS),-DCM5_POOL_TEST -DCM5_BOARD_LOSS)
 CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
 # Ubuntu 26.04 AArch64 lavapipe and its runtime dependencies.
 CM5_ARM_MESA = libvulkan_lvp.so libLLVM.so.21.1 libdrm.so.2 libexpat.so.1 \
@@ -761,6 +763,7 @@ qualification-cm5-mixed:
 qualification-cm5-sel4:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-loss
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-board-loss
 
 .PHONY: test-cm5-arm
 qualification-cm5-arm:
@@ -863,12 +866,20 @@ test-cm5-arm: build-cm5-arm
 	set -- $$jobs; while test "$$#" -gt 0; do \
 		pid=$$1; shift; \
 		if test "$$pid" = "$$selpid"; then \
-			ticks=0; until grep -Fq 'guest_vmm|INFO: Stopped guest' "$$dir/sel4.log"; do \
+			marker='guest_vmm|INFO: Stopped guest'; source="$$dir/sel4.log"; \
+			if test -n "$(CM5_BOARD_LOSS)"; then marker='CM5_PENDING 2 5 2732 2752 23'; source="$$dir/6.log"; fi; \
+			ticks=0; until grep -Fq "$$marker" "$$source"; do \
 				ticks=$$((ticks+1)); test $$ticks -lt 900; kill -0 "$$pid"; sleep .1; \
 			done; \
 			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc" log-stream 0 0 >"$$dir/console.json"; \
 			jq -er .data_hex "$$dir/console.json" | xxd -r -p >"$$dir/2.log"; \
-			kill "$$pid"; wait "$$pid" || :; jobs="$$*"; \
+			if test -n "$(CM5_BOARD_LOSS)"; then \
+				grep -q '^cut slot 2 map 5 offset 2732 after 2732 of 5464 bytes' "$$dir/2.log"; \
+				grep -q '^CM5_WAIT_BOARD_LOSS' "$$dir/2.log"; \
+				kill -KILL "$$pid"; rc=0; wait "$$pid" || rc=$$?; jobs="$$*"; \
+				printf '{"slot":2,"signal":"SIGKILL","status":%s}\n' "$$rc" >"$$dir/cut.json"; \
+				test "$$rc" = 137; ! grep -Fq 'guest_vmm|INFO: Stopped guest' "$$dir/sel4.log" || exit 1; \
+			else kill "$$pid"; wait "$$pid" || :; jobs="$$*"; fi; \
 			for marker in '[rt] pd started ok' 'emulated virtio-net: attached to net_virt' \
 				'guest DRIVER_OK virq 50 MAC 02:00:00:00:00:03' 'HOST_TX: QEMU bus.16 completion observed' \
 				'frame(s) from net_virt' 'VMM output delivered to frontend queue'; do \
@@ -876,7 +887,12 @@ test-cm5-arm: build-cm5-arm
 			done; \
 		else jobs="$$*"; wait "$$pid"; fi; \
 	done; \
-	cd "$$dir"; for i in 0 1 2 3 4 5 6; do grep -q "^CM5_BOOT $$i " "$$i.log"; grep -q '^CM5_EXIT 0' "$$i.log"; done; \
+	cd "$$dir"; for i in 0 1 2 3 4 5 6; do \
+		grep -q "^CM5_BOOT $$i " "$$i.log"; \
+		if test -n "$(CM5_BOARD_LOSS)" && test "$$i" = 2; then \
+			if grep -q '^CM5_EXIT' 2.log; then exit 1; fi; \
+		else grep -q '^CM5_EXIT 0' "$$i.log"; fi; \
+	done; \
 	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
 	grep -q '^CM5_ATTEMPT wrong-slot' 0.log; test "$$(grep -c '^reject identity' 6.log)" = 1; \
 	test "$$(grep -c '^joined ' 6.log)" = 6; \
@@ -910,6 +926,15 @@ test-cm5-arm: build-cm5-arm
 		fi; \
 	else \
 		full=6; \
+		if test -n "$(CM5_BOARD_LOSS)"; then \
+			full=4; grep -q '^lost 2 map 5 offset 2732' 6.log; \
+			grep -q '^discarded 2752 partial bytes at 23 completed tiles' 6.log; \
+			test "$$(grep -h '^CM5_RETRY ' [0-5].log | wc -l)" = 1; \
+			grep -q '^CM5_RETRY 0 5 2732 1366' 0.log; \
+			for pair in 5:1 6:0; do \
+				grep -Eq '"map":'$${pair%:*}',"tiles":24,"retries":'$${pair#*:}',"completed":\[([1-9][0-9]*,){2}0(,[1-9][0-9]*){3}\]' 6.log; \
+			done; \
+		fi; \
 		if test -n "$(CM5_ARM_LOSS)"; then \
 			full=4; grep -q '^cut slot 1 map 5 offset 1366 after 2732 of 5464 bytes' 1.log; \
 			grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 5 offset 1366' 6.log; \

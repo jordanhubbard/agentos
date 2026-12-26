@@ -62,7 +62,15 @@ static int execute(const char *exe, const char *address, const char *slot,
   }
   int status;
   CHECK(waitpid(p, &status, WUNTRACED) == p);
-#ifdef CM5_ARM_LOSS
+#ifdef CM5_BOARD_LOSS
+  if (slot && slot[0] == '2' && WIFSTOPPED(status) &&
+      WSTOPSIG(status) == SIGSTOP) {
+    // Leave the entire guest running until the host removes the board.
+    puts("CM5_WAIT_BOARD_LOSS");
+    for (;;)
+      pause();
+  }
+#elif defined(CM5_ARM_LOSS)
   if (slot && slot[0] == '1' && WIFSTOPPED(status) &&
       WSTOPSIG(status) == SIGSTOP) {
     puts("CM5_POWER_OFF partial");
@@ -151,7 +159,10 @@ int main(void) {
     CHECK(execute("/pool", address, "5", shader) == 2);
     puts("CM5_ATTEMPT wrong-slot");
   }
-#ifdef CM5_ARM_LOSS
+#ifdef CM5_BOARD_LOSS
+  if (slot[0] == '2')
+    CHECK(!setenv("CM5_SUPERVISOR_FAULT", "pause", 1));
+#elif defined(CM5_ARM_LOSS)
   if (slot[0] == '1') {
     const char *fault = !strcmp(shader, "-") ? "pause" : "pause-compute";
     CHECK(!setenv("CM5_SUPERVISOR_FAULT", fault, 1));

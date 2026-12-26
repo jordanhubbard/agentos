@@ -348,6 +348,13 @@ Ubuntu guest behind the agentOS VMM. The other five workers and coordinator
 boot directly in QEMU. One private link joins the host NIC owned by net_pd
 to the coordinator. The Linux process sees the VMM's emulated virtio NIC.
 Each case reads the guest console with agentctl over a private CC socket.
+The suite covers a normal run, loss of x86 worker 1, and
+[abrupt loss of the agentOS board](../../docs/qualification/dec26/cm5-board-loss/).
+To run only the last case, use `make test-cm5-arm CM5_ARM_CASE=sel4-board-loss`
+with the same parameters. This test kills its own isolated QEMU board after
+an intentionally corrupted half-response reaches the coordinator. Only
+pure functions can be retried safely. Other workers can repeat computation
+that already finished on the lost board.
 
 The caller trusts the host, coordinator and test CA. The seL4 guest holds
 a disposable credential for one slot. Its Linux kernel can impersonate
