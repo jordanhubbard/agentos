@@ -26,6 +26,26 @@ int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
 }
 
 int pool_main(void) {
+#ifdef CM5_POOL_TEST
+  const char *layout = getenv("CM5_BUFFER_SHIFT");
+  if (layout) {
+    char *end;
+    long shift = strtol(layout, &end, 10);
+    if (!*layout || *end || shift < -24 || shift > 24)
+      return 1;
+    uint32_t arena[72] = {0}, *in = arena + 24, *out = in + shift;
+    for (unsigned i = 0; i < 24; ++i)
+      in[i] = i + 1;
+    pool_map(CPU_ONLY, in, out, 24);
+    for (unsigned i = 0; i < 24; ++i)
+      if (in[i] != i + 1 || out[i] != pool_transform(i + 1, i)) {
+        fprintf(stderr, "buffer corruption at word %u\n", i);
+        return 1;
+      }
+    puts("adjacent buffers verified");
+    return 0;
+  }
+#endif
   const uint32_t sizes[] = {24, 196613, 393210};
   for (unsigned j = 0; j < 3; ++j) {
     uint32_t n = sizes[j];

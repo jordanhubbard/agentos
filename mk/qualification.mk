@@ -644,6 +644,13 @@ CM5_RUNTIME = tools/cm5-pool/launch.c tools/cm5-pool/compute.c
 CM5_COMMON = $(CM5_RUNTIME) tools/cm5-pool/check.c
 CM5_SOURCES = tools/cm5-pool/pool.c $(CM5_COMMON)
 
+.PHONY: test-cm5-buffer-ranges
+test-host: test-cm5-buffer-ranges
+test-cm5-buffer-ranges:
+	@mkdir -p "$(BUILD_TMP_DIR)"
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG tools/cm5-pool/test_buffers.c -o "$(BUILD_TMP_DIR)/test-cm5-buffers"
+	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-cm5-buffers"
+
 .PHONY: test-cm5-affinity
 test-cm5-affinity:
 	@mkdir -p "$(CM5_LAB)"
@@ -694,6 +701,16 @@ qualification-cm5-pool: build-cm5-pool
 	done
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		-DCM5_POOL_TEST $(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)-inject"
+	@set -eu; for shift in 24 -24 1 -1 23 -23 0; do \
+		rc=0; log="$(CM5_LAB)/shift$$shift.log"; \
+		CM5_BUFFER_SHIFT=$$shift $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software - >"$$log" 2>&1 || rc=$$?; \
+		case $$shift in \
+		24|-24) test "$$rc" = 0; grep -Fxq 'adjacent buffers verified' "$$log";; \
+		*) test "$$rc" = 2; grep -Fq 'pool rejected pool_buffers_valid(' "$$log"; \
+			if grep -Eq 'verified|corruption|"map":' "$$log"; then exit 1; fi;; \
+		esac; \
+		printf '{"shift":%s,"passed":true}\n' "$$shift"; \
+	done
 	@set -eu; dir="$(CM5_LAB)"; \
 	for fault in once remote slow twice stale bad-status wrong stopped late; do \
 		rc=0; log="$$dir/$$fault.log"; result="$$dir/$$fault.out"; \
@@ -736,7 +753,7 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_NET_TESTS := qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines
+CM5_NET_TESTS := test-cm5-buffers qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines
 .PHONY: $(CM5_NET_TESTS)
 $(CM5_NET_TESTS): export LP_NUM_THREADS := 1
 $(CM5_NET_TESTS): export OMP_DYNAMIC := FALSE

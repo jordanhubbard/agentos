@@ -635,8 +635,7 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
 }
 void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
               uint32_t count) {
-  CHECK(count >= POOL_CORES * POOL_NODES &&
-        count <= POOL_NODES * POOL_MAX_CHUNK && output && input != output);
+  CHECK(pool_buffers_valid(input, output, count));
   CHECK(stage == CPU_ONLY || (stage == CPU_THEN_COMPUTE && shader_bytes));
   if (generation)
     join_workers(false);

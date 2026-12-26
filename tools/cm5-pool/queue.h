@@ -4,6 +4,24 @@
 #include <stdbool.h>
 #include <string.h>
 
+// Validate the entire map before any tile can overwrite later input or
+// change the verifier's reference data. Hosted Linux uses flat addresses.
+static inline bool pool_buffers_valid(const uint32_t *input, uint32_t *output,
+                                      uint32_t count) {
+  if (!output || count < POOL_NODES * POOL_CORES ||
+      count > POOL_NODES * POOL_MAX_CHUNK)
+    return false;
+  uintptr_t bytes = count * sizeof(*output);
+  uintptr_t src = (uintptr_t)input, dst = (uintptr_t)output;
+  if (dst > UINTPTR_MAX - (bytes - 1))
+    return false;
+  if (!input)
+    return true;
+  if (src > UINTPTR_MAX - (bytes - 1))
+    return false;
+  return (src < dst ? dst - src : src - dst) >= bytes;
+}
+
 // One coordinator and one outstanding assignment per supervisor.
 // The caller validates a receipt against the slot before retiring it.
 struct slot {

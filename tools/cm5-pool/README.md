@@ -20,6 +20,14 @@ one unsigned 32-bit word per invocation, local size one. Input and output
 are disjoint. One call takes 24 to 393210 words. A pure callback must use
 only its arguments and immutable code or data available on every worker.
 
+The hosted MPI and TLS coordinators reject [overlapping virtual address
+ranges](../../docs/qualification/dec26/cm5-buffers/) before broadcasting
+a map or restoring any tile. Adjacent slices of one allocation are valid.
+The caller must still provide valid arrays and avoid distinct mappings of
+the same storage. Run `make test-cm5-buffer-ranges` for the length sweep
+and `make test-cm5-buffers` for the six-worker TLS restart scenarios.
+The MPI cases run in `make qualification-cm5-pool`.
+
 ## Verifying work before publication
 
 Hosted applications must now define pool_verify alongside pool_transform.

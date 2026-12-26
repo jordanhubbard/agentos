@@ -166,7 +166,7 @@ static void execute(const uint32_t control[3], const uint32_t *input,
 }
 void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
               uint32_t count) {
-  REQUIRE(count && output && input != output);
+  REQUIRE(pool_buffers_valid(input, output, count));
   uint32_t control[] = {count, stage, input != NULL};
   MPI_Bcast(control, 3, MPI_UINT32_T, 0, group);
   execute(control, input, output);

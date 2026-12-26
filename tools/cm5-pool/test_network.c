@@ -85,6 +85,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!slot && request_test())
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
+    unsetenv("CM5_BUFFER_SHIFT");
+    if (!slot && !strncmp(scenario, "shift", 5))
+      ASSERT(!setenv("CM5_BUFFER_SHIFT", scenario + 5, 1));
     unsetenv("CM5_WORKER_DIGESTS");
     if (!slot && (request_test() || !strcmp(scenario, "repinned") ||
                   !strcmp(scenario, "malformed"))) {
@@ -605,6 +608,23 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("joined ") == 6 && matches("reject duplicate") == 0);
     ASSERT(matches("admission map=0 rejected=0 capacity=0 incomplete=3") == 1);
   }
+  if (!strncmp(name, "shift", 5)) {
+    unsigned adjacent = !strcmp(name, "shift24") || !strcmp(name, "shift-24");
+    expect(server, adjacent ? 0 : 2);
+    ASSERT(matches("joined ") == 6);
+    ASSERT(matches("adjacent buffers verified") == adjacent);
+    ASSERT(matches("pool_buffers_valid(") == !adjacent);
+    ASSERT(matches("\"resume\":") == adjacent);
+    ASSERT(matches("\"map\":") == adjacent && !matches("buffer corruption"));
+    if (!strcmp(name, "shift24"))
+      ASSERT(matches("\"resume\":1,\"restored\":0,\"pending\":6") == 1);
+    if (adjacent)
+      for (int i = 0; i < 6; ++i)
+        expect(workers[i], 0);
+    else
+      cleanup();
+    goto passed;
+  }
   if (!strcmp(name, "wrong-restored")) {
     expect(server, 2);
     ASSERT(matches("checkpoint rejected pool_verify(") == 1 &&
@@ -747,13 +767,26 @@ int main(int argc, char **argv) {
            !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
            !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
            !strcmp(argv[4], "same-boot") || !strcmp(argv[4], "deadlines") ||
-           !strcmp(argv[4], "requests") || !strcmp(argv[4], "timeouts"))));
+           !strcmp(argv[4], "buffers") || !strcmp(argv[4], "requests") ||
+           !strcmp(argv[4], "timeouts"))));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
   setbuf(stdout, NULL);
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5 && !strcmp(argv[4], "buffers")) {
+    bin = argv[1];
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
+           (int)sizeof(checkpoint));
+    ASSERT(!mkdir(checkpoint, 0700));
+    const char *cases[] = {"shift24", "shift1", "shift-1", "shift23",
+                           "shift-23", "shift0", "shift-24"};
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+      run(cases[i], 0, 0);
+    ASSERT(matches("\"resume\":1,\"restored\":6,\"pending\":0") == 1);
+    return 0;
+  }
   if (argc == 5 && !strcmp(argv[4], "deadlines")) {
     bin = argv[1];
     const char *cases[] = {"deadline-accept", "deadline-send", "deadline-execute"};
