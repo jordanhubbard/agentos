@@ -1,5 +1,10 @@
 # Standalone diagnostic. Keep the upstream SDK separate from the OS SDK.
 here := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+# Keep the tool's board lookup on the same SDK as the compiled PDs.
+ifeq ($(strip $(SDK)),)
+$(error Set SDK to the extracted ARM Microkit SDK)
+endif
+override export MICROKIT_SDK := $(abspath $(SDK))
 platform := $(SDK)/board/$(TARGET)/debug
 .PHONY: all cost pressure
 all: private source := probe.c
