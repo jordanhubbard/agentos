@@ -337,3 +337,19 @@ The compute failure case explicitly checks that AArch64 worker zero
 recomputes a range previously dispatched on x86-64 worker one. This
 works for deterministic tasks that can restart from their inputs.
 It does not transfer CPU registers, process address spaces or VM state.
+
+## Linux worker under the agentOS VMM
+
+[Reproduction and qualification evidence](../../docs/qualification/dec26/cm5-sel4/)
+
+Run `make qualification-cm5-sel4` with the mixed CPU suite parameters
+and the agentOS AArch64 build prerequisites. Slot 2 uses a single-vCPU
+Ubuntu guest behind the agentOS VMM. The other five workers and coordinator
+boot directly in QEMU. One private link joins the host NIC owned by net_pd
+to the coordinator. The Linux process sees the VMM's emulated virtio NIC.
+Each case reads the guest console with agentctl over a private CC socket.
+
+The caller trusts the host, coordinator and test CA. The seL4 guest holds
+a disposable credential for one slot. Its Linux kernel can impersonate
+the process and misreport the executable digest. No native worker
+authority or physical DMA protection is established here.

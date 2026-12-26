@@ -493,6 +493,13 @@ checks normal boot flags and a console login after rc startup. Both run declared
 SSH terminal, identity, filesystem/process, network and package checks. FreeBSD's
 DVD root and bounded writable RAM mounts remain ephemeral live media.
 
+The [compute pool fixture](docs/qualification/dec26/cm5-sel4/) places one
+Linux worker behind the primary VMM. Its private QEMU link terminates at
+net_pd. The guest process authenticates to the external coordinator with
+a disposable slot credential. The guest kernel retains access to that key.
+TLS membership conveys no seL4 capability. Native compute admission and
+accelerator isolation remain outside this test.
+
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
 does not establish FreeBSD VNET routing. Historical managed Debian and scoped

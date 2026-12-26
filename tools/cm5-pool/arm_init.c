@@ -88,6 +88,16 @@ int main(void) {
   // The kernel may start at the Unix epoch. Use the host timestamp
   // after issuing all certificates. TLS validity checks remain enabled.
   const char *stamp = getenv("cm5_epoch");
+#ifdef CM5_SEL4
+  // Keep the measured guest DTB independent of the test certificate date.
+  char epoch[32];
+  if (!stamp) {
+    FILE *ef = fopen("/epoch", "r");
+    CHECK(ef && fgets(epoch, sizeof(epoch), ef));
+    fclose(ef);
+    stamp = epoch;
+  }
+#endif
   CHECK(stamp);
   struct timespec issued = {.tv_sec = atol(stamp)};
   CHECK(issued.tv_sec > 0);
@@ -111,6 +121,13 @@ int main(void) {
   for (unsigned i = 0; i < (server ? 6u : 1u); i++)
     configure(fd, i, server, address);
   close(fd);
+#ifdef CM5_SEL4
+  // Let the emulated link settle before starting the timed TLS exchange.
+  if (stamp == epoch) {
+    CHECK(!strcmp(slot, "2"));
+    sleep(2);
+  }
+#endif
   const char *shader = "-";
 #ifdef CM5_ARM_VULKAN
   shader = "/mandelbrot.spv";

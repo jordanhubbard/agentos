@@ -1,0 +1,8 @@
+Issue 516, Linux worker in an agentOS primary guest
+Require seL4 root startup, net_virt attachment, guest DRIVER_OK, host TX
+completion and returning traffic. Read worker identity and exit via CC.
+Require the original mixed CPU normal and loss assertions including two
+specific admission denials, six authenticated slots, six exact stencil
+checks and no unplanned retries. Require seL4 guest participation in
+each map. Stop the board only after the VMM reports guest stop.
+No native PD, physical device, GPU or DMA qualification.

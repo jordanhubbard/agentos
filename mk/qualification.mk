@@ -708,8 +708,9 @@ CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
-CM5_ARM_LOSS = $(filter loss vulkan-loss mixed-loss mixed-vulkan-loss,$(CM5_ARM_CASE))
-CM5_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_SEL4 = $(filter sel4 sel4-loss,$(CM5_ARM_CASE))
+CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_MIXED = $(filter sel4 sel4-loss mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
@@ -717,6 +718,7 @@ CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_PO
 CM5_ARM_FIELD = $(filter vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN)
+CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4)
 CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
 # Ubuntu 26.04 AArch64 lavapipe and its runtime dependencies.
 CM5_ARM_MESA = libvulkan_lvp.so libLLVM.so.21.1 libdrm.so.2 libexpat.so.1 \
@@ -755,6 +757,11 @@ qualification-cm5-mixed:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-loss
 
+.PHONY: qualification-cm5-sel4
+qualification-cm5-sel4:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-loss
+
 .PHONY: test-cm5-arm
 qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
@@ -763,9 +770,14 @@ qualification-cm5-arm:
 test-cm5-arm: build-cm5-arm
 	@set -eu; umask 077; dir="$(abspath $(CM5_ARM_OUT))"; kernel="$(abspath $(CM5_ARM_KERNEL))"; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
-	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; \
-	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; rm -rf -- "$$tmp"' EXIT; \
+	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
+	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
 	trap 'exit 1' INT TERM; \
+	if test -n "$(CM5_SEL4)"; then \
+		$(MAKE) -C tools/agentctl; \
+		b=$$(mktemp -d "$(CURDIR)/_build/cm5-XXXXXXXX"); \
+		profile=$$(mktemp "$(CURDIR)/guest-profiles/cm5-XXXXXXXX.toml"); \
+	fi; \
 	for sub in dev proc sys keys lib/aarch64-linux-gnu; do mkdir -p "$$tmp/root/$$sub"; done; \
 	cp "$$dir/init" "$$dir/pool" "$$tmp/root/"; \
 	if test -n "$(CM5_ARM_FIELD)"; then \
@@ -790,7 +802,7 @@ test-cm5-arm: build-cm5-arm
 	fi; \
 	cd "$$tmp"; ln -s aarch64-linux-gnu/ld-linux-aarch64.so.1 root/lib/ld-linux-aarch64.so.1; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test -keyout ca.key -out root/keys/ca.pem; \
-	set --; for i in 0 1 2 3 4 5 6; do \
+	set --; for i in $(if $(CM5_SEL4),0 1 3 4 5 6 2,0 1 2 3 4 5 6); do \
 		id=worker-$$i; if test $$i = 6; then id=coordinator; fi; echo $$i >root/role; \
 		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout root/keys/key.pem -out request; \
 		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >ext; \
@@ -801,14 +813,38 @@ test-cm5-arm: build-cm5-arm
 			if test $$i = 6; then cp "$$dir/pins" x86/; fi; \
 			if test $$i = 0; then cp root/pool root/wrong; printf X >>root/wrong; fi; \
 		fi; \
+		if test -n "$$b" && test $$i = 2; then \
+			date +%s >root/epoch; \
+			openssl verify -attime "$$(cat root/epoch)" -CAfile root/keys/ca.pem x86/keys/cert.pem root/keys/cert.pem; \
+		fi; \
 		(cd "$$image"; find . -print | cpio --quiet -o -H newc --owner=0:0) >"$$i.cpio"; \
+		if test -n "$$b" && test $$i = 2; then \
+			rm root/epoch; test $$(stat -c %s 2.cpio) -le 16777216; truncate -s16M 2.cpio; \
+			cp 2.cpio "$$b/worker.cpio"; digest=$$(sha256sum 2.cpio | cut -d' ' -f1); \
+			sed "s|@DIR@|_build/$${b##*/}|g;s/@ID@/$${b##*/}/;s/@DIGEST@/$$digest/" \
+				"$(CURDIR)/tools/cm5-pool/worker.toml.in" >"$$profile"; \
+			cp "$$profile" "$$dir/worker.toml"; \
+			$(MAKE) -C "$(CURDIR)" build BOARD=qemu_virt_aarch64 BUILD_DIR="$$b" GUEST_PROFILE="$${profile##*/}"; \
+		fi; \
 		rm -f root/wrong; \
-		if test $$i != 6; then set -- "$$@" -netdev stream,id=n$$i,server=on,addr.type=unix,addr.path=$$tmp/n$$i \
+		listen=on; if test -n "$$b" && test $$i = 2; then listen=off; fi; \
+		if test $$i != 6; then set -- "$$@" -netdev stream,id=n$$i,server=$$listen,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$nic,netdev=n$$i,mac=52:54:00:21:00:0$$((i+1)); fi; \
 	done; \
 	epoch=$$(date +%s); : >"$$dir/6.log"; \
-	for i in 6 0 1 2 3 4 5; do \
+	for i in $(if $(CM5_SEL4),2 6 0 1 3 4 5,6 0 1 2 3 4 5); do \
 		emu=qemu-system-aarch64; machine=virt,gic-version=3; cpu=cortex-a76; console=ttyAMA0; k=$$kernel; card=virtio-net-device; \
+		if test -n "$$b" && test $$i = 2; then \
+			qemu-system-aarch64 -accel tcg -machine virt,virtualization=on,highmem=off,secure=off -cpu cortex-a57 -m 2G -smp 1 -display none -monitor none -serial stdio -global virtio-mmio.force-legacy=off \
+				-chardev socket,id=cc,path=$$tmp/cc,server=on,wait=off -device virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0 -device virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1 \
+				-device loader,file=$$b/loader.elf,cpu-num=0 -device loader,file=$$b/agentos.img,addr=0x48000000 \
+				-netdev stream,id=w,server=on,addr.type=unix,addr.path=$$tmp/n2 -device virtio-net-device,netdev=w,bus=virtio-mmio-bus.16,mac=02:00:00:00:00:03,ctrl_vq=off,mq=off \
+				-drive file=$(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso,if=none,readonly=on,format=raw,id=blk -device virtio-blk-device,drive=blk,bus=virtio-mmio-bus.8 >"$$dir/sel4.log" 2>&1 & \
+			selpid=$$!; jobs="$$selpid $$jobs"; ticks=0; \
+			until grep -Fq 'guest_vmm|INFO: starting guest at' "$$dir/sel4.log"; do \
+				ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$selpid"; sleep .1; \
+			done; continue; \
+		fi; \
 		if test -n "$(CM5_MIXED)"; then case $$i in 1|3|5|6) \
 			emu=qemu-system-x86_64; machine=q35; cpu=max; console=ttyS0; k=$$xkernel; card=virtio-net-pci;; esac; fi; \
 		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
@@ -823,8 +859,22 @@ test-cm5-arm: build-cm5-arm
 			done; \
 		fi; \
 	done; \
+	if test -n "$(CM5_SEL4)"; then test -n "$$selpid"; fi; \
 	set -- $$jobs; while test "$$#" -gt 0; do \
-		pid=$$1; shift; jobs="$$*"; wait "$$pid"; \
+		pid=$$1; shift; \
+		if test "$$pid" = "$$selpid"; then \
+			ticks=0; until grep -Fq 'guest_vmm|INFO: Stopped guest' "$$dir/sel4.log"; do \
+				ticks=$$((ticks+1)); test $$ticks -lt 900; kill -0 "$$pid"; sleep .1; \
+			done; \
+			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc" log-stream 0 0 >"$$dir/console.json"; \
+			jq -er .data_hex "$$dir/console.json" | xxd -r -p >"$$dir/2.log"; \
+			kill "$$pid"; wait "$$pid" || :; jobs="$$*"; \
+			for marker in '[rt] pd started ok' 'emulated virtio-net: attached to net_virt' \
+				'guest DRIVER_OK virq 50 MAC 02:00:00:00:00:03' 'HOST_TX: QEMU bus.16 completion observed' \
+				'frame(s) from net_virt' 'VMM output delivered to frontend queue'; do \
+				grep -Fq "$$marker" "$$dir/sel4.log"; \
+			done; \
+		else jobs="$$*"; wait "$$pid"; fi; \
 	done; \
 	cd "$$dir"; for i in 0 1 2 3 4 5 6; do grep -q "^CM5_BOOT $$i " "$$i.log"; grep -q '^CM5_EXIT 0' "$$i.log"; done; \
 	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
