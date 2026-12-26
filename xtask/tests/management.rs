@@ -539,6 +539,11 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             break;
         }
     }
+    let capture = capture_status(&client)?;
+    ensure!(
+        capture == json!({"rotations":0,"target_start":0,"discarded_bytes":0}),
+        "unexpected rotation in short {stage} session"
+    );
     client.command("rm /root/.ssh/authorized_keys")?;
     client.deny(&client.key, "Permission denied")?;
     if installer {
@@ -570,7 +575,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     fs::write(
         out.join(format!("{stage}.json")),
         serde_json::to_vec_pretty(
-            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
+            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"capture":capture,"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
         )?,
     )?;
     Ok(())
@@ -777,6 +782,70 @@ fn substitute_at_exec(admin: &Vm, image: &Path, old: &Path) -> Result<()> {
     Ok(())
 }
 
+fn capture_status(client: &Client) -> Result<serde_json::Value> {
+    // During a rotation there is deliberately no valid offset file.
+    let text = client
+        .command("for i in 1 2 3; do cat /run/capture.json && exit 0; sleep 1; done; exit 1")?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+// Send opaque diagnostic bytes to the same virtio port used by the
+// installer. Read back without a PTY so CR, NUL and escapes survive.
+fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
+    use std::os::unix::net::UnixStream;
+    const SEGMENT: usize = 1 << 20;
+    let data: Vec<_> = (0..3 * SEGMENT + 173)
+        .map(|n| ((n * 37) ^ (n >> 13) ^ (n >> 20)) as u8)
+        .collect();
+    let connect = || -> Result<UnixStream> {
+        let socket = UnixStream::connect(image.join("channel"))?;
+        socket.set_write_timeout(Some(Duration::from_secs(10)))?;
+        Ok(socket)
+    };
+    let verify = |end: usize| -> Result<()> {
+        let rotations = (end - 1) / SEGMENT;
+        let start = rotations * SEGMENT;
+        let lost = start.saturating_sub(SEGMENT);
+        let expected = json!({"rotations":rotations,"target_start":start,"discarded_bytes":lost});
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let status = capture_status(client)?;
+            let bytes: usize = client.command("wc -c </run/target")?.trim().parse()?;
+            ensure!(bytes <= SEGMENT);
+            if status == expected && bytes == end - start {
+                break;
+            }
+            ensure!(
+                Instant::now() < deadline,
+                "capture stalled at {status}, {bytes} bytes"
+            );
+            sleep(Duration::from_millis(100));
+        }
+        let files = if rotations == 0 {
+            "test ! -e /run/previous && cat /run/target"
+        } else {
+            "cat /run/previous /run/target"
+        };
+        let raw = client.noninteractive(&client.key, files, &[])?;
+        ensure!(
+            raw.status.success() && raw.stdout == data[lost..end],
+            "incorrect retained console at byte {end}, received {}",
+            raw.stdout.len()
+        );
+        println!("capture verified through byte {end} {expected}");
+        Ok(())
+    };
+    let mut socket = connect()?;
+    socket.write_all(&data[..SEGMENT])?;
+    verify(SEGMENT)?;
+    socket.write_all(&data[SEGMENT..SEGMENT + 1])?;
+    verify(SEGMENT + 1)?;
+    drop(socket);
+    let mut socket = connect()?;
+    socket.write_all(&data[SEGMENT + 1..])?;
+    verify(data.len())
+}
+
 #[test]
 #[ignore = "requires pinned management dependencies, KVM and isolated loopback"]
 fn management_reenrollment() -> Result<()> {
@@ -862,12 +931,37 @@ fn management_reenrollment() -> Result<()> {
                 sleep(Duration::from_millis(150));
             }
         };
-        let admin = login(boot("admin")?)?;
+        let mut admin = login(boot("admin")?)?;
         if instance == "new" {
             client.deny(&dir.join("old.key"), "Permission denied")?;
+            // Stop the next offsets publication in this disposable VM.
+            capture_status(&client)?;
+            client.command("mkdir /run/capture.next")?;
+        } else {
+            exercise_capture(&client, &image)?;
         }
         client.command("rm /root/.ssh/authorized_keys")?;
         client.deny(&client.key, "Permission denied")?;
+        if instance == "new" {
+            let mut stream = std::os::unix::net::UnixStream::connect(image.join("channel"))?;
+            stream.set_write_timeout(Some(Duration::from_secs(10)))?;
+            stream.write_all(&vec![0x55; (1 << 20) + 1])?;
+            let deadline = Instant::now() + Duration::from_secs(15);
+            while admin.0.try_wait()?.is_none() {
+                ensure!(
+                    Instant::now() < deadline,
+                    "capture failure left management running"
+                );
+                sleep(Duration::from_millis(100));
+            }
+            ensure!(admin.0.wait()?.success());
+            let log = fs::read_to_string(image.join("admin"))?;
+            ensure!(
+                log.contains("capture report: File exists"),
+                "missing capture failure"
+            );
+            println!("capture publication failure powered down management");
+        }
         drop(admin);
         println!("{instance} privileged shell verified, revoked key denied");
         if image.join("channel").exists() {

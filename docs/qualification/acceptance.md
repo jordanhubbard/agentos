@@ -3473,6 +3473,13 @@ that same installed disk under QEMU. Observe the writer and seL4
 diagnostic separately over SSH. No physical provisioning or claim of
 an onboard management NIC, physical UART or OS shell.
 
+For [capture accounting](dec26/management-capture/), require byte-exact
+SSH readback at 1 MiB, at the next byte and after disconnecting and
+reconnecting the diagnostic stream. After three rotations require
+exactly 2 MiB discarded, one full previous segment and the remaining
+current bytes. A failed offset publication must stop management.
+Check new-session revocation separately from diagnostic reconnect.
+
 On QEMU ARM virt also require SSH to query the private management UART
 on a separate channel, reject a stale epoch, start one worker, observe
 increasing private progress, stop the worker and reject a replay. No

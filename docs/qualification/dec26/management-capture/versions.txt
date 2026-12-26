@@ -1,0 +1,10 @@
+3d3fb52a545a600ce64cade03cc5a98328e5a19b
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+6d4d5eda8fcc4b7de8bbb96d5c710c0de5d955fe22f0613f55b8bbd9e1b79201  tools/management/init.c
+e2fe12263e03dbfae224391e542e34eafc2c2c74dfdaa4cc46c313f402adac10  xtask/tests/management.rs
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  boot/vmlinuz-7.0.0-48-generic
+1f9bcaf8281c0ad3ba627f7b3347d6f9eab0d73f4d6d033a0cb206f7f0328947  usr/sbin/dropbear
