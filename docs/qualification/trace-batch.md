@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Bounded PL011 capture](dec25/trace-tmpfs/README.md) caps each standalone
+child probe at 1 MiB of serial data. File and socket receipts cannot
+qualify together. Nine of 30 bounded boots met every cost limit.
+
 [Single-pass collector](dec25/trace-one-pass/README.md) reduces host
 CPU time on the two-line workload. All 30 ordinary Arm boots completed,
 but only two met every cost limit. Issue #492 remains open.

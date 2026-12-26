@@ -6,9 +6,12 @@ use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 const BUILD: &str = "_build/qemu_virt_aarch64";
 const LABEL: &str = "[xtask:test] trace-images-v1 ";
+const SOCKET_LABEL: &str = "[xtask:test] trace-images-v2 bounded-pl011 ";
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(super) struct Identity {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    serial_limit: Option<u64>,
     loader_sha256: String,
     image_sha256: String,
 }
@@ -23,7 +26,11 @@ impl Identity {
     }
 
     pub(super) fn marker(&self) -> String {
-        format!("{LABEL}{} {}", self.loader_sha256, self.image_sha256)
+        let prefix = match self.serial_limit {
+            Some(limit) => format!("{SOCKET_LABEL}{limit} "),
+            None => LABEL.to_owned(),
+        };
+        format!("{prefix}{} {}", self.loader_sha256, self.image_sha256)
     }
 }
 
@@ -50,6 +57,7 @@ pub(super) fn stage(root: &Path) -> Result<(tempfile::TempDir, Identity)> {
         sha256_file(&dst)
     };
     let identity = Identity {
+        serial_limit: Some(super::trace_capture::LIMIT),
         loader_sha256: copy("loader.elf")?,
         image_sha256: copy("agentos.img")?,
     };
@@ -60,7 +68,7 @@ pub(super) fn stage(root: &Path) -> Result<(tempfile::TempDir, Identity)> {
 // but cannot count toward a homogeneous series.
 pub(super) fn parse(log: &str) -> Option<Identity> {
     let (head, _) = log.split_once("=== Serial output ===\n")?;
-    if log.matches("trace-images-v1").count() != 1
+    if log.matches("trace-images-v").count() != 1
         || log.contains("[xtask:test] diagnostic Arm virt CPU")
         || log.matches("[xtask:test] Launching QEMU").count() != 1
         || log.matches("=== Serial output ===").count() != 1
@@ -69,7 +77,17 @@ pub(super) fn parse(log: &str) -> Option<Identity> {
     }
     let mut lines = head.lines();
     lines.find(|s| *s == "[xtask:test] Launching QEMU for board=qemu_virt_aarch64...")?;
-    let (loader, image) = lines.next()?.strip_prefix(LABEL)?.split_once(' ')?;
+    let marker = lines.next()?;
+    let (serial_limit, hashes) = if let Some(old) = marker.strip_prefix(LABEL) {
+        (None, old)
+    } else {
+        let limit = super::trace_capture::LIMIT;
+        (
+            Some(limit),
+            marker.strip_prefix(&format!("{SOCKET_LABEL}{limit} "))?,
+        )
+    };
+    let (loader, image) = hashes.split_once(' ')?;
     let digest = |s: &str| {
         s.len() == 64
             && s.bytes()
@@ -88,6 +106,7 @@ pub(super) fn parse(log: &str) -> Option<Identity> {
         return None;
     }
     Some(Identity {
+        serial_limit,
         loader_sha256: loader.into(),
         image_sha256: image.into(),
     })
@@ -149,12 +168,29 @@ mod tests {
         let pid = "[xtask:test] QEMU pid=12";
         let serial = "=== Serial output ===";
         let id = Identity {
+            serial_limit: Some(super::super::trace_capture::LIMIT),
             loader_sha256: "a".repeat(64),
             image_sha256: "b".repeat(64),
         };
         let marker = id.marker();
         let good = format!("{launch}\n{marker}\n{pid}\n{serial}\n");
         assert_eq!(parse(&good), Some(id.clone()));
+        let old = Identity {
+            serial_limit: None,
+            ..id.clone()
+        };
+        let legacy = good.replace(&marker, &old.marker());
+        assert_eq!(parse(&legacy), Some(old.clone()));
+        assert!(!homogeneous(&[parse(&good), parse(&legacy)], 2));
+        assert_eq!(
+            parse(&good.replace(SOCKET_LABEL, "trace-images-v2 unknown ")),
+            None
+        );
+        assert_eq!(
+            parse(&good.replace("bounded-pl011 ", "bounded-pl011 0")),
+            None
+        );
+        assert_eq!(parse(&format!("{good}{}", old.marker())), None);
         for bad in [
             good.replace(&marker, ""),
             format!("[xtask:test] diagnostic Arm virt CPU cortex-a76\n{good}"),

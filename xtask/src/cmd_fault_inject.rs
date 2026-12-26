@@ -45,7 +45,7 @@ pub fn run(args: &FaultInjectArgs) -> Result<()> {
         0,
         false,
         false,
-        false,
+        crate::cmd_test::SerialMode::Capture,
         crate::cmd_test::ArmTcg::Standard,
         None,
         false,

@@ -2,6 +2,8 @@
 mod log_recovery;
 #[path = "qualification/mod.rs"]
 pub mod qualification;
+#[path = "trace_capture.rs"]
+mod trace_capture;
 #[path = "trace_cpu.rs"]
 mod trace_cpu;
 #[path = "trace_equal_work.rs"]
@@ -2501,6 +2503,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     // Measure the host-observed launch-to-authentication interval. Acquisition,
     // compilation and persistent-disk preparation have already completed.
     let boot_clock = Instant::now();
+    let mut serial_pump = trace_capture::Pump::default();
     let mut qemu = ChildGuard::new(spawn_qemu_with_guest(
         &args.board,
         trace_files
@@ -2513,7 +2516,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         ssh_port,
         large_guest,
         (args.guest_os == "both" || args.assert_desktop) && !args.keep_running,
-        false,
+        if args.assert_child_spawn {
+            SerialMode::ChildProbe(&mut serial_pump)
+        } else {
+            SerialMode::Capture
+        },
         ArmTcg::Standard,
         args.x86_block_image.as_deref(),
         args.x86_block_write,
@@ -3589,9 +3596,27 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         )?;
     }
 
+    if let Err(err) = serial_pump.finish() {
+        result = Err(err.context("serial capture failed"));
+    }
     // Print captured serial output
     println!("\n=== Serial output ===");
-    if let Ok(mut f) = std::fs::File::open(&log_path) {
+    if args.assert_child_spawn {
+        match trace_capture::read(&log_path) {
+            Ok(buf) => {
+                if result.is_ok() && buf.contains("[child-spawn-parent] FAIL") {
+                    result = Err(anyhow::anyhow!("late child failure in final capture"));
+                }
+                print!("{}", buf);
+            }
+            Err(err) => {
+                result = Err(err.context(format!(
+                    "invalid final trace capture {}",
+                    log_path.display()
+                )));
+            }
+        }
+    } else if let Ok(mut f) = std::fs::File::open(&log_path) {
         let mut buf = String::new();
         let _ = f.read_to_string(&mut buf);
         print!("{}", buf);
@@ -3746,7 +3771,7 @@ pub fn launch(args: &QemuLaunchArgs) -> anyhow::Result<()> {
         ssh_port,
         large_guest,
         false,
-        true,
+        SerialMode::Interactive,
         if args.fast {
             ArmTcg::Fast
         } else {
@@ -4255,6 +4280,12 @@ pub(crate) fn bind_to_launcher(cmd: &mut std::process::Command) {
     }
 }
 
+pub(crate) enum SerialMode<'a> {
+    Capture,
+    Interactive,
+    ChildProbe(&'a mut trace_capture::Pump),
+}
+
 pub(crate) fn spawn_qemu_with_guest(
     board: &str,
     repo_root: &Path,
@@ -4265,7 +4296,7 @@ pub(crate) fn spawn_qemu_with_guest(
     ssh_port: u16,
     large_guest: bool,
     capture_net: bool,
-    interactive_serial: bool,
+    serial_mode: SerialMode<'_>,
     arm_tcg: ArmTcg,
     x86_block_image: Option<&Path>,
     x86_block_write: bool,
@@ -4273,6 +4304,15 @@ pub(crate) fn spawn_qemu_with_guest(
     display: bool,
     x86_cc: bool,
 ) -> anyhow::Result<std::process::Child> {
+    let interactive_serial = matches!(serial_mode, SerialMode::Interactive);
+    anyhow::ensure!(
+        !matches!(serial_mode, SerialMode::ChildProbe(_))
+            || (board == "qemu_virt_aarch64"
+                && profile.is_none()
+                && scenario.is_none()
+                && !capture_net),
+        "child probe requires a standalone Arm board"
+    );
     anyhow::ensure!(
         !display || matches!(board, "qemu_virt_aarch64" | "x86_64_generic_vtx"),
         "display qualification requires AArch64 ramfb or x86 virtio-GPU"
@@ -4327,8 +4367,8 @@ pub(crate) fn spawn_qemu_with_guest(
             // before the root task starts. Fast mode changes TCG threading.
             let cpu = if use_kvm { "host" } else { arm_tcg.cpu() };
             let mut c = std::process::Command::new("qemu-system-aarch64");
-            let serial = if serial_rx_test() && !interactive_serial {
-                serial_rx_socket(&mut c, log_path)?
+            let serial = if let SerialMode::ChildProbe(pump) = serial_mode {
+                serial_capture_socket(&mut c, log_path, pump)?
             } else if interactive_serial {
                 // Multiplex the monitor so the advertised Ctrl-A X exit works.
                 String::from("mon:stdio")
@@ -6954,7 +6994,7 @@ fn check_child_spawn(
         qemu,
     )
     .and_then(|markers| {
-        let log = std::fs::read_to_string(log_path)?;
+        let log = trace_capture::read(log_path)?;
         anyhow::ensure!(
             log.lines()
                 .any(|line| line == "[cc_pd] STATUS after FEAT_OK write=0x000000000000000b"),
@@ -7153,6 +7193,7 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
         let mut boards = Vec::new();
         for slot in 1..=8 {
             let log = dir.join(format!("wave-{wave}-{slot}.log"));
+            let mut pump = trace_capture::Pump::default();
             let socket = sockets.path().join(format!("{slot}.sock"));
             let child = spawn_qemu_with_guest(
                 "qemu_virt_aarch64",
@@ -7164,7 +7205,7 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
                 0,
                 false,
                 false,
-                false,
+                SerialMode::ChildProbe(&mut pump),
                 ArmTcg::Standard,
                 None,
                 false,
@@ -7172,15 +7213,17 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
                 false,
                 false,
             )?;
-            boards.push((slot, log, ChildGuard::new(child)));
+            boards.push((slot, log, pump, ChildGuard::new(child)));
         }
         std::thread::scope(|scope| {
             let jobs: Vec<_> = boards
                 .into_iter()
-                .map(|(slot, log, mut child)| {
+                .map(|(slot, log, pump, mut child)| {
                     scope.spawn(move || {
                         let start = Instant::now();
                         let result = check_child_spawn(&log, &mut child, timeout, short, false);
+                        drop(child);
+                        let result = pump.finish().and(result);
                         let mut row = serde_json::json!({"wave":wave,"slot":slot,
                         "elapsed_ms":start.elapsed().as_millis(),"passed":result.is_ok()});
                         match result {
@@ -7354,7 +7397,11 @@ fn pressure_burst(line: &[u8], sent: usize) -> Option<[u8; 1024]> {
 
 // Inject only after the client has opened its slot. Each receipt is
 // mandatory, so a disconnected or silent pump cannot produce a pass.
-fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::Result<String> {
+fn serial_capture_socket(
+    c: &mut std::process::Command,
+    log_path: &Path,
+    worker: &mut trace_capture::Pump,
+) -> anyhow::Result<String> {
     let private = tempfile::Builder::new()
         .prefix("rx-")
         .tempdir_in("/var/tmp")?;
@@ -7365,6 +7412,7 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
         socket.display()
     ));
     let mut capture = std::fs::OpenOptions::new().append(true).open(log_path)?;
+    let inject_rx = serial_rx_test();
     let pump = move || -> std::io::Result<()> {
         listener.set_nonblocking(true)?;
         let start = std::time::Instant::now();
@@ -7389,12 +7437,16 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
         let mut phase = 0;
         let pressure = serial_rx_pressure();
         let mut sent = 0;
+        let mut remaining = trace_capture::LIMIT as usize;
         loop {
             let n = stream.read(&mut buf)?;
             if n == 0 {
                 return Ok(());
             }
-            capture.write_all(&buf[..n])?;
+            trace_capture::write_chunk(&mut capture, &mut remaining, &buf[..n])?;
+            if !inject_rx {
+                continue;
+            }
             for &c in &buf[..n] {
                 if c != b'\n' {
                     if line.len() < 256 {
@@ -7441,13 +7493,11 @@ fn serial_rx_socket(c: &mut std::process::Command, log_path: &Path) -> anyhow::R
             }
         }
     };
-    std::thread::Builder::new()
-        .name("pl011".into())
-        .spawn(move || {
-            if let Err(err) = pump() {
-                eprintln!("serial RX pump failed {err}");
-            }
-        })?;
+    worker.0 = Some(
+        std::thread::Builder::new()
+            .name("pl011".into())
+            .spawn(pump)?,
+    );
     Ok("chardev:uart".into())
 }
 
@@ -7927,7 +7977,11 @@ fn wait_for_all_markers_unless(
 
         file.seek(SeekFrom::Start(offset))?;
         let mut raw = Vec::new();
-        let bytes_read = file.read_to_end(&mut raw)?;
+        let bytes_read = if failure.is_some() {
+            trace_capture::read_chunk(&mut file, offset, &mut raw)?
+        } else {
+            file.read_to_end(&mut raw)?
+        };
         if bytes_read > 0 {
             offset += bytes_read as u64;
             accumulated.push_str(&String::from_utf8_lossy(&raw));

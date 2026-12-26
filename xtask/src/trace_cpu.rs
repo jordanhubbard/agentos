@@ -61,6 +61,7 @@ pub(super) fn validate(args: &TestArgs, mode: Option<&str>) -> Result<()> {
 
 fn boot(stage: &Path, log: &Path, cpu: ArmTcg, timeout: Duration) -> Result<Value> {
     let socket = stage.join("cc.sock");
+    let mut pump = super::trace_capture::Pump::default();
     let mut board = ChildGuard::new(spawn_qemu_with_guest(
         "qemu_virt_aarch64",
         stage,
@@ -71,7 +72,7 @@ fn boot(stage: &Path, log: &Path, cpu: ArmTcg, timeout: Duration) -> Result<Valu
         0,
         false,
         false,
-        false,
+        super::SerialMode::ChildProbe(&mut pump),
         cpu,
         None,
         false,
@@ -81,7 +82,8 @@ fn boot(stage: &Path, log: &Path, cpu: ArmTcg, timeout: Duration) -> Result<Valu
     )?);
     let (_, direct) = check_child_spawn(log, &mut board, timeout, false, false)?;
     drop(board);
-    let serial = fs::read_to_string(log)?;
+    pump.finish()?;
+    let serial = super::trace_capture::read(log)?;
     final_timing(&serial, direct)
 }
 

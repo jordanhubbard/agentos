@@ -1,0 +1,1 @@
+Bound standalone trace board output in Linux at 1 MiB per file, refuse capture at the limit including after live marker success. Never raise a caller limit or apply it to normal guest media. Exercise exact boundary, split input, real child overrun, Arm paired run with private 8 KiB limit expected to fail, ordinary paired and RX pressure boots, replay and host checks.
