@@ -1,0 +1,23 @@
+705ef26debf01d7b0eca16207e42457124fa29362a5ecd976191a2dd03c39729  agentos-pc99.raw
+45cd2ee4086ef2c520acf5355b7260197bac85a10123a0c2f3f3852acafc2f37  agentos-pc99.efi
+
+No problems found. 4029 free sectors (2.0 MiB) available in 2
+segments, the largest of which is 2015 (1007.5 KiB) in size.
+67553deef2ff2c8ea1a89fde9fe80f8b4cdb79adb58784156dbad669a23f174f  -
+EFI executable matches
+{"boot":"desktop-optical","cpu":"EPYC-Milan-v2","elapsed_ms":8387,"rejected_pd":null,"shutdown":"QMP quit","uart":true}
+{"boot":"desktop-port","cpu":"EPYC-Milan-v2","elapsed_ms":7006,"rejected_pd":null,"shutdown":"QMP quit","uart":false}
+{"boot":"desktop-usb","cpu":"EPYC-Milan-v2","debugcon":false,"elapsed_ms":10338,"shutdown":"QMP quit","uart":false}
+{"boot":"desktop-negative","cpu":"EPYC-Milan-v2","elapsed_ms":3880,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true}
+705ef26debf01d7b0eca16207e42457124fa29362a5ecd976191a2dd03c39729  agentos-pc99.raw
+45cd2ee4086ef2c520acf5355b7260197bac85a10123a0c2f3f3852acafc2f37  agentos-pc99.efi
+
+No problems found. 4029 free sectors (2.0 MiB) available in 2
+segments, the largest of which is 2015 (1007.5 KiB) in size.
+67553deef2ff2c8ea1a89fde9fe80f8b4cdb79adb58784156dbad669a23f174f  -
+EFI executable matches
+{"boot":"desktop-optical","cpu":"EPYC-Milan-v2","elapsed_ms":6888,"rejected_pd":null,"shutdown":"QMP quit","uart":true}
+{"boot":"desktop-port","cpu":"EPYC-Milan-v2","elapsed_ms":8018,"rejected_pd":null,"shutdown":"QMP quit","uart":false}
+{"boot":"desktop-usb","cpu":"EPYC-Milan-v2","debugcon":false,"elapsed_ms":10609,"shutdown":"QMP quit","uart":false}
+{"boot":"desktop-negative","cpu":"EPYC-Milan-v2","elapsed_ms":3926,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true}
+Source disks match

@@ -3,6 +3,15 @@ use super::*;
 mod cost;
 pub(super) mod port;
 pub(super) mod sd;
+// The outer SDK builds PC99. Microkit also consults MICROKIT_SDK for
+// board metadata even when its executable was selected by absolute path.
+fn arm_microkit(stage: &Path) -> Command {
+    let sdk = stage.join("microkit-sdk-2.3.1");
+    let mut tool = Command::new(sdk.join("bin/microkit"));
+    tool.env("MICROKIT_SDK", sdk);
+    tool
+}
+
 const AUDIT: &str =
     "agentOS ARM audit first=135 last=150 overwritten=134 tenants=denied mutation=denied";
 
@@ -671,7 +680,7 @@ pub(super) fn admission(run: &Run) -> Result<Value> {
     )?;
     run.step(
         "compose-miswired",
-        Command::new(dir.join("microkit-sdk-2.3.1/bin/microkit"))
+        arm_microkit(dir)
             .arg(wrong)
             .arg("--search-path")
             .arg(dir.join("qemu_virt_aarch64"))
@@ -856,7 +865,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(&config, original.replace(from, to))?;
         run.step(
             &format!("compose-{name}"),
-            Command::new(stage.path().join("microkit-sdk-2.3.1/bin/microkit"))
+            arm_microkit(stage.path())
                 .arg(config)
                 .arg("--search-path")
                 .arg(stage.path().join("qemu_virt_aarch64"))

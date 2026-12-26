@@ -70,8 +70,20 @@ struct PcPin {
 
 const DESKTOP_FAT: &str = "4f846ff9caa413b0b295495409f84dd2a9dd00d538043c925b0696a819ebd16b";
 const REFRESHED_DESKTOP: &str = "69927172cb5c4b40f976e51276b713c3f0ff33bc8a5dfd45458f12454b3cb90b";
+// v0.9.0 optical, port and USB survivor checks. Keep this pair out of
+// cluster_pc's distinct membership inputs until that path is exercised.
+const RELEASE_DESKTOP: PcPin = PcPin {
+    profile: PcMedia::Survive,
+    disk: "705ef26debf01d7b0eca16207e42457124fa29362a5ecd976191a2dd03c39729",
+    fat: "67553deef2ff2c8ea1a89fde9fe80f8b4cdb79adb58784156dbad669a23f174f",
+};
+
+fn provision_pins() -> impl Iterator<Item = &'static PcPin> {
+    PC_PINS.iter().chain(std::iter::once(&RELEASE_DESKTOP))
+}
+
 fn desktop_fat(digest: &str) -> bool {
-    matches!(digest, DESKTOP_FAT | REFRESHED_DESKTOP)
+    matches!(digest, DESKTOP_FAT | REFRESHED_DESKTOP) || digest == RELEASE_DESKTOP.fat
 }
 const PC_PINS: &[PcPin] = &[
     PcPin {
@@ -164,7 +176,9 @@ const PC_PINS: &[PcPin] = &[
 ];
 
 fn pc_profile(digest: &str) -> Option<PcMedia> {
-    PC_PINS.iter().find(|p| p.fat == digest).map(|p| p.profile)
+    provision_pins()
+        .find(|p| p.fat == digest)
+        .map(|p| p.profile)
 }
 
 fn accepted_partition(pc: bool, digest: &str) -> bool {
@@ -345,8 +359,7 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
     )?;
     let expected_fat = if pc {
         let profile = service_media()?;
-        PC_PINS
-            .iter()
+        provision_pins()
             .find(|p| p.profile == profile && p.disk == pin)
             .context("wrong PC99 diagnostic or disk digest")?
             .fat
@@ -651,14 +664,21 @@ mod tests {
         ));
     }
     #[test]
+    fn release_desktop_is_provisioning_only() {
+        assert!(desktop_fat(RELEASE_DESKTOP.fat));
+        assert!(!desktop_fat(RELEASE_DESKTOP.disk));
+        assert!(!PC_PINS.iter().any(|p| p.disk == RELEASE_DESKTOP.disk));
+        assert!(pc_profile(RELEASE_DESKTOP.fat) == Some(PcMedia::Survive));
+        assert!(!accepted_partition(false, RELEASE_DESKTOP.fat));
+    }
+    #[test]
     fn service_and_foundation_are_pc_only() {
-        for pin in PC_PINS {
+        for pin in provision_pins() {
             let hash = pin.fat;
             assert!(pc_profile(hash) == Some(pin.profile));
             assert!(!accepted_partition(true, pin.disk));
             assert_eq!(
-                PC_PINS
-                    .iter()
+                provision_pins()
                     .filter(|p| p.disk == pin.disk || p.fat == pin.fat)
                     .count(),
                 1

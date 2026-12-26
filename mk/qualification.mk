@@ -61,6 +61,27 @@ qualification-arm-admission:
 qualification-arm:
 	cargo xtask qualify arm
 
+.PHONY: qualification-pi-sdk
+qualification-pi-sdk:
+	@set -eu; : "$${ARM_INPUTS:?set ARM_INPUTS to the pinned Pi inputs}"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	cp "$$ARM_INPUTS/sdk.tar.gz" "$$tmp/"; \
+	grep '  sdk\.tar\.gz$$' boards/rpi5/inputs.sha256 >"$$tmp/sdk.sha256"; \
+	(cd "$$tmp" && sha256sum --strict -c sdk.sha256 && tar xf sdk.tar.gz); \
+	sdk="$$tmp/microkit-sdk-2.3.1"; \
+	for recipe in probe admission; do \
+		for board in rpi5b_2gb qemu_virt_aarch64; do \
+			out="$$tmp/$$recipe-$$board"; \
+			env -u MICROKIT_SDK $(MAKE) -f boards/rpi5/$$recipe.mk SDK="$$sdk" TARGET="$$board" OUT="$$out"; \
+			MICROKIT_SDK="$$tmp/unrelated" $(MAKE) -f boards/rpi5/$$recipe.mk SDK="$$sdk" TARGET="$$board" OUT="$$out-conflict"; \
+			test -s "$$out/agentos.img"; cmp "$$out/agentos.img" "$$out-conflict/agentos.img"; \
+			sha256sum "$$out/agentos.img"; \
+		done; \
+		if MICROKIT_SDK="$$sdk" $(MAKE) -f boards/rpi5/$$recipe.mk SDK= TARGET=rpi5b_2gb OUT="$$tmp/empty" >"$$tmp/error" 2>&1; then exit 1; fi; \
+		grep -F 'Set SDK to the extracted ARM Microkit SDK' "$$tmp/error"; \
+		test ! -e "$$tmp/empty"; \
+	done
+
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
     qualification-checkpoint-fp-stock qualification-checkpoint-fp-mismatch qualification-checkpoint-fp-move qualification-checkpoint-fp-pair qualification-checkpoint-fp-fault qualification-checkpoint-fp-spare qualification-checkpoint-fp-exhaust \
     qualification-checkpoint-fp-board qualification-checkpoint-fp-damage qualification-checkpoint-fp-guest qualification-checkpoint-fp-reject qualification-checkpoint-fp-abort \

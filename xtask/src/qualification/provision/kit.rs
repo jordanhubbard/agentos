@@ -316,7 +316,7 @@ mod tests {
 
     #[test]
     fn checked_receipt_requires_survivor_partition() {
-        for pin in PC_PINS {
+        for pin in provision_pins() {
             let receipt = json!({"evidence":{"pc99":{"fat_sha256":pin.fat}}});
             assert_eq!(
                 check_profile(&receipt).is_ok(),
