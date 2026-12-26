@@ -1,0 +1,8 @@
+Compare stock with a 32-byte metadata table separate from the per-slot
+RX queues. Require identical decisions, authorities, zeroed slot reuse,
+ordered loss and recovery, unchanged scheduling and one-second deadline.
+Test unread data and errors at cross-owner reuse, including a deliberately
+omitted queue reset. Require the Arm RX pressure scenario. Run stock dense
+dense stock stock dense in order. Retain every launch and require 100
+generations per boot. Proceed to 30 boots only if all three candidates
+pass direct, batch and combined median loss <5% and p99 increase <10%.

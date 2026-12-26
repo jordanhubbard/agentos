@@ -327,6 +327,53 @@ static void check_slot_denials(sel4_badge_t former, uint32_t slot)
     }
 }
 
+/* Close with a pending receive queue, then assign the same slot to
+ * another badge. A third reader must keep its own queued stream. */
+static void check_unread_handoff(void)
+{
+    static uint8_t pages[4][SERIAL_TRANSFER_PAGE];
+    const sel4_badge_t former = SERIAL_TRANSFER_BADGE(0);
+    const sel4_badge_t peer = SERIAL_TRANSFER_BADGE(1);
+    const sel4_badge_t next = SERIAL_TRANSFER_BADGE(2);
+    serial_pd_test_init();
+    test_policy.clients = test_policy.receive = 7;
+    serial_shmem_vaddr = (uintptr_t)pages;
+    uart_mmio_vaddr = (uintptr_t)regs;
+    regs[UART_FR/4] = UART_FR_RXFE;
+    hw_ready = true;
+    for (unsigned n = 1; n <= SERIAL_RX_CAPACITY + 1; ++n) {
+        expect_open(former, 0, SERIAL_OK, 0);
+        if (n == 1) expect_open(peer, 0, SERIAL_OK, 1);
+        for (unsigned i = 0; i < n; ++i)
+            deliver_rx((uint8_t)(n + i), SERIAL_ERR_PARITY);
+        sel4_msg_t close = {.opcode = MSG_SERIAL_CLOSE, .length = 4};
+        assert(serial_pd_dispatch_one(former, &close, &rep) == SEL4_ERR_OK);
+        expect_open(next, 0, SERIAL_OK, 0);
+        check_slot_denials(former, 0);
+        sel4_msg_t status = {.opcode = MSG_SERIAL_STATUS, .length = 4};
+        assert(serial_pd_dispatch_one(next, &status, &rep) == SEL4_ERR_OK);
+        assert(rep.length == 20 && !data_rd32(rep.data, 8) &&
+               !data_rd32(rep.data, 12) && !data_rd32(rep.data, 16));
+        sel4_msg_t read_req = {.opcode = MSG_SERIAL_READ, .length = 8};
+        data_wr32(read_req.data, 4, UINT32_MAX);
+        memset(pages[3], 0xa5, sizeof(pages[3]));
+        assert(serial_pd_dispatch_one(next, &read_req, &rep) == SEL4_ERR_OK);
+        if (data_rd32(rep.data, 4))
+            fprintf(stderr, "reassigned slot returned %u bytes after close with %u pending\n",
+                    data_rd32(rep.data, 4), n);
+        receipt(SERIAL_OK, 0);
+        for (unsigned i = 0; i < sizeof(pages[3]); ++i) assert(pages[3][i] == 0xa5);
+        data_wr32(read_req.data, 0, 1);
+        assert(serial_pd_dispatch_one(peer, &read_req, &rep) == SEL4_ERR_OK);
+        unsigned retained = n > SERIAL_RX_CAPACITY ? SERIAL_RX_CAPACITY : n;
+        receipt(SERIAL_OK, retained);
+        for (unsigned i = 0; i < retained; ++i)
+            assert(pages[2][SERIAL_SHMEM_SLOT_OFFSET(1) + i] == (uint8_t)(n + i));
+        assert(serial_pd_dispatch_one(next, &close, &rep) == SEL4_ERR_OK);
+    }
+    puts("PASS: unread PL011 handoff through overflow with a live peer");
+}
+
 /* Long-lived clients can cross both 32-bit counters without reopening.
  * Seed just before rollover, then advance counters through real dispatch. */
 static void check_status_rollover(void)
@@ -621,6 +668,7 @@ int main(void)
     assert(dispatch(MSG_SERIAL_WRITE, 8, 2) == SEL4_ERR_BUSY);
     receipt(SERIAL_ERR_UNAVAILABLE, 0);
     check_transfer_pages();
+    check_unread_handoff();
     check_operation_grants();
     check_bounded_rx();
     check_reservations();
