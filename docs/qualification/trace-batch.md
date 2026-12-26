@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Separating the requester probes](dec26/trace-outline/) met deadlines
+in all 600 generations. Only one of three candidates met every cost
+limit. Replay now rejects reused timing columns and reports variation
+across untraced stock controls separately from qualification.
+
 [Short records with a 49 ms serial period](dec26/trace-window/)
 met batch limits on all three combined trials. None met every limit.
 Replay now compares both arms with separate stock boots and identifies
