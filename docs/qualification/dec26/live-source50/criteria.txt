@@ -1,0 +1,8 @@
+Issue 556. Compare with b24aa2c5's storage-first control using mask 0-15.
+Only change the source block scheduling period, preserving 1% per service.
+Require matching serial markers for exactly virtio_blk, blk_virt and block_pd.
+Keep the held write, drain, independent fences and all original tests.
+Run one pilot, promote only if it meets the strict five-second application
+and stop bounds and sixty-second transfer limit. For qualification require
+three new consecutive paired runs in both orders with fresh replay.
+Preserve a failed experiment as a patch without changing scheduling defaults.
