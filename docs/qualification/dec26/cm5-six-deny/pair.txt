@@ -1,0 +1,44 @@
+subject=CN=coordinator.cm5
+subject=CN=worker-0.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-1.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-3.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-3.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-4.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-5.cm5
+root/keys/cert.pem: OK
+CM5 QEMU 2 taskset -c 4,5
+CM5 QEMU 0 taskset -c 0,1
+CM5 QEMU 1 taskset -c 2,3
+CM5 QEMU 3 taskset -c 6,7
+CM5 QEMU 4 taskset -c 8,9
+CM5 QEMU 5 taskset -c 10,11
+CM5 QEMU 6 taskset -c 12-15
+test replay_denial ... ok
+{"scenario":"six-deny","boots":7,"admitted":5,"maps":0,"passed":true}
+subject=CN=coordinator.cm5
+subject=CN=worker-0.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-1.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-2.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-3.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-4.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-5.cm5
+root/keys/cert.pem: OK
+CM5 QEMU 2 taskset -c 4,5
+CM5 QEMU 0 taskset -c 0,1
+CM5 QEMU 1 taskset -c 2,3
+CM5 QEMU 3 taskset -c 6,7
+CM5 QEMU 4 taskset -c 8,9
+CM5 QEMU 5 taskset -c 10,11
+CM5 QEMU 6 taskset -c 12-15
+{"scenario":"arm-stencil-six","boots":7,"workers":6,"passed":true}
+test replay_denial_pair ... ok
