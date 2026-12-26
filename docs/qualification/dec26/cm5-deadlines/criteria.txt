@@ -1,0 +1,8 @@
+#516 Linux TLS absolute deadlines
+Stop the coordinator inside verification of a complete first-map result
+for 31 seconds. Stop one worker before executing for 31 seconds. Stop
+the coordinator on its last initial send for 4 seconds. Do not reduce
+the normal three-second send or 30-second tile deadline. Require no
+late credit or late computation, one retry to a different worker, nine
+verified maps and exactly six saved first-map tiles. Recheck signed
+revocation, membership, slow writes and normal completion.

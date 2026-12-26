@@ -730,7 +730,7 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_NET_TESTS := qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke
+CM5_NET_TESTS := qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines
 .PHONY: $(CM5_NET_TESTS)
 $(CM5_NET_TESTS): export LP_NUM_THREADS := 1
 $(CM5_NET_TESTS): export OMP_DYNAMIC := FALSE

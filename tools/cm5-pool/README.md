@@ -246,6 +246,20 @@ inside its tile deadline. The coordinator polls sends and replies together
 so a worker that stops reading cannot hold up the other sockets. Keep
 input unchanged until return. Synchronous checkpoint I/O can still stall
 all connections. See the [send stall tests](../../docs/qualification/dec26/cm5-transmit/).
+
+The coordinator charges policy reads and verification to the original
+monotonic deadline. It checks before each write and on observing send
+completion. A complete result must still be timely after the application
+verifier and policy checks, before copying or checkpointing it. Missing
+this deadline loses the connection and consumes the same single retry
+as a partial response. The worker separately checks its local 30-second
+budget from payload reception through response, including a check before
+launching computation. The clocks and start points are independent.
+These checks cannot interrupt a blocked callback, undo a send or cancel
+a device submission. A checkpoint can finish after acceptance.
+Run `make test-cm5-deadlines` for the
+[stopped process tests](../../docs/qualification/dec26/cm5-deadlines/).
+
 Workers exit after
 120 seconds without a request. Optional local checkpoints support manual
 restart. A partition can leave the old computation running. Use only

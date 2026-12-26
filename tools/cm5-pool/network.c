@@ -183,8 +183,11 @@ static bool transfer(SSL *s, void *buf, size_t bytes, bool send,
   while (bytes) {
     if (now() >= until)
       return false;
-    if (send)
+    if (send) {
       require_current(s, "send");
+      if (now() >= until)
+        return false;
+    }
     ERR_clear_error();
     int n = send ? SSL_write(s, p, bytes) : SSL_read(s, p, bytes);
     if (n <= 0) {
@@ -195,7 +198,7 @@ static bool transfer(SSL *s, void *buf, size_t bytes, bool send,
       p += n;
     }
   }
-  return true;
+  return now() < until;
 }
 static void drop(SSL *s) {
   int fd = SSL_get_fd(s);
@@ -517,7 +520,19 @@ static bool transmit(struct peer *p, const uint32_t *input) {
   while (p->sent < end) {
     if (now() >= p->write_until)
       return false;
+#ifdef CM5_POOL_TEST
+    // Map three generates input locally. The header alone authorizes work.
+    if (p == peers + 5 && generation == 3 && !input && !p->sent &&
+        !p->request[ATTEMPT] && getenv("CM5_STOP_SEND")) {
+      fprintf(stderr, "paused before sending to slot 5\n");
+      raise(SIGSTOP);
+    }
+#endif
     require_current(p->tls, "dispatch");
+    // Signed-list reads and durable revision updates may block. They
+    // consume the original send budget even when the socket is writable.
+    if (now() >= p->write_until)
+      return false;
     bool first = p->sent < header;
     const unsigned char *data =
         first ? (const unsigned char *)p->request + p->sent
@@ -535,6 +550,8 @@ static bool transmit(struct peer *p, const uint32_t *input) {
     p->events = e == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT;
     return true;
   }
+  if (now() >= p->write_until)
+    return false;
   p->write_until = 0;
   p->events = POLLIN;
   return true;
@@ -557,6 +574,8 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
         need += s->h[LENGTH] * 4;
       if (p->used == need) {
         require_current(p->tls, "receipt");
+        if (now() >= p->expires)
+          break;
         if (!status) {
           if (!pool_verify(p->request[HEADER_WORDS], input, s->h[OFFSET],
                            p->reply + HEADER_WORDS + 1, s->h[LENGTH])) {
@@ -568,8 +587,22 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
 #ifdef CM5_POOL_TEST
           if (!i && generation == 1 && getenv("CM5_PAUSE_ACCEPTANCE"))
             raise(SIGSTOP);
+          if (generation == 1 && !s->h[ATTEMPT] && q->done + 1 == q->tiles &&
+              getenv("CM5_STOP_LAST")) {
+            fprintf(stderr, "paused after verifying slot %u offset %u\n", i,
+                    s->h[OFFSET]);
+            raise(SIGSTOP);
+          }
 #endif
           require_current(p->tls, "acceptance");
+          // The callback and policy refresh run synchronously. A complete
+          // reply can expire while both still have private scratch data.
+          if (now() >= p->expires) {
+            fprintf(stderr, "slot %u map %u offset %u expired before acceptance\n",
+                    i, generation, s->h[OFFSET]);
+            lost(q, i);
+            return;
+          }
           memcpy(output + s->h[OFFSET], p->reply + HEADER_WORDS + 1,
                  need - header);
           checkpoint_save(s->h, output);
@@ -808,6 +841,17 @@ static int worker(int fd, struct sockaddr_in *addr) {
       raise(SIGSTOP);
 #endif
     require_current(s, "execution");
+    if (now() >= until) {
+      fprintf(stderr, "slot %u map %u offset %u expired before execution\n",
+              identity.slot, generation, msg[OFFSET]);
+      free(input);
+      drop(s);
+      return 2;
+    }
+#ifdef CM5_POOL_TEST
+    if (join_fault && !strcmp(join_fault, "paused-expiry") && generation == 1)
+      fprintf(stderr, "starting stopped tile\n");
+#endif
 #ifdef CM5_GATEWAY
     board_tile(msg, input);
     msg[HEADER_WORDS] = 0;

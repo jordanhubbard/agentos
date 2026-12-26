@@ -73,6 +73,12 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("CM5_CRL", list, 1));
     }
     unsetenv("CM5_PAUSE_ACCEPTANCE");
+    unsetenv("CM5_STOP_SEND");
+    unsetenv("CM5_STOP_LAST");
+    if (!slot && !strcmp(scenario, "deadline-send"))
+      ASSERT(!setenv("CM5_STOP_SEND", "1", 1));
+    if (!slot && !strcmp(scenario, "deadline-accept"))
+      ASSERT(!setenv("CM5_STOP_LAST", "1", 1));
     if (!slot && acceptance_test())
       ASSERT(!setenv("CM5_PAUSE_ACCEPTANCE", "1", 1));
     unsetenv("CM5_INVALID_REQUESTS");
@@ -457,7 +463,9 @@ static void run(const char *name, int rejoin, int stale) {
     id[7] += i;
     const char *fault = NULL;
     if (i == 1) {
-      if (watchdog)
+      if (!strcmp(name, "deadline-execute"))
+        fault = "paused-expiry";
+      else if (watchdog)
         fault = late ? "late-tile" : "stop-tile";
       else if (stalled)
         fault = "split-hello";
@@ -473,6 +481,52 @@ static void run(const char *name, int rejoin, int stale) {
         fault = "partial";
     }
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
+  }
+  if (!strncmp(name, "deadline-", 9)) {
+    int execute = !strcmp(name, "deadline-execute");
+    int send = !strcmp(name, "deadline-send");
+    pid_t pid = pids[execute ? workers[1] : server];
+    int status;
+    ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status) &&
+           WSTOPSIG(status) == SIGSTOP);
+    unsigned seconds = send ? 4 : 31;
+    struct timespec start, end;
+    ASSERT(!clock_gettime(CLOCK_MONOTONIC, &start) && !sleep(seconds) &&
+           !clock_gettime(CLOCK_MONOTONIC, &end) && !kill(pid, SIGCONT));
+    long long elapsed = (end.tv_sec - start.tv_sec) * 1000000000LL +
+                        end.tv_nsec - start.tv_nsec;
+    ASSERT(elapsed >= seconds * 1000000000LL);
+    expect(server, 0);
+    unsigned map = send ? 3 : 1;
+    char retried[64];
+    snprintf(retried, sizeof(retried), "\"map\":%u,\"tiles\":6,\"retries\":1,", map);
+    ASSERT(matches(retried) == 1 &&
+           matches("\"retries\":0,") == 8 && matches("\"verified\":true") == 9);
+    int dropped = -1;
+    for (int i = 0; i < 6; ++i) {
+      char lost[64], path[4200];
+      snprintf(lost, sizeof(lost), "lost %d map %u offset %d", i, map, i * 4);
+      if (matches(lost)) {
+        ASSERT(dropped == -1);
+        dropped = i;
+      }
+      snprintf(path, sizeof(path), "%s/map-%u-offset-%d.tile", checkpoint, map,
+               i * 4);
+      ASSERT(!access(path, R_OK));
+    }
+    ASSERT(dropped >= 0 && matches("lost ") == 1);
+    for (int i = 0; i < 6; ++i)
+      expect(workers[i], i == dropped ? 2 : 0);
+    if (execute)
+      ASSERT(dropped == 1 && !occurrences("1", "starting stopped tile") &&
+             occurrences("1", "expired before execution") == 1);
+    else if (send)
+      ASSERT(dropped == 5 && matches("request failed slot 5 map 3") == 1);
+    else
+      ASSERT(matches("expired before acceptance") == 1);
+    printf("{\"pause_ms\":%lld,\"case\":\"%s\",\"lost_slot\":%d}\n",
+           elapsed / 1000000, name, dropped);
+    goto passed;
   }
   if (request_test()) {
     const char *conflict[] = {"overlap", "overlap", "profile",
@@ -659,7 +713,7 @@ int main(int argc, char **argv) {
           (!strcmp(argv[4], "expiry") || !strcmp(argv[4], "paused-expiry") ||
            !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
            !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
-           !strcmp(argv[4], "same-boot") ||
+           !strcmp(argv[4], "same-boot") || !strcmp(argv[4], "deadlines") ||
            !strcmp(argv[4], "requests") || !strcmp(argv[4], "timeouts"))));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
@@ -667,6 +721,17 @@ int main(int argc, char **argv) {
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5 && !strcmp(argv[4], "deadlines")) {
+    bin = argv[1];
+    const char *cases[] = {"deadline-accept", "deadline-send", "deadline-execute"};
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+      ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/%s", keys, cases[i]) <
+             (int)sizeof(checkpoint));
+      ASSERT(!mkdir(checkpoint, 0700));
+      run(cases[i], 0, 0);
+    }
+    return 0;
+  }
   if (argc == 5 && !strcmp(argv[4], "revoke")) {
     bin = argv[1];
     test_revocation();

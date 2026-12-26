@@ -525,6 +525,10 @@ The [signed list profile](docs/qualification/dec26/cm5-revoke/) adds
 local revocation checks to both sides of TLS. A checkpointed coordinator
 persists the latest verified list number and digest. The management
 environment must deliver fresh lists independently to every member.
+Policy refresh and application verification can block. The TLS runtime
+[checks elapsed time again](docs/qualification/dec26/cm5-deadlines/)
+before dispatch, execution and result acceptance. A retry can overlap
+with work that already started on a disconnected worker.
 
 The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
 uses a one-vCPU Linux guest as one of six workers. Mesa executes the
