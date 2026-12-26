@@ -1,0 +1,1 @@
+llvm-objcopy: error: '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/labels/_build/qemu_virt_aarch64/vm_manager.o': section '.aos_guest_schedule' not found

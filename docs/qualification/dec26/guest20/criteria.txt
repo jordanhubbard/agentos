@@ -1,0 +1,9 @@
+Issue 556. At 656365e7 use the original live-destination storage-first run
+as control. Test a distinct lab-only contract of 7200 per 20000 us for
+the primary guest. Preserve 36%, 56 extra refills, the secondary guest,
+monitor, network and all other budgets. Require host and serial checks
+and the same authority and workload gates. Application and stop through
+dispatch each below 5 s, total below 60 s. Keep any miss as an experiment
+only. Promotion would need a new three-run series with both withdrawals.
+Validate the 36 percent receiver using compiled values for both guests in root and manager objects and both linked ELFs before receiver boot. Reject missing and conflicting sections. Recheck the normal profile with live QEMU.
+Negative trial. Undefine only the manager guest36 flag via a private Make include. Require rejection before receiver launch and no source revocation or destination writer.

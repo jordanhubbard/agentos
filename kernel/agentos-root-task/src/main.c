@@ -468,6 +468,9 @@ _Static_assert(X86_NET_SC_BUDGET_US * 10u == X86_NET_SC_PERIOD_US,
 #include "contracts/guest_queue_caps.h"
 #include "contracts/guest_graphics_caps.h"
 #include "contracts/guest_scheduling_caps.h"
+#ifdef AGENTOS_RECEIVER_GUEST10
+AOS_RECEIVER_SCHEDULE_RECORD(1u);
+#endif
 #include "contracts/guest_gic_caps.h"
 _Static_assert(VMM_GUEST_PRIORITY == AOS_GUEST_SCHED_PRIORITY &&
                VMM_SC_BUDGET_US == AOS_GUEST_SCHED_BUDGET_US &&

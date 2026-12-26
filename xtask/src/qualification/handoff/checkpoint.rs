@@ -20,6 +20,7 @@ pub(in super::super) mod volume;
 mod warm;
 mod writes;
 pub(in super::super) use import::check_period;
+pub(crate) use import::guest36_records;
 use import::import_stopped;
 pub(super) use import::load;
 #[cfg(target_os = "linux")]
