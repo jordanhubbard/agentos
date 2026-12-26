@@ -167,7 +167,7 @@ jobs:
             qemu-system-arm \
             device-tree-compiler \
             libarchive-tools \
-            curl
+            curl openssl
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -181,10 +181,16 @@ jobs:
         timeout-minutes: 20
         run: make test-guest-blk QEMU_TEST_TIMEOUT=480
 
+      - name: Exercise verified guest staging over loopback TLS
+        timeout-minutes: 5
+        run: make GUEST_OS=none test-guest-media-stage
+
       # Probes 5 onward use the pinned FreeBSD DVD. Keep archive transfer
       # outside the isolation timeout and verify it through the same recipe.
       - name: Stage and verify FreeBSD guest media
         timeout-minutes: 60
+        env:
+          AGENTOS_MEDIA_STALL_SECONDS: "120"
         run: make fetch-guest GUEST_OS=freebsd
 
       - name: Prove VMM block mapping isolation with seL4 faults

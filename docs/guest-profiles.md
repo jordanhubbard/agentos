@@ -42,6 +42,26 @@ The binary manifest contains only:
 - profile and artifact SHA-256 identities;
 - a bounded command line and, when required, a normalized ISO initrd path.
 
+For `stage-url`, use a single filename as `cache_name`. New downloads
+go into separate temporary files. A publisher checks the recipe's
+configured digests before claiming an unused cache name. Concurrent
+fetches can duplicate transfer work. A losing publisher must still
+verify the winning file at staging. A bad existing cache entry fails
+verification. To retry without altering it, point `AGENTOS_ISO_DIR`
+at an empty private directory and use a fresh output directory.
+
+Set `AGENTOS_MEDIA_STALL_SECONDS` to enable curl's low-speed timeout
+for downloads below 65,536 bytes per second. It is off by default.
+The FreeBSD CI staging step uses 120 seconds and permits two retries
+within the existing 60-minute deadline. A slow mirror can still fail.
+
+Staging checks the candidate before replacing the previous path.
+The default symlink depends on the host keeping its source intact.
+Set `AGENTOS_COPY_ISOS=1` for a separate copy, including when
+converting an existing link to the selected source. Both modes
+recheck the configured hashes even on reuse. Profiles without
+hashes still lack a content pin. See the [FreeBSD tests](qualification/dec26/freebsd-atomic/).
+
 The `fetch-guest` host tool resolves the selected profile and executes only its
 bounded `host.acquire` recipe. The interactive QEMU launcher and QEMU test
 runner resolve the same profile or scenario and consume `host.qemu`; QA also
