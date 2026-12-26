@@ -1,0 +1,8 @@
+Use the existing three-member mTLS cluster harness. Require one durable
+start per job and issuer epoch before TCP listen. A second contender on
+independent directories, stale epoch after administrative rotation,
+wrong role and lost quorum must not authorize. Check a real six-worker
+TLS job, restart after verified exit, all 162 tiles, denied duplicate
+after owner exit, no implicit TTL takeover. Preserve local profiles.
+No automatic failure detection, hostile local coordinator containment,
+cross-host execution or physical qualification claim.

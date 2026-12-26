@@ -979,6 +979,7 @@ int main(int argc, char **argv) {
     CHECK(atexit(release_members) == 0);
     restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster,
                                       crl_path ? &latest : NULL);
+    checkpoint_start(restored_roster);
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));
     socklen_t len = sizeof(addr);

@@ -92,6 +92,7 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_CHECKPOINT");
     unsetenv("CM5_CHECKPOINT_JOB");
     unsetenv("CM5_CRL_STATE");
+    unsetenv("CM5_PERMIT_DIR");
     if (!slot && policy_state)
       ASSERT(!setenv("CM5_CRL_STATE", policy_state, 1));
     if (!slot && expected_job)
