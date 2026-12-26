@@ -1,0 +1,9 @@
+Compare the stock byte collector with aligned printable-word scanning.
+Keep one volatile read per consumed byte, frozen cursors, payload limit,
+four-record turn, private fragment handling, diagnostic controls, exact
+UART output and acknowledgement semantics. Test wrap, controls, high
+bytes, loss and fragments through the serial dispatcher and compare
+both builds. Alternate stock scan scan stock stock scan. Preserve every
+boot and one-second miss. Require 100 generations per boot and all
+three scan boots strictly below 5% median rate loss and 10% p99 increase
+in direct, batch and combined timing before a 30-boot campaign.

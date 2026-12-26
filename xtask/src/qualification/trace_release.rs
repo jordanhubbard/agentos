@@ -195,6 +195,7 @@ fn replay_drivers<const N: usize>(
     for driver in drivers {
         let mut images = Vec::new();
         let mut launches = Vec::new();
+        let mut cost_passes = 0;
         for n in 1..=3 {
             let id = format!("{driver}-{n}");
             let raw = read_receipt(&dir.join("paired"), &id, 0)?;
@@ -205,6 +206,12 @@ fn replay_drivers<const N: usize>(
             ensure!(!serial.contains("release-edge"));
             let (row, key) = measurements(&raw, Profile::Paired)?;
             let (row, key) = tests::reported_metrics(&raw, row, key)?;
+            if ["publication", "batch", "combined"]
+                .iter()
+                .all(|k| row[k]["within_cost_target"] == true)
+            {
+                cost_passes += 1;
+            }
             if row["publication"].get("direct_components").is_some() {
                 let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
                 let model = publication_sensitivity(&key, &ipc);
@@ -223,6 +230,8 @@ fn replay_drivers<const N: usize>(
             println!("PILOT {id} {row}");
         }
         require_variant(&images, unique)?;
+        let costs = json!({"boots": launches.len(), "all_scopes_passed": cost_passes});
+        println!("PILOT_COSTS {driver} {costs}");
         println!("TAILS {driver} {}", recurrence::report(&launches));
     }
     Ok(())
@@ -274,6 +283,23 @@ fn replay_pack() -> Result<()> {
         &mut BTreeSet::new(),
         &mut BTreeSet::new(),
     )
+}
+
+#[test]
+#[ignore = "requires paired printable word captures"]
+fn replay_scan() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    let mut unique = BTreeSet::new();
+    // Both builds emit the same protocol. Bind the archived labels to
+    // the OS images so exchanging two complete triplets cannot pass.
+    let stock = "de6c21057649175b5acfab85cf8b35f9f8dbaa9a0c5cc525d85cbb82c68510e6";
+    let scan = "ce880ae78f2f3511472bdfa53c8a95d737f7d9ffa3c0adf061814f1f58f7f88a";
+    for (driver, expected) in [("stock", stock), ("scan", scan)] {
+        replay_drivers(&dir, [driver], &mut seen, &mut unique)?;
+        ensure!(unique.contains(expected), "unexpected {driver} image");
+    }
+    Ok(())
 }
 
 #[test]

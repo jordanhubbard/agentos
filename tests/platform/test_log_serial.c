@@ -190,6 +190,46 @@ static void check_snapshot_wrap(void)
     puts("PASS: private drain cursor at every ring offset across hostile header changes");
 }
 
+/* Exercise every possible byte in every lane, including newline inside
+ * a word that crosses the four-record turn boundary. */
+static void check_byte_lanes(void)
+{
+    static const char tag[] = "\033[36m[log_drain]\033[0m ";
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    ld_ring_header_t *hdr = (ld_ring_header_t *)rings;
+    for (unsigned start = 0; start < 8; ++start) {
+        for (unsigned pos = 0; pos < 8; ++pos) {
+            for (unsigned byte = 0; byte < 256; ++byte) {
+                char data[] = "\n\n\nabcdefghIJKLMNOPqrstuvwx\n";
+                data[3 + pos] = (char)byte;
+                hdr->magic = LOG_RING_MAGIC;
+                hdr->head = hdr->tail = RING_BUF_SIZE - 8 + start;
+                char expected[256];
+                size_t used = 0;
+                bool prefix = true;
+                write_calls = output_len = 0;
+                for (unsigned i = 0; i < sizeof(data) - 1; ++i) {
+                    unsigned char c = data[i];
+                    rings[RING_HEADER_SIZE + hdr->head] = c;
+                    hdr->head = (hdr->head + 1) % RING_BUF_SIZE;
+                    if (prefix) {
+                        memcpy(expected + used, tag, sizeof(tag) - 1);
+                        used += sizeof(tag) - 1;
+                    }
+                    prefix = c == '\n';
+                    expected[used++] = !prefix && (c < 32 || c == 127) ? '?' : c;
+                }
+                assert(flush_ring(0, 13) == SEL4_ERR_OK);
+                assert(hdr->tail == hdr->head && write_calls == 4u + (byte == '\n'));
+                assert(output_len == used && !memcmp(output, expected, used));
+            }
+        }
+    }
+    puts("PASS: 16384 wrapped byte and alignment cases through serial dispatch");
+}
+
 enum { RECORDS = 16384, PREFILL = 254 };
 static aos_log_ring_t stream;
 
@@ -329,6 +369,7 @@ static void check_fragment_handoff(void)
 
 int main(void)
 {
+    check_byte_lanes();
     check_fragment_handoff();
     check_concurrent_drain();
     check_line_pairs();

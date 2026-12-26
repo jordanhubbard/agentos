@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Printable word scanning](dec26/trace-scan/) passed all protocol checks
+but only one of three experimental boots met every cost limit. On the
+last boot traced STATUS p99 alone exceeded the direct limit.
+
 [Block copy trials](dec26/trace-blocks/) preserved the protocol on
 nine boots. Only one passed all costs. Pilot replay also rejects
 trailing gzip members that could conceal later failure records.

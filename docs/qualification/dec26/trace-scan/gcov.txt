@@ -1,0 +1,3 @@
+  2021696:  603:                    __builtin_memcpy(output + n, &w, 8);
+   101983:  611:                __builtin_memcpy(cursor->saved, &w, 8);
+  1429937:  614:            c = cursor->next < 8 ? cursor->saved[cursor->next++] : buf[tail];
