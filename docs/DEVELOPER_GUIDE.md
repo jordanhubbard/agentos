@@ -6,6 +6,10 @@ guest profile, or a native agent. Read `docs/TCB.md` first; it is binding.
 Read [DESIGN.md](../DESIGN.md) for the authoritative current architecture.
 This guide describes implementation procedures for that design.
 
+For the v0.9.0 hosted worker profile, use [the pool guide](../tools/cm5-pool/README.md)
+and `make test-cm5-jobs` to check checkpoint identity. This host profile
+does not change the native PD or queue contracts.
+
 Paths are relative to the repository root. `RT` below means
 `kernel/agentos-root-task`.
 

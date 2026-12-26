@@ -5,7 +5,7 @@ and must not own a device frame, an IRQ, or guest RAM. QEMU is a hardware
 emulator for prototyping. On a board, the same PDs own the real devices.
 
 The authoritative current architecture is [DESIGN.md](../DESIGN.md), reviewed
-for v0.8.0. This document supplies the binding resource ownership details and
+for v0.9.0. This document supplies the binding resource ownership details and
 revision-specific qualification boundaries that the design summarizes.
 The [qualification audit](qualification/audit.md) adds a test-only external
 trust boundary. A QMP controller can read or replace an entire emulated

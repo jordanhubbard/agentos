@@ -1,7 +1,7 @@
 [package]
 license.workspace = true
 name = "agentos-sim"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2021"
 description = "agentOS WASM agent simulator — runs signed .wasm agents on the host with mock seL4 Microkit IPC"
 

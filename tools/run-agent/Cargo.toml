@@ -1,7 +1,7 @@
 [package]
 license.workspace = true
 name = "run-agent"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2021"
 description = "agentOS CLI — load and run a signed .wasm agent on the host using the sim layer"
 

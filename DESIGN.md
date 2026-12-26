@@ -1,10 +1,18 @@
 # agentOS — Current System Design
 
-**Design baseline:** v0.8.0
+**Design baseline:** v0.9.0
 
-**Reviewed:** 2026-12-05
+**Reviewed:** 2026-12-26
 
 **Status:** Authoritative architecture and implementation design
+
+For v0.9.0, read the default device composition and VNET sections
+separately from the experimental management and migration paths below.
+The release review retains the existing device owners. Hosted workers,
+SSH administrators and QEMU controllers sit outside the seL4 capability
+boundary. See the [job recovery rules](tools/cm5-pool/README.md),
+[paired timing limits](docs/qualification/dec26/trace-idle/) and
+[Linux poweroff checks](docs/qualification/dec26/cm5-poweroff/).
 
 The [NixOS generation trial](docs/qualification/dec24/nixos-kernel/README.md) preinstalls both closures on a private EFI disk. Guest root selects the generation and boot marker across planned S5 shutdowns. The two writes are independent.
 The [offline GRUB trial](docs/qualification/dec24/grub/README.md) requires guest shutdown before modifying a disposable EFI slot. The single-vCPU PCI model now provides a private mode 0 PIT channel 2 countdown for polled calibration. It adds no IRQ or physical I/O access.
