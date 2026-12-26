@@ -5,6 +5,17 @@
 #include "../sel4_msg_types.h"
 #include "serial_contract.h"
 
+/* Full PL011 STATUS request. The caller supplies the STATUS opcode
+ * and slot only. Never copy unused client bytes into another PD. */
+static inline void serial_status_request(uint32_t opcode, uint32_t slot, volatile uint64_t mr[8])
+{
+    _Static_assert(sizeof(struct serial_req_status) == 4, "PL011 status request ABI");
+    mr[0] = opcode;
+    mr[1] = sizeof(struct serial_req_status);
+    mr[2] = slot;
+    for (unsigned i = 3; i < 8; ++i) mr[i] = 0;
+}
+
 /* A malformed envelope fails before slot lookup. Even an error carries
  * eight words, none of which may retain data from an earlier caller. */
 static inline bool serial_status_rejected(uint64_t label, uint64_t words,

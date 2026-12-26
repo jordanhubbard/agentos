@@ -165,7 +165,10 @@ static void require_absent(seL4_CPtr cnode, seL4_CPtr slot, unsigned bits)
 static inline void status_call(const sel4_msg_t *req, sel4_msg_t *rep)
 {
     _Static_assert(_SEL4_MR_COUNT == 8 && sizeof(seL4_Word) == 8, "PL011 frame");
-    _sel4_msg_to_mrs(req);
+    uint32_t slot = serial_log_rd32(req->data, 0);
+    /* Use the SDK IPC buffer directly for word stores. Volatile prevents
+     * vector staging through the stack on strict-alignment Arm builds. */
+    serial_status_request(MSG_SERIAL_STATUS, slot, seL4_GetIPCBuffer()->msg);
     seL4_MessageInfo_t info = seL4_Call(log_channel.ep,
         seL4_MessageInfo_new(MSG_SERIAL_STATUS, 0, 0, _SEL4_MR_COUNT));
     uint64_t mr[8];

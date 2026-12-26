@@ -1,0 +1,1 @@
+The array encoder spilled vector constants before SVC. Compare an equivalent per-word encoder under identical conditions. Require removal of redundant stack staging, host and Arm protocol tests and the same cost screen. Preserve first candidate.

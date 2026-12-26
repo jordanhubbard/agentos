@@ -49,6 +49,16 @@ static void check_output_frames(void)
  * may vary freely. Wrong values within them are the caller's concern. */
 static void check_status_frames(void)
 {
+    /* Overwrite every bit of stale request and reply storage. */
+    for (unsigned bit = 0; bit <= 32; ++bit) {
+        uint32_t slot = bit == 32 ? UINT32_MAX : UINT32_C(1) << bit;
+        uint64_t request[8];
+        for (unsigned i = 0; i < 8; ++i) request[i] = UINT64_MAX;
+        serial_status_request(MSG_SERIAL_STATUS, slot, request);
+        assert(request[0] == MSG_SERIAL_STATUS && request[1] == 4);
+        assert(request[2] == slot);
+        for (unsigned i = 3; i < 8; ++i) assert(request[i] == 0);
+    }
     uint64_t rejected[8] = { SEL4_ERR_BAD_ARG };
     assert(serial_status_rejected(SEL4_ERR_BAD_ARG, 8, 0, 0, rejected));
     for (unsigned bit = 0; bit < 64; ++bit) {

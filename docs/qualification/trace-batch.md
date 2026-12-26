@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Full-width STATUS requests](dec25/trace-slot-request/README.md) zero
+unused payload words before IPC. The injected-data regression passed,
+as did all 30 protocol boots. Three met every cost limit.
+
 [Direct IPC before publication](dec25/trace-matched/README.md) compares
 labels and execution order in the same 30 boots. Separate identical-work
 controls missed batch limits twice in three boots. No costs were adjusted.
