@@ -1191,9 +1191,14 @@ ifdef CHILD_SPAWN_TEST
   endif
   CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SPAWN_TEST=1
   CFLAGS += -DAGENTOS_CHILD_SPAWN_TEST=1
-  ifeq ($(CHILD_SPAWN_TEST),12)
+  ifneq ($(filter 12 13,$(CHILD_SPAWN_TEST)),)
     CFLAGS += -DAGENTOS_NATIVE_TILE=1 -I$(REPO_ROOT)/tools/cm5-pool
-    $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/stencil_parent.o
+    ifeq ($(CHILD_SPAWN_TEST),13)
+      CFLAGS += -DAGENTOS_TILE_LINK=1
+      CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1
+    else
+      $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/stencil_parent.o
+    endif
     $(BUILD_DIR)/child_spawn_child.elf: $(BUILD_DIR)/stencil_child.o
   endif
   ifeq ($(CHILD_SPAWN_TEST),7)

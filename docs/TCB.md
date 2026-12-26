@@ -3172,6 +3172,21 @@ the next step. The parent, test image, serial service and launcher
 remain trusted. No new endpoint, shared mapping or device grant is
 introduced. In particular, the test has no network admission path.
 
+The [six-board variant](qualification/dec26/cm5-native-pool/) is a
+different test image (CHILD_SPAWN_TEST=13). Root grants serial receive
+to child_spawn_parent using the existing test receive policy. That
+parent can read all input on the board's private simulated UART. Never
+mix this channel with a management console. The child receives no
+serial endpoint. The parent checks the fixed request and current
+sequence before dispatch and the reply fields after frame withdrawal.
+The local gateway and QEMU control the input bytes and can see or
+forge results. Linux holds the slot certificate and is trusted to bind
+that identity to the correct board. The reported digest identifies the
+gateway executable. It does not attest the board. Sequence numbers
+restart on boot. There is no durable replay protection or authorization
+for third-party clients. Network or UART exposure outside the private
+test host is unsupported.
+
 In the [PL011 pressure test](qualification/dec25/trace-status-reply/README.md)
 the requester checks STATUS reply metadata and raw words before narrowing
 them. Only the expected success and bad-slot shapes are admissible.

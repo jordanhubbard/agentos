@@ -1131,7 +1131,9 @@ static void run_generation(uint64_t generation)
                 fail("[child-spawn-parent] FAIL pool pressure\n");
         }
 #endif
+#ifndef AGENTOS_TILE_LINK
         peer_probe(generation);
+#endif
     } else {
         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
     }
@@ -1272,7 +1274,10 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
         seL4_Yield();
     }
 #endif
-#ifdef AGENTOS_NATIVE_TILE
+#ifdef AGENTOS_TILE_LINK
+    serve_tiles();
+    park();
+#elif defined(AGENTOS_NATIVE_TILE)
     native_workload();
 #else
     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);

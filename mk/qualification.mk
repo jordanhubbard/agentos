@@ -953,3 +953,35 @@ test-cm5-arm: build-cm5-arm
 	test "$$(grep -c "^reject " 6.log)" = "$$expected"; \
 	test "$$(grep -Ec '"tiles":24,"retries":0,"completed":\[([1-9][0-9]*,){5}[1-9][0-9]*\]' 6.log)" = "$$full"; \
 	printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","boots":7,"workers":6,"passed":true}\n' | tee result.json
+
+# Six private one-vCPU seL4 boards. The Linux TLS gateways cannot run tiles.
+CM5_NATIVE_OUT = $(abspath $(CM5_LAB)/native-pool)
+CM5_NATIVE_BOARD ?= $(CM5_NATIVE_OUT)/image
+.PHONY: qualification-cm5-native-pool test-cm5-native-pool
+qualification-cm5-native-pool:
+	$(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=13 BUILD_DIR="$(CM5_NATIVE_BOARD)"
+	$(MAKE) test-cm5-native-pool
+
+test-cm5-native-pool:
+	@mkdir -p "$(CM5_NATIVE_OUT)"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -idirafter kernel/agentos-root-task/include -DCM5_GATEWAY \
+		tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
+		-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -o "$(CM5_NATIVE_OUT)/run"
+	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
+	trap 'rm -rf -- "$$keys"' EXIT; \
+	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
+		-keyout "$$keys/ca.key" -out "$$keys/ca.pem"; \
+	for id in coordinator worker-0 worker-1 worker-2 worker-3 worker-4 worker-5; do \
+		dir="$$keys/$$id"; mkdir "$$dir"; cp "$$keys/ca.pem" "$$dir/"; \
+		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout "$$dir/key.pem" -out "$$dir/request"; \
+		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >"$$dir/ext"; \
+		openssl x509 -req -days 1 -CA "$$keys/ca.pem" -CAkey "$$keys/ca.key" -CAcreateserial \
+			-in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
+	done; \
+	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
+	for mode in normal loss; do \
+		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
+		(cd "$$mode"; ../run "$$keys" "$(CM5_NATIVE_BOARD)" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
+	done; sha256sum -c images.sha256

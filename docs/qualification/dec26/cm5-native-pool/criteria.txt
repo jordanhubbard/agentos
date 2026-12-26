@@ -1,0 +1,9 @@
+#516 six native Arm boards with Linux TLS gateways
+Require six independent seL4 QEMU machines. Each trusted gateway must
+prove stale and out-of-range requests are denied before joining. Give the
+serial receive grant only to the test parent. Run the six-step stencil
+through pool_map, with 24 dynamically assigned tiles per step. Every
+board must execute work each step. Check actual board receipts against
+global ranges, per-board counts and the reference for every output word.
+No Linux fallback. Stop after all work has been returned and revoked.
+Also test a dead board and require a single verified retry on a survivor.

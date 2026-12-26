@@ -2,7 +2,7 @@
 // Six steps of a periodic, one-dimensional heat stencil. The caller
 // supplies the halo values even across tile boundaries.
 #include "pool.h"
-#ifndef AOS_STENCIL_PARENT
+#if !defined(AOS_STENCIL_PARENT) && !defined(CM5_GATEWAY)
 uint32_t pool_transform(uint32_t v, uint32_t i) {
   (void)i;
   return ((v & 255u) + 2 * ((v >> 8) & 255u) + (v >> 16)) / 4;
@@ -16,7 +16,12 @@ enum { N = AOS_TILE_POINTS };
 void native_step(unsigned step, unsigned sum);
 #else
 #include <stdio.h>
+#ifdef CM5_GATEWAY
+#include "contracts/compute_link.h"
+enum { N = AOS_LINK_POINTS };
+#else
 enum { N = 32771 };
+#endif
 #endif
 static uint32_t values[N], packed[N], reference[N], next[N];
 

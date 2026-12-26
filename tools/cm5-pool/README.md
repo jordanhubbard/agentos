@@ -347,6 +347,19 @@ configuration the application calls `pool_map` six times on arrays of
 this fixed CPU workload only. Its 96 successful tile invocations execute
 sequentially. See [authority and fault evidence](../../docs/qualification/dec26/cm5-native/).
 
+## Six native seL4 boards
+
+Run `make qualification-cm5-native-pool` on a Linux build host with
+QEMU AArch64, the Arm SDK, OpenSSL headers and CLI, and room for six
+2 GiB virtual machines. The host schedules one 2,303-word periodic
+stencil across six independent kernels. Each gateway forwards tile
+inputs over a private simulated UART and returns the native child's
+result over TLS. The gateway binary omits the CPU transform.
+The second scenario cuts one board during step five and checks the
+retry on another board. Results and transcripts are in
+`$(CM5_LAB)/native-pool/{normal,loss}`. The fixture assumes a trusted
+host and private links. See [protocol and evidence](../../docs/qualification/dec26/cm5-native-pool/).
+
 ## Linux worker under the agentOS VMM
 
 [Reproduction and qualification evidence](../../docs/qualification/dec26/cm5-sel4/)

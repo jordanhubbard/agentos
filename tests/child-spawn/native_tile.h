@@ -54,6 +54,9 @@ static void accept_tile(uint32_t generation)
         tile.output[tile.offset + i] = reply->words[i];
 }
 
+#ifdef AGENTOS_TILE_LINK
+#include "tile_link.h"
+#else
 void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
               uint32_t count)
 {
@@ -87,3 +90,4 @@ static void native_workload(void)
         fail("[child-spawn-parent] FAIL native stencil\n");
     serial_log_puts(&log_channel, "[child-spawn-parent] native 4 denied 96 tiles verified\n");
 }
+#endif

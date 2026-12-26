@@ -395,6 +395,10 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   puts("]}");
 }
 
+#ifdef CM5_GATEWAY
+#include "gateway.h"
+#endif
+
 static int worker(int fd, struct sockaddr_in *addr) {
   int64_t until = now() + HELLO_MS;
   int rc = connect(fd, (struct sockaddr *)addr, sizeof(*addr));
@@ -428,6 +432,13 @@ static int worker(int fd, struct sockaddr_in *addr) {
     until = now() + DEADLINE;
     if (has_input)
       CHECK(transfer(s, input, n * 4, false, until));
+#ifdef CM5_GATEWAY
+    CHECK(has_input && stage == CPU_ONLY);
+    board_tile(msg, input);
+    msg[HEADER_WORDS] = 0;
+    CHECK(transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until));
+    CHECK(transfer(s, input, n * 4, true, until));
+#else
     struct child c = start_tile(msg, stage, has_input ? input : NULL,
                                 identity.mode, shader, shader_bytes);
     msg[HEADER_WORDS] = collect_tile(c, 0);
@@ -461,7 +472,11 @@ static int worker(int fd, struct sockaddr_in *addr) {
     if (!msg[HEADER_WORDS])
       CHECK(transfer(s, c.page->data, n * 4, true, until));
     munmap(c.page, sizeof(*c.page));
+#endif
   }
+#ifdef CM5_GATEWAY
+  board_finish();
+#endif
   free(input);
   drop(s);
   return 0;
@@ -474,14 +489,19 @@ static unsigned number(const char *text, unsigned max) {
   return v;
 }
 int main(int argc, char **argv) {
+#ifndef CM5_GATEWAY
   if (argc == 2 && !strcmp(argv[1], "--compute"))
     return compute_tile();
+#endif
   CHECK(argc == 7 || argc == 8);
   bool server = !strcmp(argv[1], "coordinator");
   CHECK(server ? argc == 7 : argc == 8 && !strcmp(argv[1], "worker"));
   signal(SIGPIPE, SIG_IGN);
   setvbuf(stdout, NULL, _IOLBF, 0);
   setup(argv[4], argv[5], argv[6]);
+#ifdef CM5_GATEWAY
+  CHECK(identity.mode == POOL_SOFTWARE && !shader_bytes);
+#endif
   int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
   CHECK(fd >= 0);
   struct sockaddr_in addr = {.sin_family = AF_INET,
@@ -509,7 +529,11 @@ int main(int argc, char **argv) {
            generation, rc);
   } else {
     identity.slot = number(argv[7], POOL_NODES - 1);
+#ifdef CM5_GATEWAY
+    board_start();
+#else
     CHECK(worker_ready(identity.mode, shader, shader_bytes));
+#endif
     rc = worker(fd, &addr);
   }
   SSL_CTX_free(context);

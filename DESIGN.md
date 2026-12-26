@@ -505,8 +505,16 @@ links the stencil application into a test parent and its pure transform
 into a one-page seL4 child image. The parent schedules one tile at a
 time, withdraws the child mapping before checking the reply and revokes
 the allocation pool between generations. A local notification completes
-each assignment. There is no network endpoint in the child. A remote
-coordinator cannot currently submit to this backend.
+each assignment. There is no network endpoint in the child.
+
+The [six-board native pool](docs/qualification/dec26/cm5-native-pool/)
+connects that handoff to a Linux coordinator through six trusted gateways.
+Each gateway terminates one mutually authenticated TLS connection and
+owns one private QEMU UART socket. The parent accepts bounded stencil
+requests via serial IPC, spawns a fresh child per tile, withdraws the
+frame and revokes the child pool before returning the result. No capability
+crosses the network. This test runs six independent seL4 kernels on one
+host. Native Ethernet admission and device assignment remain unqualified.
 
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
