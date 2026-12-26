@@ -1,0 +1,10 @@
+Reproduce acceptance of a duplicate signed range with a new transport
+number and the next tile sequence on the previous Arm image. Enforce
+at most 24 nonoverlapping assignments per map in the receiver. Preserve
+the existing four-denial limit, six maps and 96 lifetime generations.
+Check exact, one-word, contained and crossing overlaps and adjacent
+ranges, full history, failed map transitions and new map reuse. On all
+six signed QEMU boards require a fourth application refusal with no
+extra execution, fresh signed sequence reuse, correct UART and packet
+contents and the same 144 credited tiles. Repeat board and gateway
+loss, invalid TLS requests, unsigned transports, host and OS gates.

@@ -216,6 +216,17 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
     // Replay the exact accepted request before reporting its completion.
     expect_denial(&req);
     puts("replay denied");
+#ifdef CM5_AUTH
+    // Fresh transport number and next application sequence. Reuse the
+    // whole first range on slot zero and cross an edge on each other slot.
+    req.sequence++;
+    if (identity.slot) {
+      unsigned shift = AOS_LINK_WORDS - identity.slot;
+      req.offset = identity.slot & 1 ? req.offset - shift : req.offset + shift;
+    }
+    expect_denial(&req);
+    puts("overlap denied");
+#endif
   }
   sequence++;
   printf("completed %u %u %u %u %u\n", identity.slot, msg[MAP], msg[OFFSET], n,

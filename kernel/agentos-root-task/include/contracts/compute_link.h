@@ -8,6 +8,7 @@ enum {
     AOS_LINK_WORDS = 96,
     AOS_LINK_POINTS = 2303,
     AOS_LINK_MAPS = 6,
+    AOS_LINK_RANGES = 24,
     AOS_LINK_MAGIC = 0x314d3543,
 };
 struct aos_link_request {
@@ -15,6 +16,40 @@ struct aos_link_request {
     uint32_t input[AOS_LINK_WORDS];
 };
 _Static_assert(sizeof(struct aos_link_request) == 404, "compute link ABI");
+
+/* Receiver-private state, never mapped into a child or sent on the wire.
+ * A map may arrive out of offset order. Validate before changing history
+ * so even an invalid first request for the next map cannot erase it. */
+struct aos_link_history {
+    uint32_t map, used;
+    struct {
+        uint32_t start, end;
+    } ranges[AOS_LINK_RANGES];
+};
+
+static inline int aos_link_admit(struct aos_link_history *history,
+                                 const struct aos_link_request *req)
+{
+    if (!req->map || req->map > AOS_LINK_MAPS ||
+        req->map < history->map || req->map > history->map + 1 ||
+        !req->count || req->count > AOS_LINK_WORDS ||
+        req->offset > AOS_LINK_POINTS - req->count)
+        return 0;
+    for (unsigned i = 0; i < req->count; ++i)
+        if (req->input[i] >> 24) return 0;
+    unsigned used = req->map == history->map ? history->used : 0;
+    if (used >= AOS_LINK_RANGES) return 0;
+    uint32_t end = req->offset + req->count;
+    for (unsigned i = 0; i < used; ++i)
+        if (req->offset < history->ranges[i].end &&
+            history->ranges[i].start < end)
+            return 0;
+    history->ranges[used].start = req->offset;
+    history->ranges[used].end = end;
+    history->map = req->map;
+    history->used = used + 1;
+    return 1;
+}
 #define AOS_LINK_READY "CM5_READY 1"
 #define AOS_LINK_DENIED "CM5_DENIED"
 #define AOS_LINK_RESULT "CM5_RESULT "

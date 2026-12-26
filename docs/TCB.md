@@ -3187,6 +3187,15 @@ restart on boot. There is no durable replay protection or authorization
 for third-party clients. Network or UART exposure outside the private
 test host is unsupported.
 
+The [native range history](qualification/dec26/cm5-parent-ranges/)
+is private to the parent. It uses 200 bytes for the current map,
+interval count and 24 pairs of 32-bit endpoints. The parent checks
+the private request before copying inputs or allocating a generation.
+No additional mapping, device access or capability is granted. History
+is local to the board and boot. A valid disjoint request can still
+supply arbitrary packed samples. The coordinator checks the result
+against the intended workload.
+
 The [Ethernet fixture](qualification/dec26/cm5-ethernet/) uses
 CHILD_SPAWN_TEST=14. Only net_pd receives IRQ 64, NIC registers and
 the DMA region. Only net_virt spans the driver and client queues.

@@ -516,6 +516,12 @@ frame and revokes the child pool before returning the result. No capability
 crosses the network. This test runs six independent seL4 kernels on one
 host. Native Ethernet admission and device assignment remain unqualified.
 
+The [native range check](docs/qualification/dec26/cm5-parent-ranges/)
+keeps up to 24 disjoint intervals per map inside each parent. A new
+sequence number cannot authorize a second execution of an overlapping
+range there. Moving work to a different board after a lost reply can
+still cause a second execution.
+
 An [Ethernet test image](docs/qualification/dec26/cm5-ethernet/)
 replaces each UART data connection with a private QEMU Ethernet link.
 The same parent uses native client 2 through net_virt and net_pd.

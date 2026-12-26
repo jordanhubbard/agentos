@@ -505,9 +505,17 @@ Use `make qualification-cm5-native-auth CM5_LAB="$(mktemp -d)"`
 with OpenSSL 3 and Rust's aarch64-unknown-none target. The host
 provisions two fresh signing identities per board. The launcher
 retains public keys for offline verification. Both loss cases replay a
-valid tile from the normal run after key rotation. Keep all three case
+valid tile from the normal run after key rotation. Keep all four case
 directories together. See the [signed protocol](../../docs/qualification/dec26/cm5-auth/)
 and [gateway failure experiment](../../docs/qualification/dec26/cm5-unacked/).
+
+The native parent checks up to 24 disjoint ranges in each map. The
+signed fixture challenges this check immediately after replaying the
+first tile, using a fresh sequence and an overlapping range. The next
+valid assignment must succeed with the same application sequence.
+Run `make test-cm5-link-ranges` for the interval oracle and
+`make qualification-cm5-parent-ranges-replay` for the
+[signed captures](../../docs/qualification/dec26/cm5-parent-ranges/).
 
 Run `make qualification-cm5-unacked-replay` to check the captured signed
 frames, board receipts, gateway reports and coordinator credits without

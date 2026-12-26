@@ -997,6 +997,14 @@ test-cm5-arm: build-cm5-arm
 
 # Six private one-vCPU seL4 boards. The Linux TLS gateways cannot run tiles.
 CM5_NATIVE_OUT = $(abspath $(CM5_LAB)/$(if $(CM5_AUTH),native-auth,$(if $(CM5_ETHERNET),native-ethernet,native-pool)))
+.PHONY: test-cm5-link-ranges
+test-host: test-cm5-link-ranges
+test-cm5-link-ranges:
+	@mkdir -p "$(BUILD_TMP_DIR)"
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_link_ranges.c -o "$(BUILD_TMP_DIR)/test-link-ranges"
+	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-link-ranges"
+
 .PHONY: qualification-cm5-native-auth
 qualification-cm5-native-auth:
 	$(MAKE) qualification-cm5-native-ethernet CM5_AUTH=1
@@ -1021,7 +1029,7 @@ test-cm5-native-pool:
 		tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
 		-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include \
-		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
+		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
 	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
@@ -1043,18 +1051,44 @@ test-cm5-native-pool:
 	done
 
 # Replay the public signed captures without boot credentials or QEMU.
-.PHONY: qualification-cm5-unacked-replay qualification-cm5-idle-replay qualification-cm5-ranges-replay
-qualification-cm5-unacked-replay qualification-cm5-idle-replay qualification-cm5-ranges-replay:
+.PHONY: qualification-cm5-parent-probes-replay
+qualification-cm5-parent-probes-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_ETHERNET -DCM5_AUTH \
+	tar -xzf docs/qualification/dec26/cm5-parent-ranges/probes.tar.gz -C "$$work"; \
+	for probe in 1 2 3 4 5 6 7 8 9 10; do \
+		$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_ETHERNET -DCM5_AUTH \
+			-DCM5_RANGE_PROBE -DCM5_NET_PROBE=$$probe -idirafter kernel/agentos-root-task/include \
+			tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+		(cd "$$work/$$probe/native-auth/normal"; timeout -k 2 15 "$$work/run" --verify normal); \
+		printf '{"probe":%d,"boards":6,"verified":true}\n' "$$probe"; \
+	done
+
+CM5_SIGNED_REPLAYS = qualification-cm5-unacked-replay qualification-cm5-idle-replay \
+	qualification-cm5-ranges-replay qualification-cm5-parent-ranges-replay
+.PHONY: $(CM5_SIGNED_REPLAYS)
+qualification-cm5-parent-ranges-replay: private CM5_PARENT_CHECK = -DCM5_RANGE_PROBE
+$(CM5_SIGNED_REPLAYS):
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) $(CM5_PARENT_CHECK) -DCM5_ETHERNET -DCM5_AUTH \
 		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
-	tar -xzf docs/qualification/dec26/$(patsubst qualification-%-replay,%,$@)/receipts.tar.gz -C "$$work"; \
+	dir=docs/qualification/dec26/$(patsubst qualification-%-replay,%,$@); \
+	if test "$@" = qualification-cm5-parent-ranges-replay; then \
+		mkdir "$$work/before"; tar -xzf "$$dir/before.tar.gz" -C "$$work/before"; \
+		(cd "$$work/before/normal"; timeout -k 2 15 ../../run --verify-before-overlap); \
+	fi; \
+	tar -xzf "$$dir/receipts.tar.gz" -C "$$work"; \
 	cd "$$work"; \
-	for mode in normal loss unacked $(if $(filter qualification-cm5-ranges-replay,$@),requests); do \
+	for mode in normal loss unacked $(if $(filter %-ranges-replay,$@),requests); do \
 		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
 		printf '{"case":"%s","verified":true}\n' "$$mode"; \
 	done; \
-	if test "$@" = qualification-cm5-ranges-replay; then \
+	if test "$@" = qualification-cm5-parent-ranges-replay; then \
+		sed -i '/^overlap denied/d' normal/worker-0.log; \
+		rc=0; (cd normal; timeout -k 2 15 ../run --verify normal) >error 2>&1 || rc=$$?; \
+		test "$$rc" = 1 && grep -Fq 'overlap denied' error || exit 1; \
+		printf '{"missing_overlap_refusal_rejected":true}\n'; \
+	fi; \
+	if test -n "$(filter %-ranges-replay,$@)"; then \
 		cp requests/link-2.pcap saved; printf x >>requests/link-2.pcap; \
 		rc=0; (cd requests; timeout -k 2 15 ../run --verify requests) >error 2>&1 || rc=$$?; \
 		test "$$rc" = 1 && grep -Fq 'fgetc(f) == EOF' error || exit 1; \

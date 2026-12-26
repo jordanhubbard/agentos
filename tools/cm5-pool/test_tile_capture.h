@@ -66,8 +66,21 @@ static void capture_tile(FILE *f, unsigned seq, unsigned map, unsigned off,
                    v[(j + 1) % AOS_LINK_POINTS] << 16;
   }
   pair(f, &req, AOS_LINK_OK);
-  if (seq == 1)
+  if (seq == 1) {
     pair(f, &req, AOS_LINK_REJECT);
+#ifdef CM5_RANGE_PROBE
+    // Independently reconstruct the first tile and its fresh-sequence
+    // overlap. The probe retains the first request's entire input.
+    TEST(map == 1 && off == capture_slot * AOS_LINK_WORDS &&
+         n == AOS_LINK_WORDS);
+    req.sequence = 2;
+    if (capture_slot & 1)
+      req.offset = off - n + capture_slot;
+    else if (capture_slot)
+      req.offset = off + n - capture_slot;
+    pair(f, &req, AOS_LINK_REJECT);
+#endif
+  }
 }
 
 static void capture_close(FILE *f, unsigned total, int dead) {

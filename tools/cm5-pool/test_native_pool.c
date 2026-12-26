@@ -11,7 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { N = 6, TILES = 24 };
+enum { N = 6, TILES = AOS_LINK_RANGES };
 #ifdef CM5_NET_PROBE
 #if !defined(CM5_ETHERNET) || CM5_NET_PROBE < 1 || CM5_NET_PROBE > 10
 #error "parent fault probes require Ethernet and a mode in 1..10"
@@ -151,7 +151,7 @@ static void verify_credit(unsigned credit[AOS_LINK_MAPS][N]) {
 #ifdef CM5_ETHERNET
 #include "test_tile_capture.h"
 #endif
-static void verify(void) {
+static void build_reference(void) {
   for (unsigned i = 0; i < AOS_LINK_POINTS; i++)
     reference[0][i] = (i * 73 + i / 11) % 251;
   for (unsigned m = 1; m <= AOS_LINK_MAPS; m++) {
@@ -161,6 +161,32 @@ static void verify(void) {
                          prev[(i + 1) % AOS_LINK_POINTS]) /
                         4;
   }
+}
+
+#ifdef CM5_RANGE_PROBE
+// Historical failure only. Require both signed results and no later
+// frames on board zero. Never use this reader for an acceptance run.
+static void verify_before_overlap(void) {
+  build_reference();
+  FILE *wire = capture_open(0);
+  struct aos_link_request req = {AOS_LINK_MAGIC, 1, 1, 0, AOS_LINK_WORDS, {0}};
+  const unsigned *v = reference[0];
+  for (unsigned i = 0; i < req.count; ++i)
+    req.input[i] = v[i ? i - 1 : AOS_LINK_POINTS - 1] | v[i] << 8 |
+                   v[i + 1] << 16;
+  pair(wire, &req, AOS_LINK_OK);
+  pair(wire, &req, AOS_LINK_REJECT);
+  req.sequence++;
+  pair(wire, &req, AOS_LINK_OK);
+  capture_close(wire, 2, 1);
+  TEST(matches("board-0.log", AOS_LINK_RESULT "1 1 0 ") == 1);
+  TEST(matches("board-0.log", AOS_LINK_RESULT "2 1 0 ") == 1);
+  puts("{\"previous_image_accepted_duplicate\":true}");
+}
+#endif
+
+static void verify(void) {
+  build_reference();
   unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
   unsigned credit[AOS_LINK_MAPS][N] = {0}, discarded = 0;
   TEST(matches("root.log", "joined ") == N);
@@ -174,8 +200,13 @@ static void verify(void) {
     snprintf(log, sizeof(log), "worker-%u.log", i);
     snprintf(serial, sizeof(serial), "board-%u.log", i);
     TEST(matches(serial, "agentOS boot complete") == 1);
-    TEST(matches(serial, AOS_LINK_READY) == 1 &&
-         matches(serial, AOS_LINK_DENIED) == 3);
+    TEST(matches(serial, AOS_LINK_READY) == 1);
+#ifdef CM5_RANGE_PROBE
+    TEST(matches(serial, AOS_LINK_DENIED) == 4);
+    TEST(matches(log, "overlap denied") == 1);
+#else
+    TEST(matches(serial, AOS_LINK_DENIED) == 3);
+#endif
 #ifdef CM5_ETHERNET
     FILE *wire = capture_open(i);
     TEST(matches(serial, "CM5_DROP") == 2);
@@ -278,6 +309,12 @@ static void select_case(const char *name) {
   TEST(loss || requests || !strcmp(name, "normal"));
 }
 int main(int argc, char **argv) {
+#ifdef CM5_RANGE_PROBE
+  if (argc == 2 && !strcmp(argv[1], "--verify-before-overlap")) {
+    verify_before_overlap();
+    return 0;
+  }
+#endif
   if (argc == 3 && !strcmp(argv[1], "--verify")) {
     select_case(argv[2]);
     verify();

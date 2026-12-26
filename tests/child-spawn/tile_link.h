@@ -49,7 +49,8 @@ static void serve_tiles(void)
     for (unsigned i = 1; i <= AOS_TILE_PROBES; ++i) run_generation(i);
     tile.input = link_input;
     tile.output = link_output;
-    unsigned sequence = 1, last_map = 0, denied = 0;
+    struct aos_link_history history = {0};
+    unsigned sequence = 1, denied = 0;
     link_attach();
     serial_log_puts(&log_channel, AOS_LINK_READY "\n");
     for (;;) {
@@ -57,20 +58,16 @@ static void serve_tiles(void)
         read_request(&req);
         if (req.magic != AOS_LINK_MAGIC || req.sequence != sequence)
             goto reject;
-        if (!req.map && !req.offset && !req.count && last_map == AOS_LINK_MAPS) {
+        if (!req.map && !req.offset && !req.count && history.map == AOS_LINK_MAPS) {
             begin_numeric_row(AOS_LINK_DONE);
             decimal(sequence - 1);
             serial_log_putc(&log_channel, '\n');
             link_reply(&req, AOS_LINK_END);
             return;
         }
-        if (!req.map || req.map < last_map || req.map > last_map + 1 ||
-            req.map > AOS_LINK_MAPS || !req.count || req.count > AOS_LINK_WORDS ||
-            req.offset > AOS_LINK_POINTS - req.count ||
-            sequence > AOS_CHILD_GENERATIONS - AOS_TILE_PROBES)
+        if (sequence > AOS_CHILD_GENERATIONS - AOS_TILE_PROBES ||
+            !aos_link_admit(&history, &req))
             goto reject;
-        for (unsigned i = 0; i < req.count; ++i)
-            if (req.input[i] >> 24) goto reject;
         tile.offset = req.offset;
         tile.count = req.count;
         for (unsigned i = 0; i < req.count; ++i)
@@ -92,7 +89,6 @@ static void serve_tiles(void)
         }
         serial_log_putc(&log_channel, '\n');
         link_reply(&req, AOS_LINK_OK);
-        last_map = req.map;
         continue;
 reject:
         if (++denied > 4) fail("[child-spawn-parent] FAIL link denial limit\n");
