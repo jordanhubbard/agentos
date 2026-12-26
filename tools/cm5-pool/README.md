@@ -22,6 +22,10 @@ only its arguments and immutable code or data available on every worker.
 
 ## Architectural boundary
 
+[ElixirSSI hosted tests and scheduling comparison](../../docs/qualification/dec26/cm5-elixirssi/)
+cover ordered output, peer loss, service recovery and CPU accounting.
+
+
 [ElixirSSI's scheduler](https://github.com/jordanhubbard/ElixirSSI/blob/49bf27f4d25fdaf5c148e79451c5ed0c6bafdb53/os/ssi/lib/ssi/sched.ex)
 maps a collection while hiding placement, reevaluating membership and
 limiting outstanding items per node. It can retry failed work. Its
