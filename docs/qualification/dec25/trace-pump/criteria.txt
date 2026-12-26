@@ -1,0 +1,6 @@
+Run shared-1 split-1 split-2 shared-2 shared-3 split-3 on 1b68e689.
+Identical Arm release loader and image, QEMU mask 8,10,12,14.
+Measure serial worker reads and context switches with shared mask vs CPU 6.
+Record every exit and retain cost misses. Require three functional passes
+and all direct/batch/combined costs on all three to consider promotion.
+Diagnostic only. No replacement for the ordinary 30-boot qualification.

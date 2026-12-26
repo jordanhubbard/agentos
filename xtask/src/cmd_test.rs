@@ -2672,6 +2672,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         check_child_spawn(
             &log_path,
             &mut qemu,
+            &serial_pump,
             Duration::from_secs(args.timeout_secs),
             false,
             args.child_late_write,
@@ -3530,6 +3531,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     if let Some(mut tunnel) = desktop_tunnel {
         let _ = tunnel.kill();
         let _ = tunnel.wait();
+    }
+    if args.assert_child_spawn && result.is_ok() {
+        if let Err(err) = serial_pump.ensure_live() {
+            result = Err(err);
+        }
     }
     let _ = qemu.kill();
     let _ = qemu.wait();
@@ -6917,6 +6923,7 @@ fn child_handoff_requires_one_matching_fault() {
 fn check_child_spawn(
     log_path: &Path,
     qemu: &mut Child,
+    pump: &trace_capture::Pump,
     timeout: Duration,
     short: bool,
     late_write: bool,
@@ -6988,7 +6995,7 @@ fn check_child_spawn(
     }
     wait_for_all_markers_unless(
         log_path,
-        Some("[child-spawn-parent] FAIL"),
+        Some((pump, "[child-spawn-parent] FAIL")),
         &required,
         timeout,
         qemu,
@@ -7221,7 +7228,9 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
                 .map(|(slot, log, pump, mut child)| {
                     scope.spawn(move || {
                         let start = Instant::now();
-                        let result = check_child_spawn(&log, &mut child, timeout, short, false);
+                        let result =
+                            check_child_spawn(&log, &mut child, &pump, timeout, short, false);
+                        let result = result.and_then(|value| pump.ensure_live().map(|()| value));
                         drop(child);
                         let result = pump.finish().and(result);
                         let mut row = serde_json::json!({"wave":wave,"slot":slot,
@@ -7950,7 +7959,7 @@ fn wait_for_all_markers(
 
 fn wait_for_all_markers_unless(
     log_path: &Path,
-    failure: Option<&str>,
+    probe: Option<(&trace_capture::Pump, &str)>,
     markers: &[&str],
     timeout: Duration,
     qemu: &mut Child,
@@ -7962,6 +7971,9 @@ fn wait_for_all_markers_unless(
 
     loop {
         ensure_qemu_running(qemu, "waiting for required runtime evidence")?;
+        if let Some((pump, _)) = probe {
+            pump.ensure_live()?;
+        }
         if start.elapsed() >= timeout {
             let missing: Vec<&str> = markers
                 .iter()
@@ -7977,7 +7989,7 @@ fn wait_for_all_markers_unless(
 
         file.seek(SeekFrom::Start(offset))?;
         let mut raw = Vec::new();
-        let bytes_read = if failure.is_some() {
+        let bytes_read = if probe.is_some() {
             trace_capture::read_chunk(&mut file, offset, &mut raw)?
         } else {
             file.read_to_end(&mut raw)?
@@ -7985,7 +7997,7 @@ fn wait_for_all_markers_unless(
         if bytes_read > 0 {
             offset += bytes_read as u64;
             accumulated.push_str(&String::from_utf8_lossy(&raw));
-            if let Some(marker) = failure {
+            if let Some((_, marker)) = probe {
                 if let Some((_, detail)) = accumulated.split_once(marker) {
                     anyhow::bail!("{marker}{}", detail.lines().next().unwrap_or_default());
                 }

@@ -80,9 +80,11 @@ fn boot(stage: &Path, log: &Path, cpu: ArmTcg, timeout: Duration) -> Result<Valu
         false,
         false,
     )?);
-    let (_, direct) = check_child_spawn(log, &mut board, timeout, false, false)?;
+    let result = check_child_spawn(log, &mut board, &pump, timeout, false, false);
+    let result = result.and_then(|value| pump.ensure_live().map(|()| value));
     drop(board);
     pump.finish()?;
+    let (_, direct) = result?;
     let serial = super::trace_capture::read(log)?;
     final_timing(&serial, direct)
 }

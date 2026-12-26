@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Capture worker experiments](dec25/trace-pump/README.md) found that
+separating worker affinity or coalescing reads did not reliably meet
+cost limits. Live probes now reject a stopped capture worker. With
+the ordinary transport, 30 boots met deadlines and only two met
+every cost limit. Issue #492 remains open.
+
 [Bounded PL011 capture](dec25/trace-tmpfs/README.md) caps each standalone
 child probe at 1 MiB of serial data. File and socket receipts cannot
 qualify together. Nine of 30 bounded boots met every cost limit.

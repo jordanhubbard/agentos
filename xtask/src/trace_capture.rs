@@ -56,6 +56,37 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn early_eof_and_io_failure_both_stop_live_checks() -> Result<()> {
+        for failed in [false, true] {
+            let (release, wait) = std::sync::mpsc::channel();
+            let pump = Pump(Some(std::thread::spawn(move || {
+                wait.recv().unwrap();
+                if failed {
+                    Err(std::io::Error::other("capture write failed"))
+                } else {
+                    Ok(())
+                }
+            })));
+            pump.ensure_live()?;
+            release.send(())?;
+            let start = std::time::Instant::now();
+            while pump.ensure_live().is_ok() {
+                assert!(start.elapsed().as_secs() < 5);
+                std::thread::yield_now();
+            }
+            if failed {
+                assert_eq!(
+                    pump.finish().unwrap_err().to_string(),
+                    "capture write failed"
+                );
+            } else {
+                pump.finish()?;
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn write_chunk(
@@ -76,6 +107,21 @@ pub(super) fn write_chunk(
 pub(crate) struct Pump(pub(super) Option<std::thread::JoinHandle<std::io::Result<()>>>);
 
 impl Pump {
+    // EOF is expected after board teardown. While collecting evidence
+    // it means we could miss a subsequent failure marker. Keep the
+    // handle for finish() so a worker error still reaches the caller.
+    pub(super) fn ensure_live(&self) -> Result<()> {
+        let worker = self
+            .0
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("missing serial capture worker"))?;
+        ensure!(
+            !worker.is_finished(),
+            "serial capture ended before board shutdown"
+        );
+        Ok(())
+    }
+
     pub(super) fn finish(self) -> Result<()> {
         if let Some(worker) = self.0 {
             worker
