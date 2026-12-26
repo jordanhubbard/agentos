@@ -20,6 +20,10 @@ int pool_main(void) {
     }
     for (uint32_t i = 0; i < n; ++i)
       input[i] = 0x9e3779b9u * i + 13u;
+#ifdef CM5_POOL_TEST
+    if (getenv("CM5_CHANGED_INPUT"))
+      input[0] ^= 1;
+#endif
     for (unsigned step = 0; step < 3; ++step) {
       pool_map(step == 0 ? CPU_ONLY : CPU_THEN_COMPUTE,
                step == 2 ? NULL : input, output, n);

@@ -663,13 +663,13 @@ qualification-cm5-pool: build-cm5-pool
 	done
 
 # Individually authenticated Linux workers, no MPI launcher required.
-CM5_NETWORK = tools/cm5-pool/network.c $(CM5_COMMON)
+CM5_NETWORK = tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_COMMON)
 CM5_NET_CC = $(CC) -std=c11 -Wall -Wextra -Werror -O2 -fopenmp
 .PHONY: build-cm5-network qualification-cm5-network
 build-cm5-network:
 	@mkdir -p "$(CM5_LAB)"
 	$(CM5_NET_CC) $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net"
-	$(CM5_NET_CC) tools/cm5-pool/network.c $(CM5_RUNTIME) tools/cm5-pool/mandelbrot.c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-field"
+	$(CM5_NET_CC) tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/mandelbrot.c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-field"
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/mandelbrot.spvasm -o "$(CM5_LAB)/mandelbrot.spv"
 	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/mandelbrot.spv"
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"

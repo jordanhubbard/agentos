@@ -140,8 +140,8 @@ Only a complete matched reply reaches the application array. A broken
 connection or 30-second tile timeout discards the partial buffer and
 permits one retry from the original input on another supervisor. Frames
 are bounded and writes have a three-second deadline. Workers exit after
-120 seconds without a request. There is no persistent coordinator
-recovery. A partition can leave the old computation running. Use only
+120 seconds without a request. Optional local checkpoints support manual
+restart. A partition can leave the old computation running. Use only
 pure tasks, never writes to shared external resources.
 
 The peer's executable digest and boot ID are self-reported. They catch
@@ -201,3 +201,42 @@ tiles repeat resource checks and still need output verification. No device
 or CPU time remains reserved after the probe. Four participating threads
 can share cores. A trusted peer can misrepresent its environment.
 See [admission tests](../../docs/qualification/dec25/cm5-admission/).
+
+## Recovering a network coordinator
+
+For a deterministic application, create a fresh private local directory
+for each job and keep its path with the launch parameters. For example,
+on the coordinator with an operator-owned local scratch directory use
+
+    job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
+    printf '%s\n' "$job"
+    CM5_CHECKPOINT="$job" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+Use the matching worker commands with software and affine.spv. Each
+worker still needs its own credentials. Checkpointing defaults to off.
+On coordinator failure stop any surviving workers, restart the coordinator
+on the same Linux boot with the same job path and parameters, and start
+all six workers again. The application entry point runs again. Keep all
+external effects out of the replayed code. Expect repeated progress output.
+Use a fresh directory to restart from scratch. Preserve a rejected
+directory for diagnosis. Never share one across jobs or tenants.
+
+The [checkpoint implementation](checkpoint.c) takes an exclusive advisory
+directory lock. Each complete reply gets a SHA-256 checksum covering the
+coordinator profile (including boot ID, executable and shader), input,
+stage, map sequence, tile range and result. A temporary anonymous inode
+is synced, linked without replacement and the directory synced before
+retiring the tile. A missing tile runs again. Invalid tiles abort the job.
+The filesystem must support O_TMPFILE, hard links and directory fsync.
+The coordinator needs procfs. Use a trusted filesystem with space for
+four bytes per output word and 32 bytes per tile plus filesystem overhead
+across all maps. Retention and cleanup belong to the operator.
+
+The lock only coordinates cooperating processes using that directory.
+Local storage contains plaintext outputs. Checksums detect accidental
+damage and incompatible replay. A malicious writer could replace data
+and recompute checksums. Completed replies are stored before application
+validation, so repeat result checks on replay. Synchronous disk writes
+can delay other connections and trigger deadlines. This scheme provides
+neither host failover nor protection against duplicate external effects.
+See the [fault tests](../../docs/qualification/dec25/cm5-recovery/).

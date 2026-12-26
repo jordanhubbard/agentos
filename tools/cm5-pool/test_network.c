@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -13,6 +15,7 @@ static pid_t pids[20];
 static unsigned children;
 static const char *bin, *shader, *keys, *scenario;
 static char port[12];
+static char checkpoint[4096];
 #define ASSERT(x)                                                              \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -43,6 +46,21 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!freopen(log, "w", stdout) || dup2(1, 2) < 0)
       _exit(99);
     unsetenv("CM5_SUPERVISOR_FAULT");
+    unsetenv("CM5_CHECKPOINT");
+    unsetenv("CM5_CRASH_COORDINATOR");
+    unsetenv("CM5_CHANGED_INPUT");
+    if (!slot && checkpoint[0]) {
+      if (!strcmp(scenario, "storage")) {
+        struct rlimit size = {4096, 4096};
+        ASSERT(signal(SIGXFSZ, SIG_IGN) != SIG_ERR &&
+               !setrlimit(RLIMIT_FSIZE, &size));
+      }
+      ASSERT(!setenv("CM5_CHECKPOINT", checkpoint, 1));
+      if (!strcmp(scenario, "crash"))
+        ASSERT(!setenv("CM5_CRASH_COORDINATOR", "1", 1));
+      if (!strcmp(scenario, "changed"))
+        ASSERT(!setenv("CM5_CHANGED_INPUT", "1", 1));
+    }
     if (fault)
       setenv("CM5_SUPERVISOR_FAULT", fault, 1);
     if (!strcmp(label, "no-icd") || !strcmp(program, "-"))
@@ -109,12 +127,16 @@ static void verify_distribution(const char *file, int failed, int rejoin,
     ASSERT(map == seen + 1 && tiles == (maps == 9 && map <= 3 ? 6u : 24u));
     ASSERT(retries == (unsigned)(failed && map == 5));
     unsigned total = 0;
+    int resume = !strcmp(scenario, "resume");
+    unsigned reused = resume ? (map < 5 ? tiles : map == 5 ? 3 : 0) : 0;
     for (unsigned i = 0; i < 6; ++i) {
       int absent = failed && i == 1 && (map == 5 || (map > 5 && !rejoin));
+      if (reused == tiles)
+        absent = 1;
       ASSERT(c[i] <= tiles && (c[i] == 0) == absent);
       total += c[i];
     }
-    ASSERT(total == tiles);
+    ASSERT(total + reused == tiles);
     ++seen;
   }
   fclose(f);
@@ -132,6 +154,10 @@ static void run(const char *name, int rejoin, int stale) {
   unsigned server =
       launch("root", wrong ? "worker-0" : "coordinator", NULL, NULL, shader);
   wait_for("\"port\":");
+  if (!strcmp(name, "crash")) {
+    expect(launch("second", "coordinator", NULL, NULL, shader), 2);
+    ASSERT(occurrences("second", "flock") == 1);
+  }
   FILE *f = fopen(file, "r");
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
   fclose(f);
@@ -186,6 +212,26 @@ static void run(const char *name, int rejoin, int stale) {
       expect(workers[i], 2);
     goto passed;
   }
+  if (!strcmp(name, "crash")) {
+    expect(server, 137);
+    ASSERT(matches("\"pending\":0") == 3);
+    ASSERT(matches("\"verified\":true") == 4 && matches("\"resume\":5,") == 1);
+    cleanup();
+    goto passed;
+  }
+  if (!strcmp(name, "corrupt") || !strcmp(name, "changed")) {
+    expect(server, 2);
+    ASSERT(matches("checkpoint rejected !memcmp") == 1 && !matches("verified"));
+    cleanup();
+    goto passed;
+  }
+  if (!strcmp(name, "storage")) {
+    expect(server, 2);
+    ASSERT(matches("checkpoint rejected") == 1 && matches("fwrite") == 1 &&
+           matches("\"verified\":true") == 3);
+    cleanup();
+    goto passed;
+  }
   if (stale) {
     expect(server, 2);
     ASSERT(matches("pool stopped at !memcmp") &&
@@ -231,11 +277,22 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("\"verified\":true") == 9 && !matches("\"verified\":false"));
     ASSERT(matches("\"maps\":9,\"status\":0") == 1);
     verify_distribution(file, failed, rejoin, 9);
+    if (!strcmp(name, "resume"))
+      ASSERT(matches("\"resume\":5,\"restored\":3,\"pending\":21") == 1);
   }
 passed:
   children = 0;
   printf("{\"scenario\":\"%s\",\"passed\":true}\n", name);
   fflush(stdout);
+}
+static void flip_word(void) {
+  char path[4200];
+  snprintf(path, sizeof(path), "%s/map-1-offset-0.tile", checkpoint);
+  FILE *f = fopen(path, "r+b");
+  ASSERT(f && !fseek(f, 32, SEEK_SET));
+  int c = fgetc(f);
+  ASSERT(c != EOF && !fseek(f, 32, SEEK_SET) && fputc(c ^ 1, f) != EOF &&
+         !fclose(f));
 }
 int main(int argc, char **argv) {
   ASSERT(argc == 4);
@@ -250,11 +307,23 @@ int main(int argc, char **argv) {
   bin = "./pool-net";
   run("ordinary", 0, 0);
   run("wrong-server", 0, 0);
-  run("missing", 0, 0);
   bin = argv[1];
+  ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
+         (int)sizeof(checkpoint));
+  ASSERT(!mkdir(checkpoint, 0700));
+  run("storage", 0, 0);
+  run("crash", 0, 0);
+  run("changed", 0, 0);
+  flip_word();
+  run("corrupt", 0, 0);
+  flip_word();
+  run("resume", 0, 0);
+  checkpoint[0] = 0;
   run("rejoin", 1, 0);
   run("degraded", 0, 0);
   run("stale", 0, 1);
   run("pause", 0, 0);
+  bin = "./pool-net";
+  run("missing", 0, 0);
   return 0;
 }

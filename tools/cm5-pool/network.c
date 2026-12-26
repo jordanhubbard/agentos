@@ -2,6 +2,7 @@
 // Trusted Linux compute lab. Each connection belongs to one worker.
 // No executable, path, command or shader code is accepted over the network.
 #define _GNU_SOURCE
+#include "checkpoint.h"
 #include "pool.h"
 #include "queue.h"
 #include <arpa/inet.h>
@@ -259,9 +260,16 @@ static void progress(struct work_queue *q, unsigned i, uint32_t *output) {
       if (!status)
         need += s->h[LENGTH] * 4;
       if (p->used == need) {
-        if (!status)
+        if (!status) {
           memcpy(output + s->h[OFFSET], p->reply + HEADER_WORDS + 1,
                  need - header);
+          checkpoint_save(s->h, output);
+#ifdef CM5_POOL_TEST
+          if (generation == 5 && q->done == 2 &&
+              getenv("CM5_CRASH_COORDINATOR"))
+            raise(SIGKILL);
+#endif
+        }
         CHECK(retire_tile(q, s, !status));
         return;
       }
@@ -293,6 +301,8 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   CHECK(++generation);
   struct work_queue q;
   partition(&q, generation, count);
+  checkpoint_restore(&q, stage, count, input, output, &identity,
+                     sizeof(identity));
   while (q.done < q.tiles) {
     struct pollfd fds[POOL_NODES];
     int64_t limit = now() + DEADLINE;
@@ -426,6 +436,7 @@ int main(int argc, char **argv) {
   CHECK(inet_pton(AF_INET, argv[2], &addr.sin_addr) == 1);
   int rc;
   if (server) {
+    checkpoint_open(getenv("CM5_CHECKPOINT"));
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));
     socklen_t len = sizeof(addr);

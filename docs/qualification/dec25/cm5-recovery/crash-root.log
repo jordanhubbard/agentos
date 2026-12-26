@@ -1,0 +1,20 @@
+{"port":49865}
+joined 0 after map 0
+joined 1 after map 0
+joined 4 after map 0
+joined 5 after map 0
+joined 3 after map 0
+joined 2 after map 0
+{"resume":1,"restored":6,"pending":0}
+{"map":1,"tiles":6,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"resume":2,"restored":6,"pending":0}
+{"map":2,"tiles":6,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"compute","generated":false,"words":24,"verified":true}
+{"resume":3,"restored":6,"pending":0}
+{"map":3,"tiles":6,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"compute","generated":true,"words":24,"verified":true}
+{"resume":4,"restored":0,"pending":24}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"stage":"cpu","generated":false,"words":196613,"verified":true}
+{"resume":5,"restored":0,"pending":24}
