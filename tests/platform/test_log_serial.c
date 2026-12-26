@@ -367,6 +367,43 @@ static void check_fragment_handoff(void)
     puts("PASS: 254 fragment boundaries across clients and ambiguous drain receipt");
 }
 
+/* Both producers have unread bytes after each of two turn boundaries.
+ * A cached tag or prefetched word must survive the other producer using
+ * the same serial slot. Move both records across the physical ring end. */
+static void check_interleaved_turns(void)
+{
+#define LEFT(s) "\033[36m[log_drain]\033[0m " s "\n"
+#define RIGHT(s) "\033[36m[unknown]\033[0m " s "\n"
+    static const char expected[] =
+        LEFT("a") LEFT("b") LEFT("c") LEFT("d")
+        RIGHT("1") RIGHT("2") RIGHT("3") RIGHT("4")
+        LEFT("abcdefgh?") LEFT("f") LEFT("g") LEFT("h")
+        RIGHT("12345678?") RIGHT("6") RIGHT("7") RIGHT("8")
+        LEFT("xyz") RIGHT("987");
+#undef LEFT
+#undef RIGHT
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    assert(serial_ready && serial_slot == 1);
+    assert(get_or_create_ring_state(13, 0));
+    assert(get_or_create_ring_state(999, 1));
+    ld_ring_header_t *left = (void *)rings;
+    ld_ring_header_t *right = (void *)(rings + RING_SIZE);
+    for (unsigned i = 0; i < RING_BUF_SIZE; ++i) {
+        left->head = left->tail = i;
+        right->head = right->tail = RING_BUF_SIZE - 1 - i;
+        append_ring(0, "a\nb\nc\nd\nabcdefgh\177\nf\ng\nh\nxyz\n");
+        append_ring(1, "1\n2\n3\n4\n12345678\033\n6\n7\n8\n987\n");
+        output_len = write_calls = 0;
+        drain_all();
+        assert(left->head == left->tail && right->head == right->tail);
+        assert(write_calls == 18 && output_len == sizeof(expected) - 1);
+        assert(!memcmp(output, expected, output_len));
+    }
+    puts("PASS: two tagged producers across three turns at all 4080 ring offsets");
+}
+
 static void check_port_labels(void)
 {
     setup();
@@ -389,6 +426,7 @@ static void check_port_labels(void)
 int main(void)
 {
     check_port_labels();
+    check_interleaved_turns();
     check_byte_lanes();
     check_fragment_handoff();
     check_concurrent_drain();

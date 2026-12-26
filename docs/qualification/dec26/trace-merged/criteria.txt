@@ -1,0 +1,8 @@
+Compare cached producer labels plus aligned scanning to the stock collector.
+Keep serialized acknowledgements, loss and fragment handling, deadlines,
+authority, schedule and 64 ordered decisions unchanged. Require host byte
+comparisons, rejection of corrupted control handling and a QEMU ring test.
+Run stock merged merged stock stock merged. Retain all failures. Require
+100 generations per boot and all three merged boots below 5% median rate
+loss and 10% p99 increase separately for direct, batch and combined before
+a 30-boot campaign. Unqualified trials must stay outside production.

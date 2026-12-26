@@ -419,6 +419,15 @@ fn replay_exact() -> Result<()> {
     ])
 }
 
+#[test]
+#[ignore = "requires paired label cache and printable scan captures"]
+fn replay_merged() -> Result<()> {
+    let loader = "de97a022f018155c98dc71b2ee6acd54e54b1eeef1b77c346620b390c58efd6f";
+    let stock = "c8c4494bc3d9551f461ce7682cfaca6fa1a1f93f137fb56a6c9bb5651d816c7b";
+    let merged = "65f2e75b94b20d31dcdfaf0d1efe81213fb3c5c94d2bb87a99b7e195c996ff44";
+    replay_pinned([("stock", loader, stock), ("merged", loader, merged)])
+}
+
 // Homogeneity alone allows replacing every loader in one triplet.
 fn replay_pinned(builds: [(&str, &str, &str); 2]) -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
