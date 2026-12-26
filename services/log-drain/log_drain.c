@@ -915,6 +915,25 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
     if (log_drain_rings_vaddr) init_rings();
 #endif
 
+#ifdef AGENTOS_LOG_RING_TEST
+    /* Qualification only. Reuse one badge and one slot, then allow
+     * normal startup to reopen raw port zero. */
+    const uint32_t ports[] = { 1, 9, 10, 99, 100, 110, UINT32_MAX };
+    for (unsigned j = 0; j < sizeof(ports) / sizeof(ports[0]); ++j) {
+        sel4_msg_t open = {.opcode = MSG_SERIAL_OPEN, .length = 4}, rep = {0};
+        data_wr32(open.data, 0, ports[j]);
+        if (!serial_output_call(&open, &rep) || rep.opcode != SEL4_ERR_OK ||
+            rep.length != 8 || data_rd32(rep.data, 0) != SERIAL_OK) return;
+        serial_slot = data_rd32(rep.data, 4);
+        if (serial_slot >= SERIAL_MAX_CLIENTS || !uart_emit("port probe\n")) return;
+        sel4_msg_t close = {.opcode = MSG_SERIAL_CLOSE, .length = 4};
+        data_wr32(close.data, 0, serial_slot);
+        sel4_call(g_serial_ep, &close, &rep);
+        if (rep.opcode != SEL4_ERR_OK || rep.length != 4 ||
+            data_rd32(rep.data, 0) != SERIAL_OK) return;
+        serial_slot = (uint32_t)-1;
+    }
+#endif
     uart_puts("[log_drain] starting — agentOS log drain\n");
 #ifdef AGENTOS_LOG_RING_TEST
     if (!serial_ready || unconfirmed) return;

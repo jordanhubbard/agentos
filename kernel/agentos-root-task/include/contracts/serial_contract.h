@@ -73,7 +73,7 @@ _Static_assert(SERIAL_SHMEM_SLOT_STRIDE * SERIAL_MAX_CLIENTS == SERIAL_TRANSFER_
 /* ─── Request structs ────────────────────────────────────────────────────── */
 
 struct serial_req_open {
-    uint32_t port_id;           /* 0 = first/only UART */
+    uint32_t port_id;           /* PL011: 0 raw, else caller-selected [portN] in decimal */
 };
 
 struct serial_req_close {

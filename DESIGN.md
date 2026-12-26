@@ -250,6 +250,9 @@ The deployed VMM cannot export an individual guest to another host.
 The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds blocked flag reads, reports partial FIFO acceptance and preserves configuration on a busy timeout. Serial enqueue does not guarantee delivery.
 The Arm serial service gets 5 ms per 500 ms. The [ordinary child test](docs/qualification/dec25/trace-ordinary/README.md) gives its requester 2.5 ms per 250 ms. Each retains 1% with a separate scheduling context. Explicit receiver and pressure profiles keep their own reservations.
 The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
+The [PL011 virtual port label](docs/qualification/dec26/serial-labels/)
+shows the full decimal port number on nonzero ports. Port zero remains
+raw. Neither label nor payload proves sender identity.
 The PL011 service now binds each open slot to the full caller badge and
 checks [the full IPC header](docs/qualification/dec24/serial-header/README.md) before dispatch. Arm diagnostic clients share
 the output stream. Each has its own [staging page](docs/qualification/dec24/serial-pages/README.md).

@@ -5,6 +5,28 @@
 #define SERIAL_PD_TEST_PUTC log_serial_capture
 #include "../../services/serial-mux/serial_pd.c"
 
+void log_serial_driver_port(uint32_t port)
+{
+    sel4_msg_t req = {.opcode = MSG_SERIAL_OPEN, .length = 4}, rep = {0};
+    const sel4_badge_t owner = SERIAL_TRANSFER_BADGE(0);
+    test_policy.clients = 1;
+    data_wr32(req.data, 0, port);
+    assert(serial_pd_dispatch_one(owner, &req, &rep) == SEL4_ERR_OK);
+    assert(rep.length == 8 && data_rd32(rep.data, 4) == 0);
+    req.opcode = MSG_SERIAL_WRITE;
+    req.length = 8;
+    data_wr32(req.data, 0, 0);
+    data_wr32(req.data, 4, 2);
+    assert(serial_pd_dispatch_one(owner, &req, &rep) == SEL4_ERR_OK);
+    assert(rep.length == 8 && data_rd32(rep.data, 4) == 2);
+    req.opcode = MSG_SERIAL_STATUS;
+    req.length = 4;
+    assert(serial_pd_dispatch_one(owner, &req, &rep) == SEL4_ERR_OK);
+    assert(rep.length == 20 && data_rd32(rep.data, 12) == 2);
+    req.opcode = MSG_SERIAL_CLOSE;
+    assert(serial_pd_dispatch_one(owner, &req, &rep) == SEL4_ERR_OK);
+}
+
 void log_serial_driver_check_owners(void)
 {
     const sel4_badge_t first = SERIAL_TRANSFER_BADGE(1), second = SERIAL_TRANSFER_BADGE(2);

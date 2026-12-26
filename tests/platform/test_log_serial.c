@@ -367,8 +367,28 @@ static void check_fragment_handoff(void)
     puts("PASS: 254 fragment boundaries across clients and ambiguous drain receipt");
 }
 
+static void check_port_labels(void)
+{
+    setup();
+    memcpy(shared, "x\n", 2);
+    for (unsigned i = 0; i <= 65536; ++i) {
+        uint32_t port = i == 65536 ? UINT32_MAX : i;
+        char expected[32] = "x\n";
+        if (port) snprintf(expected, sizeof(expected), "[port%u] x\n", port);
+        output_len = 0;
+        log_serial_driver_port(port);
+        if (output_len != strlen(expected) || memcmp(output, expected, output_len)) {
+            fprintf(stderr, "port %u expected %sreceived %.*s", port, expected,
+                    (int)output_len, output);
+            assert(0);
+        }
+    }
+    puts("PASS: PL011 decimal ports 0..65535 and UINT32_MAX, payload count and slot reuse");
+}
+
 int main(void)
 {
+    check_port_labels();
     check_byte_lanes();
     check_fragment_handoff();
     check_concurrent_drain();

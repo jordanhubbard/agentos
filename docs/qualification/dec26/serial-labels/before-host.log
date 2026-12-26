@@ -1,0 +1,3 @@
+port 1 expected [port1] x
+received [port10] x
+before: tests/platform/test_log_serial.c:383: check_port_labels: Assertion `0' failed.

@@ -108,6 +108,9 @@ allocates a 4 KiB page per allowlisted PD and reserves badge zero for its
 own page. The driver can access all pages. Root supplies a read-only policy
 for its sparse page bank, input and baud changes. Protect descriptor names
 and minting of endpoint caps. Delegating the same badge would share identity.
+The [decimal port label](qualification/dec26/serial-labels/) is caller-selected.
+Two clients may select the same number. Raw writes can imitate any banner.
+Only the endpoint badge binds the slot to its owner.
 Ordinary diagnostic clients may write but cannot subscribe to UART input
 or reconfigure the port. The IRQ test parent gets input and the contract
 runner gets both operations in their respective test images.

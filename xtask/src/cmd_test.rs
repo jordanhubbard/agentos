@@ -3549,6 +3549,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     {
         result = result.and_then(|marker| {
             let serial = std::fs::read_to_string(&log_path)?;
+            log_recovery::verify_ports(&serial)?;
             log_recovery::verify(&serial)?;
             if args.assert_log_rings && std::env::var("AOS_LOG_FAIRNESS").as_deref() == Ok("1") {
                 log_recovery::verify_fairness(&serial)?;

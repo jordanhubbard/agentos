@@ -4,6 +4,26 @@ const TAG: &str = "\x1b[36m[operator_session]\x1b[0m ";
 const LOSS: &str = "producer reports incomplete writes=0x00000001";
 const CLEAN: &str = "clean record after loss";
 
+/// Only current lab images exercise virtual ports before raw collector startup.
+pub(super) fn verify_ports(serial: &str) -> anyhow::Result<()> {
+    let startup = "[log_drain] starting — agentOS log drain";
+    let mut lines = serial
+        .lines()
+        .filter(|line| line.contains("port probe") || line.contains(startup));
+    for port in [1, 9, 10, 99, 100, 110, u32::MAX] {
+        let expected = format!("[port{port}] port probe");
+        ensure!(
+            lines.next() == Some(expected.as_str()),
+            "incorrect serial label for port {port}"
+        );
+    }
+    ensure!(
+        lines.next() == Some(startup) && lines.next().is_none(),
+        "missing raw startup or repeated port probe"
+    );
+    Ok(())
+}
+
 /// Apply after QEMU exits so a duplicate after the readiness marker also fails.
 pub(super) fn verify(serial: &str) -> anyhow::Result<()> {
     const NOTICE: &str = "[log_drain] unconfirmed serial messages=0x00000001";
@@ -108,6 +128,26 @@ pub(super) fn verify_fairness(serial: &str) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn port_labels() {
+        let raw = "[log_drain] starting — agentOS log drain";
+        let mut serial = String::new();
+        for n in ["1", "9", "10", "99", "100", "110", "4294967295"] {
+            serial.push_str(&format!("[port{n}] port probe\r\n"));
+        }
+        serial.push_str(raw);
+        verify_ports(&serial).unwrap();
+        for bad in [
+            serial.replace("[port1]", "[port10]"),
+            serial.replace("[port110]", "t10]"),
+            serial.replace("4294967295", "95"),
+            serial.replace(raw, &format!("[port0] {raw}")),
+            format!("{serial}\n[port1] port probe"),
+        ] {
+            assert!(verify_ports(&bad).is_err());
+        }
+    }
 
     #[test]
     fn peer_turn() {

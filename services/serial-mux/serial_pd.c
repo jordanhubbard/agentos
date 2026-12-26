@@ -412,19 +412,15 @@ static bool pl011_put_banner(uint32_t port_id, uint32_t *remaining)
 {
     if (port_id == 0) return true;
 
-    char buf[11] = "[port00] ";
-    uint32_t n = port_id;
-    if (n > 9) {
-        buf[5] = (char)('0' + (n / 10) % 10);
-        buf[6] = (char)('0' + (n % 10));
-        buf[7] = ']';
-        buf[8] = ' ';
-        buf[9] = '\0';
-        return pl011_puts(buf + 4, remaining);
-    } else {
-        buf[5] = (char)('0' + n);
-        return pl011_puts(buf, remaining);
-    }
+    /* Ten decimal digits suffice for every uint32_t. Keep one polling
+     * budget across the entire prefix and payload. */
+    char suffix[13] = {[10] = ']', [11] = ' '};
+    unsigned start = 10;
+    do {
+        suffix[--start] = (char)('0' + port_id % 10);
+        port_id /= 10;
+    } while (port_id);
+    return pl011_puts("[port", remaining) && pl011_puts(suffix + start, remaining);
 }
 
 /* ── RX ring helpers ─────────────────────────────────────────────────────── */
