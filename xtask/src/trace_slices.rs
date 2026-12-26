@@ -3,7 +3,9 @@
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
-const MARKER: &str = "[child-spawn-parent] lab batch slices v1";
+#[cfg(test)]
+const LEGACY: &str = "[child-spawn-parent] lab batch slices v1";
+const MARKER: &str = "[child-spawn-parent] lab batch slices v2";
 const PREFIX: [&str; 2] = ["plain-slices ", "traced-slices "];
 
 pub(super) fn enabled() -> bool {
@@ -11,10 +13,28 @@ pub(super) fn enabled() -> bool {
 }
 
 pub(super) fn check(log: &str, required: bool) -> Result<Option<Value>> {
+    parse(log, required, MARKER)
+}
+
+#[cfg(test)]
+pub(super) fn replay(log: &str) -> Result<Option<Value>> {
+    parse(
+        log,
+        true,
+        if log.lines().any(|l| l == LEGACY) {
+            LEGACY
+        } else {
+            MARKER
+        },
+    )
+}
+
+fn parse(log: &str, required: bool, marker: &str) -> Result<Option<Value>> {
     let mut rows = log.lines().filter(|l| {
         l.contains("batch slices")
             || l.contains("plain-slices")
             || l.contains("traced-slices")
+            || l.contains("signal-slices")
             || l.starts_with("batch-ticks ")
     });
     if !required {
@@ -24,12 +44,15 @@ pub(super) fn check(log: &str, required: bool) -> Result<Option<Value>> {
         );
         return Ok(None);
     }
-    ensure!(rows.next() == Some(MARKER), "missing batch slice marker");
+    ensure!(rows.next() == Some(marker), "missing batch slice marker");
     let (plain, traced) = super::timing_rows(log, "batch-ticks ")?;
     let mut stats = vec![];
     let mut totals = [[0u64; 5]; 2];
     let mut longest = [[0u32; 5]; 2];
     let mut long = [[0u32; 5]; 2];
+    let mut tail = [0u64; 3];
+    let mut peak = [0u32; 3];
+    let mut stalls = [0u32; 3];
     for i in 0..100 {
         ensure!(
             rows.next().is_some_and(|s| s.starts_with("batch-ticks ")),
@@ -60,11 +83,42 @@ pub(super) fn check(log: &str, required: bool) -> Result<Option<Value>> {
                 longest[mode][k] = longest[mode][k].max(ticks);
                 long[mode][k] += u32::from(ticks >= 1_562_500);
             }
+            if mode == 1 && marker == MARKER {
+                let signal = rows
+                    .next()
+                    .and_then(|s| s.strip_prefix("signal-slices "))
+                    .context("missing Signal timing")?
+                    .split(' ')
+                    .map(str::parse::<u32>)
+                    .collect::<Result<Vec<_>, _>>()?;
+                let &[generation, entry, exit] = signal.as_slice() else {
+                    anyhow::bail!("wrong Signal field count");
+                };
+                ensure!(
+                    generation as usize == i + 1
+                        && fields[4] <= entry
+                        && entry < exit
+                        && exit <= total,
+                    "invalid Signal timing"
+                );
+                for (k, ticks) in [entry - fields[4], exit - entry, total - exit]
+                    .into_iter()
+                    .enumerate()
+                {
+                    tail[k] += u64::from(ticks);
+                    peak[k] = peak[k].max(ticks);
+                    stalls[k] += u32::from(ticks >= 1_562_500);
+                }
+            }
         }
     }
     ensure!(rows.next().is_none(), "extra batch slice data");
     for mode in 0..2 {
         stats.push(json!({"traced":mode,"total_ticks":totals[mode],"max_ticks":longest[mode],"at_least_25_ms":long[mode]}));
+    }
+    if marker == MARKER {
+        stats[1]["tail"] = json!({"phases":["append","signal_to_resume","after_resume"],
+            "total_ticks":tail,"max_ticks":peak,"at_least_25_ms":stalls});
     }
     Ok(Some(stats.into()))
 }
@@ -75,11 +129,35 @@ mod tests {
 
     #[test]
     fn ordered_checked_slices() -> Result<()> {
-        let mut rows = format!("{MARKER}\n");
+        let mut rows = format!("{LEGACY}\n");
         for i in 1..=100 {
             rows.push_str(&format!("batch-ticks {i} 1562510 1562512\nplain-slices {i} 1562500 1562501 1562503 1562510\ntraced-slices {i} 1 3 7 12\n"));
         }
-        let report = check(&rows, true)?.unwrap();
+        assert!(check(&rows, true).is_err());
+        let report = replay(&rows)?.unwrap();
+        assert!(report[1].get("tail").is_none());
+        rows = rows.replace(LEGACY, MARKER);
+        for i in 1..=100 {
+            let sample = format!("traced-slices {i} 1 3 7 12\n");
+            rows = rows.replace(&sample, &format!("{sample}signal-slices {i} 15 1562510\n"));
+        }
+        let split = check(&rows, true)?.unwrap();
+        assert_eq!(
+            split[1]["tail"]["total_ticks"],
+            json!([300, 156249500, 200])
+        );
+        assert_eq!(split[1]["tail"]["max_ticks"], json!([3, 1562495, 2]));
+        for bad in [
+            "",
+            "signal-slices 2 15 17",
+            "signal-slices 1 11 17",
+            "signal-slices 1 15 15",
+            "signal-slices 1 15 1562513",
+            "signal-slices 1 15 17 20",
+        ] {
+            assert!(check(&rows.replacen("signal-slices 1 15 1562510", bad, 1), true).is_err());
+        }
+        assert!(check("signal-slices 1 2 3", false).is_err());
         assert_eq!(
             report[0]["total_ticks"],
             json!([156250000, 100, 200, 700, 0])

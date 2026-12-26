@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Service period and drain latency](dec25/trace-service-period/README.md)
+found 91 of 95 long post-decision phases after Signal returned. Neither
+shorter serial periods nor polling before yield met every cost limit.
+
 [Requester admission](dec25/trace-scaled/README.md) identified 21 long
 returns, all with requester queueing after reply transfer. A longer
 requester period and larger refill list passed direct costs in three

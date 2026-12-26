@@ -327,6 +327,7 @@ static void stalled_drain(sel4_msg_t *req)
 #ifdef AGENTOS_TRACE_SLICES
 _Static_assert(AOS_CHILD_BATCH_SIZE == 64, "four groups of sixteen");
 static uint64_t slices[AOS_CHILD_GENERATIONS][2][4];
+static uint32_t signal_slices[AOS_CHILD_GENERATIONS][2];
 
 static void report_slices(unsigned generation, unsigned traced)
 {
@@ -510,6 +511,11 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
                 fail("[child-spawn-parent] FAIL paired trace drain deadline\n");
             }
             drain_ticks[generation - 1] = (uint32_t)delay;
+#ifdef AGENTOS_TRACE_SLICES
+            /* Reuse the deadline probes after the timed interval ends. */
+            signal_slices[generation - 1][0] = (uint32_t)(wake - start);
+            signal_slices[generation - 1][1] = (uint32_t)(resumed - start);
+#endif
         }
 #endif
         if (!elapsed || elapsed >= AOS_CHILD_PEER_HZ) {
@@ -1309,6 +1315,13 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #ifdef AGENTOS_TRACE_SLICES
         report_slices(i + 1u, 0);
         report_slices(i + 1u, 1);
+        begin_numeric_row(AOS_CHILD_SIGNAL_SLICES);
+        decimal(i + 1u);
+        for (unsigned k = 0; k < 2; ++k) {
+            serial_log_putc(&log_channel, ' ');
+            decimal(signal_slices[i][k]);
+        }
+        serial_log_putc(&log_channel, '\n');
 #endif
 #ifdef AGENTOS_TRACE_PAIRED
 #ifdef AGENTOS_TRACE_EARLY

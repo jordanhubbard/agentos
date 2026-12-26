@@ -922,7 +922,7 @@ fn publication_floor() -> Result<()> {
             let raw = read_boot_log(&dir, &id, 0)?;
             let serial = framed_serial(&raw)?;
             budget::verify_schedule(serial, false)?;
-            trace_slices::check(serial, true)?.context("missing slices")?;
+            trace_slices::replay(serial)?.context("missing slices")?;
             images.push(trace_image::parse(&raw));
             let (observed, key) = tests::replay_diagnostic(&raw, serial)?;
             ensure!(seen.insert(key));

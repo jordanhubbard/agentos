@@ -88,12 +88,17 @@ fn checked_schedule(serial: &str, profile: &str) -> Result<()> {
         verify_schedule(serial, false)?;
         return verify_trace_refills(serial);
     }
-    ensure!(matches!(profile, "wide" | "scaled"));
+    let service = match profile {
+        "wide" | "scaled" => "2000/50000",
+        "sp25" => "1000/25000",
+        "sp12" => "500/12500",
+        _ => anyhow::bail!("unknown schedule"),
+    };
     let expected = TRACE_BOUND.replace(
         "collector 2000/50000",
-        "collector 8000/200000 2000/50000 2000/50000",
+        &format!("collector 8000/200000 {service} 2000/50000"),
     );
-    let refills = if profile == "scaled" {
+    let refills = if profile != "wide" {
         REFILLS.replace("56/56/56", "248/56/56")
     } else {
         REFILLS.to_owned()
@@ -114,30 +119,74 @@ fn checked_schedule(serial: &str, profile: &str) -> Result<()> {
 #[ignore = "requires scaled requester pilots and direct budget captures"]
 fn replay_admission() -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_profiles(&dir, &["normal", "wide", "scaled"], false)?;
+    simulator_pilots(&dir.join("wcet"))
+}
+
+#[test]
+#[ignore = "requires service period pilots and batch slice captures"]
+fn replay_periods() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_profiles(&dir, &["scaled", "sp25", "sp12"], true)
+}
+
+fn replay_profiles(root: &Path, profiles: &[&str], periods: bool) -> Result<()> {
+    use crate::cmd_test::trace_slices;
     let mut seen = BTreeSet::new();
     let mut unique = BTreeSet::new();
     for observed in [false, true] {
-        for profile in ["normal", "wide", "scaled"] {
+        let slices = periods && observed;
+        let dir = if slices {
+            root.join("slices")
+        } else {
+            root.to_owned()
+        };
+        for &profile in profiles {
             let mut images = Vec::new();
             for n in 1..=3 {
-                let prefix = if observed { "observe-" } else { "" };
+                let prefix = if observed && !slices { "observe-" } else { "" };
                 let id = format!("{prefix}{profile}-{n}");
                 let raw = read_receipt(&dir, &id, 0)?;
                 let serial = framed_serial(&raw)?;
                 checked_schedule(serial, profile)?;
                 verify_idle_slot(serial, true)?;
                 verify_status_receipt(serial)?;
+                let marker = if slices {
+                    "[child-spawn-parent] lab batch slices v2"
+                } else {
+                    "[child-spawn-parent] lab residency observer"
+                };
                 ensure!(serial
                     .lines()
                     .filter(|s| s.starts_with("[child-spawn-parent] lab "))
-                    .eq(observed.then_some("[child-spawn-parent] lab residency observer")));
+                    .eq(observed.then_some(marker)));
                 let (row, key) = if observed {
                     tests::replay_diagnostic(&raw, serial)?
                 } else {
                     let (row, key) = measurements(&raw, Profile::Paired)?;
                     tests::reported_metrics(&raw, row, key)?
                 };
-                if observed {
+                if slices {
+                    let split =
+                        trace_slices::check(serial, true)?.context("missing timing rows")?;
+                    let mut reports = raw
+                        .lines()
+                        .filter_map(|s| s.strip_prefix("[xtask:test] diagnostic batch slices "));
+                    ensure!(
+                        serde_json::from_str::<Value>(reports.next().context("missing report")?)?
+                            == split
+                            && reports.next().is_none()
+                    );
+                    let tail = &split[1]["tail"];
+                    let ticks = tail["total_ticks"]
+                        .as_array()
+                        .context("tail")?
+                        .iter()
+                        .map(|v| v.as_u64().unwrap())
+                        .sum::<u64>();
+                    ensure!(split[1]["total_ticks"][4] == ticks);
+                    println!("TAIL {id} {tail}");
+                } else if observed {
                     let ipc = timing_rows(serial, "peer-ipc ")?;
                     let csv = fs::read_to_string(dir.join(format!("{id}.csv")))?;
                     let limit = if profile == "normal" { 125000 } else { 500000 };
@@ -153,7 +202,7 @@ fn replay_admission() -> Result<()> {
             ensure!(unique.insert(images[0].as_ref().unwrap().marker()));
         }
     }
-    simulator_pilots(&dir.join("wcet"))
+    Ok(())
 }
 
 // These images have different kernel text. Never use the pinned-PC
