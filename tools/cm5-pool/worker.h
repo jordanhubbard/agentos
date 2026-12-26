@@ -26,6 +26,8 @@ int worker_ready(enum pool_mode mode, const uint32_t *shader,
 #include <sys/types.h>
 struct child {
   pid_t pid;
+  int pidfd;
+  int64_t deadline_ms;
   struct work_page *page;
 };
 struct child start_tile(const uint32_t *header, uint32_t stage,

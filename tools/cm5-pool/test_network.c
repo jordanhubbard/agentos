@@ -207,6 +207,22 @@ static void run(const char *name, int rejoin, int stale) {
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
   fclose(f);
   unsigned workers[6];
+  int watchdog = !strcmp(name, "timeouts");
+  if (watchdog) {
+    unsigned probe = launch("probe", "worker-1", "1", "stop-probe", shader);
+    siginfo_t info = {0};
+    for (unsigned j = 0; j < 2000; j++) {
+      ASSERT(!waitid(P_PID, pids[probe], &info, WEXITED | WNOHANG | WNOWAIT));
+      if (info.si_pid)
+        break;
+      usleep(10000);
+    }
+    ASSERT(occurrences("probe", "probe stopped after pipeline") == 1);
+    ASSERT(info.si_pid == pids[probe]);
+    expect(probe, 2);
+    ASSERT(occurrences("probe", "reaped expired probe") == 1 &&
+           occurrences("probe", "worker_ready") == 1 && !matches("joined "));
+  }
   int stalled = !strcmp(name, "stalled-join");
   int silent[2] = {-1, -1};
   unsigned partial = 0;
@@ -287,7 +303,9 @@ static void run(const char *name, int rejoin, int stale) {
     id[7] += i;
     const char *fault = NULL;
     if (i == 1) {
-      if (stalled)
+      if (watchdog)
+        fault = "stop-tile";
+      else if (stalled)
         fault = "split-hello";
       else if (bad_map)
         fault = name;
@@ -430,7 +448,10 @@ static void run(const char *name, int rejoin, int stale) {
     if (!strcmp(name, "join-limit"))
       ASSERT(matches("admission map=0 rejected=24 capacity=2 incomplete=0") ==
              1);
-    verify_distribution(file, failed, rejoin, 9);
+    if (watchdog)
+      ASSERT(occurrences("1", "tile stopped after dispatch") == 1 &&
+             occurrences("1", "reaped expired tile") == 1);
+    verify_distribution(file, failed || watchdog, rejoin || watchdog, 9);
     if (!strcmp(name, "resume"))
       ASSERT(matches("\"resume\":5,\"restored\":3,\"pending\":21") == 1);
   }
@@ -449,13 +470,19 @@ static void flip_word(void) {
          !fclose(f));
 }
 int main(int argc, char **argv) {
-  ASSERT(argc == 4 || (argc == 5 && !strcmp(argv[4], "same-boot")));
+  ASSERT(argc == 4 || (argc == 5 && (!strcmp(argv[4], "same-boot") ||
+                                     !strcmp(argv[4], "timeouts"))));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
   setbuf(stdout, NULL);
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5 && !strcmp(argv[4], "timeouts")) {
+    bin = argv[1];
+    run("timeouts", 0, 0);
+    return 0;
+  }
   if (argc == 5) {
     bin = "./pool-net";
     shader = "-";

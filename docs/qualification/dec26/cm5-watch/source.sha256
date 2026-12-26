@@ -1,0 +1,5 @@
+136837e14ef7f181a3720d432f3c28a19a4b8dfe29de423883f938cc23d6cffa  mk/qualification.mk
+818930fd703fe926322aad006f3108ba875ad208b5299f621b2916532995add1  tools/cm5-pool/compute.c
+cca840def520350fd42fd43247393a5de004697bbe5b9d8cabade679bcda1626  tools/cm5-pool/launch.c
+ced7df055cdb160267be86e5a3df2f6721a3921dabfa3186e8c9c8b0da61f674  tools/cm5-pool/test_network.c
+da57f718a6314c622e9e209554b5fa9d446e60cbaaa4b2c8d57933fa8692420d  tools/cm5-pool/worker.h

@@ -3,12 +3,16 @@
 #include "pool.h"
 #include "worker.h"
 #include <errno.h>
+#include <poll.h>
+#include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/pidfd.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 extern char **environ;
 #define REQUIRE(expr)                                                          \
@@ -18,6 +22,13 @@ extern char **environ;
       _exit(2);                                                                \
     }                                                                          \
   } while (0)
+
+enum { EXEC_MS = 15000, REAP_MS = 2000 };
+static int64_t monotonic_ms(void) {
+  struct timespec ts;
+  REQUIRE(!clock_gettime(CLOCK_MONOTONIC, &ts));
+  return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 static struct child launch(const uint32_t *h, uint32_t stage,
                            const uint32_t *input, enum pool_mode mode,
@@ -48,19 +59,63 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   REQUIRE(!posix_spawn(&pid, "/proc/self/exe", &actions, NULL, args, environ));
   posix_spawn_file_actions_destroy(&actions);
   close(fd);
-  return (struct child){pid, page};
+  int pidfd = pidfd_open(pid, 0);
+  // Fail closed. The child checks its parent after setting PDEATHSIG.
+  // A failed lookup does not authorize signaling a numeric PID.
+  REQUIRE(pidfd >= 0);
+  return (struct child){.pid = pid,
+                        .pidfd = pidfd,
+                        .deadline_ms = monotonic_ms() + EXEC_MS,
+                        .page = page};
 }
 
-// Negative means still running. Only a clean exit authorizes publication.
+// One supervisor owns the wait status. A stopped process is not an exit.
+// Never renew the absolute deadline on EINTR or on rank zero's WNOHANG polls.
+static int exited(struct child child, int64_t until, int nonblocking) {
+  struct pollfd p = {.fd = child.pidfd, .events = POLLIN};
+  for (;;) {
+    int64_t left = until - monotonic_ms();
+    if (left <= 0)
+      return 0;
+    int n = poll(&p, 1, nonblocking ? 0 : (int)left);
+    if (n < 0 && errno == EINTR)
+      continue;
+    REQUIRE(n >= 0);
+    if (n) {
+      REQUIRE(p.revents & POLLIN);
+      return monotonic_ms() < until;
+    }
+    if (nonblocking)
+      return -1;
+  }
+}
+
+// Negative means still running. Only a timely clean exit authorizes
+// publication.
 int collect_tile(struct child child, int flags) {
+  REQUIRE(flags == 0 || flags == WNOHANG);
+  int ready = exited(child, child.deadline_ms, flags);
+  if (ready < 0)
+    return -1;
+  if (!ready) {
+    REQUIRE(pidfd_send_signal(child.pidfd, SIGKILL, NULL, 0) == 0 ||
+            errno == ESRCH);
+    REQUIRE(exited(child, monotonic_ms() + REAP_MS, 0) == 1);
+  }
   int status;
   pid_t result;
   do
-    result = waitpid(child.pid, &status, flags);
+    result = waitpid(child.pid, &status, WNOHANG);
   while (result < 0 && errno == EINTR);
-  REQUIRE(result >= 0);
-  if (!result)
-    return -1;
+  REQUIRE(result == child.pid);
+  close(child.pidfd);
+  if (!ready) {
+    // An exit racing the deadline must never publish a late value.
+    REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+    fprintf(stderr, "reaped expired %s after %lld ms\n",
+            child.page->probe ? "probe" : "tile",
+            (long long)(monotonic_ms() - child.deadline_ms + EXEC_MS));
+  }
   return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
                            : 128 + WTERMSIG(status);
 }

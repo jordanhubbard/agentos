@@ -161,6 +161,13 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
   VkPipeline pipeline;
   VK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, NULL, &pipeline));
 
+#ifdef CM5_POOL_TEST
+  if (probe && getenv("CM5_SUPERVISOR_FAULT") &&
+      !strcmp(getenv("CM5_SUPERVISOR_FAULT"), "stop-probe")) {
+    fprintf(stderr, "probe stopped after pipeline\n");
+    raise(SIGSTOP);
+  }
+#endif
   if (!probe) {
     VkCommandPoolCreateInfo cpi = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
@@ -260,7 +267,9 @@ int compute_tile(void) {
       REQUIRE(sched_getaffinity(0, sizeof(masks[tid]), &masks[tid]) == 0);
 #pragma omp barrier
 #pragma omp single
-      { REQUIRE(distinct_cpus(masks)); }
+      {
+        REQUIRE(distinct_cpus(masks));
+      }
     }
 #pragma omp for schedule(static)
     for (uint32_t i = 0; i < n; i++) {
@@ -280,13 +289,21 @@ int compute_tile(void) {
     // Disposable VM serial only. Report completed dispatches, never probe
     // pipeline creation or application data.
     if (!page->probe)
-      fprintf(stderr, "CM5_DISPATCH %u %u %u %u\n", page->header[MAP],
-              offset, n, page->header[ATTEMPT]);
+      fprintf(stderr, "CM5_DISPATCH %u %u %u %u\n", page->header[MAP], offset,
+              n, page->header[ATTEMPT]);
 #endif
   }
 #ifdef CM5_POOL_TEST
   // Kill after modifying the entire tile. A retry must use original input.
   const char *fault = getenv("CM5_TILE_FAULT");
+  const char *worker_fault = getenv("CM5_SUPERVISOR_FAULT");
+  if (page->header[MAP] == 5 && !page->header[ATTEMPT] &&
+      ((offset == 8193 && worker_fault && !strcmp(worker_fault, "stop-tile")) ||
+       (!offset && fault && !strcmp(fault, "stopped")))) {
+    page->data[n - 1] ^= 1;
+    fprintf(stderr, "tile stopped after dispatch\n");
+    raise(SIGSTOP);
+  }
   if (fault && !strcmp(fault, "remote") && page->header[MAP] == 5 &&
       offset == 8193 && !page->header[ATTEMPT])
     raise(SIGKILL);

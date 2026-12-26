@@ -77,9 +77,27 @@ out the rest of the map. The coordinator requeues the same range once
 from original input. The application must preserve that input until
 return. No worker may rely on previous process state or external side
 effects. A rejected computation, stale receipt, exhausted retry or
-unavailable pool aborts the job. Discard partial results. The per-tile
-alarm is 20 seconds and the Vulkan fence timeout is 10 seconds.
-The outer timeout also bounds MPI startup and communication.
+unavailable pool aborts the job. Discard partial results.
+
+The hosted Linux supervisor requires pidfd_open and pidfd_send_signal
+in the build environment and running kernel. Each disposable child gets
+a 15-second wall-clock budget measured with CLOCK_MONOTONIC after spawn
+and handle acquisition. This includes the admission probe. Existing
+20-second child alarms cannot terminate a stopped process until it runs.
+The Vulkan fence timeout remains ten seconds within the execution budget.
+
+The supervisor polls the handle for exit. On expiry it sends SIGKILL
+through that handle and waits up to two more seconds to observe exit.
+Only a confirmed kill and successful wait allow the normal retry path.
+A late normal exit, unavailable handle or inability to confirm the kill
+fails the supervisor closed. This can require MPI job restart. A probe
+failure prevents admission. See the [stopped-child tests](../../docs/qualification/dec26/cm5-watch/).
+
+The budget applies to observed completion. Scheduling delays can cause
+a completed child to miss it. Enforcement requires a running supervisor.
+It cannot bound a stuck spawn, MPI transport or an uninterruptible driver
+operation. The outer test timeout still covers the MPI job. The network
+coordinator has its own independent 30-second tile deadline.
 
 The MPI backend handles compute process failures while all supervisors
 are alive. Loss of an MPI rank or coordinator still requires job restart.
@@ -258,6 +276,8 @@ environment.
 
 On a Linux host with four available logical CPUs run
 `make test-cm5-affinity` and `make test-cm5-same-boot`.
+Use `make test-cm5-timeouts` with the Vulkan software driver to exercise
+worker expiry and replacement.
 For the [six-worker CPU admission experiment](../../docs/qualification/dec26/cm5-affinity/)
 use `make qualification-cm5-capacity` with the Arm toolchain below.
 It selects the hardware policy without a shader. It exercises no GPU.

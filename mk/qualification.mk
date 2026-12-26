@@ -659,15 +659,16 @@ qualification-cm5-pool: build-cm5-pool
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		-DCM5_POOL_TEST $(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)-inject"
 	@set -eu; dir="$(CM5_LAB)"; \
-	for fault in once remote slow twice stale wrong; do \
+	for fault in once remote slow twice stale wrong stopped; do \
 		rc=0; log="$$dir/$$fault.log"; result="$$dir/$$fault.out"; \
 		CM5_TILE_FAULT=$$fault $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software "$(CM5_SHADER)" >"$$result" 2>"$$log" || rc=$$?; \
 		case $$fault in \
-		once|remote|slow) \
+		once|remote|slow|stopped) \
 			test "$$rc" = 0; test "$$(grep -c '"verified":true' "$$result")" -eq 9; \
 			grep -Fq '"cpu_workers":24,"status":0' "$$result"; \
 			case $$fault in \
-			once) grep -Fq 'map 5 offset 0 rank 0 exit 137 attempt 0' "$$log"; \
+			once|stopped) grep -Fq 'map 5 offset 0 rank 0 exit 137 attempt 0' "$$log"; \
+				if test "$$fault" = stopped; then grep -Fq "tile stopped after dispatch" "$$log" && grep -Fq "reaped expired tile" "$$log" || exit 1; fi; \
 				grep -Fq '"map":5,"tiles":24,"retries":1,"completed":[0,' "$$result";; \
 			remote) grep -Fq 'map 5 offset 8193 rank 1 exit 137 attempt 0' "$$log"; \
 				grep -Eq '"map":5,"tiles":24,"retries":1,"completed":\[[0-9]+,0,' "$$result";; \
@@ -694,10 +695,10 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-.PHONY: test-cm5-same-boot
-qualification-cm5-network test-cm5-same-boot: export LP_NUM_THREADS := 1
-qualification-cm5-network test-cm5-same-boot: export OMP_DYNAMIC := FALSE
-qualification-cm5-network test-cm5-same-boot: build-cm5-network
+.PHONY: test-cm5-same-boot test-cm5-timeouts
+qualification-cm5-network test-cm5-same-boot test-cm5-timeouts: export LP_NUM_THREADS := 1
+qualification-cm5-network test-cm5-same-boot test-cm5-timeouts: export OMP_DYNAMIC := FALSE
+qualification-cm5-network test-cm5-same-boot test-cm5-timeouts: build-cm5-network
 	$(CM5_NET_CC) -DCM5_POOL_TEST $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net-inject"
 	$(CM5_NET_CC) tools/cm5-pool/test_network.c -o "$(CM5_LAB)/test-network"
 	@set -eu; cd "$(CM5_LAB)"; umask 077; keys=$$(mktemp -d); \
@@ -717,7 +718,7 @@ qualification-cm5-network test-cm5-same-boot: build-cm5-network
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	timeout -k 5 120 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(if $(filter test-cm5-same-boot,$@),same-boot)
+	timeout -k 5 120 ./test-network ./pool-net-inject ./affine.spv "$$keys" $(if $(filter test-cm5-same-boot,$@),same-boot,$(if $(filter test-cm5-timeouts,$@),timeouts))
 
 # Independent AArch64 Linux guests. Each wire is a private Unix socket.
 CM5_ARM_CC ?= aarch64-linux-gnu-gcc --sysroot=$(abspath $(CM5_ARM_SYSROOT))

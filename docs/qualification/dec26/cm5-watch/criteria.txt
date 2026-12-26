@@ -1,0 +1,9 @@
+Bound local supervision of launched Linux CM5 compute jobs and admission
+probes including blocking waits and nonblocking MPI rank zero. Stop a
+probe after software Vulkan pipeline setup. Require supervisor refusal
+before registration and replacement admission. Stop an executing child
+after full output generation. Require actual SIGKILL, reap, no publication,
+one retry from original input, nine verified maps and reuse on map six.
+Test a 15 second monotonic execution limit with 2 seconds for reaping.
+Retain the 30 second coordinator deadline. Exercise normal and sanitized
+network paths, MPI, affinity, host, QEMU and the signed gateway.
