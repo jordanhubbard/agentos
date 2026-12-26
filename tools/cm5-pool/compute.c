@@ -27,6 +27,22 @@
   } while (0)
 #define VK(call) REQUIRE((call) == VK_SUCCESS)
 
+#ifdef CM5_ARM_VULKAN
+#include <time.h>
+// One process per tile. Emit each checkpoint before the next stage so a
+// supervisor kill still leaves the last completed step in the guest log.
+static void probe_step(unsigned probe, const char *step) {
+  if (!probe)
+    return;
+  struct timespec now;
+  REQUIRE(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
+  fprintf(stderr, "CM5_PROBE_STEP %s %lld\n", step,
+          (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000);
+}
+#else
+#define probe_step(probe, step) ((void)0)
+#endif
+
 static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                      const uint32_t *code, size_t bytes, unsigned probe) {
   (void)probe; // Used by the stopped-probe fault injection build.
@@ -37,6 +53,7 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                                  .pApplicationInfo = &app};
   VkInstance instance;
   VK(vkCreateInstance(&create, NULL, &instance));
+  probe_step(probe, "instance");
   uint32_t count = 8;
   VkPhysicalDevice devices[8], physical = VK_NULL_HANDLE;
   VK(vkEnumeratePhysicalDevices(instance, &count, devices));
@@ -79,6 +96,7 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                            .pQueueCreateInfos = &qi};
   VkDevice device;
   VK(vkCreateDevice(physical, &di, NULL, &device));
+  probe_step(probe, "device");
   VkQueue queue;
   vkGetDeviceQueue(device, family, 0, &queue);
 
@@ -165,6 +183,7 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                 .pName = "main"}};
   VkPipeline pipeline;
   VK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, NULL, &pipeline));
+  probe_step(probe, "pipeline");
 
 #ifdef CM5_POOL_TEST
   if (probe && getenv("CM5_SUPERVISOR_FAULT") &&
@@ -215,6 +234,7 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
     VK(vkCreateFence(device, &fi, NULL, &fence));
     VK(vkQueueSubmit(queue, 1, &submit, fence));
     VK(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_C(10000000000)));
+    probe_step(probe, "fence");
     memcpy(words, mapped, size);
     vkDestroyFence(device, fence, NULL);
     vkDestroyCommandPool(device, commands, NULL);
@@ -277,6 +297,7 @@ int compute_tile(void) {
   // exec. Do not let another executable retain it after the tile exits.
   if (page->mode == POOL_V3DV)
     REQUIRE(fcntl(CLAIM_FD, F_SETFD, FD_CLOEXEC) == 0);
+  probe_step(page->probe && page->stage == CPU_THEN_COMPUTE, "begin");
   cpu_set_t masks[POOL_CORES];
   int assignment[POOL_CORES];
   unsigned workers = 0;
@@ -322,6 +343,7 @@ int compute_tile(void) {
       for (uint32_t i = 0; i < n; ++i)
         expected[i] = pool_shader_probe(i, &page->data[i]);
     }
+    probe_step(page->probe, "reference");
     dispatch(page->mode, page->data, n, page->shader, page->shader_bytes,
              page->probe);
     if (expected) {
@@ -332,6 +354,7 @@ int compute_tile(void) {
 #endif
       REQUIRE(!memcmp(page->data, expected, n * sizeof(*expected)));
       free(expected);
+      probe_step(page->probe, "verified");
     }
 #ifdef CM5_ARM_VULKAN
     // Disposable VM serial only. Keep probes separate from credited work.

@@ -1003,7 +1003,7 @@ jobs:
 
       - name: Replay six-VMM CPU and software Vulkan receipts
         timeout-minutes: 10
-        run: make qualification-cm5-six-replay GUEST_OS=none
+        run: make qualification-cm5-six-replay qualification-cm5-probe-replay GUEST_OS=none
 
   tcp-smoke-check:
     name: TCP/IP smoke check (lwIP net_server boot message)

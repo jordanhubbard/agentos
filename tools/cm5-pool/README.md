@@ -765,3 +765,17 @@ compilation work. CM5_PROBE_REAP_MS measures the supervisor interval
 through cleanup. Eligibility still depends on timely exit and a full
 match against the CPU vector. The generic host pool keeps its original
 single-invocation contract. Rebuild both sides together.
+
+In this fixture each CM5_PROBE_STEP reports the guest monotonic clock
+in milliseconds. Compare timestamps only within one boot. The sequence
+covers worker startup after exec and work-page checks, the CPU reference,
+Vulkan instance and device creation, pipeline setup, fence completion,
+then teardown and output verification. Reading the last checkpoint of a
+killed probe helps locate an unfinished stage. Logging adds work inside
+the unchanged deadline. The supervisor starts its own interval after
+pidfd acquisition, which can race the child's first timestamp.
+
+Use `make qualification-cm5-probe-replay GUEST_OS=none` for the
+[stage and dispatch checks](../../docs/qualification/dec26/cm5-probe-stages/).
+These logs are trusted test captures. The markers carry no shader input,
+credentials or timing authority over other workers.
