@@ -642,13 +642,32 @@ fn replay_command() -> Command {
 
 #[test]
 fn replay_after_executable_replacement() -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+
     const MARKER: &str = "AOS_TEST_REPLAY_REPLACED";
-    if std::env::var_os(MARKER).is_some() {
+    if let Some(original) = std::env::var_os(MARKER) {
         // Wait for the parent to remove its private link and close the pipe.
         let mut line = String::new();
-        std::io::stdin().read_line(&mut line)?;
-        ensure!(!std::env::current_exe()?.exists());
-        let output = replay_command().arg("--list").output()?;
+        ensure!(std::io::stdin().read_line(&mut line)? == 0);
+        let original = Path::new(&original);
+        ensure!(std::env::args_os().next().as_deref() == Some(original.as_os_str()));
+        ensure!(!original.try_exists()?, "original launch name still exists");
+        // NFS may rename the live executable to .nfs* until the last
+        // reference closes. Only accept an alias of this exact inode
+        // in the private test directory. Never use it to launch replay.
+        let resolved = std::env::current_exe()?;
+        if resolved.try_exists()? {
+            ensure!(resolved.parent() == original.parent());
+            let alias = fs::metadata(&resolved)?;
+            let pinned = fs::metadata("/proc/self/exe")?;
+            ensure!((alias.dev(), alias.ino()) == (pinned.dev(), pinned.ino()));
+            eprintln!("unlinked runner retained under a temporary name");
+        } else {
+            eprintln!("unlinked runner has no resolvable path");
+        }
+        let mut replay = replay_command();
+        ensure!(replay.get_program() == "/proc/self/exe");
+        let output = replay.arg("--list").output()?;
         ensure!(
             output.status.success()
                 && String::from_utf8(output.stdout)?
@@ -664,7 +683,7 @@ fn replay_after_executable_replacement() -> Result<()> {
     let copy = tmp.path().join("runner");
     fs::hard_link(&image, &copy)?;
     let mut child = Command::new(&copy)
-        .env(MARKER, "1")
+        .env(MARKER, &copy)
         .args(["replay_after_executable_replacement", "--nocapture"])
         .stdin(Stdio::piped())
         .spawn()?;
