@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[A shorter collector period](dec26/trace-quick/) met the deadline in all
+600 generations. Neither schedule met all costs. A separate diagnostic
+boot exceeded the batch p99 limit before signaling the collector.
+The replay reader checks timing tokens and the distinct RX workload.
+
 [Intermediate serial reservation](dec26/trace-mid/) met the deadline in all
 600 generations. Direct median missed on every candidate. Traced IPC
 alone exceeded the direct p99 limit on two of three candidate boots.

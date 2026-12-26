@@ -558,21 +558,112 @@ fn sensitivity_keeps_generation_pairs_and_original_costs() {
 }
 
 #[test]
+#[ignore = "requires short collector captures"]
+fn replay_quick() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    let mut unique = BTreeSet::new();
+    let stock = (
+        "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e",
+        "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1",
+    );
+    let quick = (
+        "a29b5750ff559316916161df3f12e4397278c316781a24beb473768e50483711",
+        "509b8da5adb99501f3c518ed1eede3c01c3b492012b98c5b3a9ab9ffa8155451",
+    );
+    replay_captures(
+        &dir,
+        [("stock", Some(stock)), ("quick", Some(quick))],
+        &mut seen,
+        &mut unique,
+    )?;
+    let raw = read_receipt(&dir.join("paired"), "quick-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "mid", "joint", "duo", "blend"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for (from, to) in [
+        ("56/56/56", "56/56/120"),
+        ("400/10000", "400/50000"),
+        ("400/10000", "2000/10000"),
+        ("flags 0/0/0", "flags 0/0/1"),
+        ("150/225/235", "150/235/225"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "quick").is_err());
+    }
+    // RX has its own image and an extra IRQ workload. Never pool its
+    // timings with the six paired launches or the two slice diagnostics.
+    let rx = read_receipt(&dir.join("paired"), "rx", 0)?;
+    let serial = verified_serial(&rx)?;
+    ensure!(trace_image::parse(&rx)
+        .context("missing RX image")?
+        .matches_pilot(
+            quick.0,
+            "bd7dc6a0ed021ca7337172cf83cb8c6a7535484acd8991e4b0322b381c949905",
+        ));
+    let normalized = normalize_pilot(serial, "quick")?;
+    live_trace_schedule(&normalized)?;
+    verify_trace_refills(&normalized)?;
+    crate::cmd_test::check_child_authority(serial, false)?;
+    crate::cmd_test::check_fixed_pressure(serial, false)?;
+    crate::cmd_test::check_rx_pressure(serial, true)?;
+    verify_status_receipt(serial)?;
+    ensure!(rx
+        .lines()
+        .filter(|line| line.starts_with("lab RX pressure sent"))
+        .eq(["lab RX pressure sent 40 bursts of 1024 bytes"]));
+    tests::replay_diagnostic(&rx, serial)?;
+    replay_slices(
+        &dir,
+        "quick",
+        &mut seen,
+        &mut unique,
+        Some([
+            (
+                stock.0,
+                "d9eb5e113cca990ddd3e2930667c3409e2d020727768e6df2a19d5f26cd7d070",
+            ),
+            (
+                quick.0,
+                "40266cac37718e8f23fdf9f7d832bf65a14f6d8e43eb74ba535703e8c1945ced",
+            ),
+        ]),
+    )
+}
+
+#[test]
 #[ignore = "requires joint reservation captures"]
 fn replay_joint() -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
     let mut seen = BTreeSet::new();
     let mut unique = BTreeSet::new();
     replay_drivers(&dir, ["stock", "joint"], &mut seen, &mut unique)?;
-    for profile in ["stock", "joint"] {
+    replay_slices(&dir, "joint", &mut seen, &mut unique, None)
+}
+
+fn replay_slices(
+    dir: &Path,
+    candidate: &str,
+    seen: &mut BTreeSet<TimingKey>,
+    unique: &mut BTreeSet<String>,
+    pins: Option<[(&str, &str); 2]>,
+) -> Result<()> {
+    for (index, profile) in ["stock", candidate].into_iter().enumerate() {
         let raw = read_receipt(&dir.join("slices"), profile, 0)?;
         let serial = framed_serial(&raw)?;
         check_pilot_schedule(serial, profile)?;
         verify_idle_slot(serial, true)?;
         verify_status_receipt(serial)?;
         let (_, key) = tests::replay_diagnostic(&raw, serial)?;
-        ensure!(seen.insert(key));
         let image = trace_image::parse(&raw).context("missing diagnostic identity")?;
+        if let Some(pins) = pins {
+            let (loader, digest) = pins[index];
+            ensure!(
+                image.matches_pilot(loader, digest),
+                "wrong {profile} diagnostic image"
+            );
+        }
         ensure!(unique.insert(image.image_digest().to_owned()));
         let split = trace_slices::check(serial, true)?.context("missing timing rows")?;
         let mut reports = raw
@@ -582,14 +673,37 @@ fn replay_joint() -> Result<()> {
             serde_json::from_str::<Value>(reports.next().context("missing report")?)? == split
                 && reports.next().is_none()
         );
+        // The last boundary follows all 64 decisions. Keep each generation
+        // intact before ranking. This estimate removes even the final clock
+        // read and cannot substitute for a measured notification and drain.
+        let through_calls: Vec<u32> = serial
+            .lines()
+            .filter_map(|line| line.strip_prefix("traced-slices "))
+            .map(|row| Ok(trace_slices::slice_fields::<5>(row)?[4]))
+            .collect::<Result<_>>()?;
+        ensure!(through_calls.len() == 100);
+        let floor = crate::cmd_test::summarize_ticks(key[1].0.clone(), through_calls, 64);
+        ensure!(seen.insert(key));
+        println!("THROUGH_CALLS {profile} {floor}");
         println!("SLICES {profile} {split}");
     }
     Ok(())
 }
 
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
+    if !matches!(profile, "quick" | "mid" | "duo" | "joint" | "blend") {
+        return checked_schedule(serial, "normal");
+    }
+    checked_schedule(&normalize_pilot(serial, profile)?, "normal")
+}
+
+fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "quick" => (
+            TRACE_BOUND.replace("2000/50000", "2000/50000 2000/50000 400/10000"),
+            TRACE_REFILLS.to_owned(),
+        ),
         "mid" => (
             TRACE_BOUND.replace("2000/50000", "8000/200000 4000/100000 2000/50000"),
             TRACE_REFILLS.replace("56/56/56", "248/120/56"),
@@ -607,7 +721,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
                 + " serial IRQ bound",
             TRACE_REFILLS.replace("56/56/56", "248/56/56"),
         ),
-        _ => return checked_schedule(serial, "normal"),
+        _ => anyhow::bail!("unknown pilot schedule"),
     };
     ensure!(live_trace_schedule(serial).is_err() && verify_trace_refills(serial).is_err());
     ensure!(serial
@@ -616,10 +730,9 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
         .eq([refills.as_str(), bound.as_str()]));
     // Only reuse the production ordering and authority checks after matching
     // the private profile. Timing validation always reads the original log.
-    let normalized = serial
+    Ok(serial
         .replace(&bound, TRACE_BOUND)
-        .replace(&refills, TRACE_REFILLS);
-    checked_schedule(&normalized, "normal")
+        .replace(&refills, TRACE_REFILLS))
 }
 
 // Both time series use the same 62.5 MHz counter. Count elapsed intervals,
