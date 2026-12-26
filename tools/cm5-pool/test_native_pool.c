@@ -372,6 +372,7 @@ int main(int argc, char **argv) {
   TEST(!atexit(cleanup));
   alarm(240);
   unsetenv("CM5_CHECKPOINT");
+  unsetenv("CM5_CHECKPOINT_JOB");
   unsetenv("CM5_WORKER_DIGESTS");
   unsetenv("CM5_CUT_BOARD");
   unsetenv("CM5_CUT_GATEWAY");

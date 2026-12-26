@@ -7,11 +7,14 @@
 #include <fcntl.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #define REQUIRE(x)                                                             \
@@ -111,8 +114,35 @@ static void roster_checksum(unsigned char sum[32],
   digest(sum, roster_name, strlen(roster_name) + 1, r, sizeof(*r), NULL, 0);
 }
 
+void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster) {
+  for (size_t i = 0; i < sizeof(roster->job_id); ++i)
+    snprintf(text + 2 * i, 3, "%02x", (unsigned)roster->job_id[i]);
+}
+
+// Copies of a directory do not share flock. Hold an unlistened abstract
+// socket until process exit, including while suspended or updating policy.
+// Bind is atomic among participating coordinators in one Linux netns.
+static void claim_job(const struct member_roster *roster) {
+  static const char prefix[] = "\0agentos.cm5.job.";
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  enum { offset = sizeof(prefix) - 1, bytes = offset + sizeof(roster->job_id) };
+  _Static_assert(bytes <= sizeof(addr.sun_path), "job claim name too long");
+  memcpy(addr.sun_path, prefix, offset);
+  memcpy(addr.sun_path + offset, roster->job_id, sizeof(roster->job_id));
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  REQUIRE(fd >= 0);
+  if (bind(fd, (struct sockaddr *)&addr,
+           offsetof(struct sockaddr_un, sun_path) + bytes)) {
+    fprintf(stderr, "checkpoint rejected job %s\n",
+            errno == EADDRINUSE ? "already active" : "claim failed");
+    exit(2);
+  }
+}
+
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision) {
+  const char *expected = getenv("CM5_CHECKPOINT_JOB");
+  REQUIRE(!expected || path);
   current = revision;
   roster_name = current ? "members.crl.v2" : "members.v2";
   if (!path)
@@ -129,6 +159,7 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   int fd =
       openat(dir, roster_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0 && errno == ENOENT) {
+    REQUIRE(!expected || !strcmp(expected, "new"));
     // A missing roster in an existing job must never reopen enrollment.
     DIR *entries = fdopendir(openat(dir, ".", O_DIRECTORY | O_CLOEXEC));
     REQUIRE(entries);
@@ -149,6 +180,12 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   REQUIRE(!memcmp(actual, stored, sizeof(actual)));
   REQUIRE(!memcmp(saved.coordinator, roster->coordinator,
                   sizeof(saved.coordinator)));
+  if (expected) {
+    char id[JOB_TEXT_SIZE];
+    checkpoint_id(id, &saved);
+    REQUIRE(!strcmp(expected, id));
+  }
+  claim_job(&saved);
   *roster = saved;
   if (current) {
     enrolled = roster;
@@ -162,6 +199,7 @@ void checkpoint_enroll(struct member_roster *roster) {
     return;
   unsigned char sum[32];
   REQUIRE(RAND_bytes(roster->job_id, sizeof(roster->job_id)) == 1);
+  claim_job(roster);
   roster_checksum(sum, roster);
   if (current) {
     enrolled = roster;

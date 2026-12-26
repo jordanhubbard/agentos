@@ -147,6 +147,12 @@ static void test_revocation(void) {
   crl_case("crl-cross", "revoked", NULL);
   ASSERT(matches("memcmp(sum, stored") == 1);
   ASSERT(!renameat2(AT_FDCWD, live, AT_FDCWD, alias, RENAME_EXCHANGE));
+  // A signed withdrawal on the startup-denial path must not advance
+  // another job's revision. The following fresh restart also checks this.
+  expected_job = "new";
+  crl_case("crl-local-wrong-job", "local", NULL);
+  ASSERT(matches("strcmp(expected, id)") == 1);
+  expected_job = NULL;
   crl_case("crl-local-foreign", "foreign-local", NULL);
   crl_case("crl-local-expired", "expired-local", NULL);
   crl_case("crl-local-live", "fresh", "local");

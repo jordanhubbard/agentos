@@ -449,7 +449,7 @@ on the coordinator with an operator-owned local scratch directory use
 
     job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
     printf '%s\n' "$job"
-    CM5_CHECKPOINT="$job" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+    CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB=new ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
 
 Use the matching worker commands with software and affine.spv. Each
 worker still needs its own credentials. Checkpointing defaults to off.
@@ -458,7 +458,36 @@ coordinator publishes `members.v2` (or `members.crl.v2` with CM5_CRL)
 before the first map. This 288-byte
 file contains a checksum, seven ordered leaf fingerprints and a fresh
 32-byte job ID. The coordinator logs checkpoint_job after joining workers.
-It retains that ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
+Record that value with the original submission outside the checkpoint
+directory. For recovery, set `job_id` from that trusted record and run
+
+    CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB="$job_id" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+With the updated coordinator, `new` requires an empty directory and a
+64-character lowercase hexadecimal ID requires the matching existing
+roster. Missing paths, empty selectors and mismatches stop startup before
+listening or updating the stored revocation revision. An unset selector
+preserves automatic enrollment or recovery by directory alone. The
+v0.9.0 binary ignores the selector. Use the same updated build throughout
+a pinned job. If enrollment was interrupted before you recorded the ID,
+keep the directory for investigation and submit the pure job afresh.
+The ID is public. It detects accidental substitution of a different job.
+It cannot detect rollback within the same job.
+
+All updated checkpoint coordinators, including automatic restarts, also
+[claim the job ID](../../docs/qualification/dec26/cm5-job-claim/) in
+their Linux network namespace. An abstract Unix stream socket binds the
+prefix `@agentos.cm5.job.` (initial NUL) followed by the 32 raw ID bytes.
+No process listens on it. A suspended owner retains the claim. If startup
+reports `job already active`, check the original coordinator and namespace.
+Local processes can reserve names and deny service. Do not bypass a
+conflict by switching namespaces or using an old binary. After owner
+exit recover only from the authoritative directory with current policy.
+Other hosts and namespaces need external fencing. A stale copy can still
+start after release and may contain older revocation state. Discard no
+evidence and never run non-repeatable side effects during replay.
+
+The coordinator retains the ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
 exercise cross-job swaps with identical programs and inputs. All records
 must be regular files owned by the coordinator user, private to that user
 and have one hard link. V1 directories require their original binary. Never

@@ -988,10 +988,9 @@ int main(int argc, char **argv) {
     if (!restored_roster)
       checkpoint_enroll(&policy.roster);
     if (getenv("CM5_CHECKPOINT")) {
-      printf("{\"checkpoint_job\":\"");
-      for (size_t i = 0; i < sizeof(policy.roster.job_id); ++i)
-        printf("%02x", (unsigned)policy.roster.job_id[i]);
-      puts("\"}");
+      char id[JOB_TEXT_SIZE];
+      checkpoint_id(id, &policy.roster);
+      printf("{\"checkpoint_job\":\"%s\"}\n", id);
     }
 #ifdef CM5_POOL_TEST
     const char *scenario = getenv("CM5_INVALID_REQUESTS");

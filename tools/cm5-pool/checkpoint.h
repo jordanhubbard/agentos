@@ -3,7 +3,8 @@
 #include "queue.h"
 
 // One private directory per deterministic job. The coordinator holds
-// the directory lock for its lifetime. All errors terminate the run.
+// the directory lock and a per-job Linux network namespace claim for
+// its lifetime. All errors terminate the run.
 struct member_roster {
   unsigned char coordinator[32];
   unsigned char workers[POOL_NODES][32];
@@ -16,6 +17,11 @@ struct crl_revision {
   uint64_t number;
   unsigned char hash[32];
 };
+// The canonical text is also the external selector for a pinned restart.
+#define JOB_TEXT_SIZE (2 * sizeof(((struct member_roster *)0)->job_id) + 1)
+void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster);
+// CM5_CHECKPOINT_JOB=new requires enrollment. Any other supplied value
+// requires an existing matching roster before even a CRL update.
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision);
 void checkpoint_advance(const struct crl_revision *revision);
