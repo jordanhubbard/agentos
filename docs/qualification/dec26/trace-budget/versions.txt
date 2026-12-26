@@ -1,0 +1,7 @@
+9242b14b6b5d21abe96677a6a44c6a1de5e9a66f
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+GNU Make 4.4.1
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board

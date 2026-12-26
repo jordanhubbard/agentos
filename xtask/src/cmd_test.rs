@@ -7170,13 +7170,19 @@ const NORMAL_CHILD_BINDING: &str =
 // Both current profiles must exclude independent scheduling overrides.
 // Historical experiments match their own markers in dedicated readers.
 fn alternate_child_schedule(line: &str) -> bool {
-    line.starts_with("[rt] lab ")
-        || line.starts_with("[rt] short parent SC")
-        || line.starts_with("[rt] short serial SC")
+    line.contains("[rt] lab ")
+        || line.contains("[rt] short parent SC")
+        || line.contains("[rt] short serial SC")
 }
 
 fn serial_parent_schedule(line: &str) -> bool {
-    line.starts_with("[rt] serial ") && line.contains(" parent ")
+    line.contains("[rt] serial ") && line.contains(" parent ")
+}
+
+// A damaged line boundary can leave an override behind another prefix.
+// Detect fragments anywhere, but accept only whole canonical records.
+fn trace_binding_fragment(line: &str) -> bool {
+    line.contains("trace refills") || line.contains("trace SC")
 }
 
 fn normal_child_binding(log: &str) -> bool {
@@ -7184,8 +7190,7 @@ fn normal_child_binding(log: &str) -> bool {
         .filter(|line| {
             serial_parent_schedule(line)
                 || alternate_child_schedule(line)
-                || line.starts_with("[rt] trace SC")
-                || line.contains("trace refills")
+                || trace_binding_fragment(line)
         })
         .eq([NORMAL_CHILD_BINDING])
 }
@@ -7359,9 +7364,9 @@ fn verify_trace_refills(log: &str) -> anyhow::Result<()> {
     anyhow::ensure!(
         !log.lines()
             .any(|line| alternate_child_schedule(line) || serial_parent_schedule(line))
-            && lines.find(|line| line.contains("trace refills")) == Some(TRACE_REFILLS)
+            && lines.find(|line| trace_binding_fragment(line)) == Some(TRACE_REFILLS)
             && lines.next() == Some(TRACE_BOUND)
-            && !lines.any(|line| line.contains("trace refills")),
+            && !lines.any(trace_binding_fragment),
         "missing, conflicting or misplaced pressure refill evidence"
     );
     Ok(())
@@ -7379,6 +7384,7 @@ fn conflicting_root_schedules_cannot_qualify() {
         "[rt] lab serial IRQ budget bound sporadic",
         "[rt] lab priorities 150 155 235",
         "[rt] short parent SC configured",
+        "[rt] trace SC bound parent serial collector 3000/50000 2000/50000 1000/50000 us extra refills priorities 150/225/235",
         "[rt] serial 2000/50000 parent 2500/250000 us bound priorities 225/150",
     ] {
         let profiles: [(&str, fn(&str) -> bool); 2] = [
@@ -7386,7 +7392,12 @@ fn conflicting_root_schedules_cannot_qualify() {
             (NORMAL_CHILD_BINDING, normal_child_binding),
         ];
         for (record, check) in profiles {
-            for log in [format!("{other}\n{record}"), format!("{record}\n{other}")] {
+            for log in [
+                format!("{other}\n{record}"),
+                format!("{record}\n{other}"),
+                format!("echo {other}\n{record}"),
+                format!("{record}\n[guest] {other}"),
+            ] {
                 assert!(!check(&log), "accepted conflicting schedule {log}");
             }
         }
@@ -7402,6 +7413,9 @@ fn pressure_refills_must_match_the_bound_profile() {
         format!("{TRACE_BOUND}\n{TRACE_REFILLS}"),
         format!("{TRACE_REFILLS}\n{valid}"),
         format!("{valid}\n{TRACE_REFILLS}"),
+        format!("{valid}\n{TRACE_BOUND}"),
+        format!("echo {TRACE_BOUND}\n{valid}"),
+        format!("{valid}\n[guest] {TRACE_BOUND}"),
         format!("echo {valid}"),
         valid.replace("56/56/56", "8/32/56"),
         valid.replace("0/0/0", "0/1/0"),
@@ -7486,7 +7500,7 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
     let mut events = log.lines().filter(|line| {
         *line == DONE
             || *line == INSTALLED
-            || line.starts_with("[rt] trace SC")
+            || line.contains("trace SC")
             || line.starts_with("[rt] paired ")
             || line.starts_with("[rt] short serial SC")
             || line.starts_with("[rt] serial 5000/")
