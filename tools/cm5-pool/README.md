@@ -240,3 +240,35 @@ validation, so repeat result checks on replay. Synchronous disk writes
 can delay other connections and trigger deadlines. This scheme provides
 neither host failover nor protection against duplicate external effects.
 See the [fault tests](../../docs/qualification/dec25/cm5-recovery/).
+
+## Seven AArch64 Linux guests
+
+[Qualification and toolchain setup](../../docs/qualification/dec25/cm5-arm/)
+
+    make qualification-cm5-arm CM5_ARM_SYSROOT="$SYSROOT"
+
+Use an AArch64 Linux cross compiler and the pinned Ubuntu kernel.
+The target runs two sequential scenarios. Allow 3.5 GiB of guest RAM
+plus QEMU overhead and seven concurrent QEMU system processes. Set
+CM5_LAB to a private output directory for concurrent test runs.
+The harness creates disposable credentials and newc initramfs archives
+under a private /tmp directory, then removes them on exit. A forced
+SIGKILL of the harness can bypass cleanup. Treat leftover archives as
+secrets. Inspect arm/ordinary and arm/loss under CM5_LAB for serial
+logs 0.log through 6.log and result.json.
+
+The [test init](arm_init.c) runs only inside disposable Linux guests.
+It configures six separate IPv4 subnets using emulated NICs attached
+to point-to-point QEMU Unix sockets. The host provides a common test
+clock after certificate issuance. Each guest sees its own private key
+and the public test CA. The coordinator is guest six. Guest zero
+attempts to claim slot five before using its own identity.
+
+The [CPU application](stencil.c) supplies adjacent samples for a periodic
+heat equation, including across tile and array boundaries. It checks every
+point against a local calculation after each of six steps. In the loss
+build, after a partial reply from worker one, PID 1 powers down that VM.
+The coordinator must reissue just that tile and complete the remaining
+step with five workers. The ordinary binary has no fault hooks.
+These images use Linux process privileges and direct QEMU virtio NICs.
+They are disposable control-plane tests, outside the seL4 guest stack.

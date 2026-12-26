@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// PID 1 for the disposable QEMU Linux test fixture only.
+#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <net/if.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+static void halt(int rc) {
+  printf("CM5_EXIT %d\n", rc);
+  reboot(RB_POWER_OFF);
+  _exit(1);
+}
+#define CHECK(x)                                                               \
+  do {                                                                         \
+    if (!(x)) {                                                                \
+      perror(#x);                                                              \
+      halt(99);                                                                \
+    }                                                                          \
+  } while (0)
+static void configure(int fd, unsigned i, int server, char *remote) {
+  struct ifreq nic = {0};
+  snprintf(nic.ifr_name, IFNAMSIZ, "eth%u", i);
+  for (unsigned retry = 0; retry < 300 && ioctl(fd, SIOCGIFHWADDR, &nic);
+       retry++)
+    usleep(10000);
+  CHECK(!ioctl(fd, SIOCGIFHWADDR, &nic));
+  unsigned subnet = (unsigned char)nic.ifr_hwaddr.sa_data[5];
+  CHECK(subnet >= 1 && subnet <= 6);
+  char local[32];
+  snprintf(local, sizeof(local), "10.90.%u.%u", subnet, server ? 1 : 2);
+  if (!server)
+    snprintf(remote, 32, "10.90.%u.1", subnet);
+  struct sockaddr_in addr = {.sin_family = AF_INET};
+  CHECK(inet_pton(AF_INET, local, &addr.sin_addr) == 1);
+  memcpy(&nic.ifr_addr, &addr, sizeof(addr));
+  CHECK(!ioctl(fd, SIOCSIFADDR, &nic));
+  addr.sin_addr.s_addr = htonl(0xffffff00);
+  memcpy(&nic.ifr_netmask, &addr, sizeof(addr));
+  CHECK(!ioctl(fd, SIOCSIFNETMASK, &nic));
+  nic.ifr_flags = IFF_UP;
+  CHECK(!ioctl(fd, SIOCSIFFLAGS, &nic));
+  printf("CM5_LINK %s %s\n", nic.ifr_name, local);
+}
+static int execute(const char *address, const char *slot) {
+  pid_t p = fork();
+  CHECK(p >= 0);
+  if (!p) {
+    execl("/pool", "pool", slot ? "worker" : "coordinator", address, "5306",
+          "/keys", "software", "-", slot, (char *)NULL);
+    perror("exec");
+    _exit(98);
+  }
+  int status;
+  CHECK(waitpid(p, &status, WUNTRACED) == p);
+#ifdef CM5_ARM_LOSS
+  if (slot && slot[0] == '1' && WIFSTOPPED(status) &&
+      WSTOPSIG(status) == SIGSTOP) {
+    puts("CM5_POWER_OFF partial");
+    halt(0);
+  }
+#endif
+  CHECK(WIFEXITED(status));
+  return WEXITSTATUS(status);
+}
+int main(void) {
+  if (getpid() != 1)
+    return 1;
+  setbuf(stdout, NULL);
+  CHECK(!mount("proc", "/proc", "proc", 0, NULL));
+  CHECK(!mount("devtmpfs", "/dev", "devtmpfs", 0, NULL));
+  int console = open("/dev/console", O_RDWR);
+  CHECK(console >= 0);
+  for (int i = 0; i < 3; i++)
+    CHECK(dup2(console, i) == i);
+  if (console > 2)
+    close(console);
+  CHECK(!mount("sysfs", "/sys", "sysfs", 0, NULL));
+  // The kernel may start at the Unix epoch. Use the host timestamp
+  // after issuing all certificates. TLS validity checks remain enabled.
+  const char *stamp = getenv("cm5_epoch");
+  CHECK(stamp);
+  struct timespec issued = {.tv_sec = atol(stamp)};
+  CHECK(issued.tv_sec > 0);
+  printf("CM5_CLOCK rtc=%ld issued=%ld\n", time(NULL), issued.tv_sec);
+  CHECK(!clock_settime(CLOCK_REALTIME, &issued));
+  FILE *f = fopen("/role", "r");
+  char slot[2] = {0}, id[37] = {0};
+  CHECK(f && fscanf(f, "%1[0-6]", slot) == 1);
+  fclose(f);
+  int server = slot[0] == '6';
+  f = fopen("/proc/sys/kernel/random/boot_id", "r");
+  CHECK(f && fscanf(f, "%36s", id) == 1);
+  fclose(f);
+  printf("CM5_BOOT %s %s\n", slot, id);
+  int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  CHECK(fd >= 0);
+  char address[32] = "0.0.0.0";
+  for (unsigned i = 0; i < (server ? 6u : 1u); i++)
+    configure(fd, i, server, address);
+  close(fd);
+  if (slot[0] == '0') {
+    CHECK(execute(address, "5") == 2);
+    puts("CM5_ATTEMPT wrong-slot");
+  }
+#ifdef CM5_ARM_LOSS
+  if (slot[0] == '1')
+    CHECK(!setenv("CM5_SUPERVISOR_FAULT", "pause", 1));
+#endif
+  halt(execute(address, server ? NULL : slot));
+}

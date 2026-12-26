@@ -697,3 +697,79 @@ qualification-cm5-network: build-cm5-network
 		openssl x509 -req -days 1 "$$@" -in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
 	done; \
 	timeout -k 5 120 ./test-network ./pool-net-inject ./affine.spv "$$keys"
+
+# Independent AArch64 Linux guests. Each wire is a private Unix socket.
+CM5_ARM_CC ?= aarch64-linux-gnu-gcc --sysroot=$(abspath $(CM5_ARM_SYSROOT))
+CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
+CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
+CM5_ARM_CASE ?= ordinary
+CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
+CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(filter loss,$(CM5_ARM_CASE)),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
+.PHONY: build-cm5-arm qualification-cm5-arm
+build-cm5-arm:
+	@mkdir -p "$(CM5_ARM_OUT)"
+	@printf '{"scenario":"arm-stencil-$(CM5_ARM_CASE)","passed":false}\n' >"$(CM5_ARM_OUT)/result.json"
+	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
+	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
+		$(CM5_RUNTIME) tools/cm5-pool/stencil.c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool"
+
+.PHONY: test-cm5-arm
+qualification-cm5-arm:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=loss
+
+test-cm5-arm: build-cm5-arm
+	@set -eu; umask 077; dir="$(abspath $(CM5_ARM_OUT))"; kernel="$(abspath $(CM5_ARM_KERNEL))"; \
+	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
+	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; \
+	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; rm -rf -- "$$tmp"' EXIT; \
+	trap 'exit 1' INT TERM; \
+	for sub in dev proc sys keys lib/aarch64-linux-gnu; do mkdir -p "$$tmp/root/$$sub"; done; \
+	cp "$$dir/init" "$$dir/pool" "$$tmp/root/"; \
+	for lib in ld-linux-aarch64.so.1 libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1; do \
+		cp -L "$(CM5_ARM_SYSROOT)/usr/lib/aarch64-linux-gnu/$$lib" "$$tmp/root/lib/aarch64-linux-gnu/"; \
+	done; \
+	cd "$$tmp"; ln -s aarch64-linux-gnu/ld-linux-aarch64.so.1 root/lib/ld-linux-aarch64.so.1; \
+	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test -keyout ca.key -out root/keys/ca.pem; \
+	set --; for i in 0 1 2 3 4 5 6; do \
+		id=worker-$$i; if test $$i = 6; then id=coordinator; fi; echo $$i >root/role; \
+		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout root/keys/key.pem -out request; \
+		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >ext; \
+		openssl x509 -req -days 1 -CA root/keys/ca.pem -CAkey ca.key -CAcreateserial -in request -extfile ext -out root/keys/cert.pem; \
+		(cd root; find . -print | cpio --quiet -o -H newc --owner=0:0) >"$$i.cpio"; \
+		if test $$i != 6; then set -- "$$@" -netdev stream,id=n$$i,server=on,addr.type=unix,addr.path=$$tmp/n$$i \
+			-device virtio-net-device,netdev=n$$i,mac=52:54:00:21:00:0$$((i+1)); fi; \
+	done; \
+	epoch=$$(date +%s); : >"$$dir/6.log"; \
+	for i in 6 0 1 2 3 4 5; do \
+		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
+			-device virtio-net-device,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
+		timeout -k 5 120 qemu-system-aarch64 -machine virt,gic-version=3 -cpu cortex-a76 -accel tcg \
+			-smp 4 -m 512M -nodefaults -display none -serial stdio -no-reboot -kernel "$$kernel" -initrd "$$i.cpio" \
+			-append "console=ttyAMA0 rdinit=/init panic=-1 quiet cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
+		pid=$$!; jobs="$$jobs $$pid"; \
+		if test $$i = 6; then \
+			ticks=0; while ! grep -q '"port":5306' "$$dir/6.log"; do \
+				ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$pid" || exit 1; sleep .1; \
+			done; \
+		fi; \
+	done; \
+	set -- $$jobs; while test "$$#" -gt 0; do \
+		pid=$$1; shift; jobs="$$*"; wait "$$pid"; \
+	done; \
+	cd "$$dir"; for i in 0 1 2 3 4 5 6; do grep -q "^CM5_BOOT $$i " "$$i.log"; grep -q '^CM5_EXIT 0' "$$i.log"; done; \
+	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
+	grep -q '^CM5_ATTEMPT wrong-slot' 0.log; test "$$(grep -c '^reject identity' 6.log)" = 1; \
+	test "$$(grep -c '^reject ' 6.log)" = 1; test "$$(grep -c '^joined ' 6.log)" = 6; \
+	full=6; if test "$(CM5_ARM_CASE)" = loss; then \
+		full=4; grep -q '^cut slot 1 map 5 offset 1366 after 2732 of 5464 bytes' 1.log; \
+		grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 5 offset 1366' 6.log; \
+		grep -q '^discarded 2752 partial bytes at 23 completed tiles' 6.log; \
+		for pair in 5:1 6:0; do \
+			grep -Eq '"map":'$${pair%:*}',"tiles":24,"retries":'$${pair#*:}',"completed":\[[1-9][0-9]*,0(,[1-9][0-9]*){4}\]' 6.log; \
+		done; \
+	fi; \
+	test "$$(grep -Ec '"tiles":24,"retries":0,"completed":\[([1-9][0-9]*,){5}[1-9][0-9]*\]' 6.log)" = "$$full"; \
+	grep -q '"step":6,"points":32771,"sum":4031247,"verified":true' 6.log; \
+	test "$$(grep -c '"points":32771,.*"verified":true' 6.log)" = 6; grep -q '"maps":6,"status":0' 6.log; \
+	printf '{"scenario":"arm-stencil-$(CM5_ARM_CASE)","boots":7,"workers":6,"passed":true}\n' | tee result.json
