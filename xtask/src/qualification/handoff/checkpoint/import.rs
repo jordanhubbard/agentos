@@ -330,6 +330,52 @@ fn ipc_rounds(serial: &str) -> Result<u32> {
     Ok(rounds)
 }
 
+const SCHEDULE_OBJECTS: [(&str, u32); 4] = [
+    ("rt_main.o", 1),
+    ("vm_manager.o", 2),
+    ("root_task.elf", 1),
+    ("vm_manager.elf", 2),
+];
+
+// QEMU AArch64 guest36 only. Check each build product against the
+// requested contract, including when both components are equally stale.
+pub(crate) fn guest36_records(dir: &Path) -> Result<Value> {
+    for (name, role) in SCHEDULE_OBJECTS {
+        let raw = fs::read(dir.join(format!("{name}.schedule")))
+            .with_context(|| format!("missing receiver schedule for {name}"))?;
+        let expected = [role, 3600, 10000, 25000, 100000, 10, 150];
+        ensure!(
+            raw.into_iter()
+                .eq(expected.into_iter().flat_map(u32::to_le_bytes)),
+            "wrong compiled receiver schedule for {name}"
+        );
+    }
+    Ok(
+        json!({"primary_us":[3600,10000],"secondary_us":[25000,100000],
+        "sc_bits":10,"priority":150}),
+    )
+}
+
+fn inspect_guest36(run: &Run, build: &Path) -> Result<Value> {
+    let scratch = private_dir().tempdir_in(&run.dir)?;
+    for (name, _) in SCHEDULE_OBJECTS {
+        let record = run.dir.join(format!("{name}.schedule"));
+        ensure!(!record.try_exists()?, "existing receiver schedule");
+        // Always specify a separate output. Without one, objcopy can
+        // replace the input object or executable.
+        run.step(
+            &format!("schedule-{name}"),
+            Command::new("llvm-objcopy")
+                .arg("--dump-section")
+                .arg(format!(".aos_guest_schedule={}", record.display()))
+                .arg(build.join(name))
+                .arg(scratch.path().join(name)),
+            30,
+        )?;
+    }
+    guest36_records(&run.dir)
+}
+
 pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<String> {
     let profile = period_profile()?;
     ensure!(
@@ -360,8 +406,13 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
         args.push("GUEST_FP_TEST=1");
     }
     run.make("receiver-build", &args)?;
-    let image = sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?;
-    run.event(json!({"receiver_image":image,"execute":execute}))?;
+    let build = run.root.join("_build/qemu_virt_aarch64");
+    let image = sha256_file(&build.join("agentos.img"))?;
+    let mut event = json!({"receiver_image":image,"execute":execute});
+    if profile == "seven-net20-guest36" {
+        event["compiled_schedule"] = inspect_guest36(run, &build)?;
+    }
+    run.event(event)?;
     Ok(image)
 }
 
@@ -3567,6 +3618,36 @@ mod tests {
         assert!(ipc_rounds("[receiver-ipc] 00000020\n").is_err());
         assert!(ipc_rounds("[receiver-ipc] rubbish!\n").is_err());
         assert!(ipc_rounds("[native-rust] FAIL: wrong error response").is_err());
+    }
+
+    #[test]
+    fn guest36_requires_both_compiled_contracts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let record = |role: u32| {
+            [role, 3600, 10000, 25000, 100000, 10, 150]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect::<Vec<_>>()
+        };
+        for (name, role) in SCHEDULE_OBJECTS {
+            assert!(guest36_records(dir.path()).is_err());
+            fs::write(dir.path().join(format!("{name}.schedule")), record(role))?;
+        }
+        guest36_records(dir.path())?;
+        for (name, role) in SCHEDULE_OBJECTS {
+            let path = dir.path().join(format!("{name}.schedule"));
+            let mut raw = record(role);
+            for i in (0..raw.len()).step_by(4) {
+                raw[i] ^= 1;
+                fs::write(&path, &raw)?;
+                assert!(guest36_records(dir.path()).is_err());
+                raw[i] ^= 1;
+            }
+            fs::write(&path, raw.repeat(2))?;
+            assert!(guest36_records(dir.path()).is_err());
+            fs::write(&path, raw)?;
+        }
+        Ok(())
     }
 
     #[test]

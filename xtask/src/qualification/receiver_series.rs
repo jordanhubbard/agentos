@@ -1484,6 +1484,16 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         if clock {
             ownership.observe(v, e)?;
         }
+        if let Some(record) = v.get("compiled_schedule") {
+            ensure!(
+                v["receiver_image"].is_string()
+                    && v["execute"] == true
+                    && row.get("compiled_schedule").is_none()
+                    && *record == handoff::guest36_records(dir)?,
+                "invalid compiled receiver schedule"
+            );
+            row["compiled_schedule"] = record.clone();
+        }
         if context_mode {
             txns.observe(&entry, &e["instance"])?;
         }
@@ -2062,6 +2072,22 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         row["live"] = live_report(dir, &entries, e, &row)?;
     }
     row["pressure"] = json!(pressure);
+    let schedule = row.get("compiled_schedule").is_some();
+    ensure!(
+        !schedule || row["receiver_period"] == "seven-net20-guest36",
+        "wrong profile for compiled receiver schedule"
+    );
+    for name in [
+        "rt_main.o",
+        "vm_manager.o",
+        "root_task.elf",
+        "vm_manager.elf",
+    ] {
+        ensure!(
+            dir.join(format!("{name}.schedule")).try_exists()? == schedule,
+            "orphaned compiled receiver schedule"
+        );
+    }
     let source_log = dir.join("source.serial");
     if live && source_log.try_exists()? && matches!(source.as_deref(), None | Some("default")) {
         handoff::source_services(&fs::read_to_string(source_log)?, "default")?;
@@ -2218,6 +2244,10 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             ensure!(
                 first.get("destination_log").is_some() == row.get("destination_log").is_some(),
                 "mixed destination provider evidence"
+            );
+            ensure!(
+                first["compiled_schedule"] == row["compiled_schedule"],
+                "mixed compiled receiver schedules"
             );
         }
         rows.push(row);

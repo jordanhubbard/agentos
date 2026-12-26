@@ -25,6 +25,17 @@
 #define AOS_GUEST_SCHED_SCRATCH_BASE 606u
 #define AOS_GUEST_SCHED_MANAGER_BITS 10u
 #define AOS_GUEST_SCHED_PRIORITY 150u
+/* QEMU import lab only. Emit the effective constants in each scheduling
+ * authority so the host can reject a stale or differently built peer. */
+#ifdef AGENTOS_RECEIVER_GUEST10
+#define AOS_RECEIVER_SCHEDULE_RECORD(role)                                      \
+    static const unsigned int aos_receiver_schedule[]                           \
+        __attribute__((used, section(".aos_guest_schedule"))) = {               \
+            (role), AOS_GUEST_CLIENT_BUDGET_US(0), AOS_GUEST_CLIENT_PERIOD_US(0), \
+            AOS_GUEST_CLIENT_BUDGET_US(1), AOS_GUEST_CLIENT_PERIOD_US(1),        \
+            AOS_GUEST_SC_BITS, AOS_GUEST_SCHED_PRIORITY                          \
+        }
+#endif
 /* QEMU execute-import only. Keep allocation and broker configuration
  * identical on initial creation and reconstruction. */
 #ifdef AGENTOS_RECEIVER_REFILLS
