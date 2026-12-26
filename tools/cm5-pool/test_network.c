@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -22,6 +23,7 @@ static const char *bin, *shader, *keys, *scenario;
 static char port[12];
 static char checkpoint[4096];
 static const char *expected_job;
+static const char *policy_state;
 #define ASSERT(x)                                                              \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -89,6 +91,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
     unsetenv("CM5_CHECKPOINT_JOB");
+    unsetenv("CM5_CRL_STATE");
+    if (!slot && policy_state)
+      ASSERT(!setenv("CM5_CRL_STATE", policy_state, 1));
     if (!slot && expected_job)
       ASSERT(!setenv("CM5_CHECKPOINT_JOB", expected_job, 1));
     unsetenv("CM5_PAUSE_RESTORE");
@@ -244,8 +249,9 @@ static void expect_eof(int fd, int ms) {
 }
 
 static void flip_word(const char *name);
-#include "test_revocation.h"
 #include "test_job_claim.h"
+static void read_job_id(char id[65]);
+#include "test_revocation.h"
 
 static void run(const char *name, int rejoin, int stale) {
   scenario = name;

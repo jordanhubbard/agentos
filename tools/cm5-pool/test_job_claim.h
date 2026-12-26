@@ -8,12 +8,9 @@ static void job_path(const char *name) {
          (int)sizeof(checkpoint));
 }
 
-static void snapshot_job(unsigned owner) {
-  int status;
-  ASSERT(waitpid(pids[owner], &status, WUNTRACED) == pids[owner] &&
-         WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
+static unsigned copy_job(const char *copy) {
   DIR *source = opendir(checkpoint);
-  job_path("clone");
+  job_path(copy);
   ASSERT(source && !mkdir(checkpoint, 0700));
   int dest = open(checkpoint, O_DIRECTORY | O_CLOEXEC);
   ASSERT(dest >= 0);
@@ -25,14 +22,16 @@ static void snapshot_job(unsigned owner) {
       continue;
     int in = openat(dirfd(source), name, O_RDONLY | O_NOFOLLOW);
     int out = openat(dest, name, O_CREAT | O_WRONLY | O_EXCL, 0600);
-    char buf[512];
-    ssize_t n = read(in, buf, sizeof(buf));
-    ASSERT(n > 0 && write(out, buf, n) == n && !read(in, buf, 1));
+    char buf[4096];
+    ssize_t n;
+    while ((n = read(in, buf, sizeof(buf))) > 0)
+      ASSERT(write(out, buf, n) == n);
+    ASSERT(!n);
     ASSERT(!close(in) && !close(out));
     files++;
   }
-  // One roster and five saved tiles before accepting the sixth.
-  ASSERT(files == 6 && !closedir(source) && !close(dest));
+  ASSERT(!closedir(source) && !close(dest));
+  return files;
 }
 
 static void reject_clone(const char *label) {
@@ -48,7 +47,11 @@ static void reject_clone(const char *label) {
 
 // A fresh job must hold the claim before its first result is published.
 static void check_fresh_claim(unsigned owner) {
-  snapshot_job(owner);
+  int status;
+  ASSERT(waitpid(pids[owner], &status, WUNTRACED) == pids[owner] &&
+         WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
+  // One roster and five saved tiles before accepting the sixth.
+  ASSERT(copy_job("clone") == 6);
   expected_job = NULL;
   reject_clone("automatic");
   job_path("second");

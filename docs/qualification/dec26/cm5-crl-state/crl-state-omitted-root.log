@@ -1,0 +1,1 @@
+checkpoint rejected !strcmp(formats[i], roster_name) || absent(dir, formats[i])
