@@ -14,6 +14,14 @@ pub(super) struct Identity {
 }
 
 impl Identity {
+    pub(super) fn unchanged(&self, root: &Path) -> Result<bool> {
+        let build = root.join(BUILD);
+        Ok(
+            self.loader_sha256 == sha256_file(&build.join("loader.elf"))?
+                && self.image_sha256 == sha256_file(&build.join("agentos.img"))?,
+        )
+    }
+
     pub(super) fn marker(&self) -> String {
         format!("{LABEL}{} {}", self.loader_sha256, self.image_sha256)
     }
@@ -53,6 +61,7 @@ pub(super) fn stage(root: &Path) -> Result<(tempfile::TempDir, Identity)> {
 pub(super) fn parse(log: &str) -> Option<Identity> {
     let (head, _) = log.split_once("=== Serial output ===\n")?;
     if log.matches("trace-images-v1").count() != 1
+        || log.contains("[xtask:test] diagnostic Arm virt CPU")
         || log.matches("[xtask:test] Launching QEMU").count() != 1
         || log.matches("=== Serial output ===").count() != 1
     {
@@ -111,6 +120,8 @@ mod tests {
         fs::write(&img, "system")?;
         let (dir, id) = stage(root.path())?;
         let path = dir.path().to_owned();
+        assert!(id.unchanged(&path)?);
+        let old = id.clone();
         for (name, hash) in [
             ("loader.elf", id.loader_sha256),
             ("agentos.img", id.image_sha256),
@@ -121,6 +132,12 @@ mod tests {
             assert_eq!(sha256_file(&pinned)?, hash);
             assert_eq!(pinned.metadata()?.permissions().mode() & 0o777, 0o400);
         }
+        assert!(old.unchanged(&path)?);
+        let replaced = path.join(BUILD).join("agentos.img");
+        fs::remove_file(&replaced)?;
+        assert!(old.unchanged(&path).is_err());
+        fs::write(&replaced, "substituted")?;
+        assert!(!old.unchanged(&path)?);
         drop(dir);
         assert!(!path.exists());
         Ok(())
@@ -140,6 +157,7 @@ mod tests {
         assert_eq!(parse(&good), Some(id.clone()));
         for bad in [
             good.replace(&marker, ""),
+            format!("[xtask:test] diagnostic Arm virt CPU cortex-a76\n{good}"),
             good.replace("aaa", "AAA"),
             good.replace("bbb", ""),
             good.replace(pid, ""),

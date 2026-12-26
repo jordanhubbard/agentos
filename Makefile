@@ -1922,6 +1922,11 @@ test-trace-slices:
 test-trace-equal:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=8
 
+.PHONY: test-trace-cpu-pair
+TRACE_CPU_ORDER ?= a57-first
+test-trace-cpu-pair:
+	AOS_TRACE_BATCH=2 cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --trace-cpu-pair "$(TRACE_CPU_ORDER)" --timeout-secs $(QEMU_TEST_TIMEOUT)
+
 .PHONY: test-trace-paired
 test-trace-paired:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=2

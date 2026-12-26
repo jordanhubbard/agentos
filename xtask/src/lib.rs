@@ -42,6 +42,12 @@ pub use guest_scenario::GuestScenarioArgs;
 // ── Subcommand arg structs ──────────────────────────────────────────────────
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum TracePairOrder {
+    A57First,
+    A76First,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum PeerPressure {
     Short,
     Ordinary,
@@ -123,6 +129,9 @@ pub struct TestArgs {
     /// Run three eight-board waves. Bare --peer-pressure selects the short profile.
     #[arg(long, requires = "assert_child_spawn", conflicts_with_all = ["no_build", "keep_running"], value_enum, num_args = 0..=1, require_equals = true, default_missing_value = "short")]
     pub peer_pressure: Option<PeerPressure>,
+    /// Run paired serial pressure on two QEMU virt CPU models with one image.
+    #[arg(long, value_enum, requires = "assert_child_spawn", conflicts_with_all = ["peer_pressure", "child_late_write", "no_build", "keep_running"])]
+    pub trace_cpu_pair: Option<TracePairOrder>,
     /// Qualify framebuffer queue transactions from two isolated native clients.
     #[arg(long, conflicts_with_all = ["assert_native_rust", "assert_native_guest", "assert_inspect", "inspect_write_probe", "assert_operator_session", "operator_isolation_probe", "assert_log_rings", "log_isolation_probe", "serial_isolation_probe", "network_isolation_probe", "block_isolation_probe", "virtualizer_authority_probe", "assert_vmx_exit"])]
     pub assert_framebuffer: bool,

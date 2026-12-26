@@ -1,0 +1,1 @@
+After 4 of 6 complete passes on 500/12500, compare 250/6250. Keep the otherwise identical IRQ schedule, original transfers and thresholds. Require 6/6 plus the separate receive test to advance.

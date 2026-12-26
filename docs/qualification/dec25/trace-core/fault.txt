@@ -1,0 +1,1 @@
+Fresh pair with A76 first. Once the first real QEMU publishes a peer record, stop that private emulator by pidfd after verifying exact serial path, emulator name and CPU. Require nonzero Make status and failed aggregate, retained failed boot, a separate A57 attempt using the same image and no remaining board process or private socket after Make exits.

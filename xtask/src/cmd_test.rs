@@ -2,8 +2,11 @@
 mod log_recovery;
 #[path = "qualification/mod.rs"]
 pub mod qualification;
+#[path = "trace_cpu.rs"]
+mod trace_cpu;
 #[path = "trace_equal_work.rs"]
 mod trace_equal_work;
+pub(crate) use trace_cpu::ArmTcg;
 #[path = "trace_image.rs"]
 mod trace_image;
 #[path = "trace_slices.rs"]
@@ -1414,6 +1417,9 @@ fn anchor_env_for_probe(
 }
 
 pub fn run(args: &TestArgs) -> anyhow::Result<()> {
+    if args.trace_cpu_pair.is_some() {
+        trace_cpu::validate(args, std::env::var("AOS_TRACE_BATCH").as_deref().ok())?;
+    }
     anyhow::ensure!(
         !args.child_late_write
             || (args.assert_child_spawn
@@ -2358,6 +2364,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         } else {
             None
         };
+    if let Some(order) = args.trace_cpu_pair {
+        return trace_cpu::compare(&repo_root, order, Duration::from_secs(args.timeout_secs));
+    }
     if let Some(profile) = args.peer_pressure {
         return peer_pressure(&repo_root, Duration::from_secs(args.timeout_secs), profile);
     }
@@ -2505,7 +2514,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         large_guest,
         (args.guest_os == "both" || args.assert_desktop) && !args.keep_running,
         false,
-        false,
+        ArmTcg::Standard,
         args.x86_block_image.as_deref(),
         args.x86_block_write,
         args.x86_secondary_block_image
@@ -3738,7 +3747,11 @@ pub fn launch(args: &QemuLaunchArgs) -> anyhow::Result<()> {
         large_guest,
         false,
         true,
-        args.fast,
+        if args.fast {
+            ArmTcg::Fast
+        } else {
+            ArmTcg::Standard
+        },
         args.x86_block_image.as_deref(),
         args.x86_block_write,
         None,
@@ -4253,7 +4266,7 @@ pub(crate) fn spawn_qemu_with_guest(
     large_guest: bool,
     capture_net: bool,
     interactive_serial: bool,
-    fast: bool,
+    arm_tcg: ArmTcg,
     x86_block_image: Option<&Path>,
     x86_block_write: bool,
     x86_secondary_block: Option<(&Path, bool)>,
@@ -4312,7 +4325,7 @@ pub(crate) fn spawn_qemu_with_guest(
             // Keep the SDK-qualified CPU model even in fast mode. QEMU's
             // evolving "max" feature set can leave this seL4 image in idle
             // before the root task starts. Fast mode changes TCG threading.
-            let cpu = if use_kvm { "host" } else { "cortex-a57" };
+            let cpu = if use_kvm { "host" } else { arm_tcg.cpu() };
             let mut c = std::process::Command::new("qemu-system-aarch64");
             let serial = if serial_rx_test() && !interactive_serial {
                 serial_rx_socket(&mut c, log_path)?
@@ -4387,7 +4400,7 @@ pub(crate) fn spawn_qemu_with_guest(
                 ));
             if use_kvm {
                 c.arg("-enable-kvm");
-            } else if fast {
+            } else if arm_tcg == ArmTcg::Fast {
                 c.args(["-accel", "tcg,thread=multi"]);
             }
             /*
@@ -7152,7 +7165,7 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
                 false,
                 false,
                 false,
-                false,
+                ArmTcg::Standard,
                 None,
                 false,
                 None,

@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Cortex-A57 and Cortex-A76](dec25/trace-core/README.md) both ran the
+fixed pressure protocol on QEMU virt. The comparison uses identical
+staged inputs and does not qualify either the Pi board or a cost series.
+
 [Idle slot verification](dec25/trace-idle/README.md) rejects traffic on the
 requester slot while the collector owns the output. In 30 boots, 21
 completed and six met all costs. Eight deadlines expired before the

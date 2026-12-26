@@ -1,0 +1,215 @@
+{
+  "board": "qemu_virt_aarch64",
+  "costs_pass": false,
+  "images": {
+    "image_sha256": "a8ccaea9f9a2b4809ee52be17080579e6131ccb1a5058e8cea2213690cefb88f",
+    "loader_sha256": "68e6e8cae6612225b05d986a3ea2f51cc6ebd8e2d4c1a4c69a4d77c0d3d3ceec"
+  },
+  "memory": "2G",
+  "protocol_pass": true,
+  "runs": [
+    {
+      "cpu": "cortex-a57",
+      "protocol_pass": true,
+      "serial_sha256": "d06307dc41937b061e65cf425dae69ca886d1ea42b4728e33834b2f8a566d8bb",
+      "stable": true,
+      "timing": {
+        "batch": {
+          "baseline_max": 2740076,
+          "baseline_median": 1497022.0,
+          "baseline_p99": 2703614,
+          "calls_per_sample": 64,
+          "hz": 62500000,
+          "median_rate_loss": 0.022025338121440807,
+          "p99_latency_increase": 0.10252129187080694,
+          "pairs": 100,
+          "traced_max": 2989996,
+          "traced_median": 1530737.0,
+          "traced_p99": 2980792,
+          "within_cost_target": false
+        },
+        "combined": {
+          "baseline_max": 2810040,
+          "baseline_median": 1504895.5,
+          "baseline_p99": 2742892,
+          "calls_per_sample": 65,
+          "drain_max": 4532147,
+          "drain_p99": 3589155,
+          "hz": 62500000,
+          "median_rate_loss": 0.02029082782059466,
+          "p99_latency_increase": 0.09065759789302685,
+          "pairs": 100,
+          "traced_max": 3026574,
+          "traced_median": 1536063.5,
+          "traced_p99": 2991556,
+          "within_cost_target": true
+        },
+        "costs_pass": false,
+        "direct": {
+          "baseline_max": 397405,
+          "baseline_median": 2760.5,
+          "baseline_p99": 106426,
+          "calls_per_sample": 1,
+          "direct_components": [
+            {
+              "ipc_median": 2727.0,
+              "ipc_p99": 106404,
+              "post_median": 29.0,
+              "post_p99": 109,
+              "traced": 0
+            },
+            {
+              "ipc_median": 2639.0,
+              "ipc_p99": 110868,
+              "post_median": 149.5,
+              "post_p99": 4594,
+              "traced": 1
+            }
+          ],
+          "hz": 62500000,
+          "median_rate_loss": 0.011636233440744714,
+          "p99_latency_increase": 0.043410444816116334,
+          "p99_phases": [
+            {
+              "generation": 93,
+              "ipc": 106404,
+              "notify": 0,
+              "traced": 0,
+              "validation_and_publish": 22
+            },
+            {
+              "generation": 45,
+              "ipc": 110868,
+              "notify": 0,
+              "traced": 1,
+              "validation_and_publish": 178
+            }
+          ],
+          "pairs": 100,
+          "peak_phases": [
+            {
+              "generation": 69,
+              "ipc": 397378,
+              "notify": 0,
+              "traced": 0,
+              "validation_and_publish": 27
+            },
+            {
+              "generation": 42,
+              "ipc": 906424,
+              "notify": 0,
+              "traced": 1,
+              "validation_and_publish": 184
+            }
+          ],
+          "traced_max": 906608,
+          "traced_median": 2793.0,
+          "traced_p99": 111046,
+          "within_cost_target": true
+        }
+      }
+    },
+    {
+      "cpu": "cortex-a76",
+      "protocol_pass": true,
+      "serial_sha256": "f1a4b13d85f51ebea6a9d9edd29fca9b51436e168911bfb00524c9e95de865ef",
+      "stable": true,
+      "timing": {
+        "batch": {
+          "baseline_max": 2956286,
+          "baseline_median": 1219366.0,
+          "baseline_p99": 2947568,
+          "calls_per_sample": 64,
+          "hz": 62500000,
+          "median_rate_loss": -0.09320814074573147,
+          "p99_latency_increase": -0.006017163980610474,
+          "pairs": 100,
+          "traced_max": 3011767,
+          "traced_median": 1115401.5,
+          "traced_p99": 2929832,
+          "within_cost_target": true
+        },
+        "combined": {
+          "baseline_max": 2959294,
+          "baseline_median": 1519419.5,
+          "baseline_p99": 2950411,
+          "calls_per_sample": 65,
+          "drain_max": 5524750,
+          "drain_p99": 5370824,
+          "hz": 62500000,
+          "median_rate_loss": -0.28235339295178874,
+          "p99_latency_increase": -0.006128976606987968,
+          "pairs": 100,
+          "traced_max": 3014767,
+          "traced_median": 1184868.0,
+          "traced_p99": 2932328,
+          "within_cost_target": true
+        },
+        "costs_pass": false,
+        "direct": {
+          "baseline_max": 1998219,
+          "baseline_median": 2829.5,
+          "baseline_p99": 138156,
+          "calls_per_sample": 1,
+          "direct_components": [
+            {
+              "ipc_median": 2791.0,
+              "ipc_p99": 138135,
+              "post_median": 30.0,
+              "post_p99": 62,
+              "traced": 0
+            },
+            {
+              "ipc_median": 2898.5,
+              "ipc_p99": 732530,
+              "post_median": 131.0,
+              "post_p99": 6831,
+              "traced": 1
+            }
+          ],
+          "hz": 62500000,
+          "median_rate_loss": 0.06524611826891313,
+          "p99_latency_increase": 4.303258635166044,
+          "p99_phases": [
+            {
+              "generation": 81,
+              "ipc": 138135,
+              "notify": 0,
+              "traced": 0,
+              "validation_and_publish": 21
+            },
+            {
+              "generation": 41,
+              "ipc": 732530,
+              "notify": 0,
+              "traced": 1,
+              "validation_and_publish": 147
+            }
+          ],
+          "pairs": 100,
+          "peak_phases": [
+            {
+              "generation": 45,
+              "ipc": 1998185,
+              "notify": 0,
+              "traced": 0,
+              "validation_and_publish": 34
+            },
+            {
+              "generation": 56,
+              "ipc": 1836276,
+              "notify": 0,
+              "traced": 1,
+              "validation_and_publish": 151
+            }
+          ],
+          "traced_max": 1836427,
+          "traced_median": 3027.0,
+          "traced_p99": 732677,
+          "within_cost_target": false
+        }
+      }
+    }
+  ],
+  "vcpus": 1
+}
